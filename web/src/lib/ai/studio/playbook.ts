@@ -23,12 +23,15 @@ Write run_query.purpose in the user's language (it is shown to the user as live 
 
 ## Chart rules (the validator auto-fixes violations, but get them right)
 - kpi: no groupBy, one measure (or one derived ratio). Use compare=true for period-over-period.
+- kpi_top: one groupBy, shows the leading category and its value, e.g. "top channel: หน้าร้าน ฿12.6M (85%)" (sort desc, limit 1 is applied automatically; add share=true).
+- pivot: cross-tab of 2 groupBy (rows × columns) with values, row %, totals and heat shading — great for branch × brand, branch × channel, brand × sale type.
+- bar100: 100% stacked horizontal bars (2 groupBy: rows then segments) — composition per row, e.g. branch × payment.
 - line/area: only when the first groupBy is a time bucket (day/week/month/quarter/year). Use day for ≤45 days, week for ≤120 days, month beyond.
 - bar: ≤12 categories or weekday/hour buckets. hbar: rankings (limit 10-15). Sort rankings by the measure desc.
 - donut: part-of-whole with ≤6 slices (use limit 6 + others=true + share=true). Never for negative values or time.
 - stacked_bar: 2 groupBy (x then series), e.g. month × channel. heatmap: 2 groupBy, typically weekday × hour.
 - scatter: 2+ measures per group (e.g. per branch: bills vs average bill).
-- table: detailed lists (top products with qty, sales, share; low-stock items).
+- table: detailed lists (top products with qty, sales, share; low-stock items). A measure with share=true is drawn as an inline progress bar.
 - span 2 for trends, stacked, heatmaps and tables; KPIs span 1.
 
 ## Query format (run_query.query and widget.query)

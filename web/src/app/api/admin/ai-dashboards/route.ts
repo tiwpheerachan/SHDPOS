@@ -65,5 +65,8 @@ export async function DELETE(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!UUID.test(id)) return reply({ error: "id" }, 400);
   const r = await supabaseAdmin().from("ai_dashboards").delete().eq("id", id).eq("owner_id", c.me).select("id");
-  return r.data?.length ? reply({ ok: true }) : reply({ error: "ลบได้เฉพาะของตัวเอง" }, 403);
+  if (!r.data?.length) return reply({ error: "ลบได้เฉพาะของตัวเอง" }, 403);
+  // ลิงก์สาธารณะของรายการที่ลบ → ลบตามไปด้วย (ประวัติการแชร์ยังเก็บไว้)
+  await supabaseAdmin().from("share_links").delete().eq("target_kind", "ai_dashboard").eq("target_id", id);
+  return reply({ ok: true });
 }

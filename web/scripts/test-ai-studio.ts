@@ -3,6 +3,9 @@ import { runQuery, evalExpr, bucketOf, QueryError } from "../src/lib/ai/studio/q
 import { lintDashboard } from "../src/lib/ai/studio/lint";
 import { planLocal } from "../src/lib/ai/studio/planner";
 import type { Dataset } from "../src/lib/ai/studio/types";
+import { TEMPLATES } from "../src/lib/ai/studio/templates";
+import { salesBills, salesLines, stockDataset, customersDataset } from "../src/lib/ai/studio/datasets";
+import { matches } from "../src/lib/ai/studio/query";
 let n = 0;
 const eq = (a: unknown, b: unknown, m: string) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${m}: ได้ ${JSON.stringify(a)} ต้องการ ${JSON.stringify(b)}`); n++; };
 const throws = (f: () => unknown, m: string) => { try { f(); } catch (e) { if (e instanceof QueryError) { n++; return; } throw e; } throw Error(`${m}: ควร error`); };
@@ -35,4 +38,18 @@ const lint = lintDashboard({ title: "t", widgets: [
 eq(lint.dashboard.widgets.map((w) => [w.title, w.viz]), [["kpi", "kpi"], ["เส้นผิด", "bar"]], "ตัวตรวจ: เส้นที่ไม่ใช่เวลา→แท่ง, KPI ขึ้นก่อน");
 eq(lint.errors.length, 1, "ตัวตรวจ: คำสั่งผิดถูกรายงาน");
 const plan = lintDashboard(planLocal(ds), [ds]); eq(plan.errors.length, 0, "ตัววางแผนสำรองไม่มี error"); eq(plan.dashboard.widgets.some((w) => w.viz === "area"), true, "มีแนวโน้มตามเวลา");
-console.log(`PASS: ${n} AI Studio checks (query engine, safe formulas, periods, others, lint auto-fix, local planner)`);
+// คลังแดชบอร์ดสำเร็จรูป: ทุกการ์ดอ้างฟิลด์ที่มีจริงในชุดข้อมูลจริง (ไม่มี error จากตัวตรวจ)
+const ref = { branches: [], brands: [], employees: [], products: [], categories: [] };
+const rg = { from: new Date("2026-11-01"), to: new Date("2026-11-30") };
+const real = [salesBills([], ref, rg, null, { cost: false }), salesLines([], ref, rg, null, { cost: false }), stockDataset([], ref, [], { cost: false }), customersDataset([])];
+for (const t of TEMPLATES) { const l = lintDashboard(t.build({ cost: false }), real); eq(l.errors.map((e) => e.message), [], `แม่แบบ ${t.title}`); }
+// เจาะข้อมูลจากกราฟเวลา: ตัวกรองแบบ bucket
+eq(matches({ date: "2026-11-02" }, { field: "date", op: "eq", value: "2026-11", bucket: "month" }), true, "กรองเดือนจากการกดแท่ง");
+eq(matches({ date: "2026-10-15" }, { field: "date", op: "eq", value: "2026-11", bucket: "month" }), false, "นอกเดือนที่กด");
+// kpi_top / pivot ต้องมีมิติ → ตัวตรวจแก้ให้
+const fx = lintDashboard({ title: "x", widgets: [
+  { id: "1", title: "top ไม่มีมิติ", viz: "kpi_top", query: { dataset: "s", measures: [{ as: "v", agg: "sum", field: "net" }] } },
+  { id: "2", title: "pivot มิติเดียว", viz: "pivot", query: { dataset: "s", groupBy: [{ field: "branch" }], measures: [{ as: "v", agg: "sum", field: "net" }] } },
+] }, [ds]);
+eq(fx.dashboard.widgets.map((w) => w.viz), ["kpi", "hbar"], "ตัวตรวจ: kpi_top/pivot ผิดรูปถูกแก้");
+console.log(`PASS: ${n} AI Studio checks (query engine, safe formulas, periods, others, lint auto-fix, local planner, ${TEMPLATES.length} templates, drill filters)`);

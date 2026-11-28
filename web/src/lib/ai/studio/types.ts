@@ -19,7 +19,8 @@ export type Dataset = {
 };
 
 export type FilterOp = "eq" | "neq" | "in" | "nin" | "gt" | "gte" | "lt" | "lte" | "between" | "contains" | "is_null" | "not_null";
-export type Filter = { field: string; op: FilterOp; value?: unknown };
+/** bucket = เทียบค่าหลังแบ่งช่วงเวลา (เช่น เดือน "2026-11") — ใช้ตอนกดเจาะข้อมูลจากกราฟเวลา */
+export type Filter = { field: string; op: FilterOp; value?: unknown; bucket?: Bucket };
 export type Bucket = "day" | "week" | "month" | "quarter" | "year" | "weekday" | "hour";
 export type GroupBy = { field: string; bucket?: Bucket; as?: string };
 export type Agg = "sum" | "avg" | "min" | "max" | "count" | "count_distinct" | "median";
@@ -43,7 +44,7 @@ export type QuerySpec = {
 export type ResultColumn = { key: string; label: string; kind: "dim" | "measure"; unit?: Unit };
 export type QueryResult = { columns: ResultColumn[]; rows: Row[]; totals: Record<string, number>; rowCount: number; matched: number };
 
-export type Viz = "kpi" | "line" | "area" | "bar" | "hbar" | "stacked_bar" | "donut" | "table" | "heatmap" | "scatter";
+export type Viz = "kpi" | "kpi_top" | "line" | "area" | "bar" | "hbar" | "stacked_bar" | "bar100" | "donut" | "table" | "pivot" | "heatmap" | "scatter";
 export type StudioWidget = {
   id: string; title: string; subtitle?: string; viz: Viz; query: QuerySpec;
   /** คอลัมน์แกน X/หมวด · ชุดค่าที่จะพล็อต · คอลัมน์แยกซีรีส์ (stacked/heatmap) */
@@ -52,4 +53,5 @@ export type StudioWidget = {
   span?: 1 | 2; note?: string;
 };
 export type Insight = { text: string; tone?: "good" | "warn" | "info"; evidence?: string };
-export type StudioDashboard = { title: string; summary?: string; widgets: StudioWidget[]; insights?: Insight[]; questions?: string[] };
+/** filters = ตัวกรองทั้งแดชบอร์ด (กดกรองจากการเจาะข้อมูล/แถบตัวกรอง) ใช้กับทุกการ์ดที่มีฟิลด์นั้น */
+export type StudioDashboard = { title: string; summary?: string; widgets: StudioWidget[]; insights?: Insight[]; questions?: string[]; filters?: Filter[] };

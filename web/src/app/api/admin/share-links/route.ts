@@ -1,0 +1,163 @@
+// =====================================================================
+// /api/admin/share-links — ระบบแชร์กลางของ "มุมมองตาราง" และ "แดชบอร์ด AI"
+//   GET ?kind=sheet_view|ai_dashboard&id=  → ลิงก์ทั้งหมด (token เห็นเฉพาะเจ้าของ) · คนที่แชร์ให้ · ประวัติการแชร์
+//   POST {action:"create", kind, id, label, mode, days|null, snapshot?}   สร้างลิงก์ (สิทธิ์ report.share)
+//        {action:"update", link_id, label?, expires_at?(ISO|null), disabled?}  แก้ชื่อผู้ถือ/วันหมดอายุ/ปิด-เปิดใช้
+//        {action:"delete", link_id}                                     ลบลิงก์
+//        {action:"people", kind, id, shared, shared_with[]}             แชร์ทีม/รายคน
+//   ทุกการเปลี่ยนแปลงบันทึกลง share_events (ใคร ทำอะไร เมื่อไร)
+// =====================================================================
+import { randomBytes } from "crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
+import { resolveAuthz } from "@/lib/sso/grants";
+import { hasPerm } from "@/lib/sso/guard";
+import { visibleBranchIds } from "@/lib/sso/scope";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const UUID = /^[0-9a-f-]{36}$/i;
+const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
+const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
+const TABLE = { sheet_view: "pos_report_views", ai_dashboard: "ai_dashboards" } as const;
+type Kind = keyof typeof TABLE;
+const empName = (e: { first_name?: string | null; last_name?: string | null; nickname?: string | null }) => e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ");
+
+async function ctx(req: NextRequest) {
+  const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
+  if (!profile) return null;
+  const authz = await resolveAuthz(profile);
+  if (!authz.allowed || !authz.employee_id) return null;
+  return { me: authz.employee_id, authz, canLink: hasPerm(profile.email, authz, "report.share"), email: profile.email };
+}
+async function target(kind: Kind, id: string) {
+  const r = await supabaseAdmin().from(TABLE[kind]).select("id,name,owner_id,shared,shared_with").eq("id", id).maybeSingle();
+  return r.data as { id: string; name: string; owner_id: string; shared: boolean; shared_with: string[] } | null;
+}
+async function log(kind: Kind, id: string, actor: string, action: string, detail?: unknown, linkId?: string | null) {
+  await supabaseAdmin().from("share_events").insert({ target_kind: kind, target_id: id, actor_id: actor, action, detail: detail ?? null, link_id: linkId ?? null });
+}
+
+export async function GET(req: NextRequest) {
+  const c = await ctx(req); if (!c) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+  const kind = req.nextUrl.searchParams.get("kind") as Kind, id = req.nextUrl.searchParams.get("id") ?? "";
+  if (!(kind in TABLE) || !UUID.test(id)) return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+  const t = await target(kind, id);
+  if (!t) return reply({ error: "ไม่พบรายการ" }, 404);
+  const mine = t.owner_id === c.me;
+  if (!mine && !t.shared && !(t.shared_with ?? []).includes(c.me)) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+  const sb = supabaseAdmin();
+  const [links, events] = await Promise.all([
+    sb.from("share_links").select("id,token,label,mode,snapshot_at,expires_at,disabled_at,created_by,created_at,views,last_opened_at").eq("target_kind", kind).eq("target_id", id).order("created_at", { ascending: false }),
+    sb.from("share_events").select("id,action,detail,actor_id,link_id,at").eq("target_kind", kind).eq("target_id", id).order("at", { ascending: false }).limit(200),
+  ]);
+  const ids = [...new Set([t.owner_id, ...(t.shared_with ?? []), ...(links.data ?? []).map((l) => l.created_by), ...(events.data ?? []).map((e) => e.actor_id).filter(Boolean)])];
+  const emps = ids.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname,photo_url").in("id", ids)).data ?? []) : [];
+  const who = new Map(emps.map((e) => [e.id, { id: e.id, name: empName(e), photo: e.photo_url }]));
+  const now = Date.now();
+  return reply({
+    mine, can_link: c.canLink && mine, name: t.name, owner: who.get(t.owner_id) ?? null, shared: t.shared,
+    shared_with: (t.shared_with ?? []).map((x) => who.get(x) ?? { id: x, name: "?", photo: null }),
+    links: (links.data ?? []).map((l) => ({
+      ...l, token: mine ? l.token : undefined, created_by_name: who.get(l.created_by)?.name ?? "",
+      status: l.disabled_at ? "disabled" : l.expires_at && +new Date(l.expires_at) < now ? "expired" : "active",
+    })),
+    events: (events.data ?? []).map((e) => ({ ...e, actor: e.actor_id ? who.get(e.actor_id)?.name ?? "" : "" })),
+  });
+}
+
+export async function POST(req: NextRequest) {
+  if (!sameOrigin(req)) return reply({ error: "origin" }, 403);
+  const c = await ctx(req); if (!c) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+  const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!b) return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+  const sb = supabaseAdmin();
+
+  // ลิงก์ที่มีอยู่: ตรวจว่าเป็นของเจ้าของรายการ
+  const ownLink = async (linkId: string) => {
+    if (!UUID.test(linkId)) return null;
+    const l = (await sb.from("share_links").select("id,target_kind,target_id,label,expires_at,disabled_at").eq("id", linkId).maybeSingle()).data;
+    if (!l) return null;
+    const t = await target(l.target_kind as Kind, l.target_id);
+    return t && t.owner_id === c.me ? l : null;
+  };
+
+  if (b.action === "create") {
+    const kind = b.kind as Kind, id = String(b.id ?? "");
+    if (!(kind in TABLE) || !UUID.test(id)) return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+    const t = await target(kind, id);
+    if (!t || t.owner_id !== c.me) return reply({ error: "สร้างลิงก์ได้เฉพาะรายการของตัวเอง" }, 403);
+    if (!c.canLink) return reply({ error: "ไม่มีสิทธิ์สร้างลิงก์สาธารณะ (ต้องมีสิทธิ์แชร์รายงาน)" }, 403);
+    const mode = b.mode === "snapshot" ? "snapshot" : "live";
+    let snapshot: unknown = null;
+    if (mode === "snapshot") {
+      snapshot = b.snapshot;
+      if (!snapshot || typeof snapshot !== "object") return reply({ error: "ไม่มีข้อมูลภาพนิ่ง" }, 400);
+      const s = snapshot as { orders?: Record<string, unknown>[] };
+      if (Array.isArray(s.orders)) { // ภาพนิ่งตาราง: ตัดข้อมูลลูกค้า/ต้นทุนซ้ำ
+        if (s.orders.length > 20000) return reply({ error: "ภาพนิ่งใหญ่เกิน 20,000 บิล" }, 400);
+        for (const o of s.orders) { Object.assign(o, { customer_id: null, customer_name: null, customer_phone: null, cost_total: 0, gross_profit: 0, client_uuid: null }); for (const it of (o.items as Record<string, unknown>[] | undefined) ?? []) Object.assign(it, { unit_cost: 0, cost_total: 0, gross_profit: 0, serials: [] }); }
+      }
+      if (JSON.stringify(snapshot).length > 12_000_000) return reply({ error: "ภาพนิ่งใหญ่เกินไป" }, 400);
+    }
+    const days = b.days == null ? null : Math.min(3650, Math.max(1, Number(b.days)));
+    const row = {
+      target_kind: kind, target_id: id, token: randomBytes(24).toString("base64url"), label: String(b.label ?? "").trim().slice(0, 80) || null,
+      mode, snapshot, snapshot_at: mode === "snapshot" ? new Date().toISOString() : null, branches: await visibleBranchIds(c.authz),
+      expires_at: days ? new Date(Date.now() + days * 86400_000).toISOString() : null, created_by: c.me,
+    };
+    const r = await sb.from("share_links").insert(row).select("id,token").single();
+    if (r.error) return reply({ error: r.error.message }, 400);
+    await log(kind, id, c.me, "link_created", { label: row.label, mode, expires_at: row.expires_at }, r.data.id);
+    return reply({ ok: true, id: r.data.id, token: r.data.token });
+  }
+
+  if (b.action === "update") {
+    const l = await ownLink(String(b.link_id ?? ""));
+    if (!l) return reply({ error: "แก้ได้เฉพาะลิงก์ของรายการตัวเอง" }, 403);
+    const patch: Record<string, unknown> = {};
+    const changes: Record<string, unknown> = {};
+    if (typeof b.label === "string" && b.label.trim() !== (l.label ?? "")) { patch.label = b.label.trim().slice(0, 80) || null; changes.label = patch.label; }
+    if ("expires_at" in b) {
+      const v = b.expires_at === null ? null : new Date(String(b.expires_at));
+      if (v !== null && Number.isNaN(+v)) return reply({ error: "วันหมดอายุไม่ถูกต้อง" }, 400);
+      patch.expires_at = v ? v.toISOString() : null; changes.expires_at = patch.expires_at;
+    }
+    if (typeof b.disabled === "boolean" && b.disabled !== !!l.disabled_at) patch.disabled_at = b.disabled ? new Date().toISOString() : null;
+    if (!Object.keys(patch).length) return reply({ ok: true });
+    const r = await sb.from("share_links").update(patch).eq("id", l.id);
+    if (r.error) return reply({ error: r.error.message }, 500);
+    const kind = l.target_kind as Kind;
+    if ("disabled_at" in patch) await log(kind, l.target_id, c.me, patch.disabled_at ? "link_disabled" : "link_enabled", { label: l.label }, l.id);
+    if ("expires_at" in changes) await log(kind, l.target_id, c.me, "link_expiry_changed", { label: l.label, expires_at: changes.expires_at }, l.id);
+    if ("label" in changes) await log(kind, l.target_id, c.me, "link_renamed", { from: l.label, to: changes.label }, l.id);
+    return reply({ ok: true });
+  }
+
+  if (b.action === "delete") {
+    const l = await ownLink(String(b.link_id ?? ""));
+    if (!l) return reply({ error: "ลบได้เฉพาะลิงก์ของรายการตัวเอง" }, 403);
+    await sb.from("share_links").delete().eq("id", l.id);
+    await log(l.target_kind as Kind, l.target_id, c.me, "link_deleted", { label: l.label }, l.id);
+    return reply({ ok: true });
+  }
+
+  if (b.action === "people") {
+    const kind = b.kind as Kind, id = String(b.id ?? "");
+    if (!(kind in TABLE) || !UUID.test(id)) return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+    const t = await target(kind, id);
+    if (!t || t.owner_id !== c.me) return reply({ error: "แชร์ได้เฉพาะรายการของตัวเอง" }, 403);
+    const next = Array.isArray(b.shared_with) ? [...new Set(b.shared_with.map(String).filter((x) => UUID.test(x) && x !== c.me))].slice(0, 200) : t.shared_with ?? [];
+    const shared = typeof b.shared === "boolean" ? b.shared : t.shared;
+    const r = await sb.from(TABLE[kind]).update({ shared, shared_with: next }).eq("id", id);
+    if (r.error) return reply({ error: r.error.message }, 500);
+    const added = next.filter((x) => !(t.shared_with ?? []).includes(x)), removed = (t.shared_with ?? []).filter((x) => !next.includes(x));
+    const names = async (xs: string[]) => (xs.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", xs)).data ?? []).map(empName) : []);
+    if (shared !== t.shared) await log(kind, id, c.me, shared ? "shared_team_on" : "shared_team_off");
+    if (added.length) await log(kind, id, c.me, "people_added", { names: await names(added) });
+    if (removed.length) await log(kind, id, c.me, "people_removed", { names: await names(removed) });
+    return reply({ ok: true });
+  }
+  return reply({ error: "action ไม่ถูกต้อง" }, 400);
+}

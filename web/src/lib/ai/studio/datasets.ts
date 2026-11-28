@@ -35,7 +35,7 @@ export function salesBills(orders: Order[], ref: Ref, range: { from: Date; to: D
     const firstBrand = goods.find((i) => i.brand_id)?.brand_id ?? L.br.get(o.branch_id)?.brand_id ?? null;
     const sold = o.status === "completed" || o.status === "partially_refunded";
     return {
-      bill: o.id, date: ymd(at), hour: o.source === "lark" ? null : bkk(at).toISOString().slice(11, 13), weekday: WD[bkk(at).getUTCDay()],
+      bill: o.id, order_no: o.order_no, date: ymd(at), hour: o.source === "lark" ? null : bkk(at).toISOString().slice(11, 13), weekday: WD[bkk(at).getUTCDay()],
       branch: L.branchName(o.branch_id), brand: firstBrand ? L.bn.get(firstBrand) ?? "—" : "—",
       channel: CH_TH[o.channel] ?? o.channel, source: o.source === "lark" ? "Lark" : "POS",
       salesperson: L.em.get(o.salesperson_id ?? o.cashier_id ?? "") ?? null,
@@ -47,7 +47,7 @@ export function salesBills(orders: Order[], ref: Ref, range: { from: Date; to: D
     };
   });
   const fields: Field[] = [
-    F("bill", "บิล", "string", "id", undefined, "รหัสบิล (นับจำนวนบิลด้วย count หรือ count_distinct)"),
+    F("bill", "บิล", "string", "id", undefined, "รหัสบิล (นับจำนวนบิลด้วย count หรือ count_distinct)"), F("order_no", "เลขบิล", "string", "id"),
     F("date", "วันที่", "date", "time"), F("hour", "ชั่วโมง", "string", "dimension", undefined, "00–23 (บิลระบบเดิมไม่มีเวลา = null)"),
     F("weekday", "วันในสัปดาห์", "string", "dimension"), F("branch", "สาขา", "string", "dimension"), F("brand", "แบรนด์", "string", "dimension"),
     F("channel", "ช่องทาง", "string", "dimension"), F("source", "แหล่งข้อมูล", "string", "dimension", undefined, "POS = ระบบใหม่, Lark = ระบบเดิม"),
@@ -71,7 +71,7 @@ export function salesLines(orders: Order[], ref: Ref, range: { from: Date; to: D
     for (const i of o.items) {
       const p = i.product_id ? L.pr.get(i.product_id) : undefined;
       rows.push({
-        bill: o.id, date: ymd(at), branch: L.branchName(o.branch_id), brand: (i.brand_id && L.bn.get(i.brand_id)) || (p?.brand_id && L.bn.get(p.brand_id)) || "—",
+        bill: o.id, order_no: o.order_no, date: ymd(at), branch: L.branchName(o.branch_id), brand: (i.brand_id && L.bn.get(i.brand_id)) || (p?.brand_id && L.bn.get(p.brand_id)) || "—",
         sku: i.sku || null, product: i.name, category: p?.category_id ? L.cat.get(p.category_id) ?? "—" : "—",
         sale_type: i.sale_type ?? (i.kind === "service" ? "บริการ" : "สินค้า"), salesperson: L.em.get(i.salesperson_id ?? o.salesperson_id ?? "") ?? null,
         channel: CH_TH[o.channel] ?? o.channel, source: o.source === "lark" ? "Lark" : "POS", is_gift: !!i.is_gift,
@@ -81,7 +81,7 @@ export function salesLines(orders: Order[], ref: Ref, range: { from: Date; to: D
     }
   }
   const fields: Field[] = [
-    F("bill", "บิล", "string", "id"), F("date", "วันที่", "date", "time"), F("branch", "สาขา", "string", "dimension"), F("brand", "แบรนด์สินค้า", "string", "dimension"),
+    F("bill", "บิล", "string", "id"), F("order_no", "เลขบิล", "string", "id"), F("date", "วันที่", "date", "time"), F("branch", "สาขา", "string", "dimension"), F("brand", "แบรนด์สินค้า", "string", "dimension"),
     F("sku", "SKU", "string", "dimension"), F("product", "สินค้า", "string", "dimension"), F("category", "หมวดสินค้า", "string", "dimension"),
     F("sale_type", "ประเภทการขาย", "string", "dimension"), F("salesperson", "พนักงานขาย", "string", "dimension"), F("channel", "ช่องทาง", "string", "dimension"),
     F("source", "แหล่งข้อมูล", "string", "dimension"), F("is_gift", "ของแถม", "boolean", "dimension"),

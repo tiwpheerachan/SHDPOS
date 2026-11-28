@@ -1,628 +1,417 @@
 "use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles, Send, Save, Trash2, LayoutDashboard, Wand2, Bookmark, Pencil, Plus, X, Loader2, Download, Share2, GripVertical, BarChart3, Undo2, Redo2, ListTodo, ListPlus, ArrowUp, ArrowDown, Maximize2, Minimize2, Boxes } from "lucide-react";
+// =====================================================================
+// ผู้ช่วย AI · แดชบอร์ดอัจฉริยะ (รวมหน้า AI เดิม + AI Studio)
+//   แหล่งข้อมูลหลายชุด (ยอดขาย/มุมมองตาราง/สต๊อก/ลูกค้า) · คลังแดชบอร์ดสำเร็จรูป · AI ออกแบบหลายรอบ (สมมติฐาน→ทดลองคำนวณ→ออกแบบ→ตรวจ)
+//   กดกราฟเพื่อเจาะข้อมูล · ตัวกรองทั้งแดชบอร์ด · ย้อนกลับ/ทำซ้ำ · Excel · บันทึก/แชร์ (ทีม/รายคน/ลิงก์สาธารณะ + ประวัติ) · ข้อสังเกต→งานติดตาม
+//   เข้ามาได้จาก ?view=<มุมมองตาราง> · ?source=sales|stock|customers · ?dash=<แดชบอร์ดที่บันทึก>
+// =====================================================================
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Wand2, Loader2, Send, Save, Trash2, Database, Table2, Boxes, Users, ReceiptText, Rows3, Sparkles, CheckCircle2, AlertTriangle, Search, FlaskConical, ShieldCheck, Lightbulb, LayoutGrid, Share2, X, Undo2, Redo2, FileDown, ListPlus, ChevronDown, ChevronUp, Filter as FilterIcon, LayoutTemplate, Wrench, MessageSquarePlus } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
+import { can } from "@/lib/permissions";
 import { useToast } from "@/components/toast-host";
-import { listOrders, listEmployees, listProducts, stockAll } from "@/lib/data/repo";
-import type { Order, Employee, Product, StockLevel } from "@/lib/types";
-import { Card, CardHeader, Badge, EmptyState, KpiTile, Select } from "@/components/ui";
-import { FilterBar, useAdminScope, useDefaultFilter } from "@/components/admin/filters";
-import { filterOrders } from "@/lib/analytics";
-import { visibleBranchIds, can } from "@/lib/permissions";
-import { Sparkline } from "@/components/charts";
-import { WidgetBody, fmtWidget, widgetMetricLabel } from "@/components/admin/widget-body";
-import { BorderBeam } from "@/components/ui/border-beam";
-import { ThinkingOrb } from "@/components/ui/thinking-orb";
-import {
-  computeWidget, parsePrompt, localSuggestions, METRIC_LABEL, DIM_LABEL,
-  type View, type Widget, type WidgetData, type Ctx, type Metric, type Dimension, type Viz, type Transform,
-} from "@/lib/ai/engine";
-import { buildFactPack, localInsights, type Insight } from "@/lib/ai/facts";
-import { listViews, saveView, deleteView } from "@/lib/ai/views";
-import { ChartBuilder } from "@/components/admin/chart-builder";
-import { TaskDrawer } from "@/components/admin/task-drawer";
-import { listTasks, addTask, type Task, type TaskPriority } from "@/lib/ai/tasks";
-import { analyzeStock, type StockRow } from "@/lib/ai/stock";
-import { StockDrawer } from "@/components/admin/stock-drawer";
-import { dashboardShareUrl, dashboardFromHash } from "@/lib/ai/share";
-import { exportExcel } from "@/lib/ai/export-excel";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
-import { applySheetView } from "@/components/admin/sales-sheet";
-import { applyOrderFilters } from "@/lib/analytics";
-import { rangeToDates, EMPTY_FILTER, type AdminFilter } from "@/components/admin/filters";
-import { Table2 } from "lucide-react";
+import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
+import { useAdminScope, rangeToDates, type RangeKey } from "@/components/admin/filters";
+import { listCategories, stockAll } from "@/lib/data/repo";
+import type { CustomerRow, Ref } from "@/lib/ai/studio/datasets";
+import { buildDatasets, prevRangeOf, type SrcKey, type SheetViewLite } from "@/lib/ai/studio/build";
+import { runStudioAgent, type Progress, type Turn } from "@/lib/ai/studio/agent-client";
+import { lintDashboard } from "@/lib/ai/studio/lint";
+import { TEMPLATES, type Template } from "@/lib/ai/studio/templates";
+import type { Dataset, Filter, StudioDashboard, StudioWidget, Viz } from "@/lib/ai/studio/types";
+import { WidgetView, computeWidget, label as dimLabel, DrillHint, type DrillSel } from "@/components/admin/ai-studio/widget-view";
+import { DrillDrawer } from "@/components/admin/ai-studio/drill-drawer";
+import { ShareCenter } from "@/components/admin/share-center";
+import { downloadExcel } from "@/lib/export";
+import { addTask } from "@/lib/ai/tasks";
+import type { StockLevel } from "@/lib/types";
 
-// มุมมองตารางยอดขาย → ช่วงวันที่ (ช่วงสัมพัทธ์คำนวณใหม่ทุกครั้ง)
-type SheetView = { id: string; name: string; state: { page?: { filter?: Partial<AdminFilter> & { from?: string; to?: string }; src?: "all" | "pos" | "lark" } } & Record<string, unknown> };
-const viewRange = (v: SheetView) => {
-  const f = v.state.page?.filter;
-  if (f?.range && f.range !== "custom") return rangeToDates(f.range);
-  return f?.from && f?.to ? { from: new Date(f.from), to: new Date(f.to) } : rangeToDates("30d");
-};
+type Saved = { id: string; name: string; mine: boolean; owner: string; shared: boolean; updated_at: string };
+type Sources = { keys: SrcKey[]; range: RangeKey; viewId?: string | null };
+const VIZ_LABEL: Record<Viz, string> = { kpi: "ตัวเลข KPI", kpi_top: "KPI หมวดเด่น", line: "เส้น", area: "พื้นที่", bar: "แท่ง", hbar: "แท่งนอน", stacked_bar: "แท่งซ้อน", bar100: "แท่ง 100%", donut: "วงกลม", table: "ตาราง", pivot: "ตารางไขว้", heatmap: "แผนที่ความร้อน", scatter: "กระจาย" };
+const RANGES: [RangeKey, string][] = [["7d", "7 วัน"], ["30d", "30 วัน"], ["mtd", "เดือนนี้"], ["ytd", "ปีนี้"], ["all", "ทั้งหมด"]];
+const filterText = (f: Filter) => (f.op === "is_null" ? "(ไม่ระบุ)" : dimLabel(f.value));
 
-const uid = () => Math.random().toString(36).slice(2, 9);
-const METRICS: Metric[] = ["sales", "qty", "gp", "gp_pct", "orders", "aov", "discount", "discount_pct"];
-const DIMS: Dimension[] = ["branch", "brand", "product", "employee", "channel", "payment", "day", "weekday", "hour"];
-// มิติที่กดเจาะลึก (drill) ได้ — ต้องกรองออเดอร์ได้ชัด (ตัวเลขตรวจย้อนกลับได้)
-const DRILLABLE: Dimension[] = ["branch", "brand", "channel", "day", "weekday", "hour"];
-// มิติที่ใช้เป็น "แกนซ้อน" (stacked) ได้ — ระดับออเดอร์ (ไม่ใช่ราย item/วิธีจ่าย)
-const STACK_DIMS: Dimension[] = ["brand", "channel", "branch", "weekday", "hour", "day"];
-const defaultStackBy = (d?: Dimension | null): Dimension => (d === "brand" ? "channel" : "brand");
-type Drill = { dim: Dimension; key: string; label: string };
-function applyDrills(orders: Order[], drills: Drill[], ctx: Ctx): Order[] {
-  if (!drills.length) return orders;
-  const bb = new Map(ctx.branches.map((b) => [b.id, b.brand_id]));
-  const match = (o: Order, dr: Drill): boolean => {
-    const d = new Date(o.created_at);
-    switch (dr.dim) {
-      case "branch": return o.branch_id === dr.key;
-      case "brand": return (bb.get(o.branch_id) ?? "") === dr.key;
-      case "channel": return o.channel === dr.key;
-      case "day": return d.toLocaleDateString("en-CA") === dr.key;
-      case "weekday": return String(d.getDay()) === dr.key;
-      case "hour": return String(d.getHours()).padStart(2, "0") === dr.key;
-      default: return true;
-    }
-  };
-  return orders.filter((o) => drills.every((dr) => match(o, dr)));
-}
-
-type ChatMsg = { role: "user" | "assistant"; text: string; suggestions?: string[]; insights?: Insight[] };
-
-export default function AdminInsightsPage() {
-  const { locale } = useI18n();
+export default function AiAssistantPage() {
+  const { locale, L } = useI18n();
   const { employee } = useSession();
-  const { branches, brands } = useAdminScope();
   const toast = useToast();
-  const [filter, setFilter] = useDefaultFilter();
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [prompt, setPrompt] = useState("");
-  useEffect(() => { const qq = new URLSearchParams(window.location.search).get("q"); if (qq) setPrompt(qq); }, []); // คำถามจากช่องค้นหาอัจฉริยะ
-  const [thinking, setThinking] = useState(false);
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [view, setView] = useState<View | null>(null);
-  const [source, setSource] = useState<string | null>(null);
-  const [saved, setSaved] = useState<View[]>([]);
-  const [editId, setEditId] = useState<string | null>(null);
-  const [leftPct, setLeftPct] = useState(62);
-  const [builderOpen, setBuilderOpen] = useState(false);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [tasksOpen, setTasksOpen] = useState(false);
-  const [stock, setStock] = useState<StockLevel[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [stockOpen, setStockOpen] = useState(false);
-  const [drills, setDrills] = useState<Drill[]>([]);
-  const [hist, setHist] = useState({ i: -1, len: 0 });
-  const threadRef = useRef<HTMLDivElement>(null);
-  const contRef = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
-  const histRef = useRef<View[]>([]);
-  const hiRef = useRef(-1);
-  const skipHist = useRef(false);
-  const dragId = useRef<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
+  const scope = useAdminScope();
+  const [products] = useCatalogProducts();
+  const showCost = !!employee && can(employee, "report.cost");
 
-  // ── แดชบอร์ดจากมุมมองตารางยอดขาย (?view=<id>) — ข้อมูลสดตามตัวกรองของมุมมอง (POS + Lark) ──
-  const [srcView, setSrcView] = useState<SheetView | null>(null);
-  const [srcErr, setSrcErr] = useState("");
-  const askedRef = useRef(false);
-  const dashParam = useRef<string | null>(null);
-  useEffect(() => {
-    const u = new URLSearchParams(window.location.search); const id = u.get("view"); dashParam.current = u.get("dash");
-    if (!id) return;
-    void fetch("/api/admin/report-views?report=sales_sheet", { cache: "no-store" }).then((r) => r.json()).then((j) => {
-      const v = (j.views ?? []).find((x: SheetView) => x.id === id);
-      if (v) setSrcView(v); else setSrcErr(L("ไม่พบมุมมองนี้ หรือคุณไม่มีสิทธิ์เห็น", "View not found or not shared with you", "未找到此视图或无权查看"));
-    }).catch(() => setSrcErr(L("โหลดมุมมองไม่สำเร็จ", "Failed to load view", "加载视图失败")));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const srcRange = useMemo(() => (srcView ? viewRange(srcView) : { from: new Date(0), to: new Date(0) }), [srcView]);
-  const sales = useSalesData(srcRange, { enabled: !!srcView });
-  const viewOrders = useMemo(() => {
-    if (!srcView || sales.loading) return null;
-    const page = srcView.state.page ?? {};
-    let list = sales.orders;
-    if (page.src === "lark") list = list.filter((o) => o.source === "lark"); else if (page.src === "pos") list = list.filter((o) => o.source !== "lark");
-    list = applyOrderFilters(list, { ...EMPTY_FILTER, ...(page.filter ?? {}), range: "custom", from: srcRange.from, to: srcRange.to } as AdminFilter, { branches: sales.branches, products: [] });
-    return applySheetView(list, srcView.state, { branches: sales.branches, brands: sales.brands, employees: sales.employees });
-  }, [srcView, sales.loading, sales.orders, sales.branches, sales.brands, sales.employees, srcRange]);
-  useEffect(() => {
-    if (!viewOrders || !srcView) return;
-    setOrders(viewOrders); setEmployees(sales.employees);
-    setFilter({ ...filter, ...EMPTY_FILTER, range: "custom", from: srcRange.from, to: srcRange.to });
-  }, [viewOrders]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── undo/redo: บันทึก snapshot ของ view ทุกครั้งที่เปลี่ยน ──
-  useEffect(() => {
-    if (!view) return;
-    if (skipHist.current) { skipHist.current = false; return; }
-    if (histRef.current[hiRef.current] === view) return;
-    const h = histRef.current.slice(0, hiRef.current + 1);
-    h.push(view); histRef.current = h; hiRef.current = h.length - 1;
-    setHist({ i: hiRef.current, len: h.length });
-  }, [view]);
-  const undo = () => { if (hiRef.current <= 0) return; skipHist.current = true; hiRef.current -= 1; setView(histRef.current[hiRef.current]); setHist({ i: hiRef.current, len: histRef.current.length }); setEditId(null); };
-  const redo = () => { if (hiRef.current >= histRef.current.length - 1) return; skipHist.current = true; hiRef.current += 1; setView(histRef.current[hiRef.current]); setHist({ i: hiRef.current, len: histRef.current.length }); setEditId(null); };
-  const canUndo = hist.i > 0, canRedo = hist.i >= 0 && hist.i < hist.len - 1;
+  // ── แหล่งข้อมูล ──
+  const [keys, setKeys] = useState<SrcKey[]>(["sales_bills", "sales_lines"]);
+  const [range, setRange] = useState<RangeKey>("30d");
+  const [views, setViews] = useState<SheetViewLite[]>([]);
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [goal, setGoal] = useState("");
+  const [savedList, setSavedList] = useState<Saved[]>([]);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [srcOpen, setSrcOpen] = useState(true);
+  const pendingDash = useRef<{ spec: StudioDashboard; name: string } | null>(null);
+  const pendingTemplate = useRef<string | null>(null);
+  const loadSaved = useCallback(async () => { try { const r = await fetch("/api/admin/ai-dashboards", { cache: "no-store" }); const j = await r.json(); setSavedList(j.dashboards ?? []); } catch { /* */ } }, []);
 
   useEffect(() => {
-    if (!new URLSearchParams(window.location.search).get("view")) { void listOrders().then(setOrders); void listEmployees().then(setEmployees); } setSaved(listViews()); setTasks(listTasks());
-    void listProducts().then(setProducts); void stockAll().then(setStock);
-    try { const s = localStorage.getItem("shdpos.ai.split"); if (s) setLeftPct(Math.max(42, Math.min(75, Number(s)))); } catch { /* ignore */ }
-    const shared = dashboardFromHash(typeof window !== "undefined" ? window.location.hash : "");
-    if (shared) { setView(shared); setSource("shared"); setMessages([{ role: "assistant", text: L("เปิดแดชบอร์ดที่แชร์มาให้แล้ว ✨ (ตัวเลขคำนวณตามสิทธิ์ของคุณ)", "Opened shared dashboard ✨", "已打开分享的仪表盘 ✨") }]); }
+    const u = new URLSearchParams(window.location.search);
+    const v = u.get("view"), src = u.get("source"), dash = u.get("dash"), rg = u.get("range") as RangeKey | null;
+    if (v) setViewId(v);
+    if (src === "stock") setKeys(["stock"]); else if (src === "customers") setKeys(["customers"]); else if (src === "sales") setKeys(["sales_bills", "sales_lines"]);
+    if (rg) setRange(rg);
+    void fetch("/api/admin/report-views?report=sales_sheet", { cache: "no-store" }).then((r) => r.json()).then((j) => setViews(j.views ?? [])).catch(() => {});
+    void loadSaved();
+    if (dash) void fetch(`/api/admin/ai-dashboards?id=${encodeURIComponent(dash)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => {
+      if (!j.dashboard) { toast.push({ tone: "danger", title: j.error ?? L("เปิดแดชบอร์ดไม่ได้", "Can't open dashboard", "无法打开仪表盘") }); return; }
+      const s = j.dashboard.sources as Sources | undefined;
+      if (s?.keys?.length) setKeys(s.keys);
+      if (s?.range) setRange(s.range);
+      setViewId(s?.viewId ?? null);
+      setSavedId(j.dashboard.mine ? j.dashboard.id : null);
+      pendingDash.current = { spec: j.dashboard.spec, name: j.dashboard.name };
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight, behavior: "smooth" }); }, [messages, thinking]);
+  const view = views.find((v) => v.id === viewId) ?? null;
+  const cur = useMemo(() => {
+    const f = view?.state.page?.filter;
+    if (view && f) return f.range && f.range !== "custom" ? rangeToDates(f.range) : f.from && f.to ? { from: new Date(f.from), to: new Date(f.to) } : rangeToDates("30d");
+    return rangeToDates(range);
+  }, [view, range]);
+  const isAll = (view?.state.page?.filter?.range ?? range) === "all";
+  const prev = useMemo(() => prevRangeOf(cur, isAll), [cur, isAll]);
+  const loadRange = useMemo(() => ({ from: prev ? prev.from : cur.from, to: cur.to }), [cur, prev]);
+  const needSales = keys.some((k) => k.startsWith("sales")) || keys.includes("stock");
+  const sales = useSalesData(loadRange, { enabled: needSales });
+  const [stock, setStock] = useState<StockLevel[] | null>(null);
+  const [customers, setCustomers] = useState<CustomerRow[] | null>(null);
+  const [cats, setCats] = useState<{ id: string; name_th: string }[]>([]);
+  useEffect(() => { void listCategories().then((c) => setCats(c.map((x) => ({ id: x.id, name_th: x.name_th })))).catch(() => {}); }, []);
+  useEffect(() => { if (keys.includes("stock") && !stock) void stockAll().then(setStock).catch(() => setStock([])); }, [keys, stock]);
+  useEffect(() => { if (keys.includes("customers") && !customers) void fetch("/api/admin/customers?all=1", { cache: "no-store" }).then((r) => r.json()).then((j) => setCustomers(j.customers ?? [])).catch(() => setCustomers([])); }, [keys, customers]);
+  const ref: Ref = useMemo(() => ({
+    branches: [...sales.branches, ...scope.branches.filter((b) => !sales.branches.some((x) => x.id === b.id))],
+    brands: [...sales.brands, ...scope.brands.filter((b) => !sales.brands.some((x) => x.id === b.id))],
+    employees: sales.employees, products, categories: cats,
+  }), [sales.branches, sales.brands, sales.employees, scope.branches, scope.brands, products, cats]);
+  const datasets: Dataset[] = useMemo(() => buildDatasets({ keys, orders: sales.orders, ref, view, loadRange, cur, prev, stock, customers, showCost, salesReady: !sales.loading }),
+    [keys, sales.orders, sales.loading, view, ref, cur, prev, loadRange, stock, customers, showCost]);
+  const ready = datasets.length === keys.length && keys.length > 0;
+  const byId = useMemo(() => new Map(datasets.map((d) => [d.id, d])), [datasets]);
 
-  // ลากปรับขนาดซ้าย/ขวา
+  // ── แดชบอร์ด + ประวัติ (ย้อนกลับ/ทำซ้ำ) ──
+  const [dash, setDashRaw] = useState<StudioDashboard | null>(null);
+  const hist = useRef<{ list: StudioDashboard[]; i: number }>({ list: [], i: -1 });
+  const [, bump] = useState(0);
+  const setDash = useCallback((d: StudioDashboard | null, record = true) => {
+    setDashRaw(d);
+    if (d && record) { const h = hist.current; h.list = [...h.list.slice(0, h.i + 1), d].slice(-40); h.i = h.list.length - 1; bump((x) => x + 1); }
+  }, []);
+  const undo = () => { const h = hist.current; if (h.i > 0) { h.i--; setDashRaw(h.list[h.i]); bump((x) => x + 1); } };
+  const redo = () => { const h = hist.current; if (h.i < h.list.length - 1) { h.i++; setDashRaw(h.list[h.i]); bump((x) => x + 1); } };
+  const [dashName, setDashName] = useState("");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [progress, setProgress] = useState<Progress[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [meta, setMeta] = useState<{ provider: string; queries: number; fixes: number; note?: string } | null>(null);
+  const [chat, setChat] = useState("");
+  const [drill, setDrill] = useState<{ ds: Dataset; base: Filter[]; own: Filter[]; crumbs: string[] } | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const globals = useMemo(() => dash?.filters ?? [], [dash?.filters]);
+
   useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (!dragging.current || !contRef.current) return;
-      const r = contRef.current.getBoundingClientRect();
-      setLeftPct(Math.max(42, Math.min(75, ((e.clientX - r.left) / r.width) * 100)));
-    };
-    const up = () => { if (dragging.current) { dragging.current = false; document.body.style.userSelect = ""; try { localStorage.setItem("shdpos.ai.split", String(Math.round(leftPct))); } catch { /* ignore */ } } };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-  }, [leftPct]);
+    if (!ready || !pendingDash.current) return;
+    const { spec, name } = pendingDash.current; pendingDash.current = null;
+    setDash(lintDashboard(spec, datasets).dashboard); setDashName(name); setSrcOpen(false);
+  }, [ready, datasets, setDash]);
 
-  const scoped = useMemo(() => {
-    if (srcView) return orders; // จากมุมมอง: เซิร์ฟเวอร์ตัดตามสิทธิ์สาขาแล้ว (รวมร้าน/อีเวนต์ระบบเดิม)
-    const ids = visibleBranchIds(employee, branches.map((b) => b.id));
-    return orders.filter((o) => ids.includes(o.branch_id));
-  }, [orders, employee, branches, srcView]);
-  const ctxBranches = srcView ? sales.branches : branches;
-  const ctxBrands = srcView ? sales.brands : brands;
-  const ctx: Ctx = useMemo(() => ({ branches: ctxBranches, employees, brands: ctxBrands.map((b) => ({ id: b.id, name: b.name })) }), [ctxBranches, employees, ctxBrands]);
-  // เจาะลึก: กรองออเดอร์ตาม drill breadcrumb (ทั้งแดชบอร์ด + บทวิเคราะห์)
-  const drilled = useMemo(() => applyDrills(scoped, drills, ctx), [scoped, drills, ctx]);
-  const rows = useMemo(() => filterOrders(drilled, { ...filter, branches: ctxBranches }), [drilled, filter, ctxBranches]);
-  // fact pack: ตัวเลขจริง (ปัจจุบัน vs ช่วงก่อน) ให้ AI วิเคราะห์ + โชว์ delta
-  const facts = useMemo(() => buildFactPack(drilled, ctx, { from: filter.from, to: filter.to }, locale), [drilled, ctx, filter.from, filter.to, locale]);
-  const kpiDelta = (m: Metric): number | null => {
-    const t = facts.totals;
-    const map: Record<string, { deltaPct: number | null }> = { sales: t.sales, orders: t.orders, aov: t.aov, gp: t.gp, qty: t.units, discount: t.discount };
-    return map[m]?.deltaPct ?? null;
-  };
-
-  const prevRows = useMemo(() => {
-    const pf = new Date(facts.prevPeriod.from).getTime(), pt = new Date(facts.prevPeriod.to).getTime();
-    return drilled.filter((o) => { const t = new Date(o.created_at).getTime(); return t >= pf && t <= pt; });
-  }, [drilled, facts.prevPeriod.from, facts.prevPeriod.to]);
-
-  // วิเคราะห์สต๊อก (Days-of-Stock) — ความเร็วขายจากช่วง/ขอบเขตปัจจุบัน (ไม่เอา drill)
-  const stockAnalysis = useMemo(() => {
-    const ids = visibleBranchIds(employee, branches.map((b) => b.id));
-    const stockScoped = stock.filter((s) => ids.includes(s.branch_id));
-    const f = new Date(filter.from).getTime(), t = new Date(filter.to).getTime();
-    const periodOrders = scoped.filter((o) => { const x = new Date(o.created_at).getTime(); return x >= f && x <= t; });
-    return analyzeStock(periodOrders, stockScoped, products, { from: filter.from, to: filter.to });
-  }, [stock, products, scoped, employee, branches, filter.from, filter.to]);
-
-  const data = useMemo(() => {
-    const m = new Map<string, WidgetData>();
-    if (!view) return m;
-    for (const w of view.widgets) {
-      const wr = w.branchId ? rows.filter((o) => o.branch_id === w.branchId) : rows;
-      const needPrev = w.compare || w.viz === "waterfall";
-      const pw = needPrev ? (w.branchId ? prevRows.filter((o) => o.branch_id === w.branchId) : prevRows) : undefined;
-      m.set(w.id, computeWidget(wr, ctx, w, locale, pw));
-    }
-    return m;
-  }, [view, rows, prevRows, ctx, locale]);
-
-  if (employee && !can(employee, "report.employee_perf")) {
-    return <div className="p-6"><EmptyState icon={<Sparkles size={26} />} title={L("ไม่มีสิทธิ์ใช้ผู้ช่วย AI", "No AI access", "无 AI 权限")} /></div>;
-  }
-
-  async function onAsk(text: string) {
-    const q = text.trim();
-    if (!q || thinking) return;
-    const history: ChatMsg[] = [...messages, { role: "user", text: q }];
-    setMessages(history); setPrompt(""); setThinking(true); setEditId(null);
-    const minThink = new Promise((r) => setTimeout(r, 1100));
-    let reply = "", suggestions: string[] = [], insights: Insight[] = [], newView: View | null = view, src = "local";
+  async function ask(text: string, fresh: boolean) {
+    if (!ready || busy) return;
+    const base: Turn[] = fresh ? [] : turns;
+    const gText = globals.length ? `\n(ผู้ใช้กรองทั้งแดชบอร์ด: ${globals.map((f) => `${f.field}=${filterText(f)}`).join(", ")})` : "";
+    const prompt = fresh
+      ? `${text.trim() || L("ออกแบบแดชบอร์ดที่ช่วยตัดสินใจได้ดีที่สุดจากข้อมูลชุดนี้", "Design the most decision-useful dashboard from these datasets", "根据这些数据设计最有助于决策的仪表盘")}${view ? `\n(ข้อมูลมาจากมุมมองตาราง “${view.name}”)` : ""}${gText}`
+      : `${text}${gText}\n\nCurrent dashboard JSON (edit it and resubmit the full dashboard):\n${JSON.stringify({ ...dash, filters: undefined }).slice(0, 30000)}`;
+    setBusy(true); setProgress([]); setChat("");
+    abort.current = new AbortController();
     try {
-      const r = await fetch("/api/ai/ask", {
-        method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: history.map((m) => ({ role: m.role, content: m.text })), currentWidgets: view?.widgets ?? [], facts, locale }),
-      });
-      if (r.ok) {
-        const d = (await r.json()) as { reply: string; insights?: Insight[]; suggestions: string[]; widgets: Widget[] | null; provider?: string };
-        reply = d.reply || ""; suggestions = d.suggestions || []; insights = d.insights || []; src = d.provider || "ai";
-        if (d.widgets && d.widgets.length) newView = view ? { ...view, widgets: d.widgets } : { id: uid(), name: q.slice(0, 48), prompt: q, widgets: d.widgets, createdAt: new Date().toISOString() };
-      }
-    } catch { /* fall back */ }
-    if (src === "local" && !reply) {
-      const v = parsePrompt(q, locale); newView = v; src = "local";
-      reply = L("นี่คือภาพรวมจากข้อมูลจริง ✨", "Here's the picture from live data ✨", "基于实时数据 ✨");
-      suggestions = localSuggestions(v, locale);
-      insights = localInsights(facts, locale); // บทวิเคราะห์จากตัวเลขจริง (ออฟไลน์)
-    }
-    await minThink;
-    if (newView) setView(newView);
-    setSource(src);
-    setMessages((m) => [...m, { role: "assistant", text: reply || L("เรียบร้อย", "Done", "完成"), suggestions, insights }]);
-    setThinking(false);
+      const r = await runStudioAgent({ datasets, turns: [...base, { role: "user", text: prompt }], locale, signal: abort.current.signal, onProgress: (p) => setProgress((x) => [...x, p]) });
+      setDash({ ...r.dashboard, filters: fresh ? [] : globals }); setTurns(r.turns); if (fresh || !dashName) setDashName(r.dashboard.title);
+      setMeta({ provider: r.provider, queries: r.queries, fixes: r.issues.length, note: r.note }); setSrcOpen(false); setShowTemplates(false);
+    } catch (e) { if ((e as Error).name !== "AbortError") toast.push({ tone: "danger", title: L("สร้างแดชบอร์ดไม่สำเร็จ", "Failed", "失败"), body: e instanceof Error ? e.message : String(e) }); }
+    finally { setBusy(false); }
   }
 
-  // เปิดจากมุมมอง: ให้ AI ออกแบบแดชบอร์ดอัตโนมัติครั้งแรก (หรือเปิดแดชบอร์ดที่บันทึกไว้จากมุมมองนี้)
+  function applyTemplate(t: Template) {
+    const missing = t.needs.filter((k) => !keys.includes(k));
+    if (missing.length || !ready) { setKeys((k) => [...new Set([...k, ...missing])]); pendingTemplate.current = t.id; return; }
+    const d = lintDashboard(t.build({ cost: showCost }), datasets).dashboard;
+    setDash({ ...d, filters: [] }); setDashName(t.title); setTurns([]); setMeta(null); setShowTemplates(false); setSrcOpen(false); setSavedId(null);
+  }
   useEffect(() => {
-    if (!srcView || !viewOrders || askedRef.current || orders !== viewOrders) return;
-    askedRef.current = true;
-    const savedDash = dashParam.current ? listViews().find((v) => v.id === dashParam.current) : null;
-    if (savedDash) { setView(savedDash); setMessages([{ role: "assistant", text: L(`เปิดแดชบอร์ด “${savedDash.name}” ด้วยข้อมูลสดจากมุมมอง “${srcView.name}”`, `Opened “${savedDash.name}” with live data from view “${srcView.name}”`, `已用视图“${srcView.name}”的实时数据打开“${savedDash.name}”`) }]); return; }
-    void onAsk(L(
-      `ออกแบบแดชบอร์ดที่เหมาะที่สุดจากข้อมูลมุมมอง “${srcView.name}” (${viewOrders.length} บิล): KPI หลัก, แนวโน้มยอดขาย, แยกตามสาขา/แบรนด์/พนักงาน/ช่องทาง/สินค้าขายดี ตามที่ข้อมูลน่าสนใจ`,
-      `Design the best dashboard from view “${srcView.name}” (${viewOrders.length} bills): key KPIs, sales trend, and the most insightful breakdowns (branch/brand/staff/channel/top products)`,
-      `基于视图“${srcView.name}”（${viewOrders.length} 单）设计最佳仪表盘：核心 KPI、销售趋势及最有价值的拆分`));
-  }, [srcView, viewOrders, orders]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!ready || !pendingTemplate.current) return;
+    const t = TEMPLATES.find((x) => x.id === pendingTemplate.current); pendingTemplate.current = null;
+    if (t) applyTemplate(t);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const mutate = (fn: (ws: Widget[]) => Widget[]) => setView((v) => (v ? { ...v, widgets: fn(v.widgets) } : v));
-  const patchWidget = (id: string, p: Partial<Widget>) => mutate((ws) => ws.map((w) => (w.id === id ? normalize({ ...w, ...p }) : w)));
-  const removeWidget = (id: string) => { mutate((ws) => ws.filter((w) => w.id !== id)); if (editId === id) setEditId(null); };
-  const addFromBuilder = (w: Widget) => {
-    setView((v) => v ? { ...v, widgets: [...v.widgets, w] } : { id: uid(), name: L("แดชบอร์ดใหม่", "New dashboard", "新仪表盘"), prompt: "", widgets: [w], createdAt: new Date().toISOString() });
-  };
-  const onDrill = (dim: Dimension, key: string, label: string) => setDrills((d) => [...d.filter((x) => x.dim !== dim), { dim, key, label }]);
+  async function save(asNew = false): Promise<string | null> {
+    if (!dash) return null;
+    const name = (dashName || dash.title).trim();
+    try {
+      const r = await fetch("/api/admin/ai-dashboards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: asNew ? undefined : savedId ?? undefined, name, spec: dash, sources: { keys, range, viewId } satisfies Sources }) });
+      const j = await r.json(); if (!r.ok) throw Error(j.error);
+      setSavedId(j.id); await loadSaved();
+      toast.push({ tone: "ok", title: L(`บันทึก “${name}” แล้ว`, `Saved “${name}”`, `已保存“${name}”`), body: L("เปิดใหม่จะคำนวณจากข้อมูลล่าสุดเสมอ", "Reopening always uses live data", "重新打开时使用最新数据") });
+      const u = new URL(window.location.href); u.searchParams.set("dash", j.id); window.history.replaceState(null, "", u.toString());
+      return j.id as string;
+    } catch (e) { toast.push({ tone: "danger", title: L("บันทึกไม่สำเร็จ", "Save failed", "保存失败"), body: e instanceof Error ? e.message : String(e) }); return null; }
+  }
+  async function openShare() { const sid = savedId ?? (await save()); if (sid) setSharing(true); }
+  async function remove(d: Saved) { await fetch(`/api/admin/ai-dashboards?id=${d.id}`, { method: "DELETE" }); if (savedId === d.id) setSavedId(null); await loadSaved(); }
+  const patchWidget = (id: string, p: Partial<StudioWidget>) => dash && setDash(lintDashboard({ ...dash, widgets: dash.widgets.map((w) => (w.id === id ? { ...w, ...p } : w)) }, datasets).dashboard);
+  const setGlobals = (fs: Filter[]) => dash && setDash({ ...dash, filters: fs });
+  const addGlobals = (fs: Filter[]) => setGlobals([...globals.filter((g) => !fs.some((f) => f.field === g.field && f.bucket === g.bucket)), ...fs]);
 
-  // ── จัดวางการ์ด: ปรับกว้าง (span) + ย้ายลำดับ (ปุ่ม/ลาก) ──
-  const setSpan = (id: string, span: 1 | 2) => patchWidget(id, { span });
-  // ย้ายการ์ดกราฟสลับกับเพื่อนบ้าน (คง KPI ไว้ที่เดิม)
-  const moveChart = (id: string, dir: -1 | 1) => setView((v) => {
-    if (!v) return v;
-    const ws = [...v.widgets];
-    const chartIdx = ws.map((w, i) => ({ w, i })).filter((x) => x.w.viz !== "kpi").map((x) => x.i);
-    const pos = chartIdx.findIndex((i) => ws[i].id === id);
-    const target = pos + dir;
-    if (pos < 0 || target < 0 || target >= chartIdx.length) return v;
-    const a = chartIdx[pos], b = chartIdx[target];
-    [ws[a], ws[b]] = [ws[b], ws[a]];
-    return { ...v, widgets: ws };
-  });
-  // ลากวางเพื่อสลับตำแหน่ง (ย้ายการ์ดที่ลากไปไว้หน้าการ์ดเป้าหมาย)
-  const reorderChart = (fromId: string, toId: string) => setView((v) => {
-    if (!v || fromId === toId) return v;
-    const ws = [...v.widgets];
-    const from = ws.findIndex((w) => w.id === fromId);
-    if (from < 0) return v;
-    const [moved] = ws.splice(from, 1);
-    const to = ws.findIndex((w) => w.id === toId);
-    if (to < 0) return v;
-    ws.splice(to, 0, moved);
-    return { ...v, widgets: ws };
-  });
+  function exportExcel() {
+    if (!dash) return;
+    const rows: { card: string; group: string; measure: string; value: string }[] = [];
+    for (const w of dash.widgets) {
+      const c = computeWidget(w, byId.get(w.query.dataset), globals);
+      if ("error" in c) continue;
+      const dims = c.cur.columns.filter((x) => x.kind === "dim"), ms = c.cur.columns.filter((x) => x.kind === "measure");
+      for (const r of c.cur.rows) for (const m of ms) rows.push({ card: w.title, group: dims.map((d) => dimLabel(r[d.key])).join(" · ") || "รวม", measure: m.label, value: String(r[m.key] ?? "") });
+    }
+    downloadExcel(`${(dashName || "dashboard").replace(/[\\/:*?"<>|]/g, "-")}.xls`, [{ key: "card", label: "การ์ด" }, { key: "group", label: "กลุ่ม" }, { key: "measure", label: "ตัวชี้วัด" }, { key: "value", label: "ค่า" }], rows, dashName);
+  }
+  // ภาพนิ่งสำหรับลิงก์สาธารณะ: ผลรวมของทุกการ์ด (ไม่มีข้อมูลรายแถว)
+  const snapshot = () => (dash ? { name: dashName || dash.title, spec: dash, results: Object.fromEntries(dash.widgets.map((w) => [w.id, computeWidget(w, byId.get(w.query.dataset), globals)])) } : null);
 
-  function onSave() {
-    if (!view) return;
-    const name = window.prompt(L("ตั้งชื่อมุมมอง", "Name this view", "命名视图"), view.name);
-    if (!name) return;
-    const v = { ...view, name, id: view.id || uid(), createdAt: new Date().toISOString(), sourceViewId: srcView?.id ?? view.sourceViewId };
-    setView(v); setSaved(saveView(v));
-  }
-  function recall(v: View) {
-    if (v.sourceViewId && v.sourceViewId !== srcView?.id) { window.location.href = `/admin/insights?view=${encodeURIComponent(v.sourceViewId)}&dash=${encodeURIComponent(v.id)}`; return; } setView(v); setSource(null); setEditId(null); setMessages([{ role: "assistant", text: L(`เปิดมุมมอง “${v.name}” ให้แล้ว`, `Opened “${v.name}”`, `已打开“${v.name}”`), suggestions: localSuggestions(v, locale) }]); }
-  function reset() { setMessages([]); setView(null); setSource(null); setEditId(null); setPrompt(""); setDrills([]); histRef.current = []; hiRef.current = -1; setHist({ i: -1, len: 0 }); if (typeof window !== "undefined" && window.location.hash) history.replaceState(null, "", window.location.pathname); }
+  // ตัวกรองด่วน (แบรนด์/สาขา) จากค่าที่มีในข้อมูล
+  const quick = useMemo(() => {
+    const vals = (field: string) => {
+      const m = new Map<string, number>();
+      for (const d of datasets) if (d.fields.some((f) => f.key === field)) for (const r of d.rows) { const v = r[field]; if (v != null && v !== "" && v !== "—") m.set(String(v), (m.get(String(v)) ?? 0) + 1); }
+      return [...m].sort((a, b) => b[1] - a[1]).map(([v]) => v);
+    };
+    return { brand: vals("brand").slice(0, 8), branch: vals("branch").slice(0, 80) };
+  }, [datasets]);
+  const gVal = (field: string) => globals.find((g) => g.field === field && !g.bucket && g.op === "eq")?.value as string | undefined;
+  const setQuick = (field: string, v: string | null) => setGlobals([...globals.filter((g) => !(g.field === field && !g.bucket)), ...(v ? [{ field, op: "eq" as const, value: v }] : [])]);
 
-  function onShare() {
-    if (!view) return;
-    // ลิงก์หน้าแดชบอร์ดเดี่ยว (/dashboard) — เปิดเหมือนเว็บหนึ่งหน้า กดเข้าระบบได้
-    const url = dashboardShareUrl(view.name, view.widgets);
-    const done = () => toast.push({ tone: "ok", title: L("คัดลอกลิงก์แดชบอร์ดแล้ว", "Dashboard link copied", "已复制仪表盘链接"), body: L("เปิดได้เหมือนเว็บหนึ่งหน้า · ผู้เปิดเข้าสู่ระบบแล้วดูได้", "Opens as its own page · recipient signs in to view", "作为独立页面打开") });
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(done, () => window.prompt(L("คัดลอกลิงก์นี้", "Copy this link", "复制此链接"), url));
-    else window.prompt(L("คัดลอกลิงก์นี้", "Copy this link", "复制此链接"), url);
-  }
-  function onExport() {
-    if (!view) return;
-    exportExcel(view, data, locale);
-    toast.push({ tone: "ok", title: L("ดาวน์โหลด Excel แล้ว", "Excel downloaded", "已下载 Excel") });
-  }
-  // บทวิเคราะห์ → งานติดตาม (ความสำคัญจากโทน · ผูกสาขาที่กำลังเจาะอยู่ ถ้ามี)
-  const toneToPriority: Record<string, TaskPriority> = { warn: "high", info: "med", ok: "low" };
-  function createTaskFromInsight(text: string, tone?: string) {
-    const branchId = drills.find((d) => d.dim === "branch")?.key ?? null;
-    setTasks(addTask({ title: text, priority: toneToPriority[tone ?? "info"] ?? "med", branchId, source: "insight" }));
-    toast.push({ tone: "ok", title: L("เพิ่มเป็นงานติดตามแล้ว", "Added to follow-up tasks", "已加入跟进任务") });
-  }
-  const openTaskCount = tasks.filter((t) => t.status !== "done").length;
-  // สต๊อก → งานเติม (เชื่อมกับระบบงานติดตาม)
-  function onRestock(r: StockRow) {
-    const dl = r.daysLeft == null ? null : Math.round(r.daysLeft);
-    const tail = r.onHand <= 0 ? L(" (หมด)", " (out)", " (缺货)") : dl != null ? L(` (เหลือ ~${dl} วัน)`, ` (~${dl}d left)`, ` (~${dl}天)`) : "";
-    setTasks(addTask({ title: L(`เติมสต๊อก ${r.name}${tail}`, `Restock ${r.name}${tail}`, `补货 ${r.name}${tail}`), priority: (r.status === "out" || r.status === "critical") ? "high" : "med", source: "insight" }));
-    toast.push({ tone: "ok", title: L("เพิ่มงานเติมสต๊อกแล้ว", "Restock task added", "已加入补货任务") });
-  }
+  if (employee && !can(employee, "report.employee_perf")) return <div className="p-6 text-sm text-muted">{L("ไม่มีสิทธิ์ใช้ผู้ช่วย AI", "No AI access", "无 AI 权限")}</div>;
 
-  const EXAMPLES = [
-    L("ยอดขายรายสาขา", "Sales by branch", "各门店销售"),
-    L("สินค้าขายดี 10 อันดับ", "Top 10 products", "热销商品前10"),
-    L("กำไรต่อพนักงาน", "Profit by staff", "员工毛利"),
-    L("ช่วยวิเคราะห์ว่าสาขาไหนน่าห่วง", "Which branch needs attention?", "哪个门店需关注"),
+  const SRC: { key: SrcKey; icon: typeof ReceiptText; label: string; sub: string }[] = [
+    { key: "sales_bills", icon: ReceiptText, label: L("ยอดขายรายบิล", "Sales by bill", "按单销售"), sub: "POS + Lark" },
+    { key: "sales_lines", icon: Rows3, label: L("ยอดขายรายสินค้า", "Sales by item", "按商品销售"), sub: L("SKU · หมวด · ประเภทการขาย", "SKU · category · sale type", "SKU · 类别") },
+    { key: "stock", icon: Boxes, label: L("สต๊อกปัจจุบัน", "Current stock", "当前库存"), sub: L("พอขายกี่วัน · มูลค่า", "Days of stock · value", "可售天数 · 价值") },
+    { key: "customers", icon: Users, label: L("ลูกค้า", "Customers", "顾客"), sub: L("กลุ่ม · ยอดสะสม (ไม่มีชื่อ/เบอร์)", "Segments · spend (no PII)", "分群 · 消费（无隐私）") },
   ];
-  const srcLabel = source === "deepseek" ? "DeepSeek" : source === "anthropic" ? "Claude" : source === "shared" ? L("แชร์", "Shared", "分享") : source === "local" ? L("AI ในเครื่อง", "On-device", "本地 AI") : "AI";
+  const P_ICON = { thinking: Sparkles, query: FlaskConical, validate: ShieldCheck, fix: AlertTriangle, done: CheckCircle2, fallback: Lightbulb };
+  const h = hist.current;
+  const fieldLabel = (k: string) => datasets.flatMap((d) => d.fields).find((f) => f.key === k)?.label ?? k;
 
   return (
-    <div className="relative p-4 sm:p-6 w-full flex flex-col lg:h-[calc(100dvh-74px)] lg:overflow-hidden" style={{ backgroundImage: "radial-gradient(rgb(var(--c-ink) / 0.055) 1px, transparent 1.3px)", backgroundSize: "22px 22px" }}>
-      <style>{"@keyframes shd-typ{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}"}</style>
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 mb-3">
+    <div className="p-4 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold flex items-center gap-2"><Wand2 size={20} className="text-brand" />{L("ผู้ช่วย AI · สนทนา & แดชบอร์ด", "AI · Chat & dashboard", "AI 对话与仪表盘")}
-            <a href="/admin/insights/studio" className="ml-2 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium">AI Studio <span className="text-[10px] px-1 rounded bg-white/25">{L("ใหม่", "New", "新")}</span></a></h1>
-          <p className="text-sm text-muted">{L("แชตด้านขวา · แดชบอร์ดด้านซ้าย (ลากแบ่งปรับขนาด) · ดาวน์โหลด Excel / แชร์ลิงก์ได้", "Chat right · dashboard left (drag to resize) · export Excel / share link", "右侧对话 · 左侧仪表盘（拖动调整）· 导出 Excel / 分享")}</p>
+          <h1 className="text-xl font-bold flex items-center gap-2"><Wand2 size={20} className="text-brand" />{L("ผู้ช่วย AI · แดชบอร์ดอัจฉริยะ", "AI assistant · smart dashboards", "AI 助手 · 智能仪表盘")}</h1>
+          <p className="text-xs text-muted mt-0.5">{L("เลือกข้อมูล → ใช้แดชบอร์ดสำเร็จรูป หรือให้ AI คิดหลายมุม ทดลองคำนวณจริง และตรวจตัวเลขทุกการ์ด · กดกราฟเพื่อเจาะข้อมูล · ข้อมูลรายบิลไม่ออกจากเครื่อง", "Pick data → use a template or let AI explore, test with real numbers and verify every card · click charts to drill down", "选择数据 → 使用模板或让 AI 多角度探索、试算并校验 · 点击图表下钻")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={() => setStockOpen(true)} className="relative inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-line text-sm hover:bg-surface2 hover:text-brand">
-            <Boxes size={15} />{L("สต๊อก", "Stock", "库存")}
-            {stockAnalysis.summary.out + stockAnalysis.summary.critical > 0 ? <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-semibold grid place-items-center">{stockAnalysis.summary.out + stockAnalysis.summary.critical}</span> : null}
-          </button>
-          <button onClick={() => setTasksOpen(true)} className="relative inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-line text-sm hover:bg-surface2 hover:text-brand">
-            <ListTodo size={15} />{L("งานติดตาม", "Tasks", "任务")}
-            {openTaskCount ? <span className="ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand text-white text-[10px] font-semibold grid place-items-center">{openTaskCount}</span> : null}
-          </button>
-        {saved.length ? (
-          <>
-            <span className="w-px h-5 bg-line mx-0.5" />
-            <Bookmark size={12} className="text-muted" />
-            {saved.map((v) => (
-              <span key={v.id} className="group inline-flex items-center gap-1 text-xs pl-2.5 pr-1 py-1 rounded-full bg-surface2 border border-line">
-                <button onClick={() => recall(v)} className="hover:text-brand">{v.name}</button>
-                <button onClick={() => setSaved(deleteView(v.id))} className="opacity-40 group-hover:opacity-100 hover:text-danger p-0.5"><Trash2 size={11} /></button>
-              </span>
-            ))}
-          </>
-        ) : null}
-        </div>
-      </div>
-
-      {srcView || srcErr ? (
-        <div className="shrink-0 mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-brand/30 bg-brand/[0.05] px-3 py-2 text-xs">
-          <Table2 size={14} className="text-brand" />
-          {srcErr ? <span className="text-danger">{srcErr}</span> : <>
-            <span>{L("ข้อมูลจากมุมมองตาราง", "Data from sheet view", "数据来自表格视图")} <b translate="no">“{srcView!.name}”</b></span>
-            <span className="text-muted">{sales.loading || !viewOrders ? L("กำลังโหลดข้อมูล…", "Loading…", "加载中…") : L(`${viewOrders.length.toLocaleString()} บิล · ข้อมูลสด POS + Lark`, `${viewOrders.length.toLocaleString()} bills · live POS + Lark`, `${viewOrders.length.toLocaleString()} 单 · 实时 POS + Lark`)}</span>
-          </>}
-          <span className="flex-1" />
-          <a href="/admin/sales?tab=bills" className="text-brand hover:underline">{L("กลับไปตาราง", "Back to sheet", "返回表格")}</a>
-          <a href="/admin/insights" className="text-muted hover:text-ink">{L("ออกจากโหมดมุมมอง", "Exit view mode", "退出视图模式")}</a>
-        </div>
-      ) : null}
-      <div className="shrink-0"><FilterBar value={filter} onChange={setFilter} branches={ctxBranches} brands={ctxBrands} /></div>
-
-      <div ref={contRef} className="flex flex-col lg:flex-row gap-4 mt-4 lg:flex-1 lg:min-h-0" style={{ ["--lw" as string]: `${leftPct}%` }}>
-        {/* ── ซ้าย: แดชบอร์ด (ปรับขนาดได้ · เลื่อนในกรอบตัวเอง) ── */}
-        <div className="w-full lg:w-[var(--lw)] min-w-0 space-y-4 lg:h-full lg:overflow-y-auto lg:pr-1">
-          {thinking && !view ? (
-            <div className="grid place-items-center min-h-[52vh]"><ThinkingOrb size={168} text={L("กำลังคิด", "Thinking", "思考中")} /></div>
-          ) : view ? (
-            <>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2"><p className="font-semibold truncate max-w-[40vw]">{view.name}</p><Badge tone="brand">{srcLabel}</Badge></div>
-                <div className="flex items-center gap-1.5">
-                  <IconBtn2 onClick={undo} disabled={!canUndo} title={L("ย้อนกลับ", "Undo", "撤销")}><Undo2 size={15} /></IconBtn2>
-                  <IconBtn2 onClick={redo} disabled={!canRedo} title={L("ทำซ้ำ", "Redo", "重做")}><Redo2 size={15} /></IconBtn2>
-                  <span className="w-px h-6 bg-line mx-0.5" />
-                  <ToolBtn onClick={() => setBuilderOpen(true)} icon={<BarChart3 size={14} />} label={L("สร้างกราฟ", "New chart", "建图")} />
-                  <ToolBtn onClick={onExport} icon={<Download size={14} />} label="Excel" />
-                  <ToolBtn onClick={onShare} icon={<Share2 size={14} />} label={L("แชร์", "Share", "分享")} />
-                  <button onClick={onSave} className="h-9 px-3 rounded-xl bg-brand text-white text-sm hover:bg-brandHover inline-flex items-center gap-1.5"><Save size={14} />{L("บันทึก", "Save", "保存")}</button>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-muted -mt-1">
-                {L(
-                  `ขอบเขต ${facts.scope.branchesInScope} สาขา (มีขาย ${facts.scope.branchesWithSales}) · เทียบ ${facts.period.days} วันก่อนหน้า · ล่าสุด ${facts.scope.latestOrder ? new Date(facts.scope.latestOrder).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "—"} · ${srcView ? "ข้อมูลสดจากมุมมอง (POS + Lark)" : "เฉพาะข้อมูลที่ซิงก์ในเครื่อง"}`,
-                  `Scope ${facts.scope.branchesInScope} branches (${facts.scope.branchesWithSales} selling) · vs ${facts.period.days}d prior · latest ${facts.scope.latestOrder ? new Date(facts.scope.latestOrder).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—"} · ${srcView ? "live data from the view (POS + Lark)" : "local synced data only"}`,
-                  `范围 ${facts.scope.branchesInScope} 门店 · 对比前 ${facts.period.days} 天 · ${srcView ? "视图实时数据 (POS + Lark)" : "仅本地同步数据"}`,
-                )}
-              </p>
-
-              {drills.length ? (
-                <div className="flex flex-wrap items-center gap-1.5 -mt-1">
-                  <span className="text-[11px] text-muted">{L("กำลังเจาะ:", "Drilling:", "钻取：")}</span>
-                  {drills.map((dr) => (
-                    <span key={dr.dim} className="inline-flex items-center gap-1 text-[11px] pl-2 pr-1 py-0.5 rounded-full bg-brand/12 text-brand border border-brand/25">
-                      {DIM_LABEL[dr.dim][locale]}: <b className="font-semibold">{dr.label}</b>
-                      <button onClick={() => setDrills((d) => d.filter((x) => x.dim !== dr.dim))} className="hover:text-danger"><X size={11} /></button>
-                    </span>
-                  ))}
-                  <button onClick={() => setDrills([])} className="text-[11px] text-muted hover:text-danger underline">{L("ล้างทั้งหมด", "Clear all", "全部清除")}</button>
-                </div>
-              ) : null}
-
-              {view.widgets.some((w) => w.viz === "kpi") ? (
-                <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-                  {view.widgets.filter((w) => w.viz === "kpi").map((w) => (
-                    <div key={w.id} className="relative group">
-                      <KpiTile label={w.title || widgetMetricLabel(w, locale)} value={fmtWidget(w, data.get(w.id)?.total ?? 0)} delta={w.formula ? null : kpiDelta(w.metric)} variant="ink"
-                        spark={(() => { const s = data.get(w.id)?.series; return s && s.length > 2 ? <Sparkline values={s} color="rgba(255,255,255,0.55)" height={28} /> : undefined; })()} />
-                      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <IconBtn onClick={() => setEditId(editId === w.id ? null : w.id)} ink><Pencil size={12} /></IconBtn>
-                        <IconBtn onClick={() => removeWidget(w.id)} ink><Trash2 size={12} /></IconBtn>
-                      </div>
-                      {editId === w.id ? <EditPanel w={w} branches={branches} locale={locale} L={L} onChange={(p) => patchWidget(w.id, p)} onClose={() => setEditId(null)} /> : null}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-
-              <div className="grid xl:grid-cols-2 gap-4">
-                {view.widgets.filter((w) => w.viz !== "kpi").map((w) => (
-                  <div key={w.id}
-                    className={`relative group transition-all ${w.span === 2 ? "xl:col-span-2" : ""} ${dragOverId === w.id ? "ring-2 ring-brand/50 rounded-2xl" : ""}`}
-                    onDragOver={(e) => { if (dragId.current && dragId.current !== w.id) { e.preventDefault(); setDragOverId(w.id); } }}
-                    onDragLeave={() => setDragOverId((p) => (p === w.id ? null : p))}
-                    onDrop={(e) => { e.preventDefault(); if (dragId.current) reorderChart(dragId.current, w.id); dragId.current = null; setDragOverId(null); }}>
-                    <WidgetCard widget={w} data={data.get(w.id)} locale={locale} L={L}
-                  onDrill={w.dimension && DRILLABLE.includes(w.dimension) && (w.viz === "bar" || w.viz === "hbar" || w.viz === "donut") ? (k, l) => onDrill(w.dimension as Dimension, k, l) : undefined} />
-                    <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button draggable onDragStart={(e) => { dragId.current = w.id; e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { dragId.current = null; setDragOverId(null); }}
-                        title={L("ลากเพื่อย้าย", "Drag to move", "拖动移动")} className="w-6 h-6 rounded-lg grid place-items-center border bg-surface border-line text-muted hover:text-brand hover:border-brand/40 cursor-grab active:cursor-grabbing"><GripVertical size={13} /></button>
-                      <IconBtn onClick={() => moveChart(w.id, -1)} title={L("ย้ายขึ้น", "Move up", "上移")}><ArrowUp size={13} /></IconBtn>
-                      <IconBtn onClick={() => moveChart(w.id, 1)} title={L("ย้ายลง", "Move down", "下移")}><ArrowDown size={13} /></IconBtn>
-                      <IconBtn onClick={() => setSpan(w.id, w.span === 2 ? 1 : 2)} title={w.span === 2 ? L("กว้างครึ่ง", "Half width", "半宽") : L("กว้างเต็มแถว", "Full width", "整行")}>{w.span === 2 ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</IconBtn>
-                      <IconBtn onClick={() => setEditId(editId === w.id ? null : w.id)}><Pencil size={13} /></IconBtn>
-                      <IconBtn onClick={() => removeWidget(w.id)}><Trash2 size={13} /></IconBtn>
-                    </div>
-                    {editId === w.id ? <EditPanel w={w} branches={branches} locale={locale} L={L} onChange={(p) => patchWidget(w.id, p)} onClose={() => setEditId(null)} /> : null}
+          <button onClick={() => setShowTemplates((v) => !v)} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><LayoutTemplate size={14} />{L("แดชบอร์ดสำเร็จรูป", "Templates", "模板")}</button>
+          {savedList.length ? (
+            <details className="relative">
+              <summary className="list-none cursor-pointer h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><LayoutGrid size={14} />{L("ที่บันทึกไว้", "Saved", "已保存")} ({savedList.length})</summary>
+              <div className="absolute right-0 mt-1 w-80 max-h-[60vh] overflow-auto z-40 bg-surface border border-line rounded-xl shadow-pop p-1.5">
+                {savedList.map((d) => (
+                  <div key={d.id} className="group flex items-center gap-1 rounded-lg hover:bg-surface2">
+                    <a href={`/admin/insights?dash=${d.id}`} className="flex-1 min-w-0 px-2.5 py-2">
+                      <span className="block text-[13px] font-medium truncate" translate="no">{d.name}</span>
+                      <span className="block text-[10.5px] text-muted">{d.mine ? (d.shared ? L("แชร์ให้ทีมแล้ว", "Shared with team", "已共享") : L("ของฉัน", "Mine", "我的")) : `${L("โดย", "by", "作者")} ${d.owner}`}</span>
+                    </a>
+                    {d.mine ? <button title={L("ลบ", "Delete", "删除")} onClick={() => void remove(d)} className="p-1.5 rounded-md text-muted hover:text-danger opacity-0 group-hover:opacity-100"><Trash2 size={13} /></button> : null}
                   </div>
                 ))}
               </div>
-            </>
-          ) : (
-            <Card className="p-10 h-full grid place-items-center">
-              <div>
-                <EmptyState icon={<LayoutDashboard size={28} />} title={L("เริ่มคุยกับ AI ด้านขวา", "Start chatting on the right", "右侧开始对话")} body={L("ถามอะไรก็ได้ · หรือลอง:", "Ask anything · or try:", "随便问 · 或试试：")} />
-                <div className="flex flex-wrap gap-1.5 justify-center mt-3">
-                  {EXAMPLES.map((ex) => <button key={ex} onClick={() => void onAsk(ex)} className="text-xs px-3 py-1.5 rounded-full border border-line text-muted hover:text-brand hover:border-brand/40 transition-colors">{ex}</button>)}
-                </div>
-                <div className="text-center mt-4"><button onClick={() => setBuilderOpen(true)} className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl border border-line text-sm hover:bg-surface2 hover:text-brand"><BarChart3 size={15} />{L("สร้างกราฟเอง (ไม่ต้องใช้ AI)", "Build a chart yourself", "自己建图")}</button></div>
-              </div>
-            </Card>
-          )}
+            </details>
+          ) : null}
+          <a href="/admin/insights/classic" title={L("วิเคราะห์สต๊อก/งานติดตาม/ตัวสร้างกราฟแบบเดิม", "Classic tools: stock, tasks, chart builder", "经典工具")} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 text-muted hover:text-ink"><Wrench size={14} />{L("เครื่องมือเดิม", "Classic tools", "经典工具")}</a>
         </div>
+      </div>
 
-        {/* ── ตัวลากปรับขนาด ── */}
-        <div onPointerDown={() => { dragging.current = true; document.body.style.userSelect = "none"; }}
-          className="hidden lg:flex w-2 shrink-0 cursor-col-resize items-center justify-center group/handle" title={L("ลากเพื่อปรับขนาด", "Drag to resize", "拖动调整")}>
-          <div className="w-1 h-10 rounded-full bg-line group-hover/handle:bg-brand transition-colors flex items-center justify-center"><GripVertical size={12} className="text-muted group-hover/handle:text-brand" /></div>
-        </div>
-
-        {/* ── ขวา: แชต (เลื่อนในกรอบตัวเอง) ── */}
-        <div className="w-full lg:flex-1 lg:min-w-[300px] flex flex-col rounded-2xl border border-line bg-surface/70 backdrop-blur-sm overflow-hidden lg:h-full min-h-[360px]">
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-line shrink-0">
-            <p className="text-sm font-semibold flex items-center gap-1.5"><Sparkles size={15} className="text-brand" />{L("ผู้ช่วย AI", "AI assistant", "AI 助手")}</p>
-            {messages.length ? <button onClick={reset} className="text-xs px-2 py-0.5 rounded-full border border-line text-muted hover:text-brand">{L("เริ่มใหม่", "New", "新")}</button> : null}
-          </div>
-
-          <div ref={threadRef} className="flex-1 overflow-y-auto p-3 space-y-3">
-            {!messages.length ? (
-              <div className="h-full grid place-items-center text-center px-4">
-                <div>
-                  <Sparkles size={26} className="text-brand/50 mx-auto mb-2" />
-                  <p className="text-sm text-muted">{L("ถามอะไรก็ได้ — ผมจะตอบ ถามกลับ และสร้างแดชบอร์ดให้", "Ask anything — I'll reply, ask back & build dashboards", "随便问")}</p>
-                  <div className="flex flex-wrap gap-1.5 justify-center mt-3">
-                    {EXAMPLES.map((ex) => <button key={ex} onClick={() => void onAsk(ex)} className="text-[11px] px-2.5 py-1 rounded-full border border-line text-muted hover:text-brand hover:border-brand/40">{ex}</button>)}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            {messages.map((m, i) => (
-              <div key={i} className={m.role === "user" ? "flex justify-end" : "flex gap-2"}>
-                {m.role === "assistant" ? <span className="w-6 h-6 rounded-full grid place-items-center bg-brand/12 text-brand shrink-0 mt-0.5"><Sparkles size={12} /></span> : null}
-                <div className={m.role === "user" ? "max-w-[85%] rounded-2xl rounded-tr-sm bg-brand text-white px-3 py-2 text-sm" : "max-w-[90%]"}>
-                  <p className={m.role === "user" ? "" : "text-sm text-ink whitespace-pre-wrap"}>{m.text}</p>
-                  {m.role === "assistant" && m.insights?.length ? (
-                    <ul className="mt-2 space-y-1.5">
-                      {m.insights.map((ins, j) => (
-                        <li key={j} className="group/ins flex items-start gap-1.5 text-[12.5px] leading-snug">
-                          <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${ins.tone === "ok" ? "bg-ok" : ins.tone === "warn" ? "bg-danger" : "bg-brand"}`} />
-                          <span className="text-ink flex-1">{ins.text}</span>
-                          <button onClick={() => createTaskFromInsight(ins.text, ins.tone)} title={L("สร้างงานติดตามจากข้อนี้", "Create a follow-up task", "创建跟进任务")}
-                            className="shrink-0 mt-0.5 opacity-0 group-hover/ins:opacity-100 transition-opacity text-muted hover:text-brand"><ListPlus size={14} /></button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {m.role === "assistant" && m.suggestions?.length ? (
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {m.suggestions.map((s) => <button key={s} onClick={() => void onAsk(s)} disabled={thinking} className="text-[11px] px-2.5 py-1 rounded-full border border-brand/30 text-brand hover:bg-brand/8 disabled:opacity-50 transition-colors">{s}</button>)}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
+      {/* ── คลังแดชบอร์ดสำเร็จรูป ── */}
+      {showTemplates || (!dash && !busy) ? (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold flex items-center gap-2"><LayoutTemplate size={15} />{L("แดชบอร์ดสำเร็จรูปที่ทีมใช้บ่อย — กดแล้วได้ทันที แล้วให้ AI วิเคราะห์ต่อได้", "Popular dashboards — instant, then let AI analyze", "常用仪表盘 — 即时生成，再让 AI 分析")}</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {TEMPLATES.map((t) => (
+              <button key={t.id} onClick={() => applyTemplate(t)} className="rounded-2xl border border-line bg-surface p-3.5 text-left hover:border-brand/50 hover:shadow-sm transition">
+                <span className="text-xl">{t.icon}</span>
+                <span className="block text-[13.5px] font-semibold mt-1">{t.title}</span>
+                <span className="block text-[11.5px] text-muted mt-0.5 leading-snug">{t.description}</span>
+              </button>
             ))}
-            {thinking ? (
-              <div className="flex gap-2"><span className="w-6 h-6 rounded-full grid place-items-center bg-brand/12 text-brand shrink-0"><Sparkles size={12} /></span>
-                <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-2xl bg-surface2"><Dot /><Dot d={0.15} /><Dot d={0.3} /></span></div>
-            ) : null}
           </div>
-
-          <div className="p-2.5 border-t border-line shrink-0">
-            <BorderBeam radius={22} width={2} duration={3} active className="block rounded-[22px]">
-              <form onSubmit={(e) => { e.preventDefault(); void onAsk(prompt); }} className="flex items-center gap-2 rounded-[22px] bg-surface border border-line pl-3.5 pr-1.5 py-1.5">
-                <Sparkles size={16} className="text-brand shrink-0" />
-                <input value={prompt} onChange={(e) => setPrompt(e.target.value)}
-                  placeholder={messages.length ? L("ถามต่อ หรือสั่งแก้แดชบอร์ด…", "Reply or edit…", "继续…") : L("ถามอะไรก็ได้…", "Ask anything…", "随便问…")}
-                  className="flex-1 bg-transparent h-9 outline-none text-sm placeholder:text-muted" />
-                <button type="submit" disabled={thinking || !prompt.trim()} className="w-9 h-9 rounded-full bg-brand text-white grid place-items-center shrink-0 disabled:opacity-40 hover:bg-brandHover transition-colors">
-                  {thinking ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
-                </button>
-              </form>
-            </BorderBeam>
-            <p className="text-[10px] text-muted text-center mt-1.5">
-              {source && source !== "local" && source !== "shared"
-                ? L(`ขับเคลื่อนด้วย ${srcLabel} · ไม่ส่งข้อมูลยอดขาย/ลูกค้า`, `Powered by ${srcLabel}`, `由 ${srcLabel} 驱动`)
-                : L("AI ในเครื่อง · ตั้งคีย์ใน .env.local เพื่อสนทนาฉลาดขึ้น", "On-device AI", "本地 AI")}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <ChartBuilder open={builderOpen} onClose={() => setBuilderOpen(false)} onAdd={addFromBuilder}
-        rows={rows} prevRows={prevRows} ctx={ctx} branches={branches} facts={facts} locale={locale} L={L} />
-
-      <TaskDrawer open={tasksOpen} onClose={() => setTasksOpen(false)} branches={branches} tasks={tasks} onChange={setTasks} locale={locale} L={L} />
-
-      <StockDrawer open={stockOpen} onClose={() => setStockOpen(false)} analysis={stockAnalysis} locale={locale} L={L} onRestock={onRestock} />
-    </div>
-  );
-}
-
-function Dot({ d = 0 }: { d?: number }) { return <i className="w-1.5 h-1.5 rounded-full bg-brand/60" style={{ animation: "shd-typ 1.2s infinite", animationDelay: `${d}s` }} />; }
-function ToolBtn({ onClick, icon, label }: { onClick: () => void; icon: React.ReactNode; label: string }) {
-  return <button onClick={onClick} className="h-9 px-2.5 rounded-xl border border-line text-sm hover:bg-surface2 hover:text-brand inline-flex items-center gap-1.5">{icon}<span className="hidden sm:inline">{label}</span></button>;
-}
-function IconBtn2({ onClick, disabled, title, children }: { onClick: () => void; disabled?: boolean; title?: string; children: React.ReactNode }) {
-  return <button onClick={onClick} disabled={disabled} title={title} className="h-9 w-9 rounded-xl border border-line grid place-items-center hover:bg-surface2 hover:text-brand disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-current">{children}</button>;
-}
-function IconBtn({ children, onClick, ink, title }: { children: React.ReactNode; onClick: () => void; ink?: boolean; title?: string }) {
-  return <button onClick={onClick} title={title} className={`w-6 h-6 rounded-lg grid place-items-center border transition-colors ${ink ? "bg-brandInk/15 border-brandInk/20 text-brandInk hover:bg-brandInk/25" : "bg-surface border-line text-muted hover:text-brand hover:border-brand/40"}`}>{children}</button>;
-}
-
-function EditPanel({ w, branches, locale, L, onChange, onClose }: {
-  w: Widget; branches: ReturnType<typeof useAdminScope>["branches"]; locale: "th" | "en" | "zh";
-  L: (th: string, en: string, zh: string) => string; onChange: (p: Partial<Widget>) => void; onClose: () => void;
-}) {
-  const isKpi = !w.dimension;
-  return (
-    <div className="absolute z-20 top-full mt-1 right-0 w-[min(320px,calc(100vw-3rem))] rounded-2xl border border-line bg-surface shadow-xl p-3 space-y-2.5">
-      <div className="flex items-center justify-between"><p className="text-xs font-semibold text-muted uppercase tracking-wide">{L("แก้การ์ด", "Edit card", "编辑卡片")}</p><button onClick={onClose} className="text-muted hover:text-ink"><X size={14} /></button></div>
-      <input value={w.title} onChange={(e) => onChange({ title: e.target.value })} placeholder={L("ชื่อการ์ด", "Card title", "标题")} className="w-full h-9 px-3 rounded-lg bg-surface2 border border-line text-sm outline-none focus:ring-2 focus:ring-brand/30" />
-      <div className="grid grid-cols-2 gap-2">
-        <Labeled label={L("ตัววัด", "Metric", "指标")}><Select value={w.metric} onChange={(e) => onChange({ metric: e.target.value as Metric })}>{METRICS.map((m) => <option key={m} value={m}>{METRIC_LABEL[m][locale]}</option>)}</Select></Labeled>
-        <Labeled label={L("มิติ", "Dimension", "维度")}><Select value={w.dimension ?? ""} onChange={(e) => { const v = e.target.value; onChange(v ? { dimension: v as Dimension } : { dimension: null, viz: "kpi" }); }}><option value="">{L("รวม (KPI)", "Total (KPI)", "合计")}</option>{DIMS.map((d) => <option key={d} value={d}>{DIM_LABEL[d][locale]}</option>)}</Select></Labeled>
-        {!isKpi ? <Labeled label={L("รูปแบบ", "Chart", "图表")}><Select value={w.viz} onChange={(e) => { const v = e.target.value as Viz; onChange(v === "stacked" ? { viz: v, stackBy: w.stackBy && w.stackBy !== w.dimension ? w.stackBy : defaultStackBy(w.dimension) } : { viz: v }); }}><option value="bar">{L("แท่ง", "Bar", "柱状")}</option><option value="stacked">{L("แท่งซ้อน (มิติซ้อน)", "Stacked bar", "堆叠柱")}</option><option value="hbar">{L("แท่งแนวนอน", "H-Bar", "横向")}</option><option value="donut">{L("โดนัท", "Donut", "环形")}</option><option value="line">{L("เส้น", "Line", "折线")}</option><option value="scatter">{L("กระจาย (x×y)", "Scatter", "散点")}</option><option value="waterfall">{L("Waterfall (ปัจจัยเปลี่ยนแปลง)", "Waterfall", "瀑布图")}</option><option value="heatmap">{L("ฮีตแมป (วัน×ชม.)", "Heatmap", "热力图")}</option><option value="table">{L("ตาราง", "Table", "表格")}</option></Select></Labeled> : null}
-        {w.viz === "stacked" ? <Labeled label={L("แยกตาม (ซ้อน)", "Stack by", "堆叠维度")}><Select value={w.stackBy ?? ""} onChange={(e) => onChange({ stackBy: (e.target.value || null) as Dimension | null })}>{STACK_DIMS.filter((d) => d !== w.dimension).map((d) => <option key={d} value={d}>{DIM_LABEL[d][locale]}</option>)}</Select></Labeled> : null}
-        {w.viz === "scatter" ? <Labeled label={L("แกน Y (ตัววัด)", "Y axis", "Y轴")}><Select value={w.metricY ?? "gp_pct"} onChange={(e) => onChange({ metricY: e.target.value as Metric })}>{METRICS.map((m) => <option key={m} value={m}>{METRIC_LABEL[m][locale]}</option>)}</Select></Labeled> : null}
-        {!isKpi && w.viz !== "heatmap" && w.viz !== "scatter" ? <Labeled label={L("จำกัดอันดับ", "Top-N", "前N")}><Select value={String(w.limit ?? 0)} onChange={(e) => onChange({ limit: Number(e.target.value) || undefined })}><option value="0">{L("ทั้งหมด", "All", "全部")}</option>{[5, 10, 15, 20, 30].map((n) => <option key={n} value={n}>{n}</option>)}</Select></Labeled> : null}
-        {w.dimension === "day" && (w.viz === "line" || w.viz === "bar") ? <Labeled label={L("แปลงอนุกรม", "Transform", "变换")}><Select value={w.transform ?? "none"} onChange={(e) => onChange({ transform: e.target.value as Transform })}><option value="none">{L("ไม่แปลง", "None", "无")}</option><option value="cumulative">{L("สะสม", "Cumulative", "累计")}</option><option value="ma7">{L("เฉลี่ยเคลื่อนที่ 7", "Moving avg 7", "移动均7")}</option></Select></Labeled> : null}
-        <Labeled label={L("ฟิลเตอร์สาขา", "Branch filter", "门店筛选")}><Select value={w.branchId ?? ""} onChange={(e) => onChange({ branchId: e.target.value || null })}><option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{locale === "th" ? b.name_th ?? b.name : b.name}</option>)}</Select></Labeled>
-      </div>
-      {w.formula ? (
-        <div className="flex items-center gap-1.5 text-[11px] rounded-lg bg-brand/8 border border-brand/20 px-2 py-1.5">
-          <span className="text-brand font-mono truncate flex-1" title={w.formula.expr}>ƒ {w.formula.name}: {w.formula.expr}</span>
-          <button onClick={() => onChange({ formula: null })} className="text-muted hover:text-danger shrink-0">{L("ล้างสูตร", "Clear", "清除")}</button>
         </div>
       ) : null}
-      {w.viz !== "heatmap" ? <label className="flex items-center gap-2 text-sm cursor-pointer"><input type="checkbox" checked={!!w.compare} onChange={(e) => onChange({ compare: e.target.checked })} className="accent-brand" />{L("เทียบช่วงก่อนหน้า", "Compare prev period", "对比上期")}</label> : null}
-    </div>
-  );
-}
-function Labeled({ label, children }: { label: string; children: React.ReactNode }) { return <div><label className="block text-[10px] font-medium text-muted mb-1">{label}</label>{children}</div>; }
-function normalize(w: Widget): Widget { if (!w.dimension) return { ...w, viz: "kpi", dimension: null }; if (w.viz === "kpi") return { ...w, viz: "bar" }; return w; }
 
-function WidgetCard({ widget: w, data, locale, L, onDrill }: { widget: Widget; data?: WidgetData; locale: "th" | "en" | "zh"; L: (th: string, en: string, zh: string) => string; onDrill?: (key: string, label: string) => void }) {
-  const mL = widgetMetricLabel(w, locale);
-  const dp = w.compare && data && data.totalPrev != null && data.totalPrev !== 0 ? Math.round(((data.total - data.totalPrev) / data.totalPrev) * 1000) / 10 : null;
-  return (
-    <Card className="p-4">
-      <CardHeader title={w.title || mL}
-        subtitle={data ? <span>{L("รวม", "Total", "合计")} {fmtWidget(w, data.total)}{dp != null ? <span className={dp >= 0 ? "text-ok" : "text-danger"}> · {dp >= 0 ? "+" : ""}{dp}% {L("เทียบช่วงก่อน", "vs prev", "对比上期")}</span> : null}{onDrill ? <span className="text-brand/70"> · {L("กดเพื่อเจาะ", "tap to drill", "点击钻取")}</span> : null}</span> : undefined} />
-      <WidgetBody w={w} data={data} locale={locale} L={L} onDrill={onDrill} />
-    </Card>
+      {/* ── แหล่งข้อมูล + ถาม AI ── */}
+      <div className="rounded-2xl border border-line bg-surface">
+        <button onClick={() => setSrcOpen((v) => !v)} className="w-full flex items-center gap-2 px-4 py-3 text-left">
+          <Database size={15} /><span className="text-sm font-semibold shrink-0">{L("ข้อมูลที่ใช้", "Data", "数据")}</span>
+          <span className="text-xs text-muted truncate">{datasets.map((d) => `${d.label} (${d.rows.length.toLocaleString()})`).join(" · ") || L("กำลังโหลด…", "Loading…", "加载中…")}{view ? ` · ${L("มุมมอง", "view", "视图")} “${view.name}”` : ` · ${RANGES.find((r) => r[0] === range)?.[1] ?? ""}`}</span>
+          <span className="ml-auto text-muted">{srcOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</span>
+        </button>
+        {srcOpen ? (
+          <div className="px-4 pb-3 space-y-3">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {SRC.map(({ key, icon: I, label, sub }) => {
+                const on = keys.includes(key); const ds = byId.get(key);
+                return (
+                  <button key={key} onClick={() => setKeys((k) => (on ? k.filter((x) => x !== key) : [...k, key]))} className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${on ? "border-brand bg-brand/[0.06]" : "border-line hover:bg-surface2"}`}>
+                    <span className="flex items-center gap-2 text-[13px] font-medium"><I size={15} className={on ? "text-brand" : "text-muted"} />{label}{on ? <CheckCircle2 size={13} className="ml-auto text-brand" /> : null}</span>
+                    <span className="block text-[11px] text-muted mt-0.5">{on ? (ds ? L(`${ds.rows.length.toLocaleString()} แถว`, `${ds.rows.length.toLocaleString()} rows`, `${ds.rows.length.toLocaleString()} 行`) : L("กำลังโหลด…", "Loading…", "加载中…")) : sub}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {keys.some((k) => k.startsWith("sales")) ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted">{L("ยอดขายจาก:", "Sales from:", "销售来源：")}</span>
+                <select value={viewId ?? ""} onChange={(e) => setViewId(e.target.value || null)} className="h-8 rounded-lg border border-line bg-surface px-2 max-w-[260px]">
+                  <option value="">{L("ทั้งหมดตามช่วงวันที่", "All, by date range", "全部（按日期）")}</option>
+                  {views.map((v) => <option key={v.id} value={v.id}>{L("มุมมอง: ", "View: ", "视图：")}{v.name}</option>)}
+                </select>
+                {!view ? RANGES.map(([k, l]) => <button key={k} onClick={() => setRange(k)} className={`h-8 px-2.5 rounded-lg border ${range === k ? "border-brand text-brand bg-brand/[0.06]" : "border-line hover:bg-surface2"}`}>{l}</button>)
+                  : <span className="inline-flex items-center gap-1 text-muted"><Table2 size={12} />{L("ใช้ช่วงวันที่และตัวกรองของมุมมอง", "Using the view's dates and filters", "使用视图的日期和筛选")}</span>}
+                {sales.loading ? <span className="inline-flex items-center gap-1 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดยอดขาย…", "Loading sales…", "加载销售…")}</span> : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="px-4 pb-4 flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input value={goal} onChange={(e) => setGoal(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void ask(goal, true); }}
+              placeholder={L("ถามอะไรก็ได้ เช่น ‘สาขาไหนยอดตกเพราะอะไร’ ‘ทำไมบิลเฉลี่ยลด’ — หรือเว้นว่างให้ AI เลือกมุมที่สำคัญเอง", "Ask anything, or leave empty to let AI decide", "随便问，或留空让 AI 决定")}
+              className="w-full h-11 pl-9 pr-3 rounded-xl border border-line bg-surface text-sm" />
+          </div>
+          {busy ? <button onClick={() => abort.current?.abort()} className="h-11 px-4 rounded-xl border border-line text-sm inline-flex items-center gap-2"><X size={15} />{L("หยุด", "Stop", "停止")}</button>
+            : <button onClick={() => void ask(goal, true)} disabled={!ready} className="h-11 px-5 rounded-xl bg-brand text-brandInk font-medium text-sm inline-flex items-center gap-2 disabled:opacity-50"><Wand2 size={16} />{dash ? L("ให้ AI ออกแบบใหม่", "Redesign with AI", "AI 重新设计") : L("ให้ AI ออกแบบ", "Design with AI", "AI 设计")}</button>}
+        </div>
+      </div>
+
+      {busy || (progress.length && !dash) ? (
+        <div className="rounded-2xl border border-brand/25 bg-brand/[0.03] p-4">
+          <p className="text-sm font-semibold flex items-center gap-2 mb-2">{busy ? <Loader2 size={15} className="animate-spin text-brand" /> : null}{L("AI กำลังทำงาน", "AI at work", "AI 工作中")}</p>
+          <ol className="space-y-1 text-xs max-h-48 overflow-auto">
+            {progress.map((p, i) => { const I = P_ICON[p.kind]; return <li key={i} className={`flex items-start gap-2 ${p.kind === "fix" || p.kind === "fallback" ? "text-warn" : p.kind === "done" ? "text-ok" : "text-muted"}`}><I size={13} className="mt-0.5 shrink-0" />{p.text}</li>; })}
+          </ol>
+        </div>
+      ) : null}
+
+      {dash ? (
+        <div className="space-y-3">
+          {/* ชื่อ + เครื่องมือ */}
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={dashName} onChange={(e) => setDashName(e.target.value)} className="flex-1 min-w-[220px] h-10 px-3 rounded-xl border border-transparent hover:border-line focus:border-brand bg-transparent text-lg font-semibold" />
+            <button onClick={undo} disabled={h.i <= 0} title={L("ย้อนกลับ", "Undo", "撤销")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Undo2 size={15} /></button>
+            <button onClick={redo} disabled={h.i >= h.list.length - 1} title={L("ทำซ้ำ", "Redo", "重做")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Redo2 size={15} /></button>
+            <button onClick={exportExcel} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><FileDown size={14} />Excel</button>
+            <button onClick={() => void openShare()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><Share2 size={14} />{L("แชร์", "Share", "共享")}</button>
+            <button onClick={() => void save()} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-sm inline-flex items-center gap-1.5"><Save size={14} />{savedId ? L("บันทึก", "Save", "保存") : L("บันทึกแดชบอร์ด", "Save dashboard", "保存仪表盘")}</button>
+            {savedId ? <button onClick={() => void save(true)} className="h-9 px-3 rounded-xl border border-line text-sm">{L("บันทึกเป็นอันใหม่", "Save as new", "另存为")}</button> : null}
+          </div>
+
+          {/* ตัวกรองทั้งแดชบอร์ด (ติดบนจอ) */}
+          <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[rgb(var(--c-bg))]/90 backdrop-blur flex flex-wrap items-center gap-2">
+            <FilterIcon size={14} className="text-muted" />
+            {quick.brand.length > 1 ? (
+              <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface p-0.5 text-xs">
+                <button onClick={() => setQuick("brand", null)} className={`h-7 px-2.5 rounded-lg ${!gVal("brand") ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{L("ทุกแบรนด์", "All brands", "全部品牌")}</button>
+                {quick.brand.map((b) => <button key={b} onClick={() => setQuick("brand", b)} className={`h-7 px-2.5 rounded-lg ${gVal("brand") === b ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{b}</button>)}
+              </div>
+            ) : null}
+            {quick.branch.length > 1 ? (
+              <select value={gVal("branch") ?? ""} onChange={(e) => setQuick("branch", e.target.value || null)} className="h-8 rounded-xl border border-line bg-surface px-2 text-xs max-w-[220px]">
+                <option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>
+                {quick.branch.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+            ) : null}
+            {globals.filter((g) => !((g.field === "brand" || g.field === "branch") && !g.bucket && g.op === "eq")).map((g, i) => (
+              <span key={i} className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-brand/10 text-brand text-[11.5px]">{fieldLabel(g.field)}: {filterText(g)}
+                <button onClick={() => setGlobals(globals.filter((x) => x !== g))} className="h-5 w-5 grid place-items-center rounded-full hover:bg-brand/15"><X size={11} /></button></span>
+            ))}
+            {globals.length ? <button onClick={() => setGlobals([])} className="text-[11px] text-muted hover:text-ink">{L("ล้างตัวกรอง", "Clear filters", "清除筛选")}</button> : null}
+            <span className="ml-auto"><DrillHint /></span>
+          </div>
+
+          {meta ? <p className="text-[11px] text-muted">{meta.note ? <span className="text-warn">{meta.note} · </span> : null}{L(`ผู้ออกแบบ: ${meta.provider === "anthropic" ? "Claude" : meta.provider === "deepseek" ? "DeepSeek" : "ร่างอัตโนมัติ"} · ทดลองคำนวณ ${meta.queries} ครั้ง · ตัวตรวจแก้อัตโนมัติ ${meta.fixes} จุด`, `Designer: ${meta.provider} · ${meta.queries} probe queries · ${meta.fixes} auto-fixes`, `设计者：${meta.provider} · 试算 ${meta.queries} 次 · 自动修正 ${meta.fixes} 处`)}</p> : null}
+          {dash.summary ? <p className="text-sm leading-relaxed">{dash.summary}</p> : null}
+          {dash.insights?.length ? (
+            <div className="grid md:grid-cols-2 gap-2">
+              {dash.insights.map((it, i) => (
+                <div key={i} className={`group rounded-xl border px-3 py-2 text-[13px] ${it.tone === "warn" ? "border-warn/40 bg-warn/[0.06]" : it.tone === "good" ? "border-ok/40 bg-ok/[0.06]" : "border-line bg-surface"}`}>
+                  {it.text}{it.evidence ? <span className="block text-[11px] text-muted mt-0.5">{L("หลักฐาน: ", "Evidence: ", "依据：")}{it.evidence}</span> : null}
+                  <button onClick={() => { addTask({ title: it.text.slice(0, 160), priority: it.tone === "warn" ? "high" : "med", source: "insight" }); toast.push({ tone: "ok", title: L("เพิ่มเป็นงานติดตามแล้ว", "Added to tasks", "已加入任务") }); }}
+                    className="mt-1 text-[11px] text-muted hover:text-brand inline-flex items-center gap-1 opacity-60 group-hover:opacity-100"><ListPlus size={12} />{L("เพิ่มเป็นงานติดตาม", "Add as task", "加为任务")}</button>
+                </div>
+              ))}
+            </div>
+          ) : !busy && turns.length === 0 ? (
+            <button onClick={() => void ask(L("วิเคราะห์แดชบอร์ดนี้: เขียนบทสรุปและข้อสังเกตจากตัวเลขจริง ปรับการ์ดถ้าจำเป็น", "Analyze this dashboard: write a summary and insights from real numbers; adjust cards if needed", "分析此仪表盘：根据真实数字写摘要与洞察"), false)} disabled={!ready}
+              className="w-full rounded-xl border border-dashed border-brand/40 px-3 py-2.5 text-sm text-brand inline-flex items-center justify-center gap-2 hover:bg-brand/5"><Sparkles size={14} />{L("ให้ AI วิเคราะห์แดชบอร์ดนี้ (สรุป + ข้อสังเกตพร้อมหลักฐาน)", "Let AI analyze this dashboard", "让 AI 分析此仪表盘")}</button>
+          ) : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {dash.widgets.map((w) => {
+              const isKpi = w.viz === "kpi" || w.viz === "kpi_top";
+              const ds = byId.get(w.query.dataset);
+              const own = ds ? globals.filter((g) => ds.fields.some((f) => f.key === g.field)) : [];
+              return (
+                <div key={w.id} className={`rounded-2xl border border-line bg-surface p-4 ${isKpi ? "" : w.span === 2 ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2 lg:col-span-2"}`}>
+                  <div className="flex items-start gap-2 mb-2">
+                    <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold truncate" title={w.title}>{w.title}</p>{w.subtitle ? <p className="text-[11px] text-muted truncate">{w.subtitle}</p> : null}</div>
+                    <details className="relative shrink-0">
+                      <summary className="list-none cursor-pointer h-7 w-7 grid place-items-center rounded-md text-muted hover:bg-surface2">⋯</summary>
+                      <div className="absolute right-0 mt-1 w-52 z-30 bg-surface border border-line rounded-xl shadow-pop p-1.5 space-y-1 text-xs">
+                        <label className="block px-2 py-1 text-[11px] text-muted">{L("ชนิดกราฟ", "Chart type", "图表类型")}
+                          <select value={w.viz} onChange={(e) => patchWidget(w.id, { viz: e.target.value as Viz })} className="mt-1 w-full h-8 rounded-md border border-line bg-surface px-1 text-xs text-ink">
+                            {(Object.keys(VIZ_LABEL) as Viz[]).map((v) => <option key={v} value={v}>{VIZ_LABEL[v]}</option>)}
+                          </select></label>
+                        {!isKpi ? <button onClick={() => patchWidget(w.id, { span: w.span === 2 ? 1 : 2 })} className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface2">{w.span === 2 ? L("ครึ่งความกว้าง", "Half width", "半宽") : L("เต็มความกว้าง", "Full width", "全宽")}</button> : null}
+                        <button onClick={() => { setChat(L(`ปรับการ์ด “${w.title}”: `, `Adjust card “${w.title}”: `, `调整卡片“${w.title}”：`)); document.getElementById("ai-chat")?.focus(); }} className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface2 inline-flex items-center gap-1.5"><MessageSquarePlus size={12} />{L("ให้ AI ปรับการ์ดนี้", "Ask AI to adjust", "让 AI 调整")}</button>
+                        <button onClick={() => setDash({ ...dash, widgets: dash.widgets.filter((x) => x.id !== w.id) })} className="w-full text-left px-2 py-1.5 rounded-md hover:bg-danger/5 text-danger inline-flex items-center gap-1.5"><Trash2 size={12} />{L("ลบการ์ด", "Remove", "删除")}</button>
+                      </div>
+                    </details>
+                  </div>
+                  <WidgetView w={w} ds={ds} extra={globals}
+                    onDrill={ds ? (s: DrillSel) => setDrill({ ds, base: [...(w.query.filters ?? []), ...own], own: s.filters, crumbs: [w.title, s.label] }) : undefined} />
+                  {w.note ? <p className="text-[11px] text-muted mt-2">{w.note}</p> : null}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="rounded-2xl border border-line bg-surface p-3 space-y-2">
+            {dash.questions?.length ? <div className="flex flex-wrap gap-1.5">{dash.questions.map((q) => <button key={q} disabled={busy} onClick={() => void ask(q, false)} className="h-7 px-2.5 rounded-full border border-line text-xs hover:border-brand hover:text-brand disabled:opacity-50">{q}</button>)}</div> : null}
+            <div className="flex gap-2">
+              <input id="ai-chat" value={chat} onChange={(e) => setChat(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && chat.trim()) void ask(chat, false); }} disabled={busy}
+                placeholder={L("ถามต่อหรือสั่งปรับ เช่น ‘ทำไมสาขา X ตก’ ‘เพิ่มตารางไขว้สาขา × แบรนด์’ ‘เปลี่ยนเป็นรายเดือน’", "Ask a follow-up or request changes", "继续提问或调整")}
+                className="flex-1 h-10 px-3 rounded-xl border border-line bg-surface text-sm" />
+              <button disabled={busy || !chat.trim()} onClick={() => void ask(chat, false)} className="h-10 px-4 rounded-xl bg-brand text-brandInk inline-flex items-center gap-1.5 text-sm disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}{L("ส่ง", "Send", "发送")}</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {drill ? <DrillDrawer ds={drill.ds} base={[...drill.base, ...drill.own]} crumbs={drill.crumbs} onClose={() => setDrill(null)}
+        onApplyGlobal={(fs) => addGlobals(fs.filter((f) => !drill.base.includes(f)))} /> : null}
+      {sharing && savedId ? <ShareCenter kind="ai_dashboard" id={savedId} publicPath="/share/dashboard/" snapshot={snapshot} onClose={() => setSharing(false)} onChanged={() => void loadSaved()} /> : null}
+    </div>
   );
 }

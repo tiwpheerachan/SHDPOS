@@ -30,8 +30,9 @@ export function bucketOf(v: unknown, bucket: GroupBy["bucket"]): string | null {
 const num = (v: unknown) => (typeof v === "number" ? v : v == null || v === "" ? NaN : Number(v));
 function cmp(a: unknown, b: unknown) { const x = num(a), y = num(b); return !Number.isNaN(x) && !Number.isNaN(y) ? x - y : String(a ?? "").localeCompare(String(b ?? ""), "th"); }
 
-function matches(row: Row, f: Filter): boolean {
-  const v = row[f.field];
+/** แถวผ่านตัวกรองไหม (ใช้ซ้ำในลิ้นชักเจาะข้อมูล) */
+export function matches(row: Row, f: Filter): boolean {
+  const v = f.bucket ? bucketOf(row[f.field], f.bucket) : row[f.field];
   const val = f.value;
   switch (f.op) {
     case "eq": return String(v ?? "") === String(val ?? "");
