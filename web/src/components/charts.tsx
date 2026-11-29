@@ -316,12 +316,15 @@ export function HeroChart({
   target,
   valueFormat = (n: number) => formatTHB(n),
   accent = "#132436",
+  onSelect,
 }: {
   data: HeroPoint[];
   height?: number;
   target?: number;
   valueFormat?: (n: number) => string;
   accent?: string;
+  /** กดแท่ง → index (ใช้เปิดหน้าต่างเจาะข้อมูล) */
+  onSelect?: (index: number) => void;
 }) {
   const { locale } = useI18n();
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
@@ -389,7 +392,7 @@ export function HeroChart({
       </svg>
       <div className="absolute inset-0 flex" style={{ paddingLeft: `${(pad.l / W) * 100}%`, paddingRight: `${(pad.r / W) * 100}%` }}>
         {data.map((d, i) => (
-          <div key={`${d.label}-${i}`} className="flex-1" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />
+          <div key={`${d.label}-${i}`} className={`flex-1 ${onSelect ? "cursor-pointer" : ""}`} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={onSelect ? () => onSelect(i) : undefined} />
         ))}
       </div>
       {hover != null ? (

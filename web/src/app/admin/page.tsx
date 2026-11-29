@@ -25,6 +25,7 @@ import { coordOf } from "@/lib/geo";
 import { TH_TO_EN, provinceTH } from "@/lib/geo/th-provinces";
 import { FilterBar, useAdminScope, useDefaultFilter } from "@/components/admin/filters";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
+import { SalesDrill, type DrillCtx, type DrillFilter } from "@/components/admin/sales-drill";
 import { summarize, applyOrderFilters, dailySeries, byBranch, byBrand, byEmployee, topProducts, paymentMix, lowStockRows } from "@/lib/analytics";
 import { formatTHB, formatCompact, formatInt } from "@/lib/money";
 import { can } from "@/lib/permissions";
@@ -136,7 +137,7 @@ export default function CommandCenter() {
 
   // ── กราฟแนวโน้ม (เทียบช่วงก่อน) ──
   const metricOf = (o: Order) => (metric === "revenue" ? o.grand_total : metric === "orders" ? 1 : metric === "profit" ? (o.source === "lark" ? 0 : o.gross_profit) : o.items.reduce((s, it) => s + it.qty, 0));
-  const heroData: HeroPoint[] = useMemo(() => {
+  const hero = useMemo(() => {
     const keyOf = (iso: string) => { const d = bkkDay(iso); if (gran === "monthly") return d.slice(0, 7); if (gran === "weekly") { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); } return d; };
     const cur = new Map<string, number>(), pv = new Map<string, number>();
     for (const o of current) if (isCountedSale(o)) { const k = keyOf(saleAt(o)); cur.set(k, (cur.get(k) ?? 0) + metricOf(o)); }
@@ -150,11 +151,13 @@ export default function CommandCenter() {
     const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
     const lab = (k: string) => (k.length === 7 ? `${TH_M[+k.slice(5) - 1]} ${k.slice(2, 4)}` : `${+k.slice(8)} ${TH_M[+k.slice(5, 7) - 1]}`);
     const vals = keys.map((k) => ({ label: lab(k), value: cur.get(k) ?? 0 }));
-    return vals.map((d, i, arr) => {
+    const points: HeroPoint[] = vals.map((d, i, arr) => {
       const win = arr.slice(Math.max(0, i - 1), i + 2);
       return { label: d.label, value: d.value, line: win.reduce((s, x) => s + x.value, 0) / win.length, compare: pk[i] != null ? pv.get(pk[i]) ?? 0 : undefined };
     });
+    return { points, keys, pk, keyOf };
   }, [current, previous, metric, gran, filter.from, filter.to, fPrev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const heroData = hero.points;
   const heroFmt = (n: number) => (metric === "revenue" || metric === "profit" ? formatTHB(n, false) : formatInt(n));
 
   // ── สรุปรายมิติ ──
@@ -182,6 +185,35 @@ export default function CommandCenter() {
     return Array.from({ length: 13 }, (_, i) => ({ h: i + 9, v: b[i + 9] }));
   }, [current]);
   const recent = useMemo(() => [...current].sort((a, b) => (saleAt(b) > saleAt(a) ? 1 : -1)).slice(0, 14), [current]);
+
+  // ── เจาะที่มาของตัวเลข: กดตัวเลข/แท่ง/แถวไหนก็ได้ ──
+  const [drill, setDrill] = useState<{ title: string; start: DrillFilter[]; orders?: Order[]; prev?: Order[] } | null>(null);
+  const openDrill = (title: string, start: DrillFilter[] = [], orders?: Order[], prev?: Order[]) => setDrill({ title, start, orders, prev });
+  const branchBrandMap = useMemo(() => new Map(branches.map((b) => [b.id, b.brand_id ?? null])), [branches]);
+  const drillCtx: DrillCtx = useMemo(() => ({
+    branchName: (id) => branchName.get(id) ?? id, brandName: (id) => brandNames.get(id) ?? (id === "(ไม่ระบุ)" ? id : L("แบรนด์อื่น", "Other brand", "其他品牌")),
+    personName: (id) => label("person", id), payLabel, chanLabel, branchBrand: (id) => branchBrandMap.get(id) ?? null,
+  }), [branchName, brandNames, branchBrandMap, empName]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyDrill = (path: DrillFilter[]) => {
+    let f = { ...filter }; const d2 = { ...df };
+    for (const p of path) {
+      if (p.dim === "brand" && p.value !== NONE) f = { ...f, brandIds: [p.value] };
+      else if (p.dim === "branch" && !p.value.startsWith("lark:")) f = { ...f, branchIds: [p.value] };
+      else if (p.dim === "product" && !p.value.startsWith("name:")) f = { ...f, skus: [p.value] };
+      else if (p.dim === "day") { const a = new Date(`${p.value}T00:00:00+07:00`), b = new Date(`${p.value}T23:59:59.999+07:00`); f = { ...f, range: "custom", from: a, to: b }; }
+      else if (p.dim === "person") d2.person = [p.value];
+      else if (p.dim === "channel") d2.channel = [p.value];
+      else if (p.dim === "payment") d2.payment = [p.value];
+      else if (p.dim === "saleType") d2.saleType = [p.value];
+      else if (p.dim === "source") d2.source = p.value as DF["source"];
+    }
+    setFilter(f); setDf(d2);
+  };
+  const drillHero = (i: number) => {
+    const k = hero.keys[i], pk = hero.pk[i]; if (!k) return;
+    const inB = (key?: string) => (o: Order) => !!key && hero.keyOf(saleAt(o)) === key;
+    openDrill(`${heroData[i]?.label ?? k}`, [], current.filter(inB(k)), previous.filter(inB(pk)));
+  };
 
   // ── ข้อมูลเสริมเพื่อธุรกิจ: เดือนนี้ vs เดือนก่อน (คาดการณ์สิ้นเดือน) · ปีที่แล้วช่วงเดียวกัน ──
   const nowBkk = new Date(Date.now() + 7 * 3600_000);
@@ -369,7 +401,8 @@ export default function CommandCenter() {
 
       {/* ===== KPI ===== */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        {kpis.map((k, i) => <KpiTile key={i} label={k.label} value={sales.loading && !current.length ? "…" : k.value} delta={k.invert && k.delta != null ? -k.delta : k.delta} sub={k.sub} accent={k.accent} variant={k.ink ? "ink" : "plain"} icon={k.icon} />)}
+        {kpis.map((k, i) => <button key={i} type="button" onClick={() => openDrill(k.label)} className="text-left rounded-[22px] hover:ring-2 hover:ring-brand/30 transition" title={L("กดเพื่อดูว่าตัวเลขมาจากไหน", "Click to see where this comes from", "点击查看来源")}>
+          <KpiTile label={k.label} value={sales.loading && !current.length ? "…" : k.value} delta={k.invert && k.delta != null ? -k.delta : k.delta} sub={k.sub} accent={k.accent} variant={k.ink ? "ink" : "plain"} icon={k.icon} /></button>)}
       </div>
 
       {/* ===== จังหวะเดือนนี้ + เทียบปีที่แล้ว ===== */}
@@ -428,7 +461,7 @@ export default function CommandCenter() {
                 { value: "daily" as Gran, label: L("วัน", "Day", "日") }, { value: "weekly" as Gran, label: L("สัปดาห์", "Week", "周") }, { value: "monthly" as Gran, label: L("เดือน", "Month", "月") }]} />
             </div>
           </div>
-          <HeroChart data={heroData} valueFormat={heroFmt} accent="#9C90FC" />
+          <HeroChart data={heroData} valueFormat={heroFmt} accent="#9C90FC" onSelect={drillHero} />
           <div className="flex items-center gap-4 mt-3 text-[11px] text-muted">
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px] bg-coral" />{L("ช่วงนี้", "This period", "本期")}</span>
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px] bg-surface2 border border-line" />{L("ช่วงก่อนหน้า", "Previous period", "上期")}</span>
@@ -462,7 +495,7 @@ export default function CommandCenter() {
                 {branchRows.slice(0, 40).map((b, i) => {
                   const d = pct(b.value, b.prev), share = now.gross ? (b.value / now.gross) * 100 : 0, on = filter.branchIds.includes(b.id);
                   return (
-                    <tr key={b.id} onClick={() => !b.id.startsWith("lark:") && toggleBranch(b.id)} className={`border-b border-line/50 ${b.id.startsWith("lark:") ? "" : "cursor-pointer"} ${on ? "bg-brand/[0.06]" : "hover:bg-surface2"}`}>
+                    <tr key={b.id} onClick={() => openDrill(b.label, [{ dim: "branch", value: b.id, label: b.label }])} className={`border-b border-line/50 cursor-pointer ${on ? "bg-brand/[0.06]" : "hover:bg-surface2"}`}>
                       <td className="py-2 px-1 text-muted tnum">{i + 1}</td>
                       <td className="py-2 max-w-[220px]"><span className="block truncate font-medium" title={b.label}>{b.label}</span>{b.id.startsWith("lark:") ? <span className="text-[10px] text-muted">{L("ร้านจาก Lark ที่ยังไม่ผูกสาขา", "Unmapped Lark shop", "未匹配门店")}</span> : null}</td>
                       <td className="py-2 px-2 text-right tnum font-semibold">฿{formatCompact(b.value)}</td>
@@ -482,7 +515,7 @@ export default function CommandCenter() {
           <SectionTitle>{L("ยอดขายตามแบรนด์", "Sales by brand", "品牌销售")}</SectionTitle>
           <div className="mt-4 space-y-3">
             {brandRows.slice(0, 8).map((b, i) => (
-              <div key={b.id}>
+              <div key={b.id} role="button" onClick={() => openDrill(b.label, [{ dim: "brand", value: b.id, label: b.label }])} className="cursor-pointer rounded-lg -mx-1.5 px-1.5 py-0.5 hover:bg-surface2">
                 <div className="flex items-baseline justify-between mb-1"><span className="text-xs font-medium">{b.label}</span><span className="text-xs tnum font-semibold">฿{formatCompact(b.value)} <span className="text-muted font-normal">{now.gross ? ((b.value / now.gross) * 100).toFixed(0) : 0}%</span></span></div>
                 <ProgressBar value={(b.value / (brandRows[0]?.value || 1)) * 100} height={7} tone={i === 0 ? "coral" : "ink"} />
               </div>
@@ -558,7 +591,7 @@ export default function CommandCenter() {
           <SectionTitle right={<Link href="/admin/products" className="text-[11px] text-muted hover:text-ink">{t.cmd.viewAll}</Link>}>{t.cmd.bestSellers}</SectionTitle>
           <div className="mt-3 space-y-1">
             {prodRows.map((p, i) => (
-              <div key={p.sku} className="flex items-center gap-3 rounded-xl hover:bg-surface2 px-2 py-1.5 -mx-1">
+              <div key={p.sku} role="button" onClick={() => openDrill(p.name, [{ dim: "product", value: p.sku || `name:${p.name}`, label: p.name }])} className="flex items-center gap-3 rounded-xl hover:bg-surface2 px-2 py-1.5 -mx-1 cursor-pointer">
                 <span className="w-7 h-7 rounded-lg bg-surface2 grid place-items-center text-[11px] font-bold tnum shrink-0">{i + 1}</span>
                 <div className="min-w-0 flex-1"><p className="text-xs font-medium truncate" title={p.name}>{p.name}</p><p className="text-[10px] font-mono text-muted">{p.sku}</p></div>
                 <div className="text-right"><p className="text-xs font-semibold tnum">฿{formatCompact(p.gross)}</p><p className="text-[10px] text-muted tnum">{formatInt(p.qty)} {L("ชิ้น", "pcs", "件")}</p></div>
@@ -572,7 +605,7 @@ export default function CommandCenter() {
           <SectionTitle>{L("ส่วนผสมการขาย", "Sales mix", "销售构成")}</SectionTitle>
           <div className="mt-3 space-y-2.5">
             {mix.rows.slice(0, 7).map((r, i) => (
-              <div key={r.k}>
+              <div key={r.k} role="button" onClick={() => openDrill(r.k, [{ dim: "saleType", value: r.k, label: r.k }])} className="cursor-pointer rounded-lg -mx-1.5 px-1.5 py-0.5 hover:bg-surface2">
                 <div className="flex justify-between text-xs mb-1"><span>{r.k}</span><span className="tnum font-semibold">฿{formatCompact(r.v)} <span className="text-muted font-normal">{((r.v / Math.max(1, mix.rows.reduce((s2, x) => s2 + x.v, 0))) * 100).toFixed(0)}%</span></span></div>
                 <div className="h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(r.v / (mix.rows[0]?.v || 1)) * 100}%`, background: SERIES_COLORS[i % SERIES_COLORS.length] }} /></div>
               </div>
@@ -585,8 +618,8 @@ export default function CommandCenter() {
           <div>
             <SectionTitle><span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{L("ยอดขายตามวันในสัปดาห์", "Sales by weekday", "按星期")}</span></SectionTitle>
             <div className="mt-3 flex items-end gap-2 h-28">
-              {weekday.map((d) => { const mx = Math.max(1, ...weekday.map((x) => x.tot)); return (
-                <div key={d.n} className="flex-1 flex flex-col items-center gap-1" title={`POS ฿${formatCompact(d.pos)} · Lark ฿${formatCompact(d.lark)}`}>
+              {weekday.map((d, wi) => { const mx = Math.max(1, ...weekday.map((x) => x.tot)); return (
+                <div key={d.n} role="button" onClick={() => openDrill(`วัน${d.n}`, [{ dim: "weekday", value: String((wi + 1) % 7), label: `วัน${d.n}` }])} className="flex-1 flex flex-col items-center gap-1 cursor-pointer hover:opacity-80" title={`POS ฿${formatCompact(d.pos)} · Lark ฿${formatCompact(d.lark)}`}>
                   <span className="text-[9.5px] tnum text-muted">{formatCompact(d.tot)}</span>
                   <div className="w-full flex flex-col justify-end rounded-md overflow-hidden" style={{ height: `${Math.max(3, (d.tot / mx) * 80)}px` }}>
                     <div style={{ height: `${d.tot ? (d.lark / d.tot) * 100 : 0}%`, background: SERIES_COLORS[1] }} /><div className="flex-1" style={{ background: SERIES_COLORS[0] }} />
@@ -619,7 +652,7 @@ export default function CommandCenter() {
               </tr></thead>
               <tbody>
                 {staffPerf.slice(0, 30).map((e, i) => (
-                  <tr key={e.id} onClick={() => setDf({ ...df, person: df.person.includes(e.id) ? df.person.filter((x) => x !== e.id) : [...df.person, e.id] })} className={`border-b border-line/50 cursor-pointer ${df.person.includes(e.id) ? "bg-brand/[0.06]" : "hover:bg-surface2"}`}>
+                  <tr key={e.id} onClick={() => openDrill(label("person", e.id), [{ dim: "person", value: e.id, label: label("person", e.id) }])} className={`border-b border-line/50 cursor-pointer ${df.person.includes(e.id) ? "bg-brand/[0.06]" : "hover:bg-surface2"}`}>
                     <td className="py-1.5 px-1"><span className="inline-flex items-center gap-2"><span className="text-muted tnum w-4">{i + 1}</span><Avatar name={label("person", e.id)} src={empPhoto.get(e.id) ?? undefined} size={24} /><span className="font-medium truncate max-w-[140px]">{label("person", e.id)}</span></span></td>
                     <td className="py-1.5 px-2 text-right tnum font-semibold">฿{formatCompact(e.sales)}</td>
                     <td className="py-1.5 px-2 text-right tnum">{formatInt(e.bills)}</td>
@@ -633,13 +666,13 @@ export default function CommandCenter() {
             </table>
             {!staffPerf.length ? <EmptyState title={t.common.empty} /> : null}
           </div>
-          <p className="text-[10.5px] text-muted mt-2">{L(`% ส่วนลดสีแดง = สูงกว่าค่าเฉลี่ย (${discountPct.toFixed(1)}%) เกิน 1.5 เท่า · กดแถวเพื่อกรองทั้งหน้า`, "Red discount % = over 1.5× average · click a row to filter", "红色=折扣高于平均1.5倍")}</p>
+          <p className="text-[10.5px] text-muted mt-2">{L(`% ส่วนลดสีแดง = สูงกว่าค่าเฉลี่ย (${discountPct.toFixed(1)}%) เกิน 1.5 เท่า · กดแถวเพื่อดูที่มา`, "Red discount % = over 1.5× average · click a row to filter", "红色=折扣高于平均1.5倍")}</p>
         </Card>
         <Card className="col-span-12 xl:col-span-4 p-5">
           <SectionTitle>{L("สาขาที่ให้ส่วนลดสูง", "Highest discount branches", "折扣最高门店")}</SectionTitle>
           <div className="mt-3 space-y-2">
             {discBranch.map((b) => (
-              <div key={b.id}>
+              <div key={b.id} role="button" onClick={() => openDrill(b.label, [{ dim: "branch", value: b.id, label: b.label }])} className="cursor-pointer rounded-lg -mx-1.5 px-1.5 py-0.5 hover:bg-surface2">
                 <div className="flex justify-between text-xs mb-1"><span className="truncate pr-2">{b.label}</span><span className="tnum shrink-0"><b className={b.p > discountPct * 1.5 ? "text-danger" : ""}>{b.p.toFixed(1)}%</b> <span className="text-muted">฿{formatCompact(b.d)}</span></span></div>
                 <div className="relative h-1.5 rounded-full bg-surface2"><div className="h-full rounded-full bg-[rgb(var(--c-warn))]" style={{ width: `${Math.min(100, (b.p / (discBranch[0]?.p || 1)) * 100)}%` }} />
                   <div className="absolute -top-0.5 -bottom-0.5 w-px bg-ink/60" style={{ left: `${Math.min(100, (discountPct / (discBranch[0]?.p || 1)) * 100)}%` }} /></div>
@@ -660,7 +693,7 @@ export default function CommandCenter() {
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-surface"><tr className="text-muted border-b border-line"><th className="text-left font-medium py-2">{L("อีเว้นท์", "Event", "活动")}</th><th className="text-right font-medium py-2 px-2">{L("ยอดขาย", "Sales", "销售额")}</th><th className="text-right font-medium py-2 px-2">{L("บิล", "Bills", "单")}</th><th className="text-right font-medium py-2 px-2">{L("วันที่ขาย", "Days", "天数")}</th><th className="text-right font-medium py-2 px-2">{L("ยอด/วัน", "Sales/day", "日均")}</th></tr></thead>
                 <tbody>{events.map((e) => (
-                  <tr key={e.id} className="border-b border-line/50"><td className="py-1.5 max-w-[260px] truncate font-medium" title={e.label}>{e.label}</td><td className="py-1.5 px-2 text-right tnum font-semibold">฿{formatCompact(e.s)}</td><td className="py-1.5 px-2 text-right tnum">{formatInt(e.n)}</td><td className="py-1.5 px-2 text-right tnum">{e.days}</td>
+                  <tr key={e.id} onClick={() => openDrill(e.label, [{ dim: "branch", value: e.id, label: e.label }])} className="border-b border-line/50 cursor-pointer hover:bg-surface2"><td className="py-1.5 max-w-[260px] truncate font-medium" title={e.label}>{e.label}</td><td className="py-1.5 px-2 text-right tnum font-semibold">฿{formatCompact(e.s)}</td><td className="py-1.5 px-2 text-right tnum">{formatInt(e.n)}</td><td className="py-1.5 px-2 text-right tnum">{e.days}</td>
                     <td className="py-1.5 px-2 text-right"><span className="inline-flex items-center gap-2 justify-end"><span className="w-16 h-1.5 rounded-full bg-surface2 overflow-hidden"><span className="block h-full bg-[rgb(var(--chart-2))]" style={{ width: `${(e.perDay / Math.max(1, ...events.map((x) => x.perDay))) * 100}%` }} /></span><span className="tnum">฿{formatCompact(e.perDay)}</span></span></td></tr>
                 ))}</tbody>
               </table>
@@ -685,6 +718,8 @@ export default function CommandCenter() {
           </ul>
         </Card>
       </div>
+
+      {drill ? <SalesDrill orders={drill.orders ?? current} prevOrders={drill.prev ?? previous} ctx={drillCtx} start={drill.start} title={drill.title} onClose={() => setDrill(null)} onApply={applyDrill} /> : null}
 
       {/* ===== สต๊อกต้องดูแล + อนุมัติ ===== */}
       <div className="grid grid-cols-12 gap-3">
