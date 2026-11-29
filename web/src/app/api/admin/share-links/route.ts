@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
-const TABLE = { sheet_view: "pos_report_views", ai_dashboard: "ai_dashboards" } as const;
+const TABLE = { sheet_view: "pos_report_views", ai_dashboard: "ai_dashboards", page_view: "pos_report_views" } as const;
 type Kind = keyof typeof TABLE;
 const empName = (e: { first_name?: string | null; last_name?: string | null; nickname?: string | null }) => e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ");
 
@@ -94,11 +94,19 @@ export async function POST(req: NextRequest) {
     if (mode === "snapshot") {
       snapshot = b.snapshot;
       if (!snapshot || typeof snapshot !== "object") return reply({ error: "ไม่มีข้อมูลภาพนิ่ง" }, 400);
-      const s = snapshot as { orders?: Record<string, unknown>[] };
-      if (Array.isArray(s.orders)) { // ภาพนิ่งตาราง: ตัดข้อมูลลูกค้า/ต้นทุนซ้ำ
-        if (s.orders.length > 20000) return reply({ error: "ภาพนิ่งใหญ่เกิน 20,000 บิล" }, 400);
-        for (const o of s.orders) { Object.assign(o, { customer_id: null, customer_name: null, customer_phone: null, cost_total: 0, gross_profit: 0, client_uuid: null }); for (const it of (o.items as Record<string, unknown>[] | undefined) ?? []) Object.assign(it, { unit_cost: 0, cost_total: 0, gross_profit: 0, serials: [] }); }
-      }
+      // ภาพนิ่ง: ทุกอาร์เรย์ "orders" (ทุกระดับ) ตัดข้อมูลลูกค้า/ต้นทุนซ้ำฝั่งเซิร์ฟเวอร์
+      let bills = 0;
+      const strip = (v: unknown, depth = 0): void => {
+        if (!v || typeof v !== "object" || depth > 4) return;
+        for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+          if (k === "orders" && Array.isArray(x)) {
+            bills += x.length;
+            for (const o of x as Record<string, unknown>[]) { Object.assign(o, { customer_id: null, customer_name: null, customer_phone: null, cost_total: 0, gross_profit: 0, client_uuid: null }); for (const it of (o.items as Record<string, unknown>[] | undefined) ?? []) Object.assign(it, { unit_cost: 0, cost_total: 0, gross_profit: 0, serials: [] }); }
+          } else if (x && typeof x === "object" && !Array.isArray(x)) strip(x, depth + 1);
+        }
+      };
+      strip(snapshot);
+      if (bills > 60000) return reply({ error: "ภาพนิ่งใหญ่เกิน 60,000 บิล — เลือกช่วงวันที่สั้นลง" }, 400);
       if (JSON.stringify(snapshot).length > 12_000_000) return reply({ error: "ภาพนิ่งใหญ่เกินไป" }, 400);
     }
     const days = b.days == null ? null : Math.min(3650, Math.max(1, Number(b.days)));

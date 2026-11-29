@@ -161,7 +161,7 @@ export default function AdminFinancePage() {
       </div>
 
       {/* ตัวกรองร่วม — ตัวเดียวคุมทั้งหน้า */}
-      <FilterBar value={filter} onChange={setFilter} branches={branches} brands={brands} />
+      <FilterBar value={filter} onChange={setFilter} branches={branches} brands={brands} viewsReport="finance" />
 
       {loading ? (
         <Card className="p-20 text-center text-muted"><Loader2 className="inline animate-spin mr-2" size={18} /> {L("กำลังเตรียมข้อมูลการเงิน…", "Preparing finance data…", "正在准备财务数据…")}</Card>

@@ -66,9 +66,10 @@ function agg(lines: Line[], d: DrillDim) {
 }
 const totals = (lines: Line[]) => { const b = new Set<string>(); let amt = 0, qty = 0; for (const l of lines) { amt += l.amt; qty += l.qty; b.add(l.o.id); } return { amt, bills: b.size, qty, aov: b.size ? amt / b.size : 0 }; };
 
-export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onApply }: {
+export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onApply, noLinks }: {
   orders: Order[]; prevOrders: Order[]; ctx: DrillCtx; start: DrillFilter[]; title: string; onClose: () => void;
   /** กรองทั้งหน้าด้วยเส้นทางที่เจาะมา */ onApply?: (path: DrillFilter[]) => void;
+  /** หน้าแชร์สาธารณะ: ไม่ลิงก์ไปหน้าหลังบ้าน */ noLinks?: boolean;
 }) {
   const [path, setPath] = useState<DrillFilter[]>(start);
   const allCur = useMemo(() => explode(orders, ctx), [orders, ctx]);
@@ -208,7 +209,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
               <tbody>{bills.map(({ o, amt }) => (
                 <tr key={o.id} className="border-b border-line/50">
                   <td className="py-1.5 whitespace-nowrap">{new Date(`${bkkDay(saleAt(o))}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</td>
-                  <td className="py-1.5"><a href={`/admin/sales?tab=bills&bill=${encodeURIComponent(o.order_no)}`} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline inline-flex items-center gap-1">{o.order_no}<ExternalLink size={10} /></a> <span className="text-[10px] text-muted">{o.source === "lark" ? "Lark" : "POS"}</span></td>
+                  <td className="py-1.5">{noLinks ? <span className="font-mono">{o.order_no}</span> : <a href={`/admin/sales?tab=bills&bill=${encodeURIComponent(o.order_no)}`} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline inline-flex items-center gap-1">{o.order_no}<ExternalLink size={10} /></a>} <span className="text-[10px] text-muted">{o.source === "lark" ? "Lark" : "POS"}</span></td>
                   <td className="py-1.5 max-w-[160px] truncate">{ctx.branchName(o.branch_id)}</td>
                   <td className="py-1.5 max-w-[110px] truncate">{ctx.personName(keyOf({ o } as Line, "person"))}</td>
                   <td className="py-1.5 text-right tnum font-medium">฿{formatCompact(amt)}{Math.abs(amt - o.grand_total) > 1 ? <span className="text-[10px] text-muted"> /{formatCompact(o.grand_total)}</span> : null}</td>

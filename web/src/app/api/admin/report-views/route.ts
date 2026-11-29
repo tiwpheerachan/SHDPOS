@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   const who = new Map(emps.map((e) => [e.id, { id: e.id, name: empName(e), photo: e.photo_url }]));
   // ลิงก์สาธารณะที่ยังใช้ได้ (ระบบแชร์กลาง share_links)
   const vIds = (r.data ?? []).map((v) => v.id);
-  const live = vIds.length ? ((await sb.from("share_links").select("target_id,expires_at").eq("target_kind", "sheet_view").in("target_id", vIds).is("disabled_at", null)).data ?? []) : [];
+  const live = vIds.length ? ((await sb.from("share_links").select("target_id,expires_at").in("target_kind", ["sheet_view", "page_view"]).in("target_id", vIds).is("disabled_at", null)).data ?? []) : [];
   const activeLinks = new Map<string, number>();
   for (const l of live) if (!l.expires_at || +new Date(l.expires_at) > Date.now()) activeLinks.set(l.target_id, (activeLinks.get(l.target_id) ?? 0) + 1);
   return reply({

@@ -16,7 +16,7 @@ type Link = { id: string; token?: string; label: string | null; mode: "live" | "
   created_at: string; created_by_name: string; views: number; last_opened_at: string | null; status: "active" | "disabled" | "expired" };
 type Ev = { id: number; action: string; detail: Record<string, unknown> | null; actor: string; at: string };
 type Data = { mine: boolean; can_link: boolean; name: string; owner: Person | null; shared: boolean; shared_with: Person[]; links: Link[]; events: Ev[] };
-export type ShareKind = "sheet_view" | "ai_dashboard";
+export type ShareKind = "sheet_view" | "ai_dashboard" | "page_view";
 
 const fmt = (s?: string | null, time = true) => (s ? new Date(s).toLocaleString("th-TH", time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }) : "—");
 const dateInput = (s?: string | null) => (s ? new Date(new Date(s).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : "");
@@ -51,7 +51,7 @@ export function ShareCenter({ kind, id, publicPath, snapshot, onClose, onChanged
         <div className="flex items-center gap-2 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold truncate">{tr("แชร์", "Share", "共享")} “<span translate="no">{d?.name ?? "…"}</span>”</p>
-            <p className="text-xs text-muted">{kind === "sheet_view" ? tr("มุมมองตารางยอดขาย", "Sales sheet view", "销售表视图") : tr("แดชบอร์ด AI", "AI dashboard", "AI 仪表盘")}</p>
+            <p className="text-xs text-muted">{kind === "sheet_view" ? tr("มุมมองตารางยอดขาย", "Sales sheet view", "销售表视图") : kind === "page_view" ? tr("มุมมองหน้า (ตัวกรอง + การตั้งค่า)", "Page view (filters + settings)", "页面视图") : tr("แดชบอร์ด AI", "AI dashboard", "AI 仪表盘")}</p>
           </div>
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
         </div>
@@ -82,7 +82,7 @@ function PeopleTab({ d, kind, id, act }: { d: Data; kind: ShareKind; id: string;
     <div className="space-y-4">
       <div className="rounded-xl border border-line divide-y divide-line/70">
         <Row left={<PersonChip name={d.owner?.name ?? "—"} photo={d.owner?.photo} />} right={<span className="inline-flex items-center gap-1 text-[11px] text-muted"><Crown size={11} />{tr("เจ้าของ", "Owner", "所有者")}</span>} />
-        {d.shared ? <Row left={<span className="inline-flex items-center gap-2"><span className="h-[22px] w-[22px] rounded-full bg-brand/10 text-brand grid place-items-center"><Users size={12} /></span>{kind === "sheet_view" ? tr("ทุกคนที่ดูยอดขายได้", "Everyone with sales access", "所有有销售权限者") : tr("ทุกคนที่ใช้ผู้ช่วย AI ได้", "Everyone with AI access", "所有有 AI 权限者")}</span>}
+        {d.shared ? <Row left={<span className="inline-flex items-center gap-2"><span className="h-[22px] w-[22px] rounded-full bg-brand/10 text-brand grid place-items-center"><Users size={12} /></span>{kind !== "ai_dashboard" ? tr("ทุกคนที่เปิดหน้านี้ได้", "Everyone with access to this page", "所有可访问此页者") : tr("ทุกคนที่ใช้ผู้ช่วย AI ได้", "Everyone with AI access", "所有有 AI 权限者")}</span>}
           right={d.mine ? <button disabled={busy} onClick={() => void save(false, d.shared_with.map((p) => p.id))} className="text-[11px] text-danger hover:underline">{tr("เลิกแชร์ทีม", "Stop team sharing", "取消团队共享")}</button> : null} /> : null}
         {d.shared_with.map((p) => <Row key={p.id} left={<PersonChip name={p.name} photo={p.photo} />}
           right={d.mine ? <button disabled={busy} onClick={() => void save(d.shared, d.shared_with.filter((x) => x.id !== p.id).map((x) => x.id))} className="h-6 w-6 grid place-items-center rounded-md text-muted hover:text-danger" aria-label={tr("เอาออก", "Remove", "移除")}><X size={12} /></button> : <span className="text-[11px] text-muted">{tr("ดูได้", "Can view", "可查看")}</span>} />)}
@@ -119,7 +119,8 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
   const STATUS = { active: ["ใช้งานอยู่", "bg-ok/12 text-ok"], disabled: ["ปิดใช้แล้ว", "bg-surface2 text-muted"], expired: ["หมดอายุ", "bg-warn/15 text-warn"] } as const;
   return (
     <div className="space-y-4">
-      {d.mine && d.can_link ? (
+      {!publicPath ? <p className="text-xs text-muted rounded-xl bg-surface2 px-3 py-2.5">{tr("หน้านี้ยังไม่มีหน้าแสดงผลสาธารณะ — แชร์ให้คนในระบบได้ที่แท็บ “ใครเห็นได้” แล้วส่งลิงก์ภายใน (?view=)", "This page has no public renderer yet — share with people in the system instead", "此页暂无公开页面")}</p>
+      : d.mine && d.can_link ? (
         <div className="rounded-xl border border-line p-3 space-y-2.5">
           <p className="text-xs font-semibold text-muted flex items-center gap-1.5"><Plus size={13} />{tr("สร้างลิงก์ใหม่", "New link", "新建链接")}</p>
           <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={tr("ลิงก์นี้ให้ใคร? เช่น ‘คุณเอ ผู้จัดการเขต’ ‘ทีมการตลาด’ (ช่วยจำว่าใครถือลิงก์)", "Who is this link for? e.g. ‘Area manager A’", "此链接给谁？")}

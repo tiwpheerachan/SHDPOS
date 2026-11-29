@@ -390,7 +390,7 @@ export default function AdminInsightsPage() {
           <a href="/admin/insights" className="text-muted hover:text-ink">{L("ออกจากโหมดมุมมอง", "Exit view mode", "退出视图模式")}</a>
         </div>
       ) : null}
-      <div className="shrink-0"><FilterBar value={filter} onChange={setFilter} branches={ctxBranches} brands={ctxBrands} /></div>
+      <div className="shrink-0"><FilterBar value={filter} onChange={setFilter} branches={ctxBranches} brands={ctxBrands} viewsReport="insights_classic" /></div>
 
       <div ref={contRef} className="flex flex-col lg:flex-row gap-4 mt-4 lg:flex-1 lg:min-h-0" style={{ ["--lw" as string]: `${leftPct}%` }}>
         {/* ── ซ้าย: แดชบอร์ด (ปรับขนาดได้ · เลื่อนในกรอบตัวเอง) ── */}

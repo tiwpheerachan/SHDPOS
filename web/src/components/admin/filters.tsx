@@ -11,6 +11,7 @@ import { listBranches, listBrands, listEmployees, listCategories, listProducts, 
 import type { Branch, Brand, Category, Employee, Product, Terminal } from "@/lib/types";
 import { visibleBranchIds } from "@/lib/permissions";
 import { Segmented, Button, Modal, Input } from "@/components/ui";
+import { PageViews } from "@/components/admin/page-views";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d" | "mtd" | "ytd" | "all" | "custom";
 /** ข้อมูลแรกสุดในระบบ (ยอดขายระบบเดิม Lark เริ่ม ม.ค. 2024) — ปุ่ม "ทั้งหมด" */
@@ -109,6 +110,7 @@ export function FilterBar({
   hideViews,
   hideDims,
   extra,
+  viewsReport,
 }: {
   value: AdminFilter;
   onChange: (f: AdminFilter) => void;
@@ -120,6 +122,8 @@ export function FilterBar({
   hideDims?: ArrayKey[];
   /** ดรอปดาวน์ตัวกรองเพิ่มเติมของหน้า — แสดงในแถวเดียวกัน */
   extra?: React.ReactNode;
+  /** มาตรฐาน PageViews: รหัสหน้า → ปุ่ม "มุมมอง" บันทึกบนเซิร์ฟเวอร์ + แชร์ (แทนมุมมองในเครื่องแบบเดิม) */
+  viewsReport?: string;
 }) {
   const { t, locale } = useI18n();
   const { employee } = useSession();
@@ -264,7 +268,10 @@ export function FilterBar({
           <Filter size={14} /> {t.common.filter}
           {activeCount ? <span className="ml-1 px-1.5 rounded-full bg-brand text-brandInk text-[10px] tnum">{activeCount}</span> : null}
         </Button>
-        {!hideViews ? <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setViewsOpen(true)}>
+        {viewsReport ? <PageViews<Record<string, unknown>> report={viewsReport} state={{ ...value, from: value.from.toISOString(), to: value.to.toISOString() }}
+          normalize={(x) => (x.range === "custom" ? x : { ...x, from: null, to: null })}
+          onApply={(x) => { const range = (x.range ?? "30d") as RangeKey; const d = range === "custom" && x.from && x.to ? { from: new Date(String(x.from)), to: new Date(String(x.to)) } : rangeToDates(range); onChange({ ...EMPTY_FILTER, ...(x as object), range, ...d } as AdminFilter); }} />
+        : !hideViews ? <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setViewsOpen(true)}>
           <Bookmark size={14} /> {L("มุมมอง", "Views", "视图")}
         </Button> : null}
         {extra ? <><div className="w-px h-6 bg-line mx-0.5 hidden sm:block" />{extra}</> : null}
