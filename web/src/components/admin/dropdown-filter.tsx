@@ -33,8 +33,7 @@ export function DropdownFilter({ label, icon, options, selected, onChange, singl
       <button type="button" onClick={() => setOpen((v) => !v)}
         className={`h-9 pl-3 pr-2 rounded-xl border text-xs inline-flex items-center gap-1.5 max-w-[260px] transition-colors ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink/40"}`}>
         {icon ? <span className={on ? "text-surface/80" : "text-muted"}>{icon}</span> : null}
-        <span className={on ? "text-surface/70" : "text-muted"}>{label}</span>
-        <span className="font-medium truncate">{on ? first : allLabel}</span>
+        {on ? <><span className="text-surface/70">{label}</span><span className="font-medium truncate">{first}</span></> : <span title={allLabel}>{label}</span>}
         {selected.length > 1 ? <span className="px-1.5 rounded-full bg-surface/20 text-[10px] tnum">+{selected.length - 1}</span> : null}
         {on ? <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onChange([]); }} className="h-5 w-5 grid place-items-center rounded-full hover:bg-surface/20"><X size={11} /></span>
           : <ChevronDown size={13} className="text-muted" />}

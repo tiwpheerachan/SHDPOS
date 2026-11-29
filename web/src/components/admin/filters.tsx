@@ -3,14 +3,15 @@ import { tr } from "@/lib/i18n/tr";
 
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Filter, Check, X, Bookmark, Save, Trash2, Calendar, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Filter, Check, X, Bookmark, Save, Trash2, Calendar, Search, ChevronDown } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { listBranches, listBrands, listEmployees, listCategories, listProducts, listTerminals } from "@/lib/data/repo";
 import type { Branch, Brand, Category, Employee, Product, Terminal } from "@/lib/types";
 import { visibleBranchIds } from "@/lib/permissions";
-import { Segmented, Button, Modal, Input } from "@/components/ui";
+import { Button, Modal, Input } from "@/components/ui";
 import { PageViews } from "@/components/admin/page-views";
 
 export type RangeKey = "today" | "yesterday" | "7d" | "30d" | "mtd" | "ytd" | "all" | "custom";
@@ -128,6 +129,7 @@ export function FilterBar({
   const { t, locale } = useI18n();
   const { employee } = useSession();
   const [open, setOpen] = useState(false);
+  const [focusDim, setFocusDim] = useState<ArrayKey | null>(null);
   const [viewsOpen, setViewsOpen] = useState(false);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -244,76 +246,46 @@ export function FilterBar({
     { value: "all", label: tr("ทั้งหมด", "All time", "全部") },
   ];
 
+  // ชิปสรุปตัวกรองที่ใช้อยู่ (รวมต่อมิติ: "แบรนด์: Dreame +1")
+  const activeDims = dims.filter((d) => value[d.key].length);
+  const rangeLabel = value.range === "custom"
+    ? `${value.from.toLocaleDateString("th-TH", { day: "numeric", month: "short" })} – ${value.to.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" })}`
+    : ({ today: L("วันนี้", "Today", "今天"), yesterday: L("เมื่อวาน", "Yesterday", "昨天"), "7d": L("7 วันล่าสุด", "Last 7 days", "近7天"), "30d": L("30 วันล่าสุด", "Last 30 days", "近30天"), mtd: L("เดือนนี้", "This month", "本月"), ytd: L("ปีนี้", "This year", "今年"), all: L("ทั้งหมด", "All time", "全部") } as Record<string, string>)[value.range] ?? value.range;
+
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented size="sm" value={value.range === "custom" ? "30d" : value.range} onChange={setRange} options={DATE_PRESETS} />
-        <button
-          onClick={() => setRange(value.range === "custom" ? "30d" : "custom")}
-          className={`chip h-9 ${value.range === "custom" ? "border-ink text-ink bg-surface2" : ""}`}
-        >
-          <Calendar size={13} /> {L("กำหนดเอง", "Custom", "自定义")}
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <DateRangeButton label={rangeLabel} value={value} presets={DATE_PRESETS} L={L}
+          onPreset={setRange} onCustom={(from, to) => onChange({ ...value, range: "custom", from, to })} />
+        <button onClick={() => setOpen(true)} className={`h-9 px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 ${activeCount ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink/40"}`}>
+          <Filter size={13} />{t.common.filter}{activeCount ? <span className="px-1.5 rounded-full bg-surface/20 text-[10px] tnum">{activeCount}</span> : null}
         </button>
-        {value.range === "custom" ? (
-          <div className="flex items-center gap-1.5">
-            <Input type="date" value={iso(value.from)} onChange={(e) => onChange({ ...value, range: "custom", from: new Date(e.target.value) })} className="h-9 w-[140px]" />
-            <span className="text-muted text-xs">–</span>
-            <Input type="date" value={iso(value.to)} onChange={(e) => { const d = new Date(e.target.value); d.setHours(23, 59, 59, 999); onChange({ ...value, range: "custom", to: d }); }} className="h-9 w-[140px]" />
-          </div>
-        ) : null}
-
-        <div className="w-px h-6 bg-line mx-0.5 hidden sm:block" />
-
-        <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setOpen(true)}>
-          <Filter size={14} /> {t.common.filter}
-          {activeCount ? <span className="ml-1 px-1.5 rounded-full bg-brand text-brandInk text-[10px] tnum">{activeCount}</span> : null}
-        </Button>
         {viewsReport ? <PageViews<Record<string, unknown>> report={viewsReport} state={{ ...value, from: value.from.toISOString(), to: value.to.toISOString() }}
           normalize={(x) => (x.range === "custom" ? x : { ...x, from: null, to: null })}
           onApply={(x) => { const range = (x.range ?? "30d") as RangeKey; const d = range === "custom" && x.from && x.to ? { from: new Date(String(x.from)), to: new Date(String(x.to)) } : rangeToDates(range); onChange({ ...EMPTY_FILTER, ...(x as object), range, ...d } as AdminFilter); }} />
-        : !hideViews ? <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setViewsOpen(true)}>
-          <Bookmark size={14} /> {L("มุมมอง", "Views", "视图")}
-        </Button> : null}
-        {extra ? <><div className="w-px h-6 bg-line mx-0.5 hidden sm:block" />{extra}</> : null}
-        {activeCount ? (
-          <button onClick={clearAll} className="text-xs text-muted hover:text-ink">{L("ล้างทั้งหมด", "Clear all", "清除")}</button>
-        ) : null}
+        : !hideViews ? <button className="h-9 px-3 rounded-xl border border-line bg-surface text-xs inline-flex items-center gap-1.5 hover:border-ink/40" onClick={() => setViewsOpen(true)}>
+          <Bookmark size={13} /> {L("มุมมอง", "Views", "视图")}
+        </button> : null}
+        {extra ? <><span className="w-px h-5 bg-line mx-0.5 hidden sm:block" />{extra}</> : null}
       </div>
 
-      {/* active chips */}
-      {activeChips.length ? (
+      {activeDims.length ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          {activeChips.map((c, i) => (
-            <button key={`${c.key}-${c.v}-${i}`} onClick={() => toggle(c.key, c.v)}
-              className="chip h-7 hover:border-ink/40 group max-w-[220px]">
-              <span className="truncate">{c.label}</span>
-              <X size={11} className="text-muted group-hover:text-ink" />
-            </button>
+          {activeDims.map((d) => (
+            <span key={d.key} className="h-7 pl-2.5 pr-1 rounded-full bg-brand/[0.08] text-[11.5px] inline-flex items-center gap-1 max-w-[280px]">
+              <button onClick={() => { setFocusDim(d.key); setOpen(true); }} className="truncate"><span className="text-muted">{d.label}:</span> {labelOf(d.key, value[d.key][0])}{value[d.key].length > 1 ? ` +${value[d.key].length - 1}` : ""}</button>
+              <button onClick={() => onChange({ ...value, [d.key]: [] })} className="h-5 w-5 grid place-items-center rounded-full hover:bg-brand/15" aria-label={L("ล้าง", "Clear", "清除")}><X size={11} /></button>
+            </span>
           ))}
+          <button onClick={clearAll} className="text-[11px] text-muted hover:text-ink px-1">{L("ล้างทั้งหมด", "Clear all", "清除全部")}</button>
         </div>
       ) : null}
 
-      {/* ===== Filter modal ===== */}
-      <Modal open={open} onClose={() => setOpen(false)} title={t.common.filter} size="xl"
-        footer={
-          <>
-            <button onClick={clearAll} className="text-xs text-muted hover:text-ink mr-auto">{L("ล้างทั้งหมด", "Clear all", "清除")}</button>
-            <Button variant="primary" onClick={() => setOpen(false)}>{t.common.apply} {activeCount ? `(${activeCount})` : ""}</Button>
-          </>
-        }>
-        <div className="space-y-6">
-          {GROUPS.map((g) => (
-            <div key={g.id}>
-              <p className="eyebrow mb-2.5">{g.label}</p>
-              <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
-                {dims.filter((d) => d.group === g.id).map((d) => (
-                  <DimField key={d.key} dim={d} selected={value[d.key]} onToggle={(v) => toggle(d.key, v)} searchLabel={t.common.search} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Modal>
+      {/* ===== แผงตัวกรอง (ขวา): ซ้าย = มิติ · ขวา = ตัวเลือกของมิตินั้น ===== */}
+      {open ? (
+        <FilterPanel dims={dims} groups={GROUPS} value={value} focus={focusDim} setFocus={setFocusDim} onToggle={toggle}
+          onSet={(k, v) => onChange({ ...value, [k]: v })} onClear={clearAll} onClose={() => setOpen(false)} L={L} title={t.common.filter} />
+      ) : null}
 
       {/* ===== Saved Views ===== */}
       <SavedViewsModal
@@ -328,65 +300,6 @@ export function FilterBar({
   );
 }
 
-// ---------------------------------------------------------------------
-// Dimension field — chips (เล็ก) หรือ checklist ค้นหาได้ (ใหญ่)
-// ---------------------------------------------------------------------
-function DimField({ dim, selected, onToggle, searchLabel }: {
-  dim: { key: ArrayKey; label: string; opts: Opt[]; search?: boolean };
-  selected: string[];
-  onToggle: (v: string) => void;
-  searchLabel: string;
-}) {
-  const [q, setQ] = useState("");
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return term ? dim.opts.filter((o) => o.label.toLowerCase().includes(term)) : dim.opts;
-  }, [dim.opts, q]);
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-1.5">
-        <p className="text-xs font-medium text-ink">{dim.label}</p>
-        {selected.length ? <span className="text-[10px] text-muted tnum">{selected.length}</span> : null}
-      </div>
-      {dim.search ? (
-        <>
-          <div className="relative mb-1.5">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchLabel} className="h-8 pl-8 text-xs" />
-          </div>
-          <div className="max-h-40 overflow-y-auto rounded-xl border border-line divide-y divide-line/60">
-            {filtered.slice(0, 200).map((o) => {
-              const on = selected.includes(o.value);
-              return (
-                <button key={o.value} onClick={() => onToggle(o.value)}
-                  className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-xs ${on ? "bg-brand/8 text-ink" : "hover:bg-surface2"}`}>
-                  <span className={`w-4 h-4 rounded border grid place-items-center shrink-0 ${on ? "bg-brand border-brand text-brandInk" : "border-line"}`}>
-                    {on ? <Check size={11} /> : null}
-                  </span>
-                  <span className="truncate">{o.label}</span>
-                </button>
-              );
-            })}
-            {!filtered.length ? <p className="px-2.5 py-3 text-center text-[11px] text-muted">—</p> : null}
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {dim.opts.map((o) => {
-            const on = selected.includes(o.value);
-            return (
-              <button key={o.value} onClick={() => onToggle(o.value)}
-                className={`chip ${on ? "border-brand text-brand bg-brand/8" : ""}`}>
-                {on ? <Check size={11} /> : null}{o.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------
 // Saved Views — บันทึกมุมมองตัวกรองต่อผู้ใช้ (localStorage)
@@ -458,4 +371,127 @@ export function useDefaultFilter(): [AdminFilter, (f: AdminFilter) => void] {
   const { from, to } = rangeToDates("30d");
   const [filter, setFilter] = useState<AdminFilter>({ range: "30d", from, to, ...EMPTY_FILTER });
   return [filter, setFilter];
+}
+
+
+// ---------------------------------------------------------------------
+// ปุ่มช่วงวันที่แบบดรอปดาวน์ (แทนปุ่มเรียงยาว) — ช่วงสำเร็จรูป + กำหนดเอง
+// ---------------------------------------------------------------------
+function DateRangeButton({ label, value, presets, onPreset, onCustom, L }: {
+  label: string; value: AdminFilter; presets: { value: RangeKey; label: string }[];
+  onPreset: (r: RangeKey) => void; onCustom: (from: Date, to: Date) => void; L: (th: string, en: string, zh: string) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState(iso(value.from)), [to, setTo] = useState(iso(value.to));
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) { setFrom(iso(value.from)); setTo(iso(value.to)); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", out); return () => document.removeEventListener("mousedown", out);
+  }, [open]);
+  const NAMES: Record<string, string> = { today: L("วันนี้", "Today", "今天"), yesterday: L("เมื่อวาน", "Yesterday", "昨天"), "7d": L("7 วันล่าสุด", "Last 7 days", "近7天"), "30d": L("30 วันล่าสุด", "Last 30 days", "近30天"), mtd: L("เดือนนี้", "This month", "本月"), ytd: L("ปีนี้", "This year", "今年"), all: L("ทั้งหมด", "All time", "全部") };
+  return (
+    <div ref={box} className="relative">
+      <button onClick={() => setOpen((v) => !v)} className="h-9 pl-3 pr-2 rounded-xl border border-line bg-surface text-xs inline-flex items-center gap-1.5 hover:border-ink/40">
+        <Calendar size={13} className="text-muted" /><span className="font-medium">{label}</span><ChevronDown size={13} className="text-muted" />
+      </button>
+      {open ? (
+        <div className="absolute left-0 top-full mt-1.5 z-50 w-[300px] bg-surface border border-line rounded-2xl shadow-pop p-2">
+          <div className="grid grid-cols-2 gap-1">
+            {presets.map((p) => (
+              <button key={p.value} onClick={() => { onPreset(p.value); setOpen(false); }} className={`h-8 px-2.5 rounded-lg text-left text-xs ${value.range === p.value ? "bg-ink text-surface" : "hover:bg-surface2"}`}>{NAMES[p.value] ?? p.label}</button>
+            ))}
+          </div>
+          <div className="border-t border-line mt-2 pt-2">
+            <p className="text-[11px] text-muted mb-1.5 px-0.5">{L("กำหนดเอง", "Custom range", "自定义")}</p>
+            <div className="flex items-center gap-1.5">
+              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 text-xs flex-1" />
+              <span className="text-muted text-xs">–</span>
+              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 text-xs flex-1" />
+            </div>
+            <button disabled={!from || !to || from > to} onClick={() => { const a = new Date(`${from}T00:00:00`), b = new Date(`${to}T23:59:59.999`); onCustom(a, b); setOpen(false); }}
+              className="mt-2 w-full h-8 rounded-lg bg-ink text-surface text-xs disabled:opacity-40">{L("ใช้ช่วงนี้", "Apply", "应用")}</button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// แผงตัวกรองด้านขวา — ซ้ายเป็นรายการมิติ (บอกจำนวนที่เลือก) · ขวาเป็นตัวเลือกของมิติที่กด (ค้นหา/เลือกทั้งหมด/ล้าง)
+// ---------------------------------------------------------------------
+function FilterPanel({ dims, groups, value, focus, setFocus, onToggle, onSet, onClear, onClose, L, title }: {
+  dims: { key: ArrayKey; label: string; opts: Opt[]; search?: boolean; group: string }[]; groups: { id: string; label: string }[];
+  value: AdminFilter; focus: ArrayKey | null; setFocus: (k: ArrayKey) => void; onToggle: (k: ArrayKey, v: string) => void; onSet: (k: ArrayKey, v: string[]) => void;
+  onClear: () => void; onClose: () => void; L: (th: string, en: string, zh: string) => string; title: string;
+}) {
+  const cur = dims.find((d) => d.key === focus) ?? dims[0];
+  const [q, setQ] = useState("");
+  useEffect(() => { setQ(""); }, [cur?.key]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);
+  const sel = cur ? value[cur.key] : [];
+  const list = (cur?.opts ?? []).filter((o) => !q || o.label.toLowerCase().includes(q.toLowerCase()));
+  const total = dims.reduce((s, d) => s + value[d.key].length, 0);
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex justify-end bg-black/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="w-full max-w-[680px] h-full bg-surface border-l border-line shadow-pop flex flex-col">
+        <div className="px-5 py-3.5 border-b border-line flex items-center gap-2">
+          <Filter size={15} /><p className="text-[15px] font-semibold">{title}</p>
+          {total ? <span className="px-2 rounded-full bg-ink text-surface text-[11px] tnum">{total}</span> : null}
+          <button onClick={onClose} className="ml-auto h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
+        </div>
+        <div className="flex-1 min-h-0 flex">
+          <nav className="w-[210px] shrink-0 border-r border-line overflow-auto py-2">
+            {groups.map((g) => {
+              const ds = dims.filter((d) => d.group === g.id); if (!ds.length) return null;
+              return (
+                <div key={g.id} className="mb-2">
+                  <p className="px-4 pt-1.5 pb-1 text-[10.5px] uppercase tracking-wide text-muted">{g.label}</p>
+                  {ds.map((d) => (
+                    <button key={d.key} onClick={() => setFocus(d.key)} className={`w-full flex items-center gap-2 px-4 py-2 text-left text-[13px] ${cur?.key === d.key ? "bg-brand/[0.08] font-medium border-r-2 border-brand" : "hover:bg-surface2"}`}>
+                      <span className="flex-1 truncate">{d.label}</span>
+                      {value[d.key].length ? <span className="min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-ink text-surface text-[10px] tnum">{value[d.key].length}</span> : <span className="text-[10.5px] text-muted tnum">{d.opts.length || ""}</span>}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+          </nav>
+          {cur ? (
+            <div className="flex-1 min-w-0 flex flex-col">
+              <div className="p-3 border-b border-line space-y-2">
+                <div className="flex items-center gap-2"><p className="text-sm font-semibold flex-1">{cur.label}</p>
+                  {cur.opts.length > 1 ? <button onClick={() => onSet(cur.key, sel.length === cur.opts.length ? [] : cur.opts.map((o) => o.value))} className="text-[11px] text-muted hover:text-ink">{sel.length === cur.opts.length ? L("ไม่เลือกเลย", "Select none", "全不选") : L("เลือกทั้งหมด", "Select all", "全选")}</button> : null}
+                  {sel.length ? <button onClick={() => onSet(cur.key, [])} className="text-[11px] text-muted hover:text-ink">{L("ล้าง", "Clear", "清除")}</button> : null}
+                </div>
+                {cur.opts.length > 7 ? (
+                  <div className="relative"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+                    <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={L(`ค้นหา${cur.label}`, `Search ${cur.label}`, "搜索")} className="w-full h-9 pl-8 pr-3 rounded-lg border border-line bg-surface text-sm" /></div>
+                ) : null}
+              </div>
+              <ul className="flex-1 overflow-auto p-1.5">
+                {list.map((o) => {
+                  const on = sel.includes(o.value);
+                  return (
+                    <li key={o.value}><button onClick={() => onToggle(cur.key, o.value)} className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-[13px] ${on ? "bg-brand/[0.07]" : "hover:bg-surface2"}`}>
+                      <span className={`h-4 w-4 shrink-0 rounded grid place-items-center border ${on ? "bg-ink border-ink text-surface" : "border-line"}`}>{on ? <Check size={11} /> : null}</span>
+                      <span className="truncate">{o.label}</span>
+                    </button></li>
+                  );
+                })}
+                {!list.length ? <li className="px-3 py-6 text-center text-xs text-muted">{L("ไม่พบ", "No match", "无匹配")}</li> : null}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+        <div className="px-5 py-3 border-t border-line flex items-center gap-2">
+          <button onClick={onClear} className="text-xs text-muted hover:text-ink">{L("ล้างทั้งหมด", "Clear all", "清除全部")}</button>
+          <button onClick={onClose} className="ml-auto h-9 px-5 rounded-xl bg-ink text-surface text-sm">{L("ดูผลลัพธ์", "Show results", "查看结果")}{total ? ` (${total})` : ""}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 }
