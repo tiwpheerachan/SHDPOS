@@ -24,6 +24,7 @@ import { BranchExplorerPanel, type BranchRow } from "@/components/admin/branch-e
 import { coordOf } from "@/lib/geo";
 import { TH_TO_EN, provinceTH } from "@/lib/geo/th-provinces";
 import { FilterBar, useAdminScope, useDefaultFilter } from "@/components/admin/filters";
+import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { summarize, applyOrderFilters, dailySeries, byBranch, byBrand, byEmployee, topProducts, paymentMix, lowStockRows } from "@/lib/analytics";
 import { formatTHB, formatCompact, formatInt } from "@/lib/money";
 import { can } from "@/lib/permissions";
@@ -182,6 +183,92 @@ export default function CommandCenter() {
   }, [current]);
   const recent = useMemo(() => [...current].sort((a, b) => (saleAt(b) > saleAt(a) ? 1 : -1)).slice(0, 14), [current]);
 
+  // ── ข้อมูลเสริมเพื่อธุรกิจ: เดือนนี้ vs เดือนก่อน (คาดการณ์สิ้นเดือน) · ปีที่แล้วช่วงเดียวกัน ──
+  const nowBkk = new Date(Date.now() + 7 * 3600_000);
+  const ymNow = nowBkk.toISOString().slice(0, 7);
+  const paceRange = useMemo(() => ({ from: new Date(Date.UTC(nowBkk.getUTCFullYear(), nowBkk.getUTCMonth() - 1, 1) - 7 * 3600_000), to: new Date() }), [ymNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const yoyRange = useMemo(() => { const a = new Date(filter.from), b = new Date(filter.to); a.setFullYear(a.getFullYear() - 1); b.setFullYear(b.getFullYear() - 1); return { from: a, to: b }; }, [filter.from, filter.to]);
+  const paceData = useSalesData(paceRange, { nonce });
+  const yoyData = useSalesData(yoyRange, { nonce });
+  const noDate = useMemo(() => ({ ...filter, range: "custom" as const, from: new Date("2000-01-01T00:00:00Z"), to: new Date("2100-01-01T00:00:00Z") }), [filter]);
+  const paceOrders = useMemo(() => applyDf(applyOrderFilters(paceData.orders, noDate, { branches, products })).filter(isCountedSale), [paceData.orders, noDate, branches, products, df]); // eslint-disable-line react-hooks/exhaustive-deps
+  const yoyCur = useMemo(() => applyDf(applyOrderFilters(yoyData.orders, { ...filter, from: yoyRange.from, to: yoyRange.to }, { branches, products })), [yoyData.orders, filter, yoyRange, branches, products, df]); // eslint-disable-line react-hooks/exhaustive-deps
+  const yoy = summarize(yoyCur);
+  const pace = useMemo(() => {
+    const prevYm = new Date(Date.UTC(nowBkk.getUTCFullYear(), nowBkk.getUTCMonth() - 1, 15)).toISOString().slice(0, 7);
+    const dim = new Date(Date.UTC(nowBkk.getUTCFullYear(), nowBkk.getUTCMonth() + 1, 0)).getUTCDate();
+    // นับถึงวันที่มีข้อมูลครบ (รวม Lark และ Lark ยังไม่มาถึงวันนี้ → ใช้วันสุดท้ายที่ Lark มี เพื่อเทียบอย่างยุติธรรม)
+    const larkThrough = fresh?.lark.last_sale_date;
+    const useLark = df.source !== "pos" && paceOrders.some((o) => o.source === "lark");
+    let through = +nowBkk.toISOString().slice(8, 10);
+    if (useLark && larkThrough) { if (larkThrough.slice(0, 7) === ymNow) through = Math.min(through, +larkThrough.slice(8, 10)); else if (larkThrough < `${ymNow}-01`) through = 0; }
+    let mtd = 0, lastSame = 0, lastTotal = 0;
+    for (const o of paceOrders) {
+      const d = bkkDay(saleAt(o)), ym = d.slice(0, 7), day = +d.slice(8, 10);
+      if (ym === ymNow && day <= through) mtd += o.grand_total;
+      if (ym === prevYm) { lastTotal += o.grand_total; if (day <= through) lastSame += o.grand_total; }
+    }
+    const projected = through ? (mtd / through) * dim : 0;
+    const prevDim = new Date(Date.UTC(nowBkk.getUTCFullYear(), nowBkk.getUTCMonth(), 0)).getUTCDate();
+    return { mtd, lastSame, lastTotal, projected, through, dim, prevDim };
+  }, [paceOrders, fresh, df.source, ymNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  const yoyBrand = useMemo(() => {
+    const p = new Map(byBrand(yoyCur, branches, brandNames).map((b) => [b.id, b.value]));
+    return brandRows.slice(0, 6).map((b) => ({ ...b, prev: p.get(b.id) ?? 0 }));
+  }, [yoyCur, branches, brandNames, brandRows]);
+
+  // ส่วนผสมการขาย (ระดับรายการสินค้า) + อัตราบริการติดตั้งต่อยอดขายสินค้า
+  const mix = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const o of current) if (isCountedSale(o)) for (const it of o.items) { const k = it.sale_type || (o.source === "lark" ? NONE : "ขายสินค้า"); m.set(k, (m.get(k) ?? 0) + it.line_total); }
+    const rows = [...m].map(([k, v]) => ({ k, v })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const prod = (m.get("ขายสินค้า") ?? 0) + (m.get("ขายปกติ") ?? 0), svc = [...m].filter(([k]) => /บริการ|ติดตั้ง/.test(k)).reduce((s, [, v]) => s + v, 0);
+    return { rows, attach: prod ? (svc / prod) * 100 : 0, svc };
+  }, [current]);
+
+  // ประสิทธิภาพพนักงานขาย
+  const staffPerf = useMemo(() => {
+    const m = new Map<string, { sales: number; bills: number; units: number; disc: number; br: Map<string, number> }>();
+    for (const o of current) {
+      if (!isCountedSale(o)) continue;
+      const id = valOf.person(o); if (id === NONE) continue;
+      const x = m.get(id) ?? { sales: 0, bills: 0, units: 0, disc: 0, br: new Map() };
+      x.sales += o.grand_total; x.bills++; x.disc += o.discount_total; x.units += o.items.reduce((s, i) => s + i.qty, 0);
+      x.br.set(o.branch_id, (x.br.get(o.branch_id) ?? 0) + 1); m.set(id, x);
+    }
+    return [...m].map(([id, x]) => ({ id, ...x, aov: x.sales / x.bills, upb: x.units / x.bills, dp: x.sales + x.disc ? (x.disc / (x.sales + x.disc)) * 100 : 0,
+      branch: branchName.get([...x.br].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "") ?? "" })).sort((a, b) => b.sales - a.sales);
+  }, [current, branchName]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ส่วนลดรายสาขา (% ของยอดก่อนลด)
+  const discBranch = useMemo(() => {
+    const m = new Map<string, { s: number; d: number }>();
+    for (const o of current) if (isCountedSale(o)) { const x = m.get(o.branch_id) ?? { s: 0, d: 0 }; x.s += o.grand_total; x.d += o.discount_total; m.set(o.branch_id, x); }
+    return [...m].filter(([, x]) => x.s > 20_000).map(([id, x]) => ({ id, label: branchName.get(id) ?? id, d: x.d, p: (x.d / (x.s + x.d)) * 100 })).sort((a, b) => b.p - a.p).slice(0, 10);
+  }, [current, branchName]);
+
+  // อีเว้นท์: ยอด/บิล/จำนวนวัน/ยอดต่อวัน
+  const events = useMemo(() => {
+    const m = new Map<string, { s: number; n: number; days: Set<string> }>();
+    for (const o of current) if (isCountedSale(o) && o.channel === "event") { const x = m.get(o.branch_id) ?? { s: 0, n: 0, days: new Set<string>() }; x.s += o.grand_total; x.n++; x.days.add(bkkDay(saleAt(o))); m.set(o.branch_id, x); }
+    return [...m].map(([id, x]) => ({ id, label: branchName.get(id) ?? id, s: x.s, n: x.n, days: x.days.size, perDay: x.s / Math.max(1, x.days.size) })).sort((a, b) => b.s - a.s);
+  }, [current, branchName]);
+
+  // ความครบถ้วนของข้อมูล (สิ่งที่ทำให้ตัวเลขยังไม่ครบ)
+  const quality = useMemo(() => {
+    let tot = 0, noSku = 0, unmappedShop = 0, unmatchedPerson = 0, larkTot = 0;
+    const shops = new Set<string>(), persons = new Set<string>();
+    for (const o of current) {
+      if (!isCountedSale(o)) continue;
+      tot += o.grand_total;
+      if (o.source === "lark") larkTot += o.grand_total;
+      for (const it of o.items) if (o.source === "lark" && !it.sku) noSku += it.line_total;
+      if (o.branch_id.startsWith("lark:")) { unmappedShop += o.grand_total; shops.add(o.branch_id); }
+      const pid = valOf.person(o); if (pid.startsWith("larkp:")) { unmatchedPerson += o.grand_total; persons.add(pid); }
+    }
+    return { tot, larkTot, noSku, unmappedShop, shops: shops.size, unmatchedPerson, persons: persons.size };
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ข้อสังเกตจากตัวเลขจริง
   const insights = useMemo(() => {
     const out: { tone: "good" | "warn" | "info"; text: string }[] = [];
@@ -192,7 +279,8 @@ export default function CommandCenter() {
     const worst = movers[movers.length - 1];
     if (worst && worst.d < -10) out.push({ tone: "warn", text: L(`${worst.label} ลดลงมากสุด ${worst.d.toFixed(0)}% (ช่วงก่อน ฿${formatCompact(worst.prev)} → ฿${formatCompact(worst.value)})`, `${worst.label} dropped most ${worst.d.toFixed(0)}%`, `${worst.label} 降幅最大`) });
     const best = [...weekday].sort((a, b) => b.tot - a.tot)[0];
-    if (best?.tot) out.push({ tone: "info", text: L(`วัน${best.n}ขายดีที่สุด (${((best.tot / Math.max(1, weekday.reduce((s, x) => s + x.tot, 0))) * 100).toFixed(0)}% ของยอด)`, `${best.n} is the best day`, `${best.n} 销售最佳`) });
+    const FULL: Record<string, string> = { จ: "จันทร์", อ: "อังคาร", พ: "พุธ", พฤ: "พฤหัสบดี", ศ: "ศุกร์", ส: "เสาร์", อา: "อาทิตย์" };
+    if (best?.tot) out.push({ tone: "info", text: L(`วัน${FULL[best.n] ?? best.n}ขายดีที่สุด (${((best.tot / Math.max(1, weekday.reduce((s, x) => s + x.tot, 0))) * 100).toFixed(0)}% ของยอด)`, `${best.n} is the best day`, `${best.n} 销售最佳`) });
     if (prodRows[0]) out.push({ tone: "info", text: L(`สินค้าขายดีอันดับ 1: ${prodRows[0].name} (${formatInt(prodRows[0].qty)} ชิ้น · ฿${formatCompact(prodRows[0].gross)})`, `Top product: ${prodRows[0].name}`, `畅销第一：${prodRows[0].name}`) });
     return out.slice(0, 5);
   }, [now, prev, branchRows, weekday, prodRows, L]);
@@ -230,20 +318,6 @@ export default function CommandCenter() {
       : { label: L("สัดส่วนจาก Lark", "From Lark", "来自 Lark"), value: `${larkShare.toFixed(0)}%`, sub: L(`POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, `POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, ""), accent: "lime", icon: <Database size={15} /> },
   ];
 
-  const Chips = ({ k, title, icon }: { k: "channel" | "orderSource" | "saleType" | "payment"; title: string; icon: React.ReactNode }) => facets[k].length > 1 || df[k].length ? (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      <span className="text-[11px] text-muted inline-flex items-center gap-1 w-24 shrink-0">{icon}{title}</span>
-      {facets[k].slice(0, 8).map((x) => {
-        const on = df[k].includes(x.v);
-        return (
-          <button key={x.v} onClick={() => setDf({ ...df, [k]: on ? df[k].filter((y) => y !== x.v) : [...df[k], x.v] })}
-            className={`h-7 px-2.5 rounded-full border text-[11.5px] inline-flex items-center gap-1.5 transition-colors ${on ? "bg-ink text-surface border-ink" : "border-line bg-surface hover:border-ink/40"}`}>
-            {label(k, x.v)}<span className={`tnum text-[10.5px] ${on ? "text-surface/70" : "text-muted"}`}>฿{formatCompact(x.amt)}</span>
-          </button>
-        );
-      })}
-    </div>
-  ) : null;
 
   return (
     <div className="p-4 sm:p-6 space-y-4 w-full">
@@ -271,38 +345,67 @@ export default function CommandCenter() {
         </div>
       ) : null}
 
-      {/* ===== ตัวกรอง ===== */}
-      <FilterBar value={filter} onChange={setFilter} branches={scope.branches} brands={scope.brands} />
-      <Card className="p-3.5 space-y-2.5">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[11px] text-muted inline-flex items-center gap-1 w-24 shrink-0"><Database size={12} />{L("แหล่งข้อมูล", "Source", "来源")}</span>
-          {([["all", L("ทั้งหมด", "All", "全部"), facets.src.pos + facets.src.lark], ["pos", "POS", facets.src.pos], ["lark", "Lark (ระบบเดิม)", facets.src.lark]] as const).map(([k, l, v]) => (
-            <button key={k} onClick={() => setDf({ ...df, source: k })} className={`h-7 px-2.5 rounded-full border text-[11.5px] inline-flex items-center gap-1.5 ${df.source === k ? "bg-ink text-surface border-ink" : "border-line bg-surface hover:border-ink/40"}`}>
-              {l}<span className={`tnum text-[10.5px] ${df.source === k ? "text-surface/70" : "text-muted"}`}>฿{formatCompact(v)}</span></button>
-          ))}
-          {dfCount ? <button onClick={() => setDf(DF0)} className="ml-auto text-[11px] text-muted hover:text-ink inline-flex items-center gap-1"><X size={12} />{L(`ล้างตัวกรองข้อมูล (${dfCount})`, `Clear (${dfCount})`, `清除 (${dfCount})`)}</button> : null}
-        </div>
-        <Chips k="channel" title={L("ช่องทางขาย", "Channel", "渠道")} icon={<Store size={12} />} />
-        <Chips k="orderSource" title={L("ช่องทางออเดอร์", "Order source", "订单来源")} icon={<ReceiptText size={12} />} />
-        <Chips k="saleType" title={L("ประเภทการขาย", "Sale type", "销售类型")} icon={<Sparkles size={12} />} />
-        <Chips k="payment" title={L("วิธีชำระ", "Payment", "支付")} icon={<Wallet size={12} />} />
-        {facets.person.length > 1 ? (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-muted inline-flex items-center gap-1 w-24 shrink-0"><Users size={12} />{L("พนักงานขาย", "Salesperson", "销售员")}</span>
-            {df.person.map((p) => <button key={p} onClick={() => setDf({ ...df, person: df.person.filter((x) => x !== p) })} className="h-7 pl-1 pr-2 rounded-full bg-ink text-surface text-[11.5px] inline-flex items-center gap-1.5"><Avatar name={label("person", p)} src={empPhoto.get(p) ?? undefined} size={20} />{label("person", p)}<X size={11} /></button>)}
-            <select value="" onChange={(e) => e.target.value && setDf({ ...df, person: [...df.person, e.target.value] })} className="h-7 rounded-full border border-line bg-surface px-2 text-[11.5px] max-w-[240px]">
-              <option value="">{L(`+ เลือกพนักงาน (${facets.person.length} คน)`, `+ Pick (${facets.person.length})`, `+ 选择 (${facets.person.length})`)}</option>
-              {facets.person.filter((x) => !df.person.includes(x.v)).map((x) => <option key={x.v} value={x.v}>{label("person", x.v)} · ฿{formatCompact(x.amt)}</option>)}
-            </select>
-          </div>
-        ) : null}
-      </Card>
+      {/* ===== ตัวกรอง (แถวเดียว: ช่วงวันที่ · ตัวกรองเดิม · ดรอปดาวน์ตามข้อมูลจริง) ===== */}
+      <FilterBar value={filter} onChange={setFilter} branches={scope.branches} brands={scope.brands} hideDims={["salespersonIds", "paymentMethods", "channels"]}
+        extra={<>
+          <DropdownFilter single label={L("แหล่ง", "Source", "来源")} icon={<Database size={13} />} allLabel={L("POS + Lark", "POS + Lark", "POS + Lark")}
+            selected={df.source === "all" ? [] : [df.source]} onChange={(v) => setDf({ ...df, source: (v[0] as DF["source"]) ?? "all" })}
+            options={[{ value: "pos", label: "POS", amount: facets.src.pos }, { value: "lark", label: L("Lark (ระบบเดิม)", "Lark (legacy)", "Lark（旧系统）"), amount: facets.src.lark }]} />
+          {([["channel", L("ช่องทางขาย", "Channel", "渠道"), <Store key="i" size={13} />], ["orderSource", L("ช่องทางออเดอร์", "Order source", "订单来源"), <ReceiptText key="i" size={13} />],
+            ["saleType", L("ประเภทการขาย", "Sale type", "销售类型"), <Sparkles key="i" size={13} />], ["payment", L("วิธีชำระ", "Payment", "支付"), <Wallet key="i" size={13} />]] as const).map(([k, title, icon]) =>
+            facets[k].length > 1 || df[k].length ? <DropdownFilter key={k} label={title} icon={icon} allLabel={L("ทั้งหมด", "All", "全部")} selected={df[k]} onChange={(v) => setDf({ ...df, [k]: v })}
+              options={facets[k].map((x) => ({ value: x.v, label: label(k, x.v), amount: x.amt }))} /> : null)}
+          {facets.person.length > 1 ? <DropdownFilter label={L("พนักงานขาย", "Salesperson", "销售员")} icon={<Users size={13} />} allLabel={L(`ทุกคน (${facets.person.length})`, `All (${facets.person.length})`, "全部")} width={320}
+            selected={df.person} onChange={(v) => setDf({ ...df, person: v })}
+            options={facets.person.map((x) => ({ value: x.v, label: label("person", x.v), amount: x.amt, avatar: <Avatar name={label("person", x.v)} src={empPhoto.get(x.v) ?? undefined} size={20} /> }))} /> : null}
+          {dfCount ? <button onClick={() => setDf(DF0)} className="text-xs text-muted hover:text-ink inline-flex items-center gap-1"><X size={12} />{L("ล้าง", "Clear", "清除")}</button> : null}
+        </>} />
 
       {sales.error ? <Card className="p-4 text-sm text-danger">{sales.error}</Card> : null}
 
       {/* ===== KPI ===== */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {kpis.map((k, i) => <KpiTile key={i} label={k.label} value={sales.loading && !current.length ? "…" : k.value} delta={k.invert && k.delta != null ? -k.delta : k.delta} sub={k.sub} accent={k.accent} variant={k.ink ? "ink" : "plain"} icon={k.icon} />)}
+      </div>
+
+      {/* ===== จังหวะเดือนนี้ + เทียบปีที่แล้ว ===== */}
+      <div className="grid grid-cols-12 gap-3">
+        <Card className="col-span-12 lg:col-span-5 p-5">
+          <SectionTitle right={<span className="text-[11px] text-muted">{L(`ข้อมูลครบถึงวันที่ ${pace.through}`, `Complete through day ${pace.through}`, `数据至 ${pace.through} 日`)}</span>}>{L("จังหวะยอดขายเดือนนี้", "This month's pace", "本月节奏")}</SectionTitle>
+          <div className="grid grid-cols-2 gap-4 mt-3">
+            <div><p className="text-[11px] text-muted">{L("ยอดเดือนนี้ (MTD)", "Month to date", "本月累计")}</p><p className="text-2xl font-semibold tnum">฿{formatCompact(pace.mtd)}</p>
+              {(() => { const d = pct(pace.mtd, pace.lastSame); return d == null ? null : <p className={`text-xs tnum ${d >= 0 ? "text-ok" : "text-danger"}`}>{d >= 0 ? "+" : ""}{d.toFixed(1)}% <span className="text-muted">{L(`เทียบ ${pace.through} วันแรกเดือนก่อน (฿${formatCompact(pace.lastSame)})`, `vs first ${pace.through} days last month`, "对比上月同期")}</span></p>; })()}</div>
+            <div><p className="text-[11px] text-muted">{L("คาดการณ์ทั้งเดือน", "Projected month", "预计全月")}</p><p className="text-2xl font-semibold tnum">฿{formatCompact(pace.projected)}</p>
+              {(() => { const d = pct(pace.projected, pace.lastTotal); return d == null ? null : <p className={`text-xs tnum ${d >= 0 ? "text-ok" : "text-danger"}`}>{d >= 0 ? "+" : ""}{d.toFixed(1)}% <span className="text-muted">{L(`เทียบเดือนก่อนทั้งเดือน ฿${formatCompact(pace.lastTotal)}`, `vs last month ฿${formatCompact(pace.lastTotal)}`, "对比上月")}</span></p>; })()}</div>
+          </div>
+          <div className="mt-4">
+            <div className="flex justify-between text-[11px] text-muted mb-1"><span>{L("ทำได้แล้ว เทียบยอดเดือนก่อนทั้งเดือน", "Achieved vs last month total", "已完成/上月总额")}</span><span className="tnum">{pace.lastTotal ? ((pace.mtd / pace.lastTotal) * 100).toFixed(0) : 0}% · {L(`ผ่านไป ${((pace.through / pace.dim) * 100).toFixed(0)}% ของเดือน`, `${((pace.through / pace.dim) * 100).toFixed(0)}% of month elapsed`, "")}</span></div>
+            <div className="relative h-2.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-[rgb(var(--chart-1))]" style={{ width: `${Math.min(100, pace.lastTotal ? (pace.mtd / pace.lastTotal) * 100 : 0)}%` }} />
+              <div className="absolute top-0 bottom-0 w-0.5 bg-ink/60" style={{ left: `${(pace.through / pace.dim) * 100}%` }} /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 mt-4">
+            <div className="rounded-xl bg-surface2/70 p-3"><p className="text-[11px] text-muted">{L("เฉลี่ยต่อวันเดือนนี้", "Avg per day", "日均")}</p><p className="text-base font-semibold tnum">฿{formatCompact(pace.through ? pace.mtd / pace.through : 0)}</p>
+              <p className="text-[11px] text-muted tnum">{L("เดือนก่อน", "Last month", "上月")} ฿{formatCompact(pace.lastTotal / pace.prevDim)}</p></div>
+            <div className="rounded-xl bg-surface2/70 p-3"><p className="text-[11px] text-muted">{L("ต้องทำต่อวันเพื่อแซงเดือนก่อน", "Needed per day to beat last month", "超越上月所需日均")}</p>
+              <p className="text-base font-semibold tnum">{pace.mtd >= pace.lastTotal ? L("แซงแล้ว 🎉", "Already ahead", "已超越") : `฿${formatCompact((pace.lastTotal - pace.mtd) / Math.max(1, pace.dim - pace.through))}`}</p>
+              <p className="text-[11px] text-muted tnum">{L(`อีก ${pace.dim - pace.through} วัน`, `${pace.dim - pace.through} days left`, `剩 ${pace.dim - pace.through} 天`)}</p></div>
+          </div>
+        </Card>
+        <Card className="col-span-12 lg:col-span-7 p-5">
+          <SectionTitle right={<span className="text-[11px] text-muted">{thDate(yoyRange.from.toISOString().slice(0, 10))} – {thDate(yoyRange.to.toISOString().slice(0, 10))}</span>}>{L("เทียบปีที่แล้วช่วงเดียวกัน", "Year over year", "同比")}</SectionTitle>
+          <div className="grid grid-cols-3 gap-3 mt-3">
+            {([[L("ยอดขาย", "Sales", "销售额"), now.gross, yoy.gross, true], [L("บิล", "Bills", "单数"), now.orders, yoy.orders, false], [L("บิลเฉลี่ย", "Avg bill", "客单价"), now.avgBasket, yoy.avgBasket, true]] as const).map(([l, a, b, money]) => { const d = pct(a, b); return (
+              <div key={l} className="rounded-xl bg-surface2/70 p-3"><p className="text-[11px] text-muted">{l}</p><p className="text-lg font-semibold tnum">{money ? `฿${formatCompact(a)}` : formatInt(a)}</p>
+                <p className="text-[11px] tnum">{d == null ? <span className="text-muted">{L("ปีก่อนไม่มีข้อมูล", "No data last year", "去年无数据")}</span> : <><span className={d >= 0 ? "text-ok" : "text-danger"}>{d >= 0 ? "+" : ""}{d.toFixed(1)}%</span> <span className="text-muted">({money ? `฿${formatCompact(b)}` : formatInt(b)})</span></>}</p></div>); })}
+          </div>
+          <div className="mt-3 space-y-1.5">
+            {yoyBrand.map((b) => { const d = pct(b.value, b.prev); const mx = Math.max(1, ...yoyBrand.map((x) => Math.max(x.value, x.prev))); return (
+              <div key={b.id} className="flex items-center gap-2 text-xs"><span className="w-20 truncate">{b.label}</span>
+                <div className="flex-1 flex flex-col gap-0.5"><div className="h-1.5 rounded-full bg-[rgb(var(--chart-1))]" style={{ width: `${(b.value / mx) * 100}%` }} /><div className="h-1.5 rounded-full bg-line" style={{ width: `${(b.prev / mx) * 100}%` }} /></div>
+                <span className="w-28 text-right tnum">฿{formatCompact(b.value)} {d == null ? <span className="text-muted">{L("ใหม่", "new", "新")}</span> : <span className={d >= 0 ? "text-ok" : "text-danger"}>{d >= 0 ? "+" : ""}{d.toFixed(0)}%</span>}</span></div>); })}
+            {yoyBrand.length ? <p className="text-[10.5px] text-muted flex gap-3 pt-1"><span className="inline-flex items-center gap-1"><i className="w-3 h-1.5 rounded-full bg-[rgb(var(--chart-1))]" />{L("ปีนี้", "This year", "今年")}</span><span className="inline-flex items-center gap-1"><i className="w-3 h-1.5 rounded-full bg-line" />{L("ปีที่แล้ว", "Last year", "去年")}</span></p> : null}
+          </div>
+        </Card>
       </div>
 
       {/* ===== แนวโน้ม + ข้อสังเกต ===== */}
@@ -462,18 +565,17 @@ export default function CommandCenter() {
           {unmappedProd ? <p className="text-[10.5px] text-muted mt-2">{L(`ไม่รวมยอด Lark ที่ไม่มีรหัสสินค้า ฿${formatCompact(unmappedProd.gross)} (${formatInt(unmappedProd.qty)} ชิ้น)`, `Excludes Lark lines without SKU ฿${formatCompact(unmappedProd.gross)}`, `不含无 SKU 的 Lark 行`)}</p> : null}
         </Card>
         <Card className="col-span-12 md:col-span-6 xl:col-span-4 p-5">
-          <SectionTitle right={<Link href="/admin/employees" className="text-[11px] text-muted hover:text-ink">{t.cmd.viewAll}</Link>}>{L("พนักงานขายยอดสูงสุด", "Top salespeople", "销售排行")}</SectionTitle>
-          <div className="mt-3 space-y-1">
-            {empRows.slice(0, 8).map((e, i) => (
-              <button key={e.id} onClick={() => setDf({ ...df, person: df.person.includes(e.id) ? df.person : [...df.person, e.id] })} className="w-full flex items-center gap-3 rounded-xl hover:bg-surface2 px-2 py-1.5 -mx-1 text-left">
-                <span className="text-[11px] text-muted tnum w-4">{i + 1}</span>
-                <Avatar name={empName.get(e.id) ?? e.label} src={empPhoto.get(e.id) ?? undefined} size={28} />
-                <div className="min-w-0 flex-1"><p className="text-xs font-medium truncate">{empName.get(e.id) ?? e.label}</p><ProgressBar value={(e.value / (empRows[0]?.value || 1)) * 100} height={4} tone={i === 0 ? "coral" : "ink"} /></div>
-                <div className="text-right"><p className="text-xs font-semibold tnum">฿{formatCompact(e.value)}</p><p className="text-[10px] text-muted tnum">{formatInt(e.orders)} {L("บิล", "bills", "单")}</p></div>
-              </button>
+          <SectionTitle>{L("ส่วนผสมการขาย", "Sales mix", "销售构成")}</SectionTitle>
+          <div className="mt-3 space-y-2.5">
+            {mix.rows.slice(0, 7).map((r, i) => (
+              <div key={r.k}>
+                <div className="flex justify-between text-xs mb-1"><span>{r.k}</span><span className="tnum font-semibold">฿{formatCompact(r.v)} <span className="text-muted font-normal">{((r.v / Math.max(1, mix.rows.reduce((s2, x) => s2 + x.v, 0))) * 100).toFixed(0)}%</span></span></div>
+                <div className="h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(r.v / (mix.rows[0]?.v || 1)) * 100}%`, background: SERIES_COLORS[i % SERIES_COLORS.length] }} /></div>
+              </div>
             ))}
-            {!empRows.length ? <EmptyState title={t.common.empty} /> : null}
+            {!mix.rows.length ? <EmptyState title={t.common.empty} /> : null}
           </div>
+          {mix.svc ? <div className="mt-4 rounded-xl bg-brand/[0.06] px-3 py-2.5 text-xs"><b className="text-base tnum">{mix.attach.toFixed(1)}%</b> {L("ยอดบริการติดตั้งต่อยอดขายสินค้า — บอกว่าขายพ่วงบริการได้ดีแค่ไหน", "installation revenue per product revenue (attach rate)", "安装服务占商品销售比")}</div> : null}
         </Card>
         <Card className="col-span-12 xl:col-span-4 p-5 space-y-5">
           <div>
@@ -497,6 +599,86 @@ export default function CommandCenter() {
             </div>
             <p className="text-[10.5px] text-muted mt-1.5">{L("ระบบเดิม (Lark) ไม่มีเวลาขาย จึงไม่รวมในกราฟนี้", "Lark has no sale time, so it's excluded here", "Lark 无销售时间，未计入")}</p>
           </div>
+        </Card>
+      </div>
+
+      {/* ===== ประสิทธิภาพพนักงาน + ส่วนลดรายสาขา ===== */}
+      <div className="grid grid-cols-12 gap-3">
+        <Card className="col-span-12 xl:col-span-8 p-5">
+          <SectionTitle right={<Link href="/admin/employees" className="text-[11px] text-muted hover:text-ink">{t.cmd.viewAll}</Link>}>{L("ประสิทธิภาพพนักงานขาย", "Salesperson productivity", "销售员效率")}</SectionTitle>
+          <div className="overflow-auto max-h-[420px] mt-3 -mx-1">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0 bg-surface z-[1]"><tr className="text-muted border-b border-line">
+                <th className="text-left font-medium py-2 px-1">{L("พนักงาน", "Salesperson", "销售员")}</th><th className="text-right font-medium py-2 px-2">{L("ยอดขาย", "Sales", "销售额")}</th>
+                <th className="text-right font-medium py-2 px-2">{L("บิล", "Bills", "单")}</th><th className="text-right font-medium py-2 px-2">{L("บิลเฉลี่ย", "Avg bill", "客单价")}</th>
+                <th className="text-right font-medium py-2 px-2">{L("ชิ้น/บิล", "Units/bill", "件/单")}</th><th className="text-right font-medium py-2 px-2">{L("% ส่วนลด", "Disc %", "折扣%")}</th><th className="text-left font-medium py-2 px-2">{L("สาขาหลัก", "Main branch", "主要门店")}</th>
+              </tr></thead>
+              <tbody>
+                {staffPerf.slice(0, 30).map((e, i) => (
+                  <tr key={e.id} onClick={() => setDf({ ...df, person: df.person.includes(e.id) ? df.person.filter((x) => x !== e.id) : [...df.person, e.id] })} className={`border-b border-line/50 cursor-pointer ${df.person.includes(e.id) ? "bg-brand/[0.06]" : "hover:bg-surface2"}`}>
+                    <td className="py-1.5 px-1"><span className="inline-flex items-center gap-2"><span className="text-muted tnum w-4">{i + 1}</span><Avatar name={label("person", e.id)} src={empPhoto.get(e.id) ?? undefined} size={24} /><span className="font-medium truncate max-w-[140px]">{label("person", e.id)}</span></span></td>
+                    <td className="py-1.5 px-2 text-right tnum font-semibold">฿{formatCompact(e.sales)}</td>
+                    <td className="py-1.5 px-2 text-right tnum">{formatInt(e.bills)}</td>
+                    <td className="py-1.5 px-2 text-right tnum">฿{formatCompact(e.aov)}</td>
+                    <td className="py-1.5 px-2 text-right tnum">{e.upb.toFixed(2)}</td>
+                    <td className={`py-1.5 px-2 text-right tnum ${e.dp > discountPct * 1.5 && e.dp > 5 ? "text-danger font-medium" : ""}`}>{e.dp.toFixed(1)}%</td>
+                    <td className="py-1.5 px-2 text-muted truncate max-w-[160px]">{e.branch}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!staffPerf.length ? <EmptyState title={t.common.empty} /> : null}
+          </div>
+          <p className="text-[10.5px] text-muted mt-2">{L(`% ส่วนลดสีแดง = สูงกว่าค่าเฉลี่ย (${discountPct.toFixed(1)}%) เกิน 1.5 เท่า · กดแถวเพื่อกรองทั้งหน้า`, "Red discount % = over 1.5× average · click a row to filter", "红色=折扣高于平均1.5倍")}</p>
+        </Card>
+        <Card className="col-span-12 xl:col-span-4 p-5">
+          <SectionTitle>{L("สาขาที่ให้ส่วนลดสูง", "Highest discount branches", "折扣最高门店")}</SectionTitle>
+          <div className="mt-3 space-y-2">
+            {discBranch.map((b) => (
+              <div key={b.id}>
+                <div className="flex justify-between text-xs mb-1"><span className="truncate pr-2">{b.label}</span><span className="tnum shrink-0"><b className={b.p > discountPct * 1.5 ? "text-danger" : ""}>{b.p.toFixed(1)}%</b> <span className="text-muted">฿{formatCompact(b.d)}</span></span></div>
+                <div className="relative h-1.5 rounded-full bg-surface2"><div className="h-full rounded-full bg-[rgb(var(--c-warn))]" style={{ width: `${Math.min(100, (b.p / (discBranch[0]?.p || 1)) * 100)}%` }} />
+                  <div className="absolute -top-0.5 -bottom-0.5 w-px bg-ink/60" style={{ left: `${Math.min(100, (discountPct / (discBranch[0]?.p || 1)) * 100)}%` }} /></div>
+              </div>
+            ))}
+            {!discBranch.length ? <EmptyState title={t.common.empty} /> : null}
+          </div>
+          <p className="text-[10.5px] text-muted mt-3">{L(`เส้นดำ = ค่าเฉลี่ยทั้งหมด ${discountPct.toFixed(1)}%`, `Black line = overall average ${discountPct.toFixed(1)}%`, "黑线=平均")}</p>
+        </Card>
+      </div>
+
+      {/* ===== อีเว้นท์ + ความครบถ้วนของข้อมูล ===== */}
+      <div className="grid grid-cols-12 gap-3">
+        <Card className="col-span-12 lg:col-span-7 p-5">
+          <SectionTitle>{L("ผลงานอีเว้นท์", "Event performance", "活动表现")}</SectionTitle>
+          {events.length ? (
+            <div className="overflow-auto max-h-[320px] mt-3">
+              <table className="w-full text-xs">
+                <thead className="sticky top-0 bg-surface"><tr className="text-muted border-b border-line"><th className="text-left font-medium py-2">{L("อีเว้นท์", "Event", "活动")}</th><th className="text-right font-medium py-2 px-2">{L("ยอดขาย", "Sales", "销售额")}</th><th className="text-right font-medium py-2 px-2">{L("บิล", "Bills", "单")}</th><th className="text-right font-medium py-2 px-2">{L("วันที่ขาย", "Days", "天数")}</th><th className="text-right font-medium py-2 px-2">{L("ยอด/วัน", "Sales/day", "日均")}</th></tr></thead>
+                <tbody>{events.map((e) => (
+                  <tr key={e.id} className="border-b border-line/50"><td className="py-1.5 max-w-[260px] truncate font-medium" title={e.label}>{e.label}</td><td className="py-1.5 px-2 text-right tnum font-semibold">฿{formatCompact(e.s)}</td><td className="py-1.5 px-2 text-right tnum">{formatInt(e.n)}</td><td className="py-1.5 px-2 text-right tnum">{e.days}</td>
+                    <td className="py-1.5 px-2 text-right"><span className="inline-flex items-center gap-2 justify-end"><span className="w-16 h-1.5 rounded-full bg-surface2 overflow-hidden"><span className="block h-full bg-[rgb(var(--chart-2))]" style={{ width: `${(e.perDay / Math.max(1, ...events.map((x) => x.perDay))) * 100}%` }} /></span><span className="tnum">฿{formatCompact(e.perDay)}</span></span></td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : <EmptyState title={L("ไม่มีอีเว้นท์ในช่วงนี้", "No events in this period", "此期间无活动")} />}
+        </Card>
+        <Card className="col-span-12 lg:col-span-5 p-5">
+          <SectionTitle right={<Link href="/admin/dataverse" className="text-[11px] text-muted hover:text-ink">{L("จัดการจับคู่", "Fix mapping", "管理匹配")}</Link>}>{L("ความครบถ้วนของข้อมูล", "Data completeness", "数据完整性")}</SectionTitle>
+          <ul className="mt-3 space-y-2.5 text-xs">
+            {([
+              [L("ยอด Lark ที่ไม่มีรหัสสินค้า", "Lark sales without SKU", "无 SKU 的 Lark 销售"), quality.noSku, quality.larkTot, L("จัดอันดับสินค้า/ผูกสต๊อกไม่ได้", "Can't attribute to products", "无法归属商品")],
+              [L(`ร้าน Lark ที่ยังไม่ผูกสาขา (${quality.shops})`, `Unmapped Lark shops (${quality.shops})`, "未匹配门店"), quality.unmappedShop, quality.tot, L("ไม่ขึ้นบนแผนที่/สาขา", "Missing from map/branches", "不在地图上")],
+              [L(`พนักงานขาย Lark ที่ยังไม่จับคู่ (${quality.persons} คน)`, `Unmatched Lark salespeople (${quality.persons})`, "未匹配销售员"), quality.unmatchedPerson, quality.tot, L("ไม่มีรูป/ไม่ผูกกับข้อมูลพนักงาน", "No photo/HR link", "无照片")],
+            ] as const).map(([l, v, base, why]) => (
+              <li key={l}>
+                <div className="flex justify-between mb-1"><span>{l}</span><span className="tnum"><b>฿{formatCompact(v)}</b> <span className="text-muted">{base ? ((v / base) * 100).toFixed(1) : 0}%</span></span></div>
+                <div className="h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-[rgb(var(--c-warn))]" style={{ width: `${base ? Math.min(100, (v / base) * 100) : 0}%` }} /></div>
+                <p className="text-[10.5px] text-muted mt-0.5">{why}</p>
+              </li>
+            ))}
+            {larkLagDays != null ? <li className={`rounded-lg px-2.5 py-2 ${larkStale ? "bg-warn/[0.08] text-warn" : "bg-ok/[0.07] text-ok"}`}>{larkStale ? L(`Lark ขาดข้อมูล ${larkLagDays} วันล่าสุด (มีถึง ${thDate(fresh?.lark.last_sale_date ?? null)})`, `Lark missing last ${larkLagDays} days`, "Lark 缺最近数据") : L("Lark ข้อมูลเป็นปัจจุบัน", "Lark data is current", "Lark 数据最新")}</li> : null}
+          </ul>
         </Card>
       </div>
 

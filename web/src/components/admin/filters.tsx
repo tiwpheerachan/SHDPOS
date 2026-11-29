@@ -107,6 +107,8 @@ export function FilterBar({
   branches,
   brands,
   hideViews,
+  hideDims,
+  extra,
 }: {
   value: AdminFilter;
   onChange: (f: AdminFilter) => void;
@@ -114,6 +116,10 @@ export function FilterBar({
   brands: Brand[];
   /** หน้าที่มีเมนูมุมมองแบบบันทึกบนเซิร์ฟเวอร์ (ViewsMenu) ของตัวเองแล้ว */
   hideViews?: boolean;
+  /** ซ่อนช่องในหน้าต่างตัวกรอง (หน้าที่มีดรอปดาวน์ของตัวเองสำหรับค่านั้นแล้ว) */
+  hideDims?: ArrayKey[];
+  /** ดรอปดาวน์ตัวกรองเพิ่มเติมของหน้า — แสดงในแถวเดียวกัน */
+  extra?: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
   const { employee } = useSession();
@@ -198,6 +204,7 @@ export function FilterBar({
     { key: "flags", label: L("โปรฯ / คืนสินค้า", "Promo / Return", "促销/退货"), opts: opt.flag, group: "txn" },
     { key: "customerTypes", label: L("ประเภทลูกค้า", "Customer type", "客户类型"), opts: opt.customer, group: "cust" },
   ];
+  const dims = hideDims?.length ? DIMS.filter((d) => !hideDims.includes(d.key)) : DIMS;
   const GROUPS: { id: string; label: string }[] = [
     { id: "biz", label: L("ธุรกิจ / สาขา", "Business", "业务") },
     { id: "prod", label: L("สินค้า", "Product", "商品") },
@@ -260,6 +267,7 @@ export function FilterBar({
         {!hideViews ? <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setViewsOpen(true)}>
           <Bookmark size={14} /> {L("มุมมอง", "Views", "视图")}
         </Button> : null}
+        {extra ? <><div className="w-px h-6 bg-line mx-0.5 hidden sm:block" />{extra}</> : null}
         {activeCount ? (
           <button onClick={clearAll} className="text-xs text-muted hover:text-ink">{L("ล้างทั้งหมด", "Clear all", "清除")}</button>
         ) : null}
@@ -291,7 +299,7 @@ export function FilterBar({
             <div key={g.id}>
               <p className="eyebrow mb-2.5">{g.label}</p>
               <div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
-                {DIMS.filter((d) => d.group === g.id).map((d) => (
+                {dims.filter((d) => d.group === g.id).map((d) => (
                   <DimField key={d.key} dim={d} selected={value[d.key]} onToggle={(v) => toggle(d.key, v)} searchLabel={t.common.search} />
                 ))}
               </div>
