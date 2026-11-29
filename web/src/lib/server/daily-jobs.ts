@@ -24,6 +24,7 @@ export function startDailyJobs(): void {
   setInterval(() => void run(), 30 * 60_000);
 
   // ยอดขายระบบเดิม (Lark ผ่าน Dataverse): เดือนนี้ทุก 15 นาที · เดือนก่อนทุกชั่วโมง (ระบบเดิมยังใช้คู่กัน/แก้ย้อนหลังได้) · ปิดด้วย LEGACY_SYNC=0
+  // ดึงทันทีเมื่อเปิดเซิร์ฟเวอร์ (ไม่ต้องรอ 3 นาที) — ข้อมูลบนแดชบอร์ดจะไม่ค้างหลังรีสตาร์ต/ดีพลอย
   if (dataverseReady() && process.env.LEGACY_SYNC !== "0") {
     let tick = 0;
     const legacy = async () => {
@@ -32,7 +33,7 @@ export function startDailyJobs(): void {
         console.log(JSON.stringify({ at: new Date().toISOString(), legacy_sync: r.map((x) => x.fetched) }));
       } catch (e) { console.error("[daily-jobs:legacy-sync]", e instanceof Error ? e.message : e); }
     };
-    setTimeout(() => void legacy(), 3 * 60_000);
+    setTimeout(() => void legacy(), 20_000);
     setInterval(() => void legacy(), 15 * 60_000);
   }
 }
