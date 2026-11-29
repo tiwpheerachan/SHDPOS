@@ -43,9 +43,14 @@ export async function GET(req: NextRequest) {
   const who = new Map(emps.map((e) => [e.id, { id: e.id, name: empName(e), photo: e.photo_url }]));
   // ลิงก์สาธารณะที่ยังใช้ได้ (ระบบแชร์กลาง share_links)
   const vIds = (r.data ?? []).map((v) => v.id);
-  const live = vIds.length ? ((await sb.from("share_links").select("target_id,expires_at").in("target_kind", ["sheet_view", "page_view"]).in("target_id", vIds).is("disabled_at", null)).data ?? []) : [];
+  const allLinks = vIds.length ? ((await sb.from("share_links").select("target_id,label,expires_at,disabled_at,views,mode").in("target_kind", ["sheet_view", "page_view"]).in("target_id", vIds).order("created_at", { ascending: false })).data ?? []) : [];
   const activeLinks = new Map<string, number>();
-  for (const l of live) if (!l.expires_at || +new Date(l.expires_at) > Date.now()) activeLinks.set(l.target_id, (activeLinks.get(l.target_id) ?? 0) + 1);
+  const linkList = new Map<string, { label: string | null; expires_at: string | null; status: string; views: number; mode: string }[]>();
+  for (const l of allLinks) {
+    const status = l.disabled_at ? "disabled" : l.expires_at && +new Date(l.expires_at) < Date.now() ? "expired" : "active";
+    if (status === "active") activeLinks.set(l.target_id, (activeLinks.get(l.target_id) ?? 0) + 1);
+    linkList.set(l.target_id, [...(linkList.get(l.target_id) ?? []), { label: l.label, expires_at: l.expires_at, status, views: l.views, mode: l.mode }]);
+  }
   return reply({
     can_link: c.canLink,
     views: (r.data ?? []).map((v) => {
@@ -56,6 +61,8 @@ export async function GET(req: NextRequest) {
         shared_with: (v.shared_with ?? []).map((id: string) => who.get(id) ?? { id, name: "?", photo: null }),
         // ลิงก์สาธารณะ — เจ้าของเท่านั้นที่เห็น token
         link: activeLinks.get(v.id) ? { active: true, count: activeLinks.get(v.id) } : null,
+        // สรุปลิงก์ (ผู้ถือ/หมดอายุ/สถานะ) — เจ้าของเท่านั้น
+        links: mine ? linkList.get(v.id) ?? [] : undefined,
       };
     }),
   });
@@ -91,6 +98,6 @@ export async function DELETE(req: NextRequest) {
   const r = await supabaseAdmin().from("pos_report_views").delete().eq("id", id).eq("owner_id", c.me).select("id");
   if (!r.data?.length) return reply({ error: "ลบได้เฉพาะมุมมองของตัวเอง" }, 403);
   // ลิงก์สาธารณะของรายการที่ลบ → ลบตามไปด้วย (ประวัติการแชร์ยังเก็บไว้)
-  await supabaseAdmin().from("share_links").delete().eq("target_kind", "sheet_view").eq("target_id", id);
+  await supabaseAdmin().from("share_links").delete().in("target_kind", ["sheet_view", "page_view"]).eq("target_id", id);
   return reply({ ok: true });
 }

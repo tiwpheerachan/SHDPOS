@@ -11,6 +11,7 @@ import {
   Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
   CalendarCheck,
+  Share2,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
@@ -97,6 +98,7 @@ const NAV: NavGroup[] = [
       { hub: "security", icon: UserCog, children: [
         { href: "/admin/permissions", icon: Users, key: "permissions", perm: "admin.permission_manage" },
         { href: "/admin/activity", icon: History, key: "activity", perm: "audit.view" },
+        { href: "/admin/shares", icon: Share2, key: "shares", perm: "report.share" },
         { href: "/admin/audit", icon: ScrollText, key: "audit", perm: "audit.view" },
       ] },
     ],
@@ -206,6 +208,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     coupons: L("คูปอง", "Coupons", "优惠券"),
     branches: L("สาขา", "Branches", "门店"),
     activity: L("บันทึกการแก้ไข", "Activity log", "操作日志"),
+    shares: L("ลิงก์ที่แชร์", "Shared links", "共享链接"),
     payments: L("รับชำระ / EDC", "Payments / EDC", "收款/EDC"),
     org: L("ผังสาขา", "Branch map", "门店地图"),
     finance: L("การเงิน", "Finance", "财务"),

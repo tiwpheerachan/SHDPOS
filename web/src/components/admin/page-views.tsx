@@ -13,7 +13,8 @@ import { useToast } from "@/components/toast-host";
 
 /** JSON เรียงคีย์ (jsonb ในฐานข้อมูลเรียงคีย์ใหม่ → เทียบตรง ๆ ไม่ได้) */
 const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, (x as Record<string, unknown>)[k]])) : x));
-type View = { id: string; name: string; state: unknown; mine: boolean; owner: string; shared: boolean; shared_with: { id: string }[]; link: { active: boolean; count?: number } | null };
+type View = { id: string; name: string; state: unknown; mine: boolean; owner: string; shared: boolean; shared_with: { id: string }[]; link: { active: boolean; count?: number } | null;
+  links?: { label: string | null; expires_at: string | null; status: "active" | "disabled" | "expired"; views: number; mode: string }[] };
 
 export function PageViews<S>({ report, state, onApply, publicPath, snapshot, defaultLabel, normalize }: {
   report: string; state: S; onApply: (s: S) => void;
@@ -97,6 +98,20 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
             {!views.length ? <p className="px-2.5 py-2 text-muted">{tr("ยังไม่มีมุมมองที่บันทึก", "No saved views yet", "暂无视图")}</p> : null}
           </div>
           <div className="border-t border-line mt-1 pt-1 space-y-0.5">
+            {cur?.mine ? (
+              <button onClick={() => { setSharing(cur.id); setOpen(false); }} className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-surface2">
+                <p className="text-[11px] text-muted mb-1 flex items-center gap-1"><Share2 size={11} />{tr("การแชร์มุมมองนี้", "Sharing of this view", "此视图的共享")}</p>
+                <p className="text-[11.5px]">{cur.shared ? tr("ทีม ✓", "Team ✓", "团队 ✓") : ""}{cur.shared_with.length ? ` ${tr(`${cur.shared_with.length} คน`, `${cur.shared_with.length} people`, `${cur.shared_with.length} 人`)}` : ""}{!cur.shared && !cur.shared_with.length && !cur.links?.length ? tr("ยังไม่ได้แชร์ — กดเพื่อแชร์/สร้างลิงก์", "Not shared — click to share", "未共享") : ""}</p>
+                {cur.links?.slice(0, 4).map((l, i) => (
+                  <p key={i} className="text-[11px] flex items-center gap-1.5 mt-0.5">
+                    <span className={`w-1.5 h-1.5 rounded-full ${l.status === "active" ? "bg-ok" : l.status === "expired" ? "bg-warn" : "bg-muted"}`} />
+                    <span className="truncate flex-1">{l.label || tr("ไม่ระบุผู้ถือ", "No holder", "未设置")}</span>
+                    <span className="text-muted shrink-0">{l.status === "disabled" ? tr("ปิดแล้ว", "off", "停用") : l.expires_at ? new Date(l.expires_at).toLocaleDateString("th-TH", { day: "numeric", month: "short" }) : "∞"} · {l.views}×</span>
+                  </p>
+                ))}
+                {(cur.links?.length ?? 0) > 4 ? <p className="text-[10.5px] text-muted mt-0.5">+{(cur.links?.length ?? 0) - 4} {tr("ลิงก์", "links", "链接")}</p> : null}
+              </button>
+            ) : null}
             {naming ? (
               <form onSubmit={(e) => { e.preventDefault(); const n = naming.name.trim(); if (n) void (naming.mode === "new" ? saveNew(n) : rename(n)); }} className="flex gap-1 p-1">
                 <input autoFocus value={naming.name} maxLength={80} onChange={(e) => setNaming({ ...naming, name: e.target.value })} placeholder={tr("ชื่อมุมมอง เช่น ‘Dreame เดือนนี้’", "View name", "视图名称")} className="flex-1 h-8 px-2 rounded-lg border border-line bg-surface" />

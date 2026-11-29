@@ -39,8 +39,46 @@ async function log(kind: Kind, id: string, actor: string, action: string, detail
   await supabaseAdmin().from("share_events").insert({ target_kind: kind, target_id: id, actor_id: actor, action, detail: detail ?? null, link_id: linkId ?? null });
 }
 
+// ภาพรวม "ลิงก์ที่แชร์ทั้งหมด": ของฉัน (ที่ฉันสร้าง/รายการของฉัน) · ผู้มีสิทธิ์ audit.view เห็นของทุกคน
+const ROUTE: Record<string, string> = { dashboard: "/admin", finance: "/admin/finance", insights_classic: "/admin/insights/classic", inventory: "/admin/inventory", customers: "/admin/customers", transfers: "/admin/transfers" };
+const PAGE_NAME: Record<string, string> = { sales_sheet: "ยอดขาย (ตาราง)", dashboard: "แดชบอร์ด", finance: "การเงิน", insights_classic: "AI เครื่องมือเดิม", inventory: "สต๊อก", customers: "ลูกค้า", transfers: "โอนย้าย" };
+const PUBLIC: Record<Kind, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/" };
+async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
+  const sb = supabaseAdmin();
+  const all = hasPerm(c.email, c.authz, "audit.view");
+  const [views, dashes] = await Promise.all([
+    sb.from("pos_report_views").select("id,name,report,owner_id").limit(2000),
+    sb.from("ai_dashboards").select("id,name,owner_id").limit(2000),
+  ]);
+  const item = new Map<string, { name: string; owner: string; href: string; page: string }>();
+  for (const v of views.data ?? []) item.set(v.id, { name: v.name, owner: v.owner_id, href: v.report === "sales_sheet" ? `/admin/sales?view=${v.id}` : `${ROUTE[v.report] ?? "/admin"}?view=${v.id}`, page: PAGE_NAME[v.report] ?? v.report });
+  for (const d of dashes.data ?? []) item.set(d.id, { name: d.name, owner: d.owner_id, href: `/admin/insights?dash=${d.id}`, page: "แดชบอร์ด AI" });
+  let q = sb.from("share_links").select("id,target_kind,target_id,token,label,mode,snapshot_at,expires_at,disabled_at,created_by,created_at,views,last_opened_at").order("created_at", { ascending: false }).limit(1000);
+  if (!all) q = q.eq("created_by", c.me);
+  const links = (await q).data ?? [];
+  const mineIds = [...item].filter(([, x]) => x.owner === c.me).map(([id]) => id);
+  const evq = sb.from("share_events").select("id,target_kind,target_id,action,detail,actor_id,at").order("at", { ascending: false }).limit(150);
+  const events = (await (all ? evq : mineIds.length ? evq.in("target_id", mineIds) : evq.eq("actor_id", c.me))).data ?? [];
+  const ids = [...new Set([...links.map((l) => l.created_by), ...events.map((e) => e.actor_id).filter(Boolean), ...links.map((l) => item.get(l.target_id)?.owner).filter(Boolean)])] as string[];
+  const emps = ids.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname,photo_url").in("id", ids)).data ?? []) : [];
+  const who = new Map(emps.map((e) => [e.id, empName(e)]));
+  const now = Date.now();
+  return {
+    all,
+    links: links.map((l) => {
+      const it = item.get(l.target_id);
+      const canEdit = l.created_by === c.me || it?.owner === c.me;
+      return { id: l.id, kind: l.target_kind, target_id: l.target_id, item: it?.name ?? "(ถูกลบแล้ว)", page: it?.page ?? "", href: it?.href ?? null, label: l.label, mode: l.mode, expires_at: l.expires_at, created_at: l.created_at,
+        views: l.views, last_opened_at: l.last_opened_at, created_by_name: who.get(l.created_by) ?? "", can_edit: canEdit, url: canEdit ? `${PUBLIC[l.target_kind as Kind]}${l.token}` : null,
+        status: l.disabled_at ? "disabled" : l.expires_at && +new Date(l.expires_at) < now ? "expired" : "active" };
+    }),
+    events: events.map((e) => ({ ...e, item: item.get(e.target_id)?.name ?? "(ถูกลบแล้ว)", actor: e.actor_id ? who.get(e.actor_id) ?? "" : "" })),
+  };
+}
+
 export async function GET(req: NextRequest) {
   const c = await ctx(req); if (!c) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+  if (req.nextUrl.searchParams.get("all")) return reply(await overview(c));
   const kind = req.nextUrl.searchParams.get("kind") as Kind, id = req.nextUrl.searchParams.get("id") ?? "";
   if (!(kind in TABLE) || !UUID.test(id)) return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
   const t = await target(kind, id);
