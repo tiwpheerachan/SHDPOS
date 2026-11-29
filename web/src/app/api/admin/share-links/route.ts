@@ -40,8 +40,8 @@ async function log(kind: Kind, id: string, actor: string, action: string, detail
 }
 
 // ภาพรวม "ลิงก์ที่แชร์ทั้งหมด": ของฉัน (ที่ฉันสร้าง/รายการของฉัน) · ผู้มีสิทธิ์ audit.view เห็นของทุกคน
-const ROUTE: Record<string, string> = { dashboard: "/admin", finance: "/admin/finance", insights_classic: "/admin/insights/classic", inventory: "/admin/inventory", customers: "/admin/customers", transfers: "/admin/transfers", activity: "/admin/activity", movement: "/admin/movement", payments: "/admin/payments", loyalty: "/admin/loyalty" };
-const PAGE_NAME: Record<string, string> = { sales_sheet: "ยอดขาย (ตาราง)", dashboard: "แดชบอร์ด", finance: "การเงิน", insights_classic: "AI เครื่องมือเดิม", inventory: "สต๊อก", customers: "ลูกค้า", transfers: "โอนย้าย", activity: "บันทึกการแก้ไข", movement: "ความเคลื่อนไหวสต๊อก", payments: "รับชำระ/EDC", loyalty: "แต้มสะสม" };
+const ROUTE: Record<string, string> = { dashboard: "/admin", finance: "/admin/finance", insights_classic: "/admin/insights/classic", inventory: "/admin/inventory", customers: "/admin/customers", transfers: "/admin/transfers", activity: "/admin/activity", movement: "/admin/movement", payments: "/admin/payments", loyalty: "/admin/loyalty", compare: "/admin/compare" };
+const PAGE_NAME: Record<string, string> = { sales_sheet: "ยอดขาย (ตาราง)", dashboard: "แดชบอร์ด", finance: "การเงิน", insights_classic: "AI เครื่องมือเดิม", inventory: "สต๊อก", customers: "ลูกค้า", transfers: "โอนย้าย", activity: "บันทึกการแก้ไข", movement: "ความเคลื่อนไหวสต๊อก", payments: "รับชำระ/EDC", loyalty: "แต้มสะสม", compare: "เปรียบเทียบ" };
 const PUBLIC: Record<Kind, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/" };
 async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
   const sb = supabaseAdmin();

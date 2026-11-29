@@ -40,6 +40,7 @@ const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "shift.force_close": { th: "ปิดกะแทน", en: "Force close shift", zh: "强制交班" },
   "cash.adjust": { th: "ปรับเงินสด", en: "Adjust cash", zh: "现金调整" },
   "report.employee_perf": { th: "ดู performance", en: "View performance", zh: "查看绩效" },
+  "report.compare": { th: "เปรียบเทียบ", en: "Compare", zh: "对比" },
   "report.cost": { th: "ดูต้นทุน", en: "View cost", zh: "查看成本" },
   "report.gross_profit": { th: "ดูกำไร", en: "View profit", zh: "查看利润" },
   "admin.employee_manage": { th: "จัดการพนักงาน", en: "Manage employees", zh: "管理员工" },

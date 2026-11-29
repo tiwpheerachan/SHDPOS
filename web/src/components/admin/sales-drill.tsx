@@ -18,14 +18,14 @@ export type DrillCtx = {
   branchName: (id: string) => string; brandName: (id: string) => string; personName: (id: string) => string;
   payLabel: (m: string) => string; chanLabel: (c: string) => string; branchBrand: (id: string) => string | null;
 };
-type Line = { o: Order; amt: number; qty: number; brand: string; product: string; productLabel: string; saleType: string };
+export type Line = { o: Order; amt: number; qty: number; brand: string; product: string; productLabel: string; saleType: string };
 
 const DIM_LABEL: Record<DrillDim, string> = { brand: "แบรนด์", branch: "สาขา", product: "สินค้า", person: "พนักงานขาย", channel: "ช่องทางขาย", payment: "วิธีชำระ", day: "วันที่", weekday: "วันในสัปดาห์", saleType: "ประเภทการขาย", source: "แหล่งข้อมูล" };
 const WD = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 const NONE = "(ไม่ระบุ)";
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null);
 
-function explode(orders: Order[], ctx: DrillCtx): Line[] {
+export function explode(orders: Order[], ctx: DrillCtx): Line[] {
   const out: Line[] = [];
   for (const o of orders) {
     if (!isCountedSale(o)) continue;
@@ -39,7 +39,7 @@ function explode(orders: Order[], ctx: DrillCtx): Line[] {
   }
   return out;
 }
-const keyOf = (l: Line, d: DrillDim): string => {
+export const keyOf = (l: Line, d: DrillDim): string => {
   const o = l.o;
   switch (d) {
     case "brand": return l.brand;

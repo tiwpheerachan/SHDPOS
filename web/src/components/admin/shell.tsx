@@ -11,7 +11,7 @@ import {
   Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
   CalendarCheck,
-  Share2,
+  Share2, GitCompareArrows,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
@@ -53,7 +53,10 @@ const NAV: NavGroup[] = [
   {
     section: "sales",
     items: [
-      { href: "/admin/sales", icon: TrendingUp, key: "sales", perm: "sales.view" },
+      { hub: "salesHub", icon: TrendingUp, children: [
+        { href: "/admin/sales", icon: TrendingUp, key: "sales", perm: "sales.view" },
+        { href: "/admin/compare", icon: GitCompareArrows, key: "compare", perm: "report.compare" },
+      ] },
       { hub: "promo", icon: Ticket, children: [
         { href: "/admin/campaigns", icon: Ticket, key: "campaigns", perm: "campaign.manage" },
         { href: "/admin/discounts", icon: BadgePercent, key: "discounts", perm: "report.discount" },
@@ -209,6 +212,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     branches: L("สาขา", "Branches", "门店"),
     activity: L("บันทึกการแก้ไข", "Activity log", "操作日志"),
     shares: L("ลิงก์ที่แชร์", "Shared links", "共享链接"),
+    compare: L("เปรียบเทียบ", "Compare", "对比"),
     payments: L("รับชำระ / EDC", "Payments / EDC", "收款/EDC"),
     org: L("ผังสาขา", "Branch map", "门店地图"),
     finance: L("การเงิน", "Finance", "财务"),
@@ -219,6 +223,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     catalogsync: L("นำเข้าแคตตาล็อก", "Catalog import", "目录导入"),
   };
   const hubLabel: Record<string, string> = {
+    salesHub: L("ยอดขาย", "Sales", "销售"),
     money: L("การเงิน", "Finance", "财务"),
     promo: L("แคมเปญ & ส่วนลด", "Campaigns & discounts", "活动与折扣"),
     crm: L("ลูกค้า & แต้ม", "Customers & loyalty", "客户与积分"),
