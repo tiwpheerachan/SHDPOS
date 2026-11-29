@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { legacyCompact, legacyDaily } from "@/lib/server/legacy-sales";
 
-const MAX = 20000, PAGE = 1000;
+const MAX = 100000, PAGE = 1000; // บิล POS ต่อการโหลด (ยอด Lark ไม่จำกัด) — เกินนี้แสดงคำเตือนในหน้า
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean }) {

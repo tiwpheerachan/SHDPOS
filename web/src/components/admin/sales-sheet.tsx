@@ -7,10 +7,10 @@
 //   • ส่งออก Excel ตามคอลัมน์/ตัวกรองที่เห็น
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Filter, ArrowUp, ArrowDown, Columns3, X, Search, FileDown, ExternalLink, Link2, Check, Rows3, ReceiptText, RotateCcw } from "lucide-react";
+import { Filter, ArrowUp, ArrowDown, Columns3, X, Search, FileDown, ExternalLink, Link2, Check, Rows3, ReceiptText, RotateCcw, Copy, ArrowDownToLine, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Branch, Brand, Employee, Order, OrderItem, Product } from "@/lib/types";
 import { formatTHB, formatInt } from "@/lib/money";
-import { saleAt, isCountedSale } from "@/lib/sales-basis";
+import { saleAt, isCountedSale, bkkDay } from "@/lib/sales-basis";
 import { OrderTraceDrawer } from "@/components/order-trace";
 import { OwSaleBadge } from "@/components/pos/ow-sale-badge";
 import { useSession } from "@/lib/store/session";
@@ -41,6 +41,8 @@ const baht = (n: number) => formatTHB(n, false);
 // เวลาไทย (UTC+7) แบบคำนวณตรง — เร็วกว่า toLocaleString มาก (ตารางกรอง/เรียงหลายหมื่นแถว)
 const bkkIso = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString();
 const ymd = (iso: string) => bkkIso(iso).slice(0, 10);
+const GUTTER = 44; // คอลัมน์เลขแถว (คลิกเลือกทั้งแถว)
+type Paging = "rows" | "day" | "month";
 const hm = (iso: string) => bkkIso(iso).slice(11, 16);
 const maskPhone = (p?: string | null) => (p ? p.replace(/\D/g, "").replace(/^(\d{3})\d+(\d{4})$/, "$1-xxx-$2") : "");
 const LS = "shdpos.salesSheet.v1";
@@ -197,17 +199,19 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   const [fieldEdit, setFieldEdit] = useState<{ rect: DOMRect; field?: SalesField } | null>(null);
 
   // ── ค่าที่จำในเครื่อง ──
-  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(LS) ?? "{}") as { mode?: Mode; hidden?: Record<Mode, string[]>; per?: number; frozen?: number; pinned?: string[] }; } catch { return {}; } }, []);
+  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(LS) ?? "{}") as { mode?: Mode; hidden?: Record<Mode, string[]>; per?: number; frozen?: number; pinned?: string[]; paging?: Paging; v?: number }; } catch { return {}; } }, []);
   const [mode, setMode] = useState<Mode>(saved.mode ?? "bill");
   const [hidden, setHidden] = useState<Record<Mode, string[]>>(saved.hidden ?? { bill: [], line: [] });
-  const [per, setPer] = useState<number>(saved.per ?? 50);
+  // แถวต่อหน้า (0 = ทั้งหมด) · ค่าเดิม 50 → 100 (ครั้งเดียว) · แบ่งหน้าได้ตาม จำนวนแถว / รายวัน / รายเดือน
+  const [per, setPer] = useState<number>(saved.v === 2 ? saved.per ?? 100 : !saved.per || saved.per === 50 ? 100 : saved.per);
+  const [paging, setPaging] = useState<Paging>(saved.paging ?? "rows");
   // ตรึงคอลัมน์ซ้าย N คอลัมน์ (ไม่เลื่อนตามแนวนอน) — ค่าส่วนตัวของแต่ละคน
   // ตรึงคอลัมน์ที่เลือกเอง (ย้ายไปซ้ายสุดตามลำดับที่ตรึง) · ค่าเก่าแบบ "N คอลัมน์แรก" แปลงอัตโนมัติ
   const [pinned, setPinned] = useState<string[] | null>(saved.pinned ?? (saved.frozen != null ? null : ["date"]));
   const [legacyN, setLegacyN] = useState<number | null>(saved.pinned ? null : saved.frozen ?? null);
   const viewActive = useRef(false);
   // ค่าส่วนตัว (ตอนอยู่ "ตารางหลัก") จำในเครื่อง — ตอนเปิดมุมมองอยู่ไม่ทับค่าส่วนตัว
-  useEffect(() => { if (viewActive.current) return; try { localStorage.setItem(LS, JSON.stringify({ mode, hidden, per, pinned: pinned ?? undefined })); } catch { /* */ } }, [mode, hidden, per, pinned]);
+  useEffect(() => { if (viewActive.current) return; try { localStorage.setItem(LS, JSON.stringify({ mode, hidden, per, paging, v: 2, pinned: pinned ?? undefined })); } catch { /* */ } }, [mode, hidden, per, paging, pinned]);
   const [filters, setFilters] = useState<Record<string, ColFilter>>({});
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 }>({ id: "date", dir: -1 });
   const [page, setPage] = useState(0);
@@ -291,8 +295,97 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   const voidBills = useMemo(() => new Set(filtered.filter((r) => !isCountedSale(r.o)).map((r) => r.o.id)).size, [filtered]);
   const totals = useMemo(() => Object.fromEntries(visible.filter((c) => c.sum).map((c) => [c.id, counted.reduce((s, r) => s + Number(c.get(r) ?? 0), 0)])), [visible, counted]);
   const billCount = useMemo(() => new Set(filtered.map((r) => r.o.id)).size, [filtered]);
-  const pages = Math.max(1, Math.ceil(filtered.length / per)), cur = Math.min(page, pages - 1);
-  const shown = filtered.slice(cur * per, cur * per + per);
+  // แบ่งหน้า: ตามจำนวนแถว (0 = ทั้งหมดในหน้าเดียว) หรือ หน้าละ 1 วัน / 1 เดือน (เรียงตามลำดับที่ตารางเรียงอยู่)
+  const groupOf = (r: Row) => (paging === "month" ? bkkDay(saleAt(r.o)).slice(0, 7) : bkkDay(saleAt(r.o)));
+  const groups = useMemo(() => { if (paging === "rows") return []; const seen: string[] = [], set = new Set<string>(); for (const r of filtered) { const k = groupOf(r); if (!set.has(k)) { set.add(k); seen.push(k); } } return seen; }, [filtered, paging]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pages = paging === "rows" ? (per ? Math.max(1, Math.ceil(filtered.length / per)) : 1) : Math.max(1, groups.length);
+  const cur = Math.min(page, pages - 1);
+  const shown = useMemo(() => (paging === "rows" ? (per ? filtered.slice(cur * per, cur * per + per) : filtered) : filtered.filter((r) => groupOf(r) === groups[cur])), [filtered, paging, per, cur, groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstIdx = paging === "rows" ? cur * per : filtered.indexOf(shown[0]);
+  const groupLabel = (k: string) => (k.length === 7 ? new Date(`${k}-15T12:00:00+07:00`).toLocaleDateString("th-TH", { month: "long", year: "numeric" }) : new Date(`${k}T12:00:00+07:00`).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short", year: "2-digit" }));
+
+  // ── เลือกช่องแบบ Google Sheets: คลิก/ลาก/Shift เลือกช่วง · คลิกเลขแถวเลือกทั้งแถว · ⌘/Ctrl+C คัดลอก · ⌘/Ctrl+D เติมลง · ลากจุดมุมเพื่อเติม ──
+  const [sel, setSel] = useState<{ r0: number; c0: number; r1: number; c1: number } | null>(null);
+  const [fillTo, setFillTo] = useState<number | null>(null);
+  const dragging = useRef<"cells" | "rows" | "fill" | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const [flash, setFlash] = useState("");
+  useEffect(() => { setSel(null); }, [cur, paging, per, mode, filters, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = sel ? { r0: Math.min(sel.r0, sel.r1), r1: Math.max(sel.r0, sel.r1), c0: Math.min(sel.c0, sel.c1), c1: Math.max(sel.c0, sel.c1) } : null;
+  const inSel = (ri: number, ci: number) => !!box && ri >= box.r0 && ri <= box.r1 && ci >= box.c0 && ci <= box.c1;
+  const cellText = (c: Col, r: Row): string => {
+    if (c.custom) { const v = fieldText(c.custom, cf.values[r.o.id]?.[c.custom.id]); return v == null ? "" : String(v); }
+    const v = c.get(r);
+    if (v == null || v === "—") return "";
+    if (c.kind === "money" || c.kind === "num") return String(Number(v));
+    return String(v);
+  };
+  const toTsv = (rs: Row[], cs: Col[], head: boolean) => [...(head ? [cs.map((c) => c.label()).join("\t")] : []), ...rs.map((r) => cs.map((c) => cellText(c, r).replace(/[\t\n]/g, " ")).join("\t"))].join("\n");
+  const copyText = async (txt: string, msg: string) => { try { await navigator.clipboard.writeText(txt); setFlash(msg); setTimeout(() => setFlash(""), 1600); } catch { setFlash(tr("คัดลอกไม่สำเร็จ", "Copy failed", "复制失败")); } };
+  const copySel = (head = false) => { if (!box) return; const rs = shown.slice(box.r0, box.r1 + 1), cs = visible.slice(box.c0, box.c1 + 1); void copyText(toTsv(rs, cs, head), tr(`คัดลอก ${rs.length} แถว × ${cs.length} คอลัมน์แล้ว — วางใน Google Sheets/Excel ได้เลย`, `Copied ${rs.length}×${cs.length}`, "已复制")); };
+  const copyColumns = (all: boolean) => { if (!box) return; const cs = visible.slice(box.c0, box.c1 + 1), rs = all ? filtered : shown; void copyText(toTsv(rs, cs, true), tr(`คัดลอกคอลัมน์ ${cs.map((c) => c.label()).join(", ")} ทั้ง ${formatInt(rs.length)} แถว`, `Copied ${rs.length} rows`, "已复制")); };
+  const copyRows = () => { if (!box) return; const rs = shown.slice(box.r0, box.r1 + 1); void copyText(toTsv(rs, visible, true), tr(`คัดลอก ${rs.length} แถว (ทุกคอลัมน์ที่แสดง)`, `Copied ${rs.length} rows`, "已复制")); };
+  // เติมลง: คอลัมน์ที่กรอกเองได้เท่านั้น · ค่าซ้ำตามรูปแบบของช่องที่เลือก (แบบ Sheets)
+  const fillable = !!box && cf.canEdit && visible.slice(box.c0, box.c1 + 1).every((c) => !!c.custom);
+  const doFill = (toRow: number) => {
+    if (!box || !fillable || toRow <= box.r1) return;
+    const src = shown.slice(box.r0, box.r1 + 1), cs = visible.slice(box.c0, box.c1 + 1);
+    for (let ri = box.r1 + 1; ri <= toRow && ri < shown.length; ri++) {
+      const from = src[(ri - box.r0) % src.length];
+      for (const c of cs) { const v = cf.values[from.o.id]?.[c.custom!.id] ?? null; if ((cf.values[shown[ri].o.id]?.[c.custom!.id] ?? null) !== v) void cf.setValue(shown[ri].o.id, c.custom!, v); }
+    }
+    setSel({ r0: box.r0, c0: box.c0, r1: Math.min(toRow, shown.length - 1), c1: box.c1 });
+    setFlash(tr(`เติม ${Math.min(toRow, shown.length - 1) - box.r1} แถว`, "Filled", "已填充")); setTimeout(() => setFlash(""), 1600);
+  };
+  useEffect(() => {
+    const up = () => { if (dragging.current === "fill" && fillTo != null) doFill(fillTo); dragging.current = null; setFillTo(null); };
+    document.addEventListener("mouseup", up); return () => document.removeEventListener("mouseup", up);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const onCellDown = (e: React.MouseEvent, ri: number, ci: number) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("input,select,textarea")) return;
+    grid.current?.focus({ preventScroll: true });
+    if (e.shiftKey && sel) setSel({ ...sel, r1: ri, c1: ci }); else setSel({ r0: ri, c0: ci, r1: ri, c1: ci });
+    dragging.current = "cells";
+  };
+  const onCellEnter = (ri: number, ci: number) => {
+    if (dragging.current === "cells" && sel) setSel({ ...sel, r1: ri, c1: ci });
+    else if (dragging.current === "rows" && sel) setSel({ ...sel, r1: ri });
+    else if (dragging.current === "fill") setFillTo(ri);
+  };
+  const onRowHead = (e: React.MouseEvent, ri: number) => {
+    grid.current?.focus({ preventScroll: true });
+    const last = visible.length - 1;
+    if (e.shiftKey && sel) setSel({ r0: sel.r0, c0: 0, r1: ri, c1: last }); else setSel({ r0: ri, c0: 0, r1: ri, c1: last });
+    dragging.current = "rows";
+  };
+  const onGridKey = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest("input,select,textarea")) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "c" && box) { e.preventDefault(); copySel(); return; }
+    if (mod && e.key.toLowerCase() === "a") { e.preventDefault(); setSel({ r0: 0, c0: 0, r1: shown.length - 1, c1: visible.length - 1 }); return; }
+    if (mod && e.key.toLowerCase() === "d" && box && fillable && box.r1 > box.r0) { e.preventDefault(); const b = { ...box }; setSel({ r0: b.r0, c0: b.c0, r1: b.r0, c1: b.c1 }); setTimeout(() => doFill(b.r1), 0); return; }
+    if (e.key === "Escape") { setSel(null); return; }
+    if (e.key === "Enter" && box && canTrace) { e.preventDefault(); setOpenBill(shown[box.r0].o); return; }
+    const mv: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (mv[e.key] && sel) {
+      e.preventDefault();
+      const [dr, dc] = mv[e.key];
+      const clampR = (x: number) => Math.max(0, Math.min(shown.length - 1, x)), clampC = (x: number) => Math.max(0, Math.min(visible.length - 1, x));
+      if (e.shiftKey) setSel({ ...sel, r1: clampR(sel.r1 + dr), c1: clampC(sel.c1 + dc) });
+      else { const r = clampR(sel.r1 + dr), c = clampC(sel.c1 + dc); setSel({ r0: r, c0: c, r1: r, c1: c }); }
+    }
+  };
+  // สถิติของช่วงที่เลือก (แบบแถบล่างของ Sheets)
+  const selStats = useMemo(() => {
+    if (!box) return null;
+    let n = 0, nums = 0, sum = 0, min = Infinity, max = -Infinity;
+    for (let ri = box.r0; ri <= box.r1; ri++) for (let ci = box.c0; ci <= box.c1; ci++) {
+      const c = visible[ci], r = shown[ri]; if (!c || !r) continue; n++;
+      if (c.kind === "money" || c.kind === "num" || c.custom?.type === "number") { const v = Number(c.custom ? cf.values[r.o.id]?.[c.custom.id] : c.get(r)); if (Number.isFinite(v)) { nums++; sum += v; min = Math.min(min, v); max = Math.max(max, v); } }
+    }
+    return { n, nums, sum, avg: nums ? sum / nums : 0, min, max, rows: box.r1 - box.r0 + 1, cols: box.c1 - box.c0 + 1 };
+  }, [box?.r0, box?.r1, box?.c0, box?.c1, shown, visible, cf.values]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeFilters = Object.entries(filters).filter(([, f]) => f && (f.text || f.values?.length || f.min != null || f.max != null || f.from || f.to));
   const setF = (id: string, f: ColFilter | null) => { setFilters((x) => { const n = { ...x }; if (f) n[id] = f; else delete n[id]; return n; }); setPage(0); };
 
@@ -316,7 +409,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   const [lefts, setLefts] = useState<number[]>([]);
   const nFrozen = visible.filter((c) => pins.includes(c.id)).length;
   useLayoutEffect(() => {
-    const out: number[] = []; let x = 0;
+    const out: number[] = []; let x = GUTTER;
     for (let i = 0; i < nFrozen; i++) { out.push(x); x += thRefs.current[i]?.offsetWidth ?? 0; }
     setLefts((prev) => (prev.length === out.length && prev.every((v, i) => v === out[i]) ? prev : out));
   });
@@ -408,16 +501,22 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
       ) : null}
 
       {/* ตาราง */}
-      <div className="overflow-auto max-h-[70vh]">
+      <div ref={grid} tabIndex={0} onKeyDown={onGridKey} className="overflow-auto max-h-[70vh] outline-none">
         <table className="w-full text-xs border-separate border-spacing-0">
           <thead className="sticky top-0 z-10 bg-surface">
             <tr>
+              <th style={{ width: GUTTER, minWidth: GUTTER }} className="sticky left-0 z-30 border-b border-r border-line bg-surface2 text-[10px] text-muted font-normal">
+                <button onClick={() => { grid.current?.focus({ preventScroll: true }); setSel(shown.length ? { r0: 0, c0: 0, r1: shown.length - 1, c1: visible.length - 1 } : null); }} title={tr("เลือกทั้งหน้า (⌘/Ctrl+A)", "Select all (⌘/Ctrl+A)", "全选")} className="w-full h-full py-2 hover:text-ink">#</button>
+              </th>
               {visible.map((c, i) => {
                 const f = filters[c.id]; const on = !!f && (f.text || f.values?.length || f.min != null || f.max != null || f.from || f.to);
                 const right = c.kind === "num" || c.kind === "money";
                 const z = fz(i, "z-20");
                 return (
-                  <th key={c.id} ref={(el) => { thRefs.current[i] = el; }} style={{ ...(c.w ? { minWidth: c.w } : {}), ...z.style }} className={`font-medium text-[11px] text-muted border-b border-line bg-surface2 whitespace-nowrap ${i === 0 ? "pl-4 pr-2" : "px-2"} py-2 ${right ? "text-right" : "text-left"} ${z.className}`}>
+                  <th key={c.id} ref={(el) => { thRefs.current[i] = el; }} style={{ ...(c.w ? { minWidth: c.w } : {}), ...z.style }}
+                    onMouseDown={(e) => { if (e.target !== e.currentTarget || !shown.length) return; grid.current?.focus({ preventScroll: true }); setSel(e.shiftKey && sel ? { r0: 0, c0: sel.c0, r1: shown.length - 1, c1: i } : { r0: 0, c0: i, r1: shown.length - 1, c1: i }); }}
+                    title={tr("คลิกพื้นที่ว่างของหัวคอลัมน์เพื่อเลือกทั้งคอลัมน์", "Click empty header area to select column", "点击表头空白处选择整列")}
+                    className={`font-medium text-[11px] border-b border-line whitespace-nowrap ${i === 0 ? "pl-4 pr-2" : "px-2"} py-2 ${right ? "text-right" : "text-left"} ${z.className} ${box && i >= box.c0 && i <= box.c1 ? "bg-brand/15 text-ink" : "bg-surface2 text-muted"}`}>
                     <span className={`inline-flex items-center gap-0.5 ${right ? "flex-row-reverse" : ""}`}>
                       <button onClick={() => setSort({ id: c.id, dir: sort.id === c.id ? (sort.dir === 1 ? -1 : 1) : right ? -1 : 1 })} className="hover:text-ink inline-flex items-center gap-0.5">
                         {c.label()}{sort.id === c.id ? (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />) : null}
@@ -440,18 +539,25 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
             </tr>
           </thead>
           <tbody>
-            {shown.map((r) => {
+            {shown.map((r, ri) => {
               const active = openBill?.id === r.o.id;
+              const rowSel = !!box && ri >= box.r0 && ri <= box.r1;
+              const inFill = fillTo != null && box && ri > box.r1 && ri <= fillTo;
               return (
-                <tr key={r.key} tabIndex={canTrace ? 0 : -1}
-                  onClick={canTrace ? () => setOpenBill(r.o) : undefined}
-                  onKeyDown={(e) => { if (canTrace && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setOpenBill(r.o); } }}
-                  title={canTrace ? tr("กดตรงไหนของแถวก็ได้ เพื่อดูรายละเอียดและที่มาของบิล", "Click anywhere on the row to view bill details and trace", "点击行任意位置查看单据详情与来源") : undefined}
-                  className={`group ${canTrace ? "cursor-pointer" : ""} ${active ? "bg-brand/[0.07]" : "hover:bg-brand/[0.04]"}`}>
-                  {visible.map((c, i) => { const z = fz(i, `z-[5] ${active ? "bg-[rgb(var(--c-surface))]" : "bg-surface"}`); return (
-                    <td key={c.id} translate={c.noTr ? "no" : undefined} style={z.style}
-                      className={`border-b border-line/70 py-2 whitespace-nowrap max-w-[260px] truncate ${i === 0 ? "pl-4 pr-2" : "px-2"} ${z.className} ${c.kind === "num" || c.kind === "money" ? "text-right tnum" : ""} ${c.id === "total" || c.id === "l_total" ? "font-semibold" : ""} ${r.o.status === "voided" && (c.id === "total" || c.id === "l_total") ? "line-through text-muted" : ""} ${c.id === "gp" || c.id === "l_gp" ? "text-ok" : ""}`}>
+                <tr key={r.key}
+                  onDoubleClick={canTrace ? () => setOpenBill(r.o) : undefined}
+                  title={canTrace ? tr("คลิกเพื่อเลือกช่อง (ลาก/Shift เพื่อเลือกหลายช่อง) · ดับเบิลคลิกเพื่อเปิดบิล", "Click to select · drag/Shift to extend · double-click to open bill", "单击选择 · 拖动扩展 · 双击打开单据") : undefined}
+                  className={`group select-none ${active ? "bg-brand/[0.07]" : "hover:bg-brand/[0.03]"}`}>
+                  <td onMouseDown={(e) => onRowHead(e, ri)} onMouseEnter={() => onCellEnter(ri, 0)} style={{ width: GUTTER, minWidth: GUTTER }}
+                    className={`sticky left-0 z-[6] border-b border-r border-line/70 text-center text-[10px] tnum cursor-pointer ${rowSel ? "bg-brand/15 text-ink font-semibold" : "bg-surface2/80 text-muted hover:text-ink"}`}>{formatInt(firstIdx + ri + 1)}</td>
+                  {visible.map((c, i) => { const on = inSel(ri, i); const z = fz(i, `z-[5] ${on ? "" : active ? "bg-[rgb(var(--c-surface))]" : "bg-surface"}`);
+                    const edge = on && box ? [ri === box.r0 ? "inset 0 2px 0 rgb(var(--c-brand))" : "", ri === box.r1 ? "inset 0 -2px 0 rgb(var(--c-brand))" : "", i === box.c0 ? "inset 2px 0 0 rgb(var(--c-brand))" : "", i === box.c1 ? "inset -2px 0 0 rgb(var(--c-brand))" : ""].filter(Boolean).join(",") : inFill && box && i >= box.c0 && i <= box.c1 ? "inset 0 0 0 1px rgb(var(--c-brand) / 0.6)" : "";
+                    return (
+                    <td key={c.id} translate={c.noTr ? "no" : undefined} style={{ ...z.style, ...(edge ? { boxShadow: edge } : {}), ...(on ? { background: "rgb(var(--c-brand) / 0.10)" } : {}) }}
+                      onMouseDown={(e) => onCellDown(e, ri, i)} onMouseEnter={() => onCellEnter(ri, i)}
+                      className={`relative border-b border-line/70 py-2 whitespace-nowrap max-w-[260px] truncate ${i === 0 ? "pl-4 pr-2" : "px-2"} ${z.className} ${c.kind === "num" || c.kind === "money" ? "text-right tnum" : ""} ${c.id === "total" || c.id === "l_total" ? "font-semibold" : ""} ${r.o.status === "voided" && (c.id === "total" || c.id === "l_total") ? "line-through text-muted" : ""} ${c.id === "gp" || c.id === "l_gp" ? "text-ok" : ""}`}>
                       {c.custom ? <FieldCell field={c.custom} value={cf.values[r.o.id]?.[c.custom.id]} editable={cf.canEdit} onSave={(v) => void cf.setValue(r.o.id, c.custom!, v)} /> : fmt(c, r)}
+                      {fillable && box && ri === box.r1 && i === box.c1 ? <span onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); dragging.current = "fill"; setFillTo(ri); }} title={tr("ลากลงเพื่อเติมค่า (แบบ Google Sheets)", "Drag down to fill", "向下拖动填充")} className="absolute -bottom-[4px] -right-[4px] w-[8px] h-[8px] bg-brand border border-surface cursor-crosshair z-10" /> : null}
                     </td>
                   ); })}
                   {/* ปุ่มเชื่อมโยง — แยกให้เห็นชัด (กดทั้งแถวยังเปิดได้เหมือนเดิม) · ลิงก์สาธารณะไม่มี */}
@@ -470,6 +576,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
           {shown.length ? (
             <tfoot className="sticky bottom-0 z-10 bg-surface">
               <tr>
+                <td className="sticky left-0 z-30 border-t-2 border-r border-line bg-surface2" />
                 {visible.map((c, i) => { const z = fz(i, "z-20"); return (
                   <td key={c.id} style={z.style} className={`border-t-2 border-line py-2 font-semibold whitespace-nowrap bg-surface2 ${i === 0 ? "pl-4 pr-2" : "px-2"} ${z.className} ${c.kind === "num" || c.kind === "money" ? "text-right tnum" : ""}`}>
                     {i === 0 ? tr("รวม", "Total", "合计") : c.id in totals ? (c.kind === "money" ? baht(totals[c.id]) : formatInt(totals[c.id])) : ""}
@@ -483,12 +590,52 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
         {!shown.length ? <p className="text-sm text-muted text-center py-10">{tr("ไม่มีข้อมูลตามตัวกรอง", "No rows match the filters", "没有符合筛选的数据")}</p> : null}
       </div>
 
-      {/* แบ่งหน้า */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-line text-xs">
-        <span className="text-muted">{formatInt(filtered.length ? cur * per + 1 : 0)}–{formatInt(Math.min(filtered.length, cur * per + per))} {tr("จาก", "of", "/")} {formatInt(filtered.length)}
-          <select value={per} onChange={(e) => { setPer(Number(e.target.value)); setPage(0); }} className="ml-2 h-7 rounded-lg border border-line bg-surface px-1">{[50, 100, 200, 500].map((n) => <option key={n} value={n}>{n}/{tr("หน้า", "page", "页")}</option>)}</select>
+      {/* แถบเลือกช่อง (แบบ Sheets) — แสดงเมื่อมีการเลือก */}
+      {selStats ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 border-t border-line bg-brand/[0.04] text-xs">
+          <span className="font-medium">{tr(`เลือก ${formatInt(selStats.rows)} แถว × ${selStats.cols} คอลัมน์`, `${selStats.rows} × ${selStats.cols} selected`, "已选")}</span>
+          {selStats.nums ? <span className="text-muted tnum">{tr("ผลรวม", "Sum", "合计")} <b className="text-ink">{formatTHB(selStats.sum, false)}</b> · {tr("เฉลี่ย", "Avg", "平均")} {formatTHB(selStats.avg, false)} · {tr("ต่ำสุด", "Min", "最小")} {formatTHB(selStats.min, false)} · {tr("สูงสุด", "Max", "最大")} {formatTHB(selStats.max, false)} · {tr("นับ", "Count", "计数")} {formatInt(selStats.nums)}</span> : <span className="text-muted">{tr("นับ", "Count", "计数")} {formatInt(selStats.n)}</span>}
+          <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            <button onClick={() => copySel()} className="h-7 px-2.5 rounded-lg bg-ink text-surface inline-flex items-center gap-1.5"><Copy size={12} />{tr("คัดลอก", "Copy", "复制")} <span className="opacity-60">⌘C</span></button>
+            <button onClick={() => copySel(true)} className="h-7 px-2.5 rounded-lg border border-line bg-surface">{tr("คัดลอกพร้อมหัวคอลัมน์", "Copy with headers", "含表头复制")}</button>
+            {selStats.cols < visible.length ? <button onClick={copyRows} className="h-7 px-2.5 rounded-lg border border-line bg-surface">{tr("คัดลอกทั้งแถว", "Copy whole rows", "复制整行")}</button> : null}
+            <button onClick={() => copyColumns(true)} className="h-7 px-2.5 rounded-lg border border-line bg-surface" title={tr("ทุกแถวตามตัวกรอง ไม่ใช่แค่หน้านี้", "All filtered rows, not just this page", "所有筛选行")}>{tr(`คัดลอกคอลัมน์นี้ทั้งหมด (${formatInt(filtered.length)} แถว)`, `Copy column(s) — all ${filtered.length} rows`, "复制整列")}</button>
+            {fillable && box && box.r1 > box.r0 ? <button onClick={() => { const b = { ...box }; setSel({ r0: b.r0, c0: b.c0, r1: b.r0, c1: b.c1 }); setTimeout(() => doFill(b.r1), 0); }} className="h-7 px-2.5 rounded-lg border border-line bg-surface inline-flex items-center gap-1"><ArrowDownToLine size={12} />{tr("เติมลง", "Fill down", "向下填充")} <span className="opacity-60">⌘D</span></button> : null}
+            <button onClick={() => setSel(null)} className="h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-ink" aria-label="clear"><X size={13} /></button>
+          </span>
+        </div>
+      ) : null}
+
+      {/* แบ่งหน้า: จำนวนแถว (รวม "ทั้งหมด") หรือ หน้าละวัน/เดือน */}
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 border-t border-line text-xs">
+        <span className="inline-flex rounded-lg border border-line p-0.5">
+          {([["rows", tr("ตามจำนวนแถว", "By rows", "按行数")], ["day", tr("หน้าละวัน", "Per day", "每页一天")], ["month", tr("หน้าละเดือน", "Per month", "每页一月")]] as const).map(([k, l]) => (
+            <button key={k} onClick={() => { setPaging(k); setPage(0); }} className={`h-6 px-2 rounded-md ${paging === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>
+          ))}
         </span>
-        <span className="flex gap-1"><button disabled={cur === 0} onClick={() => setPage(cur - 1)} className="h-7 px-2.5 rounded-lg border border-line disabled:opacity-40">{tr("ก่อนหน้า", "Prev", "上一页")}</button><button disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="h-7 px-2.5 rounded-lg border border-line disabled:opacity-40">{tr("ถัดไป", "Next", "下一页")}</button></span>
+        {paging === "rows" ? (
+          <select value={per} onChange={(e) => { setPer(Number(e.target.value)); setPage(0); }} className="h-7 rounded-lg border border-line bg-surface px-1">
+            {[50, 100, 200, 500, 1000, 0].map((n) => <option key={n} value={n}>{n ? `${formatInt(n)} ${tr("แถว/หน้า", "/page", "行/页")}` : tr("ทั้งหมดในหน้าเดียว", "All on one page", "全部一页")}</option>)}
+          </select>
+        ) : (
+          <select value={cur} onChange={(e) => setPage(Number(e.target.value))} className="h-7 rounded-lg border border-line bg-surface px-1 max-w-[220px]">
+            {groups.map((g, gi) => <option key={g} value={gi}>{groupLabel(g)}</option>)}
+          </select>
+        )}
+        <span className="text-muted tnum">
+          {paging === "rows"
+            ? <>{formatInt(filtered.length ? firstIdx + 1 : 0)}–{formatInt(firstIdx + shown.length)} {tr("จาก", "of", "/")} {formatInt(filtered.length)} {tr("แถว", "rows", "行")}</>
+            : <>{groups[cur] ? groupLabel(groups[cur]) : "—"} · {formatInt(shown.length)} {tr("แถว", "rows", "行")} · {tr("หน้า", "page", "页")} {cur + 1}/{pages}</>}
+          {paging === "rows" && !per && filtered.length > 3000 ? <span className="text-warn ml-2">{tr("แถวเยอะ อาจเลื่อนช้า", "Many rows — may be slow", "行数多可能较慢")}</span> : null}
+        </span>
+        {flash ? <span className="text-ok inline-flex items-center gap-1"><Check size={12} />{flash}</span> : null}
+        <span className="ml-auto flex items-center gap-1">
+          <button disabled={cur === 0} onClick={() => setPage(0)} className="h-7 px-2 rounded-lg border border-line disabled:opacity-40">«</button>
+          <button disabled={cur === 0} onClick={() => setPage(cur - 1)} className="h-7 w-7 grid place-items-center rounded-lg border border-line disabled:opacity-40"><ChevronLeft size={13} /></button>
+          <span className="tnum px-1.5">{cur + 1} / {pages}</span>
+          <button disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)} className="h-7 w-7 grid place-items-center rounded-lg border border-line disabled:opacity-40"><ChevronRight size={13} /></button>
+          <button disabled={cur >= pages - 1} onClick={() => setPage(pages - 1)} className="h-7 px-2 rounded-lg border border-line disabled:opacity-40">»</button>
+        </span>
       </div>
 
       {fieldEdit ? <FieldEditor rect={fieldEdit.rect} field={fieldEdit.field} onClose={() => setFieldEdit(null)}
@@ -497,6 +644,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
       {cf.error ? <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[95] rounded-xl bg-danger text-white text-xs px-4 py-2.5 shadow-pop flex items-center gap-2">{tr("บันทึกไม่สำเร็จ", "Save failed", "保存失败")}: {cf.error}<button onClick={() => cf.setError("")} className="opacity-80 hover:opacity-100"><X size={13} /></button></div> : null}
       {menu ? <ColumnFilterMenu col={cols.find((c) => c.id === menu.id)!} rect={menu.rect} rows={rows} value={filters[menu.id]} onClose={() => setMenu(null)}
         frozenUpTo={pins.includes(menu.id)} onFreeze={() => { togglePin(menu.id); setMenu(null); }}
+        onCopyColumn={() => { const c = cols.find((x) => x.id === menu.id); if (c) void copyText(toTsv(filtered, [c], true), tr(`คัดลอกคอลัมน์ ${c.label()} ทั้ง ${formatInt(filtered.length)} แถว`, `Copied column (${filtered.length} rows)`, "已复制整列")); setMenu(null); }}
         onApply={(f) => { setF(menu.id, f); setMenu(null); }} onSort={(dir) => { setSort({ id: menu.id, dir }); setMenu(null); }} /> : null}
       {openBill && openBill.source !== "lark" ? <OrderTraceDrawer key={openBill.id} clientUuid={openBill.client_uuid} orderNo={openBill.order_no} onClose={() => setOpenBill(null)} /> : null}
       {openBill && openBill.source === "lark" ? <LarkBillDrawer order={openBill} onClose={() => setOpenBill(null)} /> : null}
@@ -505,9 +653,9 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
 }
 
 // ── เมนูกรองรายคอลัมน์ (แบบชีท) ──
-function ColumnFilterMenu({ col, rect, rows, value, onClose, onApply, onSort, frozenUpTo, onFreeze }: {
+function ColumnFilterMenu({ col, rect, rows, value, onClose, onApply, onSort, frozenUpTo, onFreeze, onCopyColumn }: {
   col: Col; rect: DOMRect; rows: Row[]; value?: ColFilter; onClose: () => void; onApply: (f: ColFilter | null) => void; onSort: (dir: 1 | -1) => void;
-  frozenUpTo?: boolean; onFreeze?: (on: boolean) => void;
+  frozenUpTo?: boolean; onFreeze?: (on: boolean) => void; onCopyColumn?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(value?.text ?? ""), [q, setQ] = useState("");
@@ -547,6 +695,9 @@ function ColumnFilterMenu({ col, rect, rows, value, onClose, onApply, onSort, fr
         <button onClick={() => onSort(1)} className="flex-1 h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowUp size={12} />{numeric ? tr("น้อย → มาก", "Low → High", "小→大") : "A → Z"}</button>
         <button onClick={() => onSort(-1)} className="flex-1 h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowDown size={12} />{numeric ? tr("มาก → น้อย", "High → Low", "大→小") : "Z → A"}</button>
       </div>
+      {onCopyColumn ? (
+        <button onClick={onCopyColumn} className="w-full h-8 mb-1.5 rounded-lg border border-line inline-flex items-center justify-center gap-1.5 hover:bg-surface2"><Copy size={12} />{tr("คัดลอกทั้งคอลัมน์ (ทุกแถวตามตัวกรอง)", "Copy entire column", "复制整列")}</button>
+      ) : null}
       {onFreeze ? (
         <button onClick={() => onFreeze(!frozenUpTo)} className="w-full h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1.5 hover:bg-surface2">
           {frozenUpTo ? <><PinOff size={12} />{tr("เลิกตรึงคอลัมน์นี้", "Unfreeze this column", "取消冻结此列")}</> : <><Pin size={12} />{tr("ตรึงคอลัมน์นี้ (ไม่เลื่อน)", "Freeze this column", "冻结此列")}</>}

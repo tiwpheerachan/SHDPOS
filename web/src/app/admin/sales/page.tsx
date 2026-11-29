@@ -181,18 +181,7 @@ function AdminSalesPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterBar value={filter} onChange={setFilter} branches={branches} brands={brands} hideViews />
-        <div className="relative ml-auto w-full sm:w-56">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-9 h-9" />
-        </div>
-        <ViewsMenu report="sales" current={currentState} onApply={applyState} />
-        <ShareMenu canPublic={can(employee, "report.share")} teamUrl={teamUrl} snapshot={() => ({ model: overview ?? buildOv(), meta: { range: rangeLabel, filters: filterSummary, generated_at: new Date().toISOString() } })} title={() => `${L("รายงานยอดขาย", "Sales report", "销售报表")} · ${rangeLabel}${filterSummary ? ` · ${filterSummary}` : ""}`} />
-        <DownloadMenu target={() => reportRef.current} filename={() => `sales-${tab}-${filter.from.toISOString().slice(0, 10)}_${filter.to.toISOString().slice(0, 10)}`}
-          excel={excelRows} extra={[{ title: L("CSV รายการบิล", "Bills CSV", "单据列表 CSV"), sub: L(`${rows.length} บิลตามตัวกรอง`, `${rows.length} filtered bills`, `筛选后 ${rows.length} 张单据`), onClick: exportCsv }]} />
-      </div>
-
+      {/* แถว 1: แท็บ + สถานะข้อมูล · แถว 2: ตัวกรองทั้งหมดในแถวเดียว (วันที่ · ตัวกรอง · แหล่ง · ค้นหา | มุมมอง · แชร์ · ดาวน์โหลด) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented<Tab> value={tab} onChange={setTab} options={[
           { value: "bills", label: <span className="inline-flex items-center gap-1.5"><ReceiptText size={14} />{L("รายการบิล", "Bills", "账单")}</span> },
@@ -201,9 +190,16 @@ function AdminSalesPage() {
           { value: "brand", label: <span className="inline-flex items-center gap-1.5"><Tag size={14} />{L("แบรนด์", "Brands", "品牌")}</span> },
           ...(can(employee, "report.employee_perf") ? [{ value: "staff" as Tab, label: <span className="inline-flex items-center gap-1.5"><Users size={14} />{L("ผลงานพนักงาน", "Staff performance", "员工业绩")}</span> }] : []),
         ]} />
-        <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-muted inline-flex items-center gap-1.5">
+          {data.loading ? <><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดข้อมูล…", "Loading…", "加载中…")}</> : computing ? <><Loader2 size={12} className="animate-spin" />{L("กำลังคำนวณ…", "Updating…", "计算中…")}</> : data.live
+            ? <><Cloud size={12} />{L(`ข้อมูลจริงจากระบบกลาง · ${formatInt(filtered.length)} จาก ${formatInt(scoped.length)} บิลในช่วงวันที่`, `Central data · ${filtered.length}/${scoped.length} bills`, "中央数据")}</>
+            : L("โหมดสาธิต · ข้อมูลในเครื่อง", "Demo · local data", "演示数据")}
+        </span>
+      </div>
+      <FilterBar value={filter} onChange={setFilter} branches={branches} brands={brands} hideViews
+        extra={<>
         {hasLark ? (
-          <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs" role="group" aria-label={L("แหล่งข้อมูล", "Source", "数据来源")}>
+          <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs h-9 items-center" role="group" aria-label={L("แหล่งข้อมูล", "Source", "数据来源")}>
             {([["all", L("ทุกแหล่ง", "All sources", "全部来源"), srcCount.pos + srcCount.lark], ["pos", "POS", srcCount.pos], ["lark", "Lark", srcCount.lark]] as const).map(([v, label, n]) => (
               <button key={v} type="button" onClick={() => setSrc(v)} aria-pressed={src === v}
                 className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 ${src === v ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>
@@ -212,15 +208,19 @@ function AdminSalesPage() {
             ))}
           </div>
         ) : null}
-        <span className="text-[11px] text-muted inline-flex items-center gap-1.5">
-          {data.loading ? <><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดข้อมูล…", "Loading…", "加载中…")}</> : computing ? <><Loader2 size={12} className="animate-spin" />{L("กำลังคำนวณ…", "Updating…", "计算中…")}</> : data.live
-            ? <><Cloud size={12} />{L(`ข้อมูลจริงจากระบบกลาง · ${formatInt(filtered.length)} จาก ${formatInt(scoped.length)} บิลในช่วงวันที่`, `Central data · ${filtered.length}/${scoped.length} bills`, "中央数据")}</>
-            : L("โหมดสาธิต · ข้อมูลในเครื่อง", "Demo · local data", "演示数据")}
-        </span>
-        </div>
-      </div>
+          <div className="relative w-full sm:w-48">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-8 h-9 text-xs" />
+          </div>
+          <span className="sm:ml-auto flex items-center gap-1.5">
+        <ViewsMenu report="sales" current={currentState} onApply={applyState} />
+        <ShareMenu canPublic={can(employee, "report.share")} teamUrl={teamUrl} snapshot={() => ({ model: overview ?? buildOv(), meta: { range: rangeLabel, filters: filterSummary, generated_at: new Date().toISOString() } })} title={() => `${L("รายงานยอดขาย", "Sales report", "销售报表")} · ${rangeLabel}${filterSummary ? ` · ${filterSummary}` : ""}`} />
+        <DownloadMenu target={() => reportRef.current} filename={() => `sales-${tab}-${filter.from.toISOString().slice(0, 10)}_${filter.to.toISOString().slice(0, 10)}`}
+          excel={excelRows} extra={[{ title: L("CSV รายการบิล", "Bills CSV", "单据列表 CSV"), sub: L(`${rows.length} บิลตามตัวกรอง`, `${rows.length} filtered bills`, `筛选后 ${rows.length} 张单据`), onClick: exportCsv }]} />
+          </span>
+        </>} />
       {data.error ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5 flex items-center gap-2"><AlertTriangle size={15} />{data.error}</p> : null}
-      {data.truncated ? <p className="rounded-xl bg-warn/10 text-[12.5px] px-4 py-2.5">{L("ช่วงวันที่นี้มีบิลมากกว่า 20,000 ใบ — แสดงเฉพาะล่าสุด ให้แคบช่วงวันที่ลงเพื่อดูครบ", "More than 20,000 bills — showing latest only; narrow the date range", "数据过多")}</p> : null}
+      {data.truncated ? <p className="rounded-xl bg-warn/10 text-[12.5px] px-4 py-2.5">{L("ช่วงวันที่นี้มีบิล POS มากกว่า 100,000 ใบ — แสดงเฉพาะล่าสุด ให้แคบช่วงวันที่ลงเพื่อดูครบ", "More than 100,000 POS bills — showing latest only; narrow the date range", "数据过多")}</p> : null}
 
       <div ref={reportRef} className="space-y-4">
       {tab === "bills" ? <SalesSheet orders={rows} branches={branches} brands={brands} employees={employees} products={products} catName={cats} showCost={showCost} owStatus={owStatus as never} onExportCsv={exportCsv} pageState={sheetPageState} applyPageState={applySheetPage} /> : null}
