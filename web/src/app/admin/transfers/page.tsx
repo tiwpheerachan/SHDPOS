@@ -6,6 +6,7 @@ import { IntegrationNotice } from "@/components/pos/integration-notice";
 
 // หน้า admin — ติดตาม/อนุมัติใบโอนย้ายทุกสาขา (ใช้ engine + ดีไซน์เดียวกับ /pos/transfers)
 import { useEffect, useMemo, useState } from "react";
+import { PageViews } from "@/components/admin/page-views";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { nanoid } from "nanoid";
 import { ArrowLeftRight, Plus, Trash2, Check, X, Clock, Barcode, CircleAlert, Printer, ScanLine, Truck, PackageCheck, Upload, FileText, Boxes, ChevronRight, ChevronLeft, RotateCcw, Share2, Link as LinkIcon, ExternalLink, FileDown, Download, Copy, Home, MapPin, CornerDownRight, Loader2 } from "lucide-react";
@@ -545,6 +546,7 @@ export default function AdminTransfersPage() {
       <IntegrationNotice kind="transfer" />
       <div className="flex items-center gap-3 flex-wrap">
         <h2 className="text-sm font-semibold flex items-center gap-2"><ArrowLeftRight size={16} className="text-brand" /> {t.transfer.title}</h2>
+        <PageViews<{ bucket: typeof bucket }> report="transfers" state={{ bucket }} onApply={(v) => setBucket(v.bucket ?? "active")} />
         <div className="flex gap-1.5 ml-auto">
           <button onClick={() => setBucket("mine")} className={`text-xs px-3 py-1.5 rounded-full border transition-colors inline-flex items-center gap-1.5 ${bucket === "mine" ? "bg-brand text-white border-brand" : mineCount ? "border-teal-400/60 text-teal-600 bg-teal-500/5 hover:bg-teal-500/10" : "border-line text-muted hover:text-brand"}`}>
             <Clock size={12} /> {L("รอฉันทำ", "My queue", "待我处理")}

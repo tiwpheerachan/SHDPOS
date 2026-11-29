@@ -5,6 +5,7 @@
 //   อ่านจากตาราง audit (action="config") ที่ logActivity() บันทึกไว้
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
+import { PageViews } from "@/components/admin/page-views";
 import { History, Plus, Pencil, Trash2, Search, ChevronRight, User, ArrowRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Card, Badge, Input, Select, EmptyState } from "@/components/ui";
@@ -70,6 +71,7 @@ export default function AdminActivityPage() {
       {/* หัว + สรุป */}
       <div className="flex flex-wrap items-center gap-2.5">
         <h1 className="text-lg font-semibold flex items-center gap-2"><History size={18} className="text-muted" /> {L("บันทึกการแก้ไข", "Activity log", "操作日志")}</h1>
+        <PageViews<{ q: string; fActor: string; fEntity: string; fOp: string }> report="activity" state={{ q, fActor, fEntity, fOp }} onApply={(v) => { setQ(v.q ?? ""); setFActor(v.fActor ?? ""); setFEntity(v.fEntity ?? ""); setFOp(v.fOp ?? ""); }} />
         <span className="text-[11px] text-muted">{seeAll ? L("หลังบ้าน — ทุกคน", "Backend — everyone", "后台 — 全部") : L("เฉพาะของคุณ", "Your own", "仅你")} · {visible.length} {L("รายการ", "records", "条")}</span>
         <div className="ml-auto">
           <ExportShareBar<Row> filename="activity-log" title={L("บันทึกการแก้ไข", "Activity log", "操作日志")} rows={visible} size="sm"

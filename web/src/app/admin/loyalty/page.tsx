@@ -2,6 +2,8 @@
 // แต้มสะสม — ภาพรวม · อัตราหลัก + ระดับสมาชิก · กฎพิเศษ (ช่วงเวลา/วันเกิด/ซื้อครั้งแรก) · แต้มใกล้หมดอายุ · ตัวจำลอง
 //   สูตรจริงอยู่ที่ DB (pos_loyalty_calc) — หน้านี้ หน้าขาย และตอนบันทึกบิล ใช้สูตรเดียวกัน
 import { useEffect, useMemo, useState } from "react";
+import { PageViews } from "@/components/admin/page-views";
+import { LoyaltyDrill } from "@/components/admin/loyalty-drill";
 import { Star, Plus, Pencil, Trash2, Calculator, Clock3, Tag, Gift, X as XIcon, Search, Crown, Cake, Sparkles, Coins, TrendingDown, Hourglass, Users, Power } from "lucide-react";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
@@ -78,6 +80,7 @@ export default function LoyaltyPage() {
   const [error, setError] = useState("");
   const [brand, setBrand] = useState<string | null>(null); // null = ค่าเริ่มต้น
   const [tab, setTab] = useState<"earn" | "rules" | "expiring">("earn");
+  const [ldrill, setLdrill] = useState<{ kind: "earn" | "redeem" | "expire"; title: string } | null>(null);
   const [edit, setEdit] = useState<Rule | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
 
@@ -107,7 +110,9 @@ export default function LoyaltyPage() {
       <header className="flex flex-wrap items-end gap-3">
         <span className="h-11 w-11 grid place-items-center rounded-2xl bg-amber-500/12 text-amber-600"><Star size={20} /></span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-semibold tracking-tight">{L("แต้มสะสม", "Loyalty", "积分")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight flex items-center gap-2">{L("แต้มสะสม", "Loyalty", "积分")}
+            <PageViews<{ brand: string | null; tab: typeof tab }> report="loyalty" state={{ brand, tab }} onApply={(v) => { setBrand(v.brand ?? null); setTab(v.tab ?? "earn"); }} /></h1>
+          {ldrill ? <LoyaltyDrill kind={ldrill.kind} title={ldrill.title} brand={brand} onClose={() => setLdrill(null)} /> : null}
           <p className="text-xs text-muted">{L("ตั้งอัตราได้แต้ม ระดับสมาชิก และกฎพิเศษรายแบรนด์ — คำนวณอัตโนมัติทุกบิลที่มีลูกค้า", "Per-brand earning, tiers and rules — applied automatically to every bill with a customer", "按品牌设置积分规则、会员等级和特别规则 — 有客户的单据自动计算")}</p>
         </div>
         <label className="text-xs text-muted flex items-center gap-2">{L("แบรนด์", "Brand", "品牌")}
@@ -120,9 +125,9 @@ export default function LoyaltyPage() {
       {error ? <p role="alert" className="rounded-xl px-4 py-2 text-xs text-danger bg-danger/5">{error}</p> : null}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiTile label={L("แต้มที่ให้ลูกค้า · 30 วัน", "Issued · 30d", "已发放 · 30 天")} value={stats ? nf(stats.earned) : "—"} sub={stats ? `${nf(stats.earning_bills)} ${L("บิล", "bills", "单")}` : undefined} accent="lime" icon={<Coins size={14} />} />
-        <KpiTile label={L("แต้มที่ลูกค้าใช้ · 30 วัน", "Redeemed · 30d", "已兑换 · 30 天")} value={stats ? nf(stats.redeemed) : "—"} sub={stats ? `≈ ${formatTHB(stats.redeemed, false)} ${L("ส่วนลด", "discount", "折扣")}` : undefined} accent="lavender" icon={<TrendingDown size={14} />} />
-        <KpiTile label={L("แต้มหมดอายุ · 30 วัน", "Expired · 30d", "已过期 · 30 天")} value={stats ? nf(stats.expired) : "—"} accent="coral" icon={<Hourglass size={14} />} />
+        <button type="button" className="text-left" onClick={() => setLdrill({ kind: "earn", title: L("แต้มที่ให้ลูกค้า · 30 วัน", "Issued · 30d", "已发放") })}><KpiTile label={L("แต้มที่ให้ลูกค้า · 30 วัน", "Issued · 30d", "已发放 · 30 天")} value={stats ? nf(stats.earned) : "—"} sub={stats ? `${nf(stats.earning_bills)} ${L("บิล", "bills", "单")}` : undefined} accent="lime" icon={<Coins size={14} />} /></button>
+        <button type="button" className="text-left" onClick={() => setLdrill({ kind: "redeem", title: L("แต้มที่ลูกค้าใช้ · 30 วัน", "Redeemed · 30d", "已兑换") })}><KpiTile label={L("แต้มที่ลูกค้าใช้ · 30 วัน", "Redeemed · 30d", "已兑换 · 30 天")} value={stats ? nf(stats.redeemed) : "—"} sub={stats ? `≈ ${formatTHB(stats.redeemed, false)} ${L("ส่วนลด", "discount", "折扣")}` : undefined} accent="lavender" icon={<TrendingDown size={14} />} /></button>
+        <button type="button" className="text-left" onClick={() => setLdrill({ kind: "expire", title: L("แต้มหมดอายุ · 30 วัน", "Expired · 30d", "已过期") })}><KpiTile label={L("แต้มหมดอายุ · 30 วัน", "Expired · 30d", "已过期 · 30 天")} value={stats ? nf(stats.expired) : "—"} accent="coral" icon={<Hourglass size={14} />} /></button>
         <KpiTile label={L("แต้มคงค้างในระบบ", "Outstanding", "未使用积分")} value={stats ? nf(stats.outstanding) : "—"} sub={stats ? `${nf(stats.members_active)} ${L("สมาชิกเคลื่อนไหว 30 วัน", "active members (30d)", "30 天活跃会员")}` : undefined} accent="peach" icon={<Users size={14} />} />
       </div>
 

@@ -13,12 +13,13 @@ const adminDir = path.join(root, "src/app/admin");
 const compDir = path.join(root, "src/components/admin");
 
 // หน้าที่แสดงตัวเลข/รายงาน → บังคับมุมมอง + แชร์ + เจาะที่มา
-const REPORT_PAGES = new Set([".", "sales", "insights", "finance", "customers", "employees", "inventory", "coupons", "payments", "movement", "serials", "transfers", "loyalty", "activity"]);
+// (coupons/employees = หน้าพาไปที่อื่น · serials = เครื่องมือสแกนรายชิ้น มีลิงก์ ?sn= แทนมุมมอง)
+const REPORT_PAGES = new Set([".", "sales", "insights", "finance", "customers", "inventory", "campaigns", "payments", "movement", "transfers", "loyalty", "activity"]);
 const CHECKS = {
   padding: /p-4 sm:p-6|p-3 sm:p-5/,
   views: /PageViews|viewsReport=|SheetViewTabs|DashboardView|\/api\/admin\/ai-dashboards/,
   share: /ShareCenter|PageViews|viewsReport=|SheetViewTabs|DashboardView|ExportShareBar/,
-  drill: /SalesDrill|DrillDrawer|onDrill|DashboardView/,
+  drill: /SalesDrill|LoyaltyDrill|DrillDrawer|onDrill|DashboardView|setDetailId\(|setOpenId\(|setDetail\(|setExpanded\(|setReconKey\(/, // กดเจาะ/กดแถวดูรายละเอียดที่มา
   excel: /downloadExcel|ExportShareBar|exportXlsx|\.xls/,
   i18n: /\bL\(|\btr\(|\bt\.[a-z]/,
 };

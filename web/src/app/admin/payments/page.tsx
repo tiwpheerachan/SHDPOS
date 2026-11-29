@@ -4,6 +4,7 @@
 //   ตั้งทะเบียน/manual ก่อน (ตรวจย้อนหลังได้) · ยังไม่เชื่อมธนาคารจริง
 // =====================================================================
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PageViews } from "@/components/admin/page-views";
 import { CreditCard, Plus, Loader2, Check, X, ShieldCheck, ShieldAlert, Pencil, Search, Cpu, Clock, ListChecks, Ban, AlertTriangle, ChevronRight, User, Upload, Sparkles, Link2Off } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -201,7 +202,8 @@ export default function AdminPaymentsPage() {
         <div className="flex items-center gap-2.5">
           <span className="w-9 h-9 rounded-xl bg-brand/12 grid place-items-center"><CreditCard size={18} className="text-brand" /></span>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight">{L("รับชำระ / EDC", "Payments / EDC", "收款/EDC")}</h1>
+            <h1 className="text-lg font-semibold tracking-tight flex items-center gap-2">{L("รับชำระ / EDC", "Payments / EDC", "收款/EDC")}
+              <PageViews<{ view: typeof view }> report="payments" state={{ view }} onApply={(v) => setView(v.view ?? "devices")} /></h1>
             <p className="text-[11px] text-muted">{L("ทะเบียนเครื่อง · ผู้รับชำระ · MID/TID · บริการ (ยังไม่เชื่อมธนาคารจริง)", "Device registry · acquirer · MID/TID · services (bank not connected)", "设备登记")}</p>
           </div>
         </div>

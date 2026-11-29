@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { PageViews } from "@/components/admin/page-views";
 import { ArrowLeftRight, Search, Download } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { listAudit } from "@/lib/data/repo";
@@ -26,6 +27,7 @@ export default function StockMovementPage() {
   const [rows, setRows] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const [range, setRange] = useState<RangeK>("7d");
   const [scope, setScope] = useState<"stock" | "all">("stock");
 
@@ -76,6 +78,7 @@ export default function StockMovementPage() {
     <div className="p-4 sm:p-6 space-y-4 w-full">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold flex items-center gap-2"><ArrowLeftRight size={18} className="text-muted" /> {t.cmd.stockMovement}</h1>
+        <PageViews<{ q: string; range: RangeK; scope: "stock" | "all" }> report="movement" state={{ q, range, scope }} onApply={(v) => { setQ(v.q ?? ""); setRange(v.range ?? "7d"); setScope(v.scope ?? "stock"); }} />
         <Segmented size="sm" value={scope} onChange={setScope} options={[
           { value: "stock", label: L("สต๊อก", "Stock", "库存") }, { value: "all", label: t.common.all },
         ]} />
@@ -106,8 +109,8 @@ export default function StockMovementPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.slice(0, 500).map((r) => (
-                <tr key={r.id} className="hover:bg-surface2/60">
+              {filtered.slice(0, 500).map((r) => (<Fragment key={r.id}>
+                <tr onClick={() => setOpenId(openId === r.id ? null : r.id)} className={`cursor-pointer ${openId === r.id ? "bg-brand/[0.05]" : "hover:bg-surface2/60"}`} title={L("กดเพื่อดูรายละเอียดที่มา", "Click for details", "点击查看详情")}>
                   <Td className="text-xs text-muted whitespace-nowrap">{new Date(r.occurred_at).toLocaleString(locale === "th" ? "th-TH" : "en-US", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Td>
                   <Td><Badge tone={tone(r.action)}>{actionLabel(r.action)}</Badge></Td>
                   <Td className="font-mono text-[11px]">{r.ref_no ?? "—"}</Td>
@@ -115,7 +118,18 @@ export default function StockMovementPage() {
                   <Td className="text-xs">{r.actor_name ?? "—"}</Td>
                   <Td align="right" className="text-xs font-medium">{r.amount != null ? formatTHB(r.amount, false) : "—"}</Td>
                 </tr>
-              ))}
+                {openId === r.id ? (
+                  <tr><td colSpan={6} className="bg-surface2/50 px-4 py-3">
+                    <div className="grid sm:grid-cols-2 gap-3 text-[11.5px]">
+                      {([[L("รายละเอียด", "Details", "详情"), r.after_data], [L("อ้างอิง", "Reference", "引用"), { ref_table: r.ref_table, ref_no: r.ref_no, actor: r.actor_name, offline: r.is_offline }]] as const).map(([lab, data]) => (
+                        <div key={lab}><p className="text-muted mb-1">{lab}</p>
+                          {data && typeof data === "object" ? <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">{Object.entries(data as Record<string, unknown>).slice(0, 30).map(([k, v]) => <Fragment key={k}><dt className="text-muted font-mono">{k}</dt><dd className="break-all">{typeof v === "object" ? JSON.stringify(v) : String(v ?? "—")}</dd></Fragment>)}</dl> : <p className="text-muted">—</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </td></tr>
+                ) : null}
+              </Fragment>))}
             </tbody>
           </Table>
         ) : <EmptyState icon={<ArrowLeftRight size={26} />} title={t.common.empty} />}

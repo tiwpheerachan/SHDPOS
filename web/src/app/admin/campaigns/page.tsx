@@ -9,6 +9,7 @@
 // =====================================================================
 
 import { useCallback, useEffect, useState } from "react";
+import { PageViews } from "@/components/admin/page-views";
 import {
   Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3,
 } from "lucide-react";
@@ -214,7 +215,8 @@ export default function AdminCampaignsPage() {
       {err && !open ? <p role="alert" className="text-sm text-danger bg-danger/10 rounded-xl px-3 py-2">{err}</p> : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold flex items-center gap-2"><Ticket size={22} /> {L("แคมเปญ / คูปอง", "Campaigns / Coupons", "活动 / 优惠券")}</h1>
+          <h1 className="text-xl font-bold flex items-center gap-2"><Ticket size={22} /> {L("แคมเปญ / คูปอง", "Campaigns / Coupons", "活动 / 优惠券")}
+            <PageViews<{ tab: typeof tab }> report="campaigns" state={{ tab }} onApply={(v) => setTab(v.tab ?? "manage")} /></h1>
           <p className="text-sm text-muted mt-0.5">{L("ตั้งเงื่อนไขละเอียด — ขอบเขตแบรนด์/สาขา เลือก SKU และของแถม แล้ววัดผล", "Set detailed conditions — brand/branch scope, choose SKUs and gifts, then measure results", "设置详细条件 — 品牌/门店范围，选择SKU和赠品，然后衡量效果")}</p>
         </div>
         {tab === "manage" && (

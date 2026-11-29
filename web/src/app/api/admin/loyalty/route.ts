@@ -50,6 +50,29 @@ export async function GET(req: NextRequest) {
       if (r.error) throw new PosError("อ่านสถิติไม่สำเร็จ — ตรวจ migration 0066", 503);
       return reply({ stats: r.data });
     }
+    // ?breakdown=earn|redeem|expire&days=30&brand= → ที่มาของตัวเลขแต้ม (แยกแบรนด์/สาขา/วัน + รายการล่าสุด)
+    const bk = req.nextUrl.searchParams.get("breakdown");
+    if (bk !== null) {
+      if (!["earn", "redeem", "expire"].includes(bk)) throw new PosError("ประเภทไม่ถูกต้อง", 400);
+      const days = Math.min(Math.max(Number(req.nextUrl.searchParams.get("days")) || 30, 1), 365);
+      const brand = req.nextUrl.searchParams.get("brand");
+      let q = sb.from("loyalty_ledger").select("id,order_id,branch_id,brand_id,points_delta,created_at,note").eq("kind", bk).gte("created_at", new Date(Date.now() - days * 86400_000).toISOString()).order("created_at", { ascending: false }).limit(5000);
+      if (brand && UUID.test(brand)) q = q.eq("brand_id", brand);
+      const rows = (await q).data ?? [];
+      const oids = [...new Set(rows.map((r) => r.order_id).filter(Boolean))].slice(0, 1000) as string[];
+      const [br, bd, ords] = await Promise.all([
+        sb.from("branches").select("id,name,name_th"), sb.from("brands").select("id,name"),
+        oids.length ? sb.from("orders").select("id,order_no").in("id", oids) : Promise.resolve({ data: [] as { id: string; order_no: string }[] }),
+      ]);
+      const bn = new Map((br.data ?? []).map((b) => [b.id, b.name_th ?? b.name])), dn = new Map((bd.data ?? []).map((b) => [b.id, b.name])), on = new Map((ords.data ?? []).map((o) => [o.id, o.order_no]));
+      const group = (key: (r: (typeof rows)[number]) => string) => { const m = new Map<string, { pts: number; n: number }>(); for (const r of rows) { const k = key(r); const x = m.get(k) ?? { pts: 0, n: 0 }; x.pts += Math.abs(r.points_delta); x.n++; m.set(k, x); } return [...m].map(([k, x]) => ({ k, ...x })).sort((a, b) => b.pts - a.pts); };
+      return reply({
+        total: rows.reduce((s2, r) => s2 + Math.abs(r.points_delta), 0), count: rows.length,
+        byBrand: group((r) => (r.brand_id ? dn.get(r.brand_id) ?? "—" : "ทุกแบรนด์")), byBranch: group((r) => (r.branch_id ? bn.get(r.branch_id) ?? "—" : "—")),
+        byDay: group((r) => new Date(+new Date(r.created_at) + 7 * 3600_000).toISOString().slice(0, 10)).sort((a, b) => a.k.localeCompare(b.k)),
+        recent: rows.slice(0, 50).map((r) => ({ at: r.created_at, pts: Math.abs(r.points_delta), order_no: r.order_id ? on.get(r.order_id) ?? null : null, branch: r.branch_id ? bn.get(r.branch_id) ?? "—" : "—", brand: r.brand_id ? dn.get(r.brand_id) ?? "—" : "—", note: r.note })),
+      });
+    }
     const ex = req.nextUrl.searchParams.get("expiring");
     if (ex !== null) {
       const days = Math.min(Math.max(Number(ex) || 30, 1), 365);
