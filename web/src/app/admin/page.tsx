@@ -26,6 +26,7 @@ import { TH_TO_EN, provinceTH } from "@/lib/geo/th-provinces";
 import { FilterBar, useAdminScope, useDefaultFilter } from "@/components/admin/filters";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { SalesDrill, type DrillCtx, type DrillFilter } from "@/components/admin/sales-drill";
+import { BrandSpotlight } from "@/components/admin/brand-spotlight";
 import { summarize, applyOrderFilters, dailySeries, byBranch, byBrand, byEmployee, topProducts, paymentMix, lowStockRows } from "@/lib/analytics";
 import { formatTHB, formatCompact, formatInt } from "@/lib/money";
 import { can } from "@/lib/permissions";
@@ -209,6 +210,10 @@ export default function CommandCenter() {
     }
     setFilter(f); setDf(d2);
   };
+  // แดชบอร์ดรายแบรนด์: ยอดทั้งบริษัท (ไม่กรองแบรนด์) ไว้คิดสัดส่วน/อันดับ + แท็บแบรนด์
+  const companyCur = useMemo(() => applyDf(applyOrderFilters(sales.orders, { ...fCur, brandIds: [] }, { branches, products })), [sales.orders, fCur, branches, products, df]); // eslint-disable-line react-hooks/exhaustive-deps
+  const brandTabs = useMemo(() => byBrand(companyCur, branches, brandNames).filter((b) => brandNames.has(b.id)).slice(0, 10), [companyCur, branches, brandNames]);
+  const oneBrand = filter.brandIds.length === 1 ? filter.brandIds[0] : null;
   const drillHero = (i: number) => {
     const k = hero.keys[i], pk = hero.pk[i]; if (!k) return;
     const inB = (key?: string) => (o: Order) => !!key && hero.keyOf(saleAt(o)) === key;
@@ -399,11 +404,25 @@ export default function CommandCenter() {
 
       {sales.error ? <Card className="p-4 text-sm text-danger">{sales.error}</Card> : null}
 
+      {/* ===== แท็บแบรนด์: ภาพรวม / แดชบอร์ดเฉพาะแบรนด์ ===== */}
+      {brandTabs.length > 1 ? (
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 -mb-1">
+          <button onClick={() => setFilter({ ...filter, brandIds: [] })} className={`h-9 px-3.5 rounded-xl text-[12.5px] whitespace-nowrap border ${!filter.brandIds.length ? "bg-ink text-surface border-ink font-medium" : "border-line bg-surface hover:border-ink/40"}`}>{L("ภาพรวมทุกแบรนด์", "All brands", "全部品牌")}</button>
+          {brandTabs.map((b) => {
+            const on = oneBrand === b.id, tot = brandTabs.reduce((s2, x) => s2 + x.value, 0);
+            return <button key={b.id} onClick={() => setFilter({ ...filter, brandIds: on ? [] : [b.id] })} className={`h-9 px-3.5 rounded-xl text-[12.5px] whitespace-nowrap border inline-flex items-center gap-1.5 ${on ? "bg-ink text-surface border-ink font-medium" : "border-line bg-surface hover:border-ink/40"}`}>
+              {b.label}<span className={`tnum text-[10.5px] ${on ? "text-surface/70" : "text-muted"}`}>{tot ? ((b.value / tot) * 100).toFixed(0) : 0}%</span></button>;
+          })}
+        </div>
+      ) : null}
+
       {/* ===== KPI ===== */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {kpis.map((k, i) => <button key={i} type="button" onClick={() => openDrill(k.label)} className="text-left rounded-[22px] hover:ring-2 hover:ring-brand/30 transition" title={L("กดเพื่อดูว่าตัวเลขมาจากไหน", "Click to see where this comes from", "点击查看来源")}>
           <KpiTile label={k.label} value={sales.loading && !current.length ? "…" : k.value} delta={k.invert && k.delta != null ? -k.delta : k.delta} sub={k.sub} accent={k.accent} variant={k.ink ? "ink" : "plain"} icon={k.icon} /></button>)}
       </div>
+
+      {oneBrand ? <BrandSpotlight brandId={oneBrand} brandName={brandNames.get(oneBrand) ?? ""} cur={current} prev={previous} yoy={yoyCur} company={companyCur} ctx={drillCtx} onDrill={(title, start) => openDrill(title, start, companyCur)} /> : null}
 
       {/* ===== จังหวะเดือนนี้ + เทียบปีที่แล้ว ===== */}
       <div className="grid grid-cols-12 gap-3">
