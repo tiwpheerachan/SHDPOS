@@ -321,29 +321,33 @@ export default function CommandCenter() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4 w-full">
-      {/* ===== หัวหน้า + สถานะข้อมูล ===== */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] sm:text-[30px] font-extrabold tracking-tight leading-none">{t.cmd.title}</h1>
-          <p className="text-sm text-muted mt-1.5">{L("ยอดขายจริงจาก POS และระบบเดิม (Lark) รวมกัน · เทียบช่วงก่อนหน้ายาวเท่ากัน", "Real sales from POS + legacy (Lark) · compared with the previous period", "POS 与旧系统(Lark)真实销售 · 对比上期")}</p>
+      {/* ===== หัวหน้า + สถานะข้อมูล (แถวเดียว) ===== */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 mr-auto">
+          <h1 className="text-[22px] sm:text-[24px] font-extrabold tracking-tight leading-none">{t.cmd.title}</h1>
+          <p className="text-xs text-muted mt-1">{L("ยอดขายจริง POS + Lark · เทียบช่วงก่อนหน้า", "Real sales POS + Lark · vs previous period", "POS + Lark 真实销售 · 对比上期")}</p>
         </div>
-        <button onClick={() => setNonce((n) => n + 1)} disabled={sales.loading} className="h-9 px-3 rounded-xl border border-line bg-surface text-xs inline-flex items-center gap-1.5 hover:bg-surface2 disabled:opacity-60">
-          <RefreshCw size={13} className={sales.loading ? "animate-spin" : ""} />{sales.loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("โหลดข้อมูลล่าสุด", "Reload", "刷新")}
+        {fresh ? (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+            <span className="h-8 px-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5" title={L(`บิล POS ล่าสุด ${ago(fresh.pos.last_order_at)}`, "Last POS bill", "最新 POS 单据")}>
+              <LiveDot />POS <span className="text-muted">{ago(fresh.pos.last_order_at)}</span></span>
+            <span className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 border ${larkStale || fresh.lark.last_error ? "bg-[rgb(var(--chart-2))]/10 border-[rgb(var(--chart-2))]/30" : "bg-surface border-line"}`}
+              title={[L(`ทีม Data อัปเดต ${thDate(fresh.lark.upstream_updated_at, true)}`, `Data team updated ${thDate(fresh.lark.upstream_updated_at, true)}`, ""), L(`เราดึงล่าสุด ${ago(fresh.lark.pulled_at)}`, `Pulled ${ago(fresh.lark.pulled_at)}`, ""),
+                larkStale ? L(`ยอด Lark หลัง ${thDate(fresh.lark.last_sale_date)} ยังไม่มาจาก API ของทีม Data — ตัวเลขช่วงนี้ยังไม่รวมยอด Lark`, "Lark sales after this date haven't arrived yet", "") : "",
+                fresh.lark.last_error ? `${L("ดึงล่าสุดผิดพลาด", "Last pull failed", "上次拉取失败")}: ${fresh.lark.last_error}` : "",
+                !fresh.lark.auto_ready ? L("ยังไม่ได้เปิดดึงอัตโนมัติบนเซิร์ฟเวอร์", "Auto-pull off on server", "") : ""].filter(Boolean).join("\n")}>
+              <Database size={12} className={larkStale ? "text-[rgb(var(--chart-2))]" : "text-muted"} />Lark
+              <span className={larkStale ? "font-semibold text-[rgb(var(--chart-2))]" : "text-muted"}>{L("ถึง", "thru", "至")} {thDate(fresh.lark.last_sale_date)}</span>
+              {larkStale ? <span className="px-1.5 rounded-full bg-[rgb(var(--chart-2))] text-white text-[10px] font-medium">{L(`ขาด ${larkLagDays} วัน`, `${larkLagDays}d behind`, `缺 ${larkLagDays} 天`)}</span> : null}
+              {!fresh.lark.auto_ready || fresh.lark.last_error ? <AlertTriangle size={12} className="text-danger" /> : null}
+              <span className="text-muted hidden md:inline">· {L("ดึง", "pulled", "拉取")} {ago(fresh.lark.pulled_at)}</span>
+            </span>
+          </div>
+        ) : null}
+        <button onClick={() => setNonce((n) => n + 1)} disabled={sales.loading} title={L("โหลดข้อมูลล่าสุด", "Reload", "刷新")} className="h-8 px-3 rounded-full border border-line bg-surface text-[11.5px] inline-flex items-center gap-1.5 hover:bg-surface2 disabled:opacity-60">
+          <RefreshCw size={12} className={sales.loading ? "animate-spin" : ""} />{sales.loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("รีเฟรช", "Refresh", "刷新")}
         </button>
       </div>
-
-      {fresh ? (
-        <div className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs ${larkStale || pullStale || fresh.lark.last_error ? "border-warn/40 bg-warn/[0.06]" : "border-line bg-surface"}`}>
-          <span className="inline-flex items-center gap-2 font-medium"><LiveDot />POS <span className="text-muted font-normal">{L("บิลล่าสุด", "last bill", "最新单据")} {ago(fresh.pos.last_order_at)}</span></span>
-          <span className="inline-flex items-center gap-2"><Database size={13} className="text-muted" /><b className="font-medium">Lark</b>
-            <span className="text-muted">{L("มีข้อมูลถึง", "data through", "数据截至")}</span><b className={larkStale ? "text-warn" : ""}>{thDate(fresh.lark.last_sale_date)}</b>
-            <span className="text-muted">· {L("ทีม Data อัปเดต", "Data team updated", "数据团队更新")} {thDate(fresh.lark.upstream_updated_at, true)}</span>
-            <span className="text-muted">· {L("เราดึงล่าสุด", "pulled", "拉取")} {ago(fresh.lark.pulled_at)}</span></span>
-          {!fresh.lark.auto_ready ? <span className="text-warn inline-flex items-center gap-1"><AlertTriangle size={12} />{L("ยังไม่ได้เปิดดึงอัตโนมัติบนเซิร์ฟเวอร์ (ตั้ง DATAVERSE_API_KEY)", "Auto-pull is off on the server", "服务器未开启自动拉取")}</span> : null}
-          {larkStale ? <span className="text-warn inline-flex items-center gap-1 basis-full"><AlertTriangle size={12} />{L(`ยอดขาย Lark หลัง ${thDate(fresh.lark.last_sale_date)} ยังไม่มาจาก API ของทีม Data (${larkLagDays} วัน) — ตัวเลขช่วงนี้จะยังไม่รวมยอด Lark`, `Lark sales after ${thDate(fresh.lark.last_sale_date)} haven't arrived from the Data team API yet`, "Lark 数据尚未更新")}</span> : null}
-          {fresh.lark.last_error ? <span className="text-danger basis-full">{L("ดึงล่าสุดผิดพลาด: ", "Last pull failed: ", "上次拉取失败：")}{fresh.lark.last_error}</span> : null}
-        </div>
-      ) : null}
 
       {/* ===== ตัวกรอง (แถวเดียว: ช่วงวันที่ · ตัวกรองเดิม · ดรอปดาวน์ตามข้อมูลจริง) ===== */}
       <FilterBar value={filter} onChange={setFilter} branches={scope.branches} brands={scope.brands} hideDims={["salespersonIds", "paymentMethods", "channels"]}
