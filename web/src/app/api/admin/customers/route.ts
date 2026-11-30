@@ -215,6 +215,31 @@ export async function GET(req: NextRequest) {
   //   ?summary=1 → ภาพรวมทั้งหมด (KPI/กลุ่ม/ช่วงซื้อล่าสุด/ช่วงยอด/ยอดสูง/เสี่ยงหาย) · ?all=1 → ทุกคน (AI Studio)
   if (vBranch !== null && vBranch.length === 0) return NextResponse.json({ customers: [], total: 0 });
   const sp = req.nextUrl.searchParams;
+  // ── ภาพรวม + เจาะข้อมูลลูกค้า (0111) — ฐานคำนวณเดียวกับวิเคราะห์ CRM ──
+  if (sp.get("overview") || sp.get("drill")) {
+    const u = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+    const base = { p_branches: vBranch, p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")) };
+    if (sp.get("overview")) {
+      const r = await sb.rpc("pos_crm_overview", { ...base, p_days: Number(sp.get("days")) || 30 });
+      if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+      return NextResponse.json({ overview: r.data });
+    }
+    const DIMS = ["seg4", "rfm", "rec_band", "spend_band", "bills_band", "cohort", "corp", "source", "brand", "branch", "month", "staff"];
+    const by = String(sp.get("by") || "seg4");
+    if (!DIMS.includes(by)) return NextResponse.json({ error: "bad dimension" }, { status: 400 });
+    let f: Record<string, unknown> = {};
+    try { f = JSON.parse(sp.get("f") || "{}"); } catch { return NextResponse.json({ error: "bad filter" }, { status: 400 }); }
+    const clean: Record<string, unknown> = {};
+    for (const k of [...DIMS, "new_days", "active_days", "returning_days", "at_risk", "repeat", "gap_band"]) {
+      const v = f[k]; if (v === undefined || v === null || v === "") continue;
+      if (k === "brand" || k === "branch") { const arr = (Array.isArray(v) ? v : [v]).map(String).filter((x) => u(x)); if (arr.length) clean[k] = arr; }
+      else clean[k] = String(v).slice(0, 120);
+    }
+    const r = await sb.rpc("pos_crm_drill", { ...base, p_f: clean, p_by: by, p_limit: Math.min(5000, Number(sp.get("limit")) || 200) });
+    if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+    return NextResponse.json(r.data);
+  }
+
   // ── วิเคราะห์ CRM (0110) — สิทธิ์ customer.insights ──
   if (sp.get("crm") || sp.get("segment")) {
     if (!hasPerm(ctx.profile.email, ctx.authz, "customer.insights")) return NextResponse.json({ error: "ไม่มีสิทธิ์วิเคราะห์ CRM" }, { status: 403 });

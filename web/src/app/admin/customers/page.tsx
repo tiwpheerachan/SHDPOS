@@ -20,7 +20,8 @@ import { useScopeFilter } from "@/lib/store/scope-filter";
 import type { Branch } from "@/lib/types";
 import { Drawer, EmptyState, Modal, Table, Th, Td, Avatar, Button } from "@/components/ui";
 import { ExportShareBar } from "@/components/admin/export-share";
-import { CustomerDashboard, type CustSummary } from "@/components/admin/customer-dashboard";
+import { CustomerDashboard } from "@/components/admin/customer-dashboard";
+import { CustomerDrill, type DrillStart } from "@/components/admin/customer-drill";
 import { OrderTraceButton } from "@/components/order-trace";
 import { CustomerFollowups } from "@/components/admin/customer-followups";
 import { CrmInsights } from "@/components/admin/crm-insights";
@@ -155,7 +156,8 @@ export default function AdminCustomersPage() {
   // ลูกค้าทุกคนคำนวณที่เซิร์ฟเวอร์ (0106) — หน้านี้แสดงทีละหน้า
   const [total, setTotal] = useState(0), [allCount, setAllCount] = useState(0), [segCounts, setSegCounts] = useState<Record<string, number>>({});
   const [page, setPage] = useState(0); const PER = 100;
-  const [summary, setSummary] = useState<CustSummary | null>(null);
+  const [days, setDays] = useState(30);
+  const [drill, setDrill] = useState<DrillStart | null>(null);
   const [loading, setLoading] = useState(true);
   const [seg, setSeg] = useState<"all" | Segment>("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -356,16 +358,6 @@ export default function AdminCustomersPage() {
       setLoading(false);
     }
   }, [q, fBrand, fBranch, seg, recency, sortBy, page]);
-  // ภาพรวม (แท็บแรก) — สรุปจากลูกค้าทุกคน
-  useEffect(() => {
-    let alive = true; setSummary(null);
-    const params = new URLSearchParams({ summary: "1" });
-    if (fBrand) params.set("brand_id", fBrand);
-    if (fBranch) params.set("branch_id", fBranch);
-    void fetch(`/api/admin/customers?${params.toString()}`).then((r) => r.json()).then((j) => { if (alive && j.summary) setSummary(j.summary); }).catch(() => {});
-    return () => { alive = false; };
-  }, [fBrand, fBranch]);
-
   // โหลดรายชื่อ (debounce ตามคำค้น)
   useEffect(() => {
     let alive = true;
@@ -410,7 +402,7 @@ export default function AdminCustomersPage() {
           <h1 className="text-xl font-semibold flex items-center gap-2"><Contact size={19} className="text-muted" /> {L("ลูกค้า", "Customers", "客户")}<a href="/admin/insights?source=customers" title={L("ให้ AI ออกแบบแดชบอร์ดจากข้อมูลนี้", "Build an AI dashboard from this data", "用 AI 基于此数据生成仪表盘")} className="ml-2 font-normal inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/></svg>{L("วิเคราะห์ด้วย AI", "Analyze with AI", "AI 分析")}</a></h1>
           <p className="text-xs text-muted mt-0.5">{L("ฐานข้อมูลลูกค้า + ประวัติการซื้อรวมทุกสาขา + งานติดตาม", "Customer database, cross-branch history and follow-ups", "客户数据库与跟进")}</p>
         </div>
-        <PageViews<{ tab: typeof tab; q: string; seg: typeof seg }> report="customers" state={{ tab, q, seg }} onApply={(v) => { setTab(v.tab ?? "dashboard"); setQ(v.q ?? ""); setSeg(v.seg ?? "all"); }} />
+        <PageViews<{ tab: typeof tab; q: string; seg: typeof seg; days?: number }> report="customers" state={{ tab, q, seg, days }} onApply={(v) => { setTab(v.tab ?? "dashboard"); setQ(v.q ?? ""); setSeg(v.seg ?? "all"); setDays(v.days ?? 30); }} />
         <div className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
           {([
             ["dashboard", TrendingUp, L("ภาพรวม", "Overview", "概览")],
@@ -457,13 +449,13 @@ export default function AdminCustomersPage() {
 
       {tab === "dashboard" ? (
         <CustomerDashboard
-          summary={summary} L={L}
-          onSegment={(k) => { setSeg(k); goTab("list"); }}
+          L={L} brandId={fBrand} branchId={fBranch} days={days} onDays={setDays}
+          onDrill={setDrill}
           onOpen={(id) => setOpenId(id)}
           onFollowups={() => goTab("followup")}
         />
       ) : tab === "crm" ? (
-        <CrmInsights L={L} brandId={fBrand} branchId={fBranch} onOpen={(id) => setOpenId(id)} />
+        <CrmInsights L={L} brandId={fBrand} branchId={fBranch} onOpen={(id) => setOpenId(id)} onDrill={setDrill} />
       ) : tab === "followup" ? (
         <CustomerFollowups onCounts={setFuCounts} />
       ) : (
@@ -592,6 +584,7 @@ export default function AdminCustomersPage() {
       )}
 
       {/* โปรไฟล์ลูกค้า */}
+      {drill ? <CustomerDrill key={JSON.stringify(drill)} L={L} start={drill} brandId={fBrand} branchId={fBranch} onClose={() => setDrill(null)} onOpen={(id) => setOpenId(id)} /> : null}
       <Drawer
         open={Boolean(openId)}
         onClose={() => setOpenId(null)}

@@ -5,14 +5,13 @@
 //   3) การกลับมาซื้อตามเดือนที่ซื้อครั้งแรก · 4) ระยะเวลาถึงการซื้อครั้งที่ 2 · 5) ซื้อข้ามแบรนด์ · 6) ลูกค้าใหม่รายเดือน
 //   7) อัตราเก็บข้อมูลลูกค้า รายสาขา/พนักงาน (90 วัน) · 8) รายชื่อพร้อมโทร: ดึงกลับ / ชวนซื้อครั้งที่ 2 / นิติบุคคล
 // =====================================================================
-import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { ArrowRight, Users, Repeat, Database, Building2, Layers, Crown, HeartPulse, Gem, Moon, AlertOctagon, Ghost, UserPlus, X, Loader2, ListPlus, FileDown, Phone, Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Users, Repeat, Database, Building2, Layers, Crown, HeartPulse, Gem, Moon, AlertOctagon, Ghost, UserPlus, ListPlus, Phone, Check } from "lucide-react";
 import { Card, SectionTitle, EmptyState } from "@/components/ui";
 import { formatCompact, formatInt, formatTHB } from "@/lib/money";
-import { downloadExcel } from "@/lib/export";
 import { useToast } from "@/components/toast-host";
 import { useCountUp, useArmed } from "@/components/admin/motion";
+import type { DrillStart } from "@/components/admin/customer-drill";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Person = { id: string; name: string; phone: string | null; spend: number; bills: number; rec: number; corp?: boolean };
@@ -44,10 +43,9 @@ const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", 
 const mLabel = (m: string) => `${TH_M[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
 const due = (days: number) => new Date(Date.now() + 7 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
 
-export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?: string | null; branchId?: string | null; onOpen: (id: string) => void }) {
+export function CrmInsights({ L, brandId, branchId, onOpen, onDrill }: { L: L3; brandId?: string | null; branchId?: string | null; onOpen: (id: string) => void; onDrill: (s: DrillStart) => void }) {
   const toast = useToast();
   const [d, setD] = useState<Crm | null>(null), [err, setErr] = useState("");
-  const [seg, setSeg] = useState<SegKey | null>(null);
   const [made, setMade] = useState<Set<string>>(new Set());
   useEffect(() => {
     let alive = true; setD(null); setErr("");
@@ -62,7 +60,6 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
     else toast.push({ tone: "danger", title: j.error ?? "error" });
   };
 
-  const brandName = useMemo(() => new Map((d?.brands ?? []).map((b) => [b.id, b.name])), [d]);
   if (err) return <Card className="p-6 text-sm text-danger">{err}</Card>;
   if (!d) return <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">{Array.from({ length: 10 }, (_, i) => <div key={i} className="h-28 rounded-[22px] bg-surface2/60 animate-pulse" />)}</div>;
 
@@ -81,13 +78,13 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
       {/* 1) ตัวเลขหลัก */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {[
-          { icon: Users, l: L("ลูกค้าที่ซื้อแล้ว", "Customers who bought", "已购客户"), v: formatInt(k.customers), h: L(`ยอดรวม ${formatCompact(Number(k.spend))}`, `Spend ${formatCompact(Number(k.spend))}`, "") },
-          { icon: Repeat, l: L("อัตราซื้อซ้ำ", "Repeat rate", "复购率"), v: `${k.customers ? ((k.repeat / k.customers) * 100).toFixed(1) : 0}%`, h: L(`${formatInt(k.repeat)} คนซื้อ ≥ 2 บิล`, `${k.repeat} with ≥2 bills`, "") },
-          { icon: Database, l: L("เก็บข้อมูลลูกค้าได้ (90 วัน)", "Customer capture (90d)", "客户信息采集率"), v: k.capture_90d == null ? "—" : `${k.capture_90d}%`, h: L("บิลที่รู้ว่าใครซื้อ — ยิ่งสูงยิ่งทำ CRM ได้", "Bills with a known customer", "") },
-          { icon: Building2, l: L("ลูกค้านิติบุคคล", "Corporate customers", "企业客户"), v: formatInt(k.corp), h: L(`${((Number(k.corp_spend) / Math.max(1, Number(k.spend))) * 100).toFixed(0)}% ของยอดลูกค้า`, `${((Number(k.corp_spend) / Math.max(1, Number(k.spend))) * 100).toFixed(0)}% of spend`, "") },
-          { icon: Layers, l: L("ซื้อหลายแบรนด์", "Multi-brand customers", "跨品牌客户"), v: formatInt(k.multi_brand), h: L("โอกาสขายข้ามแบรนด์", "Cross-sell opportunity", "交叉销售机会") },
+          { dr: { title: L("ลูกค้าที่ซื้อแล้วทั้งหมด", "All buyers", "全部已购"), f: {}, by: "rfm" }, icon: Users, l: L("ลูกค้าที่ซื้อแล้ว", "Customers who bought", "已购客户"), v: formatInt(k.customers), h: L(`ยอดรวม ${formatCompact(Number(k.spend))}`, `Spend ${formatCompact(Number(k.spend))}`, "") },
+          { dr: { title: L("ลูกค้าที่ซื้อซ้ำ", "Repeat customers", "复购客户"), f: { repeat: "1" }, by: "bills_band" }, icon: Repeat, l: L("อัตราซื้อซ้ำ", "Repeat rate", "复购率"), v: `${k.customers ? ((k.repeat / k.customers) * 100).toFixed(1) : 0}%`, h: L(`${formatInt(k.repeat)} คนซื้อ ≥ 2 บิล`, `${k.repeat} with ≥2 bills`, "") },
+          { dr: { title: L("ลูกค้าที่ซื้อใน 90 วัน แยกสาขา", "Customers active 90d by branch", "90天活跃客户"), f: { active_days: "90" }, by: "branch" }, icon: Database, l: L("เก็บข้อมูลลูกค้าได้ (90 วัน)", "Customer capture (90d)", "客户信息采集率"), v: k.capture_90d == null ? "—" : `${k.capture_90d}%`, h: L("บิลที่รู้ว่าใครซื้อ — ยิ่งสูงยิ่งทำ CRM ได้", "Bills with a known customer", "") },
+          { dr: { title: L("ลูกค้านิติบุคคล", "Corporate customers", "企业客户"), f: { corp: "true" }, by: "brand", task: L("ดูแลลูกค้าองค์กร / เสนอราคาโครงการ", "Corporate account care", "") }, icon: Building2, l: L("ลูกค้านิติบุคคล", "Corporate customers", "企业客户"), v: formatInt(k.corp), h: L(`${((Number(k.corp_spend) / Math.max(1, Number(k.spend))) * 100).toFixed(0)}% ของยอดลูกค้า`, `${((Number(k.corp_spend) / Math.max(1, Number(k.spend))) * 100).toFixed(0)}% of spend`, "") },
+          { dr: { title: L("ลูกค้าแยกตามแบรนด์", "Customers by brand", "按品牌客户"), f: {}, by: "brand" }, icon: Layers, l: L("ซื้อหลายแบรนด์", "Multi-brand customers", "跨品牌客户"), v: formatInt(k.multi_brand), h: L("โอกาสขายข้ามแบรนด์", "Cross-sell opportunity", "交叉销售机会") },
         ].map((x) => (
-          <Card key={x.l} className="p-4"><p className="text-[11px] text-muted flex items-center gap-1.5"><x.icon size={13} />{x.l}</p><p className="text-2xl font-semibold tnum mt-1">{x.v}</p><p className="text-[11px] text-muted mt-0.5">{x.h}</p></Card>
+          <button key={x.l} onClick={() => onDrill(x.dr as DrillStart)} className="text-left rounded-[22px] border border-line/70 bg-surface p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card"><p className="text-[11px] text-muted flex items-center gap-1.5"><x.icon size={13} />{x.l}</p><p className="text-2xl font-semibold tnum mt-1">{x.v}</p><p className="text-[11px] text-muted mt-0.5">{x.h}</p></button>
         ))}
       </div>
 
@@ -98,7 +95,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
         <div className="stagger grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
           {ORDER.map((s, i) => {
             const x = d.rfm.find((r) => r.segment === s); if (!x) return null;
-            return <SegmentCard key={s} seg={s} x={x} share={x.n / segTotal} spendShare={Number(x.spend) / spendTotal} delay={i * 70} L={L} onClick={() => setSeg(s)} />;
+            return <SegmentCard key={s} seg={s} x={x} share={x.n / segTotal} spendShare={Number(x.spend) / spendTotal} delay={i * 70} L={L} onClick={() => onDrill({ title: SEGS[s].th, f: { rfm: s }, by: "brand", task: SEGS[s].task })} />;
           })}
         </div>
       </Card>
@@ -113,9 +110,10 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
                 {[1, 2, 3, 4, 5, 6].map((m) => <th key={m} className="font-medium px-1 text-center">{L(`เดือน ${m}`, `M${m}`, `第${m}月`)}</th>)}</tr></thead>
               <tbody>{d.cohort.map((c) => (
                 <tr key={c.m} className="border-t border-line/50">
-                  <td className="py-1.5 whitespace-nowrap">{mLabel(c.m)}</td><td className="px-2 text-right tnum">{formatInt(c.size)}</td>
+                  <td className="py-1.5 whitespace-nowrap">{mLabel(c.m)}</td><td className="px-2 text-right tnum"><button onClick={() => onDrill({ title: L(`ซื้อครั้งแรก ${mLabel(c.m)}`, `First bought ${mLabel(c.m)}`, ""), f: { cohort: c.m }, by: "month" })} className="hover:underline underline-offset-2">{formatInt(c.size)}</button></td>
                   {c.ret.map((v, i) => { const future = new Date(`${c.m}-01T00:00:00+07:00`).getTime() + (i + 1) * 31 * 86400_000 > Date.now();
-                    return <td key={i} className="px-1 py-1 text-center tnum text-[11px]" style={{ background: future ? undefined : `rgb(var(--c-brand) / ${Math.min(0.6, 0.05 + v / 12)})` }}>{future ? <span className="text-muted">·</span> : `${v}%`}</td>; })}
+                    const mm = (() => { const t = new Date(`${c.m}-01T00:00:00Z`); t.setUTCMonth(t.getUTCMonth() + i + 1); return t.toISOString().slice(0, 7); })();
+                    return <td key={i} onClick={future || !v ? undefined : () => onDrill({ title: L(`ซื้อครั้งแรก ${mLabel(c.m)} กลับมาซื้อ ${mLabel(mm)}`, `Cohort ${mLabel(c.m)} returned ${mLabel(mm)}`, ""), f: { cohort: c.m, month: mm }, by: "brand" })} className={`px-1 py-1 text-center tnum text-[11px] ${future || !v ? "" : "cursor-pointer hover:outline hover:outline-1 hover:outline-ink/40 rounded"}`} style={{ background: future ? undefined : `rgb(var(--c-brand) / ${Math.min(0.6, 0.05 + v / 12)})` }}>{future ? <span className="text-muted">·</span> : `${v}%`}</td>; })}
                 </tr>
               ))}</tbody>
             </table>
@@ -125,9 +123,9 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
         {/* 4) time to 2nd */}
         <Card className="col-span-12 xl:col-span-5 p-5">
           <SectionTitle>{L("ซื้อครั้งที่ 2 หลังครั้งแรกนานแค่ไหน", "Time to second purchase", "到第二次购买的时间")}</SectionTitle>
-          <div className="mt-3 space-y-2">{d.second.map((n, i) => (
-            <div key={i}><div className="flex justify-between text-xs mb-1"><span>{secLabels[i]}</span><span className="tnum"><b>{formatInt(n)}</b> <span className="text-muted">{((n / secondTotal) * 100).toFixed(0)}%</span></span></div>
-              <div className="h-2 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(n / Math.max(...d.second, 1)) * 100}%`, background: i === peakSecond ? "rgb(var(--c-brand))" : "rgb(var(--chart-1) / 0.5)" }} /></div></div>
+          <div className="mt-3 space-y-1">{d.second.map((n, i) => (
+            <button key={i} onClick={() => onDrill({ title: L(`ซื้อครั้งที่ 2 ภายใน ${secLabels[i]}`, `2nd purchase ${secLabels[i]}`, ""), f: { gap_band: String(i) }, by: "brand" })} className="block w-full text-left rounded-lg px-1.5 py-1 -mx-1.5 hover:bg-surface2/70 transition-colors"><div className="flex justify-between text-xs mb-1"><span>{secLabels[i]}</span><span className="tnum"><b>{formatInt(n)}</b> <span className="text-muted">{((n / secondTotal) * 100).toFixed(0)}%</span></span></div>
+              <div className="h-2 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(n / Math.max(...d.second, 1)) * 100}%`, background: i === peakSecond ? "rgb(var(--c-brand))" : "rgb(var(--chart-1) / 0.5)" }} /></div></button>
           ))}</div>
           <p className="text-[12px] mt-3 rounded-lg bg-brand/[0.06] px-3 py-2">{L(`ลูกค้าที่กลับมาซื้อ ส่วนใหญ่กลับมาใน ${secLabels[peakSecond]} — ตั้งงานติดตามลูกค้าใหม่ก่อนช่วงนี้`, `Most repeat buyers return within ${secLabels[peakSecond]}`, "")}</p>
         </Card>
@@ -142,9 +140,9 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
               <table className="text-xs border-separate border-spacing-1">
                 <thead><tr><th /><th className="text-muted font-normal text-left px-1">{L("ลูกค้า", "Customers", "客户")}</th>{d.brands.map((b) => <th key={b.id} className="font-medium px-1">{b.name}</th>)}</tr></thead>
                 <tbody>{d.brands.map((a) => (
-                  <tr key={a.id}><td className="font-medium pr-2 whitespace-nowrap">{a.name}</td><td className="tnum text-muted px-1">{formatInt(a.customers)}</td>
-                    {d.brands.map((b) => { const n = a.id === b.id ? 0 : ov(a.id, b.id); return <td key={b.id} title={a.id === b.id ? "" : L(`ลูกค้า ${a.name} ที่ซื้อ ${b.name} ด้วย ${n} คน (${a.customers ? ((n / a.customers) * 100).toFixed(1) : 0}%)`, `${n} ${a.name} customers also bought ${b.name}`, "")}
-                      className="w-14 h-9 rounded-md text-center tnum" style={{ background: a.id === b.id ? "rgb(var(--c-line) / 0.4)" : `rgb(var(--c-brand) / ${0.04 + (n / ovMax) * 0.5})` }}>{a.id === b.id ? "" : n}</td>; })}</tr>
+                  <tr key={a.id}><td className="font-medium pr-2 whitespace-nowrap">{a.name}</td><td className="tnum text-muted px-1"><button onClick={() => onDrill({ title: L(`ลูกค้า ${a.name}`, `${a.name} customers`, ""), f: { brand: [a.id] }, by: "rfm" })} className="hover:underline underline-offset-2">{formatInt(a.customers)}</button></td>
+                    {d.brands.map((b) => { const n = a.id === b.id ? 0 : ov(a.id, b.id); return <td key={b.id} onClick={a.id === b.id || !n ? undefined : () => onDrill({ title: L(`ซื้อทั้ง ${a.name} และ ${b.name}`, `Bought ${a.name} + ${b.name}`, ""), f: { brand: [a.id, b.id] }, by: "branch" })} title={a.id === b.id ? "" : L(`ลูกค้า ${a.name} ที่ซื้อ ${b.name} ด้วย ${n} คน (${a.customers ? ((n / a.customers) * 100).toFixed(1) : 0}%)`, `${n} ${a.name} customers also bought ${b.name}`, "")}
+                      className={`w-14 h-9 rounded-md text-center tnum ${a.id === b.id || !n ? "" : "cursor-pointer hover:outline hover:outline-1 hover:outline-ink/40"}`} style={{ background: a.id === b.id ? "rgb(var(--c-line) / 0.4)" : `rgb(var(--c-brand) / ${0.04 + (n / ovMax) * 0.5})` }}>{a.id === b.id ? "" : n}</td>; })}</tr>
                 ))}</tbody>
               </table>
             </div>
@@ -155,7 +153,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
         <Card className="col-span-12 xl:col-span-6 p-5">
           <SectionTitle>{L("ลูกค้าใหม่รายเดือน", "New customers per month", "每月新客")}</SectionTitle>
           <div className="mt-4 flex items-end gap-1.5 h-40">{d.new_monthly.map((x) => (
-            <div key={x.m} className="flex-1 flex flex-col items-center gap-1" title={`${mLabel(x.m)}: ${x.n} (${L("นิติบุคคล", "corp", "企业")} ${x.corp})`}>
+            <div key={x.m} role="button" onClick={() => onDrill({ title: L(`ลูกค้าใหม่ ${mLabel(x.m)}`, `New customers ${mLabel(x.m)}`, ""), f: { cohort: x.m }, by: "branch" })} className="flex-1 flex flex-col items-center gap-1 cursor-pointer rounded-md hover:bg-surface2/70 transition-colors" title={`${mLabel(x.m)}: ${x.n} (${L("นิติบุคคล", "corp", "企业")} ${x.corp})`}>
               <span className="text-[9.5px] tnum text-muted">{formatInt(x.n)}</span>
               <div className="w-full rounded-t-md overflow-hidden flex flex-col justify-end" style={{ height: `${(x.n / nmMax) * 120}px` }}>
                 <div style={{ height: `${x.n ? (x.corp / x.n) * 100 : 0}%`, background: "#2F80ED" }} /><div className="flex-1" style={{ background: "rgb(var(--c-brand) / 0.7)" }} />
@@ -172,12 +170,12 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
         {([[L("เก็บข้อมูลลูกค้า รายสาขา (90 วัน)", "Capture by branch (90d)", "按门店采集率"), d.capture_branch], [L("เก็บข้อมูลลูกค้า รายพนักงานขาย (90 วัน)", "Capture by salesperson (90d)", "按销售员采集率"), d.capture_staff]] as const).map(([title, rows]) => (
           <Card key={title} className="col-span-12 xl:col-span-6 p-5">
             <SectionTitle>{title}</SectionTitle>
-            <div className="mt-3 space-y-1.5 max-h-[360px] overflow-auto pr-1">{rows.map((r) => (
-              <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_120px_70px] gap-2 items-center text-xs">
+            <div className="mt-3 space-y-0.5 max-h-[360px] overflow-auto pr-1">{rows.map((r) => (
+              <button key={r.label} onClick={() => onDrill(rows === d.capture_staff ? { title: L(`ลูกค้าของ ${r.label} (90 วัน)`, `${r.label}'s customers (90d)`, ""), f: { staff: r.label, active_days: "90" }, by: "seg4" } : { title: L("ลูกค้าที่ซื้อใน 90 วัน แยกสาขา", "Customers active 90d by branch", ""), f: { active_days: "90" }, by: "branch" })} className="w-full grid grid-cols-[minmax(0,1fr)_120px_70px] gap-2 items-center text-xs text-left rounded-lg px-1.5 py-1 hover:bg-surface2/70 transition-colors">
                 <span className="truncate" title={r.label}>{r.label}</span>
                 <span className="h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${r.rate}%`, background: rateTone(r.rate) }} /></span>
                 <span className="text-right tnum"><b>{r.rate}%</b> <span className="text-muted text-[10.5px]">{formatInt(r.linked)}/{formatInt(r.bills)}</span></span>
-              </div>
+              </button>
             ))}{!rows.length ? <EmptyState title={L("ไม่มีข้อมูล", "No data", "无数据")} /> : null}</div>
             <p className="text-[11px] text-muted mt-2">{L("% บิลที่มีเบอร์/อีเมลลูกค้า · เขียว ≥ 70% · เหลือง 40–69% · แดง < 40% — ยิ่งเก็บได้มาก ยิ่งติดตามลูกค้าได้", "% of bills with customer contact", "")}</p>
           </Card>
@@ -207,61 +205,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
         ))}
       </div>
 
-      {seg ? <SegmentDrawer seg={seg} L={L} onClose={() => setSeg(null)} onOpen={onOpen} filtered={!!(brandId || branchId)} /> : null}
     </div>
-  );
-}
-
-function SegmentDrawer({ seg, L, onClose, onOpen, filtered }: { seg: SegKey; L: L3; onClose: () => void; onOpen: (id: string) => void; filtered: boolean }) {
-  const toast = useToast();
-  const M = SEGS[seg];
-  const [d, setD] = useState<{ total: number; rows: (Person & { branch_id: string | null })[] } | null>(null);
-  const [title, setTitle] = useState(M.task), [dueDate, setDueDate] = useState(due(M.due)), [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false);
-  useEffect(() => { void fetch(`/api/admin/customers?segment=${seg}&limit=2000`).then((r) => r.json()).then(setD).catch(() => setD({ total: 0, rows: [] })); }, [seg]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; document.addEventListener("keydown", k); return () => document.removeEventListener("keydown", k); }, [onClose]);
-  const create = async () => {
-    if (!d?.rows.length) return; setBusy(true);
-    const r = await fetch("/api/admin/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bulk", customer_ids: d.rows.map((x) => x.id), title, due_date: dueDate, note: `${M.th}: ${M.act}` }) });
-    const j = await r.json(); setBusy(false); setConfirm(false);
-    if (r.ok) toast.push({ tone: "ok", title: L(`สร้างงานติดตาม ${j.created} งาน`, `Created ${j.created} tasks`, `已建 ${j.created} 个任务`), body: j.skipped ? L(`ข้าม ${j.skipped} คนที่มีงานนี้อยู่แล้ว`, `Skipped ${j.skipped} existing`, "") : undefined });
-    else toast.push({ tone: "danger", title: j.error ?? "error" });
-  };
-  return createPortal(
-    <div className="fixed inset-0 z-[90] flex justify-end bg-black/25" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="w-full max-w-[640px] h-full bg-surface border-l border-line shadow-pop flex flex-col">
-        <div className="px-5 py-4 border-b border-line" >
-          <div className="flex items-start gap-2">
-            <div className="flex-1"><p className="text-base font-semibold">{M.th} <span className="text-muted font-normal tnum">{d ? formatInt(d.total) : ""}</span></p><p className="text-xs text-muted">{M.desc}</p></div>
-            <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
-          </div>
-          <p className="text-[12px] mt-2 rounded-lg bg-surface2 px-3 py-2">{M.act}</p>
-          {filtered ? <p className="text-[11px] text-warn mt-2">{L("รายชื่อนี้นับจากทุกแบรนด์/สาขาที่คุณเห็นได้ (ไม่ใช้ตัวกรองแบรนด์/สาขาด้านบน)", "List ignores the brand/branch filter above", "")}</p> : null}
-          <div className="flex flex-wrap items-end gap-2 mt-3">
-            <label className="flex-1 min-w-[200px] text-[11px] text-muted">{L("ชื่องานติดตาม", "Task title", "任务名")}<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 w-full h-9 px-2.5 rounded-lg border border-line bg-surface text-sm text-ink" /></label>
-            <label className="text-[11px] text-muted">{L("กำหนด", "Due", "到期")}<input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="mt-1 block h-9 px-2 rounded-lg border border-line bg-surface text-sm text-ink" /></label>
-            {confirm ? (
-              <span className="flex items-center gap-1.5"><button onClick={() => void create()} disabled={busy} className="h-9 px-3 rounded-lg bg-brand text-brandInk text-sm inline-flex items-center gap-1.5">{busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}{L(`ยืนยัน ${formatInt(d?.rows.length ?? 0)} งาน`, `Confirm ${d?.rows.length ?? 0}`, "确认")}</button><button onClick={() => setConfirm(false)} className="h-9 px-2 text-sm text-muted">{L("ยกเลิก", "Cancel", "取消")}</button></span>
-            ) : <button onClick={() => setConfirm(true)} disabled={!d?.rows.length || !title.trim()} className="h-9 px-3 rounded-lg bg-ink text-surface text-sm inline-flex items-center gap-1.5 disabled:opacity-40"><ListPlus size={13} />{L("สร้างงานติดตามทั้งกลุ่ม", "Create tasks for all", "批量建任务")}</button>}
-            <button onClick={() => d && downloadExcel(`crm-${seg}.xls`, [{ key: "name", label: "ชื่อ" }, { key: "phone", label: "เบอร์" }, { key: "spend", label: "ยอดสะสม" }, { key: "bills", label: "บิล" }, { key: "rec", label: "ซื้อล่าสุด (วันก่อน)" }], d.rows, M.th)} disabled={!d?.rows.length} className="h-9 px-3 rounded-lg border border-line text-sm inline-flex items-center gap-1.5 disabled:opacity-40"><FileDown size={13} />Excel</button>
-          </div>
-          {d && d.total > d.rows.length ? <p className="text-[11px] text-muted mt-2">{L(`แสดงและสร้างงานให้ ${formatInt(d.rows.length)} คนยอดสูงสุด จาก ${formatInt(d.total)} คน`, `Top ${d.rows.length} of ${d.total}`, "")}</p> : null}
-        </div>
-        <div className="flex-1 overflow-auto">
-          {!d ? <div className="py-16 grid place-items-center text-muted"><Loader2 className="animate-spin" /></div> : (
-            <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-surface2"><tr className="text-muted"><th className="text-left font-medium px-4 py-2">{L("ลูกค้า", "Customer", "客户")}</th><th className="text-right font-medium px-2">{L("ยอดสะสม", "Spend", "累计")}</th><th className="text-right font-medium px-2">{L("บิล", "Bills", "单")}</th><th className="text-right font-medium px-4">{L("ซื้อล่าสุด", "Last", "最近")}</th></tr></thead>
-              <tbody>{d.rows.slice(0, 500).map((p) => (
-                <tr key={p.id} onClick={() => onOpen(p.id)} className="border-t border-line/60 cursor-pointer hover:bg-surface2">
-                  <td className="px-4 py-2"><p className="font-medium truncate max-w-[260px]">{p.name}</p><p className="text-[10.5px] text-muted">{p.phone ?? "—"}</p></td>
-                  <td className="px-2 text-right tnum">{formatTHB(p.spend, false)}</td><td className="px-2 text-right tnum">{p.bills}</td><td className="px-4 text-right tnum">{L(`${p.rec} วัน`, `${p.rec}d`, `${p.rec}天`)}</td>
-                </tr>
-              ))}</tbody>
-            </table>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
 
