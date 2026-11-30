@@ -42,7 +42,12 @@ const plan = lintDashboard(planLocal(ds), [ds]); eq(plan.errors.length, 0, "ต�
 const ref = { branches: [], brands: [], employees: [], products: [], categories: [] };
 const rg = { from: new Date("2026-11-01"), to: new Date("2026-11-30") };
 const real = [salesBills([], ref, rg, null, { cost: false }), salesLines([], ref, rg, null, { cost: false }), stockDataset([], ref, [], { cost: false }), customersDataset([])];
-for (const t of TEMPLATES) { const l = lintDashboard(t.build({ cost: false }), real); eq(l.errors.map((e) => e.message), [], `แม่แบบ ${t.title}`); }
+const realCost = [salesBills([], ref, rg, null, { cost: true }), salesLines([], ref, rg, null, { cost: true }), stockDataset([], ref, [], { cost: true }), customersDataset([])];
+// แม่แบบทั่วไปต้องผ่านทั้งแบบไม่มี/มีสิทธิ์ต้นทุน · แม่แบบที่ต้องใช้ต้นทุน (cost) หน้าเว็บแสดงเฉพาะผู้มีสิทธิ์ → ตรวจกับข้อมูลที่มีต้นทุน
+for (const t of TEMPLATES) {
+  if (!t.cost) { const l = lintDashboard(t.build({ cost: false }), real); eq(l.errors.map((e) => e.message), [], `แม่แบบ ${t.title}`); }
+  const lc = lintDashboard(t.build({ cost: true }), realCost); eq(lc.errors.map((e) => e.message), [], `แม่แบบ ${t.title} (มีสิทธิ์ต้นทุน)`);
+}
 // เจาะข้อมูลจากกราฟเวลา: ตัวกรองแบบ bucket
 eq(matches({ date: "2026-11-02" }, { field: "date", op: "eq", value: "2026-11", bucket: "month" }), true, "กรองเดือนจากการกดแท่ง");
 eq(matches({ date: "2026-10-15" }, { field: "date", op: "eq", value: "2026-11", bucket: "month" }), false, "นอกเดือนที่กด");
