@@ -356,6 +356,37 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
     else if (dragging.current === "rows" && sel) setSel({ ...sel, r1: ri });
     else if (dragging.current === "fill") setFillTo(ri);
   };
+  // ── คลิกขวา: เมนูแบบ Google Sheets/Excel (คัดลอก · กรอง/เรียงตามค่านี้ · เปิดบิล · Excel เฉพาะที่เลือก) ──
+  const [ctx, setCtx] = useState<{ x: number; y: number; ri: number; ci: number } | null>(null);
+  const onCellContext = (e: React.MouseEvent, ri: number, ci: number) => {
+    if ((e.target as HTMLElement).closest("input,select,textarea")) return;
+    e.preventDefault();
+    grid.current?.focus({ preventScroll: true });
+    if (!inSel(ri, ci)) setSel({ r0: ri, c0: ci, r1: ri, c1: ci });
+    setCtx({ x: e.clientX, y: e.clientY, ri, ci });
+  };
+  useEffect(() => {
+    if (!ctx) return;
+    const close = () => setCtx(null);
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setCtx(null); };
+    window.addEventListener("scroll", close, true); window.addEventListener("resize", close); document.addEventListener("keydown", key);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); document.removeEventListener("keydown", key); };
+  }, [ctx]);
+  const filterBy = (c: Col, r: Row) => {
+    const v = cellText(c, r);
+    if (c.kind === "enum") setF(c.id, { values: [v] });
+    else if (c.kind === "num" || c.kind === "money") { const n = Number(c.get(r)); setF(c.id, { min: n, max: n }); }
+    else if (c.kind === "date") setF(c.id, { from: v, to: v });
+    else setF(c.id, { text: v });
+  };
+  const exportSel = () => {
+    if (!box) return;
+    const rs = shown.slice(box.r0, box.r1 + 1), cs = visible.slice(box.c0, box.c1 + 1);
+    downloadExcel(`sales-selection-${new Date().toISOString().slice(0, 10)}.xls`, cs.map((c) => ({ key: c.id, label: c.label() })), rs.map((r) => Object.fromEntries(cs.map((c) => [c.id, cellText(c, r)]))), tr("ยอดขาย (ส่วนที่เลือก)", "Sales (selection)", "销售（选区）"));
+    setFlash(tr(`ส่งออก ${rs.length} แถว × ${cs.length} คอลัมน์เป็น Excel แล้ว`, `Exported ${rs.length}×${cs.length}`, "已导出"));
+    setTimeout(() => setFlash(""), 1600);
+  };
+
   const onRowHead = (e: React.MouseEvent, ri: number) => {
     grid.current?.focus({ preventScroll: true });
     const last = visible.length - 1;
@@ -549,15 +580,15 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
               return (
                 <tr key={r.key}
                   onDoubleClick={canTrace ? () => setOpenBill(r.o) : undefined}
-                  title={canTrace ? tr("คลิกเพื่อเลือกช่อง (ลาก/Shift เพื่อเลือกหลายช่อง) · ดับเบิลคลิกเพื่อเปิดบิล", "Click to select · drag/Shift to extend · double-click to open bill", "单击选择 · 拖动扩展 · 双击打开单据") : undefined}
+                  title={canTrace ? tr("คลิกเพื่อเลือกช่อง (ลาก/Shift เลือกหลายช่อง) · คลิกขวา = คัดลอก/กรอง/เรียง · ดับเบิลคลิกเปิดบิล", "Click to select · drag/Shift to extend · right-click for copy/filter/sort · double-click to open bill", "单击选择 · 右键复制/筛选/排序 · 双击打开单据") : undefined}
                   className={`group select-none ${active ? "bg-brand/[0.07]" : "hover:bg-brand/[0.03]"}`}>
-                  <td onMouseDown={(e) => onRowHead(e, ri)} onMouseEnter={() => onCellEnter(ri, 0)} style={{ width: GUTTER, minWidth: GUTTER }}
+                  <td onMouseDown={(e) => onRowHead(e, ri)} onMouseEnter={() => onCellEnter(ri, 0)} onContextMenu={(e) => { e.preventDefault(); if (!(box && ri >= box.r0 && ri <= box.r1 && box.c0 === 0 && box.c1 === visible.length - 1)) setSel({ r0: ri, c0: 0, r1: ri, c1: visible.length - 1 }); setCtx({ x: e.clientX, y: e.clientY, ri, ci: 0 }); }} style={{ width: GUTTER, minWidth: GUTTER }}
                     className={`sticky left-0 z-[6] border-b border-r border-line/70 text-center text-[10px] tnum cursor-pointer ${rowSel ? "bg-brand/15 text-ink font-semibold" : "bg-surface2/80 text-muted hover:text-ink"}`}>{formatInt(firstIdx + ri + 1)}</td>
                   {visible.map((c, i) => { const on = inSel(ri, i); const z = fz(i, `z-[5] ${on ? "" : active ? "bg-[rgb(var(--c-surface))]" : "bg-surface"}`);
                     const edge = on && box ? [ri === box.r0 ? "inset 0 2px 0 rgb(var(--c-brand))" : "", ri === box.r1 ? "inset 0 -2px 0 rgb(var(--c-brand))" : "", i === box.c0 ? "inset 2px 0 0 rgb(var(--c-brand))" : "", i === box.c1 ? "inset -2px 0 0 rgb(var(--c-brand))" : ""].filter(Boolean).join(",") : inFill && box && i >= box.c0 && i <= box.c1 ? "inset 0 0 0 1px rgb(var(--c-brand) / 0.6)" : "";
                     return (
                     <td key={c.id} translate={c.noTr ? "no" : undefined} style={{ ...z.style, ...(edge ? { boxShadow: edge } : {}), ...(on ? { background: "rgb(var(--c-brand) / 0.10)" } : {}) }}
-                      onMouseDown={(e) => onCellDown(e, ri, i)} onMouseEnter={() => onCellEnter(ri, i)}
+                      onMouseDown={(e) => onCellDown(e, ri, i)} onMouseEnter={() => onCellEnter(ri, i)} onContextMenu={(e) => onCellContext(e, ri, i)}
                       className={`relative border-b border-line/70 py-2 whitespace-nowrap max-w-[260px] truncate ${i === 0 ? "pl-4 pr-2" : "px-2"} ${z.className} ${c.kind === "num" || c.kind === "money" ? "text-right tnum" : ""} ${c.id === "total" || c.id === "l_total" ? "font-semibold" : ""} ${r.o.status === "voided" && (c.id === "total" || c.id === "l_total") ? "line-through text-muted" : ""} ${c.id === "gp" || c.id === "l_gp" ? "text-ok" : ""}`}>
                       {c.custom ? <FieldCell field={c.custom} value={cf.values[r.o.id]?.[c.custom.id]} editable={cf.canEdit} onSave={(v) => void cf.setValue(r.o.id, c.custom!, v)} /> : fmt(c, r)}
                       {fillable && box && ri === box.r1 && i === box.c1 ? <span onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); dragging.current = "fill"; setFillTo(ri); }} title={tr("ลากลงเพื่อเติมค่า (แบบ Google Sheets)", "Drag down to fill", "向下拖动填充")} className="absolute -bottom-[4px] -right-[4px] w-[8px] h-[8px] bg-brand border border-surface cursor-crosshair z-10" /> : null}
@@ -649,6 +680,32 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
         frozenUpTo={pins.includes(menu.id)} onFreeze={() => { togglePin(menu.id); setMenu(null); }}
         onCopyColumn={() => { const c = cols.find((x) => x.id === menu.id); if (c) void copyText(toTsv(filtered, [c], true), tr(`คัดลอกคอลัมน์ ${c.label()} ทั้ง ${formatInt(filtered.length)} แถว`, `Copied column (${filtered.length} rows)`, "已复制整列")); setMenu(null); }}
         onApply={(f) => { setF(menu.id, f); setMenu(null); }} onSort={(dir) => { setSort({ id: menu.id, dir }); setMenu(null); }} /> : null}
+      {ctx && box && shown[ctx.ri] && visible[ctx.ci] ? (
+        <CellMenu x={ctx.x} y={ctx.y} onClose={() => setCtx(null)} items={(() => {
+          const r = shown[ctx.ri], c = visible[ctx.ci], v = cellText(c, r), multi = box.r1 > box.r0 || box.c1 > box.c0;
+          const nR = box.r1 - box.r0 + 1, nC = box.c1 - box.c0 + 1, short = v.length > 24 ? `${v.slice(0, 24)}…` : v;
+          const go = (f: () => void) => () => { f(); setCtx(null); };
+          return [
+            { icon: <Copy size={13} />, label: multi ? tr(`คัดลอก ${nR} × ${nC}`, `Copy ${nR} × ${nC}`, `复制 ${nR}×${nC}`) : tr("คัดลอก", "Copy", "复制"), kbd: "⌘C", run: go(() => copySel()) },
+            { icon: <Copy size={13} />, label: tr("คัดลอกพร้อมหัวคอลัมน์", "Copy with headers", "含表头复制"), run: go(() => copySel(true)) },
+            ...(multi ? [] : [{ icon: <Copy size={13} />, label: tr(`คัดลอกค่า “${short || "—"}”`, `Copy value “${short}”`, "复制值"), run: go(() => void copyText(v, tr("คัดลอกค่าแล้ว", "Value copied", "已复制"))) }]),
+            { icon: <Rows3 size={13} />, label: tr(`คัดลอกทั้งแถว (${nR} แถว)`, `Copy whole rows (${nR})`, "复制整行"), run: go(copyRows) },
+            { icon: <Columns3 size={13} />, label: tr(`คัดลอกคอลัมน์ทั้งหมด (${formatInt(filtered.length)} แถว)`, `Copy column(s) — all ${filtered.length} rows`, "复制整列"), run: go(() => copyColumns(true)) },
+            { sep: true },
+            ...(v && v !== "—" ? [{ icon: <Filter size={13} />, label: tr(`กรองเฉพาะ “${short}”`, `Filter to “${short}”`, `筛选 “${short}”`), run: go(() => filterBy(c, r)) }] : []),
+            ...(filters[c.id] ? [{ icon: <X size={13} />, label: tr(`ล้างตัวกรอง “${c.label()}”`, `Clear filter “${c.label()}”`, "清除筛选"), run: go(() => setF(c.id, null)) }] : []),
+            { icon: <ArrowUp size={13} />, label: tr(`เรียง ${c.label()} น้อย → มาก`, `Sort ${c.label()} ascending`, "升序"), run: go(() => setSort({ id: c.id, dir: 1 })) },
+            { icon: <ArrowDown size={13} />, label: tr(`เรียง ${c.label()} มาก → น้อย`, `Sort ${c.label()} descending`, "降序"), run: go(() => setSort({ id: c.id, dir: -1 })) },
+            { sep: true },
+            ...(canTrace && !readOnly ? [{ icon: <ExternalLink size={13} />, label: tr(`เปิดบิล ${r.o.order_no}`, `Open bill ${r.o.order_no}`, "打开单据"), run: go(() => setOpenBill(r.o)) }] : []),
+            ...(!readOnly ? [{ icon: <Link2 size={13} />, label: tr("คัดลอกลิงก์บิลนี้", "Copy link to this bill", "复制单据链接"), run: go(() => void copyLink(r.o)) }] : []),
+            { icon: <FileDown size={13} />, label: tr(`ส่งออก Excel เฉพาะที่เลือก (${nR} × ${nC})`, `Export selection to Excel`, "导出选区"), run: go(exportSel) },
+            ...(fillable && box.r1 > box.r0 ? [{ icon: <ArrowDownToLine size={13} />, label: tr("เติมลง", "Fill down", "向下填充"), kbd: "⌘D", run: go(() => { const b = { ...box }; setSel({ r0: b.r0, c0: b.c0, r1: b.r0, c1: b.c1 }); setTimeout(() => doFill(b.r1), 0); }) }] : []),
+            { icon: <Rows3 size={13} />, label: tr("เลือกทั้งหมดในหน้านี้", "Select all on page", "全选"), kbd: "⌘A", run: go(() => setSel({ r0: 0, c0: 0, r1: shown.length - 1, c1: visible.length - 1 })) },
+            { icon: <X size={13} />, label: tr("ล้างการเลือก", "Clear selection", "取消选择"), kbd: "Esc", run: go(() => setSel(null)) },
+          ];
+        })()} />
+      ) : null}
       {openBill && openBill.source !== "lark" ? <OrderTraceDrawer key={openBill.id} clientUuid={openBill.client_uuid} orderNo={openBill.order_no} onClose={() => setOpenBill(null)} /> : null}
       {openBill && openBill.source === "lark" ? <LarkBillDrawer order={openBill} onClose={() => setOpenBill(null)} /> : null}
     </div>
@@ -770,5 +827,31 @@ function LarkBillDrawer({ order, onClose }: { order: Order; onClose: () => void 
         <div className="flex justify-between font-semibold border-t border-line pt-2"><span>{tr("ยอดสุทธิ", "Net total", "合计")}</span><span className="tnum">{formatTHB(order.grand_total)}</span></div>
       </div>
     </Drawer>
+  );
+}
+
+type MenuItem = { sep: true } | { icon: React.ReactNode; label: string; kbd?: string; run: () => void };
+/** เมนูคลิกขวาของตาราง — วางตามตำแหน่งเมาส์ ไม่ล้นจอ · ปิดเมื่อคลิกที่อื่น/Esc/เลื่อน */
+function CellMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const w = el.offsetWidth, h = el.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    setPos({ left: Math.max(8, Math.min(x, vw - w - 8)), top: Math.max(8, y + h > vh - 8 ? y - h : y) });
+  }, [x, y]);
+  const clean = items.filter((it, i, a) => !("sep" in it) || (i > 0 && i < a.length - 1 && !("sep" in a[i - 1])));
+  return createPortal(
+    <div className="fixed inset-0 z-[95]" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }}>
+      <div ref={ref} role="menu" onMouseDown={(e) => e.stopPropagation()} style={pos}
+        className="fixed min-w-[240px] max-w-[340px] rounded-xl border border-line bg-surface shadow-pop p-1 text-[12.5px] animate-pop">
+        {clean.map((it, i) => "sep" in it ? <div key={i} className="my-1 h-px bg-line" /> : (
+          <button key={i} role="menuitem" onClick={it.run} className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-surface2 text-left">
+            <span className="text-muted">{it.icon}</span><span className="flex-1 truncate">{it.label}</span>{it.kbd ? <span className="text-[10.5px] text-muted">{it.kbd}</span> : null}
+          </button>
+        ))}
+      </div>
+    </div>,
+    document.body,
   );
 }
