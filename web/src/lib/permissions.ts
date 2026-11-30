@@ -19,7 +19,7 @@ export const PERMISSION_KEYS = [
   "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
   "price.list", "price.period", "commission.manage", "commission.view", "film.manage",
   // ── สิทธิ์เข้าฟีเจอร์ (เมนูหลังบ้าน) — กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ที่นี่ + PERM_GROUPS ใน permissions-ui.ts ──
-  "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
+  "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
   "campaign.manage", "display.manage", "integration.manage", "integration.reconcile",
   "loyalty.manage", "sales.trace", "presence.view", "sales.annotate",
@@ -35,6 +35,7 @@ type Rule = { effect: PermissionEffect; limit?: number };
  */
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
+    "admin.access": { effect: "allow" },
     "work.view": { effect: "allow" },
     "sales.view": { effect: "allow" },
     "sales.trace": { effect: "allow" },
@@ -57,6 +58,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   supervisor: {
+    "admin.access": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
     "work.view": { effect: "allow" },
     "sales.view": { effect: "allow" },
@@ -90,6 +92,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   manager: {
+    "admin.access": { effect: "allow" },
     "commission.view": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
     "work.view": { effect: "allow" },
@@ -143,6 +146,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.share": { effect: "allow" },
   },
   brand_admin: {
+    "admin.access": { effect: "allow" },
     "film.manage": { effect: "allow" },
     "price.list": { effect: "allow" },
     "price.period": { effect: "allow" },
@@ -194,6 +198,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     PERMISSION_KEYS.map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   auditor: {
+    "admin.access": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
     "sales.view": { effect: "allow" },
     "sales.trace": { effect: "allow" },

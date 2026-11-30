@@ -7,6 +7,7 @@ import { Store, LayoutDashboard, Monitor } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
 import { useSession } from "@/lib/store/session";
+import { can } from "@/lib/permissions";
 import { BrandReveal } from "@/components/brand-reveal";
 import { GlobeWeather } from "@/components/ui/cobe-globe-weather";
 import { VerticalCutReveal } from "@/components/ui/vertical-cut-reveal";
@@ -90,11 +91,13 @@ export default function Home() {
               <p className="font-semibold text-sm">{t.app.pos}</p>
               <p className="text-xs text-muted mt-1">{L("ขายสินค้า เปิดกะ รับคืน พิมพ์สลิป", "Sell, open shift, returns, print receipts", "销售、开班、退货、打印小票")}</p>
             </Link>
+{!employee || can(employee, "admin.access") ? (
             <Link href="/admin" className="card p-5 hover:border-brand transition-colors">
               <LayoutDashboard className="text-brand mb-3" size={22} />
               <p className="font-semibold text-sm">{t.app.admin}</p>
               <p className="text-xs text-muted mt-1">{L("แดชบอร์ด สต๊อก พนักงาน สิทธิ์ audit", "Dashboard, stock, staff, permissions, audit", "仪表盘、库存、员工、权限、审计")}</p>
             </Link>
+            ) : null}
             <Link href="/pos/display" className="card p-5 hover:border-brand transition-colors">
               <Monitor className="text-brand mb-3" size={22} />
               <p className="font-semibold text-sm">{t.settings.customerDisplay}</p>

@@ -78,8 +78,14 @@ export async function POST(req: NextRequest) {
       if (!any("pos.sell", "customer.view", "customer.manage")) return reply({ error: "ไม่มีสิทธิ์ค้นหาลูกค้า" }, 403);
       const q = String(a.p_q ?? "").slice(0, 80);
       if (q.trim().length < 2) return reply({ data: [] });
-      const r = await sb.rpc("pos_customer_search", { p_q: q });
-      return r.error ? reply({ error: r.error.message }, 500) : reply({ data: stripCustomerFields(r.data ?? [], hiddenCust) });
+      // ไม่มีสิทธิ์ดูข้อมูลลูกค้า (เช่น บัญชีหน้าร้าน): ค้นได้เฉพาะ "เบอร์เต็ม" ตอนขาย — ไล่ดูรายชื่อ/ค้นด้วยชื่อไม่ได้
+      const full = authz.isSuperadmin || can("customer.view");
+      const digits = q.replace(/\D/g, "");
+      if (!full && digits.length < 9) return reply({ data: [], hint: "phone_only" });
+      const r = await sb.rpc("pos_customer_search", { p_q: full ? q : digits });
+      if (r.error) return reply({ error: r.error.message }, 500);
+      const rows = ((r.data ?? []) as Any[]).filter((c) => full || String(c.phone ?? "").replace(/\D/g, "").endsWith(digits.slice(-9)));
+      return reply({ data: stripCustomerFields(rows, hiddenCust) });
     }
     case "lookup_order": {
       if (!any("pos.sell", "return.create", "pos.void", "pos.reprint")) return reply({ error: "ไม่มีสิทธิ์ค้นหาบิล" }, 403);

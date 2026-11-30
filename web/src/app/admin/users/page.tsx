@@ -51,6 +51,7 @@ const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "audit.view": { th: "ดู audit log", en: "View audit log", zh: "查看审计日志" },
   "presence.view": { th: "ดูว่าใครออนไลน์อยู่หน้าไหน", en: "See who's online & where", zh: "查看在线成员及所在页面" },
   "sales.annotate": { th: "เพิ่มคอลัมน์/กรอกข้อมูลในตารางยอดขาย", en: "Add columns & fill data in sales sheet", zh: "在销售表中添加列/填写数据" },
+  "admin.access": { th: "เข้าหลังบ้าน", en: "Back-office access", zh: "进入后台" },
   "customer.view": { th: "ดูข้อมูลลูกค้า", en: "View customers", zh: "查看客户" },
   "customer.manage": { th: "จัดการลูกค้า", en: "Manage customers", zh: "管理客户" },
   "customer.insights": { th: "วิเคราะห์ CRM", en: "CRM insights", zh: "CRM 分析" },

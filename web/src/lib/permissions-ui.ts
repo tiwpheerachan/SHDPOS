@@ -6,7 +6,7 @@ import { ROLE_MATRIX, PERMISSION_KEYS, type PermissionKey } from "@/lib/permissi
 export type FourState = "inherit" | PermissionEffect;
 
 export const PERM_GROUPS: { th: string; en: string; zh: string; keys: PermissionKey[] }[] = [
-  { th: "เมนูหลังบ้าน", en: "Back-office menus", zh: "后台菜单", keys: ["dashboard.view", "work.view", "sales.view", "sales.trace", "product.view", "document.view", "approval.view"] },
+  { th: "เมนูหลังบ้าน", en: "Back-office menus", zh: "后台菜单", keys: ["admin.access", "dashboard.view", "work.view", "sales.view", "sales.trace", "product.view", "document.view", "approval.view"] },
   { th: "ขายหน้าร้าน", en: "Store sales", zh: "门店销售", keys: ["pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pos.open_drawer", "pos.quotation", "deferred_sale.manage", "pickup.handover"] },
   { th: "คืนสินค้า", en: "Returns", zh: "退货", keys: ["return.create", "return.approve"] },
   { th: "สต็อก", en: "Stock", zh: "库存", keys: ["inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.adjust_approve"] },
@@ -75,6 +75,7 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "audit.view": { th: "ดู audit log", en: "View audit log", zh: "查看审计日志" },
   "presence.view": { th: "ดูว่าใครออนไลน์อยู่หน้าไหน", en: "See who's online & where", zh: "查看在线成员及所在页面" },
   "sales.annotate": { th: "เพิ่มคอลัมน์/กรอกข้อมูลในตารางยอดขาย", en: "Add columns & fill data in sales sheet", zh: "在销售表中添加列/填写数据" },
+  "admin.access": { th: "เข้าหลังบ้าน (/admin) — ปิด = ใช้ได้แค่หน้าขาย", en: "Back-office access (/admin)", zh: "进入后台" },
   "customer.view": { th: "ดูข้อมูลลูกค้า (ชื่อ/เบอร์/ประวัติซื้อ)", en: "View customer data", zh: "查看客户资料" },
   "customer.manage": { th: "จัดการลูกค้า", en: "Manage customers", zh: "管理客户" },
   "customer.insights": { th: "วิเคราะห์ CRM (กลุ่มลูกค้า/การกลับมาซื้อ/รายชื่อติดตาม)", en: "CRM insights (segments, retention, follow-up lists)", zh: "CRM 分析" },
