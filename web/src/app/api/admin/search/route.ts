@@ -40,12 +40,15 @@ export async function GET(req: NextRequest) {
 
   const jobs: Promise<Group | null>[] = [];
   // บิล — เลขบิล / เบอร์ / ชื่อลูกค้า
+  const custFull = (await aclFor(profile.email, authz, "customer.view")) === null && can("customer.view");
   if (can("sales.view")) jobs.push((async () => {
-    const ors = [`order_no.ilike.${like}`, `customer_name.ilike.${like}`];
-    if (digits.length >= 4) ors.push(`customer_phone.ilike.%${digits}%`);
+    // ค้นด้วยชื่อ/เบอร์ลูกค้า + แสดงชื่อลูกค้า เฉพาะคนที่ดูข้อมูลลูกค้าได้ทุกแบรนด์ (กันใช้ช่องค้นหาเดาว่าเบอร์นี้เป็นใคร)
+    const ors = [`order_no.ilike.${like}`];
+    if (custFull) ors.push(`customer_name.ilike.${like}`);
+    if (custFull && digits.length >= 4) ors.push(`customer_phone.ilike.%${digits}%`);
     const r = await sb.from("orders").select("id,client_uuid,order_no,branch_id,status,grand_total,customer_name,created_at").or(ors.join(",")).order("created_at", { ascending: false }).limit(15);
     const items = (r.data ?? []).filter((o) => inScope(o.branch_id)).slice(0, 6).map((o) => ({
-      title: o.order_no, sub: `${nameOf(o.branch_id)} · ${baht(o.grand_total)}${o.customer_name ? ` · ${o.customer_name}` : ""} · ${day(o.created_at)}`, badge: ORDER_STATUS[o.status] ?? o.status,
+      title: o.order_no, sub: `${nameOf(o.branch_id)} · ${baht(o.grand_total)}${custFull && o.customer_name ? ` · ${o.customer_name}` : ""} · ${day(o.created_at)}`, badge: ORDER_STATUS[o.status] ?? o.status,
       href: `/admin/sales?tab=bills&q=${encodeURIComponent(o.order_no)}`, doc: { kind: "receipt", url: docUrl("receipt", o.client_uuid), title: "ใบเสร็จ", doc_no: o.order_no }, at: o.created_at }));
     return items.length ? { kind: "order", label: "บิลขาย", items } : null;
   })());

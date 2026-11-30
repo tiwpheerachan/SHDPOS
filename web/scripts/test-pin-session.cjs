@@ -26,6 +26,7 @@ const req=(body,origin='http://localhost:3100')=>({headers:new Headers({'origin'
   zustand:{create:()=>initializer=>{state=initializer(p=>Object.assign(state,p),()=>state);return state}},
   'zustand/middleware':{persist:x=>x},'../printing/bridge':{DEFAULT_PRINTER:{}},
   '../supabase/client':{isLiveMode:()=>true,supabase:()=>null},
+  '@/lib/data/pos-data':{posData:async()=>({data:null,error:{message:'test',status:0}})},
  },{fetch:()=>new Promise(r=>pending=r)}).useSession;
  refresh.login({id},null,null);const old=refresh.refreshEmployee();refresh.login({id:other},null,null);
  pending({ok:true,json:async()=>({authenticated:false})});await old;assert.equal(state.employee.id,other);

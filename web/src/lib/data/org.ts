@@ -6,6 +6,7 @@
 //   พนักงานในสาขาดึงจาก directory ในเครื่อง (listEmployees)
 // =====================================================================
 import { supabase, isLiveMode } from "@/lib/supabase/client";
+import { posRpc } from "./pos-data";
 import { listEmployees } from "./repo";
 
 export interface OrgEmp {
@@ -56,7 +57,7 @@ export async function loadOrg(branchId: string): Promise<{ employees: OrgEmp[]; 
   if (isLiveMode() && isUuid(branchId)) {
     const sb = supabase();
     if (sb) {
-      const { data } = await sb.rpc("pos_org_positions", { p_branch_id: branchId });
+      const { data } = await posRpc("pos_org_positions", { p_branch_id: branchId });
       for (const p of (data as OrgPos[]) ?? []) { positions.push(p); seen.add(p.employee_id); }
     }
   }
@@ -75,7 +76,7 @@ export async function upsertOrg(
   if (useDb(branchId, employeeId)) {
     const sb = supabase();
     if (sb) {
-      const { error } = await sb.rpc("pos_org_upsert", {
+      const { error } = await posRpc("pos_org_upsert", {
         p_branch_id: branchId, p_employee_id: employeeId,
         p_title: patch.title, p_reports_to: reports_to, p_sort_order: sort_order,
       });
@@ -96,7 +97,7 @@ export async function loadAllPositions(): Promise<{ branch_id: string; employee_
   if (isLiveMode()) {
     const sb = supabase();
     if (sb) {
-      const { data } = await sb.rpc("pos_org_all");
+      const { data } = await posRpc("pos_org_all");
       for (const r of (data as { branch_id: string; employee_id: string; title: string }[]) ?? []) {
         out.push({ branch_id: r.branch_id, employee_id: r.employee_id, title: r.title });
         seen.add(`${r.branch_id}:${r.employee_id}`);
@@ -122,7 +123,7 @@ export async function loadAllPositions(): Promise<{ branch_id: string; employee_
 export async function deleteOrg(branchId: string, employeeId: string): Promise<void> {
   if (useDb(branchId, employeeId)) {
     const sb = supabase();
-    if (sb) await sb.rpc("pos_org_delete", { p_branch_id: branchId, p_employee_id: employeeId });
+    if (sb) await posRpc("pos_org_delete", { p_branch_id: branchId, p_employee_id: employeeId });
   }
   // เอาออกจาก localStorage ด้วยเสมอ (เผื่อเคยเก็บไว้)
   writeLS(branchId, readLS(branchId).filter((r) => r.employee_id !== employeeId));

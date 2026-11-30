@@ -87,7 +87,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   let posQ = sb.from("org_positions").select("branch_id,employee_id,title").limit(5000);
   if (allowed !== null) posQ = posQ.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
   if (own) posQ = posQ.eq("employee_id", own);
-  const positions = ((await posQ).data ?? []).filter((r) => r.title);
+  const positions = ((await posQ).data ?? []).filter((r) => r.title && (acl === null || aclOk(acl, null, r.branch_id as string)));
   const people = [...new Set([...orders.flatMap((o) => [o.cashier_id, o.salesperson_id, ...o.items.map((i: Row) => i.salesperson_id)]), ...positions.map((r) => r.employee_id), ...(legacy?.persons ?? []).map((p) => p[2])].filter(Boolean))] as string[];
   const employees = people.length ? ((await sb.from("employees").select("id,employee_code,first_name,last_name,nickname,role,home_branch_id,photo_url,status").in("id", people.slice(0, 1000))).data ?? []) : [];
   // ยอดหักออก (ลงตามวันที่เกิด): คืนเงินจากรับคืน · ยกเลิกบิล · ใบลดหนี้ส่วนลด → ยอดสุทธิ
@@ -96,10 +96,12 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
     scopeIn(sb.from("returns").select("branch_id,refund_amount,kind,completed_at").eq("status", "completed").gte("completed_at", from.toISOString()).lte("completed_at", to.toISOString()).limit(5000)),
     scopeIn(sb.from("credit_notes").select("branch_id,amount_total,kind,issued_at").eq("kind", "discount").gte("issued_at", from.toISOString()).lte("issued_at", to.toISOString()).limit(5000)),
   ]);
-  const adjustments = [
+  const adjustmentsAll = [
     ...(rets.data ?? []).map((r) => ({ branch_id: r.branch_id, kind: r.kind === "void" ? "void" : "return", amount: +r.refund_amount, at: r.completed_at })),
     ...(cns.data ?? []).map((c) => ({ branch_id: c.branch_id, kind: "credit_note", amount: +c.amount_total, at: c.issued_at })),
   ];
+  // ยอดคืน/ใบลดหนี้ระดับสาขา: ผู้ถูกจำกัดแบรนด์เห็นเฉพาะสาขาที่แบรนด์หลักอยู่ในสิทธิ์ (หรือร้านรวมที่สิทธิ์หลักอนุญาต)
+  const adjustments = acl === null ? adjustmentsAll : adjustmentsAll.filter((a) => aclOk(acl, null, a.branch_id as string));
   // ช่วงก่อนหน้า (ยาวเท่ากัน) — แถวย่อสำหรับเทียบ % (หน้าเว็บกรองสาขา/แบรนด์/ช่องทางเหมือนช่วงปัจจุบัน)
   let pq = sb.from("orders").select(`branch_id,grand_total,status,channel,created_at,sale_occurred_at,cashier_id,salesperson_id${acl !== null ? ",order_items(line_total,products(brand_id))" : ""}`).gte("created_at", pFrom.toISOString()).lte("created_at", pTo.toISOString()).limit(20000);
   if (allowed !== null) pq = pq.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);

@@ -49,6 +49,10 @@ export async function GET(req: NextRequest) {
     }
     const cost = hasPerm(ctx.profile.email, ctx.authz, "report.cost");
     const profit = hasPerm(ctx.profile.email, ctx.authz, "report.gross_profit");
+    // ชื่อ/เบอร์ลูกค้าในบิลล่าสุด: ต้องมีสิทธิ์ลูกค้า และไม่ถูกซ่อนรายคอลัมน์ (lib/field-access)
+    const fa = ctx.authz.isSuperadmin ? [] : ctx.authz.field_access?.sales ?? [];
+    const custOk = hasPerm(ctx.profile.email, ctx.authz, "customer.view") || hasPerm(ctx.profile.email, ctx.authz, "customer.manage");
+    const hideName = !custOk || fa.includes("customer_name"), hidePhone = !custOk || fa.includes("customer_phone");
     return NextResponse.json({
       branch_id: branch,
       actor_id: ctx.actorId,
@@ -65,6 +69,8 @@ export async function GET(req: NextRequest) {
           ...base,
           ...(!cost ? { cost_total: 0, promo_snapshot: null } : {}),
           ...(!profit ? { gross_profit: 0 } : {}),
+          ...(hideName ? { customer_name: null, customer_id: null } : {}),
+          ...(hidePhone ? { customer_phone: null } : {}),
           synced: true,
           server_order_no: o.order_no,
           fulfillment: "immediate",

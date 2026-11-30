@@ -77,6 +77,15 @@ const brandsInSales = (d: Any) => {
     const st = await asUser(`/api/admin/branch-stock`);
     ok(st.s === 200 && !(st.j.products ?? []).some((p: Any) => p.brand_id === ANKER), `A สต๊อกไม่มีสินค้า Anker (${st.s}, ${(st.j.products ?? []).length} รายการ)`);
 
+    // ── ลิงก์แชร์ของคนนี้ (ใช้ตรวจตอนท้ายว่าปิดตามเมื่อผู้แชร์ถูกปิดบัญชี)
+    const uv = signSession({ email: EMAIL, union_id: "acl-test", name: "ACL Test" } as never).value;
+    const H = { cookie: `${SSO_COOKIE}=${uv}`, "Content-Type": "application/json" };
+    const view = await (await fetch(B + "/api/admin/report-views", { method: "POST", headers: H, body: JSON.stringify({ report: "customers", name: "__acl_share__", state: { tab: "dashboard" } }) })).json() as Any;
+    const link = await (await fetch(B + "/api/admin/share-links", { method: "POST", headers: H, body: JSON.stringify({ action: "create", kind: "page_view", id: view.id, mode: "live", label: "t", days: 1 }) })).json() as Any;
+    const open1 = await fetch(`${B}/api/share/page?token=${link.token}&part=overview`);
+    const o1 = await open1.json() as Any;
+    ok(open1.status === 200 && !(o1.overview?.top ?? []).some((t: Any) => t.phone), `ลิงก์แชร์สดเปิดได้ตอนผู้แชร์ยังใช้งาน (${open1.status})`);
+
     // ── B: ขอบเขตสาขาว่าง + ให้เห็นเฉพาะ Dreame สาขาเวสต์เกต · ไม่ให้ดูลูกค้า
     await sb.from("employees").update({ data_scope: "branch", home_branch_id: null, brand_access: { [DREAME]: { visible: true, branches: [WESTGATE], perms: { "customer.view": "deny" } } } }).eq("id", id);
     const s2 = await asUser(`/api/admin/sales-data?${q}`);
@@ -121,6 +130,10 @@ const brandsInSales = (d: Any) => {
     ok(s3.s === 403 || ((s3.j.orders ?? []).length === 0 && (s3.j.legacy?.bills ?? []).length === 0), `C ไม่มีสาขา/แบรนด์ → ไม่เห็นยอด (${s3.s})`);
     const c3 = await asUser(`/api/admin/customers?overview=1`);
     ok(c3.s === 403, `C หน้าลูกค้าถูกปฏิเสธ (${c3.s})`);
+    await sb.from("employees").update({ status: "suspended" }).eq("id", id);
+    const open2 = await fetch(`${B}/api/share/page?token=${link.token}&part=overview`);
+    ok(open2.status === 410, `ผู้แชร์ถูกปิดบัญชี → ลิงก์แชร์ปิดอัตโนมัติ (${open2.status})`);
+    await sb.from("share_links").delete().eq("token", link.token); await sb.from("pos_report_views").delete().eq("id", view.id);
     const ai = await fetch(B + "/api/ai/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     ok(ai.status === 401, `ไม่ล็อกอิน → /api/ai/ask ถูกปฏิเสธ (${ai.status})`);
   } finally {

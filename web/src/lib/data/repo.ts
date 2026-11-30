@@ -25,6 +25,8 @@ import type {
   CountType, StockCountSession, Transfer, TransferStatus, TransferAttachment, TransferReceipt, TransferDiscrepancy, TransferReturn, RtnLine, RtnOutcome, RtnReason, RtnShipStage, SerialLocated, SerialOutcome,
 } from "../types";
 
+import { posData, posRpc } from "./pos-data";
+
 const CATALOG_VERSION = "2026-11-19.1";
 // เวอร์ชันข้อมูลจำลอง (orders/audit/stock/customers/org) — เปลี่ยนเพื่อรีเฟรช demo ให้เป็นวันที่ล่าสุด
 const DEMO_DATA_VERSION = "2026-11-17.2";
@@ -142,12 +144,11 @@ export async function refreshDirectory(): Promise<void> {
   const sb = supabase();
   if (!sb) return;
   const d = db();
-  const [brands, branches, terminals, employees] = await Promise.all([
-    sb.from("brands").select("*"),
-    sb.from("branches").select("*"),
-    sb.from("terminals").select("*"),
-    sb.from("pos_employees").select("*"),
-  ]);
+  // ผ่าน /api/pos/data (anon อ่านตรงไม่ได้แล้ว) — ยังไม่ล็อกอิน: ได้แบรนด์/สาขา/เครื่อง ไม่มีรายชื่อพนักงาน
+  let dir = await posData<{ brands: unknown[]; branches: unknown[]; terminals: unknown[]; employees?: unknown[] }>("directory");
+  if (dir.error?.status === 401) dir = await posData("directory_public");
+  if (dir.error || !dir.data) throw new Error(dir.error?.message ?? "directory");
+  const brands = { data: dir.data.brands }, branches = { data: dir.data.branches }, terminals = { data: dir.data.terminals }, employees = { data: dir.data.employees ?? null };
   await d.transaction("rw", [d.brands, d.branches, d.terminals, d.employees], async () => {
     if (brands.data) await d.brands.bulkPut(brands.data as Brand[]);
     if (branches.data) await d.branches.bulkPut(branches.data as Branch[]);
@@ -205,24 +206,34 @@ async function seedDemo(): Promise<void> {
   await kvSet("demo_data_version", DEMO_DATA_VERSION);
 }
 
+/** หลังล็อกอิน (PIN/SSO): ถ้าตอนเปิดแอปยังไม่ได้โหลดแคตตาล็อกเต็ม → โหลดตอนนี้ */
+export async function ensureCatalogAfterLogin(): Promise<void> {
+  if (!isLiveMode()) return;
+  if (!(await kvGet<boolean>("catalog_needs_login", false)) && (await db().products.count()) > 0) return;
+  try { await loadCatalogFromSupabase(false); await kvSet("catalog_version", CATALOG_VERSION); } catch { /* ลองใหม่รอบหน้า */ }
+}
+
 async function loadCatalogFromSupabase(replaceCatalog = false): Promise<void> {
   const sb = supabase();
   if (!sb) return seedDemo();
   const d = db();
 
-  const [brands, branches, terminals, employees, products, categories, stock] = await Promise.all([
-    sb.from("brands").select("*"),
-    sb.from("branches").select("*"),
-    sb.from("terminals").select("*"),
-    sb.from("pos_employees").select("*"),
-    sb.from("products").select("*, product_barcodes(barcode)"),
-    sb.from("categories").select("*"),
-    sb.from("stock_levels").select("*"),
+  // ผ่าน /api/pos/data (ตรวจล็อกอิน/สิทธิ์ · ซ่อนต้นทุนถ้าไม่มีสิทธิ์ · สต๊อกเฉพาะสาขาที่เห็น)
+  const [dir, cat] = await Promise.all([
+    posData<{ brands: unknown[]; branches: unknown[]; terminals: unknown[]; employees: unknown[] }>("directory"),
+    posData<{ products: unknown[]; categories: unknown[]; stock: unknown[] }>("catalog"),
   ]);
-
-  for (const result of [brands, branches, terminals, employees, products, categories, stock]) {
-    if (result.error || !result.data) throw new Error(tl("โหลดแคตตาล็อกไม่ครบ เก็บข้อมูลเดิมไว้ก่อน", "Catalog load incomplete — keeping existing data", "目录加载不完整 — 暂保留原有数据"));
+  if (dir.error?.status === 401 || cat.error?.status === 401) {
+    // ยังไม่ล็อกอิน (หน้า PIN): โหลดแค่แบรนด์/สาขา/เครื่อง แล้วโหลดแคตตาล็อกเต็มหลังล็อกอิน (ensureCatalogAfterLogin)
+    const pub = await posData<{ brands: Brand[]; branches: Branch[]; terminals: Terminal[] }>("directory_public");
+    if (pub.data) await d.transaction("rw", [d.brands, d.branches, d.terminals], async () => { await d.brands.bulkPut(pub.data!.brands); await d.branches.bulkPut(pub.data!.branches); await d.terminals.bulkPut(pub.data!.terminals); });
+    await kvSet("catalog_needs_login", true);
+    return;
   }
+  if (dir.error || !dir.data || cat.error || !cat.data) throw new Error(tl("โหลดแคตตาล็อกไม่ครบ เก็บข้อมูลเดิมไว้ก่อน", "Catalog load incomplete — keeping existing data", "目录加载不完整 — 暂保留原有数据"));
+  await kvSet("catalog_needs_login", false);
+  const brands = { data: dir.data.brands }, branches = { data: dir.data.branches }, terminals = { data: dir.data.terminals }, employees = { data: dir.data.employees };
+  const products = { data: cat.data.products }, categories = { data: cat.data.categories }, stock = { data: cat.data.stock };
   const pendingWrites = await d.pending.where("status").notEqual("done").count();
   // ใบโอน OneWarehouse (ow_owned) เซิร์ฟเวอร์เป็นเจ้าของ — sync_state คือสถานะ JST ไม่ใช่งานค้างในเครื่อง → ไม่นับ
   const localTransfers = (await d.transfers.toArray()).some(t => t.sync_state !== "synced" && !t.ow_owned);
@@ -1612,7 +1623,7 @@ export async function findOrderForReturn(orderNo: string): Promise<Order | undef
   if (!isLiveMode() || (typeof navigator !== "undefined" && !navigator.onLine)) return undefined;
   const sb = supabase();
   if (!sb) return undefined;
-  const { data, error } = await sb.rpc("pos_lookup_order", { p_order_no: orderNo.trim() });
+  const { data, error } = await posRpc("pos_lookup_order", { p_order_no: orderNo.trim() });
   if (error || !data) return undefined;
   const o = data as Record<string, unknown>;
   const items = ((o.items as Record<string, unknown>[]) ?? []).map((it) => ({
@@ -1859,7 +1870,7 @@ export async function searchCustomers(q: string): Promise<Customer[]> {
   if (isLiveMode() && typeof navigator !== "undefined" && navigator.onLine) {
     const sb = supabase();
     if (sb) {
-      const { data, error } = await sb.rpc("pos_customer_search", { p_q: term });
+      const { data, error } = await posRpc("pos_customer_search", { p_q: term });
       if (!error && Array.isArray(data)) {
         const rows = data.map((r) => normalizeCustomer(r as Record<string, unknown>));
         // แคชลงเครื่องไว้ค้นตอนออฟไลน์
@@ -1889,7 +1900,7 @@ export async function fetchBrandWallet(customerId: string, brandId: string): Pro
   if (!isLiveMode() || (typeof navigator !== "undefined" && !navigator.onLine)) return empty;
   const sb = supabase();
   if (!sb) return empty;
-  const { data, error } = await sb.rpc("pos_brand_wallet", { p_customer_id: customerId, p_brand_id: brandId });
+  const { data, error } = await posRpc("pos_brand_wallet", { p_customer_id: customerId, p_brand_id: brandId });
   if (error || !data) return empty;
   const d = data as { points?: number; store_credit?: number; tier?: string };
   return { points: Number(d.points ?? 0), store_credit: Number(d.store_credit ?? 0), tier: d.tier ?? "normal" };
@@ -2010,7 +2021,7 @@ export async function validateCoupon(code: string, customerId: string | null, su
   }
   const sb = supabase();
   if (!sb) return { valid: false, reason: tl("ใช้คูปองได้เมื่อออนไลน์", "Coupons can be used only when online", "优惠券仅可在联网时使用") };
-  const { data, error } = await sb.rpc("pos_validate_coupon", {
+  const { data, error } = await posRpc("pos_validate_coupon", {
     p_code: code.trim(),
     p_customer_id: customerId,
     p_subtotal: subtotal,

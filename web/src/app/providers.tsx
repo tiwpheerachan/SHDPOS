@@ -6,7 +6,7 @@ import { refreshPriceBook } from "@/lib/pricing/price-book";
 import { AutoTranslateMount } from "@/components/i18n/auto-translate";
 import { ThemeProvider } from "@/lib/theme";
 import { ToastHost } from "@/components/toast-host";
-import { bootstrap } from "@/lib/data/repo";
+import { bootstrap, ensureCatalogAfterLogin } from "@/lib/data/repo";
 import { loadWarehouseMap } from "@/lib/onewarehouse/warehouse-map";
 import { refreshCatalogCache } from "@/lib/offline/catalog";
 import { refreshBranchSnapshot } from "@/lib/offline/refresh";
@@ -42,12 +42,16 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let unsub: (() => void) | null = null;
     bootstrap()
       .then(() => {
         if (!alive) return;
         startSyncWorker();
         // ดึง role/สิทธิ์ล่าสุดจาก DB (เผื่อแอดมินเปลี่ยน role หลัง login — เมนูจะอัปเดตเอง)
         void useSession.getState().refreshEmployee();
+        // ล็อกอินด้วย PIN หลังเปิดแอป → โหลดแคตตาล็อกเต็มตอนนั้น (ก่อนล็อกอินโหลดได้แค่แบรนด์/สาขา)
+        if (useSession.getState().employee) void ensureCatalogAfterLogin();
+        unsub = useSession.subscribe((st, prev) => { if (st.employee && st.employee !== prev.employee) void ensureCatalogAfterLogin(); });
         setReady(true);
       })
       .catch((e: unknown) => {
@@ -57,6 +61,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       });
     return () => {
       alive = false;
+      unsub?.();
     };
   }, []);
 

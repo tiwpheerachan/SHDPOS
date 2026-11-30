@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { posData } from "@/lib/data/pos-data";
 import { persist } from "zustand/middleware";
 import type { Employee, Shift } from "../types";
 import { DEFAULT_PRINTER, type PrinterConfig } from "../printing/bridge";
@@ -51,14 +52,9 @@ export const useSession = create<SessionState>()(
         if (!central.authenticated || !central.authz?.allowed || central.authz.employee_id !== emp.id) {
           set({employee:null,branchId:null,terminalId:null,shift:null}); return;
         }
-        const sb = supabase();
-        if (!sb) return;
-        // อ่านจาก view pos_employees (anon ได้) — role/data_scope/สาขา/แบรนด์/สถานะ ล่าสุด
-        const { data, error } = await sb
-          .from("pos_employees")
-          .select("role,data_scope,home_branch_id,branch_ids,brand_ids,max_discount_percent,can_open_drawer,status,photo_url,nickname,first_name,last_name")
-          .eq("id", emp.id)
-          .maybeSingle();
+        // ข้อมูลตัวเองล่าสุด ผ่าน /api/pos/data (anon อ่าน view pos_employees ไม่ได้แล้ว)
+        const { data: raw, error } = await posData<Record<string, unknown>>("employee_self");
+        const data = raw as Record<string, unknown> | null;
         if (error || get().employee !== emp) return;
         if (!data) { set({ employee: null, branchId: null, terminalId: null, shift: null }); return; }
         // ถ้าถูกระงับ/ลบ → ออกจากระบบ
