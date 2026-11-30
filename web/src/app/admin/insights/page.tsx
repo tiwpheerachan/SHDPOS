@@ -24,6 +24,8 @@ import type { Dataset, Filter, StudioDashboard, StudioWidget, Viz } from "@/lib/
 import { WidgetView, computeWidget, label as dimLabel, DrillHint, type DrillSel } from "@/components/admin/ai-studio/widget-view";
 import { DrillDrawer } from "@/components/admin/ai-studio/drill-drawer";
 import { CardEditor } from "@/components/admin/ai-studio/card-editor";
+import { BizInsights } from "@/components/admin/ai-studio/biz-insights";
+import { DataGrid } from "@/components/admin/ai-studio/data-grid";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
 import { ShareCenter } from "@/components/admin/share-center";
@@ -126,6 +128,8 @@ export default function AiAssistantPage() {
   const [activeTpl, setActiveTpl] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ id: string; rect: DOMRect } | null>(null);
   const [askFocus, setAskFocus] = useState(false);
+  const [canvas, setCanvas] = useState<"dash" | "grid">("dash");
+  const [intentOverride, setIntentOverride] = useState<"edit" | "new" | null>(null);
   const [exIdx, setExIdx] = useState(0);
   useEffect(() => { const t = setInterval(() => setExIdx((i) => i + 1), 3200); return () => clearInterval(t); }, []);
   const pendingSkill = useRef<string | null>(null);
@@ -248,6 +252,19 @@ export default function AiAssistantPage() {
     setDash(lintDashboard({ ...dash, widgets: [...dash.widgets, nw] }, datasets).dashboard);
     setTimeout(() => { const el = document.getElementById(`card-${nw.id}`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); setEditing({ id: nw.id, rect: el.getBoundingClientRect() }); } }, 120);
   };
+  // ── AI รู้บริบท: กำลังดูแดชบอร์ดอะไร · ผู้ใช้อยากปรับอันนี้ หรืออยากได้แดชบอร์ดใหม่ ──
+  const TOPIC: Record<string, RegExp> = { stock: /สต๊อก|สต็อก|คลัง|เติมของ|stock|inventory/i, customers: /ลูกค้า|crm|สมาชิก|customer/i, sales_lines: /สินค้า|sku|หมวด|product/i, sales_bills: /ยอดขาย|บิล|สาขา|แบรนด์|พนักงาน|ส่วนลด|ช่องทาง|sales/i };
+  const autoIntent = (t: string): "edit" | "new" => {
+    if (!dash) return "new";
+    if (/แดชบอร์ดใหม่|dashboard ใหม่|สร้างใหม่|ทำใหม่|อันใหม่|อีกอัน|เริ่มใหม่|new dashboard|from scratch/i.test(t)) return "new";
+    if (/ปรับ|แก้|เพิ่ม|ลบ|เปลี่ยน|ย้าย|การ์ด|กราฟ|ทำไม|อธิบาย|สรุป|เจาะ|add|change|remove|edit|why|explain/i.test(t)) return "edit";
+    const used = new Set(dash.widgets.map((w) => w.query.dataset));
+    const other = Object.entries(TOPIC).find(([k, re]) => re.test(t) && !used.has(k));
+    return other ? "new" : "edit";
+  };
+  const askText = dash ? chat : goal;
+  const intent = intentOverride ?? autoIntent(askText);
+  const submitAsk = () => { const t = askText; if (dash && intent === "edit") { if (t.trim()) void ask(t, false); } else void ask(t, true); setIntentOverride(null); };
   const ICON = { exec: Briefcase, branch: Store, product: ShoppingBag, staff: UserRound, promo: Tag, channel: CreditCard, stock: Boxes, customers: Users, time: Clock, brand: Award, profit: TrendingUp, void: Ban } as const;
   const tpls = TEMPLATES.filter((t) => !t.cost || showCost);
   const groupsT = (Object.keys(TEMPLATE_GROUPS) as (keyof typeof TEMPLATE_GROUPS)[]).map((g) => ({ g, label: TEMPLATE_GROUPS[g], items: tpls.filter((t) => t.group === g) })).filter((x) => x.items.length);
@@ -324,7 +341,17 @@ export default function AiAssistantPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
       <div className="min-w-0 space-y-3">
-      {!dash ? (
+      {datasets.length ? (
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12.5px]">
+            <button onClick={() => setCanvas("dash")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "dash" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><LayoutGrid size={13} />{L("แดชบอร์ด", "Dashboard", "仪表盘")}</button>
+            <button onClick={() => setCanvas("grid")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "grid" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><Table2 size={13} />{L("ตารางข้อมูล (แบบ Excel)", "Data table (Excel-like)", "数据表")}</button>
+          </div>
+          <span className="text-[11px] text-muted hidden sm:inline">{canvas === "grid" ? L("ค้นหา/กรองรายคอลัมน์ · เรียง · ซ่อนคอลัมน์ · Excel", "Search/filter per column · sort · hide · Excel", "") : ""}</span>
+        </div>
+      ) : null}
+      {canvas === "grid" && datasets.length ? <DataGrid datasets={datasets} globals={globals} L={L} /> : null}
+      {canvas === "dash" && !dash ? (
         <div className="rounded-[22px] border border-dashed border-line bg-surface/60 p-8 text-center">
           <LayoutTemplate size={28} className="mx-auto text-muted" />
           <p className="mt-3 font-semibold">{busy ? L("AI กำลังออกแบบแดชบอร์ด…", "AI is designing…", "AI 设计中…") : L("เลือกแม่แบบด้านบน หรือถาม AI ด้านขวา", "Pick a template above or ask AI on the right", "选择上方模板或在右侧提问")}</p>
@@ -332,8 +359,9 @@ export default function AiAssistantPage() {
           {!busy ? <div className="mt-4 flex flex-wrap justify-center gap-2">{tpls.slice(0, 4).map((t) => { const I = ICON[t.icon]; return <button key={t.id} onClick={() => applyTemplate(t)} className="h-9 px-3 rounded-xl border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5 hover:border-ink/40"><I size={14} className="text-muted" />{t.title}</button>; })}</div> : null}
         </div>
       ) : null}
-      {dash ? (
+      {canvas === "dash" && dash ? (
         <div className="space-y-3">
+          <BizInsights ds={byId.get("sales_bills")} globals={globals} L={L} onFilter={(f) => addGlobals([f])} onAsk={(q) => void ask(q, false)} />
           {/* ชื่อ + เครื่องมือ */}
           <div className="flex flex-wrap items-center gap-2">
             <input value={dashName} onChange={(e) => setDashName(e.target.value)} className="flex-1 min-w-[220px] h-10 px-3 rounded-xl border border-transparent hover:border-line focus:border-brand bg-transparent text-lg font-semibold" />
@@ -425,10 +453,22 @@ export default function AiAssistantPage() {
               <p className="text-[11px] text-muted leading-tight">{busy ? L("กำลังคิดและทดลองคำนวณจากข้อมูลจริง…", "Thinking with your real numbers…", "思考中…") : L("ตอบจากตัวเลขจริง ตรวจทุกการ์ด", "Answers from real numbers, every card verified", "基于真实数据")}</p>
             </div>
           </div>
+          {dash ? (
+            <div className="rounded-xl bg-surface2/70 px-2.5 py-2 text-[11.5px] space-y-1.5">
+              <p className="text-muted truncate">{L("กำลังดู", "Viewing", "正在查看")}: <b className="text-ink">{dashName || dash.title}</b> · {dash.widgets.length} {L("การ์ด", "cards", "卡片")}{globals.length ? ` · ${L("กรอง", "filtered", "已筛选")} ${globals.map((g) => filterText(g)).join(", ")}` : ""}</p>
+              <div className="flex items-center gap-1">
+                <span className="text-muted mr-0.5">{L("AI จะ", "AI will", "AI 将")}</span>
+                {([["edit", L("ปรับแดชบอร์ดนี้", "Edit this dashboard", "调整当前")], ["new", L("สร้างแดชบอร์ดใหม่", "Build a new one", "新建")]] as const).map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => setIntentOverride(k)} className={`h-6 px-2 rounded-full transition ${intent === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>
+                ))}
+                {!intentOverride && askText.trim() ? <span className="ml-auto text-[10px] text-muted">{L("เดาจากคำถาม", "auto", "自动")}</span> : null}
+              </div>
+            </div>
+          ) : null}
           <div className="relative">
           {!(dash ? chat : goal) ? <span key={exIdx} className="pointer-events-none absolute left-3 top-2 right-3 text-sm text-muted/80 animate-[pageIn_.5s_ease-out]">{L("ลองถาม: ", "Try: ", "试试：")}{example}</span> : null}
           <textarea id="ai-chat" rows={3} onFocus={() => setAskFocus(true)} onBlur={() => setAskFocus(false)} value={dash ? chat : goal} onChange={(e) => (dash ? setChat(e.target.value) : setGoal(e.target.value))} disabled={busy}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (dash) { if (chat.trim()) void ask(chat, false); } else void ask(goal, true); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitAsk(); } }}
             className="w-full rounded-xl border border-line bg-surface/60 px-3 py-2 text-sm resize-none focus:outline-none focus:border-brand/40" />
           {!(dash ? chat : goal) ? <button type="button" onClick={() => (dash ? setChat(example) : setGoal(example))} className="absolute right-2 bottom-2 h-6 px-2 rounded-md text-[10.5px] text-muted hover:text-brand bg-surface2/80">{L("ใช้คำถามนี้", "Use this", "使用")} ↵</button> : null}
           </div>
@@ -436,8 +476,7 @@ export default function AiAssistantPage() {
             {busy ? <button onClick={() => abort.current?.abort()} className="flex-1 h-10 rounded-xl border border-line text-sm inline-flex items-center justify-center gap-2"><X size={15} />{L("หยุด", "Stop", "停止")}</button>
               : dash ? (
                 <>
-                  <button onClick={() => chat.trim() && void ask(chat, false)} disabled={!ready || !chat.trim()} className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50"><Send size={14} />{L("ส่ง", "Send", "发送")}</button>
-                  <button onClick={() => void ask(chat, true)} disabled={!ready} title={L("ออกแบบใหม่ทั้งหมด", "Redesign from scratch", "重新设计")} className="h-10 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 disabled:opacity-50"><Wand2 size={14} />{L("ออกแบบใหม่", "Redesign", "重新设计")}</button>
+                  <button onClick={submitAsk} disabled={!ready || (intent === "edit" && !chat.trim())} className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50">{intent === "edit" ? <><Send size={14} />{L("ส่ง — ปรับแดชบอร์ดนี้", "Send — edit", "发送")}</> : <><Wand2 size={14} />{L("สร้างแดชบอร์ดใหม่", "Build new", "新建")}</>}</button>
                 </>
               ) : <button onClick={() => void ask(goal, true)} disabled={!ready} className="group relative overflow-hidden flex-1 h-10 rounded-xl bg-gradient-to-r from-brand to-[#9b7bf0] text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-sm hover:shadow-md transition-shadow">
                   <span className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent skew-x-[-20deg] animate-[shdSweep_2.8s_ease-in-out_infinite]" />

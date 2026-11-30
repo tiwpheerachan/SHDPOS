@@ -34,12 +34,16 @@ const LOW = ["หมด", "เหลือน้อย (<7 วัน)", "ต่�
 export const TEMPLATE_GROUPS: Record<TemplateGroup, string> = { sales: "ยอดขาย", people: "คนและลูกค้า", ops: "สต๊อกและการเงิน" };
 
 export const TEMPLATES: Template[] = [
-  { id: "exec", icon: "exec", group: "sales", title: "ภาพรวมผู้บริหาร", description: "ยอดขาย บิล บิลเฉลี่ย ส่วนลด เทียบช่วงก่อน · สาขา/แบรนด์เด่น · แนวโน้ม · สาขา × แบรนด์ · POS vs Lark", needs: ["sales_bills"], build: () => ({
+  { id: "exec", icon: "exec", group: "sales", title: "ภาพรวมผู้บริหาร", description: "ยอดขาย บิล บิลเฉลี่ย ส่วนลด เทียบช่วงก่อน · สาขา/แบรนด์ใครโต-ใครหด · สินค้าทำยอด · แนวโน้ม · วันขายดี · สาขา × แบรนด์ · POS vs Lark", needs: ["sales_bills", "sales_lines"], build: () => ({
     title: "ภาพรวมผู้บริหาร", widgets: [
       kpi("ยอดขายสุทธิ", [NET]), kpi("จำนวนบิล", [BILLS]), kpi("บิลเฉลี่ย", [NET, BILLS], [AOV]), kpi("อัตราส่วนลด", [DISC, GROSS], [DR]),
       sb({ title: "สาขายอดขายสูงสุด", viz: "kpi_top", compare: true, q: { groupBy: [{ field: "branch" }], measures: [NET] } }),
       sb({ title: "แบรนด์นำ", viz: "kpi_top", compare: true, q: { groupBy: [{ field: "brand" }], measures: [NET] } }),
       sb({ title: "แนวโน้มยอดขายรายวัน", viz: "area", span: 2, compare: true, q: { groupBy: [{ field: "date", bucket: "day" }], measures: [NET] } }),
+      sb({ title: "สาขา: ใครโต ใครหด (เทียบช่วงก่อน)", subtitle: "ยอดขาย · บิล · บิลเฉลี่ย · สัดส่วน — คอลัมน์ขวาสุดคือการเปลี่ยนแปลง", viz: "table", span: 2, compare: true, q: { groupBy: [{ field: "branch" }], measures: [{ ...NET, share: true }, BILLS], derived: [AOV] } }),
+      sb({ title: "แบรนด์: ใครโต ใครหด (เทียบช่วงก่อน)", viz: "table", compare: true, q: { groupBy: [{ field: "brand" }], measures: [NET, BILLS], derived: [AOV] } }),
+      ln({ title: "สินค้าทำยอดสูงสุด 10 อันดับ", subtitle: "สัดส่วน = ส่วนแบ่งยอดขายสินค้าทั้งหมด", viz: "table", q: { groupBy: [{ field: "product" }], measures: [{ ...AMT, share: true }, QTY], limit: 10 } }),
+      sb({ title: "วันไหนขายดี", viz: "bar", q: { groupBy: [{ field: "weekday" }], measures: [NET, BILLS], sort: { by: "weekday", dir: "asc" } } }),
       sb({ title: "ยอดขายรายสัปดาห์ แยกแบรนด์", viz: "stacked_bar", span: 2, q: { groupBy: [{ field: "date", bucket: "week" }, { field: "brand" }], measures: [NET] } }),
       sb({ title: "อันดับสาขา", viz: "hbar", q: { groupBy: [{ field: "branch" }], measures: [NET], limit: 12 } }),
       sb({ title: "สัดส่วนแบรนด์", viz: "donut", q: { groupBy: [{ field: "brand" }], measures: [NET], limit: 6, others: true } }),

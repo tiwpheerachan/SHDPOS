@@ -14,7 +14,7 @@ export function lintDashboard(d: StudioDashboard, datasets: Dataset[]): { dashbo
   const issues: LintIssue[] = [], errors: LintIssue[] = [];
   const seen = new Set<string>();
   const out: StudioWidget[] = [];
-  for (const raw of (d.widgets ?? []).slice(0, 14)) {
+  for (const raw of (d.widgets ?? []).slice(0, 18)) {
     const w: StudioWidget = { ...raw, id: raw.id || uid(), query: { ...raw.query, groupBy: raw.query?.groupBy ?? [], measures: raw.query?.measures ?? [] } };
     const note = (message: string, fixed = true) => issues.push({ widget: w.id, title: w.title, message, fixed });
     const ds = byId.get(w.query.dataset);

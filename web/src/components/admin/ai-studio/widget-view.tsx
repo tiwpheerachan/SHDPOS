@@ -45,7 +45,7 @@ export function computeWidget(w: StudioWidget, ds: Dataset | undefined, extra: F
     const q = { ...w.query, filters: [...(w.query.filters ?? []), ...extra.filter((f) => fields.has(f.field))] };
     if (w.viz === "kpi_top") { q.sort = q.sort ?? { by: q.measures[0].as, dir: "desc" }; q.measures = q.measures.map((m, i) => (i === 0 ? { ...m, share: true } : m)); }
     const cur = runQuery(ds, q);
-    const prev = (w.viz === "kpi" || w.viz === "kpi_top") && w.compare && ds.prevRange ? runQuery(ds, { ...q, period: "previous" }) : null;
+    const prev = (w.viz === "kpi" || w.viz === "kpi_top" || w.viz === "table") && w.compare && ds.prevRange ? runQuery(ds, { ...q, period: "previous", limit: undefined }) : null;
     return { cur, prev };
   } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
 }
@@ -271,12 +271,16 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
         </ResponsiveContainer>
       );
     }
-    default: { // ตาราง: ค่าที่เป็น % (share) แสดงเป็นแถบ
+    default: { // ตาราง: ค่าที่เป็น % (share) แสดงเป็นแถบ · เทียบช่วงก่อน = คอลัมน์ "ช่วงก่อน" + "เปลี่ยน" ของตัวชี้วัดแรก
       const bars = new Set(r.columns.filter((c) => c.unit === "pct").map((c) => c.key));
+      const m0 = r.columns.find((c) => c.kind === "measure");
+      const pv = prev && m0 ? new Map(prev.rows.map((row: Record<string, unknown>) => [dimCols.map((d) => String(row[d.key] ?? "")).join("|"), Number(row[m0.key] ?? 0)])) : null;
+      const pOf = (row: Record<string, unknown>) => (pv ? pv.get(dimCols.map((d) => String(row[d.key] ?? "")).join("|")) ?? 0 : 0);
       return (
         <div className="overflow-auto max-h-[360px]">
           <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-surface"><tr className="border-b border-line">{r.columns.map((c) => <th key={c.key} className={`py-1.5 px-2 font-medium text-muted whitespace-nowrap ${c.kind === "measure" ? "text-right" : "text-left"}`}>{c.label}</th>)}</tr></thead>
+            <thead className="sticky top-0 bg-surface"><tr className="border-b border-line">{r.columns.map((c) => <th key={c.key} className={`py-1.5 px-2 font-medium text-muted whitespace-nowrap ${c.kind === "measure" ? "text-right" : "text-left"}`}>{c.label}</th>)}
+              {pv && m0 ? <><th className="py-1.5 px-2 font-medium text-muted text-right whitespace-nowrap">{m0.label} ช่วงก่อน</th><th className="py-1.5 px-2 font-medium text-muted text-right whitespace-nowrap">เปลี่ยน</th></> : null}</tr></thead>
             <tbody>{r.rows.map((row, i) => (
               <tr key={i} onClick={() => dimCols.length && drillOf(row)} className={`border-b border-line/50 ${dimCols.length && onDrill ? "cursor-pointer hover:bg-brand/[0.04]" : ""}`}>
                 {r.columns.map((c) => (
@@ -286,6 +290,10 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
                     ) : c.kind === "measure" ? fmtVal(row[c.key], c.unit) : label(row[c.key]) || "—"}
                   </td>
                 ))}
+                {pv && m0 ? (() => { const p = Number(pOf(row)), c = Number(row[m0.key] ?? 0), d = p ? ((c - p) / Math.abs(p)) * 100 : null; return <>
+                  <td className="py-1.5 px-2 text-right tnum text-muted">{fmtVal(p, m0.unit)}</td>
+                  <td className={`py-1.5 px-2 text-right tnum font-medium ${d === null ? "text-muted" : d >= 0 ? "text-ok" : "text-danger"}`}>{d === null ? (c ? "ใหม่" : "—") : `${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(1)}%`}</td>
+                </>; })() : null}
               </tr>
             ))}</tbody>
           </table>
