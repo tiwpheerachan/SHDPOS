@@ -23,6 +23,9 @@ import { TEMPLATES, TEMPLATE_GROUPS, SKILLS, type Template } from "@/lib/ai/stud
 import type { Dataset, Filter, StudioDashboard, StudioWidget, Viz } from "@/lib/ai/studio/types";
 import { WidgetView, computeWidget, label as dimLabel, DrillHint, type DrillSel } from "@/components/admin/ai-studio/widget-view";
 import { DrillDrawer } from "@/components/admin/ai-studio/drill-drawer";
+import { CardEditor } from "@/components/admin/ai-studio/card-editor";
+import { BorderBeam } from "@/components/ui/border-beam";
+import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
 import { ShareCenter } from "@/components/admin/share-center";
 import { downloadExcel } from "@/lib/export";
 import { addTask } from "@/lib/ai/tasks";
@@ -121,6 +124,10 @@ export default function AiAssistantPage() {
   const [sharing, setSharing] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
   const [activeTpl, setActiveTpl] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const [askFocus, setAskFocus] = useState(false);
+  const [exIdx, setExIdx] = useState(0);
+  useEffect(() => { const t = setInterval(() => setExIdx((i) => i + 1), 3200); return () => clearInterval(t); }, []);
   const pendingSkill = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const globals = useMemo(() => dash?.filters ?? [], [dash?.filters]);
@@ -227,6 +234,20 @@ export default function AiAssistantPage() {
   const h = hist.current;
   const fieldLabel = (k: string) => datasets.flatMap((d) => d.fields).find((f) => f.key === k)?.label ?? k;
 
+  const EXAMPLES = dash
+    ? [L("ทำไมสาขาที่ยอดตกถึงตก", "Why did the weakest branch drop?", "为何下滑"), L("เพิ่มตารางไขว้ สาขา × แบรนด์", "Add branch × brand pivot", "加交叉表"), L("เปลี่ยนแนวโน้มเป็นรายสัปดาห์", "Make trends weekly", "改为每周"), L("สรุปให้ผู้บริหาร 3 ข้อ", "3-point exec summary", "三点摘要")]
+    : [L("สาขาไหนยอดตก และตกเพราะอะไร", "Which branches dropped and why?", "哪些门店下滑"), L("ทำไมบิลเฉลี่ยลด", "Why is average bill down?", "客单价为何下降"), L("สินค้าไหนควรเติมสต๊อกด่วน", "What needs restocking?", "补货"), L("พนักงานคนไหนต้องพัฒนา", "Which staff need coaching?", "员工")];
+  const example = EXAMPLES[exIdx % EXAMPLES.length];
+  const addCard = () => {
+    if (!dash) return;
+    const d0 = datasets[0]; if (!d0) return;
+    const dim = d0.fields.find((f) => f.key === "branch") ?? d0.fields.find((f) => f.role === "dimension");
+    const m = d0.fields.find((f) => f.key === "net") ?? d0.fields.find((f) => f.key === "amount") ?? d0.fields.find((f) => f.role === "measure");
+    if (!m) return;
+    const nw: StudioWidget = { id: `c${Date.now()}`, title: L("การ์ดใหม่", "New card", "新卡片"), viz: dim ? "bar" : "kpi", query: { dataset: d0.id, ...(d0.id === "sales_bills" ? { filters: [{ field: "is_sale", op: "eq" as const, value: true }] } : {}), groupBy: dim ? [{ field: dim.key }] : [], measures: [{ as: m.key, agg: "sum", field: m.key, label: m.label, unit: m.unit }], limit: 10 } };
+    setDash(lintDashboard({ ...dash, widgets: [...dash.widgets, nw] }, datasets).dashboard);
+    setTimeout(() => { const el = document.getElementById(`card-${nw.id}`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); setEditing({ id: nw.id, rect: el.getBoundingClientRect() }); } }, 120);
+  };
   const ICON = { exec: Briefcase, branch: Store, product: ShoppingBag, staff: UserRound, promo: Tag, channel: CreditCard, stock: Boxes, customers: Users, time: Clock, brand: Award, profit: TrendingUp, void: Ban } as const;
   const tpls = TEMPLATES.filter((t) => !t.cost || showCost);
   const groupsT = (Object.keys(TEMPLATE_GROUPS) as (keyof typeof TEMPLATE_GROUPS)[]).map((g) => ({ g, label: TEMPLATE_GROUPS[g], items: tpls.filter((t) => t.group === g) })).filter((x) => x.items.length);
@@ -365,26 +386,17 @@ export default function AiAssistantPage() {
           ) : null}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {dash.widgets.map((w) => {
+            {dash.widgets.map((w, i) => {
               const isKpi = w.viz === "kpi" || w.viz === "kpi_top";
               const ds = byId.get(w.query.dataset);
               const own = ds ? globals.filter((g) => ds.fields.some((f) => f.key === g.field)) : [];
               return (
-                <div key={w.id} className={`rounded-2xl border border-line bg-surface p-4 ${isKpi ? "" : w.span === 2 ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2 lg:col-span-2"}`}>
+                <div key={w.id} id={`card-${w.id}`} style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }} className={`page-enter group/card relative rounded-2xl border bg-surface p-4 transition-all duration-300 hover:shadow-card hover:-translate-y-0.5 ${editing?.id === w.id ? "border-brand ring-2 ring-brand/15" : "border-line hover:border-ink/20"} ${isKpi ? "" : w.span === 2 ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2 lg:col-span-2"}`}>
                   <div className="flex items-start gap-2 mb-2">
-                    <div className="min-w-0 flex-1"><p className="text-[13px] font-semibold truncate" title={w.title}>{w.title}</p>{w.subtitle ? <p className="text-[11px] text-muted truncate">{w.subtitle}</p> : null}</div>
-                    <details className="relative shrink-0">
-                      <summary className="list-none cursor-pointer h-7 w-7 grid place-items-center rounded-md text-muted hover:bg-surface2">⋯</summary>
-                      <div className="absolute right-0 mt-1 w-52 z-30 bg-surface border border-line rounded-xl shadow-pop p-1.5 space-y-1 text-xs">
-                        <label className="block px-2 py-1 text-[11px] text-muted">{L("ชนิดกราฟ", "Chart type", "图表类型")}
-                          <select value={w.viz} onChange={(e) => patchWidget(w.id, { viz: e.target.value as Viz })} className="mt-1 w-full h-8 rounded-md border border-line bg-surface px-1 text-xs text-ink">
-                            {(Object.keys(VIZ_LABEL) as Viz[]).map((v) => <option key={v} value={v}>{VIZ_LABEL[v]}</option>)}
-                          </select></label>
-                        {!isKpi ? <button onClick={() => patchWidget(w.id, { span: w.span === 2 ? 1 : 2 })} className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface2">{w.span === 2 ? L("ครึ่งความกว้าง", "Half width", "半宽") : L("เต็มความกว้าง", "Full width", "全宽")}</button> : null}
-                        <button onClick={() => { setChat(L(`ปรับการ์ด “${w.title}”: `, `Adjust card “${w.title}”: `, `调整卡片“${w.title}”：`)); document.getElementById("ai-chat")?.focus(); }} className="w-full text-left px-2 py-1.5 rounded-md hover:bg-surface2 inline-flex items-center gap-1.5"><MessageSquarePlus size={12} />{L("ให้ AI ปรับการ์ดนี้", "Ask AI to adjust", "让 AI 调整")}</button>
-                        <button onClick={() => setDash({ ...dash, widgets: dash.widgets.filter((x) => x.id !== w.id) })} className="w-full text-left px-2 py-1.5 rounded-md hover:bg-danger/5 text-danger inline-flex items-center gap-1.5"><Trash2 size={12} />{L("ลบการ์ด", "Remove", "删除")}</button>
-                      </div>
-                    </details>
+                    <button onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} title={L("กดเพื่อปรับการ์ดนี้ (ชนิดกราฟ · แยกตาม · ตัวชี้วัด · สั่ง AI)", "Click to adjust this card", "点击调整")} className="min-w-0 flex-1 text-left">
+                      <p className="text-[13px] font-semibold truncate group-hover/card:text-brand transition-colors" title={w.title}>{w.title}</p>{w.subtitle ? <p className="text-[11px] text-muted truncate">{w.subtitle}</p> : null}
+                    </button>
+                    <button onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} className="shrink-0 h-7 px-2 rounded-lg text-[11px] text-muted border border-transparent opacity-0 group-hover/card:opacity-100 hover:border-line hover:text-ink inline-flex items-center gap-1 transition"><Wand2 size={12} />{L("ปรับ", "Edit", "调整")}</button>
                   </div>
                   <WidgetView w={w} ds={ds} extra={globals}
                     onDrill={ds ? (s: DrillSel) => setDrill({ ds, base: [...(w.query.filters ?? []), ...own], own: s.filters, crumbs: [w.title, s.label] }) : undefined} />
@@ -392,6 +404,9 @@ export default function AiAssistantPage() {
                 </div>
               );
             })}
+            <button onClick={addCard} className="page-enter sm:col-span-2 lg:col-span-4 h-16 rounded-2xl border-2 border-dashed border-line text-sm text-muted hover:text-brand hover:border-brand/40 hover:bg-brand/[0.03] inline-flex items-center justify-center gap-2 transition">
+              <LayoutTemplate size={15} />{L("เพิ่มการ์ด — เลือกกราฟ/ข้อมูลเองได้ หรือพิมพ์บอก AI ด้านขวา", "Add a card — pick it yourself or ask AI", "添加卡片")}
+            </button>
           </div>
 
         </div>
@@ -401,12 +416,22 @@ export default function AiAssistantPage() {
 
       {/* ── แผงผู้ช่วย AI (แบบเครื่องมือเดิม) ── */}
       <aside className="lg:sticky lg:top-4 space-y-3">
-        <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5">
-          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Sparkles size={14} className="text-brand" />{dash ? L("ถามต่อ / สั่งปรับแดชบอร์ด", "Follow up / adjust", "追问 / 调整") : L("ถาม AI", "Ask AI", "问 AI")}</p>
-          <textarea id="ai-chat" rows={3} value={dash ? chat : goal} onChange={(e) => (dash ? setChat(e.target.value) : setGoal(e.target.value))} disabled={busy}
+        <BorderBeam radius={22} variant="colorful" active={askFocus || busy} full={busy} duration={busy ? 2.4 : 5}>
+        <div className="rounded-[22px] bg-surface p-3.5 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <span className="h-9 w-9 shrink-0"><VoicePoweredOrb active={busy || askFocus} /></span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold leading-tight">{dash ? L("ถามต่อ / สั่งปรับแดชบอร์ด", "Follow up / adjust", "追问 / 调整") : L("ถาม AI", "Ask AI", "问 AI")}</p>
+              <p className="text-[11px] text-muted leading-tight">{busy ? L("กำลังคิดและทดลองคำนวณจากข้อมูลจริง…", "Thinking with your real numbers…", "思考中…") : L("ตอบจากตัวเลขจริง ตรวจทุกการ์ด", "Answers from real numbers, every card verified", "基于真实数据")}</p>
+            </div>
+          </div>
+          <div className="relative">
+          {!(dash ? chat : goal) ? <span key={exIdx} className="pointer-events-none absolute left-3 top-2 right-3 text-sm text-muted/80 animate-[pageIn_.5s_ease-out]">{L("ลองถาม: ", "Try: ", "试试：")}{example}</span> : null}
+          <textarea id="ai-chat" rows={3} onFocus={() => setAskFocus(true)} onBlur={() => setAskFocus(false)} value={dash ? chat : goal} onChange={(e) => (dash ? setChat(e.target.value) : setGoal(e.target.value))} disabled={busy}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (dash) { if (chat.trim()) void ask(chat, false); } else void ask(goal, true); } }}
-            placeholder={dash ? L("เช่น ‘ทำไมสาขา X ตก’ ‘เพิ่มตารางไขว้สาขา × แบรนด์’ ‘เปลี่ยนเป็นรายเดือน’", "e.g. ‘why did branch X drop’ ‘add branch × brand pivot’", "例如：为何门店下滑") : L("ถามอะไรก็ได้ เช่น ‘สาขาไหนยอดตกเพราะอะไร’ — หรือเว้นว่างให้ AI เลือกมุมที่สำคัญเอง", "Ask anything, or leave empty to let AI decide", "随便问，或留空让 AI 决定")}
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm resize-none" />
+            className="w-full rounded-xl border border-line bg-surface/60 px-3 py-2 text-sm resize-none focus:outline-none focus:border-brand/40" />
+          {!(dash ? chat : goal) ? <button type="button" onClick={() => (dash ? setChat(example) : setGoal(example))} className="absolute right-2 bottom-2 h-6 px-2 rounded-md text-[10.5px] text-muted hover:text-brand bg-surface2/80">{L("ใช้คำถามนี้", "Use this", "使用")} ↵</button> : null}
+          </div>
           <div className="flex gap-2">
             {busy ? <button onClick={() => abort.current?.abort()} className="flex-1 h-10 rounded-xl border border-line text-sm inline-flex items-center justify-center gap-2"><X size={15} />{L("หยุด", "Stop", "停止")}</button>
               : dash ? (
@@ -414,7 +439,9 @@ export default function AiAssistantPage() {
                   <button onClick={() => chat.trim() && void ask(chat, false)} disabled={!ready || !chat.trim()} className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50"><Send size={14} />{L("ส่ง", "Send", "发送")}</button>
                   <button onClick={() => void ask(chat, true)} disabled={!ready} title={L("ออกแบบใหม่ทั้งหมด", "Redesign from scratch", "重新设计")} className="h-10 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 disabled:opacity-50"><Wand2 size={14} />{L("ออกแบบใหม่", "Redesign", "重新设计")}</button>
                 </>
-              ) : <button onClick={() => void ask(goal, true)} disabled={!ready} className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50"><Wand2 size={15} />{L("ให้ AI ออกแบบ", "Design with AI", "AI 设计")}</button>}
+              ) : <button onClick={() => void ask(goal, true)} disabled={!ready} className="group relative overflow-hidden flex-1 h-10 rounded-xl bg-gradient-to-r from-brand to-[#9b7bf0] text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50 shadow-sm hover:shadow-md transition-shadow">
+                  <span className="absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent skew-x-[-20deg] animate-[shdSweep_2.8s_ease-in-out_infinite]" />
+                  <Wand2 size={15} className="relative transition-transform group-hover:rotate-12" /><span className="relative">{L("ให้ AI ออกแบบ", "Design with AI", "AI 设计")}</span></button>}
           </div>
           {busy || progress.length ? (
             <ol className="space-y-1 text-[11.5px] max-h-44 overflow-auto rounded-xl bg-surface2/60 p-2">
@@ -422,6 +449,9 @@ export default function AiAssistantPage() {
               {busy && !progress.length ? <li className="flex items-center gap-1.5 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังเริ่ม…", "Starting…", "开始…")}</li> : null}
             </ol>
           ) : null}
+          </div>
+        </BorderBeam>
+        <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5 empty:hidden">
           {dash?.questions?.length ? (
             <div className="space-y-1">
               <p className="text-[11px] text-muted">{L("ถามต่อได้เลย", "Suggested follow-ups", "建议追问")}</p>
@@ -449,6 +479,12 @@ export default function AiAssistantPage() {
       </aside>
       </div>
 
+      {editing && dash ? (() => { const w = dash.widgets.find((x) => x.id === editing.id); if (!w) return null; return (
+        <CardEditor w={w} ds={byId.get(w.query.dataset)} anchor={editing.rect} L={L} onClose={() => setEditing(null)}
+          onPatch={(pt) => patchWidget(w.id, pt)}
+          onAsk={(t) => { setEditing(null); void ask(L(`ปรับการ์ด “${w.title}”: ${t}`, `Adjust card “${w.title}”: ${t}`, `调整卡片“${w.title}”：${t}`), false); }}
+          onDuplicate={() => { const c = { ...w, id: `c${Date.now()}`, title: `${w.title} (สำเนา)` }; const idx = dash.widgets.findIndex((x) => x.id === w.id); const ws = [...dash.widgets]; ws.splice(idx + 1, 0, c); setDash(lintDashboard({ ...dash, widgets: ws }, datasets).dashboard); setEditing(null); }}
+          onRemove={() => { setDash({ ...dash, widgets: dash.widgets.filter((x) => x.id !== w.id) }); setEditing(null); }} />); })() : null}
       {drill ? <DrillDrawer ds={drill.ds} base={[...drill.base, ...drill.own]} crumbs={drill.crumbs} onClose={() => setDrill(null)}
         onApplyGlobal={(fs) => addGlobals(fs.filter((f) => !drill.base.includes(f)))} /> : null}
       {sharing && savedId ? <ShareCenter kind="ai_dashboard" id={savedId} publicPath="/share/dashboard/" snapshot={snapshot} onClose={() => setSharing(false)} onChanged={() => void loadSaved()} /> : null}

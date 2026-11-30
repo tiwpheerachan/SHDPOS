@@ -241,6 +241,9 @@ body {
 .drawer-in { animation: slideInRight 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
 
 @keyframes shimmer { 100% { transform: translateX(100%); } }
+/* แสงวิ่งผ่านปุ่ม AI */
+@keyframes shdSweep { 0% { transform: translateX(-120%) skewX(-20deg); } 60%, 100% { transform: translateX(360%) skewX(-20deg); } }
+@media (prefers-reduced-motion: reduce) { [class*="shdSweep"] { animation: none !important; } }
 .skeleton {
   position: relative;
   overflow: hidden;
