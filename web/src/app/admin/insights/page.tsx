@@ -493,9 +493,16 @@ export default function AiAssistantPage() {
         </BorderBeam>
         <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5 empty:hidden">
           {dash?.questions?.length ? (
-            <div className="space-y-1">
-              <p className="text-[11px] text-muted">{L("ถามต่อได้เลย", "Suggested follow-ups", "建议追问")}</p>
-              <div className="flex flex-wrap gap-1.5">{dash.questions.map((q) => <button key={q} disabled={busy} onClick={() => void ask(q, false)} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] hover:border-brand hover:text-brand disabled:opacity-50 text-left">{q}</button>)}</div>
+            <div className="space-y-1.5">
+              <p className="text-[13px] font-semibold flex items-center gap-1.5"><MessageSquarePlus size={14} className="text-brand" />{L("ถามต่อได้เลย", "Suggested follow-ups", "建议追问")}<span className="ml-auto text-[10.5px] font-normal text-muted">{L("AI แนะนำจากแดชบอร์ดนี้", "From this dashboard", "基于当前")}</span></p>
+              <div className="space-y-1">{dash.questions.map((q, i) => (
+                <button key={q} disabled={busy} onClick={() => void ask(q, false)} style={{ animationDelay: `${i * 50}ms` }}
+                  className="page-enter group w-full flex items-start gap-2.5 rounded-xl border border-line/70 bg-surface px-3 py-2.5 text-left text-[12px] leading-relaxed hover:border-brand/40 hover:bg-brand/[0.03] disabled:opacity-50 transition-colors">
+                  <span className="mt-[1px] h-5 w-5 shrink-0 grid place-items-center rounded-full bg-brand/10 text-brand text-[10px] font-semibold tnum">{i + 1}</span>
+                  <span className="flex-1 min-w-0">{q}</span>
+                  <Send size={12} className="mt-1 shrink-0 text-muted opacity-0 group-hover:opacity-100 group-hover:text-brand transition" />
+                </button>
+              ))}</div>
             </div>
           ) : null}
         </div>
@@ -507,7 +514,7 @@ export default function AiAssistantPage() {
               <p className="text-[11px] text-muted mb-1">{g.group}</p>
               <div className="flex flex-col gap-1">
                 {g.items.filter((q) => showCost || !q.includes("กำไร")).map((q) => (
-                  <button key={q} disabled={busy} onClick={() => runSkill(q, g.needs)} className="group text-left text-[12px] rounded-lg px-2 py-1.5 hover:bg-surface2 disabled:opacity-50 inline-flex items-start gap-1.5">
+                  <button key={q} disabled={busy} onClick={() => runSkill(q, g.needs)} className="group text-left text-[12px] leading-relaxed rounded-lg px-2 py-1.5 hover:bg-surface2 disabled:opacity-50 inline-flex items-start gap-1.5">
                     <ChevronDown size={12} className="-rotate-90 mt-0.5 text-muted group-hover:text-brand shrink-0" />{q}
                   </button>
                 ))}
