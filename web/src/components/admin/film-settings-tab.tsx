@@ -116,10 +116,23 @@ export function FilmSettingsTab({ editMode }: { editMode: boolean }) {
                   <td className="px-4 py-2 font-medium">{d.series.find((x) => x.code === s.series_code)?.name}</td>
                   <td className="px-3 py-2"><b className="tnum">{s.shade}%</b> <span className="text-xs text-muted">({s.model_code})</span></td>
                   <td className="px-3 py-2">
+                    {s.rolls?.length ? (
+                      <div className="space-y-1">
+                        {s.rolls.map((r, i) => (
+                          <div key={r.product_id} className="flex items-center gap-2 text-xs" translate="no">
+                            <span className={`shrink-0 w-5 h-5 rounded-full grid place-items-center text-[10px] ${i === 0 ? "bg-ink text-surface" : "bg-surface2 text-muted"}`}>{i + 1}</span>
+                            <span className="font-mono">{r.sku}</span>
+                            {r.roll_sqft ? <span className="text-muted">· {L(`ม้วน ${r.roll_sqft} ตร.ฟุต`, `${r.roll_sqft} sq ft roll`, `${r.roll_sqft} 平方英尺/卷`)}</span> : null}
+                          </div>
+                        ))}
+                        <p className="text-[10.5px] text-muted">{L("ตัดม้วนแรกที่สาขามีของพอ (ตามลำดับ) · ไม่มีม้วนไหนพอ = ม้วนที่เหลือมากสุด", "Uses the first roll (in order) the branch has enough of · otherwise the one with most left", "按顺序使用门店库存足够的第一卷 · 都不足则用剩余最多的")}</p>
+                      </div>
+                    ) : (
                     <Select value={s.stock_product_id ?? ""} disabled={!can || !!busy} className="!h-9 text-xs min-w-[220px]" onChange={(e) => void post({ action: "shade", ...s, stock_product_id: e.target.value || null }, "shade")}>
                       <option value="">{L("— ยังไม่ผูก —", "— not linked —", "— 未关联 —")}</option>
                       {d.rolls.map((r) => <option key={r.id} value={r.id}>{r.sku}{r.is_active ? "" : ` (${L("ปิด", "off", "停用")})`}</option>)}
                     </Select>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right"><NumCell value={s.feet_per_unit} disabled={!can} onSave={(v) => post({ action: "shade", ...s, feet_per_unit: v }, "shade")} /></td>
                   <td className="px-3 py-2 text-center"><input type="checkbox" checked={s.active} disabled={!can || !!busy} onChange={(e) => void post({ action: "shade", ...s, active: e.target.checked }, "shade")} className="accent-[rgb(var(--c-brand))]" /></td>
@@ -172,7 +185,9 @@ const headTone = (code: string) => HEAD_TONE[code] ?? HEAD_TONE.E;
 function BranchMatrix({ d, can, post, L, busy }: { d: Data; can: boolean; busy: string | null; post: (b: Record<string, unknown>, k: string, ok?: string) => Promise<boolean>; L: (a: string, b: string, c: string) => string }) {
   const [q, setQ] = useState("");
   const off = (bid: string, se: string, shade: number) => d.branch_off.some((o) => o.branch_id === bid && o.series_code === se && Number(o.shade) === shade);
-  const qty = (bid: string, pid: string | null) => (pid ? d.branch_stock.find((x) => x.branch_id === bid && x.product_id === pid)?.qty ?? 0 : 0);
+  // สต๊อกของความเข้ม = รวมทุกม้วน (ม้วนเต็ม + small pack + รหัสเก่า)
+  const qty = (bid: string, sh: { stock_product_id: string | null; rolls?: { product_id: string }[] }) => (sh.rolls?.length ? sh.rolls.map((r) => r.product_id) : sh.stock_product_id ? [sh.stock_product_id] : [])
+    .reduce((n, pid) => n + (d.branch_stock.find((x) => x.branch_id === bid && x.product_id === pid)?.qty ?? 0), 0);
   const unit = d.rules.stock_unit === "ft" ? L("ฟุต", "ft", "英尺") : L("ตร.ฟุต", "sq ft", "平方英尺");
   const cols = d.series.map((se) => ({ se, shades: d.shades.filter((x) => x.series_code === se.code && x.active) })).filter((c) => c.shades.length);
   const s = q.trim().toLowerCase();
@@ -207,7 +222,7 @@ function BranchMatrix({ d, can, post, L, busy }: { d: Data; can: boolean; busy: 
                   {cols.map(({ se, shades }) => shades.map((sh, i) => {
                     const enabled = !off(b.id, se.code, 0) && !off(b.id, se.code, sh.shade);
                     if (enabled) on++;
-                    const have = qty(b.id, sh.stock_product_id);
+                    const have = qty(b.id, sh);
                     return (
                       <td key={se.code + sh.shade} className={`px-2 py-2 text-center ${i === 0 ? "border-l border-line" : ""}`}>
                         <input type="checkbox" checked={enabled} disabled={!can || !!busy} aria-label={`${se.name} ${sh.shade}%`}

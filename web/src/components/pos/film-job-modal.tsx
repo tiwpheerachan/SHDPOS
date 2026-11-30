@@ -183,11 +183,11 @@ export function FilmJobModal({ open, onClose, branchId, stockOf, onAdd }: {
                 <div className="space-y-1.5">
                   <p className="text-[11px] text-muted flex items-center gap-1"><Layers size={12} />{L("ตัดสต๊อกม้วนฟิล์ม", "Film rolls used", "扣减膜卷")}</p>
                   {[...short.entries()].map(([pid, need]) => {
-                    const sh = cfg.shades.find((s) => s.stock_product_id === pid);
+                    const ln = result.quote!.lines.find((l) => l.product_id === pid);
                     const have = stockOf(pid);
                     return (
                       <div key={pid} className="flex items-center justify-between text-xs rounded-lg bg-surface px-2.5 py-1.5 border border-line">
-                        <span translate="no"><b>{sh?.model_code}</b> <span className="text-muted">{sh?.sku}</span></span>
+                        <span translate="no"><b>{ln?.model_code}</b> <span className="text-muted">{ln?.sku}</span></span>
                         <span className={`tnum ${have != null && have < need ? "text-danger font-semibold" : ""}`}>{need} {uLabel}{have != null ? <span className="text-muted"> / {L("มี", "have", "有")} {have.toLocaleString()}</span> : null}</span>
                       </div>
                     );

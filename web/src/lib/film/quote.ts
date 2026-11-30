@@ -11,7 +11,19 @@ export type FilmRules = { one_series_per_car: boolean; full_car_only: boolean; m
 export type FilmSize = { code: string; name_th: string; name_en: string; name_zh: string; hint_th?: string | null; sort: number };
 export type FilmPosition = { code: string; name_th: string; name_en: string; name_zh: string; sort: number };
 export type FilmSeries = { code: string; name: string; tagline_th?: string | null; tagline_en?: string | null; tagline_zh?: string | null; sort: number; active: boolean };
-export type FilmShade = { series_code: string; shade: number; model_code: string; stock_product_id: string | null; sku?: string | null; product_name?: string | null; feet_per_unit: number; active: boolean };
+/** ม้วนที่ใช้กับความเข้มนี้ได้ (ม้วนเต็ม / small pack / รหัสเก่า) · stock = ยอดพร้อมขายในสาขา (null = ไม่รู้ เช่นหน้าหลังบ้าน) */
+export type FilmRoll = { product_id: string; sku: string; name?: string | null; roll_sqft?: number | null; sort: number; stock?: number | null };
+export type FilmShade = { series_code: string; shade: number; model_code: string; stock_product_id: string | null; sku?: string | null; product_name?: string | null; feet_per_unit: number; active: boolean; rolls?: FilmRoll[] };
+
+/** เลือกม้วนที่จะตัด: ม้วนแรก (ตาม sort) ที่สาขามียอดพอ → ไม่มีม้วนไหนพอ = ม้วนที่เหลือมากสุด → ไม่รู้สต๊อก = ม้วนแรก */
+export function pickRoll(sh: FilmShade, need: number): { product_id: string; sku: string } | null {
+  const rolls = [...(sh.rolls ?? [])].sort((a, b) => a.sort - b.sort);
+  if (!rolls.length) return sh.stock_product_id ? { product_id: sh.stock_product_id, sku: sh.sku ?? "" } : null;
+  const enough = rolls.find((r) => (r.stock ?? 0) >= need);
+  if (enough) return enough;
+  const most = rolls.reduce((m, r) => ((r.stock ?? 0) > (m.stock ?? 0) ? r : m), rolls[0]);
+  return (most.stock ?? 0) > 0 ? most : rolls[0];
+}
 export type FilmConfigData = {
   rules: FilmRules;
   sizes: FilmSize[];
@@ -22,7 +34,7 @@ export type FilmConfigData = {
   prices: Record<string, number>;                 // `${series}|${size}|${position|ALL}` → ราคา
 };
 export type FilmJob = { size: string; series: string; positions: { code: string; shade: number; series?: string }[] };
-export type FilmLine = { product_id: string; sku: string; qty: number; unit_price: number; label: string };
+export type FilmLine = { product_id: string; sku: string; qty: number; unit_price: number; label: string; model_code?: string };
 export type FilmQuote = { price: number; label: string; feet: number; sqft: number; unit: "sqft" | "ft"; positions: { code: string; series: string; shade: number; model_code: string; feet: number; sqft: number }[]; lines: FilmLine[] };
 
 export class FilmError extends Error {}
@@ -46,7 +58,7 @@ export function quoteFilmJob(cfg: FilmConfigData, job: FilmJob, L: (th: string, 
     if (!se) throw new FilmError(L("เลือกรุ่นฟิล์มก่อน", "Choose a film series", "请选择膜系列"));
     const sh = cfg.shades.find((x) => x.series_code === series && x.shade === p.shade && x.active);
     if (!sh) throw new FilmError(L(`${se.name} ไม่มีความเข้ม ${p.shade}%`, `${se.name} has no ${p.shade}% shade`, `${se.name} 无 ${p.shade}% 深度`));
-    if (!sh.stock_product_id) throw new FilmError(L(`ยังไม่ได้ผูกม้วนฟิล์ม ${sh.model_code}`, `${sh.model_code} has no film roll linked`, `${sh.model_code} 未关联膜卷`));
+    if (!sh.stock_product_id && !sh.rolls?.length) throw new FilmError(L(`ยังไม่ได้ผูกม้วนฟิล์ม ${sh.model_code}`, `${sh.model_code} has no film roll linked`, `${sh.model_code} 未关联膜卷`));
     if (!allPos.includes(p.code)) throw new FilmError(L("ตำแหน่งไม่ถูกต้อง", "Invalid position", "位置无效"));
     const sqft = cfg.areas[job.size]?.[p.code];
     if (!sqft) throw new FilmError(L("ยังไม่ได้ตั้งพื้นที่ของตำแหน่งนี้", "Area not set for this position", "该位置未设置面积"));
@@ -72,17 +84,21 @@ export function quoteFilmJob(cfg: FilmConfigData, job: FilmJob, L: (th: string, 
 
   // ตัดสต๊อกต่อม้วน (รวมทุกตำแหน่งที่ใช้ม้วนเดียวกัน) — หน่วยตามค่าตั้ง (ตร.ฟุต หรือ ฟุต)
   const unit = R.stock_unit === "ft" ? "ft" : "sqft";
-  const byRoll = new Map<string, { sh: FilmShade; feet: number }>();
+  //   รวมต่อความเข้ม แล้วเลือกม้วนที่สาขามี (ม้วนเต็ม / small pack) ตามยอดที่ต้องใช้
+  const byShade = new Map<string, { sh: FilmShade; feet: number }>();
   for (const u of used) {
-    const k = u.sh.stock_product_id!;
-    const cur = byRoll.get(k) ?? { sh: u.sh, feet: 0 };
+    const k = `${u.series}|${u.shade}`;
+    const cur = byShade.get(k) ?? { sh: u.sh, feet: 0 };
     cur.feet += unit === "sqft" ? u.sqft : u.feet; // "feet" = ปริมาณในหน่วยตัดสต๊อก
-    byRoll.set(k, cur);
+    byShade.set(k, cur);
   }
-  const rolls = [...byRoll.entries()].map(([pid, v]) => {
+  const rolls = [...byShade.values()].map((v) => {
     const raw = v.feet / (v.sh.feet_per_unit || 1);
-    const qty = R.round_up_feet ? Math.ceil(raw - 1e-9) : Math.round(raw * 1000) / 1000;
-    return { pid, sh: v.sh, feet: v.feet, qty: Math.max(qty, R.round_up_feet ? 1 : 0.001) };
+    const qty0 = R.round_up_feet ? Math.ceil(raw - 1e-9) : Math.round(raw * 1000) / 1000;
+    const qty = Math.max(qty0, R.round_up_feet ? 1 : 0.001);
+    const roll = pickRoll(v.sh, qty);
+    if (!roll) throw new FilmError(L(`ยังไม่ได้ผูกม้วนฟิล์ม ${v.sh.model_code}`, `${v.sh.model_code} has no film roll linked`, `${v.sh.model_code} 未关联膜卷`));
+    return { pid: roll.product_id, sku: roll.sku, sh: v.sh, feet: v.feet, qty };
   }).sort((a, b) => a.sh.model_code.localeCompare(b.sh.model_code));
 
   // แบ่งราคาเป็นสตางค์ตามสัดส่วนฟุต (เศษให้ตัวที่เศษมากสุด) แล้วแตกบรรทัดให้ ราคา×จำนวน ลงตัว
@@ -103,12 +119,12 @@ export function quoteFilmJob(cfg: FilmConfigData, job: FilmJob, L: (th: string, 
     const total = base[i];
     const intQty = Number.isInteger(r.qty);
     const lineLabel = `${label} · ${r.sh.model_code}`;
-    if (!intQty) { lines.push({ product_id: r.pid, sku: r.sh.sku ?? "", qty: r.qty, unit_price: r2(total / 100 / r.qty), label: lineLabel }); return; }
+    if (!intQty) { lines.push({ product_id: r.pid, sku: r.sku, qty: r.qty, unit_price: r2(total / 100 / r.qty), label: lineLabel, model_code: r.sh.model_code }); return; }
     const u = Math.floor(total / r.qty), rem = total - u * r.qty;
-    if (rem === 0) lines.push({ product_id: r.pid, sku: r.sh.sku ?? "", qty: r.qty, unit_price: u / 100, label: lineLabel });
+    if (rem === 0) lines.push({ product_id: r.pid, sku: r.sku, qty: r.qty, unit_price: u / 100, label: lineLabel, model_code: r.sh.model_code });
     else {
-      if (r.qty > 1) lines.push({ product_id: r.pid, sku: r.sh.sku ?? "", qty: r.qty - 1, unit_price: u / 100, label: lineLabel });
-      lines.push({ product_id: r.pid, sku: r.sh.sku ?? "", qty: 1, unit_price: (u + rem) / 100, label: lineLabel });
+      if (r.qty > 1) lines.push({ product_id: r.pid, sku: r.sku, qty: r.qty - 1, unit_price: u / 100, label: lineLabel, model_code: r.sh.model_code });
+      lines.push({ product_id: r.pid, sku: r.sku, qty: 1, unit_price: (u + rem) / 100, label: lineLabel, model_code: r.sh.model_code });
     }
   });
   if (lines.some((l) => l.unit_price <= 0)) throw new FilmError(L("ราคางานต่ำเกินไปสำหรับจำนวนฟุต", "Job price too low for the footage", "价格相对用量过低"));

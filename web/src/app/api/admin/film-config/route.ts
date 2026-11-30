@@ -33,6 +33,8 @@ async function guard(req: NextRequest, write: boolean) {
   return { profile, authz, can };
 }
 
+const rollsOf = (s: { stock_product_id: string | null; rolls?: { product_id: string }[] }) => s.rolls?.length ? s.rolls.map((r) => r.product_id) : s.stock_product_id ? [s.stock_product_id] : [];
+
 export async function GET(req: NextRequest) {
   const g = await guard(req, false);
   if ("err" in g) return g.err;
@@ -45,7 +47,7 @@ export async function GET(req: NextRequest) {
       sb.from("products").select("id,sku,name_th,unit,is_active").or(`brand_id.eq.${cfg.brand_id ?? "00000000-0000-0000-0000-000000000000"},sku.ilike.%film%,name_th.ilike.%film%`).order("sku").limit(500),
     ]);
     // สาขาที่เกี่ยวข้อง = ขายแบรนด์ฟิล์ม หรือมีม้วนฟิล์มในสต๊อก (ในขอบเขตผู้ใช้)
-    const rollIds = cfg.shades.map((s) => s.stock_product_id).filter((x): x is string => !!x);
+    const rollIds = [...new Set(cfg.shades.flatMap(rollsOf))]; // ม้วนทุกตัว (ม้วนเต็ม / small pack / รหัสเก่า)
     const scope = await visibleBranchIds(g.authz);
     let sq = sb.from("stock_levels").select("branch_id,product_id,qty_on_hand").in("product_id", rollIds.length ? rollIds : ["00000000-0000-0000-0000-000000000000"]);
     if (scope) sq = sq.in("branch_id", scope.length ? scope : ["00000000-0000-0000-0000-000000000000"]);
@@ -147,12 +149,12 @@ export async function POST(req: NextRequest) {
       const scope = await visibleBranchIds(g.authz);
       if (scope && !scope.includes(bid)) return reply({ error: "สาขานี้อยู่นอกขอบเขตของคุณ" }, 403);
       const cfg = await loadFilmConfig(sb);
-      const ids = cfg.shades.map((s) => s.stock_product_id).filter((x): x is string => !!x);
+      const ids = [...new Set(cfg.shades.flatMap(rollsOf))];
       const st = await sb.from("stock_levels").select("product_id,qty_on_hand").eq("branch_id", bid).in("product_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
       const has = new Set((st.data ?? []).filter((x) => Number(x.qty_on_hand) > 0).map((x) => x.product_id as string));
       const del = await sb.from("film_branch_off").delete().eq("branch_id", bid).neq("shade", 0);
       if (del.error) return reply({ error: del.error.message }, 500);
-      const offRows = cfg.shades.filter((s) => !s.stock_product_id || !has.has(s.stock_product_id)).map((s) => ({ branch_id: bid, series_code: s.series_code, shade: s.shade }));
+      const offRows = cfg.shades.filter((s) => !rollsOf(s).some((pid) => has.has(pid))) // มีม้วนไหนของความเข้มนี้ก็ได้ = เปิด.map((s) => ({ branch_id: bid, series_code: s.series_code, shade: s.shade }));
       r = offRows.length ? await sb.from("film_branch_off").upsert(offRows, { onConflict: "branch_id,series_code,shade" }) : { error: null };
       break;
     }

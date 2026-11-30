@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
     ]);
     // สาขานี้มีงานติดฟิล์มไหม — ตัดสินที่เซิร์ฟเวอร์ครั้งเดียว (หน้าร้านไม่ต้องรอข้อมูลหลายแหล่ง กันปุ่มขึ้นบ้างไม่ขึ้นบ้าง)
     //   มีความเข้มที่เปิดในสาขา และ (สาขาขายแบรนด์ฟิล์ม หรือมีม้วนในสต๊อก)
-    const rollIds = cfg.shades.filter((s) => s.active && s.stock_product_id).map((s) => s.stock_product_id as string);
+    // ม้วนทุกตัวของความเข้มที่เปิด (ม้วนเต็ม / small pack / รหัสเก่า)
+    const rollIds = [...new Set(cfg.shades.filter((s) => s.active).flatMap((s) => s.rolls?.length ? s.rolls.map((r) => r.product_id) : s.stock_product_id ? [s.stock_product_id] : []))];
     const sells = !!cfg.brand_id && (bm.map[branch] ?? []).includes(cfg.brand_id);
     let hasRoll = false;
     if (!sells && rollIds.length) {
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
       hasRoll = !!st.data?.length;
     }
     const available = rollIds.length > 0 && cfg.series.some((s) => s.active) && (sells || hasRoll);
-    const roll_ids = cfg.shades.map((s) => s.stock_product_id).filter(Boolean);
+    const roll_ids = [...new Set(cfg.shades.flatMap((s) => [s.stock_product_id, ...(s.rolls ?? []).map((r) => r.product_id)]).filter(Boolean))];
     return NextResponse.json({ ...cfg, cars: cars.data ?? [], available, roll_ids }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "ผิดพลาด" }, { status: e instanceof PosError ? e.status : 503 });
