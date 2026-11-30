@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, ArrowUpRight, ArrowRight, FileDown, AlertTriangle } from "lucide-react";
 import { CountUp, useArmed, EASE } from "@/components/admin/motion";
-import type { DrillStart } from "@/components/admin/customer-drill";
+import { adminSrc, type DrillStart, type CustSrc } from "@/components/admin/customer-drill";
 import { downloadExcel } from "@/lib/export";
 import { Avatar } from "@/components/ui";
 import { formatTHB, formatCompact } from "@/lib/money";
@@ -39,20 +39,22 @@ export type CustOverview = {
 export type CustSummary = CustOverview;
 
 export function CustomerDashboard({
-  L, brandId, branchId, days, onDays, onDrill, onOpen, onFollowups,
+  L, brandId, branchId, days, onDays, onDrill, onOpen, onFollowups, src, preset, publicView, onData,
 }: {
   L: L3; brandId?: string | null; branchId?: string | null; days: number; onDays: (d: number) => void;
-  onDrill: (s: DrillStart) => void; onOpen: (id: string) => void; onFollowups: () => void;
+  onDrill: (s: DrillStart) => void; onOpen?: (id: string) => void; onFollowups?: () => void;
+  /** หน้าแชร์สาธารณะ: ที่มาข้อมูล / ข้อมูลภาพนิ่ง / ซ่อนส่วนที่มีข้อมูลส่วนตัว */ src?: CustSrc; preset?: CustOverview | null; publicView?: boolean; onData?: (d: CustOverview) => void;
 }) {
   const [summary, setSummary] = useState<CustOverview | null>(null), [err, setErr] = useState("");
   useEffect(() => {
+    if (preset) { setSummary(preset); return; }
     let alive = true; setSummary(null); setErr("");
-    const p = new URLSearchParams({ overview: "1", days: String(days) }); if (brandId) p.set("brand_id", brandId); if (branchId) p.set("branch_id", branchId);
-    void fetch(`/api/admin/customers?${p}`).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) setSummary(j.overview); else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => alive && setErr("โหลดไม่สำเร็จ"));
+    void fetch((src ?? adminSrc(brandId, branchId))("overview", { days: String(days) })).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) { setSummary(j.overview); onData?.(j.overview); } else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => alive && setErr("โหลดไม่สำเร็จ"));
     return () => { alive = false; };
-  }, [brandId, branchId, days]);
+  }, [brandId, branchId, days, preset, src]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tasks, setTasks] = useState<{ open: number; overdue: number; today: number } | null>(null);
   useEffect(() => {
+    if (publicView) return;
     let alive = true;
     fetch("/api/admin/tasks?status=open").then((r) => (r.ok ? r.json() : null)).then((j) => {
       if (!alive || !j) return;
@@ -166,28 +168,40 @@ export function CustomerDashboard({
           </div>
         </Panel>
 
-        {/* ── 3) ซื้อล่าสุดเมื่อไร ── */}
-        <Panel className="col-span-12 lg:col-span-7" title={L("ลูกค้ายังเคลื่อนไหวอยู่ไหม", "Are customers still active?", "客户活跃度")} hint={L("นับจากวันที่ซื้อล่าสุด", "By last purchase", "按最近购买")} delay={120}>
-          <p className="text-[13px] text-muted">{L("ซื้อภายใน 90 วัน", "Bought within 90 days", "90天内购买")} <span className="text-ink font-semibold text-xl tnum ml-1"><CountUp value={active * 100} format={(n) => `${n.toFixed(0)}%`} /></span> <span className="text-[11px]">{L("ของลูกค้าที่ซื้อแล้ว", "of buyers", "的已购客户")}</span></p>
-          <div className="mt-4 space-y-2.5">
-            {recBuy.map((b, i) => <HBar key={b.label} onClick={() => onDrill({ title: L(`ซื้อล่าสุด ${b.label}`, `Last purchase ${b.label}`, `最近购买 ${b.label}`), f: { rec_band: String(i) }, by: "rfm" })} label={b.label} n={b.n} max={Math.max(...recBuy.map((x) => x.n), 1)} pct={b.n / recTotal} tone={i < 2 ? "rgb(var(--c-brand))" : i === 2 ? "rgb(var(--c-brand) / .55)" : "rgb(var(--c-muted) / .35)"} delay={150 + i * 70} />)}
+        {/* ── 3) ลูกค้ายังเคลื่อนไหวอยู่ไหม: การ์ดสถานะ 5 ใบ ── */}
+        <Panel className="col-span-12 lg:col-span-7" title={L("ลูกค้ายังเคลื่อนไหวอยู่ไหม", "Are customers still active?", "客户活跃度")} hint={L("กดการ์ดเพื่อดูรายชื่อและแยกย่อย", "Click a card for people & breakdown", "点击卡片查看名单与细分")} delay={120}>
+          <p className="text-[13px]">
+            <span className="text-[26px] font-semibold tnum align-[-3px]"><CountUp value={active * 100} format={(n) => `${n.toFixed(0)}%`} /></span>
+            <span className="text-muted ml-2">{L("ของลูกค้าที่ซื้อแล้ว ซื้อภายใน 90 วัน", "of buyers purchased in the last 90 days", "的已购客户在90天内购买")}</span>
+          </p>
+          <LifeBar parts={recBuy.map((b, i) => ({ n: b.n, color: LIFE[i].color }))} total={recTotal} />
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-4">
+            {recBuy.map((b, i) => (
+              <LifeTile key={b.label} i={i} label={L(LIFE[i].th, LIFE[i].en, LIFE[i].zh)} range={b.label} n={b.n} pct={b.n / recTotal} color={LIFE[i].color}
+                onClick={() => onDrill({ title: `${L(LIFE[i].th, LIFE[i].en, LIFE[i].zh)} · ${L("ซื้อล่าสุด", "last purchase", "最近购买")} ${b.label}`, f: { rec_band: String(i) }, by: "rfm", task: i >= 2 ? L("ติดต่อลูกค้าที่ห่างหาย", "Reach out to drifting customers", "") : undefined })} L={L} />
+            ))}
           </div>
         </Panel>
 
-        {/* ── 4) ระดับยอดซื้อสะสม: คน vs ยอด ── */}
-        <Panel className="col-span-12 lg:col-span-7" title={L("ใครสร้างยอดขาย", "Who drives revenue", "谁贡献营收")} hint={L("สัดส่วนคน เทียบสัดส่วนยอด ตามยอดซื้อสะสม", "Share of people vs share of spend", "人数占比 vs 消费占比")} delay={180}>
-          <div className="grid grid-cols-5 gap-3 items-end h-44 mt-1">
-            {d.spendBands.map((b, i) => <PairBar key={b.label} onClick={() => onDrill({ title: L(`ยอดสะสม ${b.label}`, `Spend ${b.label}`, `累计 ${b.label}`), f: { spend_band: String(i) }, by: "brand" })} max={pairMax} people={b.n / bandN} spend={b.sum / bandS} n={b.n} sum={b.sum} delay={200 + i * 80} L={L} />)}
+        {/* ── 4) ใครสร้างยอดขาย: % คน vs % ยอด รายระดับ ── */}
+        <Panel className={`col-span-12 ${publicView ? "" : "lg:col-span-7"}`} title={L("ใครสร้างยอดขาย", "Who drives revenue", "谁贡献营收")} hint={L("กดแถวเพื่อดูรายชื่อและแยกย่อย", "Click a row for people & breakdown", "点击行查看详情")} delay={180}>
+          {(() => {
+            const hiN = d.spendBands.slice(3).reduce((a, b) => a + b.n, 0), hiS = d.spendBands.slice(3).reduce((a, b) => a + b.sum, 0);
+            return <p className="text-[13px] mb-4">{L("ลูกค้ายอดสะสม ฿20k ขึ้นไป มีแค่", "Customers with ฿20k+ lifetime spend are only", "累计 ฿20k 以上的客户仅占")} <b className="tnum">{((hiN / bandN) * 100).toFixed(1)}%</b> {L("ของลูกค้า แต่สร้างยอด", "of customers but drive", "却贡献")} <b className="tnum text-brand">{((hiS / bandS) * 100).toFixed(0)}%</b> {L("ของยอดทั้งหมด", "of spend", "的消费")}</p>;
+          })()}
+          <div className="grid grid-cols-[88px_minmax(0,1fr)_auto] gap-x-3 text-[10.5px] text-muted px-2 pb-1.5">
+            <span>{L("ยอดสะสม", "Lifetime spend", "累计")}</span>
+            <span className="flex gap-4"><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-[rgb(var(--c-muted))]/35" />{L("% ของลูกค้า", "% of customers", "客户%")}</span><span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-brand" />{L("% ของยอดขาย", "% of spend", "消费%")}</span></span>
+            <span className="text-right">{L("ลูกค้า · ยอด", "People · spend", "人数 · 金额")}</span>
           </div>
-          <div className="grid grid-cols-5 gap-3 mt-2">{d.spendBands.map((b) => <span key={b.label} className="text-center text-[10.5px] text-muted">{b.label}</span>)}</div>
-          <div className="flex gap-4 mt-3 text-[11px] text-muted">
-            <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-line" />{L("% คน", "% people", "人数%")}</span>
-            <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 rounded-sm bg-brand" />{L("% ยอดซื้อ", "% spend", "消费%")}</span>
+          <div className="space-y-1">
+            {d.spendBands.map((b, i) => <BandRow key={b.label} label={b.label} n={b.n} sum={b.sum} people={b.n / bandN} spend={b.sum / bandS} max={pairMax} delay={200 + i * 80} L={L}
+              onClick={() => onDrill({ title: L(`ลูกค้ายอดสะสม ${b.label}`, `Customers ${b.label}`, `累计 ${b.label}`), f: { spend_band: String(i) }, by: "brand" })} />)}
           </div>
         </Panel>
 
-        {/* ── 5) งานติดตาม + เสี่ยงหาย ── */}
-        <div className="col-span-12 lg:col-span-5 space-y-4">
+        {/* ── 5) งานติดตาม + เสี่ยงหาย (ไม่แสดงในลิงก์สาธารณะ) ── */}
+        {publicView ? null : <div className="col-span-12 lg:col-span-5 space-y-4">
           <button onClick={onFollowups} className="page-enter group w-full text-left rounded-[22px] border border-line/70 bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card" style={{ animationDelay: "240ms" }}>
             <div className="flex items-center justify-between">
               <p className="text-[12px] text-muted flex items-center gap-1.5"><CalendarClock size={13} />{L("งานติดตามลูกค้าที่ค้างอยู่", "Open follow-ups", "待办跟进")}</p>
@@ -210,7 +224,7 @@ export function CustomerDashboard({
               <ul className="-mx-1">
                 {d.atRisk.map((r) => (
                   <li key={r.id}>
-                    <button onClick={() => onOpen(r.id)} className="group w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-surface2/70 transition-colors text-left">
+                    <button onClick={() => onOpen?.(r.id)} className="group w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 hover:bg-surface2/70 transition-colors text-left">
                       <Avatar name={r.name} size={26} />
                       <span className="min-w-0 flex-1"><span className="block text-[12.5px] font-medium truncate">{r.name}</span><span className="block text-[10.5px] text-muted tnum">{r.orders} {L("บิล", "bills", "单")} · {thb0(r.spend)}</span></span>
                       <span className="text-[11px] text-warn tnum">{r.recencyDays} {L("วัน", "d", "天")}</span>
@@ -220,7 +234,7 @@ export function CustomerDashboard({
               </ul>
             ) : <p className="text-xs text-muted py-3">{L("ยังไม่มีลูกค้าในกลุ่มนี้", "None right now", "暂无")}</p>}
           </Panel>
-        </div>
+        </div>}
 
         {/* ── 6) ลูกค้ายอดซื้อสูงสุด ── */}
         <Panel className="col-span-12" title={L("ลูกค้ายอดซื้อสูงสุด", "Top customers", "高价值客户")} delay={340}
@@ -229,7 +243,7 @@ export function CustomerDashboard({
             <ol className="grid md:grid-cols-2 gap-x-8">
               {d.top.map((r, i) => (
                 <li key={r.id} className="border-b border-line/50 last:border-0 md:[&:nth-last-child(2)]:border-0">
-                  <button onClick={() => onOpen(r.id)} className="group w-full flex items-center gap-3 py-2.5 text-left">
+                  <button onClick={() => onOpen?.(r.id)} className="group w-full flex items-center gap-3 py-2.5 text-left">
                     <span className="text-[11px] text-muted tnum w-5">{String(i + 1).padStart(2, "0")}</span>
                     <Avatar name={r.name} size={30} />
                     <div className="min-w-0 flex-1">
@@ -328,31 +342,55 @@ function Donut({ parts, total, center, label, onPick }: { parts: { key: string; 
   );
 }
 
-function HBar({ label, n, max, pct, tone, delay, onClick }: { label: string; n: number; max: number; pct: number; tone: string; delay: number; onClick: () => void }) {
-  const on = useArmed(delay);
+const LIFE = [
+  { th: "เพิ่งซื้อ", en: "Fresh", zh: "刚购买", color: "#2EA88A" },
+  { th: "ยังอุ่นอยู่", en: "Warm", zh: "活跃", color: "#7FC4A0" },
+  { th: "เริ่มห่าง", en: "Cooling", zh: "变冷", color: "#E0A35F" },
+  { th: "ใกล้หาย", en: "At risk", zh: "将流失", color: "#D77B6A" },
+  { th: "หายไปแล้ว", en: "Gone", zh: "已流失", color: "#B6BBC2" },
+];
+
+function LifeBar({ parts, total }: { parts: { n: number; color: string }[]; total: number }) {
+  const on = useArmed(120);
   return (
-    <button onClick={onClick} className="w-full grid grid-cols-[96px_minmax(0,1fr)_92px] items-center gap-3 text-[12px] rounded-lg -mx-1 px-1 py-0.5 hover:bg-surface2/70 transition-colors text-left">
-      <span className="text-muted">{label}</span>
-      <div className="h-2.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ background: tone, width: on ? `${(n / max) * 100}%` : 0, transition: `width 1s ${EASE}` }} /></div>
-      <span className="text-right tnum"><b className="font-semibold">{n.toLocaleString("th-TH")}</b> <span className="text-muted text-[10.5px]">{Math.round(pct * 100)}%</span></span>
+    <div className="mt-3 flex h-2.5 gap-[3px]">
+      {parts.map((p, i) => <div key={i} className="h-full rounded-full" style={{ background: p.color, flexBasis: 0, flexGrow: on ? Math.max(p.n, total * 0.004) : 0.0001, transition: `flex-grow 1s ${EASE} ${i * 70}ms` }} />)}
+    </div>
+  );
+}
+
+function LifeTile({ i, label, range, n, pct, color, onClick, L }: { i: number; label: string; range: string; n: number; pct: number; color: string; onClick: () => void; L: L3 }) {
+  const on = useArmed(200 + i * 80);
+  return (
+    <button onClick={onClick} className="group relative text-left rounded-2xl border border-line/70 bg-surface p-3 overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card hover:border-line">
+      <span className="absolute inset-x-0 bottom-0 transition-[height] duration-1000" style={{ height: on ? `${Math.max(4, pct * 100)}%` : 0, background: color, opacity: 0.12, transitionTimingFunction: EASE }} />
+      <span className="relative flex items-center gap-1.5 text-[12px] font-medium"><i className="h-2 w-2 rounded-full" style={{ background: color }} />{label}</span>
+      <span className="relative block text-[10.5px] text-muted mt-0.5">{range}</span>
+      <span className="relative block text-[20px] font-semibold tnum mt-2 leading-none"><CountUp value={n} delay={200 + i * 80} /></span>
+      <span className="relative flex items-center justify-between mt-1 text-[11px]">
+        <span className="tnum text-muted">{Math.round(pct * 100)}%</span>
+        <span className="inline-flex items-center gap-0.5 text-muted group-hover:text-ink transition-colors">{L("ดู", "View", "查看")}<ArrowRight size={11} className="transition-transform group-hover:translate-x-0.5" /></span>
+      </span>
     </button>
   );
 }
 
-function PairBar({ people, spend, n, sum, delay, L, max, onClick }: { onClick: () => void; max: number; people: number; spend: number; n: number; sum: number; delay: number; L: L3 }) {
+function BandRow({ label, n, sum, people, spend, max, delay, onClick, L }: { label: string; n: number; sum: number; people: number; spend: number; max: number; delay: number; onClick: () => void; L: L3 }) {
   const on = useArmed(delay);
-  const h = (v: number) => (on ? `${Math.max(2, (v / max) * 88)}%` : "0%");
+  const w = (v: number) => (on ? `${Math.max(1.5, (v / max) * 100)}%` : "0%");
+  const lever = spend > people * 1.5;
   return (
-    <div onClick={onClick} role="button" className="h-full flex items-end justify-center gap-1.5 cursor-pointer rounded-lg hover:bg-surface2/60 transition-colors" title={`${n.toLocaleString("th-TH")} ${L("คน", "people", "人")} · ฿${formatCompact(sum)}`}>
-      <div className="w-1/2 max-w-[26px] h-full flex flex-col justify-end items-center">
-        <span className="text-[10px] text-muted tnum mb-1">{Math.round(people * 100)}%</span>
-        <div className="w-full rounded-t-md bg-line" style={{ height: h(people), transition: `height .9s ${EASE}` }} />
-      </div>
-      <div className="w-1/2 max-w-[26px] h-full flex flex-col justify-end items-center">
-        <span className="text-[10px] font-semibold tnum mb-1">{Math.round(spend * 100)}%</span>
-        <div className="w-full rounded-t-md bg-brand" style={{ height: h(spend), transition: `height .9s ${EASE} 120ms` }} />
-      </div>
-    </div>
+    <button onClick={onClick} className="group w-full grid grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl px-2 py-2 text-left hover:bg-surface2/70 transition-colors">
+      <span className="text-[12.5px] font-medium">{label}</span>
+      <span className="space-y-1">
+        <span className="flex items-center gap-2"><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-[rgb(var(--c-muted))]/35" style={{ width: w(people), transition: `width .9s ${EASE}` }} /></span><span className="w-9 text-right text-[11px] tnum text-muted">{Math.round(people * 100)}%</span></span>
+        <span className="flex items-center gap-2"><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand" style={{ width: w(spend), transition: `width .9s ${EASE} 120ms` }} /></span><span className={`w-9 text-right text-[11px] tnum ${lever ? "font-semibold text-brand" : ""}`}>{Math.round(spend * 100)}%</span></span>
+      </span>
+      <span className="flex items-center gap-1.5 text-right">
+        <span className="text-[11px] tnum leading-tight"><b className="block font-semibold text-[12px]">{n.toLocaleString("th-TH")} {L("คน", "ppl", "人")}</b><span className="text-muted">฿{formatCompact(sum)}</span></span>
+        <ArrowRight size={13} className="text-muted opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+      </span>
+    </button>
   );
 }
 

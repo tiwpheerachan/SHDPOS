@@ -1,13 +1,14 @@
 // =====================================================================
 // /api/share/page?token= — ลิงก์สาธารณะของ "มุมมองหน้า" (มาตรฐาน PageViews) · ไม่ต้องล็อกอิน · เห็นเฉพาะหน้านั้นตามมุมมอง
 //   ภาพนิ่ง = ข้อมูล ณ ตอนแชร์ (บิลแบบย่อ ไม่มีลูกค้า/ต้นทุน) · สด = โหลดใหม่ทุกครั้งตามช่วงวันที่ของมุมมอง (ภายในสาขาที่ผู้แชร์เห็น)
-//   รองรับ report: dashboard (หน้าอื่นเพิ่มตัวโหลดที่นี่)
+//   รองรับ report: dashboard · customers (?part=overview|crm|drill — ตัดข้อมูลส่วนตัวลูกค้า)
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { loadSalesData } from "@/lib/server/sales-data";
 import { openShareLink, viewScope } from "@/lib/server/share-scope";
 import { getFreshness } from "@/lib/server/data-freshness";
+import { anonCustomers } from "@/lib/server/customer-anon";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,12 +17,46 @@ const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers
 
 export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
-  const o = await openShareLink(sb, req.nextUrl.searchParams.get("token") ?? "", "page_view");
+  const part = req.nextUrl.searchParams.get("part");
+  const o = await openShareLink(sb, req.nextUrl.searchParams.get("token") ?? "", "page_view", !part);
   if ("error" in o) return reply({ error: o.error }, o.status);
   const { link } = o;
   const v = (await sb.from("pos_report_views").select("id,name,report,state").eq("id", link.target_id).maybeSingle()).data;
   if (!v) return reply({ error: "มุมมองนี้ถูกลบแล้ว" }, 404);
   if (link.mode === "snapshot" && link.snapshot) return reply({ report: v.report, name: v.name, mode: "snapshot", snapshot_at: link.snapshot_at, snapshot: link.snapshot });
+  if (v.report === "customers") {
+    // ลูกค้า: สาขาที่ผู้แชร์เห็น ∩ แบรนด์/สาขาของมุมมอง · ตัดชื่อ/เบอร์ลูกค้าทุกครั้ง · เจาะดูได้เฉพาะตัวเลขรวม (ไม่มีรายชื่อ)
+    const st = (v.state ?? {}) as { brandId?: string | null; branchId?: string | null; days?: number };
+    const isU = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x);
+    const owner = (link.branches as string[] | null) ?? null;
+    const base = { p_branches: owner, p_branch: isU(st.branchId) && (!owner || owner.includes(st.branchId)) ? st.branchId : null, p_brand: isU(st.brandId) ? st.brandId : null };
+    if (owner && isU(st.branchId) && !owner.includes(st.branchId)) return reply({ error: "ผู้แชร์ไม่มีสิทธิ์เห็นสาขานี้แล้ว" }, 403);
+    const sp = req.nextUrl.searchParams;
+    if (!part) return reply({ report: v.report, name: v.name, mode: "live", state: v.state });
+    if (part === "overview") {
+      const r = await sb.rpc("pos_crm_overview", { ...base, p_days: Number(sp.get("days")) || st.days || 30 });
+      return r.error ? reply({ error: r.error.message }, 500) : reply({ overview: anonCustomers(r.data) });
+    }
+    if (part === "crm") {
+      const r = await sb.rpc("pos_crm_insights", base);
+      return r.error ? reply({ error: r.error.message }, 500) : reply({ crm: anonCustomers(r.data) });
+    }
+    if (part === "drill") {
+      const DIMS = ["seg4", "rfm", "rec_band", "spend_band", "bills_band", "cohort", "corp", "source", "brand", "branch", "month", "staff"];
+      const by = String(sp.get("by") || "seg4"); if (!DIMS.includes(by)) return reply({ error: "bad dimension" }, 400);
+      let f: Record<string, unknown> = {}; try { f = JSON.parse(sp.get("f") || "{}"); } catch { return reply({ error: "bad filter" }, 400); }
+      const clean: Record<string, unknown> = {};
+      for (const k of [...DIMS, "new_days", "active_days", "returning_days", "at_risk", "repeat", "gap_band"]) {
+        const x = f[k]; if (x === undefined || x === null || x === "") continue;
+        if (k === "brand" || k === "branch") { const arr = (Array.isArray(x) ? x : [x]).map(String).filter(isU); if (arr.length) clean[k] = arr; } else clean[k] = String(x).slice(0, 120);
+      }
+      const r = await sb.rpc("pos_crm_drill", { ...base, p_f: clean, p_by: by, p_limit: 1 });
+      if (r.error) return reply({ error: r.error.message }, 500);
+      const d = r.data as Record<string, unknown>; d.people = [];
+      return reply(d);
+    }
+    return reply({ error: "bad part" }, 400);
+  }
   if (v.report !== "dashboard") return reply({ error: "หน้านี้ยังไม่รองรับลิงก์ข้อมูลสด" }, 400);
 
   const st = (v.state ?? {}) as { filter?: { range?: string; from?: string; to?: string; branchIds?: string[] } };

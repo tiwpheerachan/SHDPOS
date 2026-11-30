@@ -11,7 +11,7 @@ import { Card, SectionTitle, EmptyState } from "@/components/ui";
 import { formatCompact, formatInt, formatTHB } from "@/lib/money";
 import { useToast } from "@/components/toast-host";
 import { useCountUp, useArmed } from "@/components/admin/motion";
-import type { DrillStart } from "@/components/admin/customer-drill";
+import { adminSrc, type DrillStart, type CustSrc } from "@/components/admin/customer-drill";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Person = { id: string; name: string; phone: string | null; spend: number; bills: number; rec: number; corp?: boolean };
@@ -43,16 +43,16 @@ const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", 
 const mLabel = (m: string) => `${TH_M[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
 const due = (days: number) => new Date(Date.now() + 7 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
 
-export function CrmInsights({ L, brandId, branchId, onOpen, onDrill }: { L: L3; brandId?: string | null; branchId?: string | null; onOpen: (id: string) => void; onDrill: (s: DrillStart) => void }) {
+export function CrmInsights({ L, brandId, branchId, onOpen, onDrill, src, preset, publicView, onData }: { L: L3; brandId?: string | null; branchId?: string | null; onOpen?: (id: string) => void; onDrill: (s: DrillStart) => void; src?: CustSrc; preset?: Crm | null; publicView?: boolean; onData?: (d: Crm) => void }) {
   const toast = useToast();
   const [d, setD] = useState<Crm | null>(null), [err, setErr] = useState("");
   const [made, setMade] = useState<Set<string>>(new Set());
   useEffect(() => {
+    if (preset) { setD(preset); return; }
     let alive = true; setD(null); setErr("");
-    const p = new URLSearchParams({ crm: "1" }); if (brandId) p.set("brand_id", brandId); if (branchId) p.set("branch_id", branchId);
-    void fetch(`/api/admin/customers?${p}`).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) setD(j.crm); else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => alive && setErr("โหลดไม่สำเร็จ"));
+    void fetch((src ?? adminSrc(brandId, branchId))("crm", {})).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) { setD(j.crm); onData?.(j.crm); } else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => alive && setErr("โหลดไม่สำเร็จ"));
     return () => { alive = false; };
-  }, [brandId, branchId]);
+  }, [brandId, branchId, preset, src]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const quickTask = async (p: Person, title: string, days: number) => {
     const r = await fetch("/api/admin/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bulk", customer_ids: [p.id], title, due_date: due(days) }) });
@@ -182,8 +182,8 @@ export function CrmInsights({ L, brandId, branchId, onOpen, onDrill }: { L: L3; 
         ))}
       </div>
 
-      {/* 8) ready-to-call lists */}
-      <div className="grid grid-cols-12 gap-3">
+      {/* 8) ready-to-call lists (มีชื่อ/เบอร์ลูกค้า — ไม่แสดงในลิงก์สาธารณะ) */}
+      {publicView ? null : <div className="grid grid-cols-12 gap-3">
         {([
           ["winback", L("ดึงกลับ: ลูกค้ามูลค่าสูงที่หายไป 6–24 เดือน", "Win back: high-value, gone 6–24 months", "挽回"), d.winback, "โทรดึงลูกค้ามูลค่าสูงกลับ", 3],
           ["nudge2", L("ชวนซื้อครั้งที่ 2: ซื้อครั้งเดียว 1–4 เดือนก่อน", "Nudge 2nd purchase: bought once 1–4 months ago", "促二购"), d.nudge2, "ชวนซื้อครั้งที่ 2 / แนะนำอุปกรณ์เสริม", 5],
@@ -193,7 +193,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen, onDrill }: { L: L3; 
             <SectionTitle>{title}</SectionTitle>
             <ul className="mt-3 divide-y divide-line/60">{rows.map((p) => (
               <li key={p.id} className="flex items-center gap-2 py-2">
-                <button onClick={() => onOpen(p.id)} className="flex-1 min-w-0 text-left">
+                <button onClick={() => onOpen?.(p.id)} className="flex-1 min-w-0 text-left">
                   <p className="text-[12.5px] font-medium truncate">{p.name}</p>
                   <p className="text-[10.5px] text-muted tnum">{formatTHB(p.spend, false)} · {p.bills} {L("บิล", "bills", "单")} · {L(`ล่าสุด ${p.rec} วันก่อน`, `${p.rec}d ago`, `${p.rec}天前`)}</p>
                 </button>
@@ -203,7 +203,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen, onDrill }: { L: L3; 
             ))}{!rows.length ? <li className="py-6"><EmptyState title={L("ไม่มีรายชื่อ", "None", "无")} /></li> : null}</ul>
           </Card>
         ))}
-      </div>
+      </div>}
 
     </div>
   );

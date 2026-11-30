@@ -16,13 +16,14 @@ const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof
 type View = { id: string; name: string; state: unknown; mine: boolean; owner: string; shared: boolean; shared_with: { id: string }[]; link: { active: boolean; count?: number } | null;
   links?: { label: string | null; expires_at: string | null; status: "active" | "disabled" | "expired"; views: number; mode: string }[] };
 
-export function PageViews<S>({ report, state, onApply, publicPath, snapshot, defaultLabel, normalize }: {
+export function PageViews<S>({ report, state, onApply, publicPath, snapshot, defaultLabel, normalize, shareButton }: {
   report: string; state: S; onApply: (s: S) => void;
   /** หน้าที่มีหน้าแสดงผลสาธารณะ → แชร์ลิงก์สาธารณะได้ */ publicPath?: string;
   /** สร้างภาพนิ่ง (ตัวเลข ณ ตอนแชร์) */ snapshot?: () => unknown;
   defaultLabel?: string;
   /** ตัดส่วนที่ไม่ควรนับว่า "เปลี่ยน" ออกก่อนเทียบ (เช่น วันที่ของช่วงแบบสัมพัทธ์ "30 วัน") */
   normalize?: (s: S) => unknown;
+  /** แสดงปุ่ม "แชร์" แยกข้างปุ่มมุมมอง (ยังไม่มีมุมมอง → บันทึกมุมมองปัจจุบันให้อัตโนมัติก่อนเปิดหน้าต่างแชร์) */ shareButton?: boolean;
 }) {
   const toast = useToast();
   const [views, setViews] = useState<View[]>([]);
@@ -67,10 +68,17 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
   const saveOver = async () => { if (!cur) return; await save({ id: cur.id, name: cur.name, state, shared: cur.shared }); toast.push({ tone: "ok", title: tr("บันทึกทับแล้ว", "Saved", "已保存") }); };
   const rename = async (name: string) => { if (!cur) return; await save({ id: cur.id, name, state: cur.state, shared: cur.shared }); setNaming(null); };
   const remove = async (v: View) => { await fetch(`/api/admin/report-views?id=${v.id}`, { method: "DELETE" }); if (active === v.id) pick(null); await load(); };
+  const startShare = async () => {
+    if (cur?.mine && !dirty) { setSharing(cur.id); return; }
+    if (cur?.mine && dirty) { await save({ id: cur.id, name: cur.name, state, shared: cur.shared }); setSharing(cur.id); return; }
+    const name = `${defaultLabel ?? tr("มุมมอง", "View", "视图")} · ${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+    const id = await save({ name, state });
+    if (id) { setActive(id); setUrl(id); setSharing(id); toast.push({ tone: "ok", title: tr(`บันทึกเป็นมุมมอง “${name}” เพื่อแชร์`, `Saved as “${name}” for sharing`, `已保存为“${name}”`) }); }
+  };
   const copyInternal = (v: View) => { const u = new URL(window.location.href); u.searchParams.set("view", v.id); void navigator.clipboard.writeText(u.toString()).then(() => toast.push({ tone: "ok", title: tr("คัดลอกลิงก์ภายในแล้ว (ต้องล็อกอินและได้รับแชร์)", "Internal link copied", "已复制内部链接") })); };
 
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative inline-flex items-center gap-1.5">
       <button type="button" onClick={() => setOpen((v) => !v)} className={`h-9 pl-3 pr-2 rounded-xl border text-xs inline-flex items-center gap-1.5 ${cur ? "border-brand/50 bg-brand/[0.06]" : "border-line bg-surface hover:border-ink/40"}`}>
         <Bookmark size={13} className={cur ? "text-brand" : "text-muted"} />
         <span className="text-muted">{tr("มุมมอง", "View", "视图")}</span>
@@ -79,6 +87,11 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
         {cur?.link?.active ? <Globe size={12} className="text-brand" /> : cur?.shared || cur?.shared_with?.length ? <Users size={12} className="text-brand" /> : null}
         <ChevronDown size={13} className="text-muted" />
       </button>
+      {shareButton ? (
+        <button type="button" onClick={() => void startShare()} className={`h-9 px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 ${cur?.link?.active || cur?.shared || cur?.shared_with?.length ? "border-brand/50 bg-brand/[0.06] text-brand" : "border-line bg-surface hover:border-ink/40"}`}>
+          <Share2 size={13} />{tr("แชร์", "Share", "分享")}
+        </button>
+      ) : null}
       {open ? (
         <div className="absolute right-0 sm:left-0 sm:right-auto top-full mt-1.5 z-50 w-[300px] bg-surface border border-line rounded-2xl shadow-pop p-1.5 text-xs">
           <button onClick={() => pick(null)} className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left">{!cur ? <Check size={13} /> : <span className="w-[13px]" />}{defaultLabel ?? tr("ค่าเริ่มต้น", "Default", "默认")}</button>

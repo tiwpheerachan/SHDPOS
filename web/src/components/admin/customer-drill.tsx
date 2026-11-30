@@ -49,10 +49,16 @@ export function valueLabel(L: L3, d: DrillDim, k: string | null, fallback = "—
   if (d === "cohort" || d === "month") return mLabel(k);
   return M[d]?.[k] ?? k;
 }
+/** ที่มาของข้อมูล: หลังบ้าน (/api/admin/customers) หรือหน้าแชร์สาธารณะ (/api/share/page?token=) */
+export type CustSrc = (part: "overview" | "crm" | "drill", q: Record<string, string>) => string;
+export const adminSrc = (brandId?: string | null, branchId?: string | null): CustSrc => (part, q) => {
+  const p = new URLSearchParams({ [part]: "1", ...q }); if (brandId) p.set("brand_id", brandId); if (branchId) p.set("branch_id", branchId);
+  return `/api/admin/customers?${p}`;
+};
 const nextDim = (f: DrillFilter, cur?: DrillDim): DrillDim => DIM_ORDER.find((d) => d !== cur && f[d] === undefined) ?? "month";
 
-export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen }: {
-  L: L3; start: DrillStart; brandId?: string | null; branchId?: string | null; onClose: () => void; onOpen: (id: string) => void;
+export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, src, publicView }: {
+  L: L3; start: DrillStart; brandId?: string | null; branchId?: string | null; onClose: () => void; onOpen?: (id: string) => void; src?: CustSrc; publicView?: boolean;
 }) {
   const toast = useToast();
   const [steps, setSteps] = useState<Step[]>([{ f: start.f, by: start.by ?? nextDim(start.f), label: start.title }]);
@@ -61,11 +67,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen }: 
   const [taskOpen, setTaskOpen] = useState(false), [taskTitle, setTaskTitle] = useState(start.task ?? L(`ติดตาม: ${start.title}`, `Follow up: ${start.title}`, `跟进: ${start.title}`));
   const [taskDue, setTaskDue] = useState(() => new Date(Date.now() + 7 * 3600_000 + 7 * 86400_000).toISOString().slice(0, 10)), [busy, setBusy] = useState(false);
 
-  const qs = (f: DrillFilter, by: DrillDim, limit = 200) => {
-    const p = new URLSearchParams({ drill: "1", by, f: JSON.stringify(f), limit: String(limit) });
-    if (brandId) p.set("brand_id", brandId); if (branchId) p.set("branch_id", branchId);
-    return `/api/admin/customers?${p}`;
-  };
+  const qs = (f: DrillFilter, by: DrillDim, limit = 200) => (src ?? adminSrc(brandId, branchId))("drill", { by, f: JSON.stringify(f), limit: String(limit) });
   useEffect(() => {
     let alive = true; setD(null); setErr("");
     void fetch(qs(cur.f, cur.by)).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) setD(j); else setErr(j.error ?? L("โหลดไม่สำเร็จ", "Failed to load", "加载失败")); })
@@ -159,13 +161,13 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen }: 
               {/* แท็บ + เครื่องมือ */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12.5px]">
-                  {([["groups", L("แยกย่อย", "Breakdown", "细分")], ["people", L(`รายชื่อ (${formatInt(d.n)})`, `People (${d.n})`, `名单 (${d.n})`)]] as const).map(([k, l]) => (
+                  {([["groups", L("แยกย่อย", "Breakdown", "细分")], ...(publicView ? [] : [["people", L(`รายชื่อ (${formatInt(d.n)})`, `People (${d.n})`, `名单 (${d.n})`)]] as const)] as const).map(([k, l]) => (
                     <button key={k} onClick={() => setTab(k)} className={`h-8 px-3 rounded-[10px] transition ${tab === k ? "bg-surface shadow-sm font-medium" : "text-muted"}`}>{l}</button>
                   ))}
                 </div>
                 <span className="flex-1" />
                 <button onClick={exportXls} className="h-8 px-3 rounded-lg border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5"><FileDown size={13} />Excel</button>
-                <button onClick={() => setTaskOpen((v) => !v)} disabled={!d.n} className="h-8 px-3 rounded-lg bg-ink text-surface text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40"><ListPlus size={13} />{L("สร้างงานติดตาม", "Create follow-ups", "建跟进")}</button>
+                {publicView ? null : <button onClick={() => setTaskOpen((v) => !v)} disabled={!d.n} className="h-8 px-3 rounded-lg bg-ink text-surface text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40"><ListPlus size={13} />{L("สร้างงานติดตาม", "Create follow-ups", "建跟进")}</button>}
               </div>
               {taskOpen ? (
                 <div className="rounded-2xl border border-line bg-surface p-3 flex flex-wrap items-end gap-2">
@@ -197,7 +199,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen }: 
                     <table className="w-full text-xs">
                       <thead className="bg-surface2 text-muted"><tr><th className="text-left font-medium px-4 py-2">{L("ลูกค้า", "Customer", "客户")}</th><th className="text-left font-medium px-2">{L("กลุ่ม", "Group", "分组")}</th><th className="text-right font-medium px-2">{L("ยอดสะสม", "Spend", "累计")}</th><th className="text-right font-medium px-2">{L("บิล", "Bills", "单")}</th><th className="text-right font-medium px-2">{L("ล่าสุด", "Last", "最近")}</th><th /></tr></thead>
                       <tbody>{d.people.map((p) => (
-                        <tr key={p.id} className="border-t border-line/60 hover:bg-surface2/60 cursor-pointer" onClick={() => onOpen(p.id)}>
+                        <tr key={p.id} className="border-t border-line/60 hover:bg-surface2/60 cursor-pointer" onClick={() => onOpen?.(p.id)}>
                           <td className="px-4 py-2"><p className="font-medium truncate max-w-[240px]">{p.name}</p><p className="text-[10.5px] text-muted">{p.phone ?? "—"}</p></td>
                           <td className="px-2 text-muted whitespace-nowrap">{valueLabel(L, "rfm", p.rfm)}</td>
                           <td className="px-2 text-right tnum">฿{formatInt(p.spend)}</td><td className="px-2 text-right tnum">{p.bills}</td>

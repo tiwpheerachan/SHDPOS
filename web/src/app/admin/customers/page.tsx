@@ -9,7 +9,7 @@ import { TagChip } from "@/components/admin/sheet-tags";
 //   ดึงจาก /api/admin/customers (service-role) จึงเห็นข้ามสาขา/ข้ามเครื่อง
 // =====================================================================
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
 import {
   Search, Phone, Mail, Star, Wallet, Contact, ShoppingBag, CalendarClock,
@@ -145,6 +145,16 @@ function recencyLabel(d: number | null, L: (th: string, en: string, zh: string) 
   if (d < 365) { const m = Math.floor(d / 30); return L(`${m} เดือนก่อน`, `${m} months ago`, `${m} 个月前`); }
   const y = Math.floor(d / 365);
   return L(`${y} ปีก่อน`, `${y} years ago`, `${y} 年前`);
+}
+
+/** ภาพนิ่งสำหรับแชร์: เปลี่ยนรายชื่อลูกค้าเป็น "ลูกค้าอันดับ N" (เซิร์ฟเวอร์ตัดซ้ำอีกชั้น) */
+function anonLists(v: unknown): unknown {
+  if (!v || typeof v !== "object") return v ?? null;
+  const o = JSON.parse(JSON.stringify(v)) as Record<string, unknown>;
+  for (const k of ["top", "at_risk", "winback", "nudge2", "corp_top"]) {
+    const arr = o[k]; if (Array.isArray(arr)) arr.forEach((p: Record<string, unknown>, i) => Object.assign(p, { id: null, name: `ลูกค้าอันดับ ${i + 1}`, phone: null }));
+  }
+  return o;
 }
 
 export default function AdminCustomersPage() {
@@ -340,7 +350,8 @@ export default function AdminCustomersPage() {
     [branches]
   );
 
-  const { brandId: fBrand, branchId: fBranch } = useScopeFilter();
+  const { brandId: fBrand, branchId: fBranch, setBrand: setScopeBrand, setBranch: setScopeBranch } = useScopeFilter();
+  const ovRef = useRef<unknown>(null), crmRef = useRef<unknown>(null);
   const [sortBy, setSortBy] = useState<"spend" | "recent" | "orders" | "points" | "name">("spend");
   const [recency, setRecency] = useState<"all" | "30" | "90" | "stale" | "never">("all");
   useEffect(() => { setPage(0); }, [q, fBrand, fBranch, seg, recency, sortBy]);
@@ -402,7 +413,11 @@ export default function AdminCustomersPage() {
           <h1 className="text-xl font-semibold flex items-center gap-2"><Contact size={19} className="text-muted" /> {L("ลูกค้า", "Customers", "客户")}<a href="/admin/insights?source=customers" title={L("ให้ AI ออกแบบแดชบอร์ดจากข้อมูลนี้", "Build an AI dashboard from this data", "用 AI 基于此数据生成仪表盘")} className="ml-2 font-normal inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/></svg>{L("วิเคราะห์ด้วย AI", "Analyze with AI", "AI 分析")}</a></h1>
           <p className="text-xs text-muted mt-0.5">{L("ฐานข้อมูลลูกค้า + ประวัติการซื้อรวมทุกสาขา + งานติดตาม", "Customer database, cross-branch history and follow-ups", "客户数据库与跟进")}</p>
         </div>
-        <PageViews<{ tab: typeof tab; q: string; seg: typeof seg; days?: number }> report="customers" state={{ tab, q, seg, days }} onApply={(v) => { setTab(v.tab ?? "dashboard"); setQ(v.q ?? ""); setSeg(v.seg ?? "all"); setDays(v.days ?? 30); }} />
+        <PageViews<{ tab: typeof tab; q: string; seg: typeof seg; days?: number; brandId?: string | null; branchId?: string | null }> report="customers" shareButton
+          defaultLabel={L("ภาพรวมลูกค้า", "Customer overview", "客户概览")} publicPath="/share/page/"
+          state={{ tab, q, seg, days, brandId: fBrand, branchId: fBranch }}
+          onApply={(v) => { setTab(v.tab ?? "dashboard"); setQ(v.q ?? ""); setSeg(v.seg ?? "all"); setDays(v.days ?? 30); if (v.brandId !== undefined) setScopeBrand(v.brandId ?? null); if (v.branchId !== undefined) setScopeBranch(v.branchId ?? null); }}
+          snapshot={() => ({ state: { tab, days, brandId: fBrand, branchId: fBranch }, overview: anonLists(ovRef.current), crm: anonLists(crmRef.current), at: new Date().toISOString() })} />
         <div className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
           {([
             ["dashboard", TrendingUp, L("ภาพรวม", "Overview", "概览")],
@@ -449,13 +464,13 @@ export default function AdminCustomersPage() {
 
       {tab === "dashboard" ? (
         <CustomerDashboard
-          L={L} brandId={fBrand} branchId={fBranch} days={days} onDays={setDays}
+          L={L} brandId={fBrand} branchId={fBranch} days={days} onDays={setDays} onData={(x) => { ovRef.current = x; }}
           onDrill={setDrill}
           onOpen={(id) => setOpenId(id)}
           onFollowups={() => goTab("followup")}
         />
       ) : tab === "crm" ? (
-        <CrmInsights L={L} brandId={fBrand} branchId={fBranch} onOpen={(id) => setOpenId(id)} onDrill={setDrill} />
+        <CrmInsights L={L} brandId={fBrand} branchId={fBranch} onOpen={(id) => setOpenId(id)} onDrill={setDrill} onData={(x) => { crmRef.current = x; }} />
       ) : tab === "followup" ? (
         <CustomerFollowups onCounts={setFuCounts} />
       ) : (

@@ -9,6 +9,7 @@
 // =====================================================================
 import { randomBytes } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { anonCustomers } from "@/lib/server/customer-anon";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -144,6 +145,7 @@ export async function POST(req: NextRequest) {
         }
       };
       strip(snapshot);
+      if (kind === "page_view") { const rep = (await sb.from("pos_report_views").select("report").eq("id", id).maybeSingle()).data?.report; if (rep === "customers") anonCustomers(snapshot); }
       if (bills > 60000) return reply({ error: "ภาพนิ่งใหญ่เกิน 60,000 บิล — เลือกช่วงวันที่สั้นลง" }, 400);
       if (JSON.stringify(snapshot).length > 12_000_000) return reply({ error: "ภาพนิ่งใหญ่เกินไป" }, 400);
     }

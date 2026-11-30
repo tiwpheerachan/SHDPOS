@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, ShieldCheck, Link2Off } from "lucide-react";
 import { DashboardView, type DashShared, type DashState } from "@/components/admin/dashboard-view";
+import { CustomersShared, type CustomersSnapshot } from "@/components/admin/customers-shared";
 import { expandLegacy, type LegacyCompact } from "@/lib/legacy-expand";
 import { useL } from "@/lib/i18n/provider";
 import type { Branch, Brand, Employee, Order } from "@/lib/types";
@@ -42,13 +43,14 @@ export default function SharedPage({ params }: { params: { token: string } }) {
   useEffect(() => { void load(); }, [params.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shared: DashShared | null = useMemo(() => {
-    if (!p) return null;
+    if (!p || p.report !== "dashboard") return null;
     if (p.mode === "snapshot" && p.snapshot) return { name: p.name, mode: "snapshot", at: p.snapshot_at, state: p.snapshot.state, orders: p.snapshot.orders, branches: p.snapshot.branches, brands: p.snapshot.brands, employees: p.snapshot.employees, fresh: p.snapshot.fresh };
     if (!p.data || !p.state) return null;
     return { name: p.name, mode: "live", state: p.state, ...merge(p.data), fresh: p.fresh ?? null };
   }, [p]);
 
   if (err) return <div className="min-h-screen grid place-items-center p-6 bg-bg"><div className="card p-8 text-center max-w-sm"><Link2Off size={28} className="mx-auto text-muted" /><p className="mt-3 font-semibold">{err}</p><p className="text-xs text-muted mt-1">{L("ขอลิงก์ใหม่จากผู้แชร์", "Ask the sharer for a new link", "请向分享者索取新链接")}</p></div></div>;
+  if (p?.report === "customers") return <CustomersShared token={params.token} name={p.name} mode={p.mode} at={p.snapshot_at} state={p.state as never} snapshot={p.snapshot as unknown as CustomersSnapshot} />;
   if (!p || !shared) return <div className="min-h-screen grid place-items-center bg-bg"><Loader2 className="animate-spin text-muted" /></div>;
   if (p.report !== "dashboard") return <div className="min-h-screen grid place-items-center bg-bg text-sm text-muted">{L("หน้านี้ยังไม่รองรับการแชร์สาธารณะ", "This page can't be shared publicly yet", "此页暂不支持公开分享")}</div>;
   return (
