@@ -211,69 +211,25 @@ export async function GET(req: NextRequest) {
   // ---------- รายชื่อ (ค้น หรือ ล่าสุด) ----------
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
 
-  // ขอบเขตพนักงาน: เห็นเฉพาะลูกค้าที่เคยซื้อในสาขาที่ดูแล (หรือลงทะเบียนที่สาขานั้น)
-  let allowedIds: string[] | null = null;
-  if (vBranch !== null) {
-    if (vBranch.length === 0) return NextResponse.json({ customers: [] });
-    const [{ data: ords }, { data: regs }, { data: lk }] = await Promise.all([
-      sb.from("orders").select("customer_id").in("branch_id", vBranch).not("customer_id", "is", null).limit(10000),
-      sb.from("customers").select("id").in("first_branch_id", vBranch),
-      sb.from("legacy_sales_lines").select("customer_id").in("branch_id", vBranch).not("customer_id", "is", null).limit(50000),
-    ]);
-    const set = new Set<string>();
-    for (const o of ords ?? []) if (o.customer_id) set.add(o.customer_id as string);
-    for (const r of regs ?? []) set.add(r.id as string);
-    for (const l of lk ?? []) if (l.customer_id) set.add(l.customer_id as string);
-    allowedIds = [...set];
-    if (allowedIds.length === 0) return NextResponse.json({ customers: [] });
-  }
-
-  // ตัวกรองจาก topbar: สาขา / แบรนด์ (narrow allowedIds)
-  const intersect = (a: string[] | null, b: string[]) => (a === null ? b : a.filter((x) => b.includes(x)));
-  const fBranch = req.nextUrl.searchParams.get("branch_id");
-  if (fBranch) {
-    const [{ data: ords }, { data: regs }, { data: lk }] = await Promise.all([
-      sb.from("orders").select("customer_id").eq("branch_id", fBranch).not("customer_id", "is", null).limit(10000),
-      sb.from("customers").select("id").eq("first_branch_id", fBranch),
-      sb.from("legacy_sales_lines").select("customer_id").eq("branch_id", fBranch).not("customer_id", "is", null).limit(50000),
-    ]);
-    const set = new Set<string>();
-    for (const o of ords ?? []) if (o.customer_id) set.add(o.customer_id as string);
-    for (const r of regs ?? []) set.add(r.id as string);
-    for (const l of lk ?? []) if (l.customer_id) set.add(l.customer_id as string);
-    allowedIds = intersect(allowedIds, [...set]);
-  }
-  const fBrand = req.nextUrl.searchParams.get("brand_id");
-  if (fBrand) {
-    const { data: its } = await sb.from("order_items").select("order_id, products!inner(brand_id)").eq("products.brand_id", fBrand).limit(20000);
-    const orderIds = [...new Set((its ?? []).map((i) => i.order_id as string).filter(Boolean))];
-    const set = new Set<string>();
-    const { data: lk } = await sb.from("legacy_sales_lines").select("customer_id").eq("brand_id", fBrand).not("customer_id", "is", null).limit(50000);
-    for (const l of lk ?? []) if (l.customer_id) set.add(l.customer_id as string);
-    if (orderIds.length) {
-      const { data: os } = await sb.from("orders").select("customer_id").in("id", orderIds).not("customer_id", "is", null);
-      for (const o of os ?? []) if (o.customer_id) set.add(o.customer_id as string);
-    }
-    allowedIds = intersect(allowedIds, [...set]);
-  }
-  if (allowedIds && allowedIds.length === 0) return NextResponse.json({ customers: [] });
-
-  let cq = sb.from("customers").select("*");
-  if (q) {
-    const safe = q.replace(/[%,]/g, " ");
-    cq = cq.or(`name.ilike.%${safe}%,phone.ilike.%${safe}%,member_code.ilike.%${safe}%,email.ilike.%${safe}%`);
-  }
-  if (allowedIds) cq = cq.in("id", allowedIds);
-  // ?all=1 → รายชื่อสูงสุด 5,000 (สำหรับวิเคราะห์ใน AI Studio) · ปกติ 80 รายล่าสุด
-  const { data: customers, error } = await cq.order("created_at", { ascending: false }).limit(req.nextUrl.searchParams.get("all") ? 5000 : 80);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // ขอบเขตพนักงาน (สาขาที่ดูแล) + ตัวกรองสาขา/แบรนด์ + คำค้น — กรองในฐานข้อมูลครั้งเดียว (0105)
+  //   ไม่ดึง customer_id ทีละบรรทัดมาอีก (เดิมติดเพดาน 1,000 แถวและ URL ยาวเกินเมื่อลูกค้าหลายหมื่น)
+  if (vBranch !== null && vBranch.length === 0) return NextResponse.json({ customers: [] });
+  const fBranch = req.nextUrl.searchParams.get("branch_id"), fBrand = req.nextUrl.searchParams.get("brand_id");
+  const lr = await sb.rpc("pos_customer_list", {
+    p_q: q ? q.replace(/[%_,\\]/g, " ") : null, p_branches: vBranch, p_branch: fBranch && /^[0-9a-f-]{36}$/i.test(fBranch) ? fBranch : null,
+    p_brand: fBrand && /^[0-9a-f-]{36}$/i.test(fBrand) ? fBrand : null, p_limit: req.nextUrl.searchParams.get("all") ? 100000 : 80,
+  });
+  if (lr.error) return NextResponse.json({ error: lr.error.message }, { status: 500 });
+  const customers = (lr.data ?? []) as Array<Record<string, unknown> & { id: string }>;
 
   const ids = (customers ?? []).map((c) => c.id);
   const stats: Record<string, OrderStat> = {};
   const brandsOf: Record<string, Set<string>> = {};
   if (ids.length) {
     const [{ data: orows }, { data: legacyStats }, { data: brandList }] = await Promise.all([
-      sb.from("orders").select("customer_id,grand_total,created_at,status,order_items(products(brand_id))").in("customer_id", ids).neq("status", "voided"),
+      // แบ่งเป็นชุด ๆ (รายชื่อยาวทำ URL ยาวเกิน)
+      (async () => { const out: unknown[] = []; const chunks: string[][] = []; for (let k = 0; k < ids.length; k += 200) chunks.push(ids.slice(k, k + 200));
+        for (let g = 0; g < chunks.length; g += 12) { const rs = await Promise.all(chunks.slice(g, g + 12).map((ch) => sb.from("orders").select("customer_id,grand_total,created_at,status,order_items(products(brand_id))").in("customer_id", ch).neq("status", "voided"))); for (const r of rs) out.push(...(r.data ?? [])); } return { data: out as Array<{ customer_id: string; grand_total: number; created_at: string; status: string; order_items?: Array<{ products?: { brand_id?: string } | null }> }> }; })(),
       sb.rpc("legacy_customer_stats", { p_ids: ids }),
       sb.from("brands").select("id,name"),
     ]);
