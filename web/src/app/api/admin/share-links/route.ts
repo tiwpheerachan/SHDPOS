@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
       target_kind: kind, target_id: id, token: randomBytes(24).toString("base64url"), label: String(b.label ?? "").trim().slice(0, 80) || null,
       mode, snapshot, snapshot_at: mode === "snapshot" ? new Date().toISOString() : null, branches: await visibleBranchIds(c.authz),
       // สิทธิ์รายแบรนด์ของผู้แชร์ ณ ตอนสร้าง — ลิงก์สดเห็นไม่เกินนี้ (ยอดขาย/ลูกค้า/วิเคราะห์ CRM)
-      access: { sales: await aclFor(c.email, c.authz, "sales.view"), customer: await aclFor(c.email, c.authz, "customer.view"), insights: aclAnd(await aclFor(c.email, c.authz, "customer.view"), await aclFor(c.email, c.authz, "customer.insights")) },
+      access: { sales: await aclFor(c.email, c.authz, "sales.view"), customer: await aclFor(c.email, c.authz, "customer.view"), insights: aclAnd(await aclFor(c.email, c.authz, "customer.view"), await aclFor(c.email, c.authz, "customer.insights")), fields: c.authz.isSuperadmin ? {} : c.authz.field_access ?? {} },
       expires_at: days ? new Date(Date.now() + days * 86400_000).toISOString() : null, created_by: c.me,
     };
     const r = await sb.from("share_links").insert(row).select("id,token").single();

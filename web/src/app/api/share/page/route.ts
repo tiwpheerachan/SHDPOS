@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { loadSalesData } from "@/lib/server/sales-data";
 import { openShareLink, viewScope } from "@/lib/server/share-scope";
 import { getFreshness } from "@/lib/server/data-freshness";
-import { anonCustomers } from "@/lib/server/customer-anon";
+import { anonCustomers, stripCustomerFields } from "@/lib/server/customer-anon";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,11 +35,11 @@ export async function GET(req: NextRequest) {
     if (!part) return reply({ report: v.report, name: v.name, mode: "live", state: v.state });
     if (part === "overview") {
       const r = await sb.rpc("pos_crm_overview", { ...base, p_days: Number(sp.get("days")) || st.days || 30 });
-      return r.error ? reply({ error: r.error.message }, 500) : reply({ overview: anonCustomers(r.data) });
+      return r.error ? reply({ error: r.error.message }, 500) : reply({ overview: stripCustomerFields(anonCustomers(r.data), link.access?.fields?.customers ?? []) });
     }
     if (part === "crm") {
       const r = await sb.rpc("pos_crm_insights", { ...base, p_acl: link.access ? link.access.insights ?? null : null });
-      return r.error ? reply({ error: r.error.message }, 500) : reply({ crm: anonCustomers(r.data) });
+      return r.error ? reply({ error: r.error.message }, 500) : reply({ crm: stripCustomerFields(anonCustomers(r.data), link.access?.fields?.customers ?? []) });
     }
     if (part === "drill") {
       const DIMS = ["seg4", "rfm", "rec_band", "spend_band", "bills_band", "cohort", "corp", "source", "brand", "branch", "month", "staff"];
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
     const now = new Date(Date.now() + 7 * 3600_000);
     const paceFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) - 7 * 3600_000);
     const yf = new Date(sc.from), yt = new Date(sc.to); yf.setFullYear(yf.getFullYear() - 1); yt.setFullYear(yt.getFullYear() - 1);
-    const opt = { allowed: sc.allowed, showCost: false, own: null, legacy: true, publicView: true, acl: link.access?.sales ?? undefined };
+    const opt = { allowed: sc.allowed, showCost: false, own: null, legacy: true, publicView: true, acl: link.access?.sales ?? undefined, hidden: link.access?.fields?.sales ?? [] };
     const [cur, pace, yoy, fresh] = await Promise.all([
       loadSalesData(sb, { ...opt, from: new Date(+sc.from - span), to: sc.to }),
       loadSalesData(sb, { ...opt, from: paceFrom, to: new Date() }),

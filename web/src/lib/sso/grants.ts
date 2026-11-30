@@ -66,7 +66,7 @@ export async function resolveAuthz(profile: SsoSessionProfile): Promise<AppAuthz
   if (profile.email || profile.pin_employee_id) {
     let query = sb
       .from("employees")
-      .select("id,role,data_scope,home_branch_id,max_discount_percent,permission_overrides,brand_access,can_open_drawer,status,app_access");
+      .select("id,role,data_scope,home_branch_id,max_discount_percent,permission_overrides,brand_access,field_access,can_open_drawer,status,app_access");
     query = profile.pin_employee_id ? query.eq("id", profile.pin_employee_id) : query.ilike("email", profile.email);
     const { data, error } = await query.maybeSingle();
     if (error) throw new Error("Unable to verify employee access");
@@ -121,5 +121,6 @@ export async function resolveAuthz(profile: SsoSessionProfile): Promise<AppAuthz
     can_open_drawer: !!emp.can_open_drawer,
     permission_overrides: (emp.permission_overrides ?? {}) as Record<string, string>,
     brand_access: (emp.brand_access ?? {}) as AppAuthz["brand_access"],
+    field_access: (emp.field_access ?? {}) as AppAuthz["field_access"],
   };
 }

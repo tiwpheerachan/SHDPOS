@@ -18,6 +18,8 @@ import type { Branch, DataScope, EmployeeRole, PermissionEffect } from "@/lib/ty
 import { ROLE_LABEL, can, type PermissionKey } from "@/lib/permissions";
 import { PERM_GROUPS, PERM_LABEL, STATE_META, baseEffect, CYCLE, type FourState } from "@/lib/permissions-ui";
 import { BrandAccessEditor, type BrandAccess } from "@/components/admin/brand-access-editor";
+import { FieldAccessEditor } from "@/components/admin/field-access-editor";
+import type { FieldAccess } from "@/lib/field-access";
 import { Button, Input, Field, Select, Drawer, EmptyState } from "@/components/ui";
 
 const ROLES: EmployeeRole[] = ["owner", "hq", "brand_admin", "manager", "supervisor", "staff", "auditor"];
@@ -36,12 +38,12 @@ interface UserRow {
   id: string; employee_code: string; email: string | null; display_name: string; nickname: string | null;
   role: EmployeeRole; data_scope: DataScope; home_branch_id: string | null; branch_ids: string[];
   status: string; pin: string | null; permission_overrides: Record<string, PermissionEffect>;
-  photo_url: string | null; max_discount_percent: number; brand_access?: BrandAccess;
+  photo_url: string | null; max_discount_percent: number; brand_access?: BrandAccess; field_access?: FieldAccess;
 }
 interface Draft {
   id?: string; email: string; display_name: string; avatar_url?: string | null;
   role: EmployeeRole; data_scope: DataScope; branch_ids: string[]; max_discount_percent: number;
-  permission_overrides: Record<string, PermissionEffect>; pin: string; is_active: boolean; brand_access: BrandAccess;
+  permission_overrides: Record<string, PermissionEffect>; pin: string; is_active: boolean; brand_access: BrandAccess; field_access: FieldAccess;
 }
 interface CentralPersonLite { union_id: string; name: string; email: string; avatar_url?: string }
 type Status = "active" | "inactive" | "all";
@@ -194,7 +196,7 @@ export default function AdminUsersUnifiedPage() {
     setDraft({
       email: p.email, display_name: p.name, avatar_url: p.avatar_url ?? null,
       role: "staff", data_scope: "branch", branch_ids: [], max_discount_percent: 5,
-      brand_access: {}, permission_overrides: {}, pin: "1234", is_active: true,
+      brand_access: {}, field_access: {}, permission_overrides: {}, pin: "1234", is_active: true,
     });
   }
   function openEdit(u: UserRow) {
@@ -202,7 +204,7 @@ export default function AdminUsersUnifiedPage() {
     setDraft({
       id: u.id, email: u.email ?? "", display_name: u.display_name, avatar_url: u.photo_url,
       role: u.role, data_scope: u.data_scope, branch_ids: u.branch_ids, max_discount_percent: u.max_discount_percent,
-      permission_overrides: u.permission_overrides ?? {}, pin: "", is_active: u.status === "active", brand_access: u.brand_access ?? {},
+      permission_overrides: u.permission_overrides ?? {}, pin: "", is_active: u.status === "active", brand_access: u.brand_access ?? {}, field_access: u.field_access ?? {},
     });
   }
   async function save() {
@@ -214,7 +216,7 @@ export default function AdminUsersUnifiedPage() {
         body: JSON.stringify({
           id: draft.id, email: draft.email, display_name: draft.display_name, photo_url: draft.avatar_url,
           role: draft.role, data_scope: draft.data_scope, branch_ids: draft.branch_ids,
-          max_discount_percent: draft.max_discount_percent, permission_overrides: draft.permission_overrides, brand_access: draft.brand_access,
+          max_discount_percent: draft.max_discount_percent, permission_overrides: draft.permission_overrides, brand_access: draft.brand_access, field_access: draft.field_access,
           pin: draft.pin || undefined, is_active: draft.is_active,
         }),
       });
@@ -536,7 +538,21 @@ export default function AdminUsersUnifiedPage() {
       >
         {draft ? (
           <div className="p-5 space-y-6">
-            <section className="space-y-3">
+            {/* ทางลัด: กระโดดไปแต่ละส่วน + คัดลอกสิทธิ์จากคนอื่น */}
+            <div className="sticky -top-5 z-20 -mx-5 -mt-5 px-5 py-2.5 bg-surface/95 backdrop-blur border-b border-line flex flex-wrap items-center gap-1.5">
+              {[["sec-profile", L("ข้อมูล & ขอบเขต", "Profile & scope", "资料")], ["sec-brand", L("รายแบรนด์", "Per brand", "按品牌")], ["sec-field", L("รายคอลัมน์", "Columns", "按列")], ["sec-perm", L("ฟีเจอร์ทั้งหมด", "All features", "全部功能")]].map(([id, l]) => (
+                <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] text-muted hover:text-ink hover:border-ink/40">{l}</button>
+              ))}
+              <span className="flex-1" />
+              <select value="" onChange={(e) => { const src = users.find((x) => x.id === e.target.value); if (!src) return;
+                  setDraft({ ...draft, role: src.role, data_scope: src.data_scope, branch_ids: [...src.branch_ids], max_discount_percent: src.max_discount_percent, permission_overrides: { ...(src.permission_overrides ?? {}) }, brand_access: JSON.parse(JSON.stringify(src.brand_access ?? {})), field_access: JSON.parse(JSON.stringify(src.field_access ?? {})) });
+                  toast.push({ tone: "ok", title: L(`คัดลอกสิทธิ์จาก ${src.display_name} แล้ว — กดบันทึกเพื่อใช้`, `Copied from ${src.display_name} — save to apply`, `已复制 ${src.display_name}`) }); }}
+                className="h-7 max-w-[200px] rounded-full border border-line bg-surface px-2 text-[11.5px] text-muted">
+                <option value="">{L("คัดลอกสิทธิ์จาก…", "Copy access from…", "复制权限自…")}</option>
+                {users.filter((x) => x.id !== draft.id && x.status === "active").sort((a, b) => a.display_name.localeCompare(b.display_name)).map((x) => <option key={x.id} value={x.id}>{x.display_name} · {roleLabel(x.role)}</option>)}
+              </select>
+            </div>
+            <section id="sec-profile" className="space-y-3 scroll-mt-14">
               <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted">{L("ข้อมูลผู้ใช้", "Profile", "资料")}</h4>
               <div className="grid sm:grid-cols-2 gap-3">
                 <Field label={L("ชื่อที่แสดง", "Display name", "显示名称")}><Input value={draft.display_name} onChange={(e) => setDraft({ ...draft, display_name: e.target.value })} /></Field>
@@ -567,10 +583,16 @@ export default function AdminUsersUnifiedPage() {
               </section>
             ) : null}
 
+            <div id="sec-brand" className="scroll-mt-14" />
             {brandList.length ? (
               <BrandAccessEditor L={L} value={draft.brand_access} onChange={(v) => setDraft({ ...draft, brand_access: v })} brands={brandList} branches={brBrands}
                 role={draft.role} overrides={draft.permission_overrides} scope={draft.data_scope} scopeBranchIds={draft.branch_ids} />
             ) : null}
+
+            <div id="sec-field" className="scroll-mt-14" />
+            <FieldAccessEditor L={L} value={draft.field_access} onChange={(v) => setDraft({ ...draft, field_access: v })} />
+
+            <div id="sec-perm" className="scroll-mt-14" />
 
             <section className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">

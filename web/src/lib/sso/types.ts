@@ -85,6 +85,8 @@ export interface AppAuthz {
   can_open_drawer?: boolean;
   permission_overrides: Record<string, string>;
   /** สิทธิ์รายแบรนด์ (คน × แบรนด์ × ฟีเจอร์) — ดู lib/sso/access.ts */
+  /** สิทธิ์รายคอลัมน์: { page: ช่องที่ห้ามเห็น[] } — ดู lib/field-access.ts */
+  field_access?: Record<string, string[]>;
   brand_access?: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, "allow" | "deny"> }>;
 }
 

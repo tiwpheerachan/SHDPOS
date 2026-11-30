@@ -90,8 +90,33 @@ const brandsInSales = (d: Any) => {
     const st2 = await asUser(`/api/admin/branch-stock`);
     ok(st2.s === 403 || (st2.j.rows ?? []).every((r: Any) => r.branch_id === WESTGATE), `B สต๊อกเห็นเฉพาะเวสต์เกต (${st2.s})`);
 
+    // ── D: สิทธิ์รายคอลัมน์ — ตั้งผ่าน API หน้าตั้งสิทธิ์จริง (แอดมิน) พร้อมค่าปลอมที่ต้องถูกตัดทิ้ง
+    const adminV = signSession({ email: (process.env.NEXT_PUBLIC_SUPERADMIN_EMAILS || "").split(",")[0].trim(), union_id: "local-test", name: "Admin" } as never).value;
+    const save = await fetch(B + "/api/admin/users", { method: "POST", headers: { cookie: `${SSO_COOKIE}=${adminV}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ id, role: "manager", data_scope: "company", branch_ids: [], brand_access: {}, field_access: { sales: ["customer_phone", "discount", "payment_ref", "salesperson", "bogus_field"], customers: ["phone", "spend"], hacker_page: ["x"] } }) });
+    ok(save.status === 200, `D บันทึกสิทธิ์รายคอลัมน์ผ่าน API (${save.status})`);
+    const saved = (await sb.from("employees").select("field_access").eq("id", id).single()).data?.field_access as Any;
+    ok(JSON.stringify(Object.keys(saved ?? {}).sort()) === JSON.stringify(["customers", "sales"]) && !saved.sales.includes("bogus_field"), `D ค่าปลอมถูกตัดทิ้ง (${JSON.stringify(saved)})`);
+    const audit = await sb.from("audit_logs").select("action").eq("ref_id", id).eq("action", "permission_update").limit(1);
+    ok((audit.data ?? []).length === 1, "D บันทึกประวัติการแก้สิทธิ์แล้ว");
+    const s4 = await asUser(`/api/admin/sales-data?${q}`);
+    ok(s4.s === 200, `D sales-data 200 (${s4.s})`);
+    const os4 = (s4.j.orders ?? []) as Any[], lb4 = (s4.j.legacy?.bills ?? []) as Any[];
+    ok(!os4.some((o) => o.customer_phone) && !lb4.some((b) => b[12]), "D ไม่มีเบอร์ลูกค้า (POS + Lark)");
+    ok(lb4.some((b) => b[11]), "D ยังเห็นชื่อลูกค้า (ไม่ได้ห้าม)");
+    ok(!os4.some((o) => o.discount_total) && !lb4.some((b) => (b[5] ?? []).some((it: Any) => it[3])), "D ส่วนลด = 0 ทุกบิล");
+    ok(lb4.some((b) => (b[5] ?? []).some((it: Any) => it[4])), "D ยังเห็นยอดสุทธิ");
+    ok(!lb4.some((b) => b[8] || b[9]), "D ไม่มีธนาคาร/EDC");
+    ok(!(s4.j.legacy?.persons ?? []).length && !os4.some((o) => o.salesperson_id), "D ไม่มีพนักงานขาย");
+    const c4 = await asUser(`/api/admin/customers?per=30`);
+    ok(c4.s === 200 && (c4.j.customers ?? []).length > 0 && (c4.j.customers ?? []).every((c: Any) => c.phone === null && c.spend === null), `D รายชื่อลูกค้าไม่มีเบอร์/ยอดซื้อ (${c4.s})`);
+    const someId = (c4.j.customers ?? [])[0]?.id;
+    if (someId) { const pr4 = await asUser(`/api/admin/customers?id=${someId}`); ok(pr4.s === 200 && pr4.j.customer?.phone === null && pr4.j.stat?.spend === null, "D โปรไฟล์ไม่มีเบอร์/ยอดซื้อ"); }
+    const d4 = await asUser(`/api/admin/customers?drill=1&by=seg4&f=%7B%7D&limit=20`);
+    ok((d4.j.people ?? []).length > 0 && (d4.j.people ?? []).every((p: Any) => p.phone === null && p.spend === null), "D รายชื่อในหน้าต่างเจาะไม่มีเบอร์/ยอด");
+
     // ── C: ไม่มีสิทธิ์อะไรเลย
-    await sb.from("employees").update({ role: "staff", data_scope: "branch", brand_access: {} }).eq("id", id);
+    await sb.from("employees").update({ role: "staff", data_scope: "branch", brand_access: {}, field_access: {} }).eq("id", id);
     const s3 = await asUser(`/api/admin/sales-data?${q}`);
     ok(s3.s === 403 || ((s3.j.orders ?? []).length === 0 && (s3.j.legacy?.bills ?? []).length === 0), `C ไม่มีสาขา/แบรนด์ → ไม่เห็นยอด (${s3.s})`);
     const c3 = await asUser(`/api/admin/customers?overview=1`);
@@ -99,6 +124,7 @@ const brandsInSales = (d: Any) => {
     const ai = await fetch(B + "/api/ai/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     ok(ai.status === 401, `ไม่ล็อกอิน → /api/ai/ask ถูกปฏิเสธ (${ai.status})`);
   } finally {
+    await sb.from("audit_logs").delete().eq("ref_id", id);
     await sb.from("employees").delete().eq("id", id);
     console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");
   }

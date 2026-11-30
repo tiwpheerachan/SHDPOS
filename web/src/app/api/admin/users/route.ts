@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PERMISSION_KEYS } from "@/lib/permissions";
 import { BRAND_KEYS } from "@/lib/sso/access";
+import { cleanFieldAccess } from "@/lib/field-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ interface UpsertBody {
   max_discount_percent?: number;
   permission_overrides?: Record<string, string>;
   brand_access?: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, string> }>;
+  field_access?: Record<string, string[]>;
   pin?: string;
   photo_url?: string | null;
   is_active?: boolean;
@@ -30,7 +32,7 @@ export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
   const [{ data: emps, error }, { data: ebs }] = await Promise.all([
     sb.from("employees").select(
-      "id,employee_code,email,first_name,last_name,nickname,role,data_scope,home_branch_id,status,pin_plain,permission_overrides,brand_access,photo_url,max_discount_percent,can_open_drawer"
+      "id,employee_code,email,first_name,last_name,nickname,role,data_scope,home_branch_id,status,pin_plain,permission_overrides,brand_access,field_access,photo_url,max_discount_percent,can_open_drawer"
     ),
     sb.from("employee_branches").select("employee_id,branch_id"),
   ]);
@@ -51,6 +53,7 @@ export async function GET(req: NextRequest) {
     pin: e.pin_plain ?? null,
     permission_overrides: e.permission_overrides ?? {},
     brand_access: e.brand_access ?? {},
+    field_access: e.field_access ?? {},
     photo_url: e.photo_url,
     max_discount_percent: Number(e.max_discount_percent ?? 0),
     can_open_drawer: !!e.can_open_drawer,
@@ -100,6 +103,7 @@ export async function POST(req: NextRequest) {
     max_discount_percent: b.max_discount_percent ?? existing?.max_discount_percent ?? 0,
     permission_overrides: b.permission_overrides ? cleanOverrides(b.permission_overrides) : existing?.permission_overrides ?? {},
     brand_access: b.brand_access ? cleanBrandAccess(b.brand_access) : existing?.brand_access ?? {},
+    field_access: b.field_access ? cleanFieldAccess(b.field_access) : existing?.field_access ?? {},
     photo_url: b.photo_url ?? existing?.photo_url ?? null,
     status: b.is_active === false ? "suspended" : "active",
     updated_at: new Date().toISOString(),
@@ -117,7 +121,7 @@ export async function POST(req: NextRequest) {
   }
 
   // ประวัติการแก้สิทธิ์ (ใคร แก้ของใคร ก่อน/หลัง) — ดูได้ที่ /admin/activity
-  const pick = (r: Record<string, unknown> | null) => r && { role: r.role, data_scope: r.data_scope, permission_overrides: r.permission_overrides, brand_access: r.brand_access, max_discount_percent: r.max_discount_percent, status: r.status };
+  const pick = (r: Record<string, unknown> | null) => r && { role: r.role, data_scope: r.data_scope, permission_overrides: r.permission_overrides, brand_access: r.brand_access, field_access: r.field_access, max_discount_percent: r.max_discount_percent, status: r.status };
   const before = pick(existing), after = pick(row);
   if (JSON.stringify(before) !== JSON.stringify(after) || Array.isArray(b.branch_ids)) {
     await sb.from("audit_logs").insert({ action: existing ? "permission_update" : "user_create", actor_id: ctx.authz.employee_id ?? null, actor_name: ctx.profile.email ?? null,

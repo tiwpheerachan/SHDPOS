@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
   }
   try {
     const sc = await viewScope(sb, link.branches, vr.data.state as never);
-    const data = await loadSalesData(sb, { from: sc.from, to: sc.to, allowed: sc.allowed, showCost: false, own: null, legacy: sc.src !== "pos", publicView: true, acl: (o.link as { access?: { sales?: import("@/lib/sso/access").Acl } }).access?.sales ?? undefined });
+    const data = await loadSalesData(sb, { from: sc.from, to: sc.to, allowed: sc.allowed, showCost: false, own: null, legacy: sc.src !== "pos", publicView: true, acl: (o.link as { access?: { sales?: import("@/lib/sso/access").Acl } }).access?.sales ?? undefined, hidden: (o.link as { access?: { fields?: Record<string, string[]> } }).access?.fields?.sales ?? [] });
     return reply({ view: { name: vr.data.name, state: vr.data.state }, mode: "live", range: { from: sc.from, to: sc.to }, data });
   } catch (e) {
     return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503);

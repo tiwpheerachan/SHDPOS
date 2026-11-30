@@ -91,6 +91,8 @@ export interface Employee {
   /** สิทธิ์เฉพาะคนที่ override ทับ role matrix — { "pos.void": "allow", "report.cost": "deny" } */
   permission_overrides?: Record<string, PermissionEffect> | null;
   /** สิทธิ์รายแบรนด์ (คน × แบรนด์ × ฟีเจอร์) — ฝั่งหน้าเว็บใช้แค่เปิดเมนู ตัวบังคับจริงอยู่ที่ API (lib/sso/access) */
+  /** สิทธิ์รายคอลัมน์ { page: ช่องที่ห้ามเห็น[] } — lib/field-access.ts (เซิร์ฟเวอร์ตัดข้อมูลจริง หน้าเว็บแค่ซ่อนคอลัมน์) */
+  field_access?: Record<string, string[]> | null;
   brand_access?: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, "allow" | "deny"> }> | null;
   /** ข้อมูลจากระบบกลาง (Lark/GoodHR) — เติมด้วย SSO sync */
   union_id?: string | null;

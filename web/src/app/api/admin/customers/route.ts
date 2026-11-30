@@ -3,6 +3,7 @@ import { requireAdmin, hasPerm } from "@/lib/sso/guard";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { aclFor, aclOk, aclAny, aclAnd, aclBranches } from "@/lib/sso/access";
+import { stripCustomerFields } from "@/lib/server/customer-anon";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { visibleBranchIds } from "@/lib/sso/scope";
 
@@ -48,6 +49,9 @@ export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
   const id = req.nextUrl.searchParams.get("id");
   const vBranch = acl === null ? await visibleBranchIds(authz) : aclBranches(acl); // null = เห็นทุกสาขา
+  // สิทธิ์รายคอลัมน์ (lib/field-access) — ตัดช่องที่ห้ามเห็นออกจากทุกคำตอบด้านล่าง
+  const hiddenF = authz.isSuperadmin ? [] : authz.field_access?.customers ?? [];
+  const send = (d: unknown) => NextResponse.json(stripCustomerFields(d, hiddenF));
 
   // ---------- โปรไฟล์ลูกค้าคนเดียว + ประวัติทุกสาขา/แบรนด์ ----------
   if (id) {
@@ -163,7 +167,7 @@ export async function GET(req: NextRequest) {
       ? { branch: brMap[originBranchId]?.name ?? null, brand: null as string | null }
       : null;
 
-    return NextResponse.json({
+    return send({
       customer,
       stat: {
         ...stat,
@@ -243,7 +247,7 @@ export async function GET(req: NextRequest) {
     if (sp.get("overview")) {
       const r = await sb.rpc("pos_crm_overview", { ...base, p_days: Number(sp.get("days")) || 30 });
       if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
-      return NextResponse.json({ overview: r.data });
+      return send({ overview: r.data });
     }
     const DIMS = ["seg4", "rfm", "rec_band", "spend_band", "bills_band", "cohort", "corp", "source", "brand", "branch", "month", "staff"];
     const by = String(sp.get("by") || "seg4");
@@ -258,7 +262,7 @@ export async function GET(req: NextRequest) {
     }
     const r = await sb.rpc("pos_crm_drill", { ...base, p_f: clean, p_by: by, p_limit: Math.min(5000, Number(sp.get("limit")) || 200) });
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
-    return NextResponse.json(r.data);
+    return send(r.data);
   }
 
   // ── วิเคราะห์ CRM (0110) — สิทธิ์ customer.insights ──
@@ -268,15 +272,15 @@ export async function GET(req: NextRequest) {
     const u = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
     const r = await sb.rpc("pos_crm_insights", { p_branches: iacl === null ? vBranch : aclBranches(iacl), p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")), p_acl: iacl });
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
-    return NextResponse.json({ crm: r.data });
+    return send({ crm: r.data });
   }
   const uuidOr = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
   const fBranch = uuidOr(sp.get("branch_id")), fBrand = uuidOr(sp.get("brand_id"));
   if (sp.get("summary")) {
-    if (acl !== null) { const r2 = await sb.rpc("pos_crm_overview", { p_branches: vBranch, p_branch: fBranch, p_brand: fBrand, p_days: 30, p_acl: acl }); return r2.error ? NextResponse.json({ error: r2.error.message }, { status: 500 }) : NextResponse.json({ summary: r2.data }); }
+    if (acl !== null) { const r2 = await sb.rpc("pos_crm_overview", { p_branches: vBranch, p_branch: fBranch, p_brand: fBrand, p_days: 30, p_acl: acl }); return r2.error ? NextResponse.json({ error: r2.error.message }, { status: 500 }) : send({ summary: r2.data }); }
     const r = await sb.rpc("pos_customer_summary", { p_branches: vBranch, p_branch: fBranch, p_brand: fBrand });
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
-    return NextResponse.json({ summary: r.data });
+    return send({ summary: r.data });
   }
   const per = sp.get("all") ? 100000 : Math.min(500, Math.max(10, Number(sp.get("per")) || 100));
   const page = Math.max(0, Number(sp.get("page")) || 0);
@@ -296,7 +300,7 @@ export async function GET(req: NextRequest) {
     orders: Number(c.orders ?? 0), spend: Number(c.spend ?? 0), last: c.last_at ?? null, recencyDays: c.recency ?? null,
     segment: c.segment, source: c.source, brands: (c.brand_names as string[] | null) ?? [],
   }));
-  return NextResponse.json({ customers: rows, total: d.total, all: d.all, segments: d.segments ?? {}, page, per });
+  return send({ customers: rows, total: d.total, all: d.all, segments: d.segments ?? {}, page, per });
 }
 
 // ---------------------------------------------------------------------

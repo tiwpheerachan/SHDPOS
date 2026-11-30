@@ -71,6 +71,7 @@ export const useSession = create<SessionState>()(
         const same =
           JSON.stringify(central.authz.permission_overrides ?? {}) === JSON.stringify(emp.permission_overrides ?? {}) &&
           JSON.stringify(central.authz.brand_access ?? {}) === JSON.stringify(emp.brand_access ?? {}) &&
+          JSON.stringify(central.authz.field_access ?? {}) === JSON.stringify(emp.field_access ?? {}) &&
           d.role === emp.role &&
           d.data_scope === emp.data_scope &&
           d.home_branch_id === emp.home_branch_id &&
@@ -88,6 +89,7 @@ export const useSession = create<SessionState>()(
             ...emp,
             permission_overrides: central.authz.permission_overrides ?? {},
             brand_access: central.authz.brand_access ?? {},
+            field_access: central.authz.field_access ?? {},
             role: (d.role as Employee["role"]) ?? emp.role,
             data_scope: (d.data_scope as Employee["data_scope"]) ?? emp.data_scope,
             home_branch_id: (d.home_branch_id as string | null) ?? emp.home_branch_id,

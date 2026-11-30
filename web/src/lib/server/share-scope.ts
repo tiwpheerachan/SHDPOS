@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Acl } from "@/lib/sso/access";
 import { rangeDates } from "@/lib/range-dates";
 
-export type ShareLink = { id: string; target_id: string; mode: string; snapshot: unknown; snapshot_at: string | null; branches: string[] | null; access?: { sales?: Acl; customer?: Acl; insights?: Acl } | null; expires_at: string | null; disabled_at: string | null; views: number };
+export type ShareLink = { id: string; target_id: string; mode: string; snapshot: unknown; snapshot_at: string | null; branches: string[] | null; access?: { sales?: Acl; customer?: Acl; insights?: Acl; fields?: Record<string, string[]> } | null; expires_at: string | null; disabled_at: string | null; views: number };
 
 /** ลิงก์ที่ยังใช้ได้ (หรือข้อความผิดพลาดสำหรับผู้เปิด) + นับการเปิด */
 export async function openShareLink(sb: SupabaseClient, token: string, kind: "sheet_view" | "ai_dashboard" | "page_view", count = true): Promise<{ link: ShareLink } | { error: string; status: number }> {

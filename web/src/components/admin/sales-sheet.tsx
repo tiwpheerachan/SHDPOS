@@ -14,6 +14,7 @@ import { saleAt, isCountedSale, bkkDay } from "@/lib/sales-basis";
 import { OrderTraceDrawer } from "@/components/order-trace";
 import { OwSaleBadge } from "@/components/pos/ow-sale-badge";
 import { useSession } from "@/lib/store/session";
+import { hiddenCols } from "@/lib/field-access";
 import { can } from "@/lib/permissions";
 import { Segmented, Drawer } from "@/components/ui";
 import { tr } from "@/lib/i18n/tr";
@@ -260,7 +261,9 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   const ref = useMemo(() => buildRef(branches, brands, employees, products), [branches, brands, employees, products]);
 
   // ── คอลัมน์ ──
-  const cols = useMemo<Col[]>(() => buildCols(mode, ref, catName, showCost, owStatus, cf.fields, cf.values), [mode, ref, catName, showCost, owStatus, locale, cf.fields, cf.values]); // eslint-disable-line react-hooks/exhaustive-deps
+  // สิทธิ์รายคอลัมน์: คอลัมน์ที่ห้ามเห็นไม่แสดงเลย (เซิร์ฟเวอร์ตัดข้อมูลออกแล้วอีกชั้น — lib/field-access)
+  const noCols = useMemo(() => hiddenCols(employee?.field_access ?? null, "sales"), [employee?.field_access]);
+  const cols = useMemo<Col[]>(() => buildCols(mode, ref, catName, showCost, owStatus, cf.fields, cf.values).filter((c) => !noCols.has(c.id)), [mode, ref, catName, showCost, owStatus, locale, cf.fields, cf.values, noCols]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isShown = (c: Col) => (hidden[mode].length ? !hidden[mode].includes(c.id) : c.def !== false && !!c.def);
   const shownCols = cols.filter(isShown);

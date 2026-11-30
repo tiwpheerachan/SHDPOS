@@ -13,11 +13,12 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
  * สิทธิ์รายแบรนด์ (lib/sso/access): acl = ยอดขายที่เห็น · costAcl = ต้นทุน/กำไรที่เห็น · custAcl = ชื่อ/เบอร์ลูกค้าที่เห็น (undefined = ตาม showCost/ไม่จำกัด)
  *   บิลหลายแบรนด์ที่เห็นได้บางส่วน → เหลือเฉพาะรายการที่เห็น และปรับยอดบิล/ส่วนลด/VAT/การชำระตามสัดส่วน (ไม่รั่วยอดแบรนด์อื่น)
  */
-export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl }) {
+export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl; hidden?: string[] }) {
   const { from, to, allowed, own } = opts;
   const acl: Acl = opts.acl ?? null;
-  const costAcl: Acl = opts.costAcl !== undefined ? opts.costAcl : opts.showCost ? null : { pairs: [], nb: "none" };
+  const costAcl: Acl = (opts.hidden ?? []).some((k) => k === "cost" || k === "amounts") ? { pairs: [], nb: "none" } : opts.costAcl !== undefined ? opts.costAcl : opts.showCost ? null : { pairs: [], nb: "none" };
   const custAcl: Acl = opts.custAcl ?? null;
+  const H = new Set(opts.hidden ?? []); // สิทธิ์รายคอลัมน์ (lib/field-access) — ช่องที่ห้ามเห็น
   const showCost = costAcl === null || costAcl.pairs.length > 0 || costAcl.nb !== "none";
   // ยอดขายระบบเดิม (Lark): ยิงคู่ขนานกับการอ่านบิล POS — ร้านที่ยังไม่จับคู่/อีเวนต์ เห็นเฉพาะผู้ดูทั้งบริษัท · data_scope=own ไม่มี (ระบบเดิมไม่มีผู้ขาย)
   const len = +to - +from, pFrom = new Date(+from - len), pTo = new Date(+from - 1);
@@ -129,5 +130,42 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
     for (const o of orders) { o.customer_name = null; o.customer_phone = null; o.customer_id = null; }
     if (legacy) for (const b of legacy.bills) { if (b.length > 10) { b[10] = null; b[11] = null; b[12] = null; } }
   }
-  return { orders, branches, brands, employees, positions, truncated, show_cost: showCost, adjustments, prev, prev_range: { from: pFrom, to: pTo }, legacy, legacy_prev: legacyPrev };
+  // ── สิทธิ์รายคอลัมน์: ตัดช่องที่ห้ามเห็นออกก่อนส่ง (ทั้งบิล POS และยอด Lark แบบบีบอัด) ──
+  if (H.size) {
+    type O = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    for (const o of orders as O[]) {
+      if (H.has("customer_name")) { o.customer_name = null; o.customer_id = null; }
+      if (H.has("customer_phone")) o.customer_phone = null;
+      if (H.has("salesperson")) { o.salesperson_id = null; for (const i of o.items) i.salesperson_id = null; }
+      if (H.has("cashier")) o.cashier_id = null;
+      if (H.has("void_reason")) o.void_reason = null;
+      if (H.has("discount")) { o.subtotal = o.subtotal - o.discount_total; o.discount_total = 0; for (const i of o.items) i.discount_amount = 0; }
+      if (H.has("vat")) o.vat_amount = 0;
+      if (H.has("unit_price")) for (const i of o.items) i.unit_price = 0;
+      if (H.has("payment")) o.payments = o.payments.map((p: O) => ({ ...p, method: "hidden" }));
+      if (H.has("amounts")) {
+        Object.assign(o, { subtotal: 0, discount_total: 0, vat_amount: 0, grand_total: 0, paid_total: 0, change_amount: 0, cost_total: 0, gross_profit: 0 });
+        o.payments = o.payments.map((p: O) => ({ ...p, amount: 0 }));
+        for (const i of o.items) Object.assign(i, { unit_price: 0, discount_amount: 0, line_total: 0, unit_cost: 0, cost_total: 0, gross_profit: 0 });
+      }
+    }
+    if (H.has("amounts")) { for (const p of prev) p.grand_total = 0; for (const a of adjustments) a.amount = 0; if (legacyPrev) for (const d of legacyPrev as unknown as unknown[][]) d[4] = 0; }
+    if (legacy) {
+      const L = legacy as unknown as { bills: unknown[][]; persons: unknown[]; pays: unknown[] };
+      if (H.has("payment")) L.pays = L.pays.map(() => "hidden");
+      if (H.has("salesperson")) L.persons = [];
+      for (const b of L.bills) {
+        if (H.has("customer_name")) { b[10] = null; b[11] = null; }
+        if (H.has("customer_phone")) b[12] = null;
+        if (H.has("payment_ref")) { b[8] = null; b[9] = null; }
+        for (const it of (b[5] ?? []) as number[][]) {
+          if (H.has("unit_price") || H.has("amounts")) it[2] = 0;
+          if (H.has("discount") || H.has("amounts")) it[3] = 0;
+          if (H.has("amounts")) it[4] = 0;
+          if (H.has("salesperson")) it[6] = -1;
+        }
+      }
+    }
+  }
+  return { orders, branches, brands, employees, positions, truncated, show_cost: showCost, adjustments, prev, prev_range: { from: pFrom, to: pTo }, legacy, legacy_prev: legacyPrev, hidden: [...H] };
 }
