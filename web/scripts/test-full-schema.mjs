@@ -1,7 +1,9 @@
 import fs from 'node:fs';import {PGlite} from '@electric-sql/pglite';
 import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {uuid_ossp} from '@electric-sql/pglite/contrib/uuid_ossp';
-const db=new PGlite({extensions:{pgcrypto,'uuid-ossp':uuid_ossp}});
+import {pg_trgm} from '@electric-sql/pglite/contrib/pg_trgm';
+import {fuzzystrmatch} from '@electric-sql/pglite/contrib/fuzzystrmatch';
+const db=new PGlite({extensions:{pgcrypto,'uuid-ossp':uuid_ossp,pg_trgm,fuzzystrmatch}});
 await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create function auth.uid() returns uuid language sql as 'select null::uuid';create schema storage;create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create schema extensions;`);
 await db.exec('create extension pgcrypto with schema extensions');
 const files=fs.readdirSync('../supabase/migrations').filter(f=>f.endsWith('.sql')).sort();

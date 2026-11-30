@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/sso/guard";
+import { requireAdmin, hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { visibleBranchIds } from "@/lib/sso/scope";
 
@@ -215,6 +215,21 @@ export async function GET(req: NextRequest) {
   //   ?summary=1 → ภาพรวมทั้งหมด (KPI/กลุ่ม/ช่วงซื้อล่าสุด/ช่วงยอด/ยอดสูง/เสี่ยงหาย) · ?all=1 → ทุกคน (AI Studio)
   if (vBranch !== null && vBranch.length === 0) return NextResponse.json({ customers: [], total: 0 });
   const sp = req.nextUrl.searchParams;
+  // ── วิเคราะห์ CRM (0110) — สิทธิ์ customer.insights ──
+  if (sp.get("crm") || sp.get("segment")) {
+    if (!hasPerm(ctx.profile.email, ctx.authz, "customer.insights")) return NextResponse.json({ error: "ไม่มีสิทธิ์วิเคราะห์ CRM" }, { status: 403 });
+    const u = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+    if (sp.get("segment")) {
+      const seg = String(sp.get("segment"));
+      if (!["champions", "new_recent", "need_care", "big_once", "dormant", "cant_lose", "lost"].includes(seg)) return NextResponse.json({ error: "segment" }, { status: 400 });
+      const r = await sb.rpc("pos_crm_segment_members", { p_segment: seg, p_branches: vBranch, p_limit: Math.min(5000, Number(sp.get("limit")) || 500) });
+      if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+      return NextResponse.json(r.data);
+    }
+    const r = await sb.rpc("pos_crm_insights", { p_branches: vBranch, p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")) });
+    if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+    return NextResponse.json({ crm: r.data });
+  }
   const uuidOr = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
   const fBranch = uuidOr(sp.get("branch_id")), fBrand = uuidOr(sp.get("brand_id"));
   if (sp.get("summary")) {

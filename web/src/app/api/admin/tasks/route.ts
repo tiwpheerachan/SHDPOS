@@ -76,6 +76,25 @@ export async function POST(req: NextRequest) {
   const actorId = isUuid(actor) ? actor : null;
   const sb = supabaseAdmin();
 
+  // สร้างงานติดตามทีละหลายคน (จากกลุ่มลูกค้าในแท็บวิเคราะห์ CRM) — ข้ามคนที่มีงานเปิดชื่อเดียวกันอยู่แล้ว
+  if (b.action === "bulk") {
+    const ids = (Array.isArray(b.customer_ids) ? b.customer_ids : []).filter(isUuid).slice(0, 2000) as string[];
+    const title = typeof b.title === "string" ? b.title.trim().slice(0, 200) : "";
+    if (!ids.length || !title) return NextResponse.json({ error: "customer_ids + title required" }, { status: 400 });
+    const due = typeof b.due_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.due_date) ? b.due_date : null;
+    const existing = new Set<string>();
+    for (let k = 0; k < ids.length; k += 300) {
+      const r = await sb.from("customer_tasks").select("customer_id").eq("status", "open").eq("title", title).in("customer_id", ids.slice(k, k + 300));
+      for (const x of r.data ?? []) existing.add(x.customer_id as string);
+    }
+    const rows = ids.filter((id) => !existing.has(id)).map((id) => ({ customer_id: id, kind: typeof b.kind === "string" ? b.kind : "follow_up", title, note: typeof b.note === "string" ? b.note.slice(0, 1000) : null, due_date: due, status: "open", created_by: actorId }));
+    for (let k = 0; k < rows.length; k += 500) {
+      const { error } = await sb.from("customer_tasks").insert(rows.slice(k, k + 500));
+      if (error) return NextResponse.json({ error: error.message, created: k }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, created: rows.length, skipped: existing.size });
+  }
+
   // แก้ไข/ปิดงาน
   if (isUuid(b.id)) {
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };

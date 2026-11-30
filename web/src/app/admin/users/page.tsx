@@ -52,6 +52,7 @@ const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "presence.view": { th: "ดูว่าใครออนไลน์อยู่หน้าไหน", en: "See who's online & where", zh: "查看在线成员及所在页面" },
   "sales.annotate": { th: "เพิ่มคอลัมน์/กรอกข้อมูลในตารางยอดขาย", en: "Add columns & fill data in sales sheet", zh: "在销售表中添加列/填写数据" },
   "customer.manage": { th: "จัดการลูกค้า", en: "Manage customers", zh: "管理客户" },
+  "customer.insights": { th: "วิเคราะห์ CRM", en: "CRM insights", zh: "CRM 分析" },
   "tax.issue_full": { th: "ออกใบกำกับเต็มรูป", en: "Issue full tax invoice", zh: "开具增值税专用发票" },
   "price.list": { th: "ตั้งราคาหลัก", en: "Set list price", zh: "设置标价" },
   "price.period": { th: "ตั้งราคาช่วงเวลา", en: "Set period prices", zh: "设置时段价格" },

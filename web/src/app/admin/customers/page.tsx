@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
 import {
   Search, Phone, Mail, Star, Wallet, Contact, ShoppingBag, CalendarClock,
-  TrendingUp, Clock, Loader2, MapPin, Combine, ShieldCheck, UserPlus, Cake,
+  TrendingUp, Clock, Loader2, MapPin, Combine, ShieldCheck, UserPlus, Cake, Target,
 } from "lucide-react";
 import { listBranches } from "@/lib/data/repo";
 import { useScopeFilter } from "@/lib/store/scope-filter";
@@ -23,6 +23,7 @@ import { ExportShareBar } from "@/components/admin/export-share";
 import { CustomerDashboard, type CustSummary } from "@/components/admin/customer-dashboard";
 import { OrderTraceButton } from "@/components/order-trace";
 import { CustomerFollowups } from "@/components/admin/customer-followups";
+import { CrmInsights } from "@/components/admin/crm-insights";
 import { formatTHB } from "@/lib/money";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -384,11 +385,11 @@ export default function AdminCustomersPage() {
     return () => { alive = false; };
   }, [openId, loadDetail]);
 
-  const [tab, setTab] = useState<"dashboard" | "list" | "followup">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "crm" | "list" | "followup">("dashboard");
   // อ่าน ?tab= หลัง mount (กัน hydration mismatch) — /admin/tasks เดิม redirect มาที่ ?tab=followup
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "list" || t === "followup") setTab(t);
+    if (t === "list" || t === "followup" || t === "crm") setTab(t);
   }, []);
 
   const [fuCounts, setFuCounts] = useState({ open: 0, overdue: 0 });
@@ -396,7 +397,7 @@ export default function AdminCustomersPage() {
 
 
   const segCount = (k: "all" | Segment) => (k === "all" ? Object.values(segCounts).reduce((a, b) => a + b, 0) : segCounts[k] ?? 0);
-  const goTab = (t: "dashboard" | "list" | "followup") => {
+  const goTab = (t: "dashboard" | "crm" | "list" | "followup") => {
     setTab(t);
     const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString());
   };
@@ -413,6 +414,7 @@ export default function AdminCustomersPage() {
         <div className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
           {([
             ["dashboard", TrendingUp, L("ภาพรวม", "Overview", "概览")],
+            ["crm", Target, L("วิเคราะห์ CRM", "CRM insights", "CRM 分析")],
             ["list", Contact, L("รายชื่อลูกค้า", "Customers", "客户列表")],
             ["followup", CalendarClock, L("ติดตามลูกค้า", "Follow-ups", "客户跟进")],
           ] as const).map(([v, Icon, label]) => (
@@ -460,6 +462,8 @@ export default function AdminCustomersPage() {
           onOpen={(id) => setOpenId(id)}
           onFollowups={() => goTab("followup")}
         />
+      ) : tab === "crm" ? (
+        <CrmInsights L={L} brandId={fBrand} branchId={fBranch} onOpen={(id) => setOpenId(id)} />
       ) : tab === "followup" ? (
         <CustomerFollowups onCounts={setFuCounts} />
       ) : (

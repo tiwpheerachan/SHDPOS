@@ -15,7 +15,7 @@ export const PERMISSION_KEYS = [
   "report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount",
   "admin.employee_manage", "admin.permission_manage", "admin.product_manage",
   "admin.branch_manage", "admin.settings", "audit.view",
-  "customer.manage", "tax.issue_full", "tax.credit_note",
+  "customer.manage", "customer.insights", "tax.issue_full", "tax.credit_note",
   "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
   "price.list", "price.period", "commission.manage", "commission.view", "film.manage",
   // ── สิทธิ์เข้าฟีเจอร์ (เมนูหลังบ้าน) — กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ที่นี่ + PERM_GROUPS ใน permissions-ui.ts ──
@@ -54,6 +54,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.employee_perf": { effect: "allow" },
     "report.compare": { effect: "allow" },
     "customer.manage": { effect: "allow" },
+    "customer.insights": { effect: "allow" },
     "tax.issue_full": { effect: "allow" },
   },
   supervisor: {
@@ -87,6 +88,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.compare": { effect: "allow" },
     "report.gross_profit": { effect: "allow" },
     "customer.manage": { effect: "allow" },
+    "customer.insights": { effect: "allow" },
     "tax.issue_full": { effect: "allow" },
   },
   manager: {
@@ -132,6 +134,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.gross_profit": { effect: "allow" },
     "admin.employee_manage": { effect: "allow" },
     "customer.manage": { effect: "allow" },
+    "customer.insights": { effect: "allow" },
     "audit.view": { effect: "allow" },
     "presence.view": { effect: "allow" },
     "sales.annotate": { effect: "allow" },
