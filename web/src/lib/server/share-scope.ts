@@ -2,14 +2,15 @@
 // ลิงก์สาธารณะ: หา share_link ที่ใช้ได้ + ขอบเขตสาขา/ช่วงวันที่ของมุมมองตาราง (ส่งเฉพาะข้อมูลที่มุมมองแสดง)
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Acl } from "@/lib/sso/access";
 import { rangeDates } from "@/lib/range-dates";
 
-export type ShareLink = { id: string; target_id: string; mode: string; snapshot: unknown; snapshot_at: string | null; branches: string[] | null; expires_at: string | null; disabled_at: string | null; views: number };
+export type ShareLink = { id: string; target_id: string; mode: string; snapshot: unknown; snapshot_at: string | null; branches: string[] | null; access?: { sales?: Acl; customer?: Acl; insights?: Acl } | null; expires_at: string | null; disabled_at: string | null; views: number };
 
 /** ลิงก์ที่ยังใช้ได้ (หรือข้อความผิดพลาดสำหรับผู้เปิด) + นับการเปิด */
 export async function openShareLink(sb: SupabaseClient, token: string, kind: "sheet_view" | "ai_dashboard" | "page_view", count = true): Promise<{ link: ShareLink } | { error: string; status: number }> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return { error: "ลิงก์ไม่ถูกต้อง", status: 404 };
-  const link = (await sb.from("share_links").select("id,target_id,mode,snapshot,snapshot_at,branches,expires_at,disabled_at,views").eq("token", token).eq("target_kind", kind).maybeSingle()).data as ShareLink | null;
+  const link = (await sb.from("share_links").select("id,target_id,mode,snapshot,snapshot_at,branches,access,expires_at,disabled_at,views").eq("token", token).eq("target_kind", kind).maybeSingle()).data as ShareLink | null;
   if (!link) return { error: "ลิงก์นี้ถูกยกเลิกหรือไม่มีอยู่", status: 404 };
   if (link.disabled_at) return { error: "ผู้แชร์ปิดลิงก์นี้แล้ว", status: 410 };
   if (link.expires_at && new Date(link.expires_at) < new Date()) return { error: "ลิงก์นี้หมดอายุแล้ว", status: 410 };

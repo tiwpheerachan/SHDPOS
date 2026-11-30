@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
+import { resolveAuthz } from "@/lib/sso/grants";
+import { hasPerm } from "@/lib/sso/guard";
 import { metricsBrief } from "@/lib/ai/metrics";
 import { validateFormula } from "@/lib/ai/engine";
 
@@ -115,6 +118,11 @@ async function callAnthropic(system: string, messages: Msg[]): Promise<Spec> {
 }
 
 export async function POST(req: NextRequest) {
+  // ต้องล็อกอินและมีสิทธิ์ดูยอดขาย (เดิมเปิดให้ใครก็เรียกได้ — เสียค่า AI และรับข้อมูลจากภายนอก)
+  const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
+  if (!profile) return NextResponse.json({ error: "กรุณาเข้าสู่ระบบ" }, { status: 401 });
+  const authz = await resolveAuthz(profile);
+  if (!authz.allowed || !hasPerm(profile.email, authz, "sales.view")) return NextResponse.json({ error: "ไม่มีสิทธิ์" }, { status: 403 });
   const hasDeepSeek = !!process.env.DEEPSEEK_API_KEY;
   const hasAnthropic = !!process.env.ANTHROPIC_API_KEY;
   const provider = (process.env.AI_PROVIDER || (hasDeepSeek ? "deepseek" : hasAnthropic ? "anthropic" : "")).toLowerCase();

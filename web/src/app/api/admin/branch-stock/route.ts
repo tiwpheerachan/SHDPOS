@@ -7,6 +7,7 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBrandIds, visibleBranchIds } from "@/lib/sso/scope";
+import { aclFor, aclOk, aclAny, aclBrands, aclBranches } from "@/lib/sso/access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { branchBrandMap } from "@/lib/server/branch-brands";
 
@@ -40,15 +41,17 @@ export async function GET(req: NextRequest) {
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);
   if (!authz.allowed) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
-  if (!hasPerm(profile.email, authz, "inventory.view")) return reply({ error: "ไม่มีสิทธิ์ดูสต๊อก" }, 403);
+  // สิทธิ์รายแบรนด์ (lib/sso/access): เห็นเฉพาะสินค้าแบรนด์ × สาขาที่ inventory.view อนุญาต
+  const acl = await aclFor(profile.email, authz, "inventory.view");
+  if (!aclAny(acl)) return reply({ error: "ไม่มีสิทธิ์ดูสต๊อก" }, 403);
 
   const empty = { branches: [], products: [], brands: [], categories: [], rows: [], ow_branch_ids: [] };
-  const brandScope = visibleBrandIds(authz);
-  if (brandScope !== null && !brandScope.length) return reply(empty);
+  const brandScope = acl === null ? visibleBrandIds(authz) : aclBrands(acl);
+  if (brandScope !== null && !brandScope.length && (acl === null || acl.nb === "none")) return reply(empty);
 
   try {
     const sb: Sb = supabaseAdmin();
-    const branchScope = await visibleBranchIds(authz);
+    const branchScope = acl === null ? await visibleBranchIds(authz) : aclBranches(acl);
     if (branchScope !== null && !branchScope.length) return reply(empty);
 
     // 1) สาขาที่เปิดใช้งาน (ในขอบเขต)
@@ -79,7 +82,7 @@ export async function GET(req: NextRequest) {
       return data ?? [];
     }));
     const products = prodParts.flat()
-      .filter((p) => brandOk === null || brandOk.has(p.brand_id as string))
+      .filter((p) => (acl !== null ? true : brandOk === null || brandOk.has(p.brand_id as string)))
       .sort((a, b) => String(a.sku).localeCompare(String(b.sku)));
     const prodSet = new Set(products.map((p) => p.id as string));
 
@@ -109,7 +112,8 @@ export async function GET(req: NextRequest) {
     const categories = (catsRes.data ?? []).filter((c) => usedCats.has(c.id)).map((c) => ({ id: c.id, name: c.name_th }));
     const ow_branch_ids = [...new Set((owRes.data ?? []).map((w) => w.branch_id as string))]; // ไม่มีตาราง (ยังไม่รัน 0040) → []
 
-    const rows = stock.filter((s) => prodSet.has(s.product_id)).map((s) => {
+    const brandOf = new Map(products.map((p) => [p.id as string, (p.brand_id as string | null) ?? null]));
+    const rows = stock.filter((s) => prodSet.has(s.product_id) && (acl === null || aclOk(acl, brandOf.get(s.product_id), s.branch_id))).map((s) => {
       const on_hand = num(s.qty_on_hand), reserved = num(s.qty_reserved) + num(s.qty_reserved_order), quarantine = num(s.qty_quarantine);
       return {
         branch_id: s.branch_id, product_id: s.product_id, on_hand,
@@ -118,6 +122,13 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    if (acl !== null) {
+      // ถูกจำกัดแบรนด์/สาขา: ส่งเฉพาะสินค้า/แบรนด์ที่มีแถวที่เห็นได้
+      const seen = new Set(rows.map((r) => r.product_id));
+      const prods = products.filter((p) => seen.has(p.id as string));
+      const bset = new Set(prods.map((p) => p.brand_id as string));
+      return reply({ branches, products: prods, brands: brands.filter((x) => bset.has(x.id)), categories, rows, ow_branch_ids });
+    }
     return reply({ branches, products, brands, categories, rows, ow_branch_ids });
   } catch (e) {
     return reply({ error: e instanceof Error ? e.message : "ผิดพลาด" }, 503);

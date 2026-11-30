@@ -84,6 +84,8 @@ export interface AppAuthz {
   max_discount_percent: number;
   can_open_drawer?: boolean;
   permission_overrides: Record<string, string>;
+  /** สิทธิ์รายแบรนด์ (คน × แบรนด์ × ฟีเจอร์) — ดู lib/sso/access.ts */
+  brand_access?: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, "allow" | "deny"> }>;
 }
 
 /** รูปร่างคำตอบของ /api/me */

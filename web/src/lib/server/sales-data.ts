@@ -4,18 +4,27 @@
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { legacyCompact, legacyDaily } from "@/lib/server/legacy-sales";
+import { aclOk, aclBrands, type Acl } from "@/lib/sso/access";
 
 const MAX = 100000, PAGE = 1000; // บิล POS ต่อการโหลด (ยอด Lark ไม่จำกัด) — เกินนี้แสดงคำเตือนในหน้า
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean }) {
-  const { from, to, allowed, showCost, own } = opts;
+/**
+ * สิทธิ์รายแบรนด์ (lib/sso/access): acl = ยอดขายที่เห็น · costAcl = ต้นทุน/กำไรที่เห็น · custAcl = ชื่อ/เบอร์ลูกค้าที่เห็น (undefined = ตาม showCost/ไม่จำกัด)
+ *   บิลหลายแบรนด์ที่เห็นได้บางส่วน → เหลือเฉพาะรายการที่เห็น และปรับยอดบิล/ส่วนลด/VAT/การชำระตามสัดส่วน (ไม่รั่วยอดแบรนด์อื่น)
+ */
+export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl }) {
+  const { from, to, allowed, own } = opts;
+  const acl: Acl = opts.acl ?? null;
+  const costAcl: Acl = opts.costAcl !== undefined ? opts.costAcl : opts.showCost ? null : { pairs: [], nb: "none" };
+  const custAcl: Acl = opts.custAcl ?? null;
+  const showCost = costAcl === null || costAcl.pairs.length > 0 || costAcl.nb !== "none";
   // ยอดขายระบบเดิม (Lark): ยิงคู่ขนานกับการอ่านบิล POS — ร้านที่ยังไม่จับคู่/อีเวนต์ เห็นเฉพาะผู้ดูทั้งบริษัท · data_scope=own ไม่มี (ระบบเดิมไม่มีผู้ขาย)
   const len = +to - +from, pFrom = new Date(+from - len), pTo = new Date(+from - 1);
   const wantLegacy = opts.legacy !== false && !own;
   const soft = <T,>(p: Promise<T>) => p.catch((e) => { console.error("[sales-data:legacy]", e instanceof Error ? e.message : e); return null; });
-  const legacyP = wantLegacy ? soft(legacyCompact(sb, from.toISOString(), to.toISOString(), allowed)) : Promise.resolve(null);
-  const legacyPrevP = wantLegacy ? soft(legacyDaily(sb, pFrom.toISOString(), pTo.toISOString(), allowed)) : Promise.resolve(null);
+  const legacyP = wantLegacy ? soft(legacyCompact(sb, from.toISOString(), to.toISOString(), allowed, acl)) : Promise.resolve(null);
+  const legacyPrevP = wantLegacy ? soft(legacyDaily(sb, pFrom.toISOString(), pTo.toISOString(), allowed, acl)) : Promise.resolve(null);
 
   // บิลในช่วง (เวลาขายจริง = sale_occurred_at ถ้ามี) — ทีละหน้า
   const rows: Row[] = [];
@@ -34,7 +43,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
     if (rows.length >= MAX) { truncated = true; break; }
   }
   const inRange = rows.filter((o) => { const t = new Date(o.sale_occurred_at ?? o.created_at); return t >= from && t <= to; });
-  const orders = inRange.map((o) => ({
+  const ordersAll = inRange.map((o) => ({
     id: o.id, client_uuid: o.client_uuid, order_no: o.order_no, branch_id: o.branch_id, terminal_id: o.terminal_id, shift_id: o.shift_id,
     cashier_id: o.cashier_id, salesperson_id: o.salesperson_id, customer_id: o.customer_id, customer_name: o.customer_name, customer_phone: o.customer_phone,
     status: o.status, channel: o.channel, subtotal: +o.subtotal, discount_total: +o.discount_total, vat_amount: +o.vat_amount, grand_total: +o.grand_total,
@@ -45,6 +54,24 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
       gross_profit: showCost ? +i.gross_profit : 0, serials: [], salesperson_id: i.salesperson_id, returned_qty: +(i.returned_qty ?? 0), is_gift: !!i.is_gift, brand_id: (i.products as { brand_id?: string | null } | null)?.brand_id ?? null })),
     payments: (o.order_payments ?? []).map((p: Row) => ({ method: p.method, amount: +p.amount })),
   }));
+  // ── บังคับสิทธิ์รายแบรนด์ทีละรายการ ──
+  type It = { brand_id: string | null; line_total: number; unit_cost: number; cost_total: number; gross_profit: number };
+  const orders = ordersAll.flatMap((o) => {
+    const its = o.items as It[];
+    const vis = acl === null ? its : its.filter((i) => aclOk(acl, i.brand_id, o.branch_id));
+    if (acl !== null && !vis.length && !(its.length === 0 && aclOk(acl, null, o.branch_id))) return [];
+    if (costAcl !== null) for (const i of vis) if (!aclOk(costAcl, i.brand_id, o.branch_id)) { i.unit_cost = 0; i.cost_total = 0; i.gross_profit = 0; }
+    const out = { ...o, items: vis, partial: false };
+    if (vis.length !== its.length) {
+      const all = its.reduce((s, i) => s + i.line_total, 0), part = vis.reduce((s, i) => s + i.line_total, 0);
+      const k = all ? part / all : 0;
+      Object.assign(out, { partial: true, subtotal: o.subtotal * k, discount_total: o.discount_total * k, vat_amount: o.vat_amount * k, grand_total: o.grand_total * k, paid_total: o.paid_total * k, change_amount: 0,
+        payments: o.payments.map((p: { method: string; amount: number }) => ({ ...p, amount: p.amount * k })) });
+    }
+    if (costAcl !== null) { out.cost_total = vis.reduce((s, i) => s + i.cost_total, 0); out.gross_profit = vis.reduce((s, i) => s + i.gross_profit, 0); }
+    if (custAcl !== null && !vis.some((i) => aclOk(custAcl, i.brand_id, o.branch_id))) { out.customer_id = null; out.customer_name = null; out.customer_phone = null; }
+    return [out];
+  });
 
   const legacy = await legacyP;
 
@@ -52,7 +79,8 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   if (allowed !== null) bq = bq.in("id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
   const branches = ((await bq).data ?? []).filter((b) => b.branch_type !== "warehouse");
   // แบรนด์ = ของสาขา + ของสินค้าที่ขายจริง (สาขาคลัง/ร้านรวมหลายแบรนด์ไม่มี brand_id ที่สาขา)
-  const brandIds = [...new Set([...branches.map((b) => b.brand_id), ...orders.flatMap((o) => o.items.map((i: { brand_id: string | null }) => i.brand_id)), ...(legacy?.skus ?? []).map((k) => k[3])].filter(Boolean))] as string[];
+  const brandOk = aclBrands(acl);
+  const brandIds = [...new Set([...branches.map((b) => b.brand_id), ...orders.flatMap((o) => o.items.map((i: { brand_id: string | null }) => i.brand_id)), ...(legacy?.skus ?? []).map((k) => k[3])].filter(Boolean))].filter((b) => !brandOk || brandOk.includes(b as string)) as string[];
   const brands = brandIds.length ? ((await sb.from("brands").select("id,code,name,name_th,name_zh,logo_url").in("id", brandIds)).data ?? []) : [];
   // ตำแหน่งในผังองค์กร (ข้อมูลจริง ตามสาขาที่เห็นได้) — ใช้เทียบผลงานตามตำแหน่ง รวมคนที่ยังไม่มียอดขาย
   let posQ = sb.from("org_positions").select("branch_id,employee_id,title").limit(5000);
@@ -72,11 +100,30 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
     ...(cns.data ?? []).map((c) => ({ branch_id: c.branch_id, kind: "credit_note", amount: +c.amount_total, at: c.issued_at })),
   ];
   // ช่วงก่อนหน้า (ยาวเท่ากัน) — แถวย่อสำหรับเทียบ % (หน้าเว็บกรองสาขา/แบรนด์/ช่องทางเหมือนช่วงปัจจุบัน)
-  let pq = sb.from("orders").select("branch_id,grand_total,status,channel,created_at,sale_occurred_at,cashier_id,salesperson_id").gte("created_at", pFrom.toISOString()).lte("created_at", pTo.toISOString()).limit(20000);
+  let pq = sb.from("orders").select(`branch_id,grand_total,status,channel,created_at,sale_occurred_at,cashier_id,salesperson_id${acl !== null ? ",order_items(line_total,products(brand_id))" : ""}`).gte("created_at", pFrom.toISOString()).lte("created_at", pTo.toISOString()).limit(20000);
   if (allowed !== null) pq = pq.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
   if (own) pq = pq.or(`cashier_id.eq.${own},salesperson_id.eq.${own}`);
-  const prev = ((await pq).data ?? []).map((o) => ({ branch_id: o.branch_id, grand_total: +o.grand_total, status: o.status, channel: o.channel, created_at: o.sale_occurred_at ?? o.created_at }));
+  const prev = ((await pq).data ?? [] as Row[]).flatMap((o: Row) => {
+    let gt = +o.grand_total;
+    if (acl !== null) {
+      const its = (o.order_items ?? []) as Row[];
+      const all = its.reduce((s, i) => s + +i.line_total, 0), part = its.filter((i) => aclOk(acl, i.products?.brand_id ?? null, o.branch_id)).reduce((s, i) => s + +i.line_total, 0);
+      if (its.length ? part === 0 && !its.some((i) => aclOk(acl, i.products?.brand_id ?? null, o.branch_id)) : !aclOk(acl, null, o.branch_id)) return [];
+      gt = all ? gt * (part / all) : gt;
+    }
+    return [{ branch_id: o.branch_id, grand_total: gt, status: o.status, channel: o.channel, created_at: o.sale_occurred_at ?? o.created_at }];
+  });
   const legacyPrev = await legacyPrevP;
+  // ชื่อ/เบอร์ลูกค้าในยอด Lark: เห็นเฉพาะบิลที่มีสิทธิ์ดูลูกค้า (แบรนด์ของสินค้าในบิล × สาขา)
+  if (legacy && custAcl !== null && !opts.publicView) {
+    for (const b of legacy.bills as unknown[][]) {
+      if (b.length <= 10) continue;
+      const br = String(b[0]); const branch = br.startsWith("lark:") ? null : br;
+      const items = (b[5] ?? []) as number[][];
+      const ok = items.some((it) => aclOk(custAcl, (legacy.skus[it[0]]?.[3] as string | null) ?? null, branch));
+      if (!ok) { b[10] = null; b[11] = null; b[12] = null; }
+    }
+  }
   if (opts.publicView) {
     // ลิงก์สาธารณะ: ไม่ส่งชื่อ/เบอร์ลูกค้า
     for (const o of orders) { o.customer_name = null; o.customer_phone = null; o.customer_id = null; }

@@ -8,6 +8,7 @@ import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { docUrl } from "@/lib/server/order-docs";
+import { aclFor } from "@/lib/sso/access";
 import type { PermissionKey } from "@/lib/permissions";
 
 export const runtime = "nodejs";
@@ -68,7 +69,8 @@ export async function GET(req: NextRequest) {
     return items.length ? { kind: "product", label: "สินค้า", items } : null;
   })());
   // ลูกค้า — ชื่อ / เบอร์
-  if (can("customer.manage") || can("sales.view")) jobs.push((async () => {
+  // ลูกค้า: ต้องมีสิทธิ์ดูข้อมูลลูกค้าแบบไม่จำกัดแบรนด์ (คนที่ถูกจำกัดค้นได้ในหน้าลูกค้า ซึ่งกรองตามสิทธิ์รายแบรนด์)
+  if ((await aclFor(profile.email, authz, "customer.view")) === null && can("customer.view")) jobs.push((async () => {
     const ors = [`name.ilike.${like}`];
     if (digits.length >= 4) ors.push(`phone.ilike.%${digits}%`);
     const r = await sb.from("customers").select("id,name,phone").or(ors.join(",")).limit(6);

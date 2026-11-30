@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PERMISSION_KEYS } from "@/lib/permissions";
+import { BRAND_KEYS } from "@/lib/sso/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ interface UpsertBody {
   branch_ids?: string[];
   max_discount_percent?: number;
   permission_overrides?: Record<string, string>;
+  brand_access?: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, string> }>;
   pin?: string;
   photo_url?: string | null;
   is_active?: boolean;
@@ -28,7 +30,7 @@ export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
   const [{ data: emps, error }, { data: ebs }] = await Promise.all([
     sb.from("employees").select(
-      "id,employee_code,email,first_name,last_name,nickname,role,data_scope,home_branch_id,status,pin_plain,permission_overrides,photo_url,max_discount_percent,can_open_drawer"
+      "id,employee_code,email,first_name,last_name,nickname,role,data_scope,home_branch_id,status,pin_plain,permission_overrides,brand_access,photo_url,max_discount_percent,can_open_drawer"
     ),
     sb.from("employee_branches").select("employee_id,branch_id"),
   ]);
@@ -48,11 +50,21 @@ export async function GET(req: NextRequest) {
     status: e.status,
     pin: e.pin_plain ?? null,
     permission_overrides: e.permission_overrides ?? {},
+    brand_access: e.brand_access ?? {},
     photo_url: e.photo_url,
     max_discount_percent: Number(e.max_discount_percent ?? 0),
     can_open_drawer: !!e.can_open_drawer,
   }));
-  return NextResponse.json({ users });
+  // สำหรับตารางสิทธิ์รายแบรนด์: แบรนด์ทั้งหมด + สาขาที่ขายแต่ละแบรนด์ (แบรนด์หลัก ∪ branch_brands)
+  const [{ data: brands }, { data: brs }, { data: bb }] = await Promise.all([
+    sb.from("brands").select("id,name").order("name"),
+    sb.from("branches").select("id,name,name_th,brand_id,branch_type").eq("is_active", true).order("code"),
+    sb.from("branch_brands").select("branch_id,brand_id"),
+  ]);
+  const extra: Record<string, string[]> = {};
+  for (const r of bb ?? []) (extra[r.branch_id as string] ??= []).push(r.brand_id as string);
+  const branchList = (brs ?? []).filter((b) => b.branch_type !== "warehouse").map((b) => ({ id: b.id, name: (b.name_th as string) || (b.name as string), brand_ids: [...new Set([b.brand_id as string, ...(extra[b.id as string] ?? [])].filter(Boolean))] }));
+  return NextResponse.json({ users, brands: brands ?? [], branches: branchList });
 }
 
 // เพิ่ม/แก้ไขผู้ใช้ (employee) — ตั้ง role + สิทธิ์ + PIN + สาขา ในที่เดียว
@@ -87,6 +99,7 @@ export async function POST(req: NextRequest) {
     home_branch_id: branchIds[0] ?? existing?.home_branch_id ?? null,
     max_discount_percent: b.max_discount_percent ?? existing?.max_discount_percent ?? 0,
     permission_overrides: b.permission_overrides ? cleanOverrides(b.permission_overrides) : existing?.permission_overrides ?? {},
+    brand_access: b.brand_access ? cleanBrandAccess(b.brand_access) : existing?.brand_access ?? {},
     photo_url: b.photo_url ?? existing?.photo_url ?? null,
     status: b.is_active === false ? "suspended" : "active",
     updated_at: new Date().toISOString(),
@@ -101,6 +114,14 @@ export async function POST(req: NextRequest) {
     const { data, error } = await sb.from("employees").insert(row).select("id").single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     empId = data.id;
+  }
+
+  // ประวัติการแก้สิทธิ์ (ใคร แก้ของใคร ก่อน/หลัง) — ดูได้ที่ /admin/activity
+  const pick = (r: Record<string, unknown> | null) => r && { role: r.role, data_scope: r.data_scope, permission_overrides: r.permission_overrides, brand_access: r.brand_access, max_discount_percent: r.max_discount_percent, status: r.status };
+  const before = pick(existing), after = pick(row);
+  if (JSON.stringify(before) !== JSON.stringify(after) || Array.isArray(b.branch_ids)) {
+    await sb.from("audit_logs").insert({ action: existing ? "permission_update" : "user_create", actor_id: ctx.authz.employee_id ?? null, actor_name: ctx.profile.email ?? null,
+      ref_table: "employees", ref_id: empId, ref_no: row.email ?? null, before_data: before, after_data: { ...after, branch_ids: Array.isArray(b.branch_ids) ? branchIds : undefined } });
   }
 
   // แทนที่รายการสาขา เฉพาะเมื่อส่ง branch_ids มา (อัปเดตบางส่วน เช่น toggle สถานะ จะไม่ล้างสาขา)
@@ -129,6 +150,24 @@ export async function DELETE(req: NextRequest) {
   const { error } = await supabaseAdmin().from("employees").update({ status: "suspended" }).eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
+}
+
+// สิทธิ์รายแบรนด์: รับเฉพาะ uuid แบรนด์/สาขา + คีย์ใน BRAND_KEYS + allow/deny (ตัดค่าว่างทิ้ง)
+function cleanBrandAccess(input: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, string> }>) {
+  const U = /^[0-9a-f-]{36}$/i, keys = new Set<string>(BRAND_KEYS);
+  const out: Record<string, { visible?: boolean; branches?: string[]; perms?: Record<string, "allow" | "deny"> }> = {};
+  for (const [bid, v] of Object.entries(input ?? {})) {
+    if (!U.test(bid) || !v || typeof v !== "object") continue;
+    const e: { visible?: boolean; branches?: string[]; perms?: Record<string, "allow" | "deny"> } = {};
+    if (v.visible === true || v.visible === false) e.visible = v.visible;
+    const br = (Array.isArray(v.branches) ? v.branches : []).filter((x) => typeof x === "string" && U.test(x));
+    if (br.length) e.branches = [...new Set(br)];
+    const perms: Record<string, "allow" | "deny"> = {};
+    for (const [k, x] of Object.entries(v.perms ?? {})) if (keys.has(k) && (x === "allow" || x === "deny")) perms[k] = x;
+    if (Object.keys(perms).length) e.perms = perms;
+    if (Object.keys(e).length) out[bid] = e;
+  }
+  return out;
 }
 
 // รับเฉพาะคีย์สิทธิ์ที่มีจริง + ค่าที่ถูกต้อง (กันพิมพ์ผิด/คีย์เก่าค้างใน DB)

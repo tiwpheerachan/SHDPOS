@@ -63,7 +63,7 @@ const NAV: NavGroup[] = [
         { href: "/admin/display", icon: MonitorPlay, key: "display", perm: "display.manage" },
       ] },
       { hub: "crm", icon: Contact, children: [
-        { href: "/admin/customers", icon: Contact, key: "customers", perm: "customer.manage" },
+        { href: "/admin/customers", icon: Contact, key: "customers", perm: "customer.view" },
         { href: "/admin/loyalty", icon: Star, key: "loyalty", perm: "loyalty.manage" },
       ] },
       // ผลงานพนักงานย้ายไปเป็นแท็บในหน้ายอดขาย (/admin/sales?tab=staff) — /admin/employees พาไปที่นั่น

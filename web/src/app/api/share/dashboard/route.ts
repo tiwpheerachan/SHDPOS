@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     const len = +sc.to - +sc.from;
     const loadFrom = all ? sc.from : new Date(+sc.from - len - 1);
     const wantSales = (src.keys ?? []).some((k) => k.startsWith("sales"));
-    const data = wantSales ? await loadSalesData(sb, { from: loadFrom, to: sc.to, allowed: sc.allowed, showCost: false, own: null, legacy: sc.src !== "pos", publicView: true }) : null;
+    const data = wantSales ? await loadSalesData(sb, { from: loadFrom, to: sc.to, allowed: sc.allowed, showCost: false, own: null, legacy: sc.src !== "pos", publicView: true, acl: (o.link as { access?: { sales?: import("@/lib/sso/access").Acl } }).access?.sales ?? undefined }) : null;
     return reply({ name: d.name, mode: "live", spec: d.spec, sources: { ...src, keys: (src.keys ?? []).filter((k) => k.startsWith("sales")) }, view, range: { from: sc.from, to: sc.to, all }, data });
   } catch (e) {
     return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503);

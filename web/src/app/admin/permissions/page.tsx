@@ -17,6 +17,7 @@ import { listBranches } from "@/lib/data/repo";
 import type { Branch, DataScope, EmployeeRole, PermissionEffect } from "@/lib/types";
 import { ROLE_LABEL, can, type PermissionKey } from "@/lib/permissions";
 import { PERM_GROUPS, PERM_LABEL, STATE_META, baseEffect, CYCLE, type FourState } from "@/lib/permissions-ui";
+import { BrandAccessEditor, type BrandAccess } from "@/components/admin/brand-access-editor";
 import { Button, Input, Field, Select, Drawer, EmptyState } from "@/components/ui";
 
 const ROLES: EmployeeRole[] = ["owner", "hq", "brand_admin", "manager", "supervisor", "staff", "auditor"];
@@ -35,12 +36,12 @@ interface UserRow {
   id: string; employee_code: string; email: string | null; display_name: string; nickname: string | null;
   role: EmployeeRole; data_scope: DataScope; home_branch_id: string | null; branch_ids: string[];
   status: string; pin: string | null; permission_overrides: Record<string, PermissionEffect>;
-  photo_url: string | null; max_discount_percent: number;
+  photo_url: string | null; max_discount_percent: number; brand_access?: BrandAccess;
 }
 interface Draft {
   id?: string; email: string; display_name: string; avatar_url?: string | null;
   role: EmployeeRole; data_scope: DataScope; branch_ids: string[]; max_discount_percent: number;
-  permission_overrides: Record<string, PermissionEffect>; pin: string; is_active: boolean;
+  permission_overrides: Record<string, PermissionEffect>; pin: string; is_active: boolean; brand_access: BrandAccess;
 }
 interface CentralPersonLite { union_id: string; name: string; email: string; avatar_url?: string }
 type Status = "active" | "inactive" | "all";
@@ -57,6 +58,8 @@ export default function AdminUsersUnifiedPage() {
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [brandList, setBrandList] = useState<{ id: string; name: string }[]>([]);
+  const [brBrands, setBrBrands] = useState<{ id: string; name: string; brand_ids: string[] }[]>([]);
   const [reveal, setReveal] = useState(false);
   const [view, setView] = useState<"list" | "matrix">("list");
 
@@ -91,7 +94,7 @@ export default function AdminUsersUnifiedPage() {
     try {
       const r = await fetch("/api/admin/users", { cache: "no-store" });
       if (r.status === 403) { setForbidden(true); return; }
-      if (r.ok) { setForbidden(false); setUsers((await r.json()).users ?? []); }
+      if (r.ok) { setForbidden(false); const j = await r.json(); setUsers(j.users ?? []); setBrandList(j.brands ?? []); setBrBrands(j.branches ?? []); }
     } finally { setLoading(false); }
   }
   useEffect(() => {
@@ -191,7 +194,7 @@ export default function AdminUsersUnifiedPage() {
     setDraft({
       email: p.email, display_name: p.name, avatar_url: p.avatar_url ?? null,
       role: "staff", data_scope: "branch", branch_ids: [], max_discount_percent: 5,
-      permission_overrides: {}, pin: "1234", is_active: true,
+      brand_access: {}, permission_overrides: {}, pin: "1234", is_active: true,
     });
   }
   function openEdit(u: UserRow) {
@@ -199,7 +202,7 @@ export default function AdminUsersUnifiedPage() {
     setDraft({
       id: u.id, email: u.email ?? "", display_name: u.display_name, avatar_url: u.photo_url,
       role: u.role, data_scope: u.data_scope, branch_ids: u.branch_ids, max_discount_percent: u.max_discount_percent,
-      permission_overrides: u.permission_overrides ?? {}, pin: "", is_active: u.status === "active",
+      permission_overrides: u.permission_overrides ?? {}, pin: "", is_active: u.status === "active", brand_access: u.brand_access ?? {},
     });
   }
   async function save() {
@@ -211,7 +214,7 @@ export default function AdminUsersUnifiedPage() {
         body: JSON.stringify({
           id: draft.id, email: draft.email, display_name: draft.display_name, photo_url: draft.avatar_url,
           role: draft.role, data_scope: draft.data_scope, branch_ids: draft.branch_ids,
-          max_discount_percent: draft.max_discount_percent, permission_overrides: draft.permission_overrides,
+          max_discount_percent: draft.max_discount_percent, permission_overrides: draft.permission_overrides, brand_access: draft.brand_access,
           pin: draft.pin || undefined, is_active: draft.is_active,
         }),
       });
@@ -562,6 +565,11 @@ export default function AdminUsersUnifiedPage() {
                   })}
                 </div>
               </section>
+            ) : null}
+
+            {brandList.length ? (
+              <BrandAccessEditor L={L} value={draft.brand_access} onChange={(v) => setDraft({ ...draft, brand_access: v })} brands={brandList} branches={brBrands}
+                role={draft.role} overrides={draft.permission_overrides} scope={draft.data_scope} scopeBranchIds={draft.branch_ids} />
             ) : null}
 
             <section className="space-y-3">

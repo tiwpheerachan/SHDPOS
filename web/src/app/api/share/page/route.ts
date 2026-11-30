@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     const st = (v.state ?? {}) as { brandId?: string | null; branchId?: string | null; days?: number };
     const isU = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x);
     const owner = (link.branches as string[] | null) ?? null;
-    const base = { p_branches: owner, p_branch: isU(st.branchId) && (!owner || owner.includes(st.branchId)) ? st.branchId : null, p_brand: isU(st.brandId) ? st.brandId : null };
+    const base = { p_acl: link.access?.customer ?? null, p_branches: owner, p_branch: isU(st.branchId) && (!owner || owner.includes(st.branchId)) ? st.branchId : null, p_brand: isU(st.brandId) ? st.brandId : null };
     if (owner && isU(st.branchId) && !owner.includes(st.branchId)) return reply({ error: "ผู้แชร์ไม่มีสิทธิ์เห็นสาขานี้แล้ว" }, 403);
     const sp = req.nextUrl.searchParams;
     if (!part) return reply({ report: v.report, name: v.name, mode: "live", state: v.state });
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
       return r.error ? reply({ error: r.error.message }, 500) : reply({ overview: anonCustomers(r.data) });
     }
     if (part === "crm") {
-      const r = await sb.rpc("pos_crm_insights", base);
+      const r = await sb.rpc("pos_crm_insights", { ...base, p_acl: link.access ? link.access.insights ?? null : null });
       return r.error ? reply({ error: r.error.message }, 500) : reply({ crm: anonCustomers(r.data) });
     }
     if (part === "drill") {
@@ -67,7 +67,7 @@ export async function GET(req: NextRequest) {
     const now = new Date(Date.now() + 7 * 3600_000);
     const paceFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) - 7 * 3600_000);
     const yf = new Date(sc.from), yt = new Date(sc.to); yf.setFullYear(yf.getFullYear() - 1); yt.setFullYear(yt.getFullYear() - 1);
-    const opt = { allowed: sc.allowed, showCost: false, own: null, legacy: true, publicView: true };
+    const opt = { allowed: sc.allowed, showCost: false, own: null, legacy: true, publicView: true, acl: link.access?.sales ?? undefined };
     const [cur, pace, yoy, fresh] = await Promise.all([
       loadSalesData(sb, { ...opt, from: new Date(+sc.from - span), to: sc.to }),
       loadSalesData(sb, { ...opt, from: paceFrom, to: new Date() }),

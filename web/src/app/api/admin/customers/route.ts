@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, hasPerm } from "@/lib/sso/guard";
+import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
+import { resolveAuthz } from "@/lib/sso/grants";
+import { aclFor, aclOk, aclAny, aclAnd, aclBranches } from "@/lib/sso/access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { visibleBranchIds } from "@/lib/sso/scope";
 
@@ -35,11 +38,16 @@ interface OrderStat {
 // GET — รายชื่อ (ค้นหา/ล่าสุด) พร้อมสถิติ หรือ ?id= → โปรไฟล์ + ประวัติ
 // ---------------------------------------------------------------------
 export async function GET(req: NextRequest) {
-  const ctx = await requireAdmin(req);
-  if (!ctx) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  // อ่านข้อมูลลูกค้า: ต้องมี customer.view อย่างน้อยหนึ่งแบรนด์ — เห็นเฉพาะลูกค้า/บิลของแบรนด์×สาขาที่อนุญาต (lib/sso/access)
+  const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
+  if (!profile) return NextResponse.json({ error: "กรุณาเข้าสู่ระบบ" }, { status: 401 });
+  const authz = await resolveAuthz(profile);
+  const ctx = { profile, authz };
+  const acl = await aclFor(profile.email, authz, "customer.view");
+  if (!authz.allowed || !aclAny(acl)) return NextResponse.json({ error: "ไม่มีสิทธิ์ดูข้อมูลลูกค้า" }, { status: 403 });
   const sb = supabaseAdmin();
   const id = req.nextUrl.searchParams.get("id");
-  const vBranch = await visibleBranchIds(ctx.authz); // null = เห็นทุกสาขา
+  const vBranch = acl === null ? await visibleBranchIds(authz) : aclBranches(acl); // null = เห็นทุกสาขา
 
   // ---------- โปรไฟล์ลูกค้าคนเดียว + ประวัติทุกสาขา/แบรนด์ ----------
   if (id) {
@@ -72,7 +80,10 @@ export async function GET(req: NextRequest) {
     const legacyRes = await sb.rpc("legacy_customer_bills", { p_customer: id });
     type LBill = { place_key: string | null; sale_date: string; bill_no: string; branch_id: string | null; place_name: string | null; ev: boolean; ret: boolean; total: number;
       items: { sku: string | null; name: string | null; qty: number; line_total: number; brand_id: string | null; product_id: string | null }[] };
-    const legacyBills = ((legacyRes.data ?? []) as LBill[]).filter((b) => (vBranch ? !!b.branch_id && vBranch.includes(b.branch_id) : true));
+    const legacyBills = ((legacyRes.data ?? []) as LBill[])
+      .map((b) => (acl === null ? b : { ...b, items: b.items.filter((i) => aclOk(acl, i.brand_id, b.branch_id)) }))
+      .map((b) => (acl === null || !b.items.length ? b : { ...b, total: b.items.reduce((s, i) => s + Number(i.line_total ?? 0), 0) }))
+      .filter((b) => (acl !== null ? b.items.length > 0 : vBranch ? !!b.branch_id && vBranch.includes(b.branch_id) : true));
     if (cErr) return NextResponse.json({ error: cErr.message }, { status: 500 });
     if (oErr) return NextResponse.json({ error: oErr.message }, { status: 500 });
     if (!customer) return NextResponse.json({ error: "not found" }, { status: 404 });
@@ -83,7 +94,16 @@ export async function GET(req: NextRequest) {
     for (const b of brands ?? []) bdMap[b.id] = { name: (b.name_th as string) || (b.name as string) };
 
     // ขอบเขตพนักงาน: จำกัดประวัติ/ยอดเฉพาะสาขาที่ดูแล
-    const scopedOrders = vBranch ? (orders ?? []).filter((o) => vBranch.includes(o.branch_id as string)) : (orders ?? []);
+    type OI = { line_total?: number; products?: { brand_id?: string } | null };
+    const scopedOrders = acl !== null
+      ? (orders ?? []).flatMap((o) => {
+          const its = ((o.order_items ?? []) as OI[]), vis = its.filter((i) => aclOk(acl, i.products?.brand_id ?? null, o.branch_id as string));
+          if (!vis.length) return [];
+          return [{ ...o, order_items: vis, grand_total: vis.length === its.length ? o.grand_total : vis.reduce((s, i) => s + Number(i.line_total ?? 0), 0) }];
+        })
+      : vBranch ? (orders ?? []).filter((o) => vBranch.includes(o.branch_id as string)) : (orders ?? []);
+    // ถูกจำกัดแบรนด์/สาขา: ต้องมีบิลที่เห็นได้อย่างน้อยหนึ่งบิล ไม่งั้นไม่เปิดโปรไฟล์ (กันเดา id ดูลูกค้าแบรนด์อื่น)
+    if (acl !== null && customer && !scopedOrders.length && !legacyBills.length) return NextResponse.json({ error: "ไม่มีสิทธิ์ดูลูกค้ารายนี้" }, { status: 403 });
     const scopedLedger = vBranch
       ? (ledger ?? []).filter((l) => !(l as { branch_id?: string }).branch_id || vBranch.includes((l as { branch_id?: string }).branch_id as string))
       : (ledger ?? []);
@@ -152,14 +172,14 @@ export async function GET(req: NextRequest) {
         segment: segmentOf(stat.count, spend, recencyDays),
       },
       origin,
-      brand_wallets: (wallets ?? []).map((w) => ({
+      brand_wallets: (wallets ?? []).filter((w) => acl === null || acl.pairs.some((p) => p.b === w.brand_id)).map((w) => ({
         brand_id: w.brand_id,
         brand_name: bdMap[w.brand_id as string]?.name ?? "—",
         points: Number(w.points ?? 0),
         store_credit: Number(w.store_credit ?? 0),
         tier: w.tier,
       })).sort((a, b) => b.points - a.points),
-      all_brands: (brands ?? []).map((b) => ({ id: b.id, name: (b.name_th as string) || (b.name as string) })),
+      all_brands: (brands ?? []).filter((b) => acl === null || acl.pairs.some((p) => p.b === b.id)).map((b) => ({ id: b.id, name: (b.name_th as string) || (b.name as string) })),
       byBrand: Object.values(byBrand).sort((a, b) => b.spend - a.spend),
       byBranch: Object.values(byBranch).sort((a, b) => b.spend - a.spend),
       orders: enrichedOrders,
@@ -170,6 +190,7 @@ export async function GET(req: NextRequest) {
 
   // ---------- ตรวจลูกค้าซ้ำ (เบอร์โทรเดียวกัน) ----------
   if (req.nextUrl.searchParams.get("duplicates")) {
+    if (acl !== null || !hasPerm(profile.email, authz, "customer.manage")) return NextResponse.json({ error: "ไม่มีสิทธิ์" }, { status: 403 });
     const { data: all, error: dErr } = await sb
       .from("customers")
       .select("id,name,phone,email,member_code,points,store_credit,created_at")
@@ -218,7 +239,7 @@ export async function GET(req: NextRequest) {
   // ── ภาพรวม + เจาะข้อมูลลูกค้า (0111) — ฐานคำนวณเดียวกับวิเคราะห์ CRM ──
   if (sp.get("overview") || sp.get("drill")) {
     const u = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
-    const base = { p_branches: vBranch, p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")) };
+    const base = { p_branches: vBranch, p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")), p_acl: acl };
     if (sp.get("overview")) {
       const r = await sb.rpc("pos_crm_overview", { ...base, p_days: Number(sp.get("days")) || 30 });
       if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
@@ -241,31 +262,30 @@ export async function GET(req: NextRequest) {
   }
 
   // ── วิเคราะห์ CRM (0110) — สิทธิ์ customer.insights ──
-  if (sp.get("crm") || sp.get("segment")) {
-    if (!hasPerm(ctx.profile.email, ctx.authz, "customer.insights")) return NextResponse.json({ error: "ไม่มีสิทธิ์วิเคราะห์ CRM" }, { status: 403 });
+  if (sp.get("crm")) {
+    const iacl = aclAnd(acl, await aclFor(profile.email, authz, "customer.insights"));
+    if (!aclAny(iacl)) return NextResponse.json({ error: "ไม่มีสิทธิ์วิเคราะห์ CRM" }, { status: 403 });
     const u = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
-    if (sp.get("segment")) {
-      const seg = String(sp.get("segment"));
-      if (!["champions", "new_recent", "need_care", "big_once", "dormant", "cant_lose", "lost"].includes(seg)) return NextResponse.json({ error: "segment" }, { status: 400 });
-      const r = await sb.rpc("pos_crm_segment_members", { p_segment: seg, p_branches: vBranch, p_limit: Math.min(5000, Number(sp.get("limit")) || 500) });
-      if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
-      return NextResponse.json(r.data);
-    }
-    const r = await sb.rpc("pos_crm_insights", { p_branches: vBranch, p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")) });
+    const r = await sb.rpc("pos_crm_insights", { p_branches: iacl === null ? vBranch : aclBranches(iacl), p_branch: u(sp.get("branch_id")), p_brand: u(sp.get("brand_id")), p_acl: iacl });
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
     return NextResponse.json({ crm: r.data });
   }
   const uuidOr = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
   const fBranch = uuidOr(sp.get("branch_id")), fBrand = uuidOr(sp.get("brand_id"));
   if (sp.get("summary")) {
+    if (acl !== null) { const r2 = await sb.rpc("pos_crm_overview", { p_branches: vBranch, p_branch: fBranch, p_brand: fBrand, p_days: 30, p_acl: acl }); return r2.error ? NextResponse.json({ error: r2.error.message }, { status: 500 }) : NextResponse.json({ summary: r2.data }); }
     const r = await sb.rpc("pos_customer_summary", { p_branches: vBranch, p_branch: fBranch, p_brand: fBrand });
     if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
     return NextResponse.json({ summary: r.data });
   }
   const per = sp.get("all") ? 100000 : Math.min(500, Math.max(10, Number(sp.get("per")) || 100));
   const page = Math.max(0, Number(sp.get("page")) || 0);
-  const lr = await sb.rpc("pos_customer_page", {
-    p_q: q ? q.replace(/[%_,\\]/g, " ") : null, p_branches: vBranch, p_branch: fBranch, p_brand: fBrand,
+  const qq = q ? q.replace(/[%_,\\]/g, " ") : null;
+  const lr = acl !== null
+    ? await sb.rpc("pos_customer_page_acl", { p_q: qq, p_acl: fBrand || fBranch ? aclAnd(acl, { pairs: acl.pairs.filter((p) => !fBrand || p.b === fBrand).map((p) => ({ b: p.b, r: fBranch ? [fBranch] : p.r })), nb: "none" }) : acl,
+        p_seg: sp.get("seg") || null, p_recency: sp.get("recency") || null, p_sort: sp.get("sort") || "spend", p_offset: page * per, p_limit: per })
+    : await sb.rpc("pos_customer_page", {
+    p_q: qq, p_branches: vBranch, p_branch: fBranch, p_brand: fBrand,
     p_seg: sp.get("seg") || null, p_recency: sp.get("recency") || null, p_sort: sp.get("sort") || "spend", p_offset: page * per, p_limit: per,
   });
   if (lr.error) return NextResponse.json({ error: lr.error.message }, { status: 500 });

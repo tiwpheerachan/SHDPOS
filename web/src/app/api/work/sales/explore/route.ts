@@ -10,6 +10,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { hasPerm } from "@/lib/sso/guard";
 import { PosError } from "@/lib/server/pos-context";
 import { COUNTED_SALE_STATUSES } from "@/lib/sales-basis";
+import { aclFor, aclOk } from "@/lib/sso/access";
 
 export const dynamic = "force-dynamic";
 const MAX_ORDERS = 20000;
@@ -79,18 +80,27 @@ export async function GET(req: NextRequest) {
     }));
 
     // ── รายการสินค้า ──
-    type Item = { order_id: string; sku: string; name: string; qty: number; line_total: number; salesperson_id: string | null; is_gift: boolean | null };
+    type Item = { order_id: string; sku: string; name: string; qty: number; line_total: number; salesperson_id: string | null; is_gift: boolean | null; products?: { brand_id: string | null } | null };
+    // คนที่มีสิทธิ์รายแบรนด์: เหลือเฉพาะรายการแบรนด์ × สาขาที่ sales.view อนุญาต (ยอดบิลคิดเฉพาะส่วนที่เห็น)
+    const acl = Object.keys(c.authz.brand_access ?? {}).length ? await aclFor(c.profile.email, c.authz, "sales.view") : null;
     const items: Item[] = [];
     const ids = orders.map((o) => o.id);
     for (let i = 0; i < ids.length; i += 300) {
       const { data, error } = await sb.from("order_items")
-        .select("order_id,sku,name,qty,line_total,salesperson_id,is_gift")
+        .select("order_id,sku,name,qty,line_total,salesperson_id,is_gift,products(brand_id)")
         .in("order_id", ids.slice(i, i + 300));
       if (error) throw new PosError("อ่านรายการสินค้าไม่สำเร็จ", 503);
-      items.push(...((data ?? []) as Item[]));
+      items.push(...((data ?? []) as unknown as Item[]));
     }
     const itemsByOrder = new Map<string, Item[]>();
-    for (const it of items) (itemsByOrder.get(it.order_id) ?? itemsByOrder.set(it.order_id, []).get(it.order_id)!).push(it);
+    const branchOf = new Map(orders.map((o) => [o.id, o.branch_id]));
+    for (const it of items) {
+      if (acl !== null && !aclOk(acl, it.products?.brand_id ?? null, branchOf.get(it.order_id))) continue;
+      (itemsByOrder.get(it.order_id) ?? itemsByOrder.set(it.order_id, []).get(it.order_id)!).push(it);
+    }
+    const fullTotal = new Map<string, number>();
+    for (const it of items) fullTotal.set(it.order_id, (fullTotal.get(it.order_id) ?? 0) + Number(it.line_total));
+    if (acl !== null) for (let k = orders.length - 1; k >= 0; k--) if (!itemsByOrder.has(orders[k].id)) orders.splice(k, 1);
 
     // ── อ้างอิง: สาขา / แบรนด์ / พนักงาน (เฉพาะที่เกี่ยว) ──
     const branchIds = [...new Set(orders.map((o) => o.branch_id))];
@@ -113,7 +123,7 @@ export async function GET(req: NextRequest) {
         at: o.sale_occurred_at ?? o.created_at,
         branch_id: o.branch_id,
         person_id: o.salesperson_id ?? o.cashier_id,
-        total: Number(o.grand_total),
+        total: acl === null ? Number(o.grand_total) : (() => { const vis = (itemsByOrder.get(o.id) ?? []).reduce((s, i) => s + Number(i.line_total), 0), all = fullTotal.get(o.id) ?? 0; return all ? Number(o.grand_total) * (vis / all) : 0; })(),
         items: (itemsByOrder.get(o.id) ?? []).map((i) => ({ sku: i.sku, name: i.name, qty: Number(i.qty), total: Number(i.line_total), gift: !!i.is_gift })),
       })),
       branches: branches ?? [],
