@@ -12,6 +12,7 @@ import { Card, SectionTitle, EmptyState } from "@/components/ui";
 import { formatCompact, formatInt, formatTHB } from "@/lib/money";
 import { downloadExcel } from "@/lib/export";
 import { useToast } from "@/components/toast-host";
+import { useCountUp, useArmed } from "@/components/admin/motion";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Person = { id: string; name: string; phone: string | null; spend: number; bills: number; rec: number; corp?: boolean };
@@ -265,23 +266,6 @@ function SegmentDrawer({ seg, L, onClose, onOpen, filtered }: { seg: SegKey; L: 
 }
 
 // ── การ์ดกลุ่มลูกค้า: ตัวเลขนับขึ้น + วงสัดส่วนค่อย ๆ วาด + ยกขึ้นเมื่อชี้ ──
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-function useCountUp(target: number, delay = 0, ms = 1100) {
-  const [v, setV] = useState(0);
-  useEffect(() => {
-    if (reduced()) { setV(target); return; }
-    let raf = 0; const t0 = performance.now() + delay;
-    const tick = (t: number) => { const p = Math.min(1, Math.max(0, (t - t0) / ms)); setV(target * (1 - Math.pow(1 - p, 4))); if (p < 1) raf = requestAnimationFrame(tick); };
-    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
-  }, [target, delay, ms]);
-  return v;
-}
-function useArmed(delay = 0) {
-  const [on, setOn] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setOn(true), reduced() ? 0 : 60 + delay); return () => clearTimeout(t); }, [delay]);
-  return on;
-}
-
 function ShareBar({ parts, total }: { parts: { key: string; label: string; n: number; tone: string }[]; total: number }) {
   const on = useArmed();
   return (
