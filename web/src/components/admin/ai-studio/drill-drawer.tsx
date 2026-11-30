@@ -1,4 +1,6 @@
 "use client";
+import { tx } from "@/lib/ai/studio/i18n";
+import { tr } from "@/lib/i18n/tr";
 // =====================================================================
 // AI Studio — ลิ้นชักเจาะข้อมูล: กดส่วนไหนของกราฟ → ดูข้อมูลของส่วนนั้น
 //   KPI ของส่วนนั้น · แยกย่อยตามมิติอื่น (กดเจาะลึกต่อได้) · แนวโน้ม · รายการจริง (บิล/สินค้า/สต๊อก) · กรองทั้งแดชบอร์ด
@@ -80,15 +82,15 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
             <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
           </div>
           <div className="flex flex-wrap gap-2 mt-2">
-            <button onClick={() => { onApplyGlobal(filters); onClose(); }} className="h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5"><FilterIcon size={12} />กรองทั้งแดชบอร์ดด้วยค่านี้</button>
-            {stack.length ? <button onClick={() => setStack((s) => s.slice(0, -1))} className="h-8 px-3 rounded-lg border border-line text-xs">ย้อนกลับ 1 ชั้น</button> : null}
+            <button onClick={() => { onApplyGlobal(filters); onClose(); }} className="h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5"><FilterIcon size={12} />{tr("กรองทั้งแดชบอร์ดด้วยค่านี้", "Filter the whole dashboard by this", "以此值筛选整个仪表盘")}</button>
+            {stack.length ? <button onClick={() => setStack((s) => s.slice(0, -1))} className="h-8 px-3 rounded-lg border border-line text-xs">{tr("ย้อนกลับ 1 ชั้น", "Back one level", "返回上一层")}</button> : null}
           </div>
         </div>
         <div className="flex-1 overflow-auto p-5 space-y-5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {kpis.map((k) => (
               <div key={k.label} className="rounded-xl border border-line p-3">
-                <p className="text-[11px] text-muted truncate">{k.label}</p>
+                <p className="text-[11px] text-muted truncate">{tx(k.label)}</p>
                 <p className="text-lg font-semibold tnum">{fmtVal(k.v, k.unit, true)}</p>
                 {k.share != null && k.share < 99.95 ? <p className="text-[10.5px] text-muted tnum">{k.share.toFixed(1)}% ของทั้งหมด</p> : null}
               </div>
@@ -96,7 +98,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
           </div>
           {trend && trend.rowCount > 1 ? (
             <div>
-              <p className="text-xs font-semibold mb-1.5">แนวโน้ม</p>
+              <p className="text-xs font-semibold mb-1.5">{tr("แนวโน้ม", "Trend", "趋势")}</p>
               <div className="flex items-end gap-[2px] h-20">
                 {(() => { const mx = Math.max(1, ...trend.rows.map((r) => Number(r.v ?? 0))); return trend.rows.map((r, i) => <div key={i} title={`${label(r[trend.columns[0].key])}: ${fmtVal(r.v, mainM.unit)}`} className="flex-1 rounded-t bg-[rgb(var(--chart-1))]/70 hover:bg-[rgb(var(--chart-1))]" style={{ height: `${Math.max(2, (Number(r.v ?? 0) / mx) * 100)}%` }} />); })()}
               </div>
@@ -108,7 +110,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
                 const mx = Math.max(1, ...r.rows.map((x) => Number(x.v ?? 0)));
                 return (
                   <div key={f.key}>
-                    <p className="text-xs font-semibold mb-1.5">แยกตาม{f.label} <span className="font-normal text-muted">· กดเพื่อเจาะต่อ</span></p>
+                    <p className="text-xs font-semibold mb-1.5">{tr("แยกตาม", "By ", "按")}{tx(f.label)} <span className="font-normal text-muted">{tr("· กดเพื่อเจาะต่อ", "· click to drill down", "· 点击继续下钻")}</span></p>
                     <ul className="space-y-1">
                       {r.rows.map((x, i) => (
                         <li key={i}><button type="button" disabled={x[f.key] === "อื่น ๆ"} onClick={() => push(f.key, x[f.key], label(x[f.key]))} className="w-full text-left group disabled:cursor-default">
@@ -123,7 +125,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
             </div>
           ) : null}
           <div>
-            <p className="text-xs font-semibold mb-1.5">รายการจริง <span className="font-normal text-muted">({rows.total.toLocaleString()} รายการ{rows.total > 100 ? " · แสดง 100 อันดับแรก" : ""})</span></p>
+            <p className="text-xs font-semibold mb-1.5">{tr("รายการจริง", "Actual rows", "明细")} <span className="font-normal text-muted">({rows.total.toLocaleString()} รายการ{rows.total > 100 ? " · แสดง 100 อันดับแรก" : ""})</span></p>
             <div className="overflow-auto rounded-xl border border-line max-h-[420px]">
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-surface2"><tr>{rows.cols.map((c) => <th key={c.key} className={`px-2 py-1.5 font-medium text-muted whitespace-nowrap ${c.role === "measure" ? "text-right" : "text-left"}`}>{c.label}</th>)}</tr></thead>

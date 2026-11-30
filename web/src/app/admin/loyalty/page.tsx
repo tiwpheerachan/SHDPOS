@@ -70,7 +70,7 @@ function ruleWhen(r: Rule) {
   const p: string[] = [];
   if (r.starts_at || r.ends_at) p.push(`${r.starts_at ? fmtDT(r.starts_at) : tr("ตั้งแต่ตอนนี้", "From now", "即日起")} → ${r.ends_at ? fmtDT(r.ends_at) : tr("ไม่มีกำหนด", "No end", "无截止")}`);
   if (r.days_of_week.length) p.push(`${tr("ทุกวัน", "Every ", "每周")}${r.days_of_week.slice().sort().map((d) => DAYS()[d]).join(" ")}`);
-  if (r.time_from || r.time_to) p.push(`${r.time_from?.slice(0, 5) ?? "00:00"}–${r.time_to?.slice(0, 5) ?? "24:00"}${tr(" น.", "", "")}${r.time_from && r.time_to && r.time_from > r.time_to ? tr(" (ข้ามเที่ยงคืน)", " (overnight)", "（跨午夜）") : ""}`);
+  if (r.time_from || r.time_to) p.push(`${r.time_from?.slice(0, 5) ?? "00:00"}–${r.time_to?.slice(0, 5) ?? "24:00"}${tr(" น.", " ", " ")}${r.time_from && r.time_to && r.time_from > r.time_to ? tr(" (ข้ามเที่ยงคืน)", " (overnight)", "（跨午夜）") : ""}`);
   return p.length ? p.join(" · ") : tr("ตลอดเวลา", "Always", "全天候");
 }
 

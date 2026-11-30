@@ -1508,7 +1508,7 @@ export default function SellPage() {
                     <p className="text-[11px] text-muted">
                       {x.p.type === "percent" ? `${L("ลด", "−", "减")} ${x.p.value}%` : `${L("ลด", "−", "减")} ${formatTHB(x.p.value, false)}/${L("ชิ้น", "pc", "件")}`}
                       {x.p.max_discount != null ? ` · ${L("สูงสุด", "max", "最高")} ${formatTHB(x.p.max_discount, false)}` : ""}
-                      {x.p.uses_left != null ? ` · ${L("เหลือ", "left", "剩")} ${x.p.uses_left} ${L("สิทธิ์", "", "次")}` : ""}
+                      {x.p.uses_left != null ? ` · ${L("เหลือ", "left", "剩")} ${x.p.uses_left} ${L("สิทธิ์", "uses", "次")}` : ""}
                     </p>
                   </div>
                   <Button size="sm" variant="primary" onClick={() => { const id = activeLine.lineId; setLineDiscountId(null); applyLinePromo(id, x.p); }}>
@@ -1718,7 +1718,7 @@ export default function SellPage() {
                       <p className="text-[10px] text-muted leading-snug truncate">
                         {p.target_skus.length ? `${L("ลดที่สินค้า", "Item discount", "商品折扣")}: ${p.target_skus.join(", ")}` : L("ลดทั้งบิล", "Whole-bill discount", "整单折扣")}
                         {p.max_discount != null ? ` · ${L("สูงสุด", "max", "最高")} ${formatTHB(p.max_discount, false)}` : ""}
-                        {p.uses_left != null ? ` · ${L("เหลือ", "left", "剩")} ${p.uses_left} ${L("สิทธิ์", "", "次")}` : ""}
+                        {p.uses_left != null ? ` · ${L("เหลือ", "left", "剩")} ${p.uses_left} ${L("สิทธิ์", "uses", "次")}` : ""}
                         {p.segment ? ` · ${L("เฉพาะกลุ่ม", "segment", "客群")} ${p.segment}` : ""}
                       </p>
                     </div>

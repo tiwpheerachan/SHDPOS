@@ -55,7 +55,7 @@ export function FieldAccessEditor({ L, value, onChange }: { L: L3; value: FieldA
           </div>
         );
       })}
-      <p className="text-[11px] text-muted">{L("ช่องที่ขีดฆ่า = ไม่เห็น · ระบบตัดข้อมูลช่องนั้นที่เซิร์ฟเวอร์ (ตาราง แดชบอร์ด ส่งออก Excel และลิงก์แชร์ของคนนี้)", "Struck = hidden · removed server-side (sheet, dashboard, Excel, and this person's share links)", "")}</p>
+      <p className="text-[11px] text-muted">{L("ช่องที่ขีดฆ่า = ไม่เห็น · ระบบตัดข้อมูลช่องนั้นที่เซิร์ฟเวอร์ (ตาราง แดชบอร์ด ส่งออก Excel และลิงก์แชร์ของคนนี้)", "Struck = hidden · removed server-side (sheet, dashboard, Excel, and this person's share links)", "划线 = 不可见 · 在服务器端移除（表格、仪表盘、Excel 及此人的分享链接）")}</p>
     </section>
   );
 }

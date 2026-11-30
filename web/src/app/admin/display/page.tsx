@@ -114,7 +114,7 @@ export default function AdminDisplayPage() {
       </div>
 
       {authErr ? (
-        <Card className="p-6"><EmptyState icon={<MonitorPlay size={26} />} title={L("เข้าถึงไม่ได้ (เซสชัน)", "Not authorized", "无权限")} body={L("เปิด /api/dev/login ก่อนในเครื่อง dev", "Open /api/dev/login (dev)", "")} /></Card>
+        <Card className="p-6"><EmptyState icon={<MonitorPlay size={26} />} title={L("เข้าถึงไม่ได้ (เซสชัน)", "Not authorized", "无权限")} body={L("เปิด /api/dev/login ก่อนในเครื่อง dev", "Open /api/dev/login (dev)", "打开 /api/dev/login（开发）")} /></Card>
       ) : loading ? (
         <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={20} /></div>
       ) : !banners.length ? (
@@ -146,7 +146,7 @@ export default function AdminDisplayPage() {
                   <label className="text-xs text-muted inline-flex items-center gap-1.5">{L("เลื่อนทุก", "Every", "每")}
                     <Input type="number" min={2} max={60} value={b.duration_sec} onChange={(e) => void patch(b, { duration_sec: Math.min(60, Math.max(2, Number(e.target.value) || 6)) })} className="h-8 w-16 text-center" /> {L("วิ", "s", "秒")}
                   </label>
-                  {b.media_type === "video" ? <span className="text-[10px] text-muted">({L("วิดีโอเล่นจนจบคลิป", "video plays full clip", "")})</span> : null}
+                  {b.media_type === "video" ? <span className="text-[10px] text-muted">({L("วิดีโอเล่นจนจบคลิป", "video plays full clip", "视频完整播放")})</span> : null}
                   <div className="ml-auto flex items-center gap-1">
                     <button onClick={() => void move(b, -1)} disabled={i === 0} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:bg-surface2 disabled:opacity-30"><ArrowUp size={14} /></button>
                     <button onClick={() => void move(b, 1)} disabled={i === banners.length - 1} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:bg-surface2 disabled:opacity-30"><ArrowDown size={14} /></button>

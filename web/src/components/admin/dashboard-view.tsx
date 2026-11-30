@@ -405,7 +405,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
     { label: L("ส่วนลด", "Discount", "折扣"), value: `฿${formatCompact(now.discount)}`, delta: pct(discountPct, prevDiscountPct), sub: L(`${discountPct.toFixed(1)}% ของยอดก่อนลด`, `${discountPct.toFixed(1)}% of gross`, `${discountPct.toFixed(1)}%`), accent: "coral", icon: <Percent size={15} />, invert: true },
     showGp
       ? { label: L("กำไรขั้นต้น (POS)", "Gross profit (POS)", "毛利 (POS)"), value: `฿${formatCompact(gpNow.grossProfit)}`, delta: pct(gpNow.grossProfit, gpPrev.grossProfit), sub: L(`${gpNow.gpPercent.toFixed(1)}% · Lark ไม่มีต้นทุน`, `${gpNow.gpPercent.toFixed(1)}% · Lark has no cost`, `${gpNow.gpPercent.toFixed(1)}%`), accent: "lime", icon: <Percent size={15} /> }
-      : { label: L("สัดส่วนจาก Lark", "From Lark", "来自 Lark"), value: `${larkShare.toFixed(0)}%`, sub: L(`POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, `POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, ""), accent: "lime", icon: <Database size={15} /> },
+      : { label: L("สัดส่วนจาก Lark", "From Lark", "来自 Lark"), value: `${larkShare.toFixed(0)}%`, sub: L(`POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, `POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, `POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`), accent: "lime", icon: <Database size={15} /> },
   ];
 
 
@@ -424,10 +424,10 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
             <span className="h-8 px-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5" title={L(`บิล POS ล่าสุด ${ago(fresh.pos.last_order_at)}`, "Last POS bill", "最新 POS 单据")}>
               <LiveDot />POS <span className="text-muted">{ago(fresh.pos.last_order_at)}</span></span>
             <span className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 border ${larkStale || fresh.lark.last_error ? "bg-[rgb(var(--chart-2))]/10 border-[rgb(var(--chart-2))]/30" : "bg-surface border-line"}`}
-              title={[L(`ทีม Data อัปเดต ${thDate(fresh.lark.upstream_updated_at, true)}`, `Data team updated ${thDate(fresh.lark.upstream_updated_at, true)}`, ""), L(`เราดึงล่าสุด ${ago(fresh.lark.pulled_at)}`, `Pulled ${ago(fresh.lark.pulled_at)}`, ""),
-                larkStale ? L(`ยอด Lark หลัง ${thDate(fresh.lark.last_sale_date)} ยังไม่มาจาก API ของทีม Data — ตัวเลขช่วงนี้ยังไม่รวมยอด Lark`, "Lark sales after this date haven't arrived yet", "") : "",
+              title={[L(`ทีม Data อัปเดต ${thDate(fresh.lark.upstream_updated_at, true)}`, `Data team updated ${thDate(fresh.lark.upstream_updated_at, true)}`, `数据团队更新于 ${thDate(fresh.lark.upstream_updated_at, true)}`), L(`เราดึงล่าสุด ${ago(fresh.lark.pulled_at)}`, `Pulled ${ago(fresh.lark.pulled_at)}`, `最近拉取 ${ago(fresh.lark.pulled_at)}`),
+                larkStale ? L(`ยอด Lark หลัง ${thDate(fresh.lark.last_sale_date)} ยังไม่มาจาก API ของทีม Data — ตัวเลขช่วงนี้ยังไม่รวมยอด Lark`, "Lark sales after this date haven't arrived yet", "此日期之后的 Lark 销售尚未从数据团队 API 到达 — 这段数字暂不含 Lark") : "",
                 fresh.lark.last_error ? `${L("ดึงล่าสุดผิดพลาด", "Last pull failed", "上次拉取失败")}: ${fresh.lark.last_error}` : "",
-                !fresh.lark.auto_ready ? L("ยังไม่ได้เปิดดึงอัตโนมัติบนเซิร์ฟเวอร์", "Auto-pull off on server", "") : ""].filter(Boolean).join("\n")}>
+                !fresh.lark.auto_ready ? L("ยังไม่ได้เปิดดึงอัตโนมัติบนเซิร์ฟเวอร์", "Auto-pull off on server", "服务器尚未开启自动拉取") : ""].filter(Boolean).join("\n")}>
               <Database size={12} className={larkStale ? "text-[rgb(var(--chart-2))]" : "text-muted"} />Lark
               <span className={larkStale ? "font-semibold text-[rgb(var(--chart-2))]" : "text-muted"}>{L("ถึง", "thru", "至")} {thDate(fresh.lark.last_sale_date)}</span>
               {larkStale ? <span className="px-1.5 rounded-full bg-[rgb(var(--chart-2))] text-white text-[10px] font-medium">{L(`ขาด ${larkLagDays} วัน`, `${larkLagDays}d behind`, `缺 ${larkLagDays} 天`)}</span> : null}
@@ -480,7 +480,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
               {(() => { const d = pct(pace.projected, pace.lastTotal); return d == null ? null : <p className={`text-xs tnum ${d >= 0 ? "text-ok" : "text-danger"}`}>{d >= 0 ? "+" : ""}{d.toFixed(1)}% <span className="text-muted">{L(`เทียบเดือนก่อนทั้งเดือน ฿${formatCompact(pace.lastTotal)}`, `vs last month ฿${formatCompact(pace.lastTotal)}`, "对比上月")}</span></p>; })()}</div>
           </div>
           <div className="mt-4">
-            <div className="flex justify-between text-[11px] text-muted mb-1"><span>{L("ทำได้แล้ว เทียบยอดเดือนก่อนทั้งเดือน", "Achieved vs last month total", "已完成/上月总额")}</span><span className="tnum">{pace.lastTotal ? ((pace.mtd / pace.lastTotal) * 100).toFixed(0) : 0}% · {L(`ผ่านไป ${((pace.through / pace.dim) * 100).toFixed(0)}% ของเดือน`, `${((pace.through / pace.dim) * 100).toFixed(0)}% of month elapsed`, "")}</span></div>
+            <div className="flex justify-between text-[11px] text-muted mb-1"><span>{L("ทำได้แล้ว เทียบยอดเดือนก่อนทั้งเดือน", "Achieved vs last month total", "已完成/上月总额")}</span><span className="tnum">{pace.lastTotal ? ((pace.mtd / pace.lastTotal) * 100).toFixed(0) : 0}% · {L(`ผ่านไป ${((pace.through / pace.dim) * 100).toFixed(0)}% ของเดือน`, `${((pace.through / pace.dim) * 100).toFixed(0)}% of month elapsed`, `本月已过 ${((pace.through / pace.dim) * 100).toFixed(0)}%`)}</span></div>
             <div className="relative h-2.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-[rgb(var(--chart-1))]" style={{ width: `${Math.min(100, pace.lastTotal ? (pace.mtd / pace.lastTotal) * 100 : 0)}%` }} />
               <div className="absolute top-0 bottom-0 w-0.5 bg-ink/60" style={{ left: `${(pace.through / pace.dim) * 100}%` }} /></div>
           </div>

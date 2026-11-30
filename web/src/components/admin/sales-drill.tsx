@@ -1,4 +1,5 @@
 "use client";
+import { tr } from "@/lib/i18n/tr";
 // =====================================================================
 // เจาะที่มาของตัวเลขยอดขาย — กดตัวเลข/แท่ง/แถวไหนก็ได้ → แผงนี้บอกว่ามาจากไหน แล้วกดลงลึกต่อได้เรื่อย ๆ
 //   แบรนด์ → สาขา → สินค้า → บิล (ระบบเลือกมิติถัดไปที่ "อธิบายได้มากที่สุด" ให้เอง เปลี่ยนเองได้)
@@ -138,7 +139,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
         <div className="px-5 pt-4 pb-3 bg-surface border-b border-line">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] text-muted flex items-center gap-1"><Layers size={11} />ที่มาของตัวเลข · กดรายการเพื่อเจาะลงไปเรื่อย ๆ</p>
+              <p className="text-[11px] text-muted flex items-center gap-1"><Layers size={11} />{tr("ที่มาของตัวเลข · กดรายการเพื่อเจาะลงไปเรื่อย ๆ", "Where the number comes from · click a row to keep drilling down", "数字来源 · 点击行继续下钻")}</p>
               <p className="text-base font-semibold flex items-center gap-1 flex-wrap mt-0.5">
                 {start.length ? start.map((f) => <span key={f.dim} className="text-muted font-normal">{f.label} ·</span>) : null}
                 {crumbs.map((c, i) => (
@@ -154,11 +155,11 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
               ["บิลเฉลี่ย", `฿${formatCompact(tc.aov)}`, pct(tc.aov, tp.aov), ""], ["ชิ้น", formatInt(tc.qty), pct(tc.qty, tp.qty), ""]].map(([l, v, dd, sub]) => (
               <div key={l as string} className="rounded-xl bg-surface2/70 px-3 py-2">
                 <p className="text-[10.5px] text-muted">{l as string}</p><p className="text-[17px] font-semibold tnum leading-tight">{v as string}</p>
-                <p className="text-[10.5px] tnum">{dd == null ? <span className="text-muted">ไม่มีช่วงก่อน</span> : <span className={(dd as number) >= 0 ? "text-ok" : "text-danger"}>{(dd as number) >= 0 ? "+" : ""}{(dd as number).toFixed(1)}%</span>} {sub ? <span className="text-muted">· {sub as string}</span> : null}</p>
+                <p className="text-[10.5px] tnum">{dd == null ? <span className="text-muted">{tr("ไม่มีช่วงก่อน", "No previous period", "无上期")}</span> : <span className={(dd as number) >= 0 ? "text-ok" : "text-danger"}>{(dd as number) >= 0 ? "+" : ""}{(dd as number).toFixed(1)}%</span>} {sub ? <span className="text-muted">· {sub as string}</span> : null}</p>
               </div>
             ))}
           </div>
-          {onApply && path.length ? <button onClick={() => { onApply(path); onClose(); }} className="mt-3 h-8 px-3 rounded-lg bg-ink text-surface text-xs inline-flex items-center gap-1.5"><FilterIcon size={12} />กรองทั้งหน้าด้วยเส้นทางนี้</button> : null}
+          {onApply && path.length ? <button onClick={() => { onApply(path); onClose(); }} className="mt-3 h-8 px-3 rounded-lg bg-ink text-surface text-xs inline-flex items-center gap-1.5"><FilterIcon size={12} />{tr("กรองทั้งหน้าด้วยเส้นทางนี้", "Filter the whole page by this path", "以此路径筛选整页")}</button> : null}
         </div>
 
         <div className="flex-1 overflow-auto p-5 space-y-4">
@@ -175,7 +176,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
           {dim ? (
             <div className="rounded-2xl bg-surface border border-line p-4">
               <div className="flex items-center gap-1.5 flex-wrap mb-3">
-                <span className="text-xs text-muted mr-1">แยกตาม</span>
+                <span className="text-xs text-muted mr-1">{tr("แยกตาม", "Break down by", "按")}</span>
                 {options.map((x) => <button key={x.d} onClick={() => setPick(x.d)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${x.d === dim ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/40"}`}>{DIM_LABEL[x.d]} <span className="opacity-60">{x.m.size}</span></button>)}
               </div>
               <ul className="space-y-1">
@@ -200,12 +201,12 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
               </ul>
               {rows.length > 40 ? <p className="text-[11px] text-muted mt-2">แสดง 40 จาก {rows.length} รายการ</p> : null}
             </div>
-          ) : <p className="text-xs text-muted text-center py-2">เจาะลงถึงระดับละเอียดสุดแล้ว — ดูบิลด้านล่าง</p>}
+          ) : <p className="text-xs text-muted text-center py-2">{tr("เจาะลงถึงระดับละเอียดสุดแล้ว — ดูบิลด้านล่าง", "Deepest level reached — see bills below", "已到最细层级 — 见下方单据")}</p>}
 
           <div className="rounded-2xl bg-surface border border-line p-4">
-            <p className="text-xs font-semibold mb-2">บิลที่ประกอบเป็นตัวเลขนี้ <span className="font-normal text-muted">({formatInt(tc.bills)} บิล{tc.bills > 40 ? " · แสดง 40 บิลยอดสูงสุด" : ""})</span></p>
+            <p className="text-xs font-semibold mb-2">{tr("บิลที่ประกอบเป็นตัวเลขนี้", "Bills behind this number", "构成此数字的单据")} <span className="font-normal text-muted">({formatInt(tc.bills)} บิล{tc.bills > 40 ? " · แสดง 40 บิลยอดสูงสุด" : ""})</span></p>
             <table className="w-full text-xs">
-              <thead><tr className="text-muted border-b border-line"><th className="text-left font-medium py-1.5">วันที่</th><th className="text-left font-medium py-1.5">เลขบิล</th><th className="text-left font-medium py-1.5">สาขา</th><th className="text-left font-medium py-1.5">พนักงาน</th><th className="text-right font-medium py-1.5">ยอดส่วนนี้</th></tr></thead>
+              <thead><tr className="text-muted border-b border-line"><th className="text-left font-medium py-1.5">{tr("วันที่", "Date", "日期")}</th><th className="text-left font-medium py-1.5">{tr("เลขบิล", "Bill no.", "单号")}</th><th className="text-left font-medium py-1.5">{tr("สาขา", "Branch", "门店")}</th><th className="text-left font-medium py-1.5">{tr("พนักงาน", "Staff", "员工")}</th><th className="text-right font-medium py-1.5">{tr("ยอดส่วนนี้", "This portion", "此部分金额")}</th></tr></thead>
               <tbody>{bills.map(({ o, amt }) => (
                 <tr key={o.id} className="border-b border-line/50">
                   <td className="py-1.5 whitespace-nowrap">{new Date(`${bkkDay(saleAt(o))}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</td>

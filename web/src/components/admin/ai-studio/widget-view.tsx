@@ -1,4 +1,6 @@
 "use client";
+import { tr, currentLocale } from "@/lib/i18n/tr";
+import { tx } from "@/lib/ai/studio/i18n";
 // =====================================================================
 // AI Studio — แสดงการ์ดจากผลคำนวณจริง + กดเจาะข้อมูล (แท่ง/ชิ้นวงกลม/จุด/แถวตาราง/ช่องตารางไขว้ → onDrill)
 //   KPI (เทียบช่วงก่อน) · KPI หมวดเด่น · เส้น/พื้นที่ · แท่ง/แท่งนอน (มีตัวเลข) · แท่งซ้อน · แท่ง 100% · วงกลม
@@ -25,13 +27,17 @@ export function fmtVal(v: unknown, unit?: ResultColumn["unit"], compact = false)
 const tick = { fontSize: 11, fill: "rgb(var(--c-muted))" };
 const short = (s: unknown, n = 14) => { const t = String(s ?? ""); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-/** ค่าที่แสดง: "0-อา" → "อา" · "2026-11-05" → "5 พ.ย." · "2026-11" → "พ.ย. 26" */
+const EN_M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** ค่าที่แสดง (ตามภาษา): "0-อา" → "อา"/"Sun"/"周日" · "2026-11-05" → "5 พ.ย."/"5 Nov"/"11月5日" · "2026-11" → "พ.ย. 26" · ค่าไทยในข้อมูล (ช่องทาง/สถานะ) แปลผ่าน tx */
 export const label = (v: unknown) => {
   const s = String(v ?? "");
-  if (/^\d-[^\d]/.test(s)) return s.slice(2);
-  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (m) return `${+m[3]} ${TH_M[+m[2] - 1]}`;
-  m = /^(\d{4})-(\d{2})$/.exec(s); if (m) return `${TH_M[+m[2] - 1]} ${m[1].slice(2)}`;
-  return s;
+  const l = currentLocale();
+  if (/^\d-[^\d]/.test(s)) return tx(s);
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return l === "zh" ? `${+m[2]}月${+m[3]}日` : `${+m[3]} ${(l === "en" ? EN_M : TH_M)[+m[2] - 1]}`;
+  m = /^(\d{4})-(\d{2})$/.exec(s);
+  if (m) return l === "zh" ? `${m[1]}年${+m[2]}月` : `${(l === "en" ? EN_M : TH_M)[+m[2] - 1]} ${m[1].slice(2)}`;
+  return tx(s);
 };
 
 /** ส่วนที่ถูกคลิก → ตัวกรอง (ค่าตามช่วงเวลาใช้ bucket) */
@@ -57,7 +63,7 @@ export function WidgetView({ w, ds, extra, onDrill }: { w: StudioWidget; ds: Dat
 
 export function WidgetResult({ w, data, onDrill }: { w: StudioWidget; data: Computed; onDrill?: (s: DrillSel) => void }) {
   if ("error" in data) return <p className="text-xs text-danger flex items-start gap-1.5 py-6"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{data.error}</p>;
-  if (!data.cur.matched && w.viz !== "kpi") return <p className="text-xs text-muted text-center py-10">ไม่มีข้อมูลตามเงื่อนไข</p>;
+  if (!data.cur.matched && w.viz !== "kpi") return <p className="text-xs text-muted text-center py-10">{tr("ไม่มีข้อมูลตามเงื่อนไข", "No data for these conditions", "没有符合条件的数据")}</p>;
   return <Body w={w} r={data.cur} prev={data.prev} onDrill={onDrill} />;
 }
 
@@ -111,8 +117,8 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
             <Tooltip {...tip} />
             {ys.length > 1 ? <Legend wrapperStyle={{ fontSize: 11 }} /> : null}
             {ys.map((k, i) => w.viz === "line"
-              ? <Line key={k} type="monotone" dataKey={k} name={col(k)?.label} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={false} activeDot={{ r: 5 }} />
-              : <Area key={k} type="monotone" dataKey={k} name={col(k)?.label} stroke={COLORS[i % COLORS.length]} fill={COLORS[i % COLORS.length]} fillOpacity={0.15} strokeWidth={2} activeDot={{ r: 5 }} />)}
+              ? <Line key={k} type="monotone" dataKey={k} name={tx(col(k)?.label)} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={false} activeDot={{ r: 5 }} />
+              : <Area key={k} type="monotone" dataKey={k} name={tx(col(k)?.label)} stroke={COLORS[i % COLORS.length]} fill={COLORS[i % COLORS.length]} fillOpacity={0.15} strokeWidth={2} activeDot={{ r: 5 }} />)}
           </Chart>
         </ResponsiveContainer>
       );
@@ -129,7 +135,7 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
             <Tooltip {...tip} cursor={{ fill: "rgb(var(--c-ink) / 0.04)" }} />
             {ys.length > 1 ? <Legend wrapperStyle={{ fontSize: 11 }} /> : null}
             {ys.map((k, i) => (
-              <Bar key={k} dataKey={k} name={col(k)?.label} fill={COLORS[i % COLORS.length]} radius={h ? [0, 6, 6, 0] : [6, 6, 0, 0]} maxBarSize={34} className={click} onClick={(d: { payload?: Record<string, unknown> }) => d?.payload && drillOf(d.payload)}>
+              <Bar key={k} dataKey={k} name={tx(col(k)?.label)} fill={COLORS[i % COLORS.length]} radius={h ? [0, 6, 6, 0] : [6, 6, 0, 0]} maxBarSize={34} className={click} onClick={(d: { payload?: Record<string, unknown> }) => d?.payload && drillOf(d.payload)}>
                 {ys.length === 1 ? <LabelList dataKey={k} position={h ? "right" : "top"} formatter={(v: unknown) => fmtVal(v, col(k)?.unit, true)} style={{ fontSize: 10.5, fill: "rgb(var(--c-ink))" }} /> : null}
               </Bar>
             ))}
@@ -234,7 +240,7 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
             <thead className="sticky top-0 bg-surface z-[1]"><tr>
               <th className="text-left font-medium text-muted py-1.5 pr-2 border-b border-line" />
               {ss.map((b) => <th key={b} className="font-medium text-muted px-1.5 py-1.5 border-b border-line whitespace-nowrap text-center">{short(label(b), 12)}</th>)}
-              <th className="font-semibold px-2 py-1.5 border-b border-line text-right">รวม</th>
+              <th className="font-semibold px-2 py-1.5 border-b border-line text-right">{tr("รวม", "Total", "合计")}</th>
             </tr></thead>
             <tbody>
               {xs.map((a) => { const rt = rowTot(a) || 1; return (
@@ -247,7 +253,7 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
                   <td className="px-2 py-1 text-right tnum font-semibold border-b border-line/50">{fmtVal(rowTot(a), col(y0)?.unit, true)}</td>
                 </tr>); })}
               <tr className="bg-surface2/60">
-                <td className="py-1.5 pr-2 font-semibold">รวม</td>
+                <td className="py-1.5 pr-2 font-semibold">{tr("รวม", "Total", "合计")}</td>
                 {ss.map((b) => <td key={b} className="px-1.5 py-1 text-center"><span className="block tnum font-semibold">{fmtVal(colTot(b), col(y0)?.unit, true)}</span><span className="block text-[9.5px] text-muted tnum">{nf((colTot(b) / grand) * 100, 0)}%</span></td>)}
                 <td className="px-2 py-1 text-right tnum font-semibold">{fmtVal(grand, col(y0)?.unit, true)}</td>
               </tr>
@@ -262,8 +268,8 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
         <ResponsiveContainer width="100%" height={260}>
           <ScatterChart margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--c-line))" />
-            <XAxis type="number" dataKey={a} name={col(a)?.label} tick={tick} tickFormatter={yFmt(a)} />
-            <YAxis type="number" dataKey={b} name={col(b)?.label} tick={tick} width={56} tickFormatter={yFmt(b)} />
+            <XAxis type="number" dataKey={a} name={tx(col(a)?.label)} tick={tick} tickFormatter={yFmt(a)} />
+            <YAxis type="number" dataKey={b} name={tx(col(b)?.label)} tick={tick} width={56} tickFormatter={yFmt(b)} />
             <ZAxis range={[70, 70]} />
             <Tooltip cursor={{ strokeDasharray: "3 3" }} content={({ payload }) => { const p = payload?.[0]?.payload as Record<string, unknown> | undefined; return p ? <div className="rounded-xl border border-line bg-surface px-3 py-2 text-xs shadow-pop"><b>{String(p.__x)}</b><br />{col(a)?.label}: {fmtVal(p[a], col(a)?.unit)}<br />{col(b)?.label}: {fmtVal(p[b], col(b)?.unit)}</div> : null; }} />
             <Scatter data={rows} fill={COLORS[0]} className={click} onClick={(d: { payload?: Record<string, unknown> }) => d?.payload && drillOf(d.payload)} />
@@ -280,7 +286,7 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
         <div className="overflow-auto max-h-[360px]">
           <table className="w-full text-xs">
             <thead className="sticky top-0 bg-surface"><tr className="border-b border-line">{r.columns.map((c) => <th key={c.key} className={`py-1.5 px-2 font-medium text-muted whitespace-nowrap ${c.kind === "measure" ? "text-right" : "text-left"}`}>{c.label}</th>)}
-              {pv && m0 ? <><th className="py-1.5 px-2 font-medium text-muted text-right whitespace-nowrap">{m0.label} ช่วงก่อน</th><th className="py-1.5 px-2 font-medium text-muted text-right whitespace-nowrap">เปลี่ยน</th></> : null}</tr></thead>
+              {pv && m0 ? <><th className="py-1.5 px-2 font-medium text-muted text-right whitespace-nowrap">{tx(m0.label)} {tr("ช่วงก่อน", "prev.", "上期")}</th><th className="py-1.5 px-2 font-medium text-muted text-right whitespace-nowrap">{tr("เปลี่ยน", "Change", "变化")}</th></> : null}</tr></thead>
             <tbody>{r.rows.map((row, i) => (
               <tr key={i} onClick={() => dimCols.length && drillOf(row)} className={`border-b border-line/50 ${dimCols.length && onDrill ? "cursor-pointer hover:bg-brand/[0.04]" : ""}`}>
                 {r.columns.map((c) => (
@@ -315,4 +321,4 @@ function Kpi({ value, delta, prevText }: { value: string; delta: number | null; 
     </div>
   );
 }
-export const DrillHint = () => <span className="inline-flex items-center gap-1 text-[10.5px] text-muted"><MousePointerClick size={11} />กดที่กราฟเพื่อเจาะดู</span>;
+export const DrillHint = () => <span className="inline-flex items-center gap-1 text-[10.5px] text-muted"><MousePointerClick size={11} />{tr("กดที่กราฟเพื่อเจาะดู", "Click the chart to drill down", "点击图表下钻")}</span>;

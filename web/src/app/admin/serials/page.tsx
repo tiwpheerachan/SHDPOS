@@ -279,10 +279,10 @@ export default function AdminSerialsPage() {
                   // เทียบ POS ↔ JST → อธิบายเหตุที่ไม่ตรงเป็นภาษาคน
                   const pos = info?.status;
                   const diff: string | null =
-                    pos === "sold" && owInfo.status === "in_stock" ? L("POS ขายแล้ว แต่ JST ยังเห็นว่าอยู่ในสต๊อก — บิลขายยังไม่เข้า JST (ดูที่หน้ายอดขาย → ที่มาของบิล)", "Sold in POS but in stock in JST — sale not in JST yet", "")
-                    : (pos === "returned" || pos === "in_stock") && owInfo.status === "sold" ? L("POS รับคืนแล้ว แต่ JST ยังเป็นขายแล้ว — รอทีมคลังกลางทำรับคืนใน JST", "Returned in POS, still sold in JST — awaiting JST return", "")
-                    : pos === "in_stock" && owInfo.warehouseId && info?.currentBranchId && b && b !== info.currentBranchId ? L(`POS อยู่ ${branchName(info.currentBranchId)} แต่ JST อยู่ ${branchName(b)} — ตรวจใบโอน/กด "ปรับยอดจาก OW"`, "Branch differs between POS and JST", "")
-                    : owInfo.stockType && owInfo.stockType !== "sellable" && pos !== "quarantined" ? L("JST บันทึกเป็นของชำรุด แต่ POS ยังขายได้ — ควรพักตรวจใน POS", "Damaged in JST but sellable in POS", "")
+                    pos === "sold" && owInfo.status === "in_stock" ? L("POS ขายแล้ว แต่ JST ยังเห็นว่าอยู่ในสต๊อก — บิลขายยังไม่เข้า JST (ดูที่หน้ายอดขาย → ที่มาของบิล)", "Sold in POS but in stock in JST — sale not in JST yet", "POS 已售但 JST 仍有库存 — 销售尚未进入 JST")
+                    : (pos === "returned" || pos === "in_stock") && owInfo.status === "sold" ? L("POS รับคืนแล้ว แต่ JST ยังเป็นขายแล้ว — รอทีมคลังกลางทำรับคืนใน JST", "Returned in POS, still sold in JST — awaiting JST return", "POS 已退货，JST 仍为已售 — 等待 JST 退货")
+                    : pos === "in_stock" && owInfo.warehouseId && info?.currentBranchId && b && b !== info.currentBranchId ? L(`POS อยู่ ${branchName(info.currentBranchId)} แต่ JST อยู่ ${branchName(b)} — ตรวจใบโอน/กด "ปรับยอดจาก OW"`, "Branch differs between POS and JST", "POS 与 JST 门店不一致")
+                    : owInfo.stockType && owInfo.stockType !== "sellable" && pos !== "quarantined" ? L("JST บันทึกเป็นของชำรุด แต่ POS ยังขายได้ — ควรพักตรวจใน POS", "Damaged in JST but sellable in POS", "JST 为损坏，POS 仍可售")
                     : null;
                   return (
                     <Card>

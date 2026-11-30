@@ -258,7 +258,7 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
                             <span className="text-xs tnum text-danger font-semibold shrink-0">-{formatTHB(r.discount, false)}</span>
                           </div>
                           <div className="h-1.5 rounded-full bg-surface2 mt-1 overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${(r.discount / maxV) * 100}%` }} /></div>
-                          <div className="text-[10px] text-muted mt-0.5">{r.uses} {L("ครั้ง", "uses", "次")} · {L("ยอด", "rev", "")} {formatTHB(r.revenue, false)}</div>
+                          <div className="text-[10px] text-muted mt-0.5">{r.uses} {L("ครั้ง", "uses", "次")} · {L("ยอด", "rev", "转")} {formatTHB(r.revenue, false)}</div>
                         </div>
                       </div>
                     ))}

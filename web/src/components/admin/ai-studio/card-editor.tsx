@@ -1,4 +1,5 @@
 "use client";
+import { tx } from "@/lib/ai/studio/i18n";
 // =====================================================================
 // ปรับการ์ดแบบคลิกเดียว (กดที่หัวการ์ดในแดชบอร์ด AI) — ไม่ต้องพิมพ์
 //   ชนิดกราฟ (เลือกจากไอคอน เฉพาะที่เข้ากับข้อมูล) · แยกตาม · แยกซ้อน · ตัวชี้วัด · ช่วงเวลา · เทียบช่วงก่อน · อันดับ · เรียง · ความกว้าง
@@ -67,8 +68,8 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
   const tips: { label: string; run: () => void }[] = [];
   for (const k of ["branch", "brand", "salesperson", "channel", "payment", "category", "segment", "status"]) {
     const f = dims.find((x) => x.key === k); if (!f || used.has(k)) continue;
-    if (g.length === 0) tips.push({ label: L(`แยกตาม${f.label}`, `By ${f.label}`, `按${f.label}`), run: () => setGroup(0, k) });
-    else if (g.length === 1) tips.push({ label: L(`ซ้อนด้วย${f.label}`, `Stack by ${f.label}`, `叠加${f.label}`), run: () => setGroup(1, k) });
+    if (g.length === 0) tips.push({ label: L(`แยกตาม${f.label}`, `By ${tx(f.label)}`, `按${tx(f.label)}`), run: () => setGroup(0, k) });
+    else if (g.length === 1) tips.push({ label: L(`ซ้อนด้วย${f.label}`, `Stack by ${tx(f.label)}`, `叠加${f.label}`), run: () => setGroup(1, k) });
     if (tips.length >= 3) break;
   }
   const timeF = dims.find((f) => f.role === "time");
@@ -99,34 +100,34 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
           <Sec t={L("ชนิดกราฟ", "Chart type", "图表类型")}>
             <div className="grid grid-cols-5 gap-1.5">
               {VIZ.map(({ v, icon: I, th, need }) => { const ok = okViz(need), on = w.viz === v; return (
-                <button key={v} disabled={!ok} onClick={() => onPatch({ viz: v })} title={ok ? th : L(`${th} — ต้องมี${need === "two" ? "การแยก 2 มิติ" : need === "time" ? "มิติเวลา" : "การแยกตาม"}`, th, th)}
-                  className={`h-14 rounded-xl border flex flex-col items-center justify-center gap-1 text-[10px] transition disabled:opacity-25 ${on ? "border-brand bg-brand/[0.08] text-brand" : "border-line hover:border-ink/40"}`}><I size={16} />{th}</button>); })}
+                <button key={v} disabled={!ok} onClick={() => onPatch({ viz: v })} title={ok ? tx(th) : L(`${tx(th)} — ต้องมี${need === "two" ? "การแยก 2 มิติ" : need === "time" ? "มิติเวลา" : "การแยกตาม"}`, th, th)}
+                  className={`h-14 rounded-xl border flex flex-col items-center justify-center gap-1 text-[10px] transition disabled:opacity-25 ${on ? "border-brand bg-brand/[0.08] text-brand" : "border-line hover:border-ink/40"}`}><I size={16} />{tx(th)}</button>); })}
             </div>
           </Sec>
 
           <Sec t={L("แยกตาม", "Break down by", "按维度")}>
             <div className="flex flex-wrap gap-1.5">
               <button onClick={() => setGroup(0, null)} className={chip(g.length === 0)}>{L("ไม่แยก (รวม)", "None (total)", "不拆分")}</button>
-              {dims.map((f) => <button key={f.key} onClick={() => setGroup(0, f.key)} className={chip(g[0]?.field === f.key)}>{f.label}</button>)}
+              {dims.map((f) => <button key={f.key} onClick={() => setGroup(0, f.key)} className={chip(g[0]?.field === f.key)}>{tx(f.label)}</button>)}
             </div>
             {g.length >= 1 ? (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <span className="text-[11px] text-muted self-center mr-1">{L("ซ้อนด้วย", "Then by", "再按")}</span>
                 <button onClick={() => g.length > 1 && setGroup(1, null)} className={chip(g.length < 2)}>{L("ไม่ซ้อน", "None", "无")}</button>
-                {dims.filter((f) => f.key !== g[0].field).map((f) => <button key={f.key} onClick={() => setGroup(1, f.key)} className={chip(g[1]?.field === f.key)}>{f.label}</button>)}
+                {dims.filter((f) => f.key !== g[0].field).map((f) => <button key={f.key} onClick={() => setGroup(1, f.key)} className={chip(g[1]?.field === f.key)}>{tx(f.label)}</button>)}
               </div>
             ) : null}
             {isTime ? (
               <div className="flex flex-wrap gap-1.5 pt-1">
                 <span className="text-[11px] text-muted self-center mr-1">{L("ช่วงละ", "Per", "每")}</span>
-                {BUCKETS.map(([b, l]) => <button key={b} onClick={() => onPatch({ query: { ...q, groupBy: [{ ...g[0], bucket: b }, ...g.slice(1)] } })} className={chip(g[0].bucket === b)}>{l}</button>)}
+                {BUCKETS.map(([b, l]) => <button key={b} onClick={() => onPatch({ query: { ...q, groupBy: [{ ...g[0], bucket: b }, ...g.slice(1)] } })} className={chip(g[0].bucket === b)}>{tx(l)}</button>)}
               </div>
             ) : null}
           </Sec>
 
           <Sec t={L("ตัวชี้วัด", "Measure", "指标")}>
-            <div className="flex flex-wrap gap-1.5">{meas.map((f) => <button key={f.key} onClick={() => setMeasure(f.key)} className={chip(m0?.field === f.key && (q.measures?.length ?? 0) === 1)}>{f.label}</button>)}</div>
-            {(q.measures?.length ?? 0) > 1 || q.derived?.length ? <p className="text-[10.5px] text-muted">{L("การ์ดนี้ใช้สูตร/หลายตัวชี้วัด — กดเลือกด้านบนจะแทนด้วยตัวเดียว", "This card uses formulas — picking replaces them", "")}</p> : null}
+            <div className="flex flex-wrap gap-1.5">{meas.map((f) => <button key={f.key} onClick={() => setMeasure(f.key)} className={chip(m0?.field === f.key && (q.measures?.length ?? 0) === 1)}>{tx(f.label)}</button>)}</div>
+            {(q.measures?.length ?? 0) > 1 || q.derived?.length ? <p className="text-[10.5px] text-muted">{L("การ์ดนี้ใช้สูตร/หลายตัวชี้วัด — กดเลือกด้านบนจะแทนด้วยตัวเดียว", "This card uses formulas — picking replaces them", "此卡片使用公式/多个指标 — 选择后将替换为单一指标")}</p> : null}
           </Sec>
 
           <Sec t={L("ตัวเลือก", "Options", "选项")}>

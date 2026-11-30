@@ -461,7 +461,7 @@ export function SalesExplorer({ admin = true }: { admin?: boolean }) {
                 <p className="work-caption">{L("บิล", "Bill", "单据")}</p>
                 <h3 className="text-lg font-semibold tnum">{bill.no}</h3>
                 <p className="text-xs text-muted mt-0.5">
-                  {thDate(bill.day, { weekday: "short", day: "numeric", month: "long", year: "numeric" })} · {pad(bill.hour)}:{pad(bkk(bill.at).getUTCMinutes())}{L(" น.", "", "")}
+                  {thDate(bill.day, { weekday: "short", day: "numeric", month: "long", year: "numeric" })} · {pad(bill.hour)}:{pad(bkk(bill.at).getUTCMinutes())}{L(" น.", " ", " ")}
                 </p>
               </div>
               <button onClick={() => setOpenBill(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2" aria-label={L("ปิด", "Close", "关闭")}><X size={16} /></button>

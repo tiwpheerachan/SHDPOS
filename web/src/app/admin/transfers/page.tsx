@@ -1141,7 +1141,7 @@ export default function AdminTransfersPage() {
                       );
                     });
                   })()}
-                  <p className="text-[10px] text-muted leading-relaxed">{L("พร้อมขาย=ขายได้ · จองส่ง=กันไว้รอส่ง · กำลังส่งออก=ออกจากต้นทางยังไม่ถึงปลายทาง · พักตรวจ=ชำรุด/รอตรวจ ขายไม่ได้ · กำลังส่งคืน=อยู่ระหว่างคืนต้นทาง", "avail=sellable · reserved=held · in-transit=left source · quarantine=held for inspection · returning=being returned", "")}</p>
+                  <p className="text-[10px] text-muted leading-relaxed">{L("พร้อมขาย=ขายได้ · จองส่ง=กันไว้รอส่ง · กำลังส่งออก=ออกจากต้นทางยังไม่ถึงปลายทาง · พักตรวจ=ชำรุด/รอตรวจ ขายไม่ได้ · กำลังส่งคืน=อยู่ระหว่างคืนต้นทาง", "avail=sellable · reserved=held · in-transit=left source · quarantine=held for inspection · returning=being returned", "可售=可卖 · 预留=已锁定 · 在途=已离开来源 · 待检=暂扣检查 · 退回=退回中")}</p>
                 </div>
 
                 {/* เอกสาร / รูปแนบ (ไม่จำกัด) */}
@@ -1226,7 +1226,7 @@ export default function AdminTransfersPage() {
                   <button key={p.id} onClick={() => { setReqProductId(p.id); setReqSource(""); setReqQty(1); }} className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-brand/5 text-left">
                     {p.image_url ? <img src={p.image_url} alt="" className="w-9 h-9 rounded-lg object-cover border border-line bg-white shrink-0" /> : <div className="w-9 h-9 rounded-lg border border-line bg-surface grid place-items-center shrink-0 text-muted/40"><Boxes size={15} /></div>}
                     <div className="min-w-0 flex-1"><p className="text-sm font-medium truncate">{p.name_th}</p><p className="font-mono text-[10px] text-muted" translate="no">{p.sku}</p></div>
-                    <span className="text-[11px] text-muted">{L("มี", "in", "")} {branches.filter((b) => availAt(b.id, p.id) > 0).length} {L("สาขา", "branches", "店")}</span>
+                    <span className="text-[11px] text-muted">{L("มี", "in", "进")} {branches.filter((b) => availAt(b.id, p.id) > 0).length} {L("สาขา", "branches", "店")}</span>
                   </button>
                 ))}
                 {!products.filter((p) => p.kind !== "service").some((p) => { const q = reqQ.trim().toLowerCase(); return !q || p.name_th.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q); }) ? <div className="p-4 text-center text-xs text-muted">{t.common.empty}</div> : null}

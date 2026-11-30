@@ -1,4 +1,5 @@
 "use client";
+import { tr } from "@/lib/i18n/tr";
 // =====================================================================
 // แดชบอร์ดเฉพาะแบรนด์ — แสดงเมื่อเลือกแบรนด์เดียว · การ์ดปรับตามข้อมูลของแบรนด์นั้นเอง
 //   สัดส่วนในบริษัท/อันดับ/เทียบช่วงก่อน/ปีก่อน · พอร์ตสินค้า (ดาวรุ่ง/ขาลง) · ช่วงราคา · ขายที่ไหน (ร้านแบรนด์/ร้านรวม/อีเว้นท์/ออนไลน์)
@@ -98,7 +99,7 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
     <div className="space-y-3">
       <Card className="p-5 bg-gradient-to-br from-brand/[0.08] to-transparent">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-          <div><p className="text-[11px] text-muted flex items-center gap-1"><Crown size={12} />แดชบอร์ดแบรนด์</p><p className="text-2xl font-extrabold tracking-tight">{brandName}</p></div>
+          <div><p className="text-[11px] text-muted flex items-center gap-1"><Crown size={12} />{tr("แดชบอร์ดแบรนด์", "Brand dashboard", "品牌仪表盘")}</p><p className="text-2xl font-extrabold tracking-tight">{brandName}</p></div>
           {[["ยอดขายแบรนด์", `฿${formatCompact(d.S)}`, g], ["สัดส่วนในบริษัท", `${d.T ? ((d.S / d.T) * 100).toFixed(1) : 0}%`, null], ["อันดับ", `${d.rank || "-"} / ${d.brands}`, null], ["เทียบปีก่อน", d.Y ? `฿${formatCompact(d.Y)}` : "—", yg], ["บิลเฉลี่ย", `฿${formatCompact(d.aovB)}`, null], ["% ส่วนลด", `${d.dB.toFixed(1)}%`, null]].map(([l, v, dd]) => (
             <div key={l as string}><p className="text-[11px] text-muted">{l as string}</p><p className="text-lg font-semibold tnum">{v as string}{dd != null ? <span className={`ml-1.5 text-xs ${(dd as number) >= 0 ? "text-ok" : "text-danger"}`}>{(dd as number) >= 0 ? "+" : ""}{(dd as number).toFixed(1)}%</span> : null}</p></div>
           ))}
@@ -114,7 +115,7 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
         <Card className="col-span-12 xl:col-span-6 p-5">
           <SectionTitle>{`พอร์ตสินค้า ${brandName}`}</SectionTitle>
           <table className="w-full text-xs mt-3">
-            <thead><tr className="text-muted border-b border-line"><th className="text-left font-medium py-1.5">สินค้า</th><th className="text-right font-medium py-1.5 px-2">ชิ้น</th><th className="text-right font-medium py-1.5 px-2">ราคาเฉลี่ย</th><th className="text-right font-medium py-1.5 px-2">ยอด</th><th className="text-right font-medium py-1.5 px-2">เทียบช่วงก่อน</th></tr></thead>
+            <thead><tr className="text-muted border-b border-line"><th className="text-left font-medium py-1.5">{tr("สินค้า", "Product", "商品")}</th><th className="text-right font-medium py-1.5 px-2">{tr("ชิ้น", "Units", "件")}</th><th className="text-right font-medium py-1.5 px-2">{tr("ราคาเฉลี่ย", "Avg price", "均价")}</th><th className="text-right font-medium py-1.5 px-2">{tr("ยอด", "Sales", "销售额")}</th><th className="text-right font-medium py-1.5 px-2">{tr("เทียบช่วงก่อน", "vs previous", "对比上期")}</th></tr></thead>
             <tbody>{d.top.map((p) => { const dd = pct(p.amt, p.prev); return (
               <tr key={p.k} onClick={() => drillP(p.k, p.name)} className="border-b border-line/50 cursor-pointer hover:bg-surface2">
                 <td className="py-1.5 max-w-[220px] truncate font-medium" title={p.name}>{p.name}</td><td className="py-1.5 px-2 text-right tnum">{formatInt(p.qty)}</td>
@@ -124,7 +125,7 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
           </table>
         </Card>
         <Card className="col-span-12 md:col-span-6 xl:col-span-3 p-5">
-          <SectionTitle><span className="inline-flex items-center gap-1.5"><Tag size={14} />ช่วงราคาที่ขายได้</span></SectionTitle>
+          <SectionTitle><span className="inline-flex items-center gap-1.5"><Tag size={14} />{tr("ช่วงราคาที่ขายได้", "Price bands sold", "成交价格段")}</span></SectionTitle>
           <div className="mt-3 space-y-2.5">
             {d.bands.map((b) => (
               <div key={b.l}>
@@ -133,15 +134,15 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
               </div>
             ))}
           </div>
-          <p className="text-[10.5px] text-muted mt-3">ราคาต่อชิ้นหลังส่วนลด — ดูว่าลูกค้าแบรนด์นี้ซื้อช่วงราคาไหน</p>
+          <p className="text-[10.5px] text-muted mt-3">{tr("ราคาต่อชิ้นหลังส่วนลด — ดูว่าลูกค้าแบรนด์นี้ซื้อช่วงราคาไหน", "Unit price after discount — which price bands this brand's customers buy", "折后单价 — 该品牌客户购买的价格段")}</p>
         </Card>
         <Card className="col-span-12 md:col-span-6 xl:col-span-3 p-5">
-          <SectionTitle><span className="inline-flex items-center gap-1.5"><Store size={14} />ขายผ่านที่ไหน</span></SectionTitle>
+          <SectionTitle><span className="inline-flex items-center gap-1.5"><Store size={14} />{tr("ขายผ่านที่ไหน", "Where it sells", "销售渠道")}</span></SectionTitle>
           <div className="mt-3 flex h-3 rounded-full overflow-hidden bg-surface2">{W.map(([l, v, c]) => (v > 0 ? <div key={l} style={{ width: `${(v / Math.max(1, d.S)) * 100}%`, background: c }} title={l} /> : null))}</div>
           <ul className="mt-3 space-y-2 text-xs">{W.map(([l, v, c]) => <li key={l} className="flex items-center gap-2"><i className="w-2.5 h-2.5 rounded-sm" style={{ background: c }} /><span className="flex-1">{l}</span><span className="tnum font-semibold">฿{formatCompact(v)}</span><span className="tnum text-muted w-9 text-right">{d.S ? ((v / d.S) * 100).toFixed(0) : 0}%</span></li>)}</ul>
           {d.svcTotal > 0 ? (
             <div className="mt-4 pt-3 border-t border-line">
-              <p className="text-xs font-semibold flex items-center gap-1.5 mb-2"><Wrench size={13} />บริการติดตั้งต่อยอดสินค้า (รายสาขา)</p>
+              <p className="text-xs font-semibold flex items-center gap-1.5 mb-2"><Wrench size={13} />{tr("บริการติดตั้งต่อยอดสินค้า (รายสาขา)", "Installation services attached (by branch)", "附加安装服务（按门店）")}</p>
               {d.svcRows.map((r) => <div key={r.id} role="button" onClick={() => onDrill(ctx.branchName(r.id), [{ dim: "brand", value: brandId, label: brandName }, { dim: "branch", value: r.id, label: ctx.branchName(r.id) }])} className="flex items-center gap-2 text-[11.5px] py-0.5 cursor-pointer hover:text-brand"><span className="flex-1 truncate">{ctx.branchName(r.id)}</span><span className="tnum font-semibold">{r.rate.toFixed(1)}%</span></div>)}
             </div>
           ) : null}

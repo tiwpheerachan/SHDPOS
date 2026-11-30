@@ -159,7 +159,7 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
                   <span className={`text-[10.5px] px-1.5 py-0.5 rounded font-medium ${cls}`}>{st}</span>
                 </div>
                 <p className="text-[11px] text-muted">
-                  {l.mode === "snapshot" ? tr(`ภาพนิ่ง ณ ${fmt(l.snapshot_at)}`, `Snapshot of ${fmt(l.snapshot_at)}`, "快照") : tr("ข้อมูลสด", "Live", "实时")} · {tr("สร้างโดย", "by", "创建者")} {l.created_by_name} {fmt(l.created_at)} · {tr(`เปิดแล้ว ${l.views} ครั้ง`, `opened ${l.views}×`, `打开 ${l.views} 次`)}{l.last_opened_at ? tr(` · ล่าสุด ${fmt(l.last_opened_at)}`, ` · last ${fmt(l.last_opened_at)}`, "") : ""}
+                  {l.mode === "snapshot" ? tr(`ภาพนิ่ง ณ ${fmt(l.snapshot_at)}`, `Snapshot of ${fmt(l.snapshot_at)}`, "快照") : tr("ข้อมูลสด", "Live", "实时")} · {tr("สร้างโดย", "by", "创建者")} {l.created_by_name} {fmt(l.created_at)} · {tr(`เปิดแล้ว ${l.views} ครั้ง`, `opened ${l.views}×`, `打开 ${l.views} 次`)}{l.last_opened_at ? tr(` · ล่าสุด ${fmt(l.last_opened_at)}`, ` · last ${fmt(l.last_opened_at)}`, ` · 最近 ${fmt(l.last_opened_at)}`) : ""}
                 </p>
                 {d.mine ? (
                   <div className="flex flex-wrap items-center gap-2">

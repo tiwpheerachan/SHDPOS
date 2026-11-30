@@ -8,5 +8,5 @@ export function setCurrentLocale(l: Locale) { current = l; }
 export function currentLocale(): Locale { return current; }
 
 export function tr(th: string, en: string, zh: string): string {
-  return current === "en" ? en : current === "zh" ? zh : th;
+  return current === "en" ? en || th : current === "zh" ? zh || en || th : th || en; // ไม่มีคำแปล → อังกฤษ แล้วไทย
 }

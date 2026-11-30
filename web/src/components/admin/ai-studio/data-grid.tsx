@@ -1,4 +1,5 @@
 "use client";
+import { tx } from "@/lib/ai/studio/i18n";
 // =====================================================================
 // ตารางข้อมูลแบบ Excel (แท็บ "ตารางข้อมูล" ในหน้าผู้ช่วย AI) — ดูข้อมูลจริงที่อยู่หลังแดชบอร์ด
 //   เลือกชุดข้อมูล · ค้นหาทุกคอลัมน์ · หาคอลัมน์จากชื่อ · กดหัวคอลัมน์ = กรอง (ติ๊กค่า / ช่วงตัวเลข / มีคำว่า) + เรียง
@@ -94,7 +95,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
     <section className="rounded-[22px] border border-line bg-surface">
       <div className="p-3 flex flex-wrap items-center gap-2 border-b border-line">
         <div className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12px]">
-          {datasets.map((d) => <button key={d.id} onClick={() => setDsId(d.id)} className={`h-8 px-3 rounded-[10px] transition ${d.id === ds.id ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}>{d.label}</button>)}
+          {datasets.map((d) => <button key={d.id} onClick={() => setDsId(d.id)} className={`h-8 px-3 rounded-[10px] transition ${d.id === ds.id ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}>{tx(d.label)}</button>)}
         </div>
         <div className="relative flex-1 min-w-[180px] max-w-[320px]">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
@@ -110,7 +111,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
                 {fields.filter((f) => !colQ || f.label.toLowerCase().includes(colQ.toLowerCase()) || f.key.includes(colQ.toLowerCase())).map((f) => { const on = !hidden.has(f.key); return (
                   <button key={f.key} onClick={() => setHidden((h) => { const n = new Set(h); if (on) n.add(f.key); else n.delete(f.key); return n; })} className="w-full px-2 py-1.5 rounded-lg hover:bg-surface2 text-[12px] flex items-center gap-2 text-left">
                     <span className={`h-3.5 w-3.5 rounded border grid place-items-center ${on ? "bg-brand border-brand text-brandInk" : "border-line"}`}>{on ? <Check size={10} /> : null}</span>
-                    <span className="flex-1 truncate">{f.label}</span><span className="text-[10px] text-muted">{f.type === "number" ? "123" : f.type === "date" ? "วันที่" : "abc"}</span>
+                    <span className="flex-1 truncate">{tx(f.label)}</span><span className="text-[10px] text-muted">{f.type === "number" ? "123" : f.type === "date" ? "วันที่" : "abc"}</span>
                   </button>); })}
               </div>
               <div className="flex gap-1 mt-1.5 pt-1.5 border-t border-line"><button onClick={() => setHidden(new Set())} className="flex-1 h-7 rounded-md text-[11px] hover:bg-surface2">{L("แสดงทั้งหมด", "Show all", "全部显示")}</button><button onClick={() => setColsOpen(false)} className="flex-1 h-7 rounded-md text-[11px] bg-surface2">{L("เสร็จ", "Done", "完成")}</button></div>
@@ -126,7 +127,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
                 [FileSpreadsheet, L("Excel — ตามที่กรอง · ทุกคอลัมน์", "Excel — filtered · all columns", "Excel 全部列"), `${rows.length.toLocaleString()} × ${fields.length}`, () => xls(rows, fields, "all-columns")],
                 [FileSpreadsheet, L("Excel — เฉพาะหน้านี้", "Excel — this page only", "仅本页"), `${view.length} × ${cols.length}`, () => xls(view, cols, "page")],
                 [FileText, L("CSV — ตามที่กรอง · คอลัมน์ที่แสดง", "CSV — filtered · visible columns", "CSV"), `${rows.length.toLocaleString()} × ${cols.length}`, () => csv(rows, cols)],
-                [Copy, L("คัดลอกไปวาง Google Sheets / Excel", "Copy for Google Sheets / Excel", "复制到表格"), L(`สูงสุด 5,000 แถว`, "up to 5,000 rows", ""), () => void copyTsv()],
+                [Copy, L("คัดลอกไปวาง Google Sheets / Excel", "Copy for Google Sheets / Excel", "复制到表格"), L(`สูงสุด 5,000 แถว`, "up to 5,000 rows", "最多 5,000 行"), () => void copyTsv()],
               ] as const).map(([I, t, sub, run], i) => (
                 <button key={i} onClick={run} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><I size={14} className="mt-0.5 text-muted shrink-0" /><span className="flex-1"><span className="block">{t}</span><span className="block text-[10.5px] text-muted tnum">{sub}</span></span></button>
               ))}
@@ -137,9 +138,9 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
           <button onClick={() => { setShOpen((v) => !v); setDlOpen(false); }} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px] inline-flex items-center gap-1"><Share2 size={12} />{L("แชร์", "Share", "分享")}</button>
           {shOpen ? (
             <div className="absolute right-0 top-full mt-1 z-30 w-80 rounded-xl border border-line bg-surface shadow-pop p-1.5 text-[12px]">
-              <button onClick={() => void copyLink()} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Link2 size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("คัดลอกลิงก์ตารางนี้", "Copy link to this table", "复制表格链接")}</span><span className="block text-[10.5px] text-muted">{L("เปิดแล้วได้ชุดข้อมูล คอลัมน์ ตัวกรอง การเรียงเดียวกัน · ผู้เปิดต้องล็อกอินและเห็นตามสิทธิ์ตัวเอง", "Same dataset, columns, filters, sort · viewers log in and see per their access", "")}</span></span></button>
-              {onShareDashboard ? <button onClick={() => { setShOpen(false); onShareDashboard(); }} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Users size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("บันทึกเป็นแดชบอร์ด แล้วแชร์ทีม/รายคน/ลิงก์", "Save as dashboard & share", "保存并分享")}</span><span className="block text-[10.5px] text-muted">{L("บันทึกการตั้งค่าตารางนี้ไปกับแดชบอร์ด · ลิงก์สาธารณะแสดงเฉพาะการ์ดสรุป (ไม่ส่งข้อมูลรายแถว)", "Grid settings saved with the dashboard · public links show summary cards only", "")}</span></span></button> : null}
-              <button onClick={() => void copyTsv()} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Copy size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("คัดลอกข้อมูลไปวางในแชต/อีเมล/ชีต", "Copy data to paste anywhere", "复制数据")}</span><span className="block text-[10.5px] text-muted">{L("ตามที่กรอง · คอลัมน์ที่แสดง", "Filtered · visible columns", "")}</span></span></button>
+              <button onClick={() => void copyLink()} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Link2 size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("คัดลอกลิงก์ตารางนี้", "Copy link to this table", "复制表格链接")}</span><span className="block text-[10.5px] text-muted">{L("เปิดแล้วได้ชุดข้อมูล คอลัมน์ ตัวกรอง การเรียงเดียวกัน · ผู้เปิดต้องล็อกอินและเห็นตามสิทธิ์ตัวเอง", "Same dataset, columns, filters, sort · viewers log in and see per their access", "相同的数据集、列、筛选、排序 · 打开者需登录，按各自权限查看")}</span></span></button>
+              {onShareDashboard ? <button onClick={() => { setShOpen(false); onShareDashboard(); }} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Users size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("บันทึกเป็นแดชบอร์ด แล้วแชร์ทีม/รายคน/ลิงก์", "Save as dashboard & share", "保存并分享")}</span><span className="block text-[10.5px] text-muted">{L("บันทึกการตั้งค่าตารางนี้ไปกับแดชบอร์ด · ลิงก์สาธารณะแสดงเฉพาะการ์ดสรุป (ไม่ส่งข้อมูลรายแถว)", "Grid settings saved with the dashboard · public links show summary cards only", "表格设置随仪表盘保存 · 公开链接仅显示汇总卡片（不含明细行）")}</span></span></button> : null}
+              <button onClick={() => void copyTsv()} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Copy size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("คัดลอกข้อมูลไปวางในแชต/อีเมล/ชีต", "Copy data to paste anywhere", "复制数据")}</span><span className="block text-[10.5px] text-muted">{L("ตามที่กรอง · คอลัมน์ที่แสดง", "Filtered · visible columns", "按当前筛选 · 显示的列")}</span></span></button>
             </div>
           ) : null}
         </div>
@@ -161,7 +162,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
               {cols.map((f) => { const on = !!cf[f.key] && (cf[f.key].values?.length || cf[f.key].min != null || cf[f.key].max != null || cf[f.key].text); return (
                 <th key={f.key} className={`bg-surface2 border-b border-line px-2 py-1.5 font-medium whitespace-nowrap ${f.type === "number" ? "text-right" : "text-left"}`}>
                   <button onClick={(e) => setMenu({ k: f.key, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })} className={`inline-flex items-center gap-1 hover:text-ink ${on ? "text-brand" : "text-muted"}`}>
-                    {f.label}{sort?.k === f.key ? (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />) : null}<FilterIcon size={10} className={on ? "" : "opacity-40"} />
+                    {tx(f.label)}{sort?.k === f.key ? (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />) : null}<FilterIcon size={10} className={on ? "" : "opacity-40"} />
                   </button>
                 </th>); })}
             </tr>
@@ -179,7 +180,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
             <tr>
               <td className="sticky left-0 bg-surface2 border-t border-line px-2 py-1.5 text-[10px] font-semibold text-muted">{L("รวม", "Sum", "合计")}</td>
               {cols.map((f) => <td key={f.key} className={`bg-surface2 border-t border-line px-2 py-1.5 whitespace-nowrap font-semibold ${f.type === "number" ? "text-right tnum" : "text-muted text-[10.5px]"}`}>
-                {f.key in sums ? show(sums[f.key], f) : f.type === "string" && (f.role === "id") ? L(`${new Set(rows.map((r) => r[f.key])).size.toLocaleString()} ไม่ซ้ำ`, `${new Set(rows.map((r) => r[f.key])).size} unique`, "") : ""}
+                {f.key in sums ? show(sums[f.key], f) : f.type === "string" && (f.role === "id") ? L(`${new Set(rows.map((r) => r[f.key])).size.toLocaleString()} ไม่ซ้ำ`, `${new Set(rows.map((r) => r[f.key])).size} unique`, `${new Set(rows.map((r) => r[f.key])).size.toLocaleString()} 个不重复`) : ""}
               </td>)}
             </tr>
           </tfoot>
@@ -208,7 +209,7 @@ function ColMenu({ field, rect, rows, value, L, onSort, onApply, onHide, onClose
   return createPortal(
     <div className="fixed inset-0 z-[90]" onMouseDown={onClose}>
       <div ref={box} onMouseDown={(e) => e.stopPropagation()} style={{ left: Math.max(8, left), top: Math.max(8, top) }} className="fixed w-[288px] rounded-xl border border-line bg-surface shadow-pop p-2.5 text-[12px] animate-pop">
-        <p className="font-semibold mb-2 px-0.5">{field.label}</p>
+        <p className="font-semibold mb-2 px-0.5">{tx(field.label)}</p>
         <div className="grid grid-cols-2 gap-1.5 mb-2">
           <button onClick={() => onSort(1)} className="h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowUp size={12} />{isNum ? L("น้อย→มาก", "Low→high", "升序") : "ก→ฮ"}</button>
           <button onClick={() => onSort(-1)} className="h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowDown size={12} />{isNum ? L("มาก→น้อย", "High→low", "降序") : "ฮ→ก"}</button>

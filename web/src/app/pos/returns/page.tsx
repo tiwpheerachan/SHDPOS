@@ -170,7 +170,7 @@ export default function ReturnsPage() {
         cart.clear();
         for (const x of repl) { const p = products.find((y) => y.sku === x.sku); if (p) cart.addProduct(p, x.qty); }
         cart.setCustomer(order.customer_name ?? "", order.customer_phone ?? "");
-        toast.push({ tone: "info", title: L("ขายสินค้าที่เปลี่ยนเป็นบิลใหม่", "Sell replacement as a new bill", "新单销售"), body: L("คืนเงินของเดิมแล้ว — เก็บเงินสินค้าใหม่ที่หน้าขาย", "Original refunded — charge the new items", "") });
+        toast.push({ tone: "info", title: L("ขายสินค้าที่เปลี่ยนเป็นบิลใหม่", "Sell replacement as a new bill", "新单销售"), body: L("คืนเงินของเดิมแล้ว — เก็บเงินสินค้าใหม่ที่หน้าขาย", "Original refunded — charge the new items", "原单已退款 — 收取新商品款项") });
         router.push("/pos/sell");
       }
       setOrder(null); setOrderNo(""); setSelected({}); setRepl([]);

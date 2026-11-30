@@ -1,4 +1,5 @@
 "use client";
+import { tr } from "@/lib/i18n/tr";
 // =====================================================================
 // ตัวกรองแบบดรอปดาวน์ (เลือกได้หลายค่า) — ปุ่มบอกค่าที่เลือก · ค้นหาได้ · แต่ละตัวเลือกบอกยอด/สัดส่วนจากข้อมูลจริง
 // =====================================================================
@@ -43,7 +44,7 @@ export function DropdownFilter({ label, icon, options, selected, onChange, singl
           {options.length > 7 ? (
             <div className="relative p-1">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา…" className="w-full h-8 pl-7 pr-2 rounded-lg border border-line bg-surface text-xs" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("ค้นหา…", "Search…", "搜索…")} className="w-full h-8 pl-7 pr-2 rounded-lg border border-line bg-surface text-xs" />
             </div>
           ) : null}
           <ul className="max-h-[320px] overflow-auto py-1">
@@ -63,9 +64,9 @@ export function DropdownFilter({ label, icon, options, selected, onChange, singl
                 </li>
               );
             })}
-            {!list.length ? <li className="px-3 py-3 text-xs text-muted text-center">ไม่พบ</li> : null}
+            {!list.length ? <li className="px-3 py-3 text-xs text-muted text-center">{tr("ไม่พบ", "Not found", "未找到")}</li> : null}
           </ul>
-          {!single && selected.length ? <div className="border-t border-line pt-1.5 px-1 flex justify-between text-[11px]"><span className="text-muted">เลือก {selected.length}</span><button type="button" onClick={() => onChange([])} className="text-muted hover:text-ink">ล้าง</button></div> : null}
+          {!single && selected.length ? <div className="border-t border-line pt-1.5 px-1 flex justify-between text-[11px]"><span className="text-muted">เลือก {selected.length}</span><button type="button" onClick={() => onChange([])} className="text-muted hover:text-ink">{tr("ล้าง", "Clear", "清除")}</button></div> : null}
         </div>
       ) : null}
     </div>

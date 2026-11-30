@@ -48,7 +48,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       locale,
       setLocale,
       t,
-      L: (th, en, zh) => (locale === "en" ? en : locale === "zh" ? zh : th),
+      // ไม่มีคำแปลของภาษาที่เลือก (ค่าว่าง) → ใช้อังกฤษ แล้วไทย — ข้อความไม่หายไปทั้งก้อน
+      L: (th, en, zh) => (locale === "en" ? en || th : locale === "zh" ? zh || en || th : th || en),
       pick: (v) => {
         if (locale === "en") return v.en || v.th || v.zh || "";
         if (locale === "zh") return v.zh || v.th || v.en || "";

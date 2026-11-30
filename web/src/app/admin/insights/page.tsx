@@ -20,6 +20,7 @@ import { buildDatasets, prevRangeOf, type SrcKey, type SheetViewLite } from "@/l
 import { runStudioAgent, type Progress, type Turn } from "@/lib/ai/studio/agent-client";
 import { lintDashboard } from "@/lib/ai/studio/lint";
 import { TEMPLATES, TEMPLATE_GROUPS, SKILLS, type Template } from "@/lib/ai/studio/templates";
+import { tx } from "@/lib/ai/studio/i18n";
 import type { Dataset, Filter, StudioDashboard, StudioWidget, Viz } from "@/lib/ai/studio/types";
 import { WidgetView, computeWidget, label as dimLabel, DrillHint, type DrillSel } from "@/components/admin/ai-studio/widget-view";
 import { DrillDrawer } from "@/components/admin/ai-studio/drill-drawer";
@@ -173,7 +174,7 @@ export default function AiAssistantPage() {
     const missing = t.needs.filter((k) => !keys.includes(k));
     if (missing.length || !ready) { setKeys((k) => [...new Set([...k, ...missing])]); pendingTemplate.current = t.id; return; }
     const d = lintDashboard(t.build({ cost: showCost }), datasets).dashboard;
-    setDash({ ...d, filters: [] }); setDashName(t.title); setActiveTpl(t.id); setTurns([]); setMeta(null); setShowTemplates(false); setSrcOpen(false); setSavedId(null);
+    setDash({ ...d, filters: [] }); setDashName(tx(t.title)); setActiveTpl(t.id); setTurns([]); setMeta(null); setShowTemplates(false); setSrcOpen(false); setSavedId(null);
   }
   useEffect(() => {
     if (!ready || !pendingTemplate.current) return;
@@ -277,7 +278,7 @@ export default function AiAssistantPage() {
   const submitAsk = () => { const t = askText; if (dash && intent === "edit") { if (t.trim()) void ask(t, false); } else void ask(t, true); setIntentOverride(null); };
   const ICON = { exec: Briefcase, branch: Store, product: ShoppingBag, staff: UserRound, promo: Tag, channel: CreditCard, stock: Boxes, customers: Users, time: Clock, brand: Award, profit: TrendingUp, void: Ban } as const;
   const tpls = TEMPLATES.filter((t) => !t.cost || showCost);
-  const groupsT = (Object.keys(TEMPLATE_GROUPS) as (keyof typeof TEMPLATE_GROUPS)[]).map((g) => ({ g, label: TEMPLATE_GROUPS[g], items: tpls.filter((t) => t.group === g) })).filter((x) => x.items.length);
+  const groupsT = (Object.keys(TEMPLATE_GROUPS) as (keyof typeof TEMPLATE_GROUPS)[]).map((g) => ({ g, label: tx(TEMPLATE_GROUPS[g]), items: tpls.filter((t) => t.group === g) })).filter((x) => x.items.length);
   const isSales = keys.some((k) => k.startsWith("sales"));
 
   return (
@@ -311,9 +312,9 @@ export default function AiAssistantPage() {
             <span className="mx-1 h-5 w-px bg-line" />
             <span className="text-[10.5px] text-muted mr-0.5 hidden xl:inline">{label}</span>
             {items.map((t) => { const I = ICON[t.icon]; const on = activeTpl === t.id && !!dash; return (
-              <button key={t.id} onClick={() => applyTemplate(t)} title={t.description}
+              <button key={t.id} onClick={() => applyTemplate(t)} title={tx(t.description)}
                 className={`h-8 px-2.5 rounded-xl text-[12.5px] whitespace-nowrap inline-flex items-center gap-1.5 transition ${on ? "bg-ink text-surface" : "text-ink/80 hover:bg-surface2"}`}>
-                <I size={14} className={on ? "" : "text-muted"} />{t.title}
+                <I size={14} className={on ? "" : "text-muted"} />{tx(t.title)}
               </button>); })}
           </span>
         ))}
@@ -357,11 +358,11 @@ export default function AiAssistantPage() {
             <button onClick={() => setCanvas("dash")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "dash" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><LayoutGrid size={13} />{L("แดชบอร์ด", "Dashboard", "仪表盘")}</button>
             <button onClick={() => setCanvas("grid")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "grid" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><Table2 size={13} />{L("ตารางข้อมูล (แบบ Excel)", "Data table (Excel-like)", "数据表")}</button>
           </div>
-          <span className="text-[11px] text-muted hidden sm:inline">{canvas === "grid" ? L("ค้นหา/กรองรายคอลัมน์ · เรียง · ซ่อนคอลัมน์ · Excel", "Search/filter per column · sort · hide · Excel", "") : ""}</span>
+          <span className="text-[11px] text-muted hidden sm:inline">{canvas === "grid" ? L("ค้นหา/กรองรายคอลัมน์ · เรียง · ซ่อนคอลัมน์ · Excel", "Search/filter per column · sort · hide · Excel", "按列搜索/筛选 · 排序 · 隐藏 · Excel") : ""}</span>
         </div>
       ) : null}
       {canvas === "grid" && dash ? <div className="rounded-2xl border border-line bg-surface px-3 py-2"><DashFilterBar datasets={datasets} globals={globals} setGlobals={setGlobals} L={L} /></div> : null}
-      {canvas === "grid" && datasets.length && !dash ? <div className="rounded-2xl border border-line bg-surface px-3 py-2 text-[11.5px] text-muted">{L("ตัวกรองละเอียดใช้ได้เมื่อเปิดแดชบอร์ด · ในตารางกดหัวคอลัมน์เพื่อกรองได้เลย", "Dashboard filters appear once a dashboard is open · click column headers to filter here", "")}</div> : null}
+      {canvas === "grid" && datasets.length && !dash ? <div className="rounded-2xl border border-line bg-surface px-3 py-2 text-[11.5px] text-muted">{L("ตัวกรองละเอียดใช้ได้เมื่อเปิดแดชบอร์ด · ในตารางกดหัวคอลัมน์เพื่อกรองได้เลย", "Dashboard filters appear once a dashboard is open · click column headers to filter here", "打开仪表盘后显示筛选 · 在此点击列标题即可筛选")}</div> : null}
       {canvas === "grid" && datasets.length ? <DataGrid key={gridKey} datasets={datasets} globals={globals} L={L} state={gridState} onState={setGridState}
         onToast={(m) => toast.push({ tone: "ok", title: m })}
         onShareDashboard={dash ? () => void openShare() : () => toast.push({ tone: "info", title: L("สร้างแดชบอร์ดก่อน (เลือกแม่แบบด้านบน) แล้วค่อยบันทึก+แชร์", "Create a dashboard first, then save & share", "请先创建仪表盘") })} /> : null}
@@ -370,7 +371,7 @@ export default function AiAssistantPage() {
           <LayoutTemplate size={28} className="mx-auto text-muted" />
           <p className="mt-3 font-semibold">{busy ? L("AI กำลังออกแบบแดชบอร์ด…", "AI is designing…", "AI 设计中…") : L("เลือกแม่แบบด้านบน หรือถาม AI ด้านขวา", "Pick a template above or ask AI on the right", "选择上方模板或在右侧提问")}</p>
           <p className="text-xs text-muted mt-1">{L("แม่แบบได้ทันทีจากข้อมูลจริง · AI คิดหลายมุม ทดลองคำนวณ และตรวจตัวเลขทุกการ์ด · กดกราฟเพื่อเจาะข้อมูล", "Templates are instant from real data · AI explores, test-computes and verifies every card", "模板即时生成 · AI 多角度试算并校验")}</p>
-          {!busy ? <div className="mt-4 flex flex-wrap justify-center gap-2">{tpls.slice(0, 4).map((t) => { const I = ICON[t.icon]; return <button key={t.id} onClick={() => applyTemplate(t)} className="h-9 px-3 rounded-xl border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5 hover:border-ink/40"><I size={14} className="text-muted" />{t.title}</button>; })}</div> : null}
+          {!busy ? <div className="mt-4 flex flex-wrap justify-center gap-2">{tpls.slice(0, 4).map((t) => { const I = ICON[t.icon]; return <button key={t.id} onClick={() => applyTemplate(t)} className="h-9 px-3 rounded-xl border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5 hover:border-ink/40"><I size={14} className="text-muted" />{tx(t.title)}</button>; })}</div> : null}
         </div>
       ) : null}
       {canvas === "dash" && dash ? (
@@ -423,7 +424,7 @@ export default function AiAssistantPage() {
                 <div key={w.id} id={`card-${w.id}`} style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }} className={`page-enter group/card relative rounded-2xl border bg-surface p-4 transition-all duration-300 hover:shadow-card hover:-translate-y-0.5 ${editing?.id === w.id ? "border-brand ring-2 ring-brand/15" : "border-line hover:border-ink/20"} ${isKpi ? "" : w.span === 2 ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2 lg:col-span-2"}`}>
                   <div className="flex items-start gap-2 mb-2">
                     <button onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} title={L("กดเพื่อปรับการ์ดนี้ (ชนิดกราฟ · แยกตาม · ตัวชี้วัด · สั่ง AI)", "Click to adjust this card", "点击调整")} className="min-w-0 flex-1 text-left">
-                      <p className="text-[13px] font-semibold truncate group-hover/card:text-brand transition-colors" title={w.title}>{w.title}</p>{w.subtitle ? <p className="text-[11px] text-muted truncate">{w.subtitle}</p> : null}
+                      <p className="text-[13px] font-semibold truncate group-hover/card:text-brand transition-colors" title={tx(w.title)}>{tx(w.title)}</p>{w.subtitle ? <p className="text-[11px] text-muted truncate">{tx(w.subtitle)}</p> : null}
                     </button>
                     <button onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} className="shrink-0 h-7 px-2 rounded-lg text-[11px] text-muted border border-transparent opacity-0 group-hover/card:opacity-100 hover:border-line hover:text-ink inline-flex items-center gap-1 transition"><Wand2 size={12} />{L("ปรับ", "Edit", "调整")}</button>
                   </div>
@@ -511,11 +512,11 @@ export default function AiAssistantPage() {
           <p className="text-[13px] font-semibold flex items-center gap-1.5"><Lightbulb size={14} className="text-brand" />{L("ทักษะวิเคราะห์", "Analysis skills", "分析技能")}<span className="ml-auto text-[10.5px] font-normal text-muted">{L("กดแล้ว AI ทำให้", "1-click", "一键")}</span></p>
           {SKILLS.map((g) => (
             <div key={g.group}>
-              <p className="text-[11px] text-muted mb-1">{g.group}</p>
+              <p className="text-[11px] text-muted mb-1">{tx(g.group)}</p>
               <div className="flex flex-col gap-1">
                 {g.items.filter((q) => showCost || !q.includes("กำไร")).map((q) => (
                   <button key={q} disabled={busy} onClick={() => runSkill(q, g.needs)} className="group text-left text-[12px] leading-relaxed rounded-lg px-2 py-1.5 hover:bg-surface2 disabled:opacity-50 inline-flex items-start gap-1.5">
-                    <ChevronDown size={12} className="-rotate-90 mt-0.5 text-muted group-hover:text-brand shrink-0" />{q}
+                    <ChevronDown size={12} className="-rotate-90 mt-0.5 text-muted group-hover:text-brand shrink-0" />{tx(q)}
                   </button>
                 ))}
               </div>

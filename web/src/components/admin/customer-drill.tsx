@@ -91,12 +91,12 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, sr
     if (!d || !d.n) return [] as string[];
     const out: string[] = [];
     const avg = d.spend / d.n;
-    out.push(L(`${formatInt(d.n)} คน = ${((d.n / Math.max(1, d.all)) * 100).toFixed(1)}% ของลูกค้าที่ซื้อแล้วทั้งหมด`, `${formatInt(d.n)} people = ${((d.n / Math.max(1, d.all)) * 100).toFixed(1)}% of all buyers`, ""));
+    out.push(L(`${formatInt(d.n)} คน = ${((d.n / Math.max(1, d.all)) * 100).toFixed(1)}% ของลูกค้าที่ซื้อแล้วทั้งหมด`, `${formatInt(d.n)} people = ${((d.n / Math.max(1, d.all)) * 100).toFixed(1)}% of all buyers`, `${formatInt(d.n)} 人 = 全部已购客户的 ${((d.n / Math.max(1, d.all)) * 100).toFixed(1)}%`));
     const top = [...d.groups].sort((a, b) => b.n - a.n)[0];
-    if (top && d.groups.length > 1) out.push(L(`${dimName(L, cur.by)}ที่มีลูกค้ามากสุด: ${groupLabel(top)} (${formatInt(top.n)} คน · ${((top.n / d.n) * 100).toFixed(0)}%)`, `Largest ${dimName(L, cur.by)}: ${groupLabel(top)} (${top.n})`, ""));
-    out.push(L(`ซื้อซ้ำ ${((d.repeat / d.n) * 100).toFixed(0)}% · ซื้อใน 90 วัน ${((d.active90 / d.n) * 100).toFixed(0)}% · ห่างจากครั้งล่าสุดเฉลี่ย ${d.avg_rec ?? "—"} วัน`, `Repeat ${((d.repeat / d.n) * 100).toFixed(0)}% · active 90d ${((d.active90 / d.n) * 100).toFixed(0)}% · avg ${d.avg_rec}d since last`, ""));
-    if (d.corp) out.push(L(`นิติบุคคล ${formatInt(d.corp)} ราย (${((d.corp / d.n) * 100).toFixed(0)}%)`, `${d.corp} corporate`, ""));
-    out.push(L(`ยอดสะสมเฉลี่ย ฿${formatInt(Math.round(avg))}/คน`, `Avg ฿${formatInt(Math.round(avg))}/person`, ""));
+    if (top && d.groups.length > 1) out.push(L(`${dimName(L, cur.by)}ที่มีลูกค้ามากสุด: ${groupLabel(top)} (${formatInt(top.n)} คน · ${((top.n / d.n) * 100).toFixed(0)}%)`, `Largest ${dimName(L, cur.by)}: ${groupLabel(top)} (${top.n})`, `客户最多的${dimName(L, cur.by)}：${groupLabel(top)}（${formatInt(top.n)} 人 · ${((top.n / d.n) * 100).toFixed(0)}%）`));
+    out.push(L(`ซื้อซ้ำ ${((d.repeat / d.n) * 100).toFixed(0)}% · ซื้อใน 90 วัน ${((d.active90 / d.n) * 100).toFixed(0)}% · ห่างจากครั้งล่าสุดเฉลี่ย ${d.avg_rec ?? "—"} วัน`, `Repeat ${((d.repeat / d.n) * 100).toFixed(0)}% · active 90d ${((d.active90 / d.n) * 100).toFixed(0)}% · avg ${d.avg_rec}d since last`, `回购 ${((d.repeat / d.n) * 100).toFixed(0)}% · 90 天内购买 ${((d.active90 / d.n) * 100).toFixed(0)}% · 距上次购买平均 ${d.avg_rec ?? "—"} 天`));
+    if (d.corp) out.push(L(`นิติบุคคล ${formatInt(d.corp)} ราย (${((d.corp / d.n) * 100).toFixed(0)}%)`, `${d.corp} corporate`, `企业客户 ${formatInt(d.corp)} 家（${((d.corp / d.n) * 100).toFixed(0)}%）`));
+    out.push(L(`ยอดสะสมเฉลี่ย ฿${formatInt(Math.round(avg))}/คน`, `Avg ฿${formatInt(Math.round(avg))}/person`, `平均累计消费 ฿${formatInt(Math.round(avg))}/人`));
     return out;
   }, [d, cur.by]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -111,7 +111,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, sr
       const all = await (await fetch(qs(cur.f, cur.by, 5000))).json() as Res;
       const r = await fetch("/api/admin/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "bulk", customer_ids: all.people.map((p) => p.id), title: taskTitle.trim(), due_date: taskDue, note: steps.map((s) => s.label).join(" › ") }) });
       const j = await r.json();
-      if (r.ok) { toast.push({ tone: "ok", title: L(`สร้างงานติดตาม ${j.created} งาน`, `Created ${j.created} tasks`, `已建 ${j.created} 个任务`), body: j.skipped ? L(`ข้าม ${j.skipped} คนที่มีงานนี้อยู่แล้ว`, `Skipped ${j.skipped}`, "") : undefined }); setTaskOpen(false); }
+      if (r.ok) { toast.push({ tone: "ok", title: L(`สร้างงานติดตาม ${j.created} งาน`, `Created ${j.created} tasks`, `已建 ${j.created} 个任务`), body: j.skipped ? L(`ข้าม ${j.skipped} คนที่มีงานนี้อยู่แล้ว`, `Skipped ${j.skipped}`, `跳过 ${j.skipped} 位已有此任务的客户`) : undefined }); setTaskOpen(false); }
       else toast.push({ tone: "danger", title: j.error ?? "error" });
     } finally { setBusy(false); }
   };
@@ -174,7 +174,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, sr
                   <label className="flex-1 min-w-[220px] text-[11px] text-muted">{L("ชื่องาน", "Title", "任务名")}<input value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} className="mt-1 w-full h-9 px-2.5 rounded-lg border border-line bg-surface text-sm text-ink" /></label>
                   <label className="text-[11px] text-muted">{L("กำหนด", "Due", "到期")}<input type="date" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} className="mt-1 block h-9 px-2 rounded-lg border border-line bg-surface text-sm text-ink" /></label>
                   <button onClick={() => void createTasks()} disabled={busy || !taskTitle.trim()} className="h-9 px-3 rounded-lg bg-brand text-brandInk text-sm inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}{L(`ยืนยัน ${formatInt(Math.min(d.n, 5000))} คน`, `Confirm ${Math.min(d.n, 5000)}`, "确认")}</button>
-                  {d.n > 5000 ? <p className="w-full text-[11px] text-muted">{L("สร้างให้ 5,000 คนที่ยอดสูงสุด", "Top 5,000 by spend", "")}</p> : null}
+                  {d.n > 5000 ? <p className="w-full text-[11px] text-muted">{L("สร้างให้ 5,000 คนที่ยอดสูงสุด", "Top 5,000 by spend", "为消费最高的 5,000 位创建")}</p> : null}
                 </div>
               ) : null}
 
@@ -191,7 +191,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, sr
                       {d.groups.map((g, i) => <GroupRow key={`${g.k}-${i}`} label={groupLabel(g)} g={g} max={gMax} total={d.n} i={i} L={L} onClick={g.k !== null ? () => push(g) : undefined} />)}
                     </ul>
                   ) : <p className="text-xs text-muted py-6 text-center">{L("ไม่มีข้อมูล", "No data", "无数据")}</p>}
-                  {cur.by === "brand" || cur.by === "branch" || cur.by === "month" || cur.by === "staff" ? <p className="text-[11px] text-muted mt-3">{L("ลูกค้า 1 คนอาจซื้อหลายแบรนด์/สาขา/เดือน — ยอดในแถวคือยอดบิลที่ซื้อในแถวนั้น", "A customer may appear in several rows; spend = bills in that row", "")}</p> : null}
+                  {cur.by === "brand" || cur.by === "branch" || cur.by === "month" || cur.by === "staff" ? <p className="text-[11px] text-muted mt-3">{L("ลูกค้า 1 คนอาจซื้อหลายแบรนด์/สาขา/เดือน — ยอดในแถวคือยอดบิลที่ซื้อในแถวนั้น", "A customer may appear in several rows; spend = bills in that row", "一位客户可能出现在多行（多品牌/门店/月份）— 行内金额 = 该行内的单据金额")}</p> : null}
                 </section>
               ) : (
                 <section className="rounded-2xl bg-surface border border-line/70 overflow-hidden">
@@ -209,7 +209,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, sr
                       ))}</tbody>
                     </table>
                   </div>
-                  {d.n > d.people.length ? <p className="text-[11px] text-muted px-4 py-2 border-t border-line/60">{L(`แสดง ${formatInt(d.people.length)} คนยอดสูงสุด จาก ${formatInt(d.n)} — ดาวน์โหลด Excel หรือสร้างงานติดตามได้ทั้งกลุ่ม`, `Top ${d.people.length} of ${d.n}`, "")}</p> : null}
+                  {d.n > d.people.length ? <p className="text-[11px] text-muted px-4 py-2 border-t border-line/60">{L(`แสดง ${formatInt(d.people.length)} คนยอดสูงสุด จาก ${formatInt(d.n)} — ดาวน์โหลด Excel หรือสร้างงานติดตามได้ทั้งกลุ่ม`, `Top ${d.people.length} of ${d.n}`, `显示消费最高的 ${formatInt(d.people.length)} 位，共 ${formatInt(d.n)} 位 — 可下载 Excel 或为整组创建跟进`)}</p> : null}
                 </section>
               )}
             </>

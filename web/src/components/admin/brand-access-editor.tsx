@@ -63,13 +63,13 @@ export function BrandAccessEditor({ L, value, onChange, brands, branches, role, 
           <tbody>
             {/* เห็นแบรนด์ */}
             <tr className="border-t border-line">
-              <td className="px-3 py-2 sticky left-0 bg-surface"><p className="font-medium flex items-center gap-1.5"><Eye size={12} />{L("เห็นแบรนด์นี้", "Brand visible", "可见")}</p><p className="text-[10.5px] text-muted">{L("– = ตามขอบเขตข้อมูล", "– = by data scope", "")}</p></td>
+              <td className="px-3 py-2 sticky left-0 bg-surface"><p className="font-medium flex items-center gap-1.5"><Eye size={12} />{L("เห็นแบรนด์นี้", "Brand visible", "可见")}</p><p className="text-[10.5px] text-muted">{L("– = ตามขอบเขตข้อมูล", "– = by data scope", "– = 按数据范围")}</p></td>
               {brands.map((b) => {
                 const v = value[b.id]?.visible, eff = visibleEff(b.id);
                 return (
                   <td key={b.id} className="px-1.5 py-1.5 text-center">
                     <button onClick={() => set(b.id, (e) => ({ ...e, visible: v === undefined ? !eff : v === !inScope(b.id) ? undefined : !v }))}
-                      title={v === undefined ? L("ตามขอบเขตข้อมูล", "By data scope", "") : v ? L("เห็น (กำหนดเอง)", "Visible (set)", "") : L("ไม่เห็น (กำหนดเอง)", "Hidden (set)", "")}
+                      title={v === undefined ? L("ตามขอบเขตข้อมูล", "By data scope", "按数据范围") : v ? L("เห็น (กำหนดเอง)", "Visible (set)", "可见（已设置）") : L("ไม่เห็น (กำหนดเอง)", "Hidden (set)", "隐藏（已设置）")}
                       className={`h-8 w-full rounded-lg border inline-flex items-center justify-center gap-1 transition ${v === undefined ? "border-dashed border-line text-muted" : v ? "border-ok/40 bg-ok/10 text-ok" : "border-danger/40 bg-danger/10 text-danger"}`}>
                       {eff ? <Eye size={13} className={v === undefined ? "opacity-50" : ""} /> : <EyeOff size={13} className={v === undefined ? "opacity-50" : ""} />}
                     </button>
@@ -79,7 +79,7 @@ export function BrandAccessEditor({ L, value, onChange, brands, branches, role, 
             </tr>
             {/* สาขา */}
             <tr className="border-t border-line">
-              <td className="px-3 py-2 sticky left-0 bg-surface"><p className="font-medium flex items-center gap-1.5"><Store size={12} />{L("สาขา", "Branches", "门店")}</p><p className="text-[10.5px] text-muted">{L("จำกัดบางสาขาของแบรนด์", "Limit to some branches", "")}</p></td>
+              <td className="px-3 py-2 sticky left-0 bg-surface"><p className="font-medium flex items-center gap-1.5"><Store size={12} />{L("สาขา", "Branches", "门店")}</p><p className="text-[10.5px] text-muted">{L("จำกัดบางสาขาของแบรนด์", "Limit to some branches", "仅限部分门店")}</p></td>
               {brands.map((b) => {
                 const sel = value[b.id]?.branches ?? [], own = branches.filter((x) => x.brand_ids.includes(b.id));
                 return (
@@ -111,7 +111,7 @@ export function BrandAccessEditor({ L, value, onChange, brands, branches, role, 
                   return (
                     <td key={b.id} className="px-1.5 py-1.5 text-center">
                       <button disabled={off} onClick={() => set(b.id, (e) => { const p = { ...(e.perms ?? {}) }; if (next) p[f.k] = next; else delete p[f.k]; return { ...e, perms: p }; })}
-                        title={off ? L("ไม่เห็นแบรนด์นี้", "Brand hidden", "") : o === undefined ? L(`ตามสิทธิ์หลัก (${eff ? "อนุญาต" : "ห้าม"})`, `Inherit (${eff ? "allow" : "deny"})`, "") : o === "allow" ? L("อนุญาตเฉพาะแบรนด์นี้", "Allowed for this brand", "") : L("ห้ามเฉพาะแบรนด์นี้", "Denied for this brand", "")}
+                        title={off ? L("ไม่เห็นแบรนด์นี้", "Brand hidden", "品牌已隐藏") : o === undefined ? L(`ตามสิทธิ์หลัก (${eff ? "อนุญาต" : "ห้าม"})`, `Inherit (${eff ? "allow" : "deny"})`, `继承（${eff ? "允许" : "禁止"}）`) : o === "allow" ? L("อนุญาตเฉพาะแบรนด์นี้", "Allowed for this brand", "仅此品牌允许") : L("ห้ามเฉพาะแบรนด์นี้", "Denied for this brand", "仅此品牌禁止")}
                         className={`h-8 w-full rounded-lg border inline-flex items-center justify-center transition disabled:opacity-25 ${off ? "border-line" : o === undefined ? "border-dashed border-line" : o === "allow" ? "border-ok/40 bg-ok/10 text-ok" : "border-danger/40 bg-danger/10 text-danger"}`}>
                         {off ? <Minus size={12} className="text-muted" /> : eff ? <Check size={14} className={o === undefined ? "text-ok/45" : ""} /> : <X size={14} className={o === undefined ? "text-danger/45" : ""} />}
                       </button>

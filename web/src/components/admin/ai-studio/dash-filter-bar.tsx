@@ -1,4 +1,5 @@
 "use client";
+import { tx } from "@/lib/ai/studio/i18n";
 // =====================================================================
 // แถบตัวกรองละเอียดของแดชบอร์ด AI (โผล่ทันทีเมื่อสร้าง/เปิดแดชบอร์ด)
 //   ดรอปดาวน์ทุกมิติที่มีจริงในชุดข้อมูลที่เปิด (สาขา · แบรนด์ · ช่องทาง · วิธีชำระ · พนักงาน · หมวด · ประเภทการขาย · แหล่งข้อมูล · ประเภทลูกค้า · วัน · ชั่วโมง ฯลฯ)
@@ -34,7 +35,7 @@ export function DashFilterBar({ datasets, globals, setGlobals, L }: { datasets: 
       {shown.map(([k, label]) => { const sel = selOf(k); return (
         <button key={k} onClick={(e) => setOpen({ key: k, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
           className={`h-8 pl-2.5 pr-2 rounded-xl border text-[12px] inline-flex items-center gap-1 transition ${sel.length ? "border-brand/50 bg-brand/[0.07] text-brand" : "border-line bg-surface text-ink/80 hover:border-ink/40"}`}>
-          <span className={sel.length ? "" : "text-muted"}>{label}</span>
+          <span className={sel.length ? "" : "text-muted"}>{tx(label)}</span>
           {sel.length ? <b className="font-medium max-w-[120px] truncate">: {sel.length === 1 ? clean(sel[0]) : L(`${sel.length} รายการ`, `${sel.length}`, `${sel.length}`)}</b> : null}
           <ChevronDown size={12} className="opacity-60" />
         </button>); })}
@@ -63,7 +64,7 @@ function ValuePicker({ datasets, field, label, rect, value, L, onApply, onClose 
   return createPortal(
     <div className="fixed inset-0 z-[88]" onMouseDown={onClose}>
       <div onMouseDown={(e) => e.stopPropagation()} style={{ left, top }} className="fixed w-[290px] rounded-xl border border-line bg-surface shadow-pop p-2.5 text-[12px] animate-pop">
-        <p className="font-semibold mb-2 px-0.5">{label}</p>
+        <p className="font-semibold mb-2 px-0.5">{tx(label)}</p>
         <div className="relative mb-1.5"><Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus value={s} onChange={(e) => setS(e.target.value)} placeholder={L("ค้นหา…", "Search…", "搜索…")} className="w-full h-8 pl-7 pr-2 rounded-lg border border-line" /></div>
         <div className="flex gap-3 text-[11px] text-muted mb-1 px-0.5"><button onClick={() => setSel(new Set(list.map(([k]) => k)))} className="hover:text-ink">{L("เลือกทั้งหมด", "Select all", "全选")}</button><button onClick={() => setSel(new Set())} className="hover:text-ink">{L("ล้าง", "Clear", "清除")}</button><span className="ml-auto">{L(`${counts.length} ค่า`, `${counts.length} values`, `${counts.length}`)}</span></div>
         <div className="max-h-60 overflow-auto rounded-lg border border-line">
