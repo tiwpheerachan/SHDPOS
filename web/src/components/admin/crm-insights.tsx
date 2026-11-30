@@ -7,7 +7,7 @@
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Users, Repeat, Database, Building2, Layers, Crown, Sparkles, HeartPulse, Gem, Moon, AlertOctagon, Ghost, UserPlus, X, Loader2, ListPlus, FileDown, Phone, Check } from "lucide-react";
+import { ArrowRight, Users, Repeat, Database, Building2, Layers, Crown, HeartPulse, Gem, Moon, AlertOctagon, Ghost, UserPlus, X, Loader2, ListPlus, FileDown, Phone, Check } from "lucide-react";
 import { Card, SectionTitle, EmptyState } from "@/components/ui";
 import { formatCompact, formatInt, formatTHB } from "@/lib/money";
 import { downloadExcel } from "@/lib/export";
@@ -93,18 +93,11 @@ export function CrmInsights({ L, brandId, branchId, onOpen }: { L: L3; brandId?:
       {/* 2) กลุ่มลูกค้า RFM */}
       <Card className="p-5">
         <SectionTitle right={<span className="text-[11px] text-muted">{L("กดการ์ดเพื่อดูรายชื่อ / สร้างงานติดตามทั้งกลุ่ม", "Click a card to see members / create tasks", "点击查看名单/批量建任务")}</span>}>{L("กลุ่มลูกค้า และสิ่งที่ควรทำ", "Segments & next actions", "客户分群与行动")}</SectionTitle>
-        <div className="flex h-3 rounded-full overflow-hidden mt-3 bg-surface2">{ORDER.map((s) => { const x = d.rfm.find((r) => r.segment === s); return x ? <div key={s} title={`${SEGS[s].th} ${x.n}`} style={{ width: `${(x.n / segTotal) * 100}%`, background: SEGS[s].tone }} /> : null; })}</div>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
-          {ORDER.map((s) => {
-            const x = d.rfm.find((r) => r.segment === s); if (!x) return null; const M = SEGS[s]; const I = M.icon;
-            return (
-              <button key={s} onClick={() => setSeg(s)} className="text-left rounded-2xl border border-line p-4 hover:border-ink/30 hover:shadow-sm transition" style={{ borderLeft: `4px solid ${M.tone}` }}>
-                <p className="flex items-center gap-2 text-sm font-semibold"><I size={15} style={{ color: M.tone }} />{M.th}<span className="ml-auto tnum text-base">{formatInt(x.n)}</span></p>
-                <p className="text-[11px] text-muted mt-0.5">{M.desc}</p>
-                <p className="text-[11px] tnum mt-2">{L("ยอดสะสม", "Spend", "累计")} <b>{formatCompact(Number(x.spend))}</b> ({((Number(x.spend) / spendTotal) * 100).toFixed(0)}%) · {L("เฉลี่ย", "avg", "均")} {formatTHB(Number(x.avg_spend), false)} · {x.avg_bills} {L("บิล", "bills", "单")}</p>
-                <p className="text-[11.5px] mt-2 rounded-lg bg-surface2/70 px-2 py-1.5"><Sparkles size={11} className="inline mr-1 -mt-0.5" />{M.act}</p>
-              </button>
-            );
+        <ShareBar parts={ORDER.flatMap((s) => { const x = d.rfm.find((r) => r.segment === s); return x ? [{ key: s, label: SEGS[s].th, n: x.n, tone: SEGS[s].tone }] : []; })} total={segTotal} />
+        <div className="stagger grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
+          {ORDER.map((s, i) => {
+            const x = d.rfm.find((r) => r.segment === s); if (!x) return null;
+            return <SegmentCard key={s} seg={s} x={x} share={x.n / segTotal} spendShare={Number(x.spend) / spendTotal} delay={i * 70} L={L} onClick={() => setSeg(s)} />;
           })}
         </div>
       </Card>
@@ -235,12 +228,12 @@ function SegmentDrawer({ seg, L, onClose, onOpen, filtered }: { seg: SegKey; L: 
   return createPortal(
     <div className="fixed inset-0 z-[90] flex justify-end bg-black/25" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-[640px] h-full bg-surface border-l border-line shadow-pop flex flex-col">
-        <div className="px-5 py-4 border-b border-line" style={{ borderTop: `4px solid ${M.tone}` }}>
+        <div className="px-5 py-4 border-b border-line" >
           <div className="flex items-start gap-2">
             <div className="flex-1"><p className="text-base font-semibold">{M.th} <span className="text-muted font-normal tnum">{d ? formatInt(d.total) : ""}</span></p><p className="text-xs text-muted">{M.desc}</p></div>
             <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
           </div>
-          <p className="text-[12px] mt-2 rounded-lg bg-surface2 px-3 py-2"><Sparkles size={12} className="inline mr-1 -mt-0.5" />{M.act}</p>
+          <p className="text-[12px] mt-2 rounded-lg bg-surface2 px-3 py-2">{M.act}</p>
           {filtered ? <p className="text-[11px] text-warn mt-2">{L("รายชื่อนี้นับจากทุกแบรนด์/สาขาที่คุณเห็นได้ (ไม่ใช้ตัวกรองแบรนด์/สาขาด้านบน)", "List ignores the brand/branch filter above", "")}</p> : null}
           <div className="flex flex-wrap items-end gap-2 mt-3">
             <label className="flex-1 min-w-[200px] text-[11px] text-muted">{L("ชื่องานติดตาม", "Task title", "任务名")}<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 w-full h-9 px-2.5 rounded-lg border border-line bg-surface text-sm text-ink" /></label>
@@ -268,5 +261,78 @@ function SegmentDrawer({ seg, L, onClose, onOpen, filtered }: { seg: SegKey; L: 
       </div>
     </div>,
     document.body,
+  );
+}
+
+// ── การ์ดกลุ่มลูกค้า: ตัวเลขนับขึ้น + วงสัดส่วนค่อย ๆ วาด + ยกขึ้นเมื่อชี้ ──
+const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+function useCountUp(target: number, delay = 0, ms = 1100) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (reduced()) { setV(target); return; }
+    let raf = 0; const t0 = performance.now() + delay;
+    const tick = (t: number) => { const p = Math.min(1, Math.max(0, (t - t0) / ms)); setV(target * (1 - Math.pow(1 - p, 4))); if (p < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [target, delay, ms]);
+  return v;
+}
+function useArmed(delay = 0) {
+  const [on, setOn] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setOn(true), reduced() ? 0 : 60 + delay); return () => clearTimeout(t); }, [delay]);
+  return on;
+}
+
+function ShareBar({ parts, total }: { parts: { key: string; label: string; n: number; tone: string }[]; total: number }) {
+  const on = useArmed();
+  return (
+    <div className="mt-3 flex h-2 gap-[3px]">
+      {parts.map((p, i) => (
+        <div key={p.key} title={`${p.label} ${formatInt(p.n)} (${((p.n / total) * 100).toFixed(1)}%)`} className="h-full rounded-full"
+          style={{ background: p.tone, opacity: 0.85, flexBasis: 0, flexGrow: on ? p.n : 0.0001, transition: `flex-grow 1s cubic-bezier(.22,1,.36,1) ${i * 60}ms` }} />
+      ))}
+    </div>
+  );
+}
+
+function Ring({ pct, tone, delay }: { pct: number; tone: string; delay: number }) {
+  const on = useArmed(delay); const r = 17, c = 2 * Math.PI * r;
+  return (
+    <div className="relative h-11 w-11 shrink-0">
+      <svg viewBox="0 0 44 44" className="h-11 w-11 -rotate-90">
+        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" className="stroke-line/60" />
+        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" strokeLinecap="round" stroke={tone}
+          strokeDasharray={c} strokeDashoffset={on ? c * (1 - Math.max(0.02, pct)) : c} style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)" }} />
+      </svg>
+      <span className="absolute inset-0 grid place-items-center text-[10px] font-semibold tnum">{Math.round(pct * 100)}%</span>
+    </div>
+  );
+}
+
+function SegmentCard({ seg, x, share, spendShare, delay, L, onClick }: {
+  seg: SegKey; x: Crm["rfm"][number]; share: number; spendShare: number; delay: number; L: L3; onClick: () => void;
+}) {
+  const M = SEGS[seg]; const I = M.icon;
+  const n = useCountUp(x.n, delay);
+  return (
+    <button onClick={onClick}
+      className="group relative text-left rounded-2xl border border-line/70 bg-surface p-4 flex flex-col transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-card hover:border-line active:translate-y-0 active:scale-[.99]">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold"><I size={14} className="text-muted transition-colors duration-300 group-hover:text-ink" />{M.th}</p>
+          <p className="text-[11px] text-muted mt-0.5 leading-snug">{M.desc}</p>
+        </div>
+        <Ring pct={share} tone={M.tone} delay={delay} />
+      </div>
+      <p className="mt-3 leading-none"><span className="text-[30px] font-semibold tnum tracking-tight">{formatInt(Math.round(n))}</span><span className="ml-1.5 text-xs text-muted">{L("คน", "people", "人")}</span></p>
+      <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-line/60 text-[11px]">
+        <div><p className="text-muted">{L("ยอดสะสม", "Spend", "累计")}</p><p className="font-medium tnum mt-0.5">฿{formatCompact(Number(x.spend))} <span className="text-muted font-normal">{Math.round(spendShare * 100)}%</span></p></div>
+        <div><p className="text-muted">{L("เฉลี่ย/คน", "Avg/person", "人均")}</p><p className="font-medium tnum mt-0.5">฿{formatInt(Number(x.avg_spend))}</p></div>
+        <div><p className="text-muted">{L("บิล/คน", "Bills/person", "人均单")}</p><p className="font-medium tnum mt-0.5">{Number(x.avg_bills).toFixed(1)}</p></div>
+      </div>
+      <p className="mt-3 text-[12px] leading-relaxed text-ink/75 flex-1">{M.act}</p>
+      <span className="mt-3 inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors duration-300 group-hover:text-ink">
+        {L("ดูรายชื่อ", "View list", "查看名单")}<ArrowRight size={13} className="transition-transform duration-300 group-hover:translate-x-1" />
+      </span>
+    </button>
   );
 }
