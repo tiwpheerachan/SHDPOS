@@ -25,6 +25,7 @@ import { CustomerDrill, type DrillStart } from "@/components/admin/customer-dril
 import { OrderTraceButton } from "@/components/order-trace";
 import { CustomerFollowups } from "@/components/admin/customer-followups";
 import { CrmInsights } from "@/components/admin/crm-insights";
+import { TipLayer } from "@/components/admin/chart-tip";
 import { formatTHB } from "@/lib/money";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -599,6 +600,7 @@ export default function AdminCustomersPage() {
       )}
 
       {/* โปรไฟล์ลูกค้า */}
+      <TipLayer />
       {drill ? <CustomerDrill key={JSON.stringify(drill)} L={L} start={drill} brandId={fBrand} branchId={fBranch} onClose={() => setDrill(null)} onOpen={(id) => setOpenId(id)} /> : null}
       <Drawer
         open={Boolean(openId)}

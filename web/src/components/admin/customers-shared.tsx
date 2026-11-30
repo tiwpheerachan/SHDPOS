@@ -10,6 +10,7 @@ import { useL } from "@/lib/i18n/provider";
 import { CustomerDashboard, type CustOverview } from "@/components/admin/customer-dashboard";
 import { CrmInsights } from "@/components/admin/crm-insights";
 import { CustomerDrill, type CustSrc, type DrillStart } from "@/components/admin/customer-drill";
+import { TipLayer } from "@/components/admin/chart-tip";
 
 type St = { tab?: string; days?: number };
 export type CustomersSnapshot = { state?: St; overview?: CustOverview | null; crm?: unknown; at?: string };
@@ -56,6 +57,7 @@ export function CustomersShared({ token, name, mode, at, state, snapshot }: { to
 
         <p className="text-[11px] text-muted flex items-center gap-1.5"><ShieldCheck size={12} />{L("ลิงก์อ่านอย่างเดียว · ไม่มีชื่อ/เบอร์ลูกค้า (แสดงเป็นอันดับ) · ไม่มีต้นทุน · ผู้แชร์ปิดลิงก์ได้ทุกเมื่อ", "Read-only · no customer names/phones (shown as ranks) · no cost · the sharer can disable it anytime", "只读 · 不含顾客姓名/电话 · 不含成本")}</p>
       </div>
+      <TipLayer />
       {drill ? <CustomerDrill key={JSON.stringify(drill)} L={L} start={drill} src={src} publicView onClose={() => setDrill(null)} /> : null}
     </div>
   );

@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, ArrowUpRight, ArrowRight, FileDown, AlertTriangle } from "lucide-react";
 import { CountUp, useArmed, EASE } from "@/components/admin/motion";
+import { tip, HowToRead, type TipContent } from "@/components/admin/chart-tip";
 import { adminSrc, type DrillStart, type CustSrc } from "@/components/admin/customer-drill";
 import { downloadExcel } from "@/lib/export";
 import { Avatar } from "@/components/ui";
@@ -92,6 +93,24 @@ export function CustomerDashboard({
   const topMax = Math.max(1, ...d.top.map((r) => r.spend));
   const pairMax = Math.max(0.01, ...d.spendBands.flatMap((b) => [b.n / bandN, b.sum / bandS]));
   const thb0 = (n: number) => `฿${Math.round(n).toLocaleString("th-TH")}`;
+  const SEG_DEF: Record<CustSegment, string> = {
+    new: L("ซื้อ 1 บิล และยังซื้อภายใน 180 วัน", "1 bill, bought within 180 days", "1单且180天内"),
+    returning: L("ซื้อ 2–4 บิล ยอดสะสมต่ำกว่า ฿50k และยังซื้อภายใน 180 วัน", "2–4 bills, < ฿50k, active ≤180d", "2–4单"),
+    vip: L("ยอดสะสม ≥ ฿50,000 หรือ ≥ 5 บิล และยังซื้อภายใน 180 วัน", "≥ ฿50k or ≥ 5 bills, active ≤180d", "≥5万或≥5单"),
+    lost: L("ไม่ได้ซื้อเกิน 180 วัน (ไม่ว่าเคยซื้อเท่าไร)", "No purchase for 180+ days", "超过180天未购"),
+  };
+  const segTip = (k: string): TipContent => { const x = d.seg.find((z) => z.k === k)!; const M = SEG_META[k as CustSegment];
+    return { title: L(M.th, M.en, M.zh), color: M.color, rows: [{ label: L("จำนวนลูกค้า", "Customers", "客户"), value: x.n.toLocaleString("th-TH"), strong: true }, { label: L("สัดส่วน", "Share", "占比"), value: `${((x.n / segTotal) * 100).toFixed(1)}%` }], note: SEG_DEF[k as CustSegment], action: L("ดูรายชื่อและแยกย่อย", "View people & breakdown", "查看名单") }; };
+  const LIFE_DEF = [
+    L("ซื้อภายใน 30 วัน — ช่วงทองขอบคุณ/แนะนำอุปกรณ์เสริม", "Bought ≤30 days — thank & cross-sell", ""),
+    L("ซื้อ 31–90 วันก่อน — ยังจำแบรนด์ได้ ชวนซื้อครั้งที่ 2", "31–90 days — nudge 2nd purchase", ""),
+    L("ซื้อ 91–180 วันก่อน — เริ่มห่าง ควรส่งข้อเสนอ", "91–180 days — send an offer", ""),
+    L("ซื้อ 181–365 วันก่อน — ใกล้หาย ควรโทร/ข้อเสนอพิเศษ", "181–365 days — call / special offer", ""),
+    L("ไม่ได้ซื้อเกิน 1 ปี — แคมเปญวงกว้างต้นทุนต่ำ", "Over 1 year — low-cost broad campaign", ""),
+  ];
+  const lifeTip = (i: number): TipContent => ({ title: `${L(LIFE[i].th, LIFE[i].en, LIFE[i].zh)} · ${recBuy[i].label}`, color: LIFE[i].color,
+    rows: [{ label: L("จำนวนลูกค้า", "Customers", "客户"), value: recBuy[i].n.toLocaleString("th-TH"), strong: true }, { label: L("สัดส่วน", "Share", "占比"), value: `${((recBuy[i].n / recTotal) * 100).toFixed(1)}%` }],
+    note: LIFE_DEF[i], action: L("ดูรายชื่อและแยกย่อย", "View people & breakdown", "查看名单") });
 
   const P = summary.period, nd = summary.days;
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -130,20 +149,20 @@ export function CustomerDashboard({
 
       {/* ── 0) ช่วงนี้ vs ช่วงก่อน ── */}
       <section className="page-enter grid grid-cols-2 md:grid-cols-5 gap-px rounded-[22px] overflow-hidden border border-line/70 bg-line/60">
-        <PeriodTile label={L("ลูกค้าใหม่", "New customers", "新客户")} cur={P.cur.new} prev={P.prev.new} onClick={() => onDrill({ title: per(L("ลูกค้าใหม่", "New customers", "新客户")), f: { new_days: String(nd) }, by: "branch", task: L("ขอบคุณลูกค้าใหม่ + แนะนำอุปกรณ์เสริม", "Welcome new customers", "") })} L={L} />
-        <PeriodTile label={L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")} cur={P.cur.active} prev={P.prev.active} delay={60} onClick={() => onDrill({ title: per(L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")), f: { active_days: String(nd) }, by: "seg4" })} L={L} />
-        <PeriodTile label={L("ลูกค้าเก่ากลับมาซื้อ", "Returning customers", "老客回购")} cur={P.cur.returning} prev={P.prev.returning} delay={120} onClick={() => onDrill({ title: per(L("ลูกค้าเก่ากลับมาซื้อ", "Returning customers", "老客回购")), f: { returning_days: String(nd) }, by: "brand" })} L={L} />
-        <PeriodTile label={L("ยอดจากลูกค้าที่รู้ตัว", "Spend from known customers", "已知客户消费")} cur={P.cur.spend} prev={P.prev.spend} money delay={180} onClick={() => onDrill({ title: per(L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")), f: { active_days: String(nd) }, by: "brand" })} L={L} />
-        <PeriodTile label={L("บิลที่รู้ว่าใครซื้อ", "Bills with known customer", "可识别客户的单")} cur={capCur} prev={capPrev} pct delay={240} onClick={() => onDrill({ title: per(L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")), f: { active_days: String(nd) }, by: "branch" })} L={L} />
+        <PeriodTile def={L(`ลูกค้าที่ซื้อครั้งแรกใน ${nd} วันล่าสุด เทียบกับ ${nd} วันก่อนหน้านั้น`, `First purchase in the last ${nd} days vs the ${nd} days before`, "")} label={L("ลูกค้าใหม่", "New customers", "新客户")} cur={P.cur.new} prev={P.prev.new} onClick={() => onDrill({ title: per(L("ลูกค้าใหม่", "New customers", "新客户")), f: { new_days: String(nd) }, by: "branch", task: L("ขอบคุณลูกค้าใหม่ + แนะนำอุปกรณ์เสริม", "Welcome new customers", "") })} L={L} />
+        <PeriodTile def={L(`ลูกค้า (ที่รู้ตัวตน) ที่มีบิลใน ${nd} วันล่าสุด ทั้งใหม่และเก่า`, `Known customers with a bill in the last ${nd} days`, "")} label={L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")} cur={P.cur.active} prev={P.prev.active} delay={60} onClick={() => onDrill({ title: per(L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")), f: { active_days: String(nd) }, by: "seg4" })} L={L} />
+        <PeriodTile def={L(`เคยซื้อก่อนช่วงนี้ และกลับมาซื้ออีกใน ${nd} วันล่าสุด — ตัวชี้วัดความภักดี`, `Bought before and came back in the last ${nd} days`, "")} label={L("ลูกค้าเก่ากลับมาซื้อ", "Returning customers", "老客回购")} cur={P.cur.returning} prev={P.prev.returning} delay={120} onClick={() => onDrill({ title: per(L("ลูกค้าเก่ากลับมาซื้อ", "Returning customers", "老客回购")), f: { returning_days: String(nd) }, by: "brand" })} L={L} />
+        <PeriodTile def={L("ยอดบิลที่รู้ว่าลูกค้าคือใคร (มีเบอร์/อีเมล) — ไม่รวมบิลที่ไม่ได้เก็บข้อมูลลูกค้า", "Spend on bills with an identified customer", "")} label={L("ยอดจากลูกค้าที่รู้ตัว", "Spend from known customers", "已知客户消费")} cur={P.cur.spend} prev={P.prev.spend} money delay={180} onClick={() => onDrill({ title: per(L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")), f: { active_days: String(nd) }, by: "brand" })} L={L} />
+        <PeriodTile def={L("% ของบิลทั้งหมดที่เก็บเบอร์/อีเมลลูกค้าได้ — ยิ่งสูง ยิ่งติดตามลูกค้าได้ (เป้า ≥ 70%)", "% of bills with customer contact (target ≥70%)", "")} label={L("บิลที่รู้ว่าใครซื้อ", "Bills with known customer", "可识别客户的单")} cur={capCur} prev={capPrev} pct delay={240} onClick={() => onDrill({ title: per(L("ลูกค้าที่ซื้อ", "Customers who bought", "购买客户")), f: { active_days: String(nd) }, by: "branch" })} L={L} />
       </section>
 
       {/* ── 1) ตัวเลขหลัก (แถบเดียว) ── */}
       <section className="page-enter rounded-[22px] border border-line/70 bg-surface">
         <div className="grid grid-cols-2 lg:grid-cols-4 divide-line/60 lg:divide-x [&>*]:p-5">
-          <Metric onClick={() => onDrill({ title: L("ลูกค้าที่ซื้อแล้วทั้งหมด", "All buyers", "全部已购客户"), f: {}, by: "rfm" })} label={L("ลูกค้าทั้งหมด", "Customers", "客户总数")} value={d.total} sub={L(`ซื้อแล้ว ${d.buyers.toLocaleString("th-TH")} คน`, `${d.buyers.toLocaleString()} purchased`, `已购 ${d.buyers}`)} />
-          <Metric onClick={() => onDrill({ title: L("ลูกค้าที่ซื้อซ้ำ", "Repeat customers", "复购客户"), f: { repeat: "1" }, by: "bills_band" })} label={L("อัตราซื้อซ้ำ", "Repeat rate", "复购率")} value={d.repeatRate * 100} fmt={(n) => `${n.toFixed(1)}%`} delay={80} sub={L(`เฉลี่ย ${d.avgOrders.toFixed(2)} บิล/คน`, `${d.avgOrders.toFixed(2)} bills/customer`, `人均 ${d.avgOrders.toFixed(2)} 单`)} />
-          <Metric onClick={() => onDrill({ title: L("ลูกค้าตามระดับยอดสะสม", "Customers by spend band", "按消费段"), f: {}, by: "spend_band" })} label={L("ยอดซื้อเฉลี่ย/คน", "Avg spend / customer", "人均消费")} value={d.avgSpend} fmt={thb0} delay={160} sub={L("ตลอดอายุลูกค้า", "Lifetime", "终身")} />
-          <Metric onClick={() => onDrill({ title: L("ยอดซื้อของลูกค้า แยกแบรนด์", "Customer spend by brand", "按品牌"), f: {}, by: "brand" })} label={L("ยอดซื้อรวมของลูกค้า", "Total customer spend", "客户总消费")} value={d.spend} fmt={(n) => `฿${formatCompact(n)}`} delay={240}
+          <Metric onClick={() => onDrill({ title: L("ลูกค้าที่ซื้อแล้วทั้งหมด", "All buyers", "全部已购客户"), f: {}, by: "rfm" })} t={{ title: L("ลูกค้าทั้งหมด", "Customers", "客户总数"), rows: [{ label: L("ในฐานข้อมูล", "In database", "数据库"), value: d.total.toLocaleString("th-TH"), strong: true }, { label: L("ซื้อแล้ว", "Purchased", "已购"), value: d.buyers.toLocaleString("th-TH") }], note: L("รวมลูกค้า POS + Lark (จับคู่ด้วยเบอร์/อีเมล/ชื่อ) · กดดูแยกกลุ่ม RFM", "POS + Lark customers", ""), action: L("ดูแยกกลุ่ม", "View breakdown", "") }} label={L("ลูกค้าทั้งหมด", "Customers", "客户总数")} value={d.total} sub={L(`ซื้อแล้ว ${d.buyers.toLocaleString("th-TH")} คน`, `${d.buyers.toLocaleString()} purchased`, `已购 ${d.buyers}`)} />
+          <Metric onClick={() => onDrill({ title: L("ลูกค้าที่ซื้อซ้ำ", "Repeat customers", "复购客户"), f: { repeat: "1" }, by: "bills_band" })} t={{ title: L("อัตราซื้อซ้ำ", "Repeat rate", "复购率"), rows: [{ label: L("ซื้อ ≥ 2 บิล", "≥ 2 bills", "≥2单"), value: `${Math.round(d.repeatRate * d.buyers).toLocaleString("th-TH")} ${L("คน", "people", "人")}`, strong: true }, { label: L("บิลเฉลี่ย/คน", "Bills/customer", "人均单"), value: d.avgOrders.toFixed(2) }], note: L("% ของลูกค้าที่ซื้อแล้ว ที่กลับมาซื้อตั้งแต่ 2 บิลขึ้นไป", "% of buyers with 2+ bills", ""), action: L("ดูลูกค้าซื้อซ้ำ", "View repeat customers", "") }} label={L("อัตราซื้อซ้ำ", "Repeat rate", "复购率")} value={d.repeatRate * 100} fmt={(n) => `${n.toFixed(1)}%`} delay={80} sub={L(`เฉลี่ย ${d.avgOrders.toFixed(2)} บิล/คน`, `${d.avgOrders.toFixed(2)} bills/customer`, `人均 ${d.avgOrders.toFixed(2)} 单`)} />
+          <Metric onClick={() => onDrill({ title: L("ลูกค้าตามระดับยอดสะสม", "Customers by spend band", "按消费段"), f: {}, by: "spend_band" })} t={{ title: L("ยอดซื้อเฉลี่ย/คน", "Avg spend / customer", "人均消费"), rows: [{ label: L("เฉลี่ย", "Average", "平均"), value: thb0(d.avgSpend), strong: true }], note: L("ยอดซื้อสะสมทั้งหมด ÷ จำนวนลูกค้าที่ซื้อแล้ว (ตลอดอายุลูกค้า) · กดดูแยกตามระดับยอด", "Lifetime spend ÷ buyers", ""), action: L("ดูแยกระดับยอด", "By spend band", "") }} label={L("ยอดซื้อเฉลี่ย/คน", "Avg spend / customer", "人均消费")} value={d.avgSpend} fmt={thb0} delay={160} sub={L("ตลอดอายุลูกค้า", "Lifetime", "终身")} />
+          <Metric onClick={() => onDrill({ title: L("ยอดซื้อของลูกค้า แยกแบรนด์", "Customer spend by brand", "按品牌"), f: {}, by: "brand" })} t={{ title: L("ยอดซื้อรวมของลูกค้า", "Total customer spend", "客户总消费"), rows: [{ label: L("รวม", "Total", "合计"), value: thb0(d.spend), strong: true }], note: L("ยอดบิลทั้งหมดของลูกค้าที่รู้ตัวตน ทุกช่องทาง POS + Lark (ไม่รวมบิลคืน) · กดดูแยกแบรนด์", "All identified-customer bills", ""), action: L("ดูแยกแบรนด์", "By brand", "") }} label={L("ยอดซื้อรวมของลูกค้า", "Total customer spend", "客户总消费")} value={d.spend} fmt={(n) => `฿${formatCompact(n)}`} delay={240}
             sub={d.points || d.credit ? L(`แต้มค้าง ${formatCompact(d.points)} · เครดิต ${formatTHB(d.credit)}`, `Points ${formatCompact(d.points)} · credit ${formatTHB(d.credit)}`, "") : L("ทุกช่องทาง POS + Lark", "All channels", "全渠道")} />
         </div>
         <Concentration share={d.top20Share} L={L} onClick={() => onDrill({ title: L("ลูกค้ายอดสะสม ฿50k ขึ้นไป", "Customers ฿50k+", "累计5万以上"), f: { spend_band: "4" }, by: "brand" })} />
@@ -151,12 +170,12 @@ export function CustomerDashboard({
 
       <div className="grid grid-cols-12 gap-4">
         {/* ── 2) กลุ่มลูกค้า (โดนัท) ── */}
-        <Panel className="col-span-12 lg:col-span-5" title={L("กลุ่มลูกค้า", "Segments", "客户分组")} hint={L("กดเพื่อดูรายชื่อ", "Click to view list", "点击查看")} delay={60}>
+        <Panel className="col-span-12 lg:col-span-5" info={<HowToRead id="seg" title={L("กลุ่มลูกค้า — สีหมายถึง", "Segments — colours", "客户分组 — 颜色")} note={L("ทุกคนอยู่ได้กลุ่มเดียว · ชี้/แตะที่วงหรือรายการเพื่อดูตัวเลข · กดเพื่อเจาะดูรายชื่อ", "Each customer is in one group", "")} legend={(Object.keys(SEG_META) as CustSegment[]).map((k) => ({ color: SEG_META[k].color, label: L(SEG_META[k].th, SEG_META[k].en, SEG_META[k].zh), meaning: SEG_DEF[k] }))} />} title={L("กลุ่มลูกค้า", "Segments", "客户分组")} hint={L("กดเพื่อดูรายชื่อ", "Click to view list", "点击查看")} delay={60}>
           <div className="flex flex-col sm:flex-row items-center gap-5">
-            <Donut onPick={(k) => onDrill({ title: L(SEG_META[k as CustSegment].th, SEG_META[k as CustSegment].en, SEG_META[k as CustSegment].zh), f: { seg4: k }, by: "brand" })} parts={d.seg.map((s) => ({ key: s.k, n: s.n, color: SEG_META[s.k].color }))} total={segTotal} center={d.buyers} label={L("คนที่ซื้อแล้ว", "buyers", "已购")} />
+            <Donut tipOf={segTip} onPick={(k) => onDrill({ title: L(SEG_META[k as CustSegment].th, SEG_META[k as CustSegment].en, SEG_META[k as CustSegment].zh), f: { seg4: k }, by: "brand" })} parts={d.seg.map((s) => ({ key: s.k, n: s.n, color: SEG_META[s.k].color }))} total={segTotal} center={d.buyers} label={L("คนที่ซื้อแล้ว", "buyers", "已购")} />
             <div className="flex-1 w-full space-y-0.5">
               {d.seg.map((s) => (
-                <button key={s.k} onClick={() => onDrill({ title: L(SEG_META[s.k].th, SEG_META[s.k].en, SEG_META[s.k].zh), f: { seg4: s.k }, by: "brand" })} className="group w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-surface2/70 transition-colors text-left">
+                <button key={s.k} {...tip(`sg-${s.k}`, segTip(s.k), () => onDrill({ title: L(SEG_META[s.k].th, SEG_META[s.k].en, SEG_META[s.k].zh), f: { seg4: s.k }, by: "brand" }))} onClick={() => onDrill({ title: L(SEG_META[s.k].th, SEG_META[s.k].en, SEG_META[s.k].zh), f: { seg4: s.k }, by: "brand" })} className="group w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-surface2/70 transition-colors text-left">
                   <span className="h-2 w-2 rounded-full shrink-0" style={{ background: SEG_META[s.k].color }} />
                   <span className="text-[13px] flex-1">{L(SEG_META[s.k].th, SEG_META[s.k].en, SEG_META[s.k].zh)}</span>
                   <span className="text-[13px] font-semibold tnum"><CountUp value={s.n} /></span>
@@ -169,22 +188,22 @@ export function CustomerDashboard({
         </Panel>
 
         {/* ── 3) ลูกค้ายังเคลื่อนไหวอยู่ไหม: การ์ดสถานะ 5 ใบ ── */}
-        <Panel className="col-span-12 lg:col-span-7" title={L("ลูกค้ายังเคลื่อนไหวอยู่ไหม", "Are customers still active?", "客户活跃度")} hint={L("กดการ์ดเพื่อดูรายชื่อและแยกย่อย", "Click a card for people & breakdown", "点击卡片查看名单与细分")} delay={120}>
+        <Panel className="col-span-12 lg:col-span-7" info={<HowToRead id="life" title={L("สีหมายถึงอะไร", "What the colours mean", "颜色含义")} note={L("นับจากวันที่ลูกค้าซื้อครั้งล่าสุดถึงวันนี้ · เขียว = ยังซื้ออยู่ → เทา = หายไปแล้ว", "Days since last purchase · green = active → grey = gone", "")} legend={LIFE.map((x, i) => ({ color: x.color, label: L(x.th, x.en, x.zh), meaning: recLabels[i] }))} />} title={L("ลูกค้ายังเคลื่อนไหวอยู่ไหม", "Are customers still active?", "客户活跃度")} hint={L("กดการ์ดเพื่อดูรายชื่อและแยกย่อย", "Click a card for people & breakdown", "点击卡片查看名单与细分")} delay={120}>
           <p className="text-[13px]">
             <span className="text-[26px] font-semibold tnum align-[-3px]"><CountUp value={active * 100} format={(n) => `${n.toFixed(0)}%`} /></span>
             <span className="text-muted ml-2">{L("ของลูกค้าที่ซื้อแล้ว ซื้อภายใน 90 วัน", "of buyers purchased in the last 90 days", "的已购客户在90天内购买")}</span>
           </p>
-          <LifeBar parts={recBuy.map((b, i) => ({ n: b.n, color: LIFE[i].color }))} total={recTotal} />
+          <LifeBar tips={recBuy.map((_, i) => lifeTip(i))} parts={recBuy.map((b, i) => ({ n: b.n, color: LIFE[i].color }))} total={recTotal} />
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-4">
             {recBuy.map((b, i) => (
-              <LifeTile key={b.label} i={i} label={L(LIFE[i].th, LIFE[i].en, LIFE[i].zh)} range={b.label} n={b.n} pct={b.n / recTotal} color={LIFE[i].color}
+              <LifeTile t={lifeTip(i)} key={b.label} i={i} label={L(LIFE[i].th, LIFE[i].en, LIFE[i].zh)} range={b.label} n={b.n} pct={b.n / recTotal} color={LIFE[i].color}
                 onClick={() => onDrill({ title: `${L(LIFE[i].th, LIFE[i].en, LIFE[i].zh)} · ${L("ซื้อล่าสุด", "last purchase", "最近购买")} ${b.label}`, f: { rec_band: String(i) }, by: "rfm", task: i >= 2 ? L("ติดต่อลูกค้าที่ห่างหาย", "Reach out to drifting customers", "") : undefined })} L={L} />
             ))}
           </div>
         </Panel>
 
         {/* ── 4) ใครสร้างยอดขาย: % คน vs % ยอด รายระดับ ── */}
-        <Panel className={`col-span-12 ${publicView ? "" : "lg:col-span-7"}`} title={L("ใครสร้างยอดขาย", "Who drives revenue", "谁贡献营收")} hint={L("กดแถวเพื่อดูรายชื่อและแยกย่อย", "Click a row for people & breakdown", "点击行查看详情")} delay={180}>
+        <Panel className={`col-span-12 ${publicView ? "" : "lg:col-span-7"}`} info={<HowToRead id="band" title={L("วิธีอ่านกราฟนี้", "How to read", "如何阅读")} note={L("แต่ละแถว = ลูกค้าที่มียอดซื้อสะสมในช่วงนั้น · แถบบนสีเทา = % ของจำนวนลูกค้า · แถบล่างสีม่วง = % ของยอดขาย · ถ้าแถบม่วงยาวกว่าเทามาก = กลุ่มเล็กแต่สร้างยอดมาก", "Grey = % of customers, purple = % of spend", "")} legend={[{ color: "rgb(var(--c-muted) / .5)", label: L("แถบเทา", "Grey bar", "灰色"), meaning: L("% ของลูกค้า", "% of customers", "客户%") }, { color: "rgb(var(--c-brand))", label: L("แถบม่วง", "Purple bar", "紫色"), meaning: L("% ของยอดขาย", "% of spend", "消费%") }]} />} title={L("ใครสร้างยอดขาย", "Who drives revenue", "谁贡献营收")} hint={L("กดแถวเพื่อดูรายชื่อและแยกย่อย", "Click a row for people & breakdown", "点击行查看详情")} delay={180}>
           {(() => {
             const hiN = d.spendBands.slice(3).reduce((a, b) => a + b.n, 0), hiS = d.spendBands.slice(3).reduce((a, b) => a + b.sum, 0);
             return <p className="text-[13px] mb-4">{L("ลูกค้ายอดสะสม ฿20k ขึ้นไป มีแค่", "Customers with ฿20k+ lifetime spend are only", "累计 ฿20k 以上的客户仅占")} <b className="tnum">{((hiN / bandN) * 100).toFixed(1)}%</b> {L("ของลูกค้า แต่สร้างยอด", "of customers but drive", "却贡献")} <b className="tnum text-brand">{((hiS / bandS) * 100).toFixed(0)}%</b> {L("ของยอดทั้งหมด", "of spend", "的消费")}</p>;
@@ -195,7 +214,7 @@ export function CustomerDashboard({
             <span className="text-right">{L("ลูกค้า · ยอด", "People · spend", "人数 · 金额")}</span>
           </div>
           <div className="space-y-1">
-            {d.spendBands.map((b, i) => <BandRow key={b.label} label={b.label} n={b.n} sum={b.sum} people={b.n / bandN} spend={b.sum / bandS} max={pairMax} delay={200 + i * 80} L={L}
+            {d.spendBands.map((b, i) => <BandRow color={BAND_COLORS[i]} key={b.label} label={b.label} n={b.n} sum={b.sum} people={b.n / bandN} spend={b.sum / bandS} max={pairMax} delay={200 + i * 80} L={L}
               onClick={() => onDrill({ title: L(`ลูกค้ายอดสะสม ${b.label}`, `Customers ${b.label}`, `累计 ${b.label}`), f: { spend_band: String(i) }, by: "brand" })} />)}
           </div>
         </Panel>
@@ -264,9 +283,9 @@ export function CustomerDashboard({
   );
 }
 
-function Metric({ label, value, sub, fmt, delay = 0, onClick }: { label: string; value: number; sub: string; fmt?: (n: number) => string; delay?: number; onClick?: () => void }) {
+function Metric({ label, value, sub, fmt, delay = 0, onClick, t }: { label: string; value: number; sub: string; fmt?: (n: number) => string; delay?: number; onClick?: () => void; t?: TipContent }) {
   return (
-    <button onClick={onClick} className="group text-left min-w-0 border-line/60 [&:nth-child(-n+2)]:border-b lg:[&:nth-child(-n+2)]:border-b-0 hover:bg-surface2/50 transition-colors first:rounded-tl-[22px] lg:last:rounded-tr-[22px]">
+    <button onClick={onClick} {...(t ? tip(`m-${label}`, t, onClick) : {})} className="group text-left min-w-0 border-line/60 [&:nth-child(-n+2)]:border-b lg:[&:nth-child(-n+2)]:border-b-0 hover:bg-surface2/50 transition-colors first:rounded-tl-[22px] lg:last:rounded-tr-[22px]">
       <p className="text-[12px] text-muted">{label}</p>
       <p className="text-[28px] font-semibold tracking-tight tnum mt-1.5 leading-none"><CountUp value={value} delay={delay} format={fmt} /></p>
       <p className="text-[11px] text-muted mt-2 truncate">{sub}</p>
@@ -274,12 +293,12 @@ function Metric({ label, value, sub, fmt, delay = 0, onClick }: { label: string;
   );
 }
 
-function PeriodTile({ label, cur, prev, money, pct, delay = 0, onClick, L }: { label: string; cur: number; prev: number; money?: boolean; pct?: boolean; delay?: number; onClick: () => void; L: L3 }) {
+function PeriodTile({ label, cur, prev, money, pct, delay = 0, onClick, L, def }: { label: string; cur: number; prev: number; money?: boolean; pct?: boolean; delay?: number; onClick: () => void; L: L3; def: string }) {
   const fmt = (n: number) => (money ? `฿${formatCompact(n)}` : pct ? `${n.toFixed(1)}%` : Math.round(n).toLocaleString("th-TH"));
   const diff = pct ? cur - prev : prev ? ((cur - prev) / prev) * 100 : null;
   const up = diff !== null && diff >= 0;
   return (
-    <button onClick={onClick} className="group bg-surface p-4 text-left hover:bg-surface2/50 transition-colors">
+    <button onClick={onClick} {...tip(`p-${label}`, { title: label, rows: [{ label: L("ช่วงนี้", "This period", "本期"), value: fmt(cur), strong: true }, { label: L("ช่วงก่อนหน้า", "Previous", "上期"), value: fmt(prev) }, { label: L("เปลี่ยนแปลง", "Change", "变化"), value: diff === null ? "—" : `${up ? "+" : "−"}${Math.abs(diff).toFixed(1)}${pct ? L(" จุด", " pt", " 点") : "%"}`, color: diff === null ? undefined : up ? "rgb(var(--c-ok))" : "rgb(var(--c-danger))" }], note: def, action: L("ดูรายชื่อและแยกย่อย", "View people & breakdown", "查看名单") }, onClick)} className="group bg-surface p-4 text-left hover:bg-surface2/50 transition-colors">
       <p className="text-[11.5px] text-muted flex items-center justify-between gap-1">{label}<ArrowUpRight size={12} className="opacity-0 group-hover:opacity-100 transition-opacity" /></p>
       <p className="text-[22px] font-semibold tnum mt-1 leading-none"><CountUp value={cur} delay={delay} format={fmt} /></p>
       <p className="text-[11px] mt-1.5 tnum">
@@ -299,7 +318,7 @@ function thDate(x: string | null) {
 function Concentration({ share, L, onClick }: { share: number; L: L3; onClick: () => void }) {
   const on = useArmed(300);
   return (
-    <div onClick={onClick} role="button" className="cursor-pointer hover:bg-surface2/40 rounded-b-[22px] transition-colors border-t border-line/60 px-5 py-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div onClick={onClick} role="button" {...tip("conc", { title: L("ยอดกระจุกตัวแค่ไหน", "Revenue concentration", "收入集中度"), color: "rgb(var(--c-brand))", rows: [{ label: L("ลูกค้า 20% ที่ซื้อมากสุด", "Top 20% of customers", "前20%客户"), value: `${(share * 100).toFixed(0)}% ${L("ของยอด", "of spend", "的消费")}`, strong: true }, { label: L("ลูกค้าอีก 80%", "Other 80%", "其余80%"), value: `${(100 - share * 100).toFixed(0)}%` }], note: L("ยิ่งสูง = ยอดขึ้นกับลูกค้ากลุ่มเล็ก ควรดูแลกลุ่มนี้ใกล้ชิด · กดดูลูกค้ายอดสะสม ฿50k ขึ้นไป", "Higher = revenue depends on a small group", ""), action: L("ดูลูกค้ายอดสูง", "View top spenders", "") }, onClick)} className="cursor-pointer hover:bg-surface2/40 rounded-b-[22px] transition-colors border-t border-line/60 px-5 py-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">
       <p className="text-[12px] text-muted">{L("ลูกค้า 20% แรก สร้างยอด", "Top 20% of customers drive", "前20%客户贡献")} <b className="text-ink tnum">{(share * 100).toFixed(0)}%</b> {L("ของยอดทั้งหมด", "of spend", "的消费")}</p>
       <div className="flex-1 min-w-[160px] h-1.5 rounded-full bg-surface2 overflow-hidden">
         <div className="h-full rounded-full bg-brand" style={{ width: on ? `${share * 100}%` : 0, transition: `width 1.2s ${EASE}` }} />
@@ -308,11 +327,11 @@ function Concentration({ share, L, onClick }: { share: number; L: L3; onClick: (
   );
 }
 
-function Panel({ title, hint, className = "", delay = 0, action, children }: { title: string; hint?: string; className?: string; delay?: number; action?: React.ReactNode; children: React.ReactNode }) {
+function Panel({ title, hint, className = "", delay = 0, action, info, children }: { title: string; hint?: string; className?: string; delay?: number; action?: React.ReactNode; info?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className={`page-enter rounded-[22px] border border-line/70 bg-surface p-5 min-w-0 ${className}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="flex items-baseline justify-between gap-3 mb-3">
-        <h3 className="text-[14px] font-semibold">{title}</h3>
+        <h3 className="text-[14px] font-semibold inline-flex items-center gap-1">{title}{info}</h3>
         <span className="flex items-baseline gap-3">{hint ? <span className="text-[11px] text-muted text-right">{hint}</span> : null}{action}</span>
       </div>
       {children}
@@ -320,7 +339,7 @@ function Panel({ title, hint, className = "", delay = 0, action, children }: { t
   );
 }
 
-function Donut({ parts, total, center, label, onPick }: { parts: { key: string; n: number; color: string }[]; total: number; center: number; label: string; onPick: (k: string) => void }) {
+function Donut({ parts, total, center, label, onPick, tipOf }: { parts: { key: string; n: number; color: string }[]; total: number; center: number; label: string; onPick: (k: string) => void; tipOf: (k: string) => TipContent }) {
   const on = useArmed(150); const r = 54, c = 2 * Math.PI * r, gap = 3;
   let acc = 0;
   return (
@@ -330,7 +349,7 @@ function Donut({ parts, total, center, label, onPick }: { parts: { key: string; 
         {parts.filter((p) => p.n > 0).map((p, i) => {
           const len = (p.n / total) * c; const off = acc; acc += len;
           const vis = Math.max(0.5, len - gap);
-          return <circle key={p.key} onClick={() => onPick(p.key)} className="cursor-pointer hover:opacity-80" cx="70" cy="70" r={r} fill="none" strokeWidth="14" strokeLinecap="butt" stroke={p.color}
+          return <circle key={p.key} onClick={() => onPick(p.key)} {...tip(`d-${p.key}`, tipOf(p.key), () => onPick(p.key))} className="cursor-pointer hover:opacity-80" cx="70" cy="70" r={r} fill="none" strokeWidth="14" strokeLinecap="butt" stroke={p.color}
             strokeDasharray={`${on ? vis : 0} ${c}`} strokeDashoffset={-off}
             style={{ transition: `stroke-dasharray 1s ${EASE} ${i * 120}ms` }} />;
         })}
@@ -342,6 +361,7 @@ function Donut({ parts, total, center, label, onPick }: { parts: { key: string; 
   );
 }
 
+const BAND_COLORS = ["#C9CED6", "#A9B3C1", "#8C7BD0", "#7950D8", "#5B35B8"];
 const LIFE = [
   { th: "เพิ่งซื้อ", en: "Fresh", zh: "刚购买", color: "#2EA88A" },
   { th: "ยังอุ่นอยู่", en: "Warm", zh: "活跃", color: "#7FC4A0" },
@@ -350,19 +370,19 @@ const LIFE = [
   { th: "หายไปแล้ว", en: "Gone", zh: "已流失", color: "#B6BBC2" },
 ];
 
-function LifeBar({ parts, total }: { parts: { n: number; color: string }[]; total: number }) {
+function LifeBar({ parts, total, tips }: { parts: { n: number; color: string }[]; total: number; tips: TipContent[] }) {
   const on = useArmed(120);
   return (
     <div className="mt-3 flex h-2.5 gap-[3px]">
-      {parts.map((p, i) => <div key={i} className="h-full rounded-full" style={{ background: p.color, flexBasis: 0, flexGrow: on ? Math.max(p.n, total * 0.004) : 0.0001, transition: `flex-grow 1s ${EASE} ${i * 70}ms` }} />)}
+      {parts.map((p, i) => <div key={i} {...tip(`lb-${i}`, tips[i])} className="h-full rounded-full cursor-help" style={{ background: p.color, flexBasis: 0, flexGrow: on ? Math.max(p.n, total * 0.004) : 0.0001, transition: `flex-grow 1s ${EASE} ${i * 70}ms` }} />)}
     </div>
   );
 }
 
-function LifeTile({ i, label, range, n, pct, color, onClick, L }: { i: number; label: string; range: string; n: number; pct: number; color: string; onClick: () => void; L: L3 }) {
+function LifeTile({ i, label, range, n, pct, color, onClick, L, t }: { i: number; label: string; range: string; n: number; pct: number; color: string; onClick: () => void; L: L3; t: TipContent }) {
   const on = useArmed(200 + i * 80);
   return (
-    <button onClick={onClick} className="group relative text-left rounded-2xl border border-line/70 bg-surface p-3 overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card hover:border-line">
+    <button onClick={onClick} {...tip(`lt-${i}`, t, onClick)} className="group relative text-left rounded-2xl border border-line/70 bg-surface p-3 overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:shadow-card hover:border-line">
       <span className="absolute inset-x-0 bottom-0 transition-[height] duration-1000" style={{ height: on ? `${Math.max(4, pct * 100)}%` : 0, background: color, opacity: 0.12, transitionTimingFunction: EASE }} />
       <span className="relative flex items-center gap-1.5 text-[12px] font-medium"><i className="h-2 w-2 rounded-full" style={{ background: color }} />{label}</span>
       <span className="relative block text-[10.5px] text-muted mt-0.5">{range}</span>
@@ -375,12 +395,19 @@ function LifeTile({ i, label, range, n, pct, color, onClick, L }: { i: number; l
   );
 }
 
-function BandRow({ label, n, sum, people, spend, max, delay, onClick, L }: { label: string; n: number; sum: number; people: number; spend: number; max: number; delay: number; onClick: () => void; L: L3 }) {
+function BandRow({ label, n, sum, people, spend, max, delay, onClick, L, color }: { color: string; label: string; n: number; sum: number; people: number; spend: number; max: number; delay: number; onClick: () => void; L: L3 }) {
   const on = useArmed(delay);
   const w = (v: number) => (on ? `${Math.max(1.5, (v / max) * 100)}%` : "0%");
   const lever = spend > people * 1.5;
+  const ratio = people ? spend / people : 0;
+  const t: TipContent = { title: L(`ลูกค้ายอดสะสม ${label}`, `Lifetime spend ${label}`, `累计 ${label}`), color,
+    rows: [{ label: L("จำนวนลูกค้า", "Customers", "客户"), value: `${n.toLocaleString("th-TH")} (${(people * 100).toFixed(1)}%)`, color: "rgb(var(--c-muted) / .5)" },
+      { label: L("ยอดขายรวม", "Total spend", "总消费"), value: `฿${formatCompact(sum)} (${(spend * 100).toFixed(1)}%)`, color: "rgb(var(--c-brand))", strong: true },
+      { label: L("เฉลี่ยต่อคน", "Per customer", "人均"), value: `฿${Math.round(n ? sum / n : 0).toLocaleString("th-TH")}` }],
+    note: ratio >= 1.5 ? L(`กลุ่มนี้สร้างยอด ${ratio.toFixed(1)} เท่าของสัดส่วนคน — ควรรักษาไว้`, `Drives ${ratio.toFixed(1)}× its share of people`, "") : ratio < 0.7 ? L("กลุ่มนี้คนเยอะแต่ยอดน้อย — โอกาสขายเพิ่ม (อุปกรณ์เสริม/อัปเกรด)", "Many people, little spend — upsell opportunity", "") : L("สัดส่วนยอดใกล้เคียงสัดส่วนคน", "Spend share ≈ people share", ""),
+    action: L("ดูรายชื่อและแยกย่อย", "View people & breakdown", "查看名单") };
   return (
-    <button onClick={onClick} className="group w-full grid grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl px-2 py-2 text-left hover:bg-surface2/70 transition-colors">
+    <button onClick={onClick} {...tip(`br-${label}`, t, onClick)} className="group w-full grid grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-x-3 rounded-xl px-2 py-2 text-left hover:bg-surface2/70 transition-colors">
       <span className="text-[12.5px] font-medium">{label}</span>
       <span className="space-y-1">
         <span className="flex items-center gap-2"><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-[rgb(var(--c-muted))]/35" style={{ width: w(people), transition: `width .9s ${EASE}` }} /></span><span className="w-9 text-right text-[11px] tnum text-muted">{Math.round(people * 100)}%</span></span>
