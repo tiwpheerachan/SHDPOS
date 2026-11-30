@@ -6,7 +6,7 @@
 //   เข้ามาได้จาก ?view=<มุมมองตาราง> · ?source=sales|stock|customers · ?dash=<แดชบอร์ดที่บันทึก>
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Wand2, Loader2, Send, Save, Trash2, Database, Table2, Boxes, Users, ReceiptText, Rows3, Sparkles, CheckCircle2, AlertTriangle, Search, FlaskConical, ShieldCheck, Lightbulb, LayoutGrid, Share2, X, Undo2, Redo2, FileDown, ListPlus, ChevronDown, ChevronUp, Filter as FilterIcon, LayoutTemplate, Wrench, MessageSquarePlus } from "lucide-react";
+import { Wand2, Loader2, Send, Save, Trash2, Database, Table2, Boxes, Users, ReceiptText, Rows3, Sparkles, CheckCircle2, AlertTriangle, Search, FlaskConical, ShieldCheck, Lightbulb, LayoutGrid, Share2, X, Undo2, Redo2, FileDown, ListPlus, ChevronDown, ChevronUp, Filter as FilterIcon, LayoutTemplate, Wrench, MessageSquarePlus, Briefcase, Store, ShoppingBag, UserRound, Tag, CreditCard, Clock, Award, TrendingUp, Ban } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
@@ -19,7 +19,7 @@ import type { CustomerRow, Ref } from "@/lib/ai/studio/datasets";
 import { buildDatasets, prevRangeOf, type SrcKey, type SheetViewLite } from "@/lib/ai/studio/build";
 import { runStudioAgent, type Progress, type Turn } from "@/lib/ai/studio/agent-client";
 import { lintDashboard } from "@/lib/ai/studio/lint";
-import { TEMPLATES, type Template } from "@/lib/ai/studio/templates";
+import { TEMPLATES, TEMPLATE_GROUPS, SKILLS, type Template } from "@/lib/ai/studio/templates";
 import type { Dataset, Filter, StudioDashboard, StudioWidget, Viz } from "@/lib/ai/studio/types";
 import { WidgetView, computeWidget, label as dimLabel, DrillHint, type DrillSel } from "@/components/admin/ai-studio/widget-view";
 import { DrillDrawer } from "@/components/admin/ai-studio/drill-drawer";
@@ -120,6 +120,8 @@ export default function AiAssistantPage() {
   const [drill, setDrill] = useState<{ ds: Dataset; base: Filter[]; own: Filter[]; crumbs: string[] } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [activeTpl, setActiveTpl] = useState<string | null>(null);
+  const pendingSkill = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const globals = useMemo(() => dash?.filters ?? [], [dash?.filters]);
 
@@ -141,7 +143,7 @@ export default function AiAssistantPage() {
     try {
       const r = await runStudioAgent({ datasets, turns: [...base, { role: "user", text: prompt }], locale, signal: abort.current.signal, onProgress: (p) => setProgress((x) => [...x, p]) });
       setDash({ ...r.dashboard, filters: fresh ? [] : globals }); setTurns(r.turns); if (fresh || !dashName) setDashName(r.dashboard.title);
-      setMeta({ provider: r.provider, queries: r.queries, fixes: r.issues.length, note: r.note }); setSrcOpen(false); setShowTemplates(false);
+      setMeta({ provider: r.provider, queries: r.queries, fixes: r.issues.length, note: r.note }); setSrcOpen(false); setShowTemplates(false); if (fresh) setActiveTpl(null);
     } catch (e) { if ((e as Error).name !== "AbortError") toast.push({ tone: "danger", title: L("สร้างแดชบอร์ดไม่สำเร็จ", "Failed", "失败"), body: e instanceof Error ? e.message : String(e) }); }
     finally { setBusy(false); }
   }
@@ -150,12 +152,23 @@ export default function AiAssistantPage() {
     const missing = t.needs.filter((k) => !keys.includes(k));
     if (missing.length || !ready) { setKeys((k) => [...new Set([...k, ...missing])]); pendingTemplate.current = t.id; return; }
     const d = lintDashboard(t.build({ cost: showCost }), datasets).dashboard;
-    setDash({ ...d, filters: [] }); setDashName(t.title); setTurns([]); setMeta(null); setShowTemplates(false); setSrcOpen(false); setSavedId(null);
+    setDash({ ...d, filters: [] }); setDashName(t.title); setActiveTpl(t.id); setTurns([]); setMeta(null); setShowTemplates(false); setSrcOpen(false); setSavedId(null);
   }
   useEffect(() => {
     if (!ready || !pendingTemplate.current) return;
     const t = TEMPLATES.find((x) => x.id === pendingTemplate.current); pendingTemplate.current = null;
     if (t) applyTemplate(t);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ทักษะวิเคราะห์ (จากเครื่องมือเดิม): เปิดชุดข้อมูลที่ต้องใช้ให้อัตโนมัติ แล้วส่งให้ AI
+  function runSkill(q: string, needs: SrcKey[]) {
+    const missing = needs.filter((k) => !keys.includes(k));
+    if (missing.length || !ready) { setKeys((k) => [...new Set([...k, ...missing])]); pendingSkill.current = q; return; }
+    void ask(q, !dash);
+  }
+  useEffect(() => {
+    if (!ready || !pendingSkill.current || busy) return;
+    const q = pendingSkill.current; pendingSkill.current = null; void ask(q, !dash);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(asNew = false): Promise<string | null> {
@@ -214,15 +227,16 @@ export default function AiAssistantPage() {
   const h = hist.current;
   const fieldLabel = (k: string) => datasets.flatMap((d) => d.fields).find((f) => f.key === k)?.label ?? k;
 
+  const ICON = { exec: Briefcase, branch: Store, product: ShoppingBag, staff: UserRound, promo: Tag, channel: CreditCard, stock: Boxes, customers: Users, time: Clock, brand: Award, profit: TrendingUp, void: Ban } as const;
+  const tpls = TEMPLATES.filter((t) => !t.cost || showCost);
+  const groupsT = (Object.keys(TEMPLATE_GROUPS) as (keyof typeof TEMPLATE_GROUPS)[]).map((g) => ({ g, label: TEMPLATE_GROUPS[g], items: tpls.filter((t) => t.group === g) })).filter((x) => x.items.length);
+  const isSales = keys.some((k) => k.startsWith("sales"));
+
   return (
-    <div className="p-4 sm:p-6 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2"><Wand2 size={20} className="text-brand" />{L("ผู้ช่วย AI · แดชบอร์ดอัจฉริยะ", "AI assistant · smart dashboards", "AI 助手 · 智能仪表盘")}</h1>
-          <p className="text-xs text-muted mt-0.5">{L("เลือกข้อมูล → ใช้แดชบอร์ดสำเร็จรูป หรือให้ AI คิดหลายมุม ทดลองคำนวณจริง และตรวจตัวเลขทุกการ์ด · กดกราฟเพื่อเจาะข้อมูล · ข้อมูลรายบิลไม่ออกจากเครื่อง", "Pick data → use a template or let AI explore, test with real numbers and verify every card · click charts to drill down", "选择数据 → 使用模板或让 AI 多角度探索、试算并校验 · 点击图表下钻")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button onClick={() => setShowTemplates((v) => !v)} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><LayoutTemplate size={14} />{L("แดชบอร์ดสำเร็จรูป", "Templates", "模板")}</button>
+    <div className="p-4 sm:p-6 space-y-3">
+      {/* ── หัวหน้า ── */}
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-lg font-bold flex items-center gap-2 mr-auto"><Wand2 size={19} className="text-brand" />{L("ผู้ช่วย AI · แดชบอร์ดอัจฉริยะ", "AI assistant · smart dashboards", "AI 助手 · 智能仪表盘")}</h1>
           {savedList.length ? (
             <details className="relative">
               <summary className="list-none cursor-pointer h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><LayoutGrid size={14} />{L("ที่บันทึกไว้", "Saved", "已保存")} ({savedList.length})</summary>
@@ -239,81 +253,64 @@ export default function AiAssistantPage() {
               </div>
             </details>
           ) : null}
-          <a href="/admin/insights/classic" title={L("วิเคราะห์สต๊อก/งานติดตาม/ตัวสร้างกราฟแบบเดิม", "Classic tools: stock, tasks, chart builder", "经典工具")} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 text-muted hover:text-ink"><Wrench size={14} />{L("เครื่องมือเดิม", "Classic tools", "经典工具")}</a>
-        </div>
       </div>
 
-      {/* ── คลังแดชบอร์ดสำเร็จรูป ── */}
-      {showTemplates || (!dash && !busy) ? (
-        <div className="space-y-2">
-          <p className="text-sm font-semibold flex items-center gap-2"><LayoutTemplate size={15} />{L("แดชบอร์ดสำเร็จรูปที่ทีมใช้บ่อย — กดแล้วได้ทันที แล้วให้ AI วิเคราะห์ต่อได้", "Popular dashboards — instant, then let AI analyze", "常用仪表盘 — 即时生成，再让 AI 分析")}</p>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {TEMPLATES.map((t) => (
-              <button key={t.id} onClick={() => applyTemplate(t)} className="rounded-2xl border border-line bg-surface p-3.5 text-left hover:border-brand/50 hover:shadow-sm transition">
-                <span className="text-xl">{t.icon}</span>
-                <span className="block text-[13.5px] font-semibold mt-1">{t.title}</span>
-                <span className="block text-[11.5px] text-muted mt-0.5 leading-snug">{t.description}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {/* ── แม่แบบ (แถวเดียว ประหยัดพื้นที่) ── */}
+      <div className="rounded-2xl border border-line bg-surface px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        <span className="px-2 text-[11px] text-muted shrink-0 inline-flex items-center gap-1.5"><LayoutTemplate size={13} />{L("แม่แบบ", "Templates", "模板")}</span>
+        {groupsT.map(({ g, label, items }) => (
+          <span key={g} className="inline-flex items-center gap-1 shrink-0">
+            <span className="mx-1 h-5 w-px bg-line" />
+            <span className="text-[10.5px] text-muted mr-0.5 hidden xl:inline">{label}</span>
+            {items.map((t) => { const I = ICON[t.icon]; const on = activeTpl === t.id && !!dash; return (
+              <button key={t.id} onClick={() => applyTemplate(t)} title={t.description}
+                className={`h-8 px-2.5 rounded-xl text-[12.5px] whitespace-nowrap inline-flex items-center gap-1.5 transition ${on ? "bg-ink text-surface" : "text-ink/80 hover:bg-surface2"}`}>
+                <I size={14} className={on ? "" : "text-muted"} />{t.title}
+              </button>); })}
+          </span>
+        ))}
+      </div>
 
-      {/* ── แหล่งข้อมูล + ถาม AI ── */}
-      <div className="rounded-2xl border border-line bg-surface">
-        <button onClick={() => setSrcOpen((v) => !v)} className="w-full flex items-center gap-2 px-4 py-3 text-left">
-          <Database size={15} /><span className="text-sm font-semibold shrink-0">{L("ข้อมูลที่ใช้", "Data", "数据")}</span>
-          <span className="text-xs text-muted truncate">{datasets.map((d) => `${d.label} (${d.rows.length.toLocaleString()})`).join(" · ") || L("กำลังโหลด…", "Loading…", "加载中…")}{view ? ` · ${L("มุมมอง", "view", "视图")} “${view.name}”` : ` · ${RANGES.find((r) => r[0] === range)?.[1] ?? ""}`}</span>
-          <span className="ml-auto text-muted">{srcOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}</span>
-        </button>
-        {srcOpen ? (
-          <div className="px-4 pb-3 space-y-3">
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
-              {SRC.map(({ key, icon: I, label, sub }) => {
-                const on = keys.includes(key); const ds = byId.get(key);
-                return (
-                  <button key={key} onClick={() => setKeys((k) => (on ? k.filter((x) => x !== key) : [...k, key]))} className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${on ? "border-brand bg-brand/[0.06]" : "border-line hover:bg-surface2"}`}>
-                    <span className="flex items-center gap-2 text-[13px] font-medium"><I size={15} className={on ? "text-brand" : "text-muted"} />{label}{on ? <CheckCircle2 size={13} className="ml-auto text-brand" /> : null}</span>
-                    <span className="block text-[11px] text-muted mt-0.5">{on ? (ds ? L(`${ds.rows.length.toLocaleString()} แถว`, `${ds.rows.length.toLocaleString()} rows`, `${ds.rows.length.toLocaleString()} 行`) : L("กำลังโหลด…", "Loading…", "加载中…")) : sub}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {keys.some((k) => k.startsWith("sales")) ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-muted">{L("ยอดขายจาก:", "Sales from:", "销售来源：")}</span>
-                <select value={viewId ?? ""} onChange={(e) => setViewId(e.target.value || null)} className="h-8 rounded-lg border border-line bg-surface px-2 max-w-[260px]">
-                  <option value="">{L("ทั้งหมดตามช่วงวันที่", "All, by date range", "全部（按日期）")}</option>
-                  {views.map((v) => <option key={v.id} value={v.id}>{L("มุมมอง: ", "View: ", "视图：")}{v.name}</option>)}
-                </select>
-                {!view ? RANGES.map(([k, l]) => <button key={k} onClick={() => setRange(k)} className={`h-8 px-2.5 rounded-lg border ${range === k ? "border-brand text-brand bg-brand/[0.06]" : "border-line hover:bg-surface2"}`}>{l}</button>)
-                  : <span className="inline-flex items-center gap-1 text-muted"><Table2 size={12} />{L("ใช้ช่วงวันที่และตัวกรองของมุมมอง", "Using the view's dates and filters", "使用视图的日期和筛选")}</span>}
-                {sales.loading ? <span className="inline-flex items-center gap-1 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดยอดขาย…", "Loading sales…", "加载销售…")}</span> : null}
-              </div>
-            ) : null}
-          </div>
+      {/* ── ข้อมูลที่ใช้ (แถวเดียว) ── */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="text-muted inline-flex items-center gap-1 mr-0.5"><Database size={13} />{L("ข้อมูล", "Data", "数据")}</span>
+        {SRC.map(({ key, icon: I, label }) => {
+          const on = keys.includes(key); const ds = byId.get(key);
+          return (
+            <button key={key} onClick={() => setKeys((k) => (on ? k.filter((x) => x !== key) : [...k, key]))} title={SRC.find((x) => x.key === key)?.sub}
+              className={`h-8 pl-2 pr-2.5 rounded-full border inline-flex items-center gap-1.5 transition ${on ? "border-brand/50 bg-brand/[0.06] text-ink" : "border-line text-muted hover:text-ink"}`}>
+              <I size={13} className={on ? "text-brand" : ""} />{label}
+              {on ? <span className="tnum text-muted">{ds ? ds.rows.length.toLocaleString() : <Loader2 size={11} className="animate-spin inline" />}</span> : null}
+            </button>
+          );
+        })}
+        {isSales ? (
+          <>
+            <span className="mx-1 h-5 w-px bg-line" />
+            <select value={viewId ?? ""} onChange={(e) => setViewId(e.target.value || null)} className="h-8 rounded-full border border-line bg-surface px-2.5 max-w-[220px]">
+              <option value="">{L("ยอดขายตามช่วงวันที่", "Sales by date range", "按日期")}</option>
+              {views.map((v) => <option key={v.id} value={v.id}>{L("มุมมอง: ", "View: ", "视图：")}{v.name}</option>)}
+            </select>
+            {!view ? (
+              <span className="inline-flex rounded-full border border-line bg-surface p-0.5">
+                {RANGES.map(([k, l]) => <button key={k} onClick={() => setRange(k)} className={`h-7 px-2.5 rounded-full ${range === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>)}
+              </span>
+            ) : <span className="inline-flex items-center gap-1 text-muted"><Table2 size={12} />{L("ช่วงวันที่/ตัวกรองตามมุมมอง", "Using the view's dates/filters", "使用视图")}</span>}
+            {sales.loading ? <span className="inline-flex items-center gap-1 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดยอดขาย…", "Loading sales…", "加载销售…")}</span> : null}
+          </>
         ) : null}
-        <div className="px-4 pb-4 flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input value={goal} onChange={(e) => setGoal(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void ask(goal, true); }}
-              placeholder={L("ถามอะไรก็ได้ เช่น ‘สาขาไหนยอดตกเพราะอะไร’ ‘ทำไมบิลเฉลี่ยลด’ — หรือเว้นว่างให้ AI เลือกมุมที่สำคัญเอง", "Ask anything, or leave empty to let AI decide", "随便问，或留空让 AI 决定")}
-              className="w-full h-11 pl-9 pr-3 rounded-xl border border-line bg-surface text-sm" />
-          </div>
-          {busy ? <button onClick={() => abort.current?.abort()} className="h-11 px-4 rounded-xl border border-line text-sm inline-flex items-center gap-2"><X size={15} />{L("หยุด", "Stop", "停止")}</button>
-            : <button onClick={() => void ask(goal, true)} disabled={!ready} className="h-11 px-5 rounded-xl bg-brand text-brandInk font-medium text-sm inline-flex items-center gap-2 disabled:opacity-50"><Wand2 size={16} />{dash ? L("ให้ AI ออกแบบใหม่", "Redesign with AI", "AI 重新设计") : L("ให้ AI ออกแบบ", "Design with AI", "AI 设计")}</button>}
-        </div>
       </div>
 
-      {busy || (progress.length && !dash) ? (
-        <div className="rounded-2xl border border-brand/25 bg-brand/[0.03] p-4">
-          <p className="text-sm font-semibold flex items-center gap-2 mb-2">{busy ? <Loader2 size={15} className="animate-spin text-brand" /> : null}{L("AI กำลังทำงาน", "AI at work", "AI 工作中")}</p>
-          <ol className="space-y-1 text-xs max-h-48 overflow-auto">
-            {progress.map((p, i) => { const I = P_ICON[p.kind]; return <li key={i} className={`flex items-start gap-2 ${p.kind === "fix" || p.kind === "fallback" ? "text-warn" : p.kind === "done" ? "text-ok" : "text-muted"}`}><I size={13} className="mt-0.5 shrink-0" />{p.text}</li>; })}
-          </ol>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
+      <div className="min-w-0 space-y-3">
+      {!dash ? (
+        <div className="rounded-[22px] border border-dashed border-line bg-surface/60 p-8 text-center">
+          <LayoutTemplate size={28} className="mx-auto text-muted" />
+          <p className="mt-3 font-semibold">{busy ? L("AI กำลังออกแบบแดชบอร์ด…", "AI is designing…", "AI 设计中…") : L("เลือกแม่แบบด้านบน หรือถาม AI ด้านขวา", "Pick a template above or ask AI on the right", "选择上方模板或在右侧提问")}</p>
+          <p className="text-xs text-muted mt-1">{L("แม่แบบได้ทันทีจากข้อมูลจริง · AI คิดหลายมุม ทดลองคำนวณ และตรวจตัวเลขทุกการ์ด · กดกราฟเพื่อเจาะข้อมูล", "Templates are instant from real data · AI explores, test-computes and verifies every card", "模板即时生成 · AI 多角度试算并校验")}</p>
+          {!busy ? <div className="mt-4 flex flex-wrap justify-center gap-2">{tpls.slice(0, 4).map((t) => { const I = ICON[t.icon]; return <button key={t.id} onClick={() => applyTemplate(t)} className="h-9 px-3 rounded-xl border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5 hover:border-ink/40"><I size={14} className="text-muted" />{t.title}</button>; })}</div> : null}
         </div>
       ) : null}
-
       {dash ? (
         <div className="space-y-3">
           {/* ชื่อ + เครื่องมือ */}
@@ -397,17 +394,60 @@ export default function AiAssistantPage() {
             })}
           </div>
 
-          <div className="rounded-2xl border border-line bg-surface p-3 space-y-2">
-            {dash.questions?.length ? <div className="flex flex-wrap gap-1.5">{dash.questions.map((q) => <button key={q} disabled={busy} onClick={() => void ask(q, false)} className="h-7 px-2.5 rounded-full border border-line text-xs hover:border-brand hover:text-brand disabled:opacity-50">{q}</button>)}</div> : null}
-            <div className="flex gap-2">
-              <input id="ai-chat" value={chat} onChange={(e) => setChat(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && chat.trim()) void ask(chat, false); }} disabled={busy}
-                placeholder={L("ถามต่อหรือสั่งปรับ เช่น ‘ทำไมสาขา X ตก’ ‘เพิ่มตารางไขว้สาขา × แบรนด์’ ‘เปลี่ยนเป็นรายเดือน’", "Ask a follow-up or request changes", "继续提问或调整")}
-                className="flex-1 h-10 px-3 rounded-xl border border-line bg-surface text-sm" />
-              <button disabled={busy || !chat.trim()} onClick={() => void ask(chat, false)} className="h-10 px-4 rounded-xl bg-brand text-brandInk inline-flex items-center gap-1.5 text-sm disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}{L("ส่ง", "Send", "发送")}</button>
-            </div>
-          </div>
         </div>
       ) : null}
+
+      </div>
+
+      {/* ── แผงผู้ช่วย AI (แบบเครื่องมือเดิม) ── */}
+      <aside className="lg:sticky lg:top-4 space-y-3">
+        <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5">
+          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Sparkles size={14} className="text-brand" />{dash ? L("ถามต่อ / สั่งปรับแดชบอร์ด", "Follow up / adjust", "追问 / 调整") : L("ถาม AI", "Ask AI", "问 AI")}</p>
+          <textarea id="ai-chat" rows={3} value={dash ? chat : goal} onChange={(e) => (dash ? setChat(e.target.value) : setGoal(e.target.value))} disabled={busy}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (dash) { if (chat.trim()) void ask(chat, false); } else void ask(goal, true); } }}
+            placeholder={dash ? L("เช่น ‘ทำไมสาขา X ตก’ ‘เพิ่มตารางไขว้สาขา × แบรนด์’ ‘เปลี่ยนเป็นรายเดือน’", "e.g. ‘why did branch X drop’ ‘add branch × brand pivot’", "例如：为何门店下滑") : L("ถามอะไรก็ได้ เช่น ‘สาขาไหนยอดตกเพราะอะไร’ — หรือเว้นว่างให้ AI เลือกมุมที่สำคัญเอง", "Ask anything, or leave empty to let AI decide", "随便问，或留空让 AI 决定")}
+            className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm resize-none" />
+          <div className="flex gap-2">
+            {busy ? <button onClick={() => abort.current?.abort()} className="flex-1 h-10 rounded-xl border border-line text-sm inline-flex items-center justify-center gap-2"><X size={15} />{L("หยุด", "Stop", "停止")}</button>
+              : dash ? (
+                <>
+                  <button onClick={() => chat.trim() && void ask(chat, false)} disabled={!ready || !chat.trim()} className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50"><Send size={14} />{L("ส่ง", "Send", "发送")}</button>
+                  <button onClick={() => void ask(chat, true)} disabled={!ready} title={L("ออกแบบใหม่ทั้งหมด", "Redesign from scratch", "重新设计")} className="h-10 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 disabled:opacity-50"><Wand2 size={14} />{L("ออกแบบใหม่", "Redesign", "重新设计")}</button>
+                </>
+              ) : <button onClick={() => void ask(goal, true)} disabled={!ready} className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center justify-center gap-1.5 disabled:opacity-50"><Wand2 size={15} />{L("ให้ AI ออกแบบ", "Design with AI", "AI 设计")}</button>}
+          </div>
+          {busy || progress.length ? (
+            <ol className="space-y-1 text-[11.5px] max-h-44 overflow-auto rounded-xl bg-surface2/60 p-2">
+              {progress.map((p, i) => { const I = P_ICON[p.kind]; return <li key={i} className={`flex items-start gap-1.5 ${p.kind === "fix" || p.kind === "fallback" ? "text-warn" : p.kind === "done" ? "text-ok" : "text-muted"}`}><I size={12} className="mt-0.5 shrink-0" />{p.text}</li>; })}
+              {busy && !progress.length ? <li className="flex items-center gap-1.5 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังเริ่ม…", "Starting…", "开始…")}</li> : null}
+            </ol>
+          ) : null}
+          {dash?.questions?.length ? (
+            <div className="space-y-1">
+              <p className="text-[11px] text-muted">{L("ถามต่อได้เลย", "Suggested follow-ups", "建议追问")}</p>
+              <div className="flex flex-wrap gap-1.5">{dash.questions.map((q) => <button key={q} disabled={busy} onClick={() => void ask(q, false)} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] hover:border-brand hover:text-brand disabled:opacity-50 text-left">{q}</button>)}</div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5">
+          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Lightbulb size={14} className="text-brand" />{L("ทักษะวิเคราะห์", "Analysis skills", "分析技能")}<span className="ml-auto text-[10.5px] font-normal text-muted">{L("กดแล้ว AI ทำให้", "1-click", "一键")}</span></p>
+          {SKILLS.map((g) => (
+            <div key={g.group}>
+              <p className="text-[11px] text-muted mb-1">{g.group}</p>
+              <div className="flex flex-col gap-1">
+                {g.items.filter((q) => showCost || !q.includes("กำไร")).map((q) => (
+                  <button key={q} disabled={busy} onClick={() => runSkill(q, g.needs)} className="group text-left text-[12px] rounded-lg px-2 py-1.5 hover:bg-surface2 disabled:opacity-50 inline-flex items-start gap-1.5">
+                    <ChevronDown size={12} className="-rotate-90 mt-0.5 text-muted group-hover:text-brand shrink-0" />{q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <a href="/admin/insights/classic" className="block text-[11px] text-muted hover:text-ink pt-1 border-t border-line">{L("เปิดเครื่องมือเดิม (ตัวสร้างกราฟแบบลากวาง)", "Open classic chart builder", "打开经典工具")} →</a>
+        </div>
+      </aside>
+      </div>
 
       {drill ? <DrillDrawer ds={drill.ds} base={[...drill.base, ...drill.own]} crumbs={drill.crumbs} onClose={() => setDrill(null)}
         onApplyGlobal={(fs) => addGlobals(fs.filter((f) => !drill.base.includes(f)))} /> : null}
