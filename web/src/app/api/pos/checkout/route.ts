@@ -46,6 +46,35 @@ export async function POST(req: NextRequest) {
     if (body.action === "reserve" || body.action === "preview") {
       const draft = object(body.draft);
       if(!Array.isArray(draft.items))throw new PosError("รายการสินค้าไม่ถูกต้อง");
+      // งานติดฟิล์ม: เครื่องส่ง draft.film_job + บรรทัดม้วนที่ติดธง film — เซิร์ฟเวอร์คำนวณใหม่จากค่าที่ตั้งไว้ ต้องตรงทุกบรรทัด
+      for (const i of draft.items) if (i && typeof i === "object") delete i.film_verified; // ห้ามเครื่องส่งธงยืนยันมาเอง
+      const filmItems = draft.items.filter((i: any) => i?.film === true && !i.is_gift);
+      if (filmItems.length || draft.film_job) {
+        if (!draft.film_job || !filmItems.length) throw new PosError("ข้อมูลงานติดฟิล์มไม่ครบ กรุณาเปิดงานติดฟิล์มใหม่", 409);
+        const fj = object(draft.film_job);
+        const job: FilmJob = { size: String(fj.size ?? ""), series: String(fj.series ?? ""),
+          positions: (Array.isArray(fj.positions) ? fj.positions : []).slice(0, 8).map((p: any) => ({ code: String(p?.code ?? ""), shade: Number(p?.shade), series: p?.series ? String(p.series) : undefined })) };
+        let fq;
+        let fcfg!: Awaited<ReturnType<typeof loadFilmConfig>>;
+        try { fcfg = await loadFilmConfig(sb, body.branch_id); fq = quoteFilmJob(fcfg, job); }
+        catch (e) { throw new PosError(e instanceof FilmError ? e.message : "อ่านค่าตั้งงานติดฟิล์มไม่สำเร็จ", e instanceof FilmError ? 409 : 503); }
+        if (!sameFilmLines(filmItems, fq.lines)) {
+          // ม้วนที่ตัด (ม้วนเต็ม/small pack) เลือกตามสต๊อก ณ ตอนนี้ — ถ้าหน้าร้านเลือกคนละม้วนเพราะสต๊อกเปลี่ยนระหว่างรอชำระ
+          //   แต่ความเข้ม/จำนวน/ราคาตรงกันทุกบรรทัด → ใช้ม้วนที่เซิร์ฟเวอร์เลือก (ก่อนอ่านแคตตาล็อก) · ไม่ตรง = ปฏิเสธ
+          const modelOf = new Map<string, string>();
+          for (const sh of fcfg.shades) for (const pid of [sh.stock_product_id, ...(sh.rolls ?? []).map((r) => r.product_id)]) if (pid) modelOf.set(pid, sh.model_code);
+          const k = (m: string | undefined, q: number, u: number) => `${m}|${q}|${Number(u).toFixed(2)}`;
+          const want = fq.lines.map((l) => ({ l, key: k(l.model_code, l.qty, l.unit_price), used: false }));
+          const ok = filmItems.length === want.length && filmItems.every((i: any) => {
+            const w = want.find((x) => !x.used && x.key === k(modelOf.get(i.product_id), Number(i.qty), Number(i.unit_price)));
+            if (!w) return false;
+            w.used = true; i._film_swap = w.l; return true;
+          });
+          if (!ok) throw new PosError("ราคาหรือจำนวนงานติดฟิล์มไม่ตรงกับค่าที่ตั้งไว้ (อาจมีการแก้ราคา) — ลบงานแล้วเปิดงานติดฟิล์มใหม่", 409);
+          for (const i of filmItems) { const l = i._film_swap; delete i._film_swap; i.product_id = l.product_id; i.sku = l.sku; }
+        }
+        for (const i of filmItems) { i.film_verified = true; i.film_label = fq.label; i.discount_amount = 0; i.discount_percent = 0; }
+      }
       const ids = [
         ...new Set((draft.items ?? []).map((i: any) => i.product_id)),
       ];
@@ -60,21 +89,6 @@ export async function POST(req: NextRequest) {
       if (error) throw new PosError("อ่านแคตตาล็อกกลางไม่สำเร็จ", 503);
       // ราคาที่ใช้ขาย = ราคาช่วงเวลา (ถ้ามี) ทับราคาหลัก — ตัวคิดเดียวกับหน้าร้าน (0081)
       const priced = await withEffectivePrices(sb, body.branch_id, data ?? []).catch(() => { throw new PosError("อ่านราคาขายไม่สำเร็จ", 503); });
-      // งานติดฟิล์ม: เครื่องส่ง draft.film_job + บรรทัดม้วนที่ติดธง film — เซิร์ฟเวอร์คำนวณใหม่จากค่าที่ตั้งไว้ ต้องตรงทุกบรรทัด
-      for (const i of draft.items) if (i && typeof i === "object") delete i.film_verified; // ห้ามเครื่องส่งธงยืนยันมาเอง
-      const filmItems = draft.items.filter((i: any) => i?.film === true && !i.is_gift);
-      if (filmItems.length || draft.film_job) {
-        if (!draft.film_job || !filmItems.length) throw new PosError("ข้อมูลงานติดฟิล์มไม่ครบ กรุณาเปิดงานติดฟิล์มใหม่", 409);
-        const fj = object(draft.film_job);
-        const job: FilmJob = { size: String(fj.size ?? ""), series: String(fj.series ?? ""),
-          positions: (Array.isArray(fj.positions) ? fj.positions : []).slice(0, 8).map((p: any) => ({ code: String(p?.code ?? ""), shade: Number(p?.shade), series: p?.series ? String(p.series) : undefined })) };
-        let fq;
-        try { fq = quoteFilmJob(await loadFilmConfig(sb, body.branch_id), job); }
-        catch (e) { throw new PosError(e instanceof FilmError ? e.message : "อ่านค่าตั้งงานติดฟิล์มไม่สำเร็จ", e instanceof FilmError ? 409 : 503); }
-        if (!sameFilmLines(filmItems, fq.lines))
-          throw new PosError("ราคาหรือจำนวนงานติดฟิล์มไม่ตรงกับค่าที่ตั้งไว้ (อาจมีการแก้ราคา) — ลบงานแล้วเปิดงานติดฟิล์มใหม่", 409);
-        for (const i of filmItems) { i.film_verified = true; i.film_label = fq.label; i.discount_amount = 0; i.discount_percent = 0; }
-      }
       const gifts=draft.items.filter((i:any)=>i.is_gift);
       if(gifts.some((i:any)=>i.gift_source!=="campaign"))throw new PosError("ของแถมที่เพิ่มเองต้องผ่านการอนุมัติส่วนกลางก่อน",409);
       const manual=draft.manual_discount_total ?? ((!draft.coupon_code&&!draft.redeem_points)?draft.discount_total:NaN);
