@@ -8,6 +8,7 @@
 import { useMemo } from "react";
 import { TrendingUp, TrendingDown, Store, Tag, Percent, PieChart, CalendarDays, Sparkles, ArrowRight } from "lucide-react";
 import type { Dataset, Filter } from "@/lib/ai/studio/types";
+import { filterMatch } from "./dash-filter-bar";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Item = { icon: typeof TrendingUp; tone: "good" | "warn" | "info"; title: string; body: string; filter?: Filter; ask?: string };
@@ -18,8 +19,8 @@ const sgn = (n: number | null) => (n === null ? "—" : `${n >= 0 ? "+" : "−"}
 export function BizInsights({ ds, globals, L, onFilter, onAsk }: { ds: Dataset | undefined; globals: Filter[]; L: L3; onFilter: (f: Filter) => void; onAsk: (q: string) => void }) {
   const items = useMemo<Item[]>(() => {
     if (!ds?.range || !ds.prevRange) return [];
-    const eqF = globals.filter((g) => g.op === "eq" && !g.bucket && ds.fields.some((f) => f.key === g.field));
-    const ok = (r: Record<string, unknown>) => r.is_sale === true && eqF.every((g) => String(r[g.field]) === String(g.value));
+    const eqF = globals.filter((g) => (g.op === "eq" || g.op === "in") && !g.bucket && ds.fields.some((f) => f.key === g.field));
+    const ok = (r: Record<string, unknown>) => r.is_sale === true && eqF.every((g) => filterMatch(g, r[g.field]));
     const inR = (d: string, R: { from: string; to: string }) => d >= R.from && d <= R.to;
     type Agg = { net: number; bills: Set<string>; disc: number; gross: number };
     const mk = (): Agg => ({ net: 0, bills: new Set(), disc: 0, gross: 0 });

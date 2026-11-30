@@ -6,12 +6,15 @@
 // =====================================================================
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Search, Filter as FilterIcon, ArrowUp, ArrowDown, Columns3, FileDown, X, ChevronLeft, ChevronRight, Check, Link2 } from "lucide-react";
+import { Search, Filter as FilterIcon, ArrowUp, ArrowDown, Columns3, FileDown, X, ChevronLeft, ChevronRight, Check, Link2, Share2, Copy, FileSpreadsheet, FileText, Users } from "lucide-react";
+import { filterMatch } from "./dash-filter-bar";
 import type { Dataset, Field, Filter } from "@/lib/ai/studio/types";
 import { downloadExcel } from "@/lib/export";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type CF = { values?: string[]; min?: number | null; max?: number | null; text?: string };
+/** การตั้งค่าตาราง (บันทึกไปกับแดชบอร์ด / ใส่ในลิงก์ได้) */
+export type GridState = { dsId?: string; hidden?: string[]; cf?: Record<string, CF>; sort?: { k: string; dir: 1 | -1 } | null; q?: string; useGlobals?: boolean };
 const PER = 100;
 const show = (v: unknown, f: Field) => {
   if (v === null || v === undefined || v === "") return "—";
@@ -20,27 +23,30 @@ const show = (v: unknown, f: Field) => {
   return String(v).replace(/^\d-(?=\D)/, "");
 };
 
-export function DataGrid({ datasets, globals, L }: { datasets: Dataset[]; globals: Filter[]; L: L3 }) {
-  const [dsId, setDsId] = useState(datasets[0]?.id ?? "");
+export function DataGrid({ datasets, globals, L, state, onState, onShareDashboard, onToast }: { datasets: Dataset[]; globals: Filter[]; L: L3; state?: GridState; onState?: (s: GridState) => void; onShareDashboard?: () => void; onToast?: (msg: string) => void }) {
+  const [dsId, setDsId] = useState(state?.dsId && datasets.some((d) => d.id === state.dsId) ? state.dsId : datasets[0]?.id ?? "");
   const ds = datasets.find((d) => d.id === dsId) ?? datasets[0];
-  const [q, setQ] = useState(""), [colQ, setColQ] = useState(""), [useGlobals, setUseGlobals] = useState(true);
-  const [cf, setCf] = useState<Record<string, CF>>({});
-  const [sort, setSort] = useState<{ k: string; dir: 1 | -1 } | null>(null);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState(state?.q ?? ""), [colQ, setColQ] = useState(""), [useGlobals, setUseGlobals] = useState(state?.useGlobals ?? true);
+  const [cf, setCf] = useState<Record<string, CF>>(state?.cf ?? {});
+  const [sort, setSort] = useState<{ k: string; dir: 1 | -1 } | null>(state?.sort ?? null);
+  const [hidden, setHidden] = useState<Set<string>>(new Set(state?.hidden ?? []));
+  const [dlOpen, setDlOpen] = useState(false), [shOpen, setShOpen] = useState(false);
+  const first = useRef(true);
   const [page, setPage] = useState(0);
   const [menu, setMenu] = useState<{ k: string; rect: DOMRect } | null>(null);
   const [colsOpen, setColsOpen] = useState(false);
-  useEffect(() => { setCf({}); setSort(null); setHidden(new Set()); setPage(0); setQ(""); }, [dsId]);
+  useEffect(() => { if (first.current) { first.current = false; return; } setCf({}); setSort(null); setHidden(new Set()); setPage(0); setQ(""); }, [dsId]);
+  useEffect(() => { onState?.({ dsId, hidden: [...hidden], cf, sort, q, useGlobals }); }, [dsId, hidden, cf, sort, q, useGlobals]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPage(0); }, [q, cf, useGlobals]);
   const fields = ds?.fields ?? [];
   const inRange = (r: Record<string, unknown>) => !ds?.timeField || !ds.range || (String(r[ds.timeField] ?? "") >= ds.range.from && String(r[ds.timeField] ?? "") <= ds.range.to);
-  const gl = useGlobals ? globals.filter((g) => g.op === "eq" && !g.bucket && fields.some((f) => f.key === g.field)) : [];
+  const gl = useGlobals ? globals.filter((g) => (g.op === "eq" || g.op === "in") && !g.bucket && fields.some((f) => f.key === g.field)) : [];
   const rows = useMemo(() => {
     if (!ds) return [] as Record<string, unknown>[];
     const ql = q.trim().toLowerCase();
     let out = (ds.rows as Record<string, unknown>[]).filter((r) => {
       if (!inRange(r)) return false;
-      for (const g of gl) if (String(r[g.field]) !== String(g.value)) return false;
+      for (const g of gl) if (!filterMatch(g, r[g.field])) return false;
       for (const [k, f] of Object.entries(cf)) {
         const v = r[k];
         if (f.values?.length && !f.values.includes(String(v ?? "—"))) return false;
@@ -53,7 +59,7 @@ export function DataGrid({ datasets, globals, L }: { datasets: Dataset[]; global
     });
     if (sort) { const f = fields.find((x) => x.key === sort.k); out = [...out].sort((a, b) => { const x = a[sort.k], y = b[sort.k]; if (f?.type === "number") return (Number(x ?? -Infinity) - Number(y ?? -Infinity)) * sort.dir; return String(x ?? "").localeCompare(String(y ?? ""), "th") * sort.dir; }); }
     return out;
-  }, [ds, q, cf, sort, gl.map((g) => `${g.field}=${g.value}`).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ds, q, cf, sort, gl.map((g) => `${g.field}=${JSON.stringify(g.value)}`).join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ds) return <p className="text-sm text-muted p-6 text-center">{L("เปิดชุดข้อมูลด้านบนก่อน", "Enable a dataset above first", "请先启用数据")}</p>;
   const cols = fields.filter((f) => !hidden.has(f.key));
@@ -61,7 +67,28 @@ export function DataGrid({ datasets, globals, L }: { datasets: Dataset[]; global
   const view = rows.slice(page * PER, page * PER + PER);
   const sums = Object.fromEntries(cols.filter((f) => f.type === "number" && f.unit !== "days").map((f) => [f.key, rows.reduce((s, r) => s + (Number(r[f.key]) || 0), 0)]));
   const active = Object.entries(cf).filter(([, f]) => f.values?.length || f.min != null || f.max != null || f.text);
-  const exportXls = () => downloadExcel(`${ds.id}-${new Date().toISOString().slice(0, 10)}.xls`, cols.map((f) => ({ key: f.key, label: f.label })), rows.map((r) => Object.fromEntries(cols.map((f) => [f.key, f.type === "number" ? r[f.key] : show(r[f.key], f)]))), ds.label);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const asRows = (rs: Record<string, unknown>[], cs: Field[]) => rs.map((r) => Object.fromEntries(cs.map((f) => [f.key, f.type === "number" ? r[f.key] : show(r[f.key], f)])));
+  const xls = (rs: Record<string, unknown>[], cs: Field[], tag: string) => { downloadExcel(`${ds.id}-${tag}-${stamp}.xls`, cs.map((f) => ({ key: f.key, label: f.label })), asRows(rs, cs), ds.label); onToast?.(L(`ดาวน์โหลด ${rs.length.toLocaleString()} แถว × ${cs.length} คอลัมน์แล้ว`, `Downloaded ${rs.length} × ${cs.length}`, "已下载")); setDlOpen(false); };
+  const csvCell = (v: unknown) => { const t = String(v ?? ""); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const csv = (rs: Record<string, unknown>[], cs: Field[]) => {
+    const body = [cs.map((f) => csvCell(f.label)).join(","), ...rs.map((r) => cs.map((f) => csvCell(f.type === "number" ? r[f.key] : show(r[f.key], f) === "—" ? "" : show(r[f.key], f))).join(","))].join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + body], { type: "text/csv;charset=utf-8" })); a.download = `${ds.id}-${stamp}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    onToast?.(L(`ดาวน์โหลด CSV ${rs.length.toLocaleString()} แถวแล้ว`, `CSV downloaded`, "已下载")); setDlOpen(false);
+  };
+  const copyTsv = async () => {
+    const rs = rows.slice(0, 5000);
+    const t = [cols.map((f) => f.label).join("\t"), ...rs.map((r) => cols.map((f) => (f.type === "number" ? String(r[f.key] ?? "") : show(r[f.key], f)).replace(/[\t\n]/g, " ")).join("\t"))].join("\n");
+    try { await navigator.clipboard.writeText(t); onToast?.(L(`คัดลอก ${rs.length.toLocaleString()} แถวแล้ว — วางใน Google Sheets/Excel ได้เลย`, `Copied ${rs.length} rows`, "已复制")); } catch { onToast?.(L("คัดลอกไม่สำเร็จ", "Copy failed", "复制失败")); }
+    setDlOpen(false);
+  };
+  const copyLink = async () => {
+    const u = new URL(window.location.href);
+    u.searchParams.set("canvas", "grid");
+    u.searchParams.set("grid", btoa(unescape(encodeURIComponent(JSON.stringify({ dsId, hidden: [...hidden], cf, sort, q, useGlobals })))));
+    try { await navigator.clipboard.writeText(u.toString()); onToast?.(L("คัดลอกลิงก์แล้ว — เปิดตารางนี้พร้อมคอลัมน์/ตัวกรองเดียวกัน (ผู้เปิดต้องล็อกอิน และเห็นข้อมูลตามสิทธิ์ตัวเอง)", "Link copied (viewers need to log in)", "已复制链接")); } catch { /* */ }
+    setShOpen(false);
+  };
 
   return (
     <section className="rounded-[22px] border border-line bg-surface">
@@ -90,7 +117,32 @@ export function DataGrid({ datasets, globals, L }: { datasets: Dataset[]; global
             </div>
           ) : null}
         </div>
-        <button onClick={exportXls} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px] inline-flex items-center gap-1"><FileDown size={12} />Excel</button>
+        <div className="relative">
+          <button onClick={() => { setDlOpen((v) => !v); setShOpen(false); }} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px] inline-flex items-center gap-1"><FileDown size={12} />{L("ดาวน์โหลด", "Download", "下载")}</button>
+          {dlOpen ? (
+            <div className="absolute right-0 top-full mt-1 z-30 w-72 rounded-xl border border-line bg-surface shadow-pop p-1.5 text-[12px]">
+              {([
+                [FileSpreadsheet, L("Excel — ตามที่กรอง · คอลัมน์ที่แสดง", "Excel — filtered · visible columns", "Excel"), `${rows.length.toLocaleString()} × ${cols.length}`, () => xls(rows, cols, "filtered")],
+                [FileSpreadsheet, L("Excel — ตามที่กรอง · ทุกคอลัมน์", "Excel — filtered · all columns", "Excel 全部列"), `${rows.length.toLocaleString()} × ${fields.length}`, () => xls(rows, fields, "all-columns")],
+                [FileSpreadsheet, L("Excel — เฉพาะหน้านี้", "Excel — this page only", "仅本页"), `${view.length} × ${cols.length}`, () => xls(view, cols, "page")],
+                [FileText, L("CSV — ตามที่กรอง · คอลัมน์ที่แสดง", "CSV — filtered · visible columns", "CSV"), `${rows.length.toLocaleString()} × ${cols.length}`, () => csv(rows, cols)],
+                [Copy, L("คัดลอกไปวาง Google Sheets / Excel", "Copy for Google Sheets / Excel", "复制到表格"), L(`สูงสุด 5,000 แถว`, "up to 5,000 rows", ""), () => void copyTsv()],
+              ] as const).map(([I, t, sub, run], i) => (
+                <button key={i} onClick={run} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><I size={14} className="mt-0.5 text-muted shrink-0" /><span className="flex-1"><span className="block">{t}</span><span className="block text-[10.5px] text-muted tnum">{sub}</span></span></button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="relative">
+          <button onClick={() => { setShOpen((v) => !v); setDlOpen(false); }} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px] inline-flex items-center gap-1"><Share2 size={12} />{L("แชร์", "Share", "分享")}</button>
+          {shOpen ? (
+            <div className="absolute right-0 top-full mt-1 z-30 w-80 rounded-xl border border-line bg-surface shadow-pop p-1.5 text-[12px]">
+              <button onClick={() => void copyLink()} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Link2 size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("คัดลอกลิงก์ตารางนี้", "Copy link to this table", "复制表格链接")}</span><span className="block text-[10.5px] text-muted">{L("เปิดแล้วได้ชุดข้อมูล คอลัมน์ ตัวกรอง การเรียงเดียวกัน · ผู้เปิดต้องล็อกอินและเห็นตามสิทธิ์ตัวเอง", "Same dataset, columns, filters, sort · viewers log in and see per their access", "")}</span></span></button>
+              {onShareDashboard ? <button onClick={() => { setShOpen(false); onShareDashboard(); }} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Users size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("บันทึกเป็นแดชบอร์ด แล้วแชร์ทีม/รายคน/ลิงก์", "Save as dashboard & share", "保存并分享")}</span><span className="block text-[10.5px] text-muted">{L("บันทึกการตั้งค่าตารางนี้ไปกับแดชบอร์ด · ลิงก์สาธารณะแสดงเฉพาะการ์ดสรุป (ไม่ส่งข้อมูลรายแถว)", "Grid settings saved with the dashboard · public links show summary cards only", "")}</span></span></button> : null}
+              <button onClick={() => void copyTsv()} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><Copy size={14} className="mt-0.5 text-muted shrink-0" /><span><span className="block">{L("คัดลอกข้อมูลไปวางในแชต/อีเมล/ชีต", "Copy data to paste anywhere", "复制数据")}</span><span className="block text-[10.5px] text-muted">{L("ตามที่กรอง · คอลัมน์ที่แสดง", "Filtered · visible columns", "")}</span></span></button>
+            </div>
+          ) : null}
+        </div>
         <span className="ml-auto text-[11.5px] text-muted tnum">{L(`${rows.length.toLocaleString()} แถว`, `${rows.length.toLocaleString()} rows`, `${rows.length} 行`)}{ds.range ? ` · ${ds.range.from} → ${ds.range.to}` : ""}</span>
       </div>
       {active.length ? (

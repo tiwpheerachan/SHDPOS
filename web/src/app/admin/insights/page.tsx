@@ -25,7 +25,8 @@ import { WidgetView, computeWidget, label as dimLabel, DrillHint, type DrillSel 
 import { DrillDrawer } from "@/components/admin/ai-studio/drill-drawer";
 import { CardEditor } from "@/components/admin/ai-studio/card-editor";
 import { BizInsights } from "@/components/admin/ai-studio/biz-insights";
-import { DataGrid } from "@/components/admin/ai-studio/data-grid";
+import { DataGrid, type GridState } from "@/components/admin/ai-studio/data-grid";
+import { DashFilterBar } from "@/components/admin/ai-studio/dash-filter-bar";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
 import { ShareCenter } from "@/components/admin/share-center";
@@ -34,7 +35,7 @@ import { addTask } from "@/lib/ai/tasks";
 import type { StockLevel } from "@/lib/types";
 
 type Saved = { id: string; name: string; mine: boolean; owner: string; shared: boolean; updated_at: string };
-type Sources = { keys: SrcKey[]; range: RangeKey; viewId?: string | null };
+type Sources = { keys: SrcKey[]; range: RangeKey; viewId?: string | null; grid?: GridState };
 const VIZ_LABEL: Record<Viz, string> = { kpi: "ตัวเลข KPI", kpi_top: "KPI หมวดเด่น", line: "เส้น", area: "พื้นที่", bar: "แท่ง", hbar: "แท่งนอน", stacked_bar: "แท่งซ้อน", bar100: "แท่ง 100%", donut: "วงกลม", table: "ตาราง", pivot: "ตารางไขว้", heatmap: "แผนที่ความร้อน", scatter: "กระจาย" };
 const RANGES: [RangeKey, string][] = [["7d", "7 วัน"], ["30d", "30 วัน"], ["mtd", "เดือนนี้"], ["ytd", "ปีนี้"], ["all", "ทั้งหมด"]];
 const filterText = (f: Filter) => (f.op === "is_null" ? "(ไม่ระบุ)" : dimLabel(f.value));
@@ -73,6 +74,7 @@ export default function AiAssistantPage() {
       const s = j.dashboard.sources as Sources | undefined;
       if (s?.keys?.length) setKeys(s.keys);
       if (s?.range) setRange(s.range);
+      if (s?.grid) { setGridState(s.grid); setGridKey((k) => k + 1); }
       setViewId(s?.viewId ?? null);
       setSavedId(j.dashboard.mine ? j.dashboard.id : null);
       pendingDash.current = { spec: j.dashboard.spec, name: j.dashboard.name };
@@ -129,6 +131,14 @@ export default function AiAssistantPage() {
   const [editing, setEditing] = useState<{ id: string; rect: DOMRect } | null>(null);
   const [askFocus, setAskFocus] = useState(false);
   const [canvas, setCanvas] = useState<"dash" | "grid">("dash");
+  const [gridState, setGridState] = useState<GridState | undefined>(undefined);
+  const [gridKey, setGridKey] = useState(0);
+  useEffect(() => {
+    const u = new URLSearchParams(window.location.search);
+    if (u.get("canvas") === "grid") setCanvas("grid");
+    const g = u.get("grid");
+    if (g) { try { setGridState(JSON.parse(decodeURIComponent(escape(atob(g))))); setGridKey((k) => k + 1); } catch { /* ลิงก์เสีย */ } }
+  }, []);
   const [intentOverride, setIntentOverride] = useState<"edit" | "new" | null>(null);
   const [exIdx, setExIdx] = useState(0);
   useEffect(() => { const t = setInterval(() => setExIdx((i) => i + 1), 3200); return () => clearInterval(t); }, []);
@@ -186,7 +196,7 @@ export default function AiAssistantPage() {
     if (!dash) return null;
     const name = (dashName || dash.title).trim();
     try {
-      const r = await fetch("/api/admin/ai-dashboards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: asNew ? undefined : savedId ?? undefined, name, spec: dash, sources: { keys, range, viewId } satisfies Sources }) });
+      const r = await fetch("/api/admin/ai-dashboards", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: asNew ? undefined : savedId ?? undefined, name, spec: dash, sources: { keys, range, viewId, grid: gridState } satisfies Sources }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       setSavedId(j.id); await loadSaved();
       toast.push({ tone: "ok", title: L(`บันทึก “${name}” แล้ว`, `Saved “${name}”`, `已保存“${name}”`), body: L("เปิดใหม่จะคำนวณจากข้อมูลล่าสุดเสมอ", "Reopening always uses live data", "重新打开时使用最新数据") });
@@ -350,7 +360,11 @@ export default function AiAssistantPage() {
           <span className="text-[11px] text-muted hidden sm:inline">{canvas === "grid" ? L("ค้นหา/กรองรายคอลัมน์ · เรียง · ซ่อนคอลัมน์ · Excel", "Search/filter per column · sort · hide · Excel", "") : ""}</span>
         </div>
       ) : null}
-      {canvas === "grid" && datasets.length ? <DataGrid datasets={datasets} globals={globals} L={L} /> : null}
+      {canvas === "grid" && dash ? <div className="rounded-2xl border border-line bg-surface px-3 py-2"><DashFilterBar datasets={datasets} globals={globals} setGlobals={setGlobals} L={L} /></div> : null}
+      {canvas === "grid" && datasets.length && !dash ? <div className="rounded-2xl border border-line bg-surface px-3 py-2 text-[11.5px] text-muted">{L("ตัวกรองละเอียดใช้ได้เมื่อเปิดแดชบอร์ด · ในตารางกดหัวคอลัมน์เพื่อกรองได้เลย", "Dashboard filters appear once a dashboard is open · click column headers to filter here", "")}</div> : null}
+      {canvas === "grid" && datasets.length ? <DataGrid key={gridKey} datasets={datasets} globals={globals} L={L} state={gridState} onState={setGridState}
+        onToast={(m) => toast.push({ tone: "ok", title: m })}
+        onShareDashboard={dash ? () => void openShare() : () => toast.push({ tone: "info", title: L("สร้างแดชบอร์ดก่อน (เลือกแม่แบบด้านบน) แล้วค่อยบันทึก+แชร์", "Create a dashboard first, then save & share", "请先创建仪表盘") })} /> : null}
       {canvas === "dash" && !dash ? (
         <div className="rounded-[22px] border border-dashed border-line bg-surface/60 p-8 text-center">
           <LayoutTemplate size={28} className="mx-auto text-muted" />
@@ -375,24 +389,11 @@ export default function AiAssistantPage() {
 
           {/* ตัวกรองทั้งแดชบอร์ด (ติดบนจอ) */}
           <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[rgb(var(--c-bg))]/90 backdrop-blur flex flex-wrap items-center gap-2">
-            <FilterIcon size={14} className="text-muted" />
-            {quick.brand.length > 1 ? (
-              <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface p-0.5 text-xs">
-                <button onClick={() => setQuick("brand", null)} className={`h-7 px-2.5 rounded-lg ${!gVal("brand") ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{L("ทุกแบรนด์", "All brands", "全部品牌")}</button>
-                {quick.brand.map((b) => <button key={b} onClick={() => setQuick("brand", b)} className={`h-7 px-2.5 rounded-lg ${gVal("brand") === b ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{b}</button>)}
-              </div>
-            ) : null}
-            {quick.branch.length > 1 ? (
-              <select value={gVal("branch") ?? ""} onChange={(e) => setQuick("branch", e.target.value || null)} className="h-8 rounded-xl border border-line bg-surface px-2 text-xs max-w-[220px]">
-                <option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>
-                {quick.branch.map((b) => <option key={b} value={b}>{b}</option>)}
-              </select>
-            ) : null}
-            {globals.filter((g) => !((g.field === "brand" || g.field === "branch") && !g.bucket && g.op === "eq")).map((g, i) => (
+            <DashFilterBar datasets={datasets} globals={globals} setGlobals={setGlobals} L={L} />
+            {globals.filter((g) => g.bucket || !(g.op === "in" || g.op === "eq")).map((g, i) => (
               <span key={i} className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-brand/10 text-brand text-[11.5px]">{fieldLabel(g.field)}: {filterText(g)}
                 <button onClick={() => setGlobals(globals.filter((x) => x !== g))} className="h-5 w-5 grid place-items-center rounded-full hover:bg-brand/15"><X size={11} /></button></span>
             ))}
-            {globals.length ? <button onClick={() => setGlobals([])} className="text-[11px] text-muted hover:text-ink">{L("ล้างตัวกรอง", "Clear filters", "清除筛选")}</button> : null}
             <span className="ml-auto"><DrillHint /></span>
           </div>
 
