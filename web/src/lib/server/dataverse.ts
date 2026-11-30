@@ -223,6 +223,9 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
       if (r.error) throw Error(`ผูกลูกค้าไม่สำเร็จ: ${r.error.message}`);
       customers = r.data as typeof customers;
     }
+    // สรุปยอด Lark ต่อลูกค้า (หน้าลูกค้า) — รีเฟรชหลังทุกการดึง
+    { const rr = await sb.rpc("legacy_refresh_customer_agg"); if (rr.error) console.error("[legacy] refresh customer agg", rr.error.message);
+    }
     if (runId) await sb.from("legacy_sync_runs").update({ status: "ok", fetched: lines.length, upserted, removed: gone.length, finished_at: new Date().toISOString() }).eq("id", runId);
     return { fetched: lines.length, upserted, removed: gone.length, places: placeRows.length, customers };
   } catch (e) {

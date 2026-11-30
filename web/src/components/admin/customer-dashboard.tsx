@@ -24,11 +24,18 @@ const SEG_META: Record<CustSegment, { th: string; en: string; zh: string; color:
   lost: { th: "หายไป", en: "Lost", zh: "流失", color: "#94A3B8" },
 };
 
+/** สรุปลูกค้าทุกคนจากเซิร์ฟเวอร์ (pos_customer_summary) */
+export type CustSummary = {
+  total: number; buyers: number; repeat: number; spend: number; avg_orders: number; points: number; credit: number; top20_share: number;
+  segments: Record<string, number> | null; recency: number[]; spend_bands: { n: number; sum: number }[];
+  top: { id: string; name: string; orders: number; spend: number; recency: number | null; segment: CustSegment }[];
+  at_risk: { id: string; name: string; orders: number; spend: number; recency: number | null; segment: CustSegment }[];
+};
+
 export function CustomerDashboard({
-  rows, loading, L, onSegment, onOpen, onFollowups,
+  summary, L, onSegment, onOpen, onFollowups,
 }: {
-  rows: CustRow[];
-  loading: boolean;
+  summary: CustSummary | null;
   L: L3;
   onSegment: (s: CustSegment | "all") => void;
   onOpen: (id: string) => void;
@@ -46,39 +53,21 @@ export function CustomerDashboard({
     return () => { alive = false; };
   }, []);
 
+  const loading = !summary;
   const d = useMemo(() => {
-    const buyers = rows.filter((r) => r.orders > 0);
-    const repeat = buyers.filter((r) => r.orders >= 2);
-    const spend = buyers.reduce((s, r) => s + r.spend, 0);
-    const seg = (Object.keys(SEG_META) as CustSegment[]).map((k) => ({ k, n: rows.filter((r) => r.segment === k).length }));
-    const recency = [
-      { label: L("≤ 30 วัน", "≤ 30 d", "≤30天"), test: (x: number) => x <= 30 },
-      { label: L("31–90 วัน", "31–90 d", "31–90天"), test: (x: number) => x > 30 && x <= 90 },
-      { label: L("91–180 วัน", "91–180 d", "91–180天"), test: (x: number) => x > 90 && x <= 180 },
-      { label: L("181–365 วัน", "181–365 d", "181–365天"), test: (x: number) => x > 180 && x <= 365 },
-      { label: L("เกิน 1 ปี", "> 1 yr", ">1年"), test: (x: number) => x > 365 },
-    ].map((b) => ({ label: b.label, n: buyers.filter((r) => r.recencyDays !== null && b.test(r.recencyDays)).length }));
-    recency.push({ label: L("ยังไม่เคยซื้อ", "Never", "未购买"), n: rows.length - buyers.length });
-    const spendBands = [
-      { label: "< ฿1k", test: (x: number) => x < 1000 },
-      { label: "฿1k–5k", test: (x: number) => x >= 1000 && x < 5000 },
-      { label: "฿5k–20k", test: (x: number) => x >= 5000 && x < 20000 },
-      { label: "฿20k–50k", test: (x: number) => x >= 20000 && x < 50000 },
-      { label: "฿50k+", test: (x: number) => x >= 50000 },
-    ].map((b) => ({ label: b.label, n: buyers.filter((r) => b.test(r.spend)).length, sum: buyers.filter((r) => b.test(r.spend)).reduce((s, r) => s + r.spend, 0) }));
-    const top = [...buyers].sort((a, b) => b.spend - a.spend).slice(0, 8);
-    // เสี่ยงหาย: เคยซื้อซ้ำ/VIP แต่ไม่กลับมา 60–180 วัน
-    const atRisk = buyers.filter((r) => (r.segment === "vip" || r.orders >= 2) && r.recencyDays !== null && r.recencyDays >= 60 && r.recencyDays <= 180)
-      .sort((a, b) => b.spend - a.spend).slice(0, 6);
-    const top20 = [...buyers].sort((a, b) => b.spend - a.spend).slice(0, Math.max(1, Math.ceil(buyers.length * 0.2)));
-    const top20Share = spend ? top20.reduce((s, r) => s + r.spend, 0) / spend : 0;
+    const S = summary ?? { total: 0, buyers: 0, repeat: 0, spend: 0, avg_orders: 0, points: 0, credit: 0, top20_share: 0, segments: {}, recency: [0, 0, 0, 0, 0, 0], spend_bands: [], top: [], at_risk: [] };
+    const recLabels = [L("≤ 30 วัน", "≤ 30 d", "≤30天"), L("31–90 วัน", "31–90 d", "31–90天"), L("91–180 วัน", "91–180 d", "91–180天"), L("181–365 วัน", "181–365 d", "181–365天"), L("เกิน 1 ปี", "> 1 yr", ">1年"), L("ยังไม่เคยซื้อ", "Never", "未购买")];
+    const bandLabels = ["< ฿1k", "฿1k–5k", "฿5k–20k", "฿20k–50k", "฿50k+"];
+    const asRow = (r: CustSummary["top"][number]) => ({ ...r, recencyDays: r.recency });
     return {
-      total: rows.length, buyers: buyers.length, repeatRate: buyers.length ? repeat.length / buyers.length : 0,
-      avgSpend: buyers.length ? spend / buyers.length : 0, avgOrders: buyers.length ? buyers.reduce((s, r) => s + r.orders, 0) / buyers.length : 0,
-      points: rows.reduce((s, r) => s + r.points, 0), credit: rows.reduce((s, r) => s + r.store_credit, 0),
-      seg, recency, spendBands, top, atRisk, top20Share, spend,
+      total: S.total, buyers: S.buyers, repeatRate: S.buyers ? S.repeat / S.buyers : 0,
+      avgSpend: S.buyers ? Number(S.spend) / S.buyers : 0, avgOrders: Number(S.avg_orders), points: Number(S.points), credit: Number(S.credit),
+      seg: (Object.keys(SEG_META) as CustSegment[]).map((k) => ({ k, n: S.segments?.[k] ?? 0 })),
+      recency: recLabels.map((label, i) => ({ label, n: Number(S.recency?.[i] ?? 0) })),
+      spendBands: bandLabels.map((label, i) => ({ label, n: Number(S.spend_bands?.[i]?.n ?? 0), sum: Number(S.spend_bands?.[i]?.sum ?? 0) })),
+      top: (S.top ?? []).map(asRow), atRisk: (S.at_risk ?? []).map(asRow), top20Share: Number(S.top20_share), spend: Number(S.spend),
     };
-  }, [rows, L]);
+  }, [summary, L]);
 
   if (loading) return <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{Array.from({ length: 8 }, (_, i) => <div key={i} className="h-28 rounded-[22px] bg-surface2/60 animate-pulse" />)}</div>;
 

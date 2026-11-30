@@ -20,7 +20,7 @@ import { useScopeFilter } from "@/lib/store/scope-filter";
 import type { Branch } from "@/lib/types";
 import { Drawer, EmptyState, Modal, Table, Th, Td, Avatar, Button } from "@/components/ui";
 import { ExportShareBar } from "@/components/admin/export-share";
-import { CustomerDashboard } from "@/components/admin/customer-dashboard";
+import { CustomerDashboard, type CustSummary } from "@/components/admin/customer-dashboard";
 import { OrderTraceButton } from "@/components/order-trace";
 import { CustomerFollowups } from "@/components/admin/customer-followups";
 import { formatTHB } from "@/lib/money";
@@ -151,6 +151,10 @@ export default function AdminCustomersPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
+  // ลูกค้าทุกคนคำนวณที่เซิร์ฟเวอร์ (0106) — หน้านี้แสดงทีละหน้า
+  const [total, setTotal] = useState(0), [allCount, setAllCount] = useState(0), [segCounts, setSegCounts] = useState<Record<string, number>>({});
+  const [page, setPage] = useState(0); const PER = 100;
+  const [summary, setSummary] = useState<CustSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [seg, setSeg] = useState<"all" | Segment>("all");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -334,19 +338,32 @@ export default function AdminCustomersPage() {
   );
 
   const { brandId: fBrand, branchId: fBranch } = useScopeFilter();
+  const [sortBy, setSortBy] = useState<"spend" | "recent" | "orders" | "points" | "name">("spend");
+  const [recency, setRecency] = useState<"all" | "30" | "90" | "stale" | "never">("all");
+  useEffect(() => { setPage(0); }, [q, fBrand, fBranch, seg, recency, sortBy]);
   const loadList = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ q: q.trim() });
+      const params = new URLSearchParams({ q: q.trim(), seg, recency, sort: sortBy, page: String(page), per: String(PER) });
       if (fBrand) params.set("brand_id", fBrand);
       if (fBranch) params.set("branch_id", fBranch);
       const res = await fetch(`/api/admin/customers?${params.toString()}`);
       const json = await res.json();
       setRows(Array.isArray(json.customers) ? json.customers : []);
+      setTotal(Number(json.total ?? 0)); setAllCount(Number(json.all ?? 0)); setSegCounts(json.segments ?? {});
     } finally {
       setLoading(false);
     }
-  }, [q, fBrand, fBranch]);
+  }, [q, fBrand, fBranch, seg, recency, sortBy, page]);
+  // ภาพรวม (แท็บแรก) — สรุปจากลูกค้าทุกคน
+  useEffect(() => {
+    let alive = true; setSummary(null);
+    const params = new URLSearchParams({ summary: "1" });
+    if (fBrand) params.set("brand_id", fBrand);
+    if (fBranch) params.set("branch_id", fBranch);
+    void fetch(`/api/admin/customers?${params.toString()}`).then((r) => r.json()).then((j) => { if (alive && j.summary) setSummary(j.summary); }).catch(() => {});
+    return () => { alive = false; };
+  }, [fBrand, fBranch]);
 
   // โหลดรายชื่อ (debounce ตามคำค้น)
   useEffect(() => {
@@ -373,29 +390,12 @@ export default function AdminCustomersPage() {
     const t = new URLSearchParams(window.location.search).get("tab");
     if (t === "list" || t === "followup") setTab(t);
   }, []);
-  const [sortBy, setSortBy] = useState<"spend" | "recent" | "orders" | "points" | "name">("spend");
-  const [recency, setRecency] = useState<"all" | "30" | "90" | "stale" | "never">("all");
+
   const [fuCounts, setFuCounts] = useState({ open: 0, overdue: 0 });
-  const filtered = useMemo(() => {
-    const list = rows.filter((r) => {
-      if (seg !== "all" && r.segment !== seg) return false;
-      const d = r.recencyDays;
-      if (recency === "30" && !(d !== null && d <= 30)) return false;
-      if (recency === "90" && !(d !== null && d <= 90)) return false;
-      if (recency === "stale" && !(d !== null && d > 180)) return false;
-      if (recency === "never" && d !== null) return false;
-      return true;
-    });
-    return [...list].sort((a, b) =>
-      sortBy === "name" ? a.name.localeCompare(b.name, "th")
-        : sortBy === "recent" ? (a.recencyDays ?? 1e9) - (b.recencyDays ?? 1e9)
-          : sortBy === "orders" ? b.orders - a.orders
-            : sortBy === "points" ? b.points - a.points
-              : b.spend - a.spend);
-  }, [rows, seg, recency, sortBy]);
+  const filtered = rows; // กรอง/เรียง/แบ่งหน้าที่เซิร์ฟเวอร์แล้ว
 
 
-  const segCount = (k: "all" | Segment) => (k === "all" ? rows.length : rows.filter((r) => r.segment === k).length);
+  const segCount = (k: "all" | Segment) => (k === "all" ? Object.values(segCounts).reduce((a, b) => a + b, 0) : segCounts[k] ?? 0);
   const goTab = (t: "dashboard" | "list" | "followup") => {
     setTab(t);
     const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString());
@@ -419,7 +419,7 @@ export default function AdminCustomersPage() {
             <button key={v} onClick={() => goTab(v)}
               className={`h-8 px-3 rounded-xl text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition ${tab === v ? "bg-brand text-brandInk shadow-sm" : "text-muted hover:bg-surface"}`}>
               <Icon size={13} />{label}
-              {v === "list" ? <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${tab === v ? "bg-white/20" : "bg-surface2"}`}>{rows.length}</span> : null}
+              {v === "list" ? <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${tab === v ? "bg-white/20" : "bg-surface2"}`}>{allCount.toLocaleString("th-TH")}</span> : null}
               {v === "followup" && fuCounts.overdue ? <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center bg-danger text-white">{fuCounts.overdue}</span> : null}
             </button>
           ))}
@@ -455,7 +455,7 @@ export default function AdminCustomersPage() {
 
       {tab === "dashboard" ? (
         <CustomerDashboard
-          rows={rows} loading={loading} L={L}
+          summary={summary} L={L}
           onSegment={(k) => { setSeg(k); goTab("list"); }}
           onOpen={(id) => setOpenId(id)}
           onFollowups={() => goTab("followup")}
@@ -508,7 +508,7 @@ export default function AdminCustomersPage() {
             </button>
           ))}
           <span className="ml-auto text-[11px] text-muted">
-            {L(`แสดง ${filtered.length} จาก ${rows.length} ราย`, `${filtered.length} of ${rows.length}`, `${filtered.length}/${rows.length}`)}
+            {L(`พบ ${total.toLocaleString("th-TH")} ราย จากทั้งหมด ${allCount.toLocaleString("th-TH")} ราย · แสดง ${total ? page * PER + 1 : 0}–${Math.min(total, page * PER + rows.length)}`, `${total} of ${allCount}`, `${total}/${allCount}`)}
             {q || seg !== "all" || recency !== "all" ? <button onClick={() => { setQ(""); setSeg("all"); setRecency("all"); }} className="ml-2 text-brand hover:underline">{L("ล้างตัวกรอง", "Clear", "清除")}</button> : null}
           </span>
         </div>
@@ -570,6 +570,18 @@ export default function AdminCustomersPage() {
               ))}
             </tbody>
           </Table>
+          {total > PER ? (
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-line text-xs">
+              <span className="text-muted tnum">{(page * PER + 1).toLocaleString("th-TH")}–{Math.min(total, page * PER + PER).toLocaleString("th-TH")} / {total.toLocaleString("th-TH")}</span>
+              <span className="flex items-center gap-1">
+                <button disabled={page === 0} onClick={() => setPage(0)} className="h-7 px-2 rounded-lg border border-line disabled:opacity-40">«</button>
+                <button disabled={page === 0} onClick={() => setPage(page - 1)} className="h-7 px-2.5 rounded-lg border border-line disabled:opacity-40">{L("ก่อนหน้า", "Prev", "上一页")}</button>
+                <span className="tnum px-1.5">{page + 1} / {Math.ceil(total / PER)}</span>
+                <button disabled={(page + 1) * PER >= total} onClick={() => setPage(page + 1)} className="h-7 px-2.5 rounded-lg border border-line disabled:opacity-40">{L("ถัดไป", "Next", "下一页")}</button>
+                <button disabled={(page + 1) * PER >= total} onClick={() => setPage(Math.ceil(total / PER) - 1)} className="h-7 px-2 rounded-lg border border-line disabled:opacity-40">»</button>
+              </span>
+            </div>
+          ) : null}
         </div>
       )}
       </>

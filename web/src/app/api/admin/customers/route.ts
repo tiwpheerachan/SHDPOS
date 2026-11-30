@@ -211,73 +211,32 @@ export async function GET(req: NextRequest) {
   // ---------- รายชื่อ (ค้น หรือ ล่าสุด) ----------
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
 
-  // ขอบเขตพนักงาน (สาขาที่ดูแล) + ตัวกรองสาขา/แบรนด์ + คำค้น — กรองในฐานข้อมูลครั้งเดียว (0105)
-  //   ไม่ดึง customer_id ทีละบรรทัดมาอีก (เดิมติดเพดาน 1,000 แถวและ URL ยาวเกินเมื่อลูกค้าหลายหมื่น)
-  if (vBranch !== null && vBranch.length === 0) return NextResponse.json({ customers: [] });
-  const fBranch = req.nextUrl.searchParams.get("branch_id"), fBrand = req.nextUrl.searchParams.get("brand_id");
-  const lr = await sb.rpc("pos_customer_list", {
-    p_q: q ? q.replace(/[%_,\\]/g, " ") : null, p_branches: vBranch, p_branch: fBranch && /^[0-9a-f-]{36}$/i.test(fBranch) ? fBranch : null,
-    p_brand: fBrand && /^[0-9a-f-]{36}$/i.test(fBrand) ? fBrand : null, p_limit: req.nextUrl.searchParams.get("all") ? 100000 : 80,
+  // ลูกค้าทุกคน คำนวณในฐานข้อมูล (0106/0107): ขอบเขตสาขาที่ดูแล + ตัวกรองสาขา/แบรนด์ + คำค้น + กลุ่ม/ความถี่ + เรียง + แบ่งหน้า
+  //   ?summary=1 → ภาพรวมทั้งหมด (KPI/กลุ่ม/ช่วงซื้อล่าสุด/ช่วงยอด/ยอดสูง/เสี่ยงหาย) · ?all=1 → ทุกคน (AI Studio)
+  if (vBranch !== null && vBranch.length === 0) return NextResponse.json({ customers: [], total: 0 });
+  const sp = req.nextUrl.searchParams;
+  const uuidOr = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : null);
+  const fBranch = uuidOr(sp.get("branch_id")), fBrand = uuidOr(sp.get("brand_id"));
+  if (sp.get("summary")) {
+    const r = await sb.rpc("pos_customer_summary", { p_branches: vBranch, p_branch: fBranch, p_brand: fBrand });
+    if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+    return NextResponse.json({ summary: r.data });
+  }
+  const per = sp.get("all") ? 100000 : Math.min(500, Math.max(10, Number(sp.get("per")) || 100));
+  const page = Math.max(0, Number(sp.get("page")) || 0);
+  const lr = await sb.rpc("pos_customer_page", {
+    p_q: q ? q.replace(/[%_,\\]/g, " ") : null, p_branches: vBranch, p_branch: fBranch, p_brand: fBrand,
+    p_seg: sp.get("seg") || null, p_recency: sp.get("recency") || null, p_sort: sp.get("sort") || "spend", p_offset: page * per, p_limit: per,
   });
   if (lr.error) return NextResponse.json({ error: lr.error.message }, { status: 500 });
-  const customers = (lr.data ?? []) as Array<Record<string, unknown> & { id: string }>;
-
-  const ids = (customers ?? []).map((c) => c.id);
-  const stats: Record<string, OrderStat> = {};
-  const brandsOf: Record<string, Set<string>> = {};
-  if (ids.length) {
-    const [{ data: orows }, { data: legacyStats }, { data: brandList }] = await Promise.all([
-      // แบ่งเป็นชุด ๆ (รายชื่อยาวทำ URL ยาวเกิน)
-      (async () => { const out: unknown[] = []; const chunks: string[][] = []; for (let k = 0; k < ids.length; k += 200) chunks.push(ids.slice(k, k + 200));
-        for (let g = 0; g < chunks.length; g += 12) { const rs = await Promise.all(chunks.slice(g, g + 12).map((ch) => sb.from("orders").select("customer_id,grand_total,created_at,status,order_items(products(brand_id))").in("customer_id", ch).neq("status", "voided"))); for (const r of rs) out.push(...(r.data ?? [])); } return { data: out as Array<{ customer_id: string; grand_total: number; created_at: string; status: string; order_items?: Array<{ products?: { brand_id?: string } | null }> }> }; })(),
-      sb.rpc("legacy_customer_stats", { p_ids: ids }),
-      sb.from("brands").select("id,name"),
-    ]);
-    const bname = new Map((brandList ?? []).map((b) => [b.id as string, b.name as string]));
-    // ระบบเดิม (Lark): บิล/ยอด/ครั้งแรก-ล่าสุด/แบรนด์ (ไม่จำกัดสาขาในรายชื่อ — โปรไฟล์จำกัดตามสาขาแล้ว)
-    for (const [cid, v] of Object.entries((legacyStats ?? {}) as Record<string, { count: number; spend: number; first: string; last: string; brand_ids: string[] }>)) {
-      const s = (stats[cid] ??= { count: 0, spend: 0, last: null, first: null });
-      s.count += Number(v.count); s.spend += Number(v.spend);
-      const last = `${v.last}T05:00:00.000Z`, first = `${v.first}T05:00:00.000Z`;
-      if (!s.last || last > s.last) s.last = last;
-      if (!s.first || first < s.first) s.first = first;
-      for (const bid of v.brand_ids ?? []) { const n = bname.get(bid); if (n) (brandsOf[cid] ??= new Set()).add(n); }
-    }
-    for (const o of (orows ?? []) as Array<{ customer_id: string; order_items?: Array<{ products?: { brand_id?: string } | null }> }>) for (const it of o.order_items ?? []) { const n = it.products?.brand_id ? bname.get(it.products.brand_id) : undefined; if (n) (brandsOf[o.customer_id] ??= new Set()).add(n); }
-    for (const o of orows ?? []) {
-      const k = o.customer_id as string;
-      const s = (stats[k] ??= { count: 0, spend: 0, last: null, first: null });
-      s.count += 1;
-      s.spend += Number(o.grand_total ?? 0);
-      const t = o.created_at as string;
-      if (!s.last || t > s.last) s.last = t;
-      if (!s.first || t < s.first) s.first = t;
-    }
-  }
-
-  const rows = (customers ?? []).map((c) => {
-    const s = stats[c.id] ?? { count: 0, spend: 0, last: null, first: null };
-    const recencyDays = daysSince(s.last);
-    return {
-      id: c.id,
-      name: c.name,
-      phone: c.phone,
-      email: c.email,
-      member_code: c.member_code,
-      points: Number(c.points ?? 0),
-      store_credit: Number(c.store_credit ?? 0),
-      tier: c.tier,
-      orders: s.count,
-      spend: s.spend,
-      last: s.last,
-      recencyDays,
-      segment: segmentOf(s.count, s.spend, recencyDays),
-      source: c.source,
-      brands: [...(brandsOf[c.id] ?? [])].sort(),
-    };
-  });
-
-  return NextResponse.json({ customers: rows });
+  const d = lr.data as { total: number; all: number; segments: Record<string, number> | null; rows: Array<Record<string, unknown>> };
+  const rows = (d.rows ?? []).map((c) => ({
+    id: c.id, name: c.name, phone: c.phone, email: c.email, member_code: c.member_code,
+    points: Number(c.points ?? 0), store_credit: Number(c.store_credit ?? 0), tier: c.tier,
+    orders: Number(c.orders ?? 0), spend: Number(c.spend ?? 0), last: c.last_at ?? null, recencyDays: c.recency ?? null,
+    segment: c.segment, source: c.source, brands: (c.brand_names as string[] | null) ?? [],
+  }));
+  return NextResponse.json({ customers: rows, total: d.total, all: d.all, segments: d.segments ?? {}, page, per });
 }
 
 // ---------------------------------------------------------------------
