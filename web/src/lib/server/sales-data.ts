@@ -32,7 +32,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   let truncated = false;
   for (let page = 0; ; page++) {
     let q = sb.from("orders")
-      .select("id,client_uuid,order_no,branch_id,terminal_id,shift_id,cashier_id,salesperson_id,customer_id,customer_name,customer_phone,status,channel,subtotal,discount_total,vat_amount,grand_total,paid_total,change_amount,cost_total,gross_profit,created_at,sale_occurred_at,void_reason,order_items(id,product_id,sku,name,kind,qty,unit_price,discount_amount,line_total,unit_cost,cost_total,gross_profit,salesperson_id,returned_qty,is_gift,products(brand_id)),order_payments(method,amount)")
+      .select("id,client_uuid,order_no,branch_id,terminal_id,shift_id,cashier_id,salesperson_id,customer_id,customer_name,customer_phone,status,channel,subtotal,discount_total,vat_amount,grand_total,paid_total,change_amount,cost_total,gross_profit,created_at,sale_occurred_at,void_reason,order_items(id,product_id,sku,name,kind,qty,unit_price,discount_amount,line_total,unit_cost,cost_total,gross_profit,salesperson_id,returned_qty,is_gift,products(brand_id)),order_payments(method,amount,acquirer_bank,reference_no,fee_amount)")
       .gte("created_at", new Date(+from - 31 * 86400_000).toISOString()).lte("created_at", to.toISOString())
       .order("created_at", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
     if (allowed !== null) q = q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
@@ -53,7 +53,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
     items: (o.order_items ?? []).map((i: Row) => ({ id: i.id, product_id: i.product_id, sku: i.sku, name: i.name, kind: i.kind, qty: +i.qty, unit_price: +i.unit_price,
       discount_amount: +i.discount_amount, line_total: +i.line_total, unit_cost: showCost ? +i.unit_cost : 0, cost_total: showCost ? +i.cost_total : 0,
       gross_profit: showCost ? +i.gross_profit : 0, serials: [], salesperson_id: i.salesperson_id, returned_qty: +(i.returned_qty ?? 0), is_gift: !!i.is_gift, brand_id: (i.products as { brand_id?: string | null } | null)?.brand_id ?? null })),
-    payments: (o.order_payments ?? []).map((p: Row) => ({ method: p.method, amount: +p.amount })),
+    payments: (o.order_payments ?? []).map((p: Row) => ({ method: p.method, amount: +p.amount, acquirer_bank: p.acquirer_bank ?? null, reference_no: p.reference_no ?? null, fee_amount: p.fee_amount == null ? null : +p.fee_amount })),
   }));
   // ── บังคับสิทธิ์รายแบรนด์ทีละรายการ ──
   type It = { brand_id: string | null; line_total: number; unit_cost: number; cost_total: number; gross_profit: number };
@@ -67,7 +67,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
       const all = its.reduce((s, i) => s + i.line_total, 0), part = vis.reduce((s, i) => s + i.line_total, 0);
       const k = all ? part / all : 0;
       Object.assign(out, { partial: true, subtotal: o.subtotal * k, discount_total: o.discount_total * k, vat_amount: o.vat_amount * k, grand_total: o.grand_total * k, paid_total: o.paid_total * k, change_amount: 0,
-        payments: o.payments.map((p: { method: string; amount: number }) => ({ ...p, amount: p.amount * k })) });
+        payments: o.payments.map((p: { method: string; amount: number; fee_amount?: number | null }) => ({ ...p, amount: p.amount * k, fee_amount: p.fee_amount == null ? null : p.fee_amount * k })) });
     }
     if (costAcl !== null) { out.cost_total = vis.reduce((s, i) => s + i.cost_total, 0); out.gross_profit = vis.reduce((s, i) => s + i.gross_profit, 0); }
     if (custAcl !== null && !vis.some((i) => aclOk(custAcl, i.brand_id, o.branch_id))) { out.customer_id = null; out.customer_name = null; out.customer_phone = null; }
@@ -145,9 +145,10 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
       if (H.has("vat")) o.vat_amount = 0;
       if (H.has("unit_price")) for (const i of o.items) i.unit_price = 0;
       if (H.has("payment")) o.payments = o.payments.map((p: O) => ({ ...p, method: "hidden" }));
+      if (H.has("payment_ref")) o.payments = o.payments.map((p: O) => ({ ...p, acquirer_bank: null, reference_no: null }));
       if (H.has("amounts")) {
         Object.assign(o, { subtotal: 0, discount_total: 0, vat_amount: 0, grand_total: 0, paid_total: 0, change_amount: 0, cost_total: 0, gross_profit: 0 });
-        o.payments = o.payments.map((p: O) => ({ ...p, amount: 0 }));
+        o.payments = o.payments.map((p: O) => ({ ...p, amount: 0, fee_amount: null }));
         for (const i of o.items) Object.assign(i, { unit_price: 0, discount_amount: 0, line_total: 0, unit_cost: 0, cost_total: 0, gross_profit: 0 });
       }
     }

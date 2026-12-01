@@ -10,29 +10,30 @@ import type { Branch, Brand, Employee, Order } from "@/lib/types";
 import { expandLegacy, expandLegacyDaily, type LegacyCompact, type LegacyDaily } from "@/lib/legacy-expand";
 
 // แคชในหน่วยความจำ: กลับมาหน้าเดิม/สลับแท็บ = แสดงทันที แล้วรีเฟรชเบื้องหลัง · ช่วงที่แคบกว่าช่วงที่โหลดไว้ = ตัดจากแคชเลย ไม่ต้องโหลดใหม่
-type Loaded = Omit<SalesData, "live" | "loading" | "error"> & { from: number; to: number; at: number };
+type Loaded = Omit<SalesData, "live" | "loading" | "error"> & { from: number; to: number; at: number; need: string };
 const CACHE: Loaded[] = [];
 const FRESH_MS = 5 * 60_000;
 // ช่วงเดียวกัน (คลาดไม่เกิน 2 นาที เพราะ "30 วัน" นับถึงตอนนี้) = ใช้ได้เลย · ช่วงย่อย = แสดงก่อนระหว่างโหลดจริง (ช่วงก่อนหน้า/เทียบ % ต่างกัน)
-function fromCache(from: Date, to: Date): (Loaded & { exact: boolean }) | null {
+function fromCache(from: Date, to: Date, need: string): (Loaded & { exact: boolean }) | null {
   const near = (a: number, b: number) => Math.abs(a - b) <= 120_000;
-  const exact = CACHE.find((c) => near(c.from, +from) && near(c.to, +to));
+  // แยกแคชตามสิทธิ์ที่ขอ (need=finance ตัดกับสิทธิ์การเงิน) — ห้ามใช้ข้อมูลที่โหลดด้วยสิทธิ์กว้างกว่าข้ามหน้า
+  const exact = CACHE.find((c) => c.need === need && near(c.from, +from) && near(c.to, +to));
   if (exact) return { ...exact, exact: true };
-  const hit = CACHE.filter((c) => c.from <= +from && c.to >= +to - 120_000).sort((a, b) => (a.to - a.from) - (b.to - b.from))[0];
+  const hit = CACHE.filter((c) => c.need === need && c.from <= +from && c.to >= +to - 120_000).sort((a, b) => (a.to - a.from) - (b.to - b.from))[0];
   if (!hit) return null;
   const f = from.toISOString(), t = to.toISOString();
   return { ...hit, orders: hit.orders.filter((o) => o.created_at >= f && o.created_at <= t), exact: false };
 }
 function remember(x: Loaded) { CACHE.unshift(x); if (CACHE.length > 4) CACHE.length = 4; }
 
-async function loadLive(from: Date, to: Date): Promise<Loaded> {
-  const r = await fetch(`/api/admin/sales-data?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`, { cache: "no-store" });
+async function loadLive(from: Date, to: Date, need?: string): Promise<Loaded> {
+  const r = await fetch(`/api/admin/sales-data?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${need ? `&need=${need}` : ""}`, { cache: "no-store" });
   const j = await r.json();
   if (!r.ok) throw Error(j.error);
   const lk = j.legacy ? expandLegacy(j.legacy as LegacyCompact) : { orders: [], pseudoBranches: [], pseudoEmployees: [] };
   const lp = j.legacy_prev ? expandLegacyDaily(j.legacy_prev as LegacyDaily) : [];
   return { orders: [...j.orders, ...lk.orders], branches: [...j.branches, ...lk.pseudoBranches], brands: j.brands, employees: [...j.employees, ...lk.pseudoEmployees], positions: j.positions ?? [],
-    adjustments: j.adjustments ?? [], prev: [...(j.prev ?? []), ...lp], truncated: j.truncated, from: +from, to: +to, at: Date.now() };
+    adjustments: j.adjustments ?? [], prev: [...(j.prev ?? []), ...lp], truncated: j.truncated, from: +from, to: +to, at: Date.now(), need: need ?? "" };
 }
 
 export type Adjustment = { branch_id: string; kind: "return" | "void" | "credit_note"; amount: number; at: string };
@@ -43,7 +44,8 @@ export type OrgPosition = { branch_id: string; employee_id: string; title: strin
 export type SalesData = { orders: Order[]; branches: Branch[]; brands: Brand[]; employees: Employee[]; positions: OrgPosition[] | null; adjustments: Adjustment[]; prev: PrevOrder[]; loading: boolean; error: string; truncated: boolean; live: boolean };
 
 /** opts.nonce เปลี่ยน = บังคับโหลดใหม่จากเซิร์ฟเวอร์ (ปุ่มรีเฟรช) ไม่ใช้แคช */
-export function useSalesData(range: { from: Date; to: Date }, opts: { enabled?: boolean; nonce?: number } = {}): SalesData {
+export function useSalesData(range: { from: Date; to: Date }, opts: { enabled?: boolean; nonce?: number; need?: "finance" } = {}): SalesData {
+  const need = opts.need ?? "";
   const enabled = opts.enabled !== false;
   const nonce = opts.nonce ?? 0;
   const seenNonce = useRef(nonce);
@@ -61,7 +63,7 @@ export function useSalesData(range: { from: Date; to: Date }, opts: { enabled?: 
   useEffect(() => {
     let alive = true;
     if (!enabled) return () => { alive = false; };
-    const cached = live ? fromCache(range.from, range.to) : null;
+    const cached = live ? fromCache(range.from, range.to, need) : null;
     const forced = seenNonce.current !== nonce; seenNonce.current = nonce;
     const fresh = !forced && !!cached?.exact && Date.now() - cached.at < FRESH_MS - 5_000;
     if (cached) setState({ ...cached, loading: !fresh, error: "" });
@@ -70,7 +72,7 @@ export function useSalesData(range: { from: Date; to: Date }, opts: { enabled?: 
     void (async () => {
       try {
         if (live) {
-          const x = await loadLive(range.from, range.to);
+          const x = await loadLive(range.from, range.to, need || undefined);
           remember(x);
           if (alive) setState({ ...x, loading: false, error: "" });
         } else {
