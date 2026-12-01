@@ -24,7 +24,8 @@ export async function GET(req: NextRequest) {
   if (!authz.allowed) return reply({ error: "ไม่มีสิทธิ์ดูยอดขาย" }, 403);
   // สิทธิ์รายแบรนด์: ยอดขาย (∩ การเงิน เมื่อเรียกจากหน้าการเงิน) · ต้นทุน · ข้อมูลลูกค้า
   let acl = await aclFor(profile.email, authz, "sales.view");
-  if (req.nextUrl.searchParams.get("need") === "finance") acl = aclAnd(acl, await aclFor(profile.email, authz, "finance.view"));
+  const finance = req.nextUrl.searchParams.get("need") === "finance";
+  if (finance) acl = aclAnd(acl, await aclFor(profile.email, authz, "finance.view"));
   if (!aclAny(acl)) return reply({ error: "ไม่มีสิทธิ์ดูยอดขาย" }, 403);
   const [costAcl, custAcl] = await Promise.all([aclFor(profile.email, authz, "report.cost"), aclFor(profile.email, authz, "customer.view")]);
   const from = new Date(req.nextUrl.searchParams.get("from") ?? ""), to = new Date(req.nextUrl.searchParams.get("to") ?? "");
@@ -33,6 +34,6 @@ export async function GET(req: NextRequest) {
   const allowed = aclBranches(acl) ?? (await visibleBranchIds(authz));
   const showCost = hasPerm(profile.email, authz, "report.cost");
   const own = authz.data_scope === "own" ? authz.employee_id ?? null : null;
-  try { return reply(await loadSalesData(sb, { from, to, allowed, showCost, own, legacy: req.nextUrl.searchParams.get("legacy") !== "0", acl, costAcl, custAcl, hidden: authz.isSuperadmin ? [] : authz.field_access?.sales ?? [] })); }
+  try { return reply(await loadSalesData(sb, { from, to, allowed, showCost, own, legacy: req.nextUrl.searchParams.get("legacy") !== "0", acl, costAcl, custAcl, hidden: authz.isSuperadmin ? [] : authz.field_access?.sales ?? [], financeDetail: finance })); }
   catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503); }
 }

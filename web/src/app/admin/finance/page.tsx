@@ -30,10 +30,12 @@ import {
   type Bucket, type PayRow, type BranchFin,
 } from "@/lib/finance-calc";
 import type { Order } from "@/lib/types";
+import { FinanceCompare, compareRange, rangeText, type Cmp } from "@/components/admin/finance-compare";
+import { FinanceAI } from "@/components/admin/finance-ai";
 
 type DF = { source: "all" | "pos" | "lark"; bucket: string[]; channel: string[] };
 const DF0: DF = { source: "all", bucket: [], channel: [] };
-type FinState = { filter: Record<string, unknown>; df: DF; gran: Gran };
+type FinState = { filter: Record<string, unknown>; df: DF; gran: Gran; cmp?: Cmp };
 type Gran = "day" | "week" | "month";
 type Fresh = { lark: { last_sale_date: string | null; pulled_at: string | null; last_error: string | null }; pos: { last_order_at: string | null } };
 type Ops = {
@@ -67,9 +69,12 @@ export default function AdminFinancePage() {
   const allowed = can(employee, "finance.view");
 
   // ── ข้อมูล: ช่วงปัจจุบัน + ช่วงก่อนหน้า (ยาวเท่ากัน) โหลดครั้งเดียว ──
-  const span = +filter.to - +filter.from;
-  const loadRange = useMemo(() => ({ from: new Date(+filter.from - span), to: filter.to }), [filter.from, filter.to, span]);
-  const sales = useSalesData(loadRange, { nonce, need: "finance", enabled: allowed });
+  // ช่วงที่เทียบ: ช่วงก่อนหน้า (ยาวเท่ากัน) · เดือนที่แล้ว · ปีที่แล้ว · กำหนดเอง — โหลดแยกจากช่วงปัจจุบัน
+  const [cmp, setCmp] = useState<Cmp>({ mode: "prev" });
+  const curRange = useMemo(() => ({ from: filter.from, to: filter.to }), [filter.from, filter.to]);
+  const cmpRange = useMemo(() => compareRange(curRange, cmp), [curRange, cmp]);
+  const sales = useSalesData(curRange, { nonce, need: "finance", enabled: allowed });
+  const salesC = useSalesData(cmpRange, { nonce, need: "finance", enabled: allowed });
   useEffect(() => {
     if (!allowed || !isLiveMode()) return;
     void fetch("/api/admin/data-freshness", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j && setFresh(j)).catch(() => {});
@@ -82,9 +87,9 @@ export default function AdminFinancePage() {
       .catch((e) => setOpsErr(e instanceof Error ? e.message : String(e)));
   }, [filter.from, filter.to, nonce, allowed]);
 
-  const branches = useMemo(() => [...sales.branches, ...scope.branches.filter((b) => !sales.branches.some((x) => x.id === b.id))], [sales.branches, scope.branches]);
+  const branches = useMemo(() => { const m = new Map([...scope.branches, ...salesC.branches, ...sales.branches].map((b) => [b.id, b])); return [...m.values()]; }, [sales.branches, salesC.branches, scope.branches]);
   const branchName = useMemo(() => new Map(branches.map((b) => [b.id, (locale === "th" ? b.name_th ?? b.name : b.name) || b.id])), [branches, locale]);
-  const brandNames = useMemo(() => new Map(sales.brands.map((b) => [b.id, locale === "zh" ? b.name_zh ?? b.name : b.name])), [sales.brands, locale]);
+  const brandNames = useMemo(() => new Map([...salesC.brands, ...sales.brands].map((b) => [b.id, locale === "zh" ? b.name_zh ?? b.name : b.name])), [sales.brands, salesC.brands, locale]);
   const empName = useMemo(() => new Map(sales.employees.map((e) => [e.id, e.nickname || e.first_name || e.id])), [sales.employees]);
 
   const bucketLabel = (b: string) => ({
@@ -97,14 +102,14 @@ export default function AdminFinancePage() {
 
   // ── ตัวกรอง: FilterBar (ช่วง/สาขา/แบรนด์) + แหล่งข้อมูล/วิธีรับเงิน/ช่องทาง ──
   const fCur = useMemo(() => ({ ...filter }), [filter]);
-  const fPrev = useMemo(() => ({ ...filter, from: new Date(+filter.from - span), to: filter.from }), [filter, span]);
+  const fPrev = useMemo(() => ({ ...filter, from: cmpRange.from, to: cmpRange.to }), [filter, cmpRange]);
   const applyDf = (list: Order[]) => list.filter((o) => {
     if (df.source !== "all" && (o.source === "lark" ? "lark" : "pos") !== df.source) return false;
     if (df.channel.length && !df.channel.includes(o.channel || "")) return false;
     return true;
   });
   const baseCur = useMemo(() => applyOrderFilters(sales.orders, fCur, { branches }), [sales.orders, fCur, branches]);
-  const basePrev = useMemo(() => applyOrderFilters(sales.orders, fPrev, { branches }), [sales.orders, fPrev, branches]);
+  const basePrev = useMemo(() => applyOrderFilters(salesC.orders, fPrev, { branches }), [salesC.orders, fPrev, branches]);
   const current = useMemo(() => applyDf(baseCur), [baseCur, df]); // eslint-disable-line react-hooks/exhaustive-deps
   const previous = useMemo(() => applyDf(basePrev), [basePrev, df]); // eslint-disable-line react-hooks/exhaustive-deps
   const keepBucket = (r: PayRow) => !df.bucket.length || df.bucket.includes(r.bucket);
@@ -114,8 +119,9 @@ export default function AdminFinancePage() {
   const inBranches = (id: string) => !filter.branchIds.length || filter.branchIds.includes(id);
   const adjIn = (a: { at: string; branch_id: string }, f: { from: Date; to: Date }) => { const x = new Date(a.at); return x >= f.from && x <= f.to && inBranches(a.branch_id); };
   const posAdj = df.source === "lark" ? [] : sales.adjustments;
+  const posAdjC = df.source === "lark" ? [] : salesC.adjustments;
   const refunds = useMemo(() => refundRows(current, posAdj.filter((a) => adjIn(a, fCur))), [current, posAdj, fCur]); // eslint-disable-line react-hooks/exhaustive-deps
-  const prevRefunds = useMemo(() => refundRows(previous, posAdj.filter((a) => adjIn(a, fPrev))), [previous, posAdj, fPrev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevRefunds = useMemo(() => refundRows(previous, posAdjC.filter((a) => adjIn(a, fPrev))), [previous, posAdjC, fPrev]); // eslint-disable-line react-hooks/exhaustive-deps
   const k = useMemo(() => finKpi(rows, refunds, current), [rows, refunds, current]);
   const kp = useMemo(() => finKpi(prevRows, prevRefunds, previous), [prevRows, prevRefunds, previous]);
 
@@ -141,13 +147,13 @@ export default function AdminFinancePage() {
   };
 
   // ── มุมมอง (PageViews) ──
-  const viewState: FinState = { filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() }, df, gran };
+  const viewState: FinState = { filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() }, df, gran, cmp };
   const applyState = (st: FinState) => {
     const f = (st.filter ?? {}) as Partial<AdminFilter> & { from?: string; to?: string; range?: RangeKey };
     const range = (f.range ?? "30d") as RangeKey;
     const dates = range === "custom" && f.from && f.to ? { from: new Date(f.from), to: new Date(f.to) } : rangeToDates(range);
     setFilter({ ...EMPTY_FILTER, ...(f as object), range, ...dates } as AdminFilter);
-    setDf({ ...DF0, ...(st.df ?? {}) }); if (st.gran) setGran(st.gran);
+    setDf({ ...DF0, ...(st.df ?? {}) }); if (st.gran) setGran(st.gran); setCmp(st.cmp ?? { mode: "prev" });
   };
 
   // ── ชุดข้อมูลของแต่ละส่วน ──
@@ -222,9 +228,33 @@ export default function AdminFinancePage() {
     { key: "amount", label: L("ยอด", "Amount", "金额"), map: (r: PayRow) => Math.round(r.amount * 100) / 100 },
   ], rows, L("รายการรับชำระ", "Payments", "收款明细"));
 
+  // สรุปตัวเลขสำหรับ AI — ไม่มีรายบิล/ชื่อ/เบอร์ลูกค้า (ชื่อสาขา/ธนาคาร/ช่องทางเท่านั้น)
+  const aiSummary = () => {
+    const r0 = (n: number) => Math.round(n);
+    const kpiOf = (x: typeof k) => ({ collected: r0(x.received), bills: x.bills, avg_bill: r0(x.avgBill), refunds: r0(x.refunds), net: r0(x.net), cash: r0(x.cash), non_cash: r0(x.nonCash), unspecified: r0(x.unknown), discount: r0(x.discount), vat: r0(x.vat), vat_estimated: x.vatEstimated, card_fee_recorded: r0(x.fee), by_method: Object.fromEntries(BUCKETS.filter((b) => x.byBucket[b]).map((b) => [b, r0(x.byBucket[b])])) });
+    const prevBranch = new Map(branchFin(prevRows, prevRefunds, []).map((b) => [b.id, b]));
+    return {
+      period: { current: rangeText(curRange, "th"), compared: rangeText(cmpRange, "th"), compare_mode: cmp.mode },
+      filters: { branches: filter.branchIds.map((id) => branchName.get(id) ?? id), brands: filter.brandIds.map((id) => brandNames.get(id) ?? id), source: df.source, methods: df.bucket, channels: df.channel },
+      current: kpiOf(k), compared: kpiOf(kp),
+      branches: bTable.slice(0, 25).map((b) => ({ name: branchName.get(b.id) ?? b.id, unmapped: b.id.startsWith("lark:"), collected: r0(b.received), compared_collected: r0(prevBranch.get(b.id)?.received ?? 0), refunds: r0(b.refunds), bills: b.bills, cash: r0(b.byBucket.cash), card: r0(b.byBucket.card), qr: r0(b.byBucket.qr), transfer: r0(b.byBucket.transfer), online: r0(b.byBucket.online), unspecified: r0(b.byBucket.unknown) })),
+      banks: banks.slice(0, 10).map((b) => ({ bank: b.bank, total: r0(b.total), card: r0(b.card), qr: r0(b.qr), transfer: r0(b.transfer) })),
+      edc_terminals: terminals.slice(0, 12).map((x) => ({ terminal: x.t, amount: r0(x.amount), bills: x.bills.size })),
+      channels: channels.map((c) => ({ channel: chanLabel(c.c), collected: r0(c.v), compared: r0(c.p) })),
+      revenue_type: revType.slice(0, 8).map((x) => ({ type: x.label, amount: r0(x.v) })),
+      refunds_by_branch: refundByBranch.slice(0, 10).map((x) => ({ branch: branchName.get(x.id) ?? x.id, refunds: r0(x.v), rate_pct: x.base ? +((x.v / x.base) * 100).toFixed(2) : null })),
+      data_quality: issues.map((i) => ({ issue: i.key, bills: i.n, amount: r0(i.amount) })),
+      accounting: ops ? { tax_invoices: ops.tax_invoices, credit_notes: ops.credit_notes, tax_requests_pending: ops.tax_requests_pending, cash_shifts: { closed: ops.shifts.closed, open: ops.shifts.open, variance: ops.shifts.variance, short: ops.shifts.short.length }, mdr_rates_set: ops.mdr_rates, edc_registered: ops.edc_terminals } : null,
+      freshness: { lark_through: fresh?.lark.last_sale_date ?? null, lark_lag_days: larkLag },
+      notes: ["collected = per-bill payments, not bank deposits (no statement connected)", "Lark VAT is estimated 7/107", "Lark has no sale time and no card fees"],
+    };
+  };
+
   if (!allowed) return <div className="p-4 sm:p-6"><EmptyState icon={<Landmark size={22} />} title={L("ไม่มีสิทธิ์ดูการเงิน", "No access to Finance", "无财务权限")} body={L("ขอสิทธิ์ “ดูการเงิน” จากผู้ดูแล", "Ask an admin for “View finance”", "请向管理员申请“查看财务”")} /></div>;
 
   const loading = sales.loading && !sales.orders.length;
+  const loadingC = salesC.loading && !salesC.orders.length;
+  const cmpLabel = ({ prev: L("ช่วงก่อน", "prev", "上期"), month: L("เดือนก่อน", "last mo.", "上月"), year: L("ปีก่อน", "last yr", "去年"), custom: L("ช่วงที่เลือก", "chosen", "所选") } as Record<string, string>)[cmp.mode];
   const v = (n: number) => (loading ? "…" : formatTHB(n, false));
   const larkLag = fresh?.lark.last_sale_date ? Math.round((Date.now() - +new Date(`${fresh.lark.last_sale_date}T12:00:00+07:00`)) / 86400_000) : null;
   const kpis: { label: string; value: string; delta: number | null; sub: string; icon: React.ReactNode; accent?: "coral" | "lime" | "lavender" | "mint" | "peach"; ink?: boolean; invert?: boolean; onClick: () => void }[] = [
@@ -274,7 +304,7 @@ export default function AdminFinancePage() {
               <Database size={12} className="text-muted" />Lark <span className="text-muted">{L("ถึง", "thru", "至")} {fresh.lark.last_sale_date ?? "—"}</span></span>
           </> : null}
           <button onClick={() => setNonce((n) => n + 1)} className="h-8 px-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5 hover:border-ink/40">
-            <RefreshCw size={12} className={sales.loading ? "animate-spin" : ""} />{sales.loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("รีเฟรช", "Refresh", "刷新")}</button>
+            <RefreshCw size={12} className={sales.loading || salesC.loading ? "animate-spin" : ""} />{sales.loading || salesC.loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("รีเฟรช", "Refresh", "刷新")}</button>
           <details className="relative">
             <summary className="list-none h-8 px-2.5 rounded-full bg-ink text-surface inline-flex items-center gap-1.5 cursor-pointer"><Download size={12} />Excel<ChevronDown size={12} /></summary>
             <div className="absolute right-0 mt-1 z-20 w-56 rounded-xl border border-line bg-surface shadow-card p-1 text-[12.5px]">
@@ -295,7 +325,7 @@ export default function AdminFinancePage() {
           <PageViews<FinState> report="finance" state={viewState} onApply={applyState} shareButton normalize={(x) => ({ ...x, filter: x.filter?.range === "custom" ? x.filter : { ...x.filter, from: null, to: null } })} defaultLabel={L("ค่าเริ่มต้น (30 วัน)", "Default (30 days)", "默认（30 天）")} />
         </>} />
 
-      {sales.error ? <Card className="p-4 text-sm text-danger flex items-center gap-2"><AlertTriangle size={16} />{sales.error}</Card> : null}
+      {sales.error || salesC.error ? <Card className="p-4 text-sm text-danger flex items-center gap-2"><AlertTriangle size={16} />{sales.error || salesC.error}</Card> : null}
 
       <div className="flex items-start gap-2 rounded-2xl border border-line bg-surface2/60 px-4 py-2.5 text-[12px] text-muted">
         <Info size={14} className="mt-0.5 shrink-0" />
@@ -312,6 +342,14 @@ export default function AdminFinancePage() {
           </button>
         ))}
       </div>
+
+      {/* ===== นักวิเคราะห์ AI ===== */}
+      <FinanceAI L={L} disabled={loading || !rows.length} sig={`${+filter.from}|${+filter.to}|${filter.branchIds.join()}|${filter.brandIds.join()}|${JSON.stringify(df)}|${JSON.stringify(cmp)}|${rows.length}|${prevRows.length}`} summary={aiSummary} />
+
+      {/* ===== เทียบผลประกอบการ ===== */}
+      <FinanceCompare L={L} locale={locale} loading={loading || loadingC} mode={cmp} onMode={setCmp}
+        cur={{ k, rows, refunds, range: curRange }} cmp={{ k: kp, rows: prevRows, refunds: prevRefunds, range: cmpRange }}
+        bucketLabel={bucketLabel} branchName={(id) => branchName.get(id) ?? id} chanLabel={chanLabel} onDrill={(t, f) => openDrill(t, f)} />
 
       {!loading && !rows.length && !sales.error ? (
         <Card className="p-8"><EmptyState icon={<Wallet size={22} />} title={L("ไม่มียอดรับชำระในช่วงนี้", "No collections in this period", "此期间无收款")} body={L("ลองขยายช่วงวันที่หรือล้างตัวกรอง", "Try a wider date range or clear filters", "请扩大日期范围或清除筛选")} /></Card>
@@ -421,7 +459,7 @@ export default function AdminFinancePage() {
               {bCols.map((b) => <th key={b} className="px-3 py-2 font-medium text-right whitespace-nowrap cursor-pointer hover:text-ink" onClick={() => setSort((s) => ({ k: b, dir: s.k === b ? (-s.dir as 1 | -1) : -1 }))}>
                 <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: BUCKET_COLOR[b] }} />{bucketLabel(b)}{sort.k === b ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</span></th>)}
               {th("received", L("รับชำระ", "Collected", "收款"))}{th("refunds", L("คืนเงิน", "Refunds", "退款"))}{th("net", L("สุทธิ", "Net", "净额"))}
-              <th className="px-3 py-2 font-medium text-right">{L("สัดส่วน", "Share", "占比")}</th><th className="px-3 py-2 font-medium text-right">{L("เทียบก่อน", "vs prev", "环比")}</th>
+              <th className="px-3 py-2 font-medium text-right">{L("สัดส่วน", "Share", "占比")}</th><th className="px-3 py-2 font-medium text-right whitespace-nowrap">{L("เทียบ", "vs", "对比")} {cmpLabel}</th>
             </tr></thead>
             <tbody className="divide-y divide-line/60">
               {bTable.map((x) => (

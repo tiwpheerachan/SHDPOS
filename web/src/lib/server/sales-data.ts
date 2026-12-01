@@ -13,7 +13,7 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
  * สิทธิ์รายแบรนด์ (lib/sso/access): acl = ยอดขายที่เห็น · costAcl = ต้นทุน/กำไรที่เห็น · custAcl = ชื่อ/เบอร์ลูกค้าที่เห็น (undefined = ตาม showCost/ไม่จำกัด)
  *   บิลหลายแบรนด์ที่เห็นได้บางส่วน → เหลือเฉพาะรายการที่เห็น และปรับยอดบิล/ส่วนลด/VAT/การชำระตามสัดส่วน (ไม่รั่วยอดแบรนด์อื่น)
  */
-export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl; hidden?: string[] }) {
+export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl; hidden?: string[]; financeDetail?: boolean }) {
   const { from, to, allowed, own } = opts;
   const acl: Acl = opts.acl ?? null;
   const costAcl: Acl = (opts.hidden ?? []).some((k) => k === "cost" || k === "amounts") ? { pairs: [], nb: "none" } : opts.costAcl !== undefined ? opts.costAcl : opts.showCost ? null : { pairs: [], nb: "none" };
@@ -53,7 +53,8 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
     items: (o.order_items ?? []).map((i: Row) => ({ id: i.id, product_id: i.product_id, sku: i.sku, name: i.name, kind: i.kind, qty: +i.qty, unit_price: +i.unit_price,
       discount_amount: +i.discount_amount, line_total: +i.line_total, unit_cost: showCost ? +i.unit_cost : 0, cost_total: showCost ? +i.cost_total : 0,
       gross_profit: showCost ? +i.gross_profit : 0, serials: [], salesperson_id: i.salesperson_id, returned_qty: +(i.returned_qty ?? 0), is_gift: !!i.is_gift, brand_id: (i.products as { brand_id?: string | null } | null)?.brand_id ?? null })),
-    payments: (o.order_payments ?? []).map((p: Row) => ({ method: p.method, amount: +p.amount, acquirer_bank: p.acquirer_bank ?? null, reference_no: p.reference_no ?? null, fee_amount: p.fee_amount == null ? null : +p.fee_amount })),
+    // ธนาคาร/เลขอ้างอิง/ค่าธรรมเนียม: เฉพาะเรียกจากหน้าการเงิน (สิทธิ์การเงินแล้ว)
+    payments: (o.order_payments ?? []).map((p: Row) => (opts.financeDetail ? { method: p.method, amount: +p.amount, acquirer_bank: p.acquirer_bank ?? null, reference_no: p.reference_no ?? null, fee_amount: p.fee_amount == null ? null : +p.fee_amount } : { method: p.method, amount: +p.amount })),
   }));
   // ── บังคับสิทธิ์รายแบรนด์ทีละรายการ ──
   type It = { brand_id: string | null; line_total: number; unit_cost: number; cost_total: number; gross_profit: number };

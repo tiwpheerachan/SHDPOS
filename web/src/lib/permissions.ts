@@ -33,6 +33,9 @@ type Rule = { effect: PermissionEffect; limit?: number };
  * ตาราง permission ตาม role — ตรงกับ seed.sql (role_permissions)
  * ค่าที่ไม่ได้ระบุ = deny
  */
+/** สิทธิ์ที่ตำแหน่งไม่ได้รับอัตโนมัติ (ยกเว้นเจ้าของกิจการ) — ต้องติ๊กให้รายคนที่ /admin/permissions */
+export const OWNER_ONLY: PermissionKey[] = ["finance.view"];
+
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
     "admin.access": { effect: "allow" },
@@ -141,7 +144,6 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "presence.view": { effect: "allow" },
     "sales.annotate": { effect: "allow" },
     "tax.issue_full": { effect: "allow" },
-    "finance.view": { effect: "allow" },
     "period.close": { effect: "allow" },
     "report.share": { effect: "allow" },
   },
@@ -186,12 +188,12 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "audit.view": { effect: "allow" },
     "presence.view": { effect: "allow" },
     "sales.annotate": { effect: "allow" },
-    "finance.view": { effect: "allow" },
     "period.close": { effect: "allow" },
     "report.share": { effect: "allow" },
   },
+  // HQ = ทุกอย่าง ยกเว้นการเงิน — หน้าการเงินเห็นเฉพาะเจ้าของกิจการ หรือคนที่ติ๊กสิทธิ์ "ดูการเงิน" ให้รายคน
   hq: Object.fromEntries(
-    PERMISSION_KEYS.map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
+    PERMISSION_KEYS.filter((k) => !OWNER_ONLY.includes(k)).map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   // เจ้าของกิจการ — สิทธิ์เต็มทุกอย่าง เห็นทุกแบรนด์ทุกสาขา (เทียบเท่า/สูงกว่า HQ)
   owner: Object.fromEntries(
@@ -213,7 +215,6 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "audit.view": { effect: "allow" },
     "presence.view": { effect: "allow" },
     "sales.annotate": { effect: "allow" },
-    "finance.view": { effect: "allow" },
     "integration.reconcile": { effect: "allow" },
     "report.discount": { effect: "allow" },
   },
