@@ -146,6 +146,10 @@ export async function GET(req: NextRequest) {
           .in("sku_key", keys)
       : { data: [], error: null };
     if (links.error) throw new PosError("อ่านการจับคู่ไม่สำเร็จ", 503);
+    // สภาพสินค้าจากแคตตาล็อก Dataverse (ตามรหัส JST) — ไม่ใช่ของใหม่ = แจ้งในรายการรอนำเข้า
+    const skus = [...new Set((rows.data ?? []).map((i: StageItem) => i.sku).filter(Boolean))];
+    const dv = skus.length ? await sb.from("dv_skus").select("sku_code,jst_sku_id,cond,cond_grade,cond_source").in("jst_sku_id", skus.slice(0, 500)) : { data: [] };
+    const condOf = (sku: string) => { const d = (dv.data ?? []).find((x) => (x.jst_sku_id ?? "").toLowerCase() === sku.toLowerCase()); return d ? { cond: d.cond as string, grade: d.cond_grade as string | null, source: d.cond_source as string } : null; };
     return NextResponse.json({
       run,
       stats: stats.data,
@@ -157,10 +161,12 @@ export async function GET(req: NextRequest) {
           products,
           links.data?.find((l) => l.sku_key === i.sku_key)?.product_id,
         );
+        const cond = condOf(i.sku);
         return {
           ...i,
           match,
-          blockers: readiness(i, match, Boolean(mapping.data)),
+          condition: cond,
+          blockers: readiness(i, match, Boolean(mapping.data), cond),
         };
       }),
     });
@@ -381,6 +387,8 @@ export async function POST(req: NextRequest) {
       });
       if (r.error)
         throw new PosError(`นำเข้าไม่สำเร็จ: ${r.error.message}`, 409);
+      // ติดสภาพสินค้า (ตัวโชว์/ชำรุด/อะไหล่) ให้สินค้าที่เพิ่งนำเข้าทันที — ไม่ต้องรอรอบดึงแคตตาล็อก
+      await sb.rpc("pos_apply_dv_conditions").then(({ error }) => { if (error) console.error("[catalog-import:conditions]", error.message); });
       return runResponse(r.data);
     } else throw new PosError("ไม่รองรับคำสั่งนี้");
     const r = await sb.rpc("pos_catalog_checkpoint", {

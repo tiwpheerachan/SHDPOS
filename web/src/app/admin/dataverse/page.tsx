@@ -10,6 +10,7 @@ import { useToast } from "@/components/toast-host";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt } from "@/lib/money";
 import { SourceTag } from "@/components/admin/sales-sheet";
+import { DvCatalogPanel } from "@/components/admin/dv-catalog-panel";
 
 type Month = { ym: string; lines: number; bills: number; amount: number; unmapped_lines: number; synced_at: string | null };
 type Place = { place_key: string; dv_place_id: string | null; place_name: string | null; channel: string; brand_ids: string[]; branch_id: string | null; matched_by: "none" | "auto" | "manual"; score: number | null; lines: number; last_sale: string | null };
@@ -24,6 +25,7 @@ const monthsBetween = (a: string, b: string) => { const out: string[] = []; let 
 const thisMonth = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
 
 export default function DataversePage() {
+  const [tab, setTab] = useState<"sales" | "catalog">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "catalog" ? "catalog" : "sales"));
   const { L, locale } = useI18n();
   const toast = useToast();
   const [d, setD] = useState<Data | null>(null), [err, setErr] = useState("");
@@ -78,6 +80,14 @@ export default function DataversePage() {
         </span>
       </div>
 
+      <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5 text-[12.5px]">
+        {([["sales", L("ยอดขาย (Lark)", "Sales (Lark)", "销售 (Lark)")], ["catalog", L("แคตตาล็อก & แบรนด์", "Catalog & brands", "目录与品牌")]] as const).map(([v, lb]) => (
+          <button key={v} onClick={() => { setTab(v); const u = new URL(window.location.href); if (v === "catalog") u.searchParams.set("tab", "catalog"); else u.searchParams.delete("tab"); window.history.replaceState(null, "", u.toString()); }}
+            className={`h-9 px-4 rounded-[10px] ${tab === v ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{lb}</button>
+        ))}
+      </div>
+
+      {tab === "catalog" ? <DvCatalogPanel L={L} /> : <>
       <div className="grid sm:grid-cols-3 gap-3">
         <Card className="p-4"><p className="text-xs text-muted">{L("ยอดขายที่ดึงมา", "Sales imported", "已导入销售额")}</p><p className="text-2xl font-semibold tnum">{formatTHB(totals.amount)}</p></Card>
         <Card className="p-4"><p className="text-xs text-muted">{L("บิล", "Bills", "单据")}</p><p className="text-2xl font-semibold tnum">{formatInt(totals.bills)}</p></Card>
@@ -212,6 +222,7 @@ export default function DataversePage() {
           </tbody>
         </table>
       </Card>
+      </>}
     </div>
   );
 }

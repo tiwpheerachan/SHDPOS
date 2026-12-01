@@ -5,6 +5,7 @@
 // =====================================================================
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { dataverseReady, syncLegacyRecent } from "@/lib/server/dataverse";
+import { syncDvCatalog } from "@/lib/server/dv-catalog";
 
 const g = globalThis as unknown as { __dailyJobs?: boolean };
 
@@ -35,5 +36,17 @@ export function startDailyJobs(): void {
     };
     setTimeout(() => void legacy(), 20_000);
     setInterval(() => void legacy(), 15 * 60_000);
+  }
+
+  // แคตตาล็อก Dataverse (สภาพสินค้า/แบรนด์/กลุ่ม/หมวด) ทุก 6 ชั่วโมง · ปิดด้วย DV_CATALOG_SYNC=0
+  if (dataverseReady() && process.env.DV_CATALOG_SYNC !== "0") {
+    const catalog = async () => {
+      try {
+        const r = await syncDvCatalog(supabaseAdmin(), { kind: "auto" });
+        console.log(JSON.stringify({ at: new Date().toISOString(), dv_catalog: r.skus, pos: r.pos }));
+      } catch (e) { console.error("[daily-jobs:dv-catalog]", e instanceof Error ? e.message : e); }
+    };
+    setTimeout(() => void catalog(), 5 * 60_000);
+    setInterval(() => void catalog(), 6 * 3600_000);
   }
 }

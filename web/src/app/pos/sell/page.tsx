@@ -319,6 +319,7 @@ export default function SellPage() {
     const q = query.trim().toLowerCase();
     return branchProducts
       .filter((p) => !filmRollIds.has(p.id))
+      .filter((p) => q || p.unit_condition !== "spare") // อะไหล่: ไม่แสดงในหน้าปกติ — พิมพ์ค้นหา/สแกนถึงเห็น
       .filter((p) => (brandFilter === "all" ? true : p.brand_id === brandFilter))
       .filter((p) => (categoryId === "all" ? true : p.category_id === categoryId))
       .filter((p) => {
@@ -347,16 +348,27 @@ export default function SellPage() {
   // ------------------------------------------------------------------
   // เพิ่มสินค้า
   // ------------------------------------------------------------------
+  // สภาพสินค้า (0117): ขายเป็นของใหม่ได้เฉพาะ normal — ตัวโชว์/ชำรุด/อะไหล่ ติดป้าย + เตือนก่อนขาย
+  const condLabel = (p: Product): string | null => {
+    const c = p.unit_condition ?? "normal";
+    if (c === "normal") return null;
+    const g = p.unit_grade ? ` ${L("เกรด", "grade", "等级")} ${p.unit_grade.toUpperCase()}` : "";
+    return ({ display: L("ตัวโชว์", "Display unit", "展示机") + g, damaged: L("ชำรุด", "Damaged", "残次"), spare: L("อะไหล่", "Spare part", "配件"),
+      sample: L("ตัวอย่าง", "Sample", "样品"), unreviewed: L("รอตรวจสภาพ", "Condition unverified", "待核查状态") } as Record<string, string>)[c] ?? c;
+  };
   const addProduct = useCallback(
     (p: Product) => {
       const sl = stock.get(p.id);
       if (p.is_stocked && sl && availableQty(sl) <= 0) {
         toast.push({ tone: "warn", title: t.pos.outOfStock, body: p.name_th });
       }
+      const cl = condLabel(p);
+      if (cl) toast.push({ tone: "warn", title: L(`ไม่ใช่ของใหม่: ${cl}`, `Not new: ${cl}`, `非全新：${cl}`),
+        body: L("แจ้งสภาพสินค้าให้ลูกค้าทราบก่อนชำระเงิน", "Tell the customer the item's condition before payment", "付款前请告知顾客商品状态") + (p.unit_condition_source === "code" ? L(" · สภาพอ่านจากรหัสสินค้า (ยังไม่ยืนยัน)", " · read from SKU code (unconfirmed)", " · 由编码判断（未确认）") : "") });
       cart.addProduct(p);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stock, t.pos.outOfStock]
+    [stock, t.pos.outOfStock, locale]
   );
 
   function onSearchEnter() {
@@ -1045,6 +1057,11 @@ export default function SellPage() {
                       {promo && (
                         <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-brand text-brandInk inline-flex items-center gap-0.5 shadow-sm"><Tag size={8} />{L("โปร", "Promo", "促销")}</span>
                       )}
+                      {condLabel(p) ? (
+                        <span className={`absolute bottom-1.5 left-1.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-md shadow-sm ${p.unit_condition === "display" ? "bg-[#7950D8] text-white" : p.unit_condition === "damaged" ? "bg-danger text-white" : "bg-ink text-surface"}`}
+                          title={p.unit_condition_source === "code" ? L("อ่านจากรหัสสินค้า ยังไม่ยืนยันใน Dataverse", "Read from SKU code, not yet confirmed in Dataverse", "由编码判断，尚未在 Dataverse 确认") : undefined}>
+                          {condLabel(p)}{p.unit_condition_source === "code" ? "*" : ""}</span>
+                      ) : null}
                       {out ? (
                         <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-danger text-white tnum shadow-sm">{L("หมด", "Out", "缺货")}</span>
                       ) : low ? (

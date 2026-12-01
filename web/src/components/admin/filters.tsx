@@ -156,7 +156,7 @@ export function FilterBar({
   const termName = useMemo(() => new Map(terminals.map((tm) => [tm.id, tm.name ?? tm.code])), [terminals]);
 
   const opt = {
-    brand: brands.map((b) => ({ value: b.id, label: locale === "zh" ? b.name_zh ?? b.name : b.name })),
+    brand: brands.map((b) => ({ value: b.id, label: `${locale === "zh" ? b.name_zh ?? b.name : b.name}${(b as { origin?: string }).origin === "dataverse_auto" ? (locale === "th" ? " · อัตโนมัติ" : locale === "zh" ? " · 自动" : " · auto") : ""}` })),
     branch: branches.map((b) => ({ value: b.id, label: branchName.get(b.id) ?? b.id })),
     province: Array.from(new Set(branches.map((b) => b.province).filter(Boolean))).map((p) => ({ value: p as string, label: p as string })),
     storeType: [

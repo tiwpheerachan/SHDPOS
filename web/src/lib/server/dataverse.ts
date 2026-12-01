@@ -117,13 +117,16 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
     } while (cursor);
 
     // 2) ข้อมูลอ้างอิงสำหรับจับคู่
-    const [branches, brands, mapRows] = await Promise.all([
+    const [branches, brands, mapRows, dvBrandMap] = await Promise.all([
       readAll<Branch>((a, b) => sb.from("branches").select("id,code,name,name_th,brand_id").range(a, b)),
       readAll<{ id: string; name: string; code: string | null }>((a, b) => sb.from("brands").select("id,name,code").range(a, b)),
       readAll<{ place_key: string; branch_id: string | null; matched_by: string }>((a, b) => sb.from("dv_place_map").select("place_key,branch_id,matched_by").range(a, b)),
+      readAll<{ dv_brand_id: string; brand_id: string }>((a, b) => sb.from("dv_brand_map").select("dv_brand_id,brand_id").range(a, b)),
     ]);
     const brandBySlug = new Map<string, string>();
     for (const b of brands) { brandBySlug.set(norm(b.name), b.id); if (b.code) brandBySlug.set(norm(b.code), b.id); }
+    // ตารางแมปรหัสแบรนด์ Dataverse (0116) มาก่อนการเดาจากชื่อ — เช่น "70" → 70mai
+    for (const m of dvBrandMap) brandBySlug.set(norm(m.dv_brand_id), m.brand_id);
     const skuKeys = [...new Set(lines.flatMap((l) => [l.jst_sku_id, l.sku_code]).filter((x): x is string => !!x))];
     const productBySku = new Map<string, string>();
     for (let i = 0; i < skuKeys.length; i += 300) {

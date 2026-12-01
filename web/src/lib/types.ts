@@ -122,6 +122,12 @@ export interface AppUserGrant {
 export interface Product {
   id: string;
   sku: string;
+  /** สภาพสินค้า (0117 จากแคตตาล็อก Dataverse) — ขายเป็นของใหม่ได้เฉพาะ normal */
+  unit_condition?: "normal" | "display" | "damaged" | "spare" | "sample" | "unreviewed";
+  unit_grade?: string | null;
+  /** dataverse = ยืนยันใน MDM แล้ว · code = อ่านจากรหัส (ยังไม่ยืนยัน) */
+  unit_condition_source?: string | null;
+  base_product_id?: string | null;
   brand_id: string | null;
   category_id: string | null;
   kind: ProductKind;

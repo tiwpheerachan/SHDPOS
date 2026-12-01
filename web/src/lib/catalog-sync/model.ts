@@ -169,8 +169,18 @@ export function readiness(
   item: StageItem,
   match: Match,
   mappedWarehouse: boolean,
+  /** สภาพสินค้าจากแคตตาล็อก Dataverse (0116) — ไม่ใช่ normal = ไม่ใช่ของใหม่ */
+  cond?: { cond: string; grade: string | null; source: string } | null,
 ): string[] {
   const issues = [...match.reasons];
+  if (cond && cond.cond !== "normal") {
+    const g = cond.grade ? ` ${cond.grade.toUpperCase()}` : "";
+    const name = ({ display: tr(`ตัวโชว์เกรด${g}`, `display unit grade${g}`, `展示机 ${g}级`), damaged: tr("ชำรุด", "damaged", "残次"), spare: tr("อะไหล่", "spare part", "配件"),
+      sample: tr("ตัวอย่าง", "sample", "样品"), unreviewed: tr("ยังไม่ตรวจสภาพ", "condition unreviewed", "状态未核查") } as Record<string, string>)[cond.cond] ?? cond.cond;
+    issues.push(tr(`ไม่ใช่ของใหม่ (${name}${cond.source === "code" ? " · อ่านจากรหัส" : ""}) — ตรวจราคาและป้ายก่อนเปิดขาย`,
+      `Not a new unit (${name}${cond.source === "code" ? " · from SKU code" : ""}) — check price and label before selling`,
+      `非全新（${name}${cond.source === "code" ? " · 由编码判断" : ""}）— 上架前请核对价格与标识`));
+  }
   if (item.detail_status !== "ok" || !item.detail)
     issues.push(
       item.detail_status === "missing"
