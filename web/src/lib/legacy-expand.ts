@@ -24,6 +24,14 @@ export function legacyChannel(src: string | null | undefined, event: boolean): O
 const lineKind = (t: string | null | undefined) => (!t ? "goods" : /ค่าเดินทาง|上门/.test(t) ? "travel" : /บริการ|安装|服务/.test(t) ? "service" : "goods");
 /** "ขายสินค้า商品销售" → "ขายสินค้า" (ตัดภาษาจีนท้ายข้อความ) */
 export const cleanSaleType = (t: string | null | undefined) => (t ? t.replace(/[\u4e00-\u9fff]+/g, "").trim() || t : null);
+/** ชื่อประเภทการขาย (ค่าไทยจาก Lark/POS) ตามภาษาที่เลือก — ไม่รู้จัก = ค่าเดิม */
+const SALE_TYPE: Record<string, [string, string]> = {
+  "ขายสินค้า": ["Product sale", "商品销售"], "ขายปกติ": ["Regular sale", "正常销售"], "บริการติดตั้ง": ["Installation service", "安装服务"], "บริการ": ["Service", "服务"],
+  "ค่าเดินทาง": ["Home-visit travel fee", "上门安装服务费"], "B2B": ["B2B", "B2B"], "รับสินค้าหน้าร้าน": ["Store pickup", "门店自提"], "เครมสินค้า": ["Warranty claim", "售后"],
+  "โอนเข้าคลัง": ["Transfer to warehouse", "调拨入库"], "คลังจัดส่งผ่านShopee": ["Warehouse ship via Shopee", "仓库发货（Shopee）"], "คลังจัดส่งผ่านnocnoc": ["Warehouse ship via nocnoc", "仓库发货（nocnoc）"],
+  "คืนสินค้า": ["Return", "退货"],
+};
+export const saleTypeLabel = (t: string) => { const x = SALE_TYPE[t.trim()]; return x ? tr(t, x[0], x[1]) : t; };
 /** id พนักงานขายสมมุติของชื่อที่ยังไม่จับคู่ (แสดงชื่อตาม Lark ได้ทุกหน้า) */
 export const larkPersonId = (key: string) => `larkp:${key}`;
 /** ช่วงก่อนหน้า: [branch, date, event 0|1, bills, amount] */
@@ -46,7 +54,7 @@ export function expandLegacy(c: LegacyCompact): { orders: Order[]; pseudoBranche
     const br = rawBr || "lark:unknown";
     if (br.startsWith("lark:") && !pseudo.has(br)) {
       const pl = c.places[br.slice(5)];
-      const nm = pl?.[0] || (ev ? "อีเวนต์ (ระบบเดิม)" : "ร้านที่ยังไม่จับคู่");
+      const nm = pl?.[0] || (ev ? tr("อีเวนต์ (ระบบเดิม)", "Event (legacy)", "活动（旧系统）") : tr("ร้านที่ยังไม่จับคู่", "Unmapped store", "未匹配门店"));
       pseudo.set(br, { id: br, code: ev ? "EVENT" : "LARK", name: nm, name_th: nm, brand_id: null, province: null, branch_type: ev ? "popup" : "brand_shop", is_active: true } as unknown as Branch);
     }
     let total = 0, disc = 0;

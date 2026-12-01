@@ -32,6 +32,7 @@ import {
 import type { Order } from "@/lib/types";
 import { FinanceCompare, compareRange, rangeText, type Cmp } from "@/components/admin/finance-compare";
 import { FinanceAI } from "@/components/admin/finance-ai";
+import { saleTypeLabel } from "@/lib/legacy-expand";
 
 type DF = { source: "all" | "pos" | "lark"; bucket: string[]; channel: string[] };
 const DF0: DF = { source: "all", bucket: [], channel: [] };
@@ -190,7 +191,7 @@ export default function AdminFinancePage() {
   const channels = useMemo(() => [...groupSum(rows, (r) => r.channel, (r) => r.amount).entries()].map(([c, v]) => ({ c, v, p: prevRows.filter((r) => r.channel === c).reduce((s, r) => s + r.amount, 0) })).sort((a, b) => b.v - a.v), [rows, prevRows]);
   const revType = useMemo(() => {
     const m = new Map<string, number>();
-    for (const o of current) { if (!isCountedSale(o)) continue; for (const i of o.items) { const t2 = i.sale_type || (i.kind === "service" ? L("บริการ", "Service", "服务") : L("ขายสินค้า", "Product sale", "商品销售")); m.set(t2, (m.get(t2) ?? 0) + (Number(i.line_total) || 0)); } }
+    for (const o of current) { if (!isCountedSale(o)) continue; for (const i of o.items) { const t2 = i.sale_type ? saleTypeLabel(i.sale_type) : i.kind === "service" ? L("บริการ", "Service", "服务") : L("ขายสินค้า", "Product sale", "商品销售"); m.set(t2, (m.get(t2) ?? 0) + (Number(i.line_total) || 0)); } }
     return [...m.entries()].map(([label, v]) => ({ label, v })).filter((x) => Math.abs(x.v) > 0.5).sort((a, b) => b.v - a.v);
   }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
   const refundByBranch = useMemo(() => [...groupSum(refunds, (r) => r.branch, (r) => r.amount).entries()].map(([id, v]) => ({ id, v, base: bTable.find((b) => b.id === id)?.received ?? 0 })).sort((a, b) => b.v - a.v), [refunds, bTable]);
@@ -344,7 +345,7 @@ export default function AdminFinancePage() {
       </div>
 
       {/* ===== นักวิเคราะห์ AI ===== */}
-      <FinanceAI L={L} disabled={loading || !rows.length} sig={`${+filter.from}|${+filter.to}|${filter.branchIds.join()}|${filter.brandIds.join()}|${JSON.stringify(df)}|${JSON.stringify(cmp)}|${rows.length}|${prevRows.length}`} summary={aiSummary} />
+      <FinanceAI L={L} lang={locale} disabled={loading || !rows.length} sig={`${+filter.from}|${+filter.to}|${filter.branchIds.join()}|${filter.brandIds.join()}|${JSON.stringify(df)}|${JSON.stringify(cmp)}|${rows.length}|${prevRows.length}`} summary={aiSummary} />
 
       {/* ===== เทียบผลประกอบการ ===== */}
       <FinanceCompare L={L} locale={locale} loading={loading || loadingC} mode={cmp} onMode={setCmp}
@@ -404,7 +405,7 @@ export default function AdminFinancePage() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <Card className="p-4">
           <p className="font-semibold text-[14px] flex items-center gap-1.5"><Landmark size={15} className="text-muted" />{L("ธนาคารที่รับเงิน", "Receiving banks", "收款银行")}</p>
-          <p className="text-[11.5px] text-muted mb-3">{L("บัตร · QR · โอน รวมชื่อที่สะกดต่างกัน (kbank / กสิกร / THQRKBANK → KBank) · — = บันทึกไม่ครบ", "Card · QR · transfer, spelling merged (kbank / กสิกร / THQRKBANK → KBank) · — = not recorded", "刷卡·二维码·转账，合并不同拼写 · — = 未记录")}</p>
+          <p className="text-[11.5px] text-muted mb-3">{L("บัตร · QR · โอน รวมชื่อที่สะกดต่างกัน (kbank / กสิกร / THQRKBANK → KBank) · — = บันทึกไม่ครบ", "Card · QR · transfer · different spellings merged (kbank / Kasikorn / THQRKBANK → KBank) · — = not recorded", "刷卡·二维码·转账 · 合并不同写法（kbank / 开泰 / THQRKBANK → KBank）· — = 未记录")}</p>
           <div className="space-y-2">
             {banks.slice(0, 10).map((b) => {
               const max = banks[0]?.total || 1;
@@ -531,7 +532,7 @@ export default function AdminFinancePage() {
           {opsErr ? <p className="text-sm text-danger">{opsErr}</p> : !ops ? <p className="text-sm text-muted">{L("กำลังโหลด…", "Loading…", "加载中…")}</p> : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <OpsTile icon={<Receipt size={14} />} label={L("ใบกำกับภาษีที่ออก", "Tax invoices issued", "已开发票")} value={formatInt(ops.tax_invoices.n)}
-                sub={L(`${formatTHB(ops.tax_invoices.amount, false)} · VAT ${formatTHB(ops.tax_invoices.vat, false)}${ops.tax_invoices.cancelled ? ` · ยกเลิก ${ops.tax_invoices.cancelled}` : ""}`, `${formatTHB(ops.tax_invoices.amount, false)} · VAT ${formatTHB(ops.tax_invoices.vat, false)}`, `${formatTHB(ops.tax_invoices.amount, false)} · 税 ${formatTHB(ops.tax_invoices.vat, false)}`)} />
+                sub={L(`${formatTHB(ops.tax_invoices.amount, false)} · VAT ${formatTHB(ops.tax_invoices.vat, false)}${ops.tax_invoices.cancelled ? ` · ยกเลิก ${ops.tax_invoices.cancelled}` : ""}`, `${formatTHB(ops.tax_invoices.amount, false)} · VAT ${formatTHB(ops.tax_invoices.vat, false)}${ops.tax_invoices.cancelled ? ` · ${ops.tax_invoices.cancelled} cancelled` : ""}`, `${formatTHB(ops.tax_invoices.amount, false)} · 税额 ${formatTHB(ops.tax_invoices.vat, false)}${ops.tax_invoices.cancelled ? ` · 作废 ${ops.tax_invoices.cancelled}` : ""}`)} />
               <OpsTile icon={<Clock size={14} />} label={L("คำขอใบกำกับค้าง", "Pending invoice requests", "待开发票申请")} value={formatInt(ops.tax_requests_pending)} warn={ops.tax_requests_pending > 0} sub={L("รอออกใบกำกับภาษีเต็มรูป", "Awaiting full tax invoice", "待开具正式发票")} />
               <OpsTile icon={<RotateCcw size={14} />} label={L("ใบลดหนี้", "Credit notes", "贷项通知单")} value={formatInt(ops.credit_notes.n)} sub={L(`${formatTHB(ops.credit_notes.amount, false)} · VAT ${formatTHB(ops.credit_notes.vat, false)}`, `${formatTHB(ops.credit_notes.amount, false)} · VAT ${formatTHB(ops.credit_notes.vat, false)}`, `${formatTHB(ops.credit_notes.amount, false)} · 税 ${formatTHB(ops.credit_notes.vat, false)}`)} />
               <OpsTile icon={<CalendarCheck size={14} />} label={L("ปิดงวดบัญชี", "Period close", "会计期间结账")} value={latestPeriod ?? "—"} warn={posBranches > 0 && closedPrev < posBranches}
@@ -557,7 +558,7 @@ export default function AdminFinancePage() {
             {issues.map((i) => {
               const label = ({
                 no_method: [L("ไม่ระบุวิธีชำระ", "No payment method", "未注明支付方式"), L("ระบบเดิมไม่ได้บันทึกว่าจ่ายด้วยอะไร", "Legacy didn't record how it was paid", "旧系统未记录支付方式")],
-                no_bank: [L("บัตร/QR/โอน ไม่ระบุธนาคาร", "Card/QR/transfer without bank", "刷卡/二维码/转账未注明银行"), L("ช่องธนาคารว่าง หรือกรอกเป็นคำอื่น เช่น “ทำแล้ว”", "Bank empty or free text like “ทำแล้ว”", "银行为空或填写了其他内容")],
+                no_bank: [L("บัตร/QR/โอน ไม่ระบุธนาคาร", "Card/QR/transfer without bank", "刷卡/二维码/转账未注明银行"), L("ช่องธนาคารว่าง หรือกรอกเป็นคำอื่น เช่น “ทำแล้ว”", "Bank field empty or filled with other text, e.g. “done”", "银行栏为空或填写了其他文字（如“已完成”）")],
                 pos_no_ref: [L("POS: บัตร/โอน ไม่มีเลขอ้างอิง", "POS: card/transfer without reference", "POS：刷卡/转账无参考号"), L("ไม่มีเลขอนุมัติ/เลขอ้างอิง จับคู่ statement ไม่ได้", "No approval/reference no.", "无授权/参考号")],
                 unmapped_place: [L("ร้าน Lark ที่ยังไม่จับคู่สาขา", "Lark stores not mapped to a branch", "未匹配门店的 Lark 店铺"), L("ยอดนี้ไม่ลงสาขาใดในระบบ", "These sales don't belong to any branch yet", "此销售未归属任何门店")],
               } as Record<string, [string, string]>)[i.key];

@@ -11,7 +11,7 @@ type L3 = (th: string, en: string, zh: string) => string;
 type Analysis = { headline: string; why: string[]; actions: string[]; risks: string[]; followups: string[] };
 type Msg = { role: "user" | "assistant"; content: string };
 
-export function FinanceAI({ L, summary, sig, disabled }: { L: L3; summary: () => unknown; sig: string; disabled?: boolean }) {
+export function FinanceAI({ L, lang, summary, sig, disabled }: { L: L3; lang: string; summary: () => unknown; sig: string; disabled?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [a, setA] = useState<Analysis | null>(null);
@@ -27,7 +27,7 @@ export function FinanceAI({ L, summary, sig, disabled }: { L: L3; summary: () =>
     setBusy(true); setErr(""); setChat([]);
     try {
       snap.current = summary();
-      const r = await fetch("/api/ai/finance", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "analyze", summary: snap.current }) });
+      const r = await fetch("/api/ai/finance", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "analyze", lang, summary: snap.current }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       setA(j.analysis); setProvider(j.provider); setDoneSig(sig);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
@@ -36,7 +36,7 @@ export function FinanceAI({ L, summary, sig, disabled }: { L: L3; summary: () =>
     const t = text.trim(); if (!t || asking) return;
     const history = [...chat]; setChat([...history, { role: "user", content: t }]); setQ(""); setAsking(true);
     try {
-      const r = await fetch("/api/ai/finance", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "chat", summary: snap.current ?? summary(), history, question: t }) });
+      const r = await fetch("/api/ai/finance", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "chat", lang, summary: snap.current ?? summary(), history, question: t }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       setChat((c) => [...c, { role: "assistant", content: j.answer }]);
     } catch (e) { setChat((c) => [...c, { role: "assistant", content: `⚠ ${e instanceof Error ? e.message : String(e)}` }]); } finally { setAsking(false); }

@@ -68,20 +68,22 @@ export async function POST(req: NextRequest) {
   if (!authz.allowed || !hasPerm(profile.email, authz, "finance.view")) return reply({ error: "ไม่มีสิทธิ์ดูการเงิน" }, 403);
   const provider = pick();
   if (!provider) return reply({ error: "ยังไม่ได้ตั้งค่า AI (ANTHROPIC_API_KEY หรือ DEEPSEEK_API_KEY)" }, 503);
-  const b = (await req.json().catch(() => null)) as { mode?: "analyze" | "chat"; summary?: unknown; history?: Msg[]; question?: string } | null;
+  const b = (await req.json().catch(() => null)) as { mode?: "analyze" | "chat"; lang?: string; summary?: unknown; history?: Msg[]; question?: string } | null;
   if (!b?.summary) return reply({ error: "ไม่มีข้อมูลสรุป" }, 400);
   const summary = JSON.stringify(b.summary).slice(0, 60_000);
+  // ภาษาของคำตอบ = ภาษาที่ผู้ใช้เลือกในแอป (ชื่อสาขา/ธนาคารคงตามข้อมูล)
+  const langLine = b.lang === "en" ? "Respond in English. Keep branch/bank names as given." : b.lang === "zh" ? "请用简体中文回答。门店/银行名称保持原样。" : "ตอบเป็นภาษาไทย ชื่อสาขา/ธนาคารคงตามข้อมูล";
   try {
     if (b.mode === "chat") {
       const q = String(b.question ?? "").slice(0, 1000);
       if (!q) return reply({ error: "ไม่มีคำถาม" }, 400);
       const history = (b.history ?? []).slice(-8).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content).slice(0, 4000) })) as Msg[];
       const messages: Msg[] = [{ role: "user", content: `Finance data:\n${summary}` }, { role: "assistant", content: "รับทราบข้อมูลแล้ว" }, ...history,
-        { role: "user", content: `${q}\n(ตอบสั้น กระชับ อ้างตัวเลขจากข้อมูลเท่านั้น ถ้าข้อมูลไม่พอให้บอกตรง ๆ)` }];
+        { role: "user", content: `${q}\n(${langLine} Be brief, cite only numbers from the data, say so plainly if the data is insufficient.)` }];
       const text = provider === "anthropic" ? await callAnthropic(messages) : await callDeepseek(messages, false);
       return reply({ provider, answer: text.trim() });
     }
-    const messages: Msg[] = [{ role: "user", content: `Finance data:\n${summary}\n\n${SCHEMA_HINT}` }];
+    const messages: Msg[] = [{ role: "user", content: `Finance data:\n${summary}\n\n${SCHEMA_HINT}\n${langLine}` }];
     const text = provider === "anthropic" ? await callAnthropic(messages) : await callDeepseek(messages, true);
     const a = parseJson(text);
     return reply({ provider, analysis: { headline: String(a.headline ?? ""), why: strs(a.why, 5), actions: strs(a.actions, 5), risks: strs(a.risks, 4), followups: strs(a.followups, 4) } });
