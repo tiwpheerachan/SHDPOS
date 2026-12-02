@@ -66,15 +66,15 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
   const reset = () => { setBrands([]); setConds([]); setSale("all"); setPstate("all"); setStock("all"); setSold("all"); setPmin(""); setPmax(""); setQ(""); setExcluded(new Set()); };
 
   const ACTIONS: { k: BulkKind; icon: React.ReactNode; t: string; d: string; tone: string; disabled?: string }[] = [
-    { k: "sheet", icon: <Sheet size={18} />, t: L("ตาราง Excel บนเว็บ", "Web Excel sheet", "网页 Excel 表格"), d: L("กรอกเหมือน Excel · วางจาก Excel · ร่าง/แชร์ได้ · ตรวจกฎ + AI", "Type like Excel · paste · drafts/share · rules + AI", "像 Excel 填写 · 可粘贴 · 草稿/共享"), tone: "from-[#7C6CF5] to-[#9C90FC]" },
-    { k: "dialog", icon: <Tag size={18} />, t: L("หน้าต่างเดียว", "One dialog", "单窗口"), d: L(`ตั้งโปร/ราคาปกติทุกตัวพร้อมกัน (≤ ${dialogMax} รายการ)`, `Promo or list price for all (≤ ${dialogMax})`, `一次设置（≤ ${dialogMax}）`), tone: "from-brand to-[#2B3F7A]", disabled: willSend > dialogMax ? L(`เลือกไว้ ${formatInt(willSend)} — เกิน ${dialogMax}`, `${formatInt(willSend)} selected — over ${dialogMax}`, `超过 ${dialogMax}`) : undefined },
-    { k: "export", icon: <FileDown size={18} />, t: L("ดาวน์โหลดเทมเพลต", "Download template", "下载模板"), d: L("กรอกในไฟล์ Excel แล้วนำเข้ากลับ", "Fill in Excel, then import", "在 Excel 中填写后导入"), tone: "from-[#2FA37A] to-[#5FC9A0]" },
-    { k: "import", icon: <FileUp size={18} />, t: L("นำเข้าไฟล์ราคา", "Import price file", "导入价格文件"), d: L("AI อ่านคอลัมน์ + ตรวจราคา · ย้อนกลับได้", "AI reads columns + checks prices · revertible", "AI 识别并检查 · 可撤回"), tone: "from-[#E08A5E] to-[#F2B38F]" },
+    { k: "sheet", icon: <Sheet size={13} />, t: L("ตาราง Excel บนเว็บ", "Web Excel sheet", "网页 Excel 表格"), d: L("กรอกเหมือน Excel · วางจาก Excel · ร่าง/แชร์ได้ · ตรวจกฎ + AI", "Type like Excel · paste · drafts/share · rules + AI", "像 Excel 填写 · 可粘贴 · 草稿/共享"), tone: "from-[#7C6CF5] to-[#9C90FC]" },
+    { k: "dialog", icon: <Tag size={13} />, t: L("หน้าต่างเดียว", "One dialog", "单窗口"), d: L(`ตั้งโปร/ราคาปกติทุกตัวพร้อมกัน (≤ ${dialogMax} รายการ)`, `Promo or list price for all (≤ ${dialogMax})`, `一次设置（≤ ${dialogMax}）`), tone: "from-brand to-[#2B3F7A]", disabled: willSend > dialogMax ? L(`เลือกไว้ ${formatInt(willSend)} — เกิน ${dialogMax}`, `${formatInt(willSend)} selected — over ${dialogMax}`, `超过 ${dialogMax}`) : undefined },
+    { k: "export", icon: <FileDown size={13} />, t: L("ดาวน์โหลดเทมเพลต", "Download template", "下载模板"), d: L("กรอกในไฟล์ Excel แล้วนำเข้ากลับ", "Fill in Excel, then import", "在 Excel 中填写后导入"), tone: "from-[#2FA37A] to-[#5FC9A0]" },
+    { k: "import", icon: <FileUp size={13} />, t: L("นำเข้าไฟล์ราคา", "Import price file", "导入价格文件"), d: L("AI อ่านคอลัมน์ + ตรวจราคา · ย้อนกลับได้", "AI reads columns + checks prices · revertible", "AI 识别并检查 · 可撤回"), tone: "from-[#E08A5E] to-[#F2B38F]" },
   ];
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black/45 grid place-items-center p-3 sm:p-6" onClick={busy ? undefined : onClose}>
-      <div className="w-full max-w-6xl max-h-[94vh] rounded-[22px] bg-surface border border-line shadow-pop flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[80] bg-black/35 flex justify-end" onClick={busy ? undefined : onClose}>
+      <div className="w-full sm:w-[min(1000px,94vw)] h-full bg-surface border-l border-line shadow-pop flex flex-col overflow-hidden drawer-in" onClick={(e) => e.stopPropagation()}>
         {/* หัว */}
         <div className="relative px-5 py-4 bg-gradient-to-r from-brand via-[#22356B] to-[#4B3FB8] text-white">
           <div className="flex items-start gap-3">
@@ -91,9 +91,9 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] overflow-hidden">
           {/* ตัวกรอง */}
-          <div className="p-4 space-y-4 overflow-auto border-b lg:border-b-0 lg:border-r border-line bg-surface2/40">
+          <div className="p-4 space-y-4 overflow-auto border-b md:border-b-0 md:border-r border-line bg-surface2/40">
             <div className="flex items-center gap-2">
               <p className="text-[13px] font-semibold mr-auto">{L("ตัวกรอง", "Filters", "筛选")}{active ? <span className="ml-1.5 text-[11px] px-1.5 py-0.5 rounded-full bg-coral text-white">{active}</span> : null}</p>
               {active ? <button onClick={reset} className="text-[11.5px] text-muted inline-flex items-center gap-1 hover:text-ink"><RotateCcw size={12} />{L("ล้างทั้งหมด", "Reset", "重置")}</button> : null}
@@ -165,18 +165,18 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
         </div>
 
         {/* วิธีตั้งราคา */}
-        <div className="border-t border-line p-4 bg-surface">
+        <div className="border-t border-line px-4 py-3 bg-surface">
           {err ? <p className="mb-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[12px] text-danger flex items-center gap-1.5"><AlertTriangle size={13} />{err}</p> : null}
           {progress ? <div className="mb-3"><div className="h-2 rounded-full bg-line overflow-hidden"><div className="h-full bg-gradient-to-r from-[#7C6CF5] to-[#9C90FC] transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} /></div>
             <p className="text-[11.5px] text-muted mt-1 flex items-center gap-1.5"><Store size={12} />{L(`กำลังเพิ่มเข้าระบบขาย ${formatInt(progress.done)} / ${formatInt(progress.total)} — อย่าปิดหน้านี้`, `Adding to POS ${formatInt(progress.done)} / ${formatInt(progress.total)} — keep this page open`, `正在添加 ${formatInt(progress.done)} / ${formatInt(progress.total)}`)}</p></div> : null}
-          <p className="text-[12px] text-muted mb-2 flex items-center gap-1.5"><Boxes size={13} />{L(`เลือกวิธีตั้งราคาให้ ${formatInt(willSend)} รายการ`, `Choose how to price ${formatInt(willSend)} items`, `选择 ${formatInt(willSend)} 项的定价方式`)}</p>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {ACTIONS.map((a) => { const dis = busy || (a.k !== "import" && !willSend) || !!a.disabled; return (
-              <button key={a.k} disabled={dis} onClick={() => onRun(a.k, chosen)} className="group text-left rounded-2xl border border-line p-3 hover:border-coral/60 hover:shadow-card transition disabled:opacity-45 disabled:hover:shadow-none disabled:hover:border-line">
-                <span className={`w-10 h-10 rounded-xl bg-gradient-to-br ${a.tone} text-white grid place-items-center shadow-sm`}>{busy && a.k !== "import" ? <Loader2 size={17} className="animate-spin" /> : a.icon}</span>
-                <span className="mt-2 block text-[13px] font-semibold">{a.t}</span>
-                <span className="block text-[11.5px] text-muted leading-snug">{a.disabled ?? a.d}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] text-muted inline-flex items-center gap-1.5 mr-1"><Boxes size={13} />{L(`ตั้งราคา ${formatInt(willSend)} รายการด้วย:`, `Price ${formatInt(willSend)} items with:`, `为 ${formatInt(willSend)} 项定价：`)}</span>
+            {ACTIONS.map((a, i) => { const dis = busy || (a.k !== "import" && !willSend) || !!a.disabled; return (
+              <button key={a.k} disabled={dis} onClick={() => onRun(a.k, chosen)} title={a.disabled ?? a.d}
+                className={`h-9 pl-1.5 pr-3 rounded-xl text-[12.5px] font-medium inline-flex items-center gap-2 transition disabled:opacity-40 ${i === 0 ? "bg-gradient-to-r from-[#7C6CF5] to-[#9C90FC] text-white shadow-sm hover:brightness-105" : "border border-line hover:border-coral/60 hover:bg-coral/[0.05]"}`}>
+                <span className={`w-6 h-6 rounded-lg grid place-items-center ${i === 0 ? "bg-white/20" : `bg-gradient-to-br ${a.tone} text-white`}`}>{busy && a.k !== "import" ? <Loader2 size={13} className="animate-spin" /> : a.icon}</span>{a.t}
               </button>); })}
+          </div>
           </div>
         </div>
       </div>
