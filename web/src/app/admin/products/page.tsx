@@ -20,13 +20,15 @@ import { formatTHB, formatInt } from "@/lib/money";
 import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, ruleValue, toBkkYmd, type PriceMode, type PriceRule, type PriceScope, type PriceType, type Rounding } from "@/lib/pricing/rules";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { CatalogTable } from "@/components/admin/catalog-table";
+import { PricingWorkspace } from "@/components/admin/pricing-workspace";
 
 type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
 type Ref = { id: string; name: string; origin?: string | null };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };
 type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; commission: boolean; commission_view: boolean } };
-type Tab = "products" | "pos" | "prices" | "stock" | "history" | "commission" | "film";
+type Tab = "products" | "pricing" | "stock" | "commission" | "film";
+type Sub = "list" | "period" | "history";
 const baht = (n: number) => formatTHB(n, false);
 const pct = (list: number, price: number) => (list > 0 ? Math.round(((list - price) / list) * 1000) / 10 : 0);
 
@@ -42,8 +44,11 @@ function ProductsInner() {
 function ProductsLive() {
   const { L, locale } = useI18n();
   const sp = useSearchParams(), router = useRouter();
-  const tab = (sp.get("tab") as Tab) || "products";
-  const setTab = (t: Tab) => { const u = new URLSearchParams(sp.toString()); u.set("tab", t); router.replace(`/admin/products?${u}`, { scroll: false }); };
+  // 2 แท็บหลัก: สินค้า | ตั้งราคา (ราคาหลัก · ราคาช่วงเวลา · ประวัติ) · สต๊อก/ค่าคอม/ฟิล์ม เป็นปุ่มเพิ่มเติม — ลิงก์เดิม ?tab=pos|prices|history ยังใช้ได้
+  const rawTab = sp.get("tab") ?? "products";
+  const tab: Tab = rawTab === "pos" || rawTab === "prices" || rawTab === "history" ? "pricing" : (["products", "pricing", "stock", "commission", "film"].includes(rawTab) ? rawTab as Tab : "products");
+  const sub: Sub = rawTab === "prices" ? "period" : rawTab === "history" ? "history" : ((sp.get("sub") as Sub) || "list");
+  const setTab = (t: Tab, s?: Sub) => { const u = new URLSearchParams(sp.toString()); u.set("tab", t); if (s) u.set("sub", s); else u.delete("sub"); router.replace(`/admin/products?${u}`, { scroll: false }); };
   const toast = useToast();
   const [data, setData] = useState<Data | null>(null), [err, setErr] = useState("");
   const load = useCallback(async () => {
@@ -81,28 +86,32 @@ function ProductsLive() {
               {editMode ? <Unlock size={14} /> : <Lock size={14} />}{L("เปิดโหมดแก้ไข", "Enable editing", "开启编辑")}
             </label>
           ) : null}
-          {data ? <Button variant="ghost" onClick={() => setExportOpen(true)}><FileDown size={15} />{L("ดาวน์โหลดเทมเพลต", "Download template", "下载模板")}</Button> : null}
-          {perms && (perms.period || perms.list) ? <Button variant="soft" onClick={() => setImportOpen(true)}><FileUp size={15} />{L("นำเข้าราคา", "Import prices", "导入价格")}</Button> : null}
-          {perms?.period ? <Button variant="primary" onClick={() => setRuleDraft({ scope: "sku" })}><Layers size={15} />{L("ตั้งราคารายกลุ่มสินค้า", "Group pricing", "按商品组定价")}</Button> : null}
+          {data && tab === "pricing" ? <Button variant="ghost" onClick={() => setExportOpen(true)}><FileDown size={15} />{L("ดาวน์โหลดเทมเพลต", "Download template", "下载模板")}</Button> : null}
+          {perms && tab === "pricing" && (perms.period || perms.list) ? <Button variant="soft" onClick={() => setImportOpen(true)}><FileUp size={15} />{L("นำเข้าราคา", "Import prices", "导入价格")}</Button> : null}
+          {perms?.period && tab === "pricing" ? <Button variant="primary" onClick={() => setRuleDraft({ scope: "sku" })}><Layers size={15} />{L("ตั้งราคารายกลุ่มสินค้า", "Group pricing", "按商品组定价")}</Button> : null}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {tab === "pricing" ? <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi icon={<Boxes size={16} />} tint="bg-lavender/25" label={L("สินค้าทั้งหมด", "Products", "商品总数")} value={formatInt(kpi.all)} />
         <Kpi icon={<CheckCircle2 size={16} />} tint="bg-mint/45" label={L("เปิดขาย", "On sale", "在售")} value={formatInt(kpi.active)} sub={kpi.all - kpi.active ? L(`ปิดขาย ${kpi.all - kpi.active}`, `${kpi.all - kpi.active} off sale`, `未上架 ${kpi.all - kpi.active}`) : undefined} />
         <Kpi icon={<AlertTriangle size={16} />} tint="bg-peach/45" label={L("รอตั้งราคา", "Missing price", "待定价")} value={formatInt(kpi.noPrice)} />
         <Kpi icon={<Tag size={16} />} tint="bg-coral/20" label={L("ใช้ราคาช่วงเวลาอยู่", "On period price now", "正在使用时段价")} value={formatInt(kpi.special)} />
-      </div>
+      </div> : null}
 
-      <Segmented<Tab> value={tab} onChange={setTab} options={[
-        { value: "products", label: <span className="inline-flex items-center gap-1.5"><Package size={14} />{L("สินค้าทุกแบรนด์", "All products", "全部商品")}</span> },
-        { value: "pos", label: <span className="inline-flex items-center gap-1.5"><Store size={14} />{L("สินค้าใน POS (ตั้งราคาหลายรายการ)", "In POS (bulk pricing)", "POS 商品（批量定价）")}</span> },
-        { value: "prices", label: <span className="inline-flex items-center gap-1.5"><CalendarRange size={14} />{L("ราคาช่วงเวลา", "Period prices", "时段价格")}</span> },
-        { value: "stock", label: <span className="inline-flex items-center gap-1.5"><Warehouse size={14} />{L("สต๊อกสาขา", "Branch stock", "门店库存")}</span> },
-        { value: "history", label: <span className="inline-flex items-center gap-1.5"><History size={14} />{L("ประวัติราคา", "Price history", "价格历史")}</span> },
-        ...(data?.perms.commission || data?.perms.commission_view ? [{ value: "commission" as Tab, label: <span className="inline-flex items-center gap-1.5"><Coins size={14} />{L("ค่าคอมมิชชัน", "Commission", "佣金")}</span> }] : []),
-        { value: "film" as Tab, label: <span className="inline-flex items-center gap-1.5"><Car size={14} />{L("งานติดฟิล์ม", "Car film", "汽车贴膜")}</span> },
-      ]} />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-2xl border border-line bg-surface2/70 p-1">
+          {([["products", <Package key="p" size={15} />, L("สินค้า", "Products", "商品")], ["pricing", <Tag key="t" size={15} />, L("ตั้งราคา", "Pricing", "定价")]] as const).map(([v, icon, label]) => (
+            <button key={v} onClick={() => setTab(v)} className={`h-10 px-5 rounded-xl text-[13.5px] inline-flex items-center gap-2 transition ${tab === v ? "bg-surface shadow-sm font-semibold text-ink" : "text-muted hover:text-ink"}`}>{icon}{label}</button>
+          ))}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 text-[12px]">
+          <span className="text-muted mr-1">{L("เพิ่มเติม", "More", "更多")}:</span>
+          <button onClick={() => setTab("stock")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "stock" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Warehouse size={13} />{L("สต๊อกสาขา", "Branch stock", "门店库存")}</button>
+          {data?.perms.commission || data?.perms.commission_view ? <button onClick={() => setTab("commission")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "commission" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Coins size={13} />{L("ค่าคอมมิชชัน", "Commission", "佣金")}</button> : null}
+          <button onClick={() => setTab("film")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "film" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Car size={13} />{L("งานติดฟิล์ม", "Car film", "汽车贴膜")}</button>
+        </div>
+      </div>
 
       {editMode ? <p className="rounded-xl border border-warn/40 bg-warn/8 px-4 py-2.5 text-[12.5px] flex items-center gap-2"><Unlock size={14} className="text-warn shrink-0" />{L("โหมดแก้ไขเปิดอยู่ — การเปลี่ยนราคามีผลกับหน้าร้านทุกสาขาตามช่วงที่ตั้งทันที · ปิดสวิตช์เมื่อแก้เสร็จ", "Editing is on — price changes apply to POS immediately within their window · switch off when done", "编辑模式已开启 — 价格变更将按设定立即在门店生效 · 完成后请关闭")}</p>
         : canEditAny ? <p className="text-[11.5px] text-muted flex items-center gap-1.5"><Lock size={12} />{L("ล็อกการแก้ไขอยู่ (กันแก้ผิดโดยไม่ตั้งใจ) — ติ๊ก “เปิดโหมดแก้ไข” เมื่อต้องการตั้งราคา", "Editing is locked to prevent mistakes — tick “Enable editing” to change prices", "编辑已锁定以防误操作 — 勾选“开启编辑”后才能改价")}</p> : null}
@@ -112,16 +121,19 @@ function ProductsLive() {
         branchName={(id) => { const b = view.branches.find((x) => x.id === id); return b ? (locale === "th" ? b.name_th ?? b.name : b.name) : id; }}
         onListPrice={(id) => { const p = view.products.find((x) => x.id === id); if (p) setListEdit(p); }} onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })}
         onReview={setReviewId} onHistory={(id) => { const p = view.products.find((x) => x.id === id); if (p) setTimeline(p); }} /> : null}
-      {view && tab === "pos" ? <ProductsTab data={view} onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })} onReview={setReviewId} onListPrice={setListEdit} onHistory={setTimeline} /> : null}
-      {view && tab === "prices" ? <PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} /> : null}
+      {view && tab === "pricing" ? <PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
+        sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
+        periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
+        historyView={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />}
+        onListPrice={(p, preset) => setListEdit({ ...(p as P), ...(preset ? { presetPrice: preset.price, presetReason: preset.reason } : {}) })}
+        onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })} onHistory={(p) => setTimeline(p as P)} onReview={setReviewId} /> : null}
       {tab === "stock" ? <BranchStockTab /> : null}
       {tab === "film" ? <FilmSettingsTab editMode={editMode} /> : null}
-      {tab === "history" ? <PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} /> : null}
       {view && tab === "commission" ? <CommissionTab products={view.products} brands={view.brands} categories={view.categories} branches={view.branches} canManage={view.perms.commission} /> : null}
 
       {ruleDraft && view ? <PriceRuleDrawer data={view} initial={ruleDraft} onClose={() => setRuleDraft(null)} onSaved={() => { setRuleDraft(null); void load(); toast.push({ tone: "ok", title: L("บันทึกราคาช่วงเวลาแล้ว — หน้าร้านจะใช้ราคานี้ตามช่วงที่ตั้ง", "Period price saved — POS will apply it in the set window", "时段价格已保存 — 门店将在设定期间自动使用") }); }} /> : null}
       {exportOpen && data ? <ExportTemplateModal data={data} onClose={() => setExportOpen(false)} /> : null}
-      {importOpen && view ? <ImportPricesModal data={view} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); void load(); setTab("history"); }} /> : null}
+      {importOpen && view ? <ImportPricesModal data={view} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); void load(); setTab("pricing", "history"); }} /> : null}
       {timeline && view ? <ProductPriceTimeline product={timeline} canEdit={{ list: view.perms.list, period: view.perms.period }} onClose={() => setTimeline(null)}
         onRestoreList={(price) => { const p = timeline; setTimeline(null); setListEdit({ ...p, presetPrice: price, presetReason: L("นำราคาเดิมกลับมาใช้", "Restore previous price", "恢复原价") }); }}
         onReuseRule={(r) => { const p = timeline; setTimeline(null); setRuleDraft({ name: String(r.name ?? ""), price_type: r.price_type as PriceType, scope: (r.scope as PriceScope) ?? "sku", brand_id: (r.brand_id as string) ?? null, category_id: (r.category_id as string) ?? null,
@@ -143,96 +155,6 @@ function Kpi({ icon, tint, label, value, sub }: { icon: React.ReactNode; tint: s
 }
 
 // ═════════════ แท็บสินค้า ═════════════
-function ProductsTab({ data, onRule, onReview, onListPrice, onHistory }: { data: Data; onRule: (ids: string[], locked?: boolean) => void; onReview: (id: string) => void; onListPrice: (p: P) => void; onHistory: (p: P) => void }) {
-  const { L, locale } = useI18n();
-  const [q, setQ] = useState(""), [brand, setBrand] = useState(""), [cat, setCat] = useState(""), [status, setStatus] = useState<"all" | "on" | "off" | "noprice" | "special">("all");
-  const [sel, setSel] = useState<Set<string>>(new Set());
-  useEffect(() => { const qq = new URLSearchParams(window.location.search).get("q"); if (qq) setQ(qq); }, []);
-  const bn = useMemo(() => new Map(data.brands.map((b) => [b.id, b.name])), [data.brands]);
-  const cn = useMemo(() => new Map(data.categories.map((c) => [c.id, c.name])), [data.categories]);
-  const rows = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    return data.products.filter((p) => (!brand || p.brand_id === brand) && (!cat || p.category_id === cat)
-      && (status === "all" || (status === "on" ? p.is_active : status === "off" ? !p.is_active : status === "noprice" ? Number(p.price) <= 0 : !!p.rule_id))
-      && (!t || p.sku.toLowerCase().includes(t) || p.name_th.toLowerCase().includes(t) || (p.name_en ?? "").toLowerCase().includes(t)));
-  }, [data.products, q, brand, cat, status]);
-  const allSel = rows.length > 0 && rows.every((r) => sel.has(r.id));
-  const dt = (iso: string) => new Date(iso).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short" });
-  return (
-    <div className="card overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-line">
-        <div className="relative w-full sm:w-64"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อสินค้า", "Search SKU / name", "搜索 SKU / 名称")} className="pl-9 h-9" /></div>
-        <Select value={brand} onChange={(e) => setBrand(e.target.value)} className="h-9 w-auto"><option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{data.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} className="h-9 w-auto"><option value="">{L("ทุกหมวด", "All categories", "全部类别")}</option>{data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-        <Segmented size="sm" value={status} onChange={setStatus} options={[
-          { value: "all", label: L("ทั้งหมด", "All", "全部") }, { value: "on", label: L("เปิดขาย", "On sale", "在售") }, { value: "off", label: L("ปิดขาย", "Off", "未上架") },
-          { value: "noprice", label: L("รอตั้งราคา", "No price", "待定价") }, { value: "special", label: L("ราคาช่วงเวลา", "Period price", "时段价") },
-        ]} />
-        {sel.size && data.perms.period ? <Button variant="primary" className="ml-auto h-9" onClick={() => onRule([...sel], false)}><Tag size={14} />{L(`ตั้งราคาช่วงเวลา ${sel.size} รายการ`, `Set period price for ${sel.size}`, `为 ${sel.size} 项设置时段价`)}</Button> : null}
-      </div>
-      {rows.length ? (
-        <div className="overflow-auto max-h-[68vh]">
-          <table className="w-full text-xs border-separate border-spacing-0">
-            <thead className="sticky top-0 z-10 bg-surface2 text-[11px] text-muted">
-              <tr>
-                {data.perms.period ? <th className="border-b border-line pl-4 pr-1 py-2 w-8"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.id)))} className="accent-[rgb(var(--c-brand))]" /></th> : null}
-                <th className="border-b border-line text-left font-medium px-2 py-2">{L("สินค้า", "Product", "商品")}</th>
-                <th className="border-b border-line text-left font-medium px-2 py-2">{L("แบรนด์ / หมวด", "Brand / category", "品牌 / 类别")}</th>
-                <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาหลัก", "List price", "标价")}</th>
-                <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาขายตอนนี้", "Selling now", "当前售价")}</th>
-                {data.perms.cost ? <th className="border-b border-line text-right font-medium px-2 py-2">{L("ต้นทุน / GP", "Cost / GP", "成本 / 毛利")}</th> : null}
-                <th className="border-b border-line text-center font-medium px-2 py-2">{L("สถานะ", "Status", "状态")}</th>
-                <th className="border-b border-line px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => {
-                const special = p.rule_id && p.current_price !== Number(p.price);
-                const gp = data.perms.cost && p.cost != null && p.current_price > 0 ? Math.round(((p.current_price / 1.07 - p.cost) / (p.current_price / 1.07)) * 1000) / 10 : null;
-                return (
-                  <tr key={p.id} className={`hover:bg-brand/[0.035] ${sel.has(p.id) ? "bg-brand/[0.05]" : ""}`}>
-                    {data.perms.period ? <td className="border-b border-line/70 pl-4 pr-1 py-2"><input type="checkbox" checked={sel.has(p.id)} onChange={() => { const s = new Set(sel); if (s.has(p.id)) s.delete(p.id); else s.add(p.id); setSel(s); }} className="accent-[rgb(var(--c-brand))]" /></td> : null}
-                    <td className="border-b border-line/70 px-2 py-2">
-                      <div className="flex items-center gap-2.5 min-w-[220px]">
-                        <span className="w-9 h-9 rounded-lg bg-surface2 overflow-hidden grid place-items-center shrink-0"><SkuImage sku={p.sku} src={p.image_url} iconSize={15} className="w-full h-full" /></span>
-                        <span className="min-w-0" translate="no"><span className="block font-medium truncate max-w-[260px]">{p.name_th}</span><span className="block font-mono text-[10.5px] text-muted">{p.sku}{p.track_serial ? " · SN" : ""}</span></span>
-                      </div>
-                    </td>
-                    <td className="border-b border-line/70 px-2 py-2 text-muted"><span translate="no">{(p.brand_id && bnName(bn, p.brand_id)) || "—"}</span><span className="block text-[10.5px]">{(p.category_id && cn.get(p.category_id)) || L("ไม่มีหมวด", "No category", "无类别")}</span></td>
-                    <td className="border-b border-line/70 px-2 py-2 text-right tnum whitespace-nowrap">
-                      {Number(p.price) > 0 ? <span className={special ? "text-muted line-through" : "font-semibold"}>{baht(Number(p.price))}</span> : <Badge tone="warn">{L("ยังไม่มีราคา", "No price", "无价格")}</Badge>}
-                      {data.perms.list ? <button onClick={() => onListPrice(p)} title={L("แก้ราคาหลัก", "Edit list price", "修改标价")} className="ml-1.5 align-middle text-muted hover:text-brand"><Pencil size={12} /></button> : null}
-                    </td>
-                    <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap">
-                      {special ? (
-                        <span title={p.rule_name ?? ""}>
-                          <span className="font-semibold text-danger tnum">{baht(p.current_price)}</span>
-                          <span className="ml-1 text-[10.5px] text-danger tnum">−{pct(Number(p.price), p.current_price)}%</span>
-                          <span className={`block mt-0.5 text-[10px] px-1.5 py-px rounded inline-block ${PRICE_TYPE()[(p.price_type ?? "other") as PriceType]?.cls ?? ""}`}>{PRICE_TYPE()[(p.price_type ?? "other") as PriceType]?.label}{p.rule_ends_at ? ` · ${L("ถึง", "until", "至")} ${dt(new Date(new Date(p.rule_ends_at).getTime() - 1).toISOString())}` : ""}</span>
-                        </span>
-                      ) : <span className="text-muted">{L("ราคาหลัก", "List price", "标价")}</span>}
-                      {p.branch_rules ? <span className="block text-[10px] text-muted mt-0.5">+ {L(`ราคาเฉพาะสาขา ${p.branch_rules} กฎ`, `${p.branch_rules} branch-only rule(s)`, `${p.branch_rules} 条门店专属价`)}</span> : null}
-                    </td>
-                    {data.perms.cost ? <td className="border-b border-line/70 px-2 py-2 text-right tnum whitespace-nowrap">{p.cost != null ? baht(p.cost) : "—"}{gp != null ? <span className={`block text-[10.5px] ${gp < 0 ? "text-danger" : gp < 10 ? "text-warn" : "text-ok"}`}>GP {gp}%</span> : null}</td> : null}
-                    <td className="border-b border-line/70 px-2 py-2 text-center">{p.is_active ? <Badge tone="ok">{L("เปิดขาย", "On sale", "在售")}</Badge> : <Badge tone="neutral">{L("ปิดขาย", "Off sale", "未上架")}</Badge>}</td>
-                    <td className="border-b border-line/70 px-3 py-2 text-right whitespace-nowrap">
-                      <button onClick={() => onHistory(p)} title={L("ประวัติราคา", "Price history", "价格历史")} className="mr-1 h-7 w-7 inline-grid place-items-center rounded-lg border border-line text-muted hover:text-brand hover:border-brand/50 align-middle"><History size={13} /></button>
-                      {data.perms.period ? <button onClick={() => onRule([p.id], true)} className="h-7 px-2 rounded-lg border border-line text-[11px] inline-flex items-center gap-1 hover:border-brand/50 hover:text-brand"><Tag size={12} />{L("ราคาช่วงเวลา", "Period price", "时段价")}</button> : null}
-                      {data.perms.review ? <button onClick={() => onReview(p.id)} className="ml-1 h-7 px-2 rounded-lg border border-line text-[11px] inline-flex items-center gap-1 hover:border-brand/50 hover:text-brand"><ShieldCheck size={12} />{L("ตรวจ/เปิดขาย", "Review", "审核")}</button> : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : <EmptyState icon={<Package size={26} />} title={L("ไม่พบสินค้า", "No products", "没有商品")} body={L("ลองเปลี่ยนตัวกรองหรือคำค้นหา", "Try different filters", "请调整筛选条件")} />}
-      <div className="px-4 py-2 border-t border-line text-[11px] text-muted">{formatInt(rows.length)} / {formatInt(data.products.length)} {L("รายการ", "items", "项")} · {L("ราคาขายตอนนี้ = ราคาที่ใช้ทุกสาขา (ราคาเฉพาะบางสาขาแสดงเป็นจำนวนกฎ)", "Selling now = price for all branches (branch-only rules shown as a count)", "当前售价 = 所有门店通用价格")}</div>
-    </div>
-  );
-}
-const bnName = (m: Map<string, string>, id: string) => m.get(id);
-
 // ═════════════ แท็บราคาช่วงเวลา ═════════════
 function PeriodTab({ data, onEdit, onChanged }: { data: Data; onEdit: (r: Partial<PriceRule>) => void; onChanged: () => void }) {
   const { L, locale } = useI18n();
