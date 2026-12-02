@@ -42,7 +42,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const [rows, setRows] = useState<Row[]>([]), [total, setTotal] = useState(0), [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [more, setMore] = useState(false);
   const [open, setOpen] = useState<{ key: string; title: string } | null>(null);
-  const [bulk, setBulk] = useState<null | "menu" | { ids: string[] }>(null), [bulkBusy, setBulkBusy] = useState(false);
+  const [bulk, setBulk] = useState<null | "menu" | { ids: string[] }>(null), [bulkBusy, setBulkBusy] = useState(false), [bulkErr, setBulkErr] = useState("");
   const [box, setBox] = useState<{ sku: string; title: string; src: string | null } | null>(null);
   const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
@@ -69,7 +69,9 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const filteredPosIds = async () => {
     const ids: string[] = [];
     for (let off = 0; off < Math.min(total, 3000); off += 200) {
-      const r = await fetch(`/api/admin/catalog?${params(off, 200)}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error);
+      const r = await fetch(`/api/admin/catalog?${params(off, 200)}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
+      if (r.status === 401) throw Error(L("เซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่ (รีเฟรชหน้าแล้วล็อกอิน) ร่างในตาราง Excel ยังอยู่", "Session expired — please sign in again (refresh and log in). Your sheet draft is kept.", "会话已过期 — 请重新登录（刷新后登录），表格草稿仍保留"));
+      if (!r.ok) throw Error(j.error ?? L("โหลดรายการไม่สำเร็จ", "Couldn't load the list", "加载列表失败"));
       for (const x of j.rows as Row[]) if (x.pos_id) ids.push(x.pos_id);
       if (j.rows.length < 200) break;
     }
@@ -129,7 +131,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             <option value="name">{L("เรียง: ชื่อ A–Z", "Sort: name A–Z", "排序：名称")}</option>
           </select>
           <div className="ml-auto flex items-center gap-1.5">
-            <button onClick={() => setBulk("menu")} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
+            <button onClick={() => { setBulkErr(""); setBulk("menu"); }} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
             <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("grid")} title={L("การ์ดรูป", "Cards", "卡片")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "grid" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
@@ -242,13 +244,13 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {bulk === "menu" ? (
         <div className="fixed inset-0 z-[80] bg-black/40 grid place-items-center p-4" onClick={() => setBulk(null)}>
           <div className="w-full max-w-md rounded-2xl bg-surface border border-line shadow-pop p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center"><p className="font-semibold mr-auto">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p><button onClick={() => setBulk(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2"><X size={16} /></button></div>
+            <div className="flex flex-wrap items-center"><p className="font-semibold mr-auto">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p>{bulkErr ? <p role="alert" className="basis-full order-last mt-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[12px] text-danger">{bulkErr}</p> : null}<button onClick={() => setBulk(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2"><X size={16} /></button></div>
             <p className="text-[12px] text-muted">{L(`ใช้กับสินค้าในตัวกรองตอนนี้ที่อยู่ใน POS (${formatInt(summary?.in_pos ?? 0)} รายการ) — สินค้าที่ยังไม่อยู่ใน POS ตั้งราคาไม่ได้`, `Applies to filtered items already in POS (${formatInt(summary?.in_pos ?? 0)}) — items not in POS can't be priced`, `适用于当前筛选中已在 POS 的商品（${formatInt(summary?.in_pos ?? 0)}）`)}</p>
             {([[<Tag key="a" size={16} />, L("ตั้งราคาในหน้าต่างเดียว", "Set prices in one dialog", "在一个窗口中定价"), L("ราคาโปร/ช่วงเวลา หรือราคาปกติ ให้ทุกรายการพร้อมกัน · ตรวจและยืนยันก่อนบันทึก", "Promo/period or list price for all at once · review & confirm", "一次性设置促销价或标价"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(ids.length ? { ids } : null); } finally { setBulkBusy(false); } }],
               [<Sheet key="s" size={16} />, L("ตั้งราคาในตาราง Excel บนเว็บ (เฉพาะที่กรอง)", "Price in the web Excel sheet (filtered only)", "在网页 Excel 表格中定价（仅筛选）"), L("กรอกเหมือน Excel · วางจาก Excel ได้ · ตรวจกฎ + AI ก่อนบันทึก", "Type like Excel · paste from Excel · rules + AI check before saving", "像 Excel 一样填写 · 可粘贴 · 保存前规则 + AI 检查"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onSheet(ids); } finally { setBulkBusy(false); } }],
               [<FileDown key="b" size={16} />, L("ดาวน์โหลดเทมเพลต Excel (เฉพาะที่กรอง)", "Download Excel template (filtered only)", "下载 Excel 模板（仅筛选）"), L("กรอกราคาในไฟล์ แล้วนำเข้ากลับ", "Fill prices in the file, then import", "在文件中填写价格后导入"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onExport(ids); } finally { setBulkBusy(false); } }],
               [<FileUp key="c" size={16} />, L("นำเข้าไฟล์ราคา (AI ตรวจ)", "Import price file (AI review)", "导入价格文件（AI 审核）"), L("พรีวิว · AI ตรวจความผิดปกติ · ยืนยันก่อนใช้ · ย้อนกลับทั้งชุดได้", "Preview · AI checks anomalies · confirm · revertible", "预览 · AI 检查 · 确认 · 可整批撤回"), async () => { setBulk(null); onImport(); }]] as const).map(([icon, t, d, fn], k) => (
-              <button key={k} disabled={bulkBusy} onClick={() => void fn()} className="w-full text-left rounded-xl border border-line p-3 hover:border-brand/50 flex gap-3 disabled:opacity-50">
+              <button key={k} disabled={bulkBusy} onClick={() => { setBulkErr(""); void Promise.resolve(fn()).catch((e: unknown) => setBulkErr(e instanceof Error ? e.message : String(e))); }} className="w-full text-left rounded-xl border border-line p-3 hover:border-brand/50 flex gap-3 disabled:opacity-50">
                 <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0">{bulkBusy && k < 3 ? <Loader2 size={16} className="animate-spin" /> : icon}</span>
                 <span><span className="block text-[13px] font-semibold">{t}</span><span className="block text-[11.5px] text-muted">{d}</span></span>
               </button>
