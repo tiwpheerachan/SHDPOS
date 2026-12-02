@@ -96,7 +96,7 @@ function ProductsLive() {
         </div>
       </div>
 
-      {tab === "pricing" ? <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {tab === "pricing" && sub !== "sheet" ? <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi icon={<Boxes size={16} />} tint="bg-lavender/25" label={L("สินค้าทั้งหมด", "Products", "商品总数")} value={formatInt(kpi.all)} />
         <Kpi icon={<CheckCircle2 size={16} />} tint="bg-mint/45" label={L("เปิดขาย", "On sale", "在售")} value={formatInt(kpi.active)} sub={kpi.all - kpi.active ? L(`ปิดขาย ${kpi.all - kpi.active}`, `${kpi.all - kpi.active} off sale`, `未上架 ${kpi.all - kpi.active}`) : undefined} />
         <Kpi icon={<AlertTriangle size={16} />} tint="bg-peach/45" label={L("รอตั้งราคา", "Missing price", "待定价")} value={formatInt(kpi.noPrice)} />
