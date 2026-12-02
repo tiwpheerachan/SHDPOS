@@ -29,7 +29,7 @@ type DraftMeta = { id: string; name: string; version: number; mine: boolean; own
 type Ev = { id: number; action: string; detail: Record<string, unknown> | null; actor_id: string | null; at: string };
 type Ver = { version: number; rows_changed: number; saved_by: string | null; saved_at: string };
 const LOCAL = "shd-price-sheet-draft-v1", WIDTHS = "shd-price-sheet-widths-v1", HIDDEN = "shd-price-sheet-hidden-v1";
-const RH = 32, HDR = 60, ROWNUM = 40;
+const RH = 32, HDR = 40, ROWNUM = 40;
 const n = (x: unknown) => Number(x) || 0;
 const baht = (x: number) => formatTHB(x, false);
 const letter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -511,17 +511,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
           <table className="border-separate border-spacing-0 text-[12.5px]" style={{ width: totalW, tableLayout: "fixed" }}>
             <colgroup><col style={{ width: ROWNUM }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
             <thead className="sticky top-0 z-20">
-              {/* แถบกลุ่มคอลัมน์ (สีตามธีม): ข้อมูลสินค้า · ราคาปัจจุบัน · ตั้งราคาใหม่ (กรอกได้) · ผลลัพธ์ */}
-              <tr style={{ height: 22 }}>
-                <th className="sticky left-0 z-30 bg-brand border-b border-white/10" />
-                {cols.map((c, ci) => {
-                  const g = groupOf(c), first = ci === 0 || groupOf(cols[ci - 1]) !== g, last = ci === cols.length - 1 || groupOf(cols[ci + 1]) !== g;
-                  return <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined}
-                    className={`${c.sticky ? "sticky z-30" : ""} ${GROUP[g].band} ${last ? "border-r-2 border-r-white/70" : ""} border-b border-white/20 px-2 text-left text-[10.5px] font-semibold tracking-wide whitespace-nowrap overflow-visible`}>
-                    {first ? <span className="inline-flex items-center gap-1">{GROUP[g].icon}{GROUP[g].label()}</span> : null}</th>;
-                })}
-              </tr>
-              <tr style={{ height: HDR - 22 }}>
+              <tr style={{ height: HDR }}>
                 <th className="sticky left-0 z-30 bg-brand/90 border-b border-r border-white/10 cursor-pointer" onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} title={L("เลือกทั้งหมด", "Select all", "全选")} />
                 {cols.map((c, ci) => {
                   const colSel = range.c1 <= ci && ci <= range.c2, g = GROUP[groupOf(c)];
