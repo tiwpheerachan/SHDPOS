@@ -24,6 +24,7 @@ import { isLiveMode } from "@/lib/supabase/client";
 import { TransferDocsButton } from "@/components/transfer-docs-button";
 import { TransferFiles } from "@/components/transfer-files";
 import { can } from "@/lib/permissions";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 type Tab = "overview" | "timeline";
 
@@ -264,7 +265,7 @@ export default function PosTransfersPage() {
                     <LineCard key={it.product_id} it={it} incoming={incoming} locale={locale} L={L}
                       scanned={scanned[it.product_id] ?? []} recvQty={recvQty[it.product_id] ?? ""}
                       canScanOut={canScanOut(detail)} canReceive={canReceive(detail)}
-                      onScan={() => setSn({ pid: it.product_id, name: it.name, qty: incoming ? (it.qty_shipped || it.qty_requested) : it.qty_requested, sku: it.sku, image: prodImg.get(it.product_id)?.image_url ?? null })}
+                      onScan={() => setSn({ pid: it.product_id, name: it.name, qty: incoming ? (it.qty_shipped || it.qty_requested) : it.qty_requested, sku: it.sku, image: prodImg.get(it.product_id)?.image_url ?? skuImageUrl(it.sku) ?? prodImg.get(it.product_id)?.image_url ?? null })}
                       onQty={(v) => setRecvQty((r) => ({ ...r, [it.product_id]: v }))}
                       snChip={snChip} />
                   ))}

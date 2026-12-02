@@ -32,6 +32,7 @@ import { AiBrief } from "@/components/ai-brief";
 import type { Branch, Product, Transfer, TransferStatus, TransferAttachment, AuditEntry, Employee, StockLevel, SerialLocated } from "@/lib/types";
 import { Button, Card, Input, Field, Select, Table, Th, Td, Badge, EmptyState, Drawer, DrawerTabs, DetailRow, Avatar } from "@/components/ui";
 import { can, visibleBranchIds, ROLE_LABEL, isSuperadmin } from "@/lib/permissions";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 type Tab = "overview" | "timeline";
 type ShipStage = NonNullable<Transfer["ship_stage"]>;
@@ -361,7 +362,7 @@ export default function AdminTransfersPage() {
   const waitingSide = (tr: Transfer): "dest" | "source" | null =>
     tr.status === "in_transit" && !atDest(tr) ? "dest" : ["approved", "picking", "packed"].includes(tr.status) && !atSource(tr) ? "source" : null;
   const scanModeOf = (tr: Transfer): "out" | "in" => (["in_transit", "partial_received"].includes(tr.status) ? "in" : "out");
-  const prodImg = (pid: string) => products.find((p) => p.id === pid)?.image_url ?? null;
+  const prodImg = (pid: string) => { const p = products.find((x) => x.id === pid); return p?.image_url ?? skuImageUrl(p?.sku); };
 
   // สถานะสต๊อก — ของนับเป็นอะไรตอนนี้ (ตามสเปกบัญชีสต๊อก Reserved Out → OTWO → On Hand)
   const stockStatus = (s: TransferStatus): { label: string; tone: "warn" | "info" | "ok" | "neutral" | "teal" } => {
@@ -1224,7 +1225,7 @@ export default function AdminTransfersPage() {
               <div className="max-h-72 overflow-auto rounded-xl border border-line divide-y divide-line/60">
                 {products.filter((p) => p.kind !== "service").filter((p) => { const q = reqQ.trim().toLowerCase(); return !q || p.name_th.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q); }).slice(0, 30).map((p) => (
                   <button key={p.id} onClick={() => { setReqProductId(p.id); setReqSource(""); setReqQty(1); }} className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-brand/5 text-left">
-                    {p.image_url ? <img src={p.image_url} alt="" className="w-9 h-9 rounded-lg object-cover border border-line bg-white shrink-0" /> : <div className="w-9 h-9 rounded-lg border border-line bg-surface grid place-items-center shrink-0 text-muted/40"><Boxes size={15} /></div>}
+                    {p.image_url || p.sku ? <span className="w-9 h-9 rounded-lg overflow-hidden border border-line shrink-0"><SkuImage sku={p.sku} src={p.image_url} iconSize={14} className="w-full h-full" /></span> : <div className="w-9 h-9 rounded-lg border border-line bg-surface grid place-items-center shrink-0 text-muted/40"><Boxes size={15} /></div>}
                     <div className="min-w-0 flex-1"><p className="text-sm font-medium truncate">{p.name_th}</p><p className="font-mono text-[10px] text-muted" translate="no">{p.sku}</p></div>
                     <span className="text-[11px] text-muted">{L("มี", "in", "进")} {branches.filter((b) => availAt(b.id, p.id) > 0).length} {L("สาขา", "branches", "店")}</span>
                   </button>
@@ -1236,7 +1237,7 @@ export default function AdminTransfersPage() {
             <>
               {/* สินค้าที่เลือก */}
               <div className="flex items-center gap-3 rounded-xl border border-line p-3">
-                {reqProduct.image_url ? <img src={reqProduct.image_url} alt="" className="w-12 h-12 rounded-lg object-cover border border-line bg-white" /> : <div className="w-12 h-12 rounded-lg border border-line bg-surface grid place-items-center text-muted/40"><Boxes size={18} /></div>}
+                {reqProduct.image_url || reqProduct.sku ? <span className="w-12 h-12 rounded-lg overflow-hidden border border-line"><SkuImage sku={reqProduct.sku} src={reqProduct.image_url} iconSize={18} className="w-full h-full" /></span> : <div className="w-12 h-12 rounded-lg border border-line bg-surface grid place-items-center text-muted/40"><Boxes size={18} /></div>}
                 <div className="min-w-0 flex-1"><p className="text-sm font-semibold truncate">{reqProduct.name_th}</p><p className="font-mono text-[10px] text-muted" translate="no">{reqProduct.sku}</p></div>
                 <button onClick={() => { setReqProductId(""); setReqSource(""); }} className="text-xs text-brand hover:underline">{L("เปลี่ยน", "Change", "更换")}</button>
               </div>
@@ -1292,7 +1293,7 @@ export default function AdminTransfersPage() {
               <div className="mt-1.5 rounded-xl border border-line divide-y divide-line/60 overflow-hidden max-h-64 overflow-y-auto">
                 {addMatches.map((p) => (
                   <button key={p.id} type="button" onClick={() => { addLine(p.id); setAddQ(""); }} className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-brand/5 text-left">
-                    {p.image_url ? <img src={p.image_url} alt="" className="w-8 h-8 rounded-lg object-cover border border-line bg-white shrink-0" /> : <div className="w-8 h-8 rounded-lg border border-line bg-surface grid place-items-center shrink-0 text-muted/40"><Boxes size={13} /></div>}
+                    {p.image_url || p.sku ? <span className="w-8 h-8 rounded-lg overflow-hidden border border-line shrink-0"><SkuImage sku={p.sku} src={p.image_url} iconSize={13} className="w-full h-full" /></span> : <div className="w-8 h-8 rounded-lg border border-line bg-surface grid place-items-center shrink-0 text-muted/40"><Boxes size={13} /></div>}
                     <div className="min-w-0 flex-1"><p className="text-sm font-medium truncate">{p.name_th}{p.track_serial ? <Barcode size={11} className="inline ml-1 text-brand" /> : null}</p><p className="font-mono text-[10px] text-muted truncate">{p.sku} · {(p.barcodes ?? [])[0] ?? "—"}</p></div>
                     {(() => { const av = availAt(from, p.id); return <span className={`text-[10px] tnum shrink-0 font-semibold ${av > 0 ? "text-ok" : "text-danger"}`}>{av > 0 ? `${L("พร้อม", "avail", "可")} ${av}` : L("ต้นทางไม่มี", "none at src", "源店无")}</span>; })()}
                     <Plus size={15} className="text-brand shrink-0" />
@@ -1335,7 +1336,7 @@ export default function AdminTransfersPage() {
             open
             onClose={() => setCreateScan(null)}
             mode="out"
-            product={{ name: p.name_th, sku: p.sku, image: p.image_url }}
+            product={{ name: p.name_th, sku: p.sku, image: p.image_url ?? skuImageUrl(p.sku) }}
             qty={0}
             shipped={[]}
             initial={l.serials}

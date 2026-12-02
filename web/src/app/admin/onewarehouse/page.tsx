@@ -22,6 +22,7 @@ import type { Product, StockLevel, Branch } from "@/lib/types";
 import { Card, Table, Th, Td, Badge, Input, Button, Select, KpiTile, EmptyState } from "@/components/ui";
 import { branchForWarehouseId,loadWarehouseMap } from "@/lib/onewarehouse/warehouse-map";
 import { formatTHB, formatInt } from "@/lib/money";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import {
   owStatus, owWarehouses, owStock, owProductBySku, owProducts,
   type OwStatus, type OwWarehouse, type OwProduct,
@@ -252,7 +253,7 @@ export default function AdminOneWarehousePage() {
                       <tr key={r.p.id}>
                         <Td>
                           <div className="flex items-center gap-2.5 min-w-0">
-                            {r.p.image_url ? <img src={r.p.image_url} alt="" className="w-9 h-9 rounded-lg object-contain border border-line bg-white shrink-0" loading="lazy" /> : <div className="w-9 h-9 rounded-lg bg-surface2/70 grid place-items-center shrink-0 text-muted/40"><Boxes size={14} /></div>}
+                            {r.p.image_url || r.p.sku ? <span className="w-9 h-9 rounded-lg overflow-hidden border border-line shrink-0"><SkuImage sku={r.p.sku} src={r.p.image_url} fit="contain" iconSize={14} className="w-full h-full" /></span> : <div className="w-9 h-9 rounded-lg bg-surface2/70 grid place-items-center shrink-0 text-muted/40"><Boxes size={14} /></div>}
                             <div className="min-w-0"><p className="text-sm font-medium truncate max-w-[320px]">{r.p.name_th}</p><p className="text-[10px] text-muted font-mono">{r.p.sku}</p></div>
                           </div>
                         </Td>

@@ -18,6 +18,7 @@ import { Badge, Button, Drawer, EmptyState, Field, Input, Modal, Segmented, Sele
 import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
 import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, ruleValue, toBkkYmd, type PriceMode, type PriceRule, type PriceScope, type PriceType, type Rounding } from "@/lib/pricing/rules";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
@@ -187,7 +188,7 @@ function ProductsTab({ data, onRule, onReview, onListPrice, onHistory }: { data:
                     {data.perms.period ? <td className="border-b border-line/70 pl-4 pr-1 py-2"><input type="checkbox" checked={sel.has(p.id)} onChange={() => { const s = new Set(sel); if (s.has(p.id)) s.delete(p.id); else s.add(p.id); setSel(s); }} className="accent-[rgb(var(--c-brand))]" /></td> : null}
                     <td className="border-b border-line/70 px-2 py-2">
                       <div className="flex items-center gap-2.5 min-w-[220px]">
-                        <span className="w-9 h-9 rounded-lg bg-surface2 overflow-hidden grid place-items-center shrink-0">{p.image_url ? <img src={p.image_url} alt="" className="w-full h-full object-cover" /> : <Package size={15} className="text-muted/50" />}</span>
+                        <span className="w-9 h-9 rounded-lg bg-surface2 overflow-hidden grid place-items-center shrink-0"><SkuImage sku={p.sku} src={p.image_url} iconSize={15} className="w-full h-full" /></span>
                         <span className="min-w-0" translate="no"><span className="block font-medium truncate max-w-[260px]">{p.name_th}</span><span className="block font-mono text-[10.5px] text-muted">{p.sku}{p.track_serial ? " · SN" : ""}</span></span>
                       </div>
                     </td>
@@ -369,7 +370,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
         <Step n={2} title={L("ใช้กับสินค้าไหน", "Which products", "适用商品")}>
           {locked && first ? (
             <div className="rounded-xl border border-line bg-surface2/50 px-3 py-2.5 flex items-center gap-3" translate="no">
-              <span className="w-10 h-10 rounded-lg bg-surface overflow-hidden grid place-items-center shrink-0">{first.image_url ? <img src={first.image_url} alt="" className="w-full h-full object-cover" /> : <Package size={16} className="text-muted/50" />}</span>
+              <span className="w-10 h-10 rounded-lg bg-surface overflow-hidden grid place-items-center shrink-0"><SkuImage sku={first.sku} src={first.image_url} iconSize={16} className="w-full h-full" /></span>
               <span className="min-w-0 flex-1"><span className="block font-medium truncate">{first.name_th}</span><span className="block font-mono text-[11px] text-muted">{first.sku} · {L("ราคาหลัก", "List", "标价")} {baht(Number(first.price))}</span></span>
               <Lock size={14} className="text-muted shrink-0" aria-label={L("ล็อกเฉพาะสินค้านี้", "Locked to this product", "仅限此商品")} />
             </div>

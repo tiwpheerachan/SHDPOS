@@ -34,6 +34,7 @@ import { can } from "@/lib/permissions";
 import { isLiveMode } from "@/lib/supabase/client";
 import { isCountedSale, saleAt, bkkDay, bkkHour, bkkWeekday } from "@/lib/sales-basis";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
+import { SkuImage } from "@/components/sku-image";
 
 type Metric = "revenue" | "orders" | "profit" | "units";
 type Gran = "daily" | "weekly" | "monthly";
@@ -397,12 +398,14 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
   const larkStale = larkLagDays != null && larkLagDays >= 2;
   const pullStale = fresh?.lark.pulled_at ? Date.now() - +new Date(fresh.lark.pulled_at) > 2 * 3600_000 : false;
 
+  // ส่วนลดแฝงในราคา (Dataverse 0119 — ค่าประมาณของยอด Lark ย้อนหลัง ไม่รวมในส่วนลดจริง)
+  const impliedDisc = current.filter(isCountedSale).reduce((t, o) => t + o.items.reduce((u, i) => u + (Number(i.implied_discount) || 0), 0), 0);
   const kpis: { label: string; value: string; delta?: number | null; sub?: string; accent?: KpiAccent; icon: React.ReactNode; ink?: boolean; invert?: boolean }[] = [
     { label: L("ยอดขาย", "Sales", "销售额"), value: `฿${formatCompact(now.gross)}`, delta: pct(now.gross, prev.gross), sub: L(`ก่อน VAT ฿${formatCompact(now.gross / 1.07)}`, `ex-VAT ฿${formatCompact(now.gross / 1.07)}`, `未税 ฿${formatCompact(now.gross / 1.07)}`), icon: <TrendingUp size={15} />, ink: true },
     { label: L("จำนวนบิล", "Bills", "单数"), value: formatInt(now.orders), delta: pct(now.orders, prev.orders), sub: L(`ช่วงก่อน ${formatInt(prev.orders)}`, `prev ${formatInt(prev.orders)}`, `上期 ${formatInt(prev.orders)}`), accent: "lavender", icon: <ShoppingBag size={15} /> },
     { label: L("บิลเฉลี่ย", "Avg bill", "客单价"), value: formatTHB(now.avgBasket), delta: pct(now.avgBasket, prev.avgBasket), accent: "peach", icon: <Wallet size={15} /> },
     { label: L("ชิ้นที่ขาย", "Units", "件数"), value: formatInt(now.units), delta: pct(now.units, prev.units), sub: now.orders ? L(`${(now.units / now.orders).toFixed(2)} ชิ้น/บิล`, `${(now.units / now.orders).toFixed(2)}/bill`, `${(now.units / now.orders).toFixed(2)}/单`) : undefined, accent: "mint", icon: <Package size={15} /> },
-    { label: L("ส่วนลด", "Discount", "折扣"), value: `฿${formatCompact(now.discount)}`, delta: pct(discountPct, prevDiscountPct), sub: L(`${discountPct.toFixed(1)}% ของยอดก่อนลด`, `${discountPct.toFixed(1)}% of gross`, `${discountPct.toFixed(1)}%`), accent: "coral", icon: <Percent size={15} />, invert: true },
+    { label: L("ส่วนลด", "Discount", "折扣"), value: `฿${formatCompact(now.discount)}`, delta: pct(discountPct, prevDiscountPct), sub: L(`${discountPct.toFixed(1)}% ของยอดก่อนลด${impliedDisc > 0 ? ` · แฝงในราคา ~฿${formatCompact(impliedDisc)}` : ""}`, `${discountPct.toFixed(1)}% of gross${impliedDisc > 0 ? ` · implied ~฿${formatCompact(impliedDisc)}` : ""}`, `${discountPct.toFixed(1)}%${impliedDisc > 0 ? ` · 隐性 ~฿${formatCompact(impliedDisc)}` : ""}`), accent: "coral", icon: <Percent size={15} />, invert: true },
     showGp
       ? { label: L("กำไรขั้นต้น (POS)", "Gross profit (POS)", "毛利 (POS)"), value: `฿${formatCompact(gpNow.grossProfit)}`, delta: pct(gpNow.grossProfit, gpPrev.grossProfit), sub: L(`${gpNow.gpPercent.toFixed(1)}% · Lark ไม่มีต้นทุน`, `${gpNow.gpPercent.toFixed(1)}% · Lark has no cost`, `${gpNow.gpPercent.toFixed(1)}%`), accent: "lime", icon: <Percent size={15} /> }
       : { label: L("สัดส่วนจาก Lark", "From Lark", "来自 Lark"), value: `${larkShare.toFixed(0)}%`, sub: L(`POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, `POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`, `POS ฿${formatCompact(facets.src.pos)} · Lark ฿${formatCompact(facets.src.lark)}`), accent: "lime", icon: <Database size={15} /> },
@@ -657,6 +660,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
             {prodRows.map((p, i) => (
               <div key={p.sku} role="button" onClick={() => openDrill(p.name, [{ dim: "product", value: p.sku || `name:${p.name}`, label: p.name }])} className="flex items-center gap-3 rounded-xl hover:bg-surface2 px-2 py-1.5 -mx-1 cursor-pointer">
                 <span className="w-7 h-7 rounded-lg bg-surface2 grid place-items-center text-[11px] font-bold tnum shrink-0">{i + 1}</span>
+                {p.sku ? <span className="w-9 h-9 rounded-lg overflow-hidden border border-line shrink-0"><SkuImage sku={p.sku} iconSize={14} className="w-full h-full" /></span> : null}
                 <div className="min-w-0 flex-1"><p className="text-xs font-medium truncate" title={p.name}>{p.name}</p><p className="text-[10px] font-mono text-muted">{p.sku}</p></div>
                 <div className="text-right"><p className="text-xs font-semibold tnum">฿{formatCompact(p.gross)}</p><p className="text-[10px] text-muted tnum">{formatInt(p.qty)} {L("ชิ้น", "pcs", "件")}</p></div>
               </div>

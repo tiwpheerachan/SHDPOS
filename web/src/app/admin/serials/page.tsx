@@ -14,6 +14,7 @@ import type { Employee } from "@/lib/types";
 import { coordOf } from "@/lib/geo";
 import { formatTHB } from "@/lib/money";
 import { AnimatedScan } from "@/components/animated-icons";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 const KIND_META: Record<SerialEventKind, { icon: typeof ArrowDownLeft; th: string; en: string; zh: string; color: string }> = {
   received: { icon: ArrowDownLeft, th: "รับเข้า", en: "Received", zh: "入库", color: "rgb(var(--c-mint))" },
@@ -211,7 +212,7 @@ export default function AdminSerialsPage() {
             <Card>
               <div className="p-5 flex flex-col sm:flex-row gap-5">
                 <div className="w-28 h-28 rounded-2xl border border-line bg-white overflow-hidden grid place-items-center shrink-0">
-                  {info.product?.image_url ? <img src={info.product.image_url} alt="" className="w-full h-full object-cover" /> : <Package size={40} className="text-muted/40" />}
+                  {info.product?.image_url || (info.product as { sku?: string } | null)?.sku ? <SkuImage sku={(info.product as { sku?: string } | null)?.sku} src={info.product?.image_url} iconSize={40} className="w-full h-full" /> : <Package size={40} className="text-muted/40" />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">

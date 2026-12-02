@@ -33,9 +33,9 @@ export async function GET(req: NextRequest) {
   if (!(await guard(req))) return reply({ error: "ไม่มีสิทธิ์" }, 403);
   const sb = supabaseAdmin();
   try {
-    type S = { sku_id: string; sku_code: string | null; brand_dv: string | null; brand_id: string | null; cond: string; cond_grade: string | null; cond_source: string; base_sku_id: string | null; serial_tracking: boolean | null; unit: string | null; variant_id: string | null; product_id: string | null; category_ids: string[] };
+    type S = { sku_id: string; sku_code: string | null; brand_dv: string | null; brand_id: string | null; cond: string; cond_grade: string | null; cond_source: string; cond_hint: string | null; base_sku_id: string | null; serial_tracking: boolean | null; unit: string | null; variant_id: string | null; product_id: string | null; category_ids: string[] };
     const [skus, brands, map, runs, prodMerged, cats, sales] = await Promise.all([
-      readAll<S>((a, b) => sb.from("dv_skus").select("sku_id,sku_code,brand_dv,brand_id,cond,cond_grade,cond_source,base_sku_id,serial_tracking,unit,variant_id,product_id,category_ids").range(a, b)),
+      readAll<S>((a, b) => sb.from("dv_skus").select("sku_id,sku_code,brand_dv,brand_id,cond,cond_grade,cond_source,cond_hint,base_sku_id,serial_tracking,unit,variant_id,product_id,category_ids").range(a, b)),
       sb.from("brands").select("id,code,name,origin,origin_note,is_active,created_at").order("name"),
       sb.from("dv_brand_map").select("dv_brand_id,brand_id,source,note"),
       sb.from("dv_catalog_runs").select("*").order("started_at", { ascending: false }).limit(8),
@@ -47,6 +47,8 @@ export async function GET(req: NextRequest) {
     const conds = ["normal", "display", "damaged", "spare", "sample", "unreviewed"].map((c) => ({
       cond: c, n: k(c), from_code: k(c, "code"), linked: skus.filter((s) => s.cond === c && s.base_sku_id).length,
       grades: c === "display" ? ["a", "b", "c"].map((g) => ({ g, n: k(c, undefined, g) })) : [],
+      // คำใบ้จากรหัส (ไม่ใช้ตัดสิน — ทีม Dataverse แมปใน MDM ให้)
+      hints: c === "unreviewed" ? ["display", "damaged", "spare", "sample"].map((h) => ({ h, n: skus.filter((s) => s.cond === c && s.cond_hint === h).length })).filter((x) => x.n) : [],
     }));
     const salesBy = new Map(((sales.data ?? []) as { brand_id: string; lines: number; amount: number }[]).map((r) => [r.brand_id, r]));
     const brandRows = (brands.data ?? []).map((b) => ({

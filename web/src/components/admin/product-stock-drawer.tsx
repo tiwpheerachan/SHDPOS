@@ -16,6 +16,7 @@ import { formatTHB } from "@/lib/money";
 import type { Branch, Product, StockLevel } from "@/lib/types";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 type UStatus = "in_stock" | "reserved" | "in_transit" | "sold" | "returned" | "quarantined" | "defective" | "scrapped" | "unknown";
 interface RegistryRow {
@@ -125,7 +126,7 @@ export function ProductStockDrawer({
         {/* หัวสินค้า */}
         <div className="flex items-center gap-4">
           <div className="h-32 w-32 rounded-2xl bg-surface2/70 grid place-items-center overflow-hidden shrink-0">
-            {product.image_url ? <img src={product.image_url} alt={product.name_th} className="h-full w-full object-contain p-2" /> : <Package size={34} className="text-muted/40" />}
+            <SkuImage sku={product.sku} src={product.image_url} alt={product.name_th} fit="contain" iconSize={34} className="h-full w-full p-2" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-lg font-semibold leading-snug" translate="no">{product.name_th}</p>

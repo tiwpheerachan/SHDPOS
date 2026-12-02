@@ -6,6 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useI18n, useL } from "@/lib/i18n/provider";
 import { subscribeDisplay, EMPTY_DISPLAY, type DisplayPayload } from "@/lib/customer-display";
 import { formatTHB } from "@/lib/money";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 /**
  * จอฝั่งลูกค้า — เปิดเป็นหน้าต่างที่สองแล้วลากไปจอที่ลูกค้าเห็น
@@ -84,7 +85,7 @@ export default function CustomerDisplayPage() {
                 <li key={l.lineId} className="py-3.5 flex items-center gap-4">
                   <div className="relative shrink-0">
                     <div className="w-14 h-14 rounded-xl border border-line bg-surface2 grid place-items-center overflow-hidden">
-                      {l.image_url ? <img src={l.image_url} alt="" className="w-full h-full object-cover" /> : <ShoppingBag size={20} className="text-muted/40" />}
+                      {l.image_url ? <SkuImage src={l.image_url} sku={(l as { sku?: string | null }).sku} iconSize={20} className="w-full h-full" /> : <ShoppingBag size={20} className="text-muted/40" />}
                     </div>
                     <span className="absolute -top-1.5 -right-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-brand text-white grid place-items-center text-xs font-bold tnum">{l.qty}</span>
                   </div>

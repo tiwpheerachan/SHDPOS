@@ -18,6 +18,8 @@ type DvLine = {
   is_sku_unmapped: boolean | null; is_place_unmapped: boolean | null; source: string | null; updated_at: string | null;
   // เพิ่ม 2026-11-27 (ข้อความตามที่พิมพ์ใน Feishu)
   salesperson_name?: string | null; sale_type?: string | null; order_source?: string | null; payment_bank?: string | null; edc_bank?: string | null;
+  // เพิ่ม 2026-12-02: คุณภาพราคา (ค่าอ้างอิง/ส่วนลดแฝง = ประมาณการ ใช้กับข้อมูลย้อนหลังเท่านั้น · ยอดที่เชื่อถือได้ = sales_amount_thb)
+  price_quality?: string | null; reference_price_thb?: number | null; reference_price_source?: string | null; implied_discount_thb?: number | null;
   // ลูกค้า (scope commerce.offline_sales.pii — รออนุมัติ) · ชื่อฟิลด์ยังไม่ประกาศ จึงรับหลายแบบ
   customer_name?: string | null; customer_phone?: string | null; customer_email?: string | null;
   customer?: { name?: string | null; phone?: string | null; email?: string | null } | null; phone?: string | null; email?: string | null;
@@ -129,6 +131,13 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
     for (const m of dvBrandMap) brandBySlug.set(norm(m.dv_brand_id), m.brand_id);
     const skuKeys = [...new Set(lines.flatMap((l) => [l.jst_sku_id, l.sku_code]).filter((x): x is string => !!x))];
     const productBySku = new Map<string, string>();
+    // แบรนด์ตาม MDM (ทีม Dataverse: ใช้ brand_id ของ /master/skus ตาม sku_id เป็นหลัก — ค่าในบรรทัดขายมาจาก JST เช่น "70")
+    const skuIds = [...new Set(lines.map((l) => l.sku_id).filter((x): x is string => !!x))];
+    const mdmBrand = new Map<string, string>();
+    for (let i = 0; i < skuIds.length; i += 300) {
+      const r = await sb.from("dv_skus").select("sku_id,brand_id").in("sku_id", skuIds.slice(i, i + 300)).not("brand_id", "is", null);
+      for (const x of r.data ?? []) mdmBrand.set(x.sku_id as string, x.brand_id as string);
+    }
     for (let i = 0; i < skuKeys.length; i += 300) {
       const part = skuKeys.slice(i, i + 300);
       const r = await sb.from("products").select("id,sku").in("sku", part);
@@ -171,10 +180,11 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
         place_key: k, place_id: l.place_id, place_name: l.place_name, branch_id: k ? mapped.get(k)?.branch_id ?? null : null,
         sku_id: l.sku_id, sku_code: l.sku_code, jst_sku_id: l.jst_sku_id, sku_name: l.sku_name,
         product_id: productBySku.get(sku) ?? (l.sku_code ? productBySku.get(l.sku_code.toLowerCase()) : undefined) ?? null,
-        dv_brand_id: l.brand_id, brand_id: l.brand_id ? brandBySlug.get(norm(l.brand_id)) ?? null : null,
+        dv_brand_id: l.brand_id, brand_id: (l.sku_id ? mdmBrand.get(l.sku_id) : undefined) ?? (l.brand_id ? brandBySlug.get(norm(l.brand_id)) ?? null : null),
         category_l1: l.category_l1, category_l2: l.category_l2, category_l3: l.category_l3,
         qty: l.qty, unit_price: l.unit_price_thb, discount: l.discount_thb, amount: l.sales_amount_thb ?? 0, vat: l.vat_amount_thb,
         payment_method: l.payment_method, status: l.status, is_sellout: l.is_sellout, is_demo: l.is_demo,
+        price_quality: l.price_quality ?? null, reference_price: l.reference_price_thb ?? null, reference_price_source: l.reference_price_source ?? null, implied_discount: l.implied_discount_thb ?? null,
         ...(() => { const c = customerOf(l); return c.name || c.phone || c.email ? { customer_name: c.name, customer_phone: c.phone, customer_email: c.email } : {}; })(),
         salesperson_name: l.salesperson_name ?? null, sale_type: l.sale_type ?? null, order_source: l.order_source ?? null, payment_bank: l.payment_bank ?? null, edc_bank: l.edc_bank ?? null,
         is_sku_unmapped: l.is_sku_unmapped, is_place_unmapped: l.is_place_unmapped, dv_source: l.source, dv_updated_at: l.updated_at, synced_at: now,

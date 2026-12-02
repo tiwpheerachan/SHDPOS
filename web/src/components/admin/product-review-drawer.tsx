@@ -12,6 +12,7 @@ import { refreshCatalogCache } from "@/lib/offline/catalog";
 import { formatTHB } from "@/lib/money";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 const KIND_LABEL = (): Record<string, string> => ({ goods: tr("สินค้าปกติ", "Goods", "普通商品"), service: tr("บริการ", "Service", "服务"), bundle: tr("สินค้าชุด", "Bundle", "套装"), fee: tr("ค่าธรรมเนียม", "Fee", "费用") });
 const inp = "w-full h-10 rounded-xl border border-line bg-surface2/70 px-3 text-sm outline-none focus:ring-2 focus:ring-brand/25 focus:border-brand/40 transition";
@@ -102,9 +103,7 @@ export function ProductReviewDrawer({ id, onClose }: { id: string | null; onClos
             {/* หัวสินค้า — เรียบ ๆ รูปใหญ่ */}
             <div className="flex items-center gap-4">
               <div className="h-28 w-28 rounded-2xl bg-surface2/70 grid place-items-center shrink-0 overflow-hidden">
-                {data.product.image_url
-                  ? <img src={data.product.image_url} alt={form.name_th || data.product.name_th} className="h-full w-full object-contain p-1.5" />
-                  : <Package size={30} className="text-muted/50" />}
+                <SkuImage sku={data.product.sku} src={data.product.image_url} alt={form.name_th || data.product.name_th} fit="contain" iconSize={30} className="h-full w-full p-1.5" />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-base font-semibold leading-snug" translate="no">{form.name_th || data.product.name_th}</p>

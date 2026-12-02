@@ -12,6 +12,8 @@ import { X, ChevronRight, Filter as FilterIcon, ArrowUpRight, ArrowDownRight, Sp
 import { isCountedSale, saleAt, bkkDay, bkkWeekday } from "@/lib/sales-basis";
 import { formatCompact, formatInt } from "@/lib/money";
 import type { Order } from "@/lib/types";
+import { SkuImage } from "@/components/sku-image";
+import { LarkBillDrawer } from "@/components/admin/lark-bill-drawer";
 
 export type DrillDim = "brand" | "branch" | "product" | "person" | "channel" | "payment" | "day" | "weekday" | "saleType" | "source";
 export type DrillFilter = { dim: DrillDim; value: string; label: string };
@@ -72,6 +74,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
   /** กรองทั้งหน้าด้วยเส้นทางที่เจาะมา */ onApply?: (path: DrillFilter[]) => void;
   /** หน้าแชร์สาธารณะ: ไม่ลิงก์ไปหน้าหลังบ้าน */ noLinks?: boolean;
 }) {
+  const [larkBill, setLarkBill] = useState<Order | null>(null);
   const [path, setPath] = useState<DrillFilter[]>(start);
   const allCur = useMemo(() => explode(orders, ctx), [orders, ctx]);
   const allPrev = useMemo(() => explode(prevOrders, ctx), [prevOrders, ctx]);
@@ -186,6 +189,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
                     <li key={r.k}>
                       <button onClick={() => go(r.k, r.label)} className="w-full text-left rounded-lg px-2 py-1.5 hover:bg-surface2 group">
                         <span className="flex items-center gap-2 text-xs">
+                          {dim === "product" && r.k !== "(ไม่ระบุ)" && !r.k.startsWith("name:") ? <span className="w-7 h-7 rounded-md overflow-hidden border border-line shrink-0"><SkuImage sku={r.k} iconSize={12} className="w-full h-full" /></span> : null}
                           <span className="flex-1 min-w-0 truncate font-medium group-hover:text-brand" title={r.label}>{r.label}</span>
                           <span className="tnum text-muted w-14 text-right">{formatInt(r.bills)} บิล</span>
                           <span className="tnum font-semibold w-16 text-right">฿{formatCompact(r.amt)}</span>
@@ -210,7 +214,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
               <tbody>{bills.map(({ o, amt }) => (
                 <tr key={o.id} className="border-b border-line/50">
                   <td className="py-1.5 whitespace-nowrap">{new Date(`${bkkDay(saleAt(o))}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</td>
-                  <td className="py-1.5">{noLinks ? <span className="font-mono">{o.order_no}</span> : <a href={`/admin/sales?tab=bills&bill=${encodeURIComponent(o.order_no)}`} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline inline-flex items-center gap-1">{o.order_no}<ExternalLink size={10} /></a>} <span className="text-[10px] text-muted">{o.source === "lark" ? "Lark" : "POS"}</span></td>
+                  <td className="py-1.5">{noLinks ? <span className="font-mono">{o.order_no}</span> : o.source === "lark" ? <button onClick={() => setLarkBill(o)} className="font-mono text-brand hover:underline">{o.order_no}</button> : <a href={`/admin/sales?tab=bills&bill=${encodeURIComponent(o.order_no)}`} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline inline-flex items-center gap-1">{o.order_no}<ExternalLink size={10} /></a>} <span className="text-[10px] text-muted">{o.source === "lark" ? "Lark" : "POS"}</span></td>
                   <td className="py-1.5 max-w-[160px] truncate">{ctx.branchName(o.branch_id)}</td>
                   <td className="py-1.5 max-w-[110px] truncate">{ctx.personName(keyOf({ o } as Line, "person"))}</td>
                   <td className="py-1.5 text-right tnum font-medium">฿{formatCompact(amt)}{Math.abs(amt - o.grand_total) > 1 ? <span className="text-[10px] text-muted"> /{formatCompact(o.grand_total)}</span> : null}</td>
@@ -218,6 +222,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
               ))}</tbody>
             </table>
           </div>
+          {larkBill ? <LarkBillDrawer order={larkBill} branchName={ctx.branchName(larkBill.branch_id)} onClose={() => setLarkBill(null)} /> : null}
         </div>
       </div>
     </div>,

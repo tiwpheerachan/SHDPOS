@@ -6,9 +6,10 @@ import type { Branch, Employee, Order } from "@/lib/types";
 import { tr } from "@/lib/i18n/tr";
 
 /** [branch | "lark:<place_key>", "YYYY-MM-DD", bill_no, returned 0|1, event 0|1, [[sku_i, qty, unit, disc, amount, pay_i]]] */
-export type LegacyBill = [string, string, string, 0 | 1, 0 | 1, [number, number | null, number | null, number | null, number | null, number, number?, number?][], string?, (string | null)?, (string | null)?, (string | null)?, (string | null)?, (string | null)?, (string | null)?];
+export type LegacyBill = [string, string, string, 0 | 1, 0 | 1, [number, number | null, number | null, number | null, number | null, number, number?, number?, number?, number?][], string?, (string | null)?, (string | null)?, (string | null)?, (string | null)?, (string | null)?, (string | null)?];
 export type LegacyCompact = { skus: [string, string | null, string | null, string | null][]; pays: string[]; places: Record<string, [string | null, boolean]>; bills: LegacyBill[];
-  /** พนักงานขาย: [key, ชื่อตามที่พิมพ์, employee_id ที่จับคู่แล้ว | null] */ persons?: [string, string, string | null][]; stypes?: string[] };
+  /** พนักงานขาย: [key, ชื่อตามที่พิมพ์, employee_id ที่จับคู่แล้ว | null] */ persons?: [string, string, string | null][]; stypes?: string[];
+  /** คุณภาพราคา (0119): discount_entered · at_reference · implied_discount · above_reference · zero_amount · returned · mismatch · unknown */ pqs?: string[] };
 
 /** ช่องทางออเดอร์ที่พิมพ์ใน Lark → ช่องทางของระบบ (อีเวนต์คงเป็นอีเวนต์) */
 export function legacyChannel(src: string | null | undefined, event: boolean): Order["channel"] {
@@ -46,6 +47,7 @@ const num = (n: number | null | undefined) => Number(n) || 0;
 export function expandLegacy(c: LegacyCompact): { orders: Order[]; pseudoBranches: Branch[]; pseudoEmployees: Employee[] } {
   const persons = (c.persons ?? []).map(([key, name, eid]) => ({ id: eid ?? larkPersonId(key), name, matched: !!eid }));
   const stypes = (c.stypes ?? []).map(cleanSaleType);
+  const pqs = c.pqs ?? [];
   const pay = c.pays.map(legacyPayMethod);
   const pseudo = new Map<string, Branch>();
   const orders: Order[] = new Array(c.bills.length);
@@ -59,7 +61,7 @@ export function expandLegacy(c: LegacyCompact): { orders: Order[]; pseudoBranche
     }
     let total = 0, disc = 0;
     const pays = new Map<string, number>();
-    const items = lines.map(([si, qty, unit, d, amt, pi, pei, sti], k) => {
+    const items = lines.map(([si, qty, unit, d, amt, pi, pei, sti, pqi, impl], k) => {
       const s = c.skus[si];
       const q = num(qty) || 1, a = num(amt), dd = num(d);
       total += a; disc += dd;
@@ -70,7 +72,9 @@ export function expandLegacy(c: LegacyCompact): { orders: Order[]; pseudoBranche
       const unknown = !s || s[0] === "?";
       return { id: `${billNo}:${k}`, product_id: s?.[2] ?? null, sku: unknown ? "" : s[0], name: unknown ? NO_SKU() : s[1] ?? s[0], qty: q, unit_price: num(unit) || r2(a / q), discount_amount: dd,
         line_total: a, unit_cost: 0, cost_total: 0, gross_profit: 0, serials: [], salesperson_id: person?.id ?? null, returned_qty: ret ? q : 0, is_gift: false, brand_id: s?.[3] ?? null,
-        kind: lineKind(stype), sale_type: stype };
+        kind: lineKind(stype), sale_type: stype,
+        // คุณภาพราคา + ส่วนลดแฝง (ค่าประมาณ ข้อมูลย้อนหลังเท่านั้น — ยอดจริง = line_total)
+        price_quality: pqi != null && pqi >= 0 ? pqs[pqi] ?? null : null, implied_discount: num(impl) };
     });
     total = r2(total); disc = r2(disc);
     // รหัสบิลคงที่ = ร้านในระบบเดิม (ไม่ใช่สาขาที่จับคู่ — แก้การจับคู่แล้วค่าที่กรอกไว้ยังผูกบิลเดิม)

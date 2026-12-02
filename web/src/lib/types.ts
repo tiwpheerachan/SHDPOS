@@ -425,6 +425,9 @@ export interface OrderItem {
   gift_campaign_id?: string | null;
   gift_of_sku?: string | null;
   /** ประเภทการขายตามระบบเดิม (Lark) เช่น ขายสินค้า / บริการติดตั้ง */
+  /** ยอด Lark (0119): คุณภาพราคาจาก Dataverse + ส่วนลดแฝงที่ประมาณ (ข้อมูลย้อนหลังเท่านั้น) */
+  price_quality?: string | null;
+  implied_discount?: number;
   sale_type?: string | null;
 }
 

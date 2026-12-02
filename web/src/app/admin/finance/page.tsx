@@ -196,6 +196,11 @@ export default function AdminFinancePage() {
   }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
   const refundByBranch = useMemo(() => [...groupSum(refunds, (r) => r.branch, (r) => r.amount).entries()].map(([id, v]) => ({ id, v, base: bTable.find((b) => b.id === id)?.received ?? 0 })).sort((a, b) => b.v - a.v), [refunds, bTable]);
   const issues = useMemo(() => finIssues(rows), [rows]);
+  // Dataverse 0119: ราคาต่ำกว่าราคาอ้างอิงโดยไม่ได้กรอกส่วนลด (ส่วนลดแฝง — ค่าประมาณ ข้อมูลย้อนหลัง)
+  const implied = useMemo(() => {
+    const bills = current.filter((o) => isCountedSale(o) && o.items.some((i) => (Number(i.implied_discount) || 0) > 0));
+    return { bills, amount: bills.reduce((t, o) => t + o.items.reduce((u, i) => u + (Number(i.implied_discount) || 0), 0), 0) };
+  }, [current]);
   const daily = useMemo(() => {
     const m = new Map<string, { day: string; bills: Set<string>; received: number; refunds: number } & Record<Bucket, number>>();
     const get = (day: string) => { let x = m.get(day); if (!x) { x = { day, bills: new Set<string>(), received: 0, refunds: 0, ...(Object.fromEntries(BUCKETS.map((b) => [b, 0])) as Record<Bucket, number>) }; m.set(day, x); } return x; };
@@ -245,6 +250,7 @@ export default function AdminFinancePage() {
       revenue_type: revType.slice(0, 8).map((x) => ({ type: x.label, amount: r0(x.v) })),
       refunds_by_branch: refundByBranch.slice(0, 10).map((x) => ({ branch: branchName.get(x.id) ?? x.id, refunds: r0(x.v), rate_pct: x.base ? +((x.v / x.base) * 100).toFixed(2) : null })),
       data_quality: issues.map((i) => ({ issue: i.key, bills: i.n, amount: r0(i.amount) })),
+      implied_discount_estimate: { bills: implied.bills.length, amount: r0(implied.amount), note: "Dataverse estimate for historical Lark lines sold below reference price without an entered discount; not included in collected/net" },
       accounting: ops ? { tax_invoices: ops.tax_invoices, credit_notes: ops.credit_notes, tax_requests_pending: ops.tax_requests_pending, cash_shifts: { closed: ops.shifts.closed, open: ops.shifts.open, variance: ops.shifts.variance, short: ops.shifts.short.length }, mdr_rates_set: ops.mdr_rates, edc_registered: ops.edc_terminals } : null,
       freshness: { lark_through: fresh?.lark.last_sale_date ?? null, lark_lag_days: larkLag },
       notes: ["collected = per-bill payments, not bank deposits (no statement connected)", "Lark VAT is estimated 7/107", "Lark has no sale time and no card fees"],
@@ -570,7 +576,15 @@ export default function AdminFinancePage() {
                 </button>
               );
             })}
-            {!issues.length && !loading ? <p className="text-sm text-ok text-center py-6">{L("ข้อมูลการชำระครบถ้วนในช่วงนี้", "Payment records are complete", "付款记录完整")}</p> : null}
+            {implied.bills.length ? (
+              <button onClick={() => setDrill({ title: L("ส่วนลดแฝงในราคา", "Implied discounts", "隐性折扣"), start: [], orders: implied.bills })} className="w-full flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 hover:border-warn/50 hover:bg-warn/[0.04] text-left">
+                <span className="w-8 h-8 rounded-full bg-warn/12 text-warn grid place-items-center shrink-0"><Info size={14} /></span>
+                <span className="flex-1 min-w-0"><span className="block text-[12.5px] font-medium">{L("ส่วนลดแฝงในราคา (ประมาณ)", "Implied discounts (estimate)", "隐性折扣（估算）")}</span>
+                  <span className="block text-[11px] text-muted">{L("ขายต่ำกว่าราคาอ้างอิงโดยไม่ได้กรอกส่วนลด — ค่าประมาณจาก Dataverse สำหรับยอด Lark ย้อนหลัง", "Sold below reference price without an entered discount — Dataverse estimate for historical Lark sales", "低于参考价且未录入折扣 — Dataverse 对 Lark 历史数据的估算")}</span></span>
+                <span className="text-right"><span className="block tnum text-[12.5px] font-semibold">~{formatTHB(implied.amount, false)}</span><span className="block text-[11px] text-muted tnum">{formatInt(implied.bills.length)} {L("บิล", "bills", "单")}</span></span>
+              </button>
+            ) : null}
+            {!issues.length && !implied.bills.length && !loading ? <p className="text-sm text-ok text-center py-6">{L("ข้อมูลการชำระครบถ้วนในช่วงนี้", "Payment records are complete", "付款记录完整")}</p> : null}
             <div className="rounded-xl bg-surface2/70 px-3 py-2.5 text-[11.5px] text-muted flex gap-2"><Link2 />
               <span>{L("ยังไม่ได้เชื่อม: statement ธนาคาร · รายงานปิดยอด EDC (MID/TID) · รอบโอนเงินของ Shopee/Lazada — เมื่อเชื่อมแล้วจะแสดง “เงินเข้าจริง” และยอดที่ยังไม่เข้า",
                 "Not connected yet: bank statements · EDC settlement (MID/TID) · marketplace payouts — once connected this page will show actual deposits and what's outstanding",

@@ -13,6 +13,7 @@ import { Card, CardHeader, Table, Th, Td, Badge, Input, Button, EmptyState, Sele
 import { ExportShareBar } from "@/components/admin/export-share";
 import { formatTHB } from "@/lib/money";
 import { can } from "@/lib/permissions";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 // หน้าสินค้าแบบเดิม — ใช้ในโหมดสาธิต (ข้อมูลในเครื่อง) · โหมดจริงใช้หน้าสินค้าและราคาใหม่
 export function ProductsLegacy() {
@@ -111,10 +112,7 @@ export function ProductsLegacy() {
                   <tr key={p.id} className="hover:bg-surface2/60">
                     <Td>
                       <div className="w-11 h-11 rounded-lg border border-line bg-surface2 overflow-hidden grid place-items-center shrink-0" title={p.image_url ? undefined : L("ยังไม่มีรูป", "No image yet", "暂无图片")}>
-                        {p.image_url
-                          // eslint-disable-next-line @next/next/no-img-element
-                          ? <img src={p.image_url} alt={p.name_th} className="w-full h-full object-cover" />
-                          : <Package size={16} className="text-muted/40" />}
+                        <SkuImage sku={p.sku} src={p.image_url} alt={p.name_th} iconSize={16} className="w-full h-full" />
                       </div>
                     </Td>
                     <Td className="font-mono text-[11px] text-muted"><span translate="no">{p.sku}</span></Td>

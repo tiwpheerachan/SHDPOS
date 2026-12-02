@@ -18,6 +18,7 @@ import { stockView } from "@/lib/stock";
 import { can, visibleBranchIds } from "@/lib/permissions";
 import { coordOf, haversineKm, fmtKm } from "@/lib/geo";
 import { ProductStockDrawer } from "@/components/admin/product-stock-drawer";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 type SRow = StockLevel & { key: string };
 type Cond = "quarantine" | "transit" | "reserved" | "aged";
@@ -158,10 +159,11 @@ export default function AdminInventoryPage() {
   const xTotalAvail = xRows.reduce((s, r) => s + r.avail, 0);
 
   const detailProduct = detailId ? pMap.get(detailId) ?? null : null;
-  const Img = ({ p, size = 40 }: { p: Product; size?: number }) => p.image_url
-    // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={p.image_url} alt="" className="rounded-lg object-contain bg-white border border-line/70 shrink-0" style={{ width: size, height: size }} />
-    : <div className="rounded-lg bg-surface2/70 grid place-items-center shrink-0 text-muted/40" style={{ width: size, height: size }}><Package size={Math.round(size * 0.42)} /></div>;
+  const Img = ({ p, size = 40 }: { p: Product; size?: number }) => (
+    <span className="rounded-lg overflow-hidden border border-line/70 shrink-0 inline-block" style={{ width: size, height: size }}>
+      <SkuImage sku={p.sku} src={p.image_url} fit="contain" iconSize={Math.round(size * 0.42)} className="w-full h-full" />
+    </span>
+  );
 
   return (
     <div className="p-4 sm:p-6 space-y-4">

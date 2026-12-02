@@ -46,6 +46,7 @@ import { uuidv4 } from "@/lib/uuid";
 import { buildReceipt } from "@/lib/printing/receipt";
 import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
+import { SkuImage, skuImageUrl } from "@/components/sku-image";
 
 const COMPANY = {
   name_th: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
@@ -167,7 +168,7 @@ export default function SellPage() {
     brandName: brandName ?? undefined,
     brandLogo: brandLogo ?? undefined,
     banners,
-    lines: cart.lines.map((l) => ({ lineId: l.lineId, name: l.name, qty: l.qty, unit_price: l.unit_price, image_url: l.image_url ?? null, is_gift: !!l.is_gift })),
+    lines: cart.lines.map((l) => ({ lineId: l.lineId, name: l.name, qty: l.qty, unit_price: l.unit_price, image_url: l.image_url ?? skuImageUrl(l.sku), sku: l.sku, is_gift: !!l.is_gift })),
     subtotal: totals.subtotal,
     discount: totals.discountTotal,
     coupon: totals.couponAmount,
@@ -1048,12 +1049,7 @@ export default function SellPage() {
                   >
                     {/* รูปสินค้า — เต็มกรอบ ไม่มีพื้นเทากั้น */}
                     <div className={`relative rounded-xl aspect-square overflow-hidden grid place-items-center ${hasImg ? "bg-white" : "bg-surface2/60"}`}>
-                      {hasImg ? (
-                        <img src={p.image_url!} alt={name} loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.05]" />
-                      ) : (
-                        <Package size={26} className="text-muted/35" />
-                      )}
+                      <SkuImage sku={p.sku} src={p.image_url} alt={name} iconSize={26} className="w-full h-full transition-transform duration-500 group-hover:scale-[1.05]" />
                       {promo && (
                         <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-brand text-brandInk inline-flex items-center gap-0.5 shadow-sm"><Tag size={8} />{L("โปร", "Promo", "促销")}</span>
                       )}
@@ -1266,7 +1262,7 @@ export default function SellPage() {
                   <li key={l.lineId} className="px-4 py-3">
                     <div className="flex items-start gap-2">
                       <div className="w-11 h-11 rounded-lg border border-line bg-surface2 grid place-items-center overflow-hidden shrink-0">
-                        {isFilm ? <Car size={17} className="text-brand" /> : l.image_url ? <img src={l.image_url} alt="" className="w-full h-full object-cover" loading="lazy" /> : <Package size={16} className="text-muted/50" />}
+                        {isFilm ? <Car size={17} className="text-brand" /> : l.image_url || l.sku ? <SkuImage sku={l.sku} src={l.image_url} iconSize={16} className="w-full h-full" /> : <Package size={16} className="text-muted/50" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium leading-snug line-clamp-2">
@@ -1575,7 +1571,7 @@ export default function SellPage() {
         open={Boolean(serialLineId)}
         onClose={() => setSerialLineId(null)}
         productName={activeLine?.name ?? ""}
-        productImage={activeLine?.image_url}
+        productImage={activeLine?.image_url ?? skuImageUrl(activeLine?.sku)}
         productSku={activeLine?.sku}
         maxSerials={activeLine?.qty ?? 1}
         qty={activeLine?.qty ?? 1}

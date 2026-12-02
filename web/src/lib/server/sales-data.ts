@@ -166,6 +166,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
           if (H.has("unit_price") || H.has("amounts")) it[2] = 0;
           if (H.has("discount") || H.has("amounts")) it[3] = 0;
           if (H.has("amounts")) it[4] = 0;
+          if ((H.has("discount") || H.has("amounts")) && it.length > 9) it[9] = 0; // ส่วนลดแฝง (0119)
           if (H.has("salesperson")) it[6] = -1;
         }
       }

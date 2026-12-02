@@ -24,6 +24,7 @@ import { TagChip, PersonChip } from "@/components/admin/sheet-tags";
 import { useSalesFields, fieldText, fieldIcon, FieldCell, FieldEditor, type SalesField } from "@/components/admin/sales-custom-fields";
 import { Plus, Pencil, Pin, PinOff } from "lucide-react";
 import { SheetViewTabs, type SheetViewState } from "@/components/admin/sheet-view-tabs";
+import { LarkBillDrawer, pqLabel } from "@/components/admin/lark-bill-drawer";
 export { TagChip, PersonChip };
 
 type Mode = "bill" | "line";
@@ -103,6 +104,9 @@ function buildCols(mode: Mode, ref: Ref, catName: Map<string, string>, showCost:
       // จากระบบเดิม (Lark) — ข้อความตามที่พิมพ์
       { id: "sale_type", label: () => tr("ประเภทการขาย", "Sale type", "销售类型"), kind: "enum", get: (r) => [...new Set(r.o.items.map((i) => i.sale_type).filter(Boolean))].join(" + ") },
       { id: "order_source", label: () => tr("ช่องทางออเดอร์", "Order source", "订单来源"), kind: "enum", get: (r) => r.o.order_source ?? "", noTr: true },
+      // Dataverse 0119: ส่วนลดแฝง = ค่าประมาณสำหรับข้อมูลย้อนหลัง (ยอดจริง = ยอดสุทธิ) · คุณภาพราคา
+      { id: "implied_disc", label: () => tr("ส่วนลดแฝง (ประมาณ)", "Implied discount (est.)", "隐性折扣（估）"), kind: "money", get: (r) => r.o.items.reduce((s2, i) => s2 + (Number(i.implied_discount) || 0), 0), sum: true },
+      { id: "price_quality", label: () => tr("คุณภาพราคา", "Price quality", "价格质量"), kind: "enum", get: (r) => [...new Set(r.o.items.map((i) => pqLabel(i.price_quality)).filter(Boolean))].join(" + ") },
       { id: "edc_bank", label: () => tr("เครื่อง EDC (ธนาคาร)", "EDC bank", "刷卡机银行"), kind: "enum", get: (r) => [...new Set(r.o.payments.map((p) => p.acquirer_bank).filter(Boolean))].join(", "), noTr: true },
       { id: "payment_bank", label: () => tr("ธนาคารรับเงิน", "Bank received", "收款银行"), kind: "enum", get: (r) => r.o.payment_bank ?? "", noTr: true },
       { id: "pay_ref", label: () => tr("เลขอ้างอิงชำระ", "Payment ref.", "付款参考号"), kind: "text", get: (r) => r.o.payments.map((p) => [p.card_brand, p.card_last4 && `•${p.card_last4}`, p.approval_code, p.reference_no].filter(Boolean).join(" ")).filter(Boolean).join(" | "), noTr: true },
@@ -133,6 +137,8 @@ function buildCols(mode: Mode, ref: Ref, catName: Map<string, string>, showCost:
       { id: "payment", label: () => tr("วิธีชำระ (บิล)", "Payment (bill)", "付款方式（单据）"), kind: "enum", get: (r) => pay(r.o) },
       { id: "l_sale_type", label: () => tr("ประเภทการขาย", "Sale type", "销售类型"), kind: "enum", get: (r) => r.it!.sale_type ?? "", def: true },
       { id: "l_order_source", label: () => tr("ช่องทางออเดอร์", "Order source", "订单来源"), kind: "enum", get: (r) => r.o.order_source ?? "", noTr: true },
+      { id: "l_price_quality", label: () => tr("คุณภาพราคา", "Price quality", "价格质量"), kind: "enum", get: (r) => pqLabel(r.it!.price_quality) ?? "" },
+      { id: "l_implied", label: () => tr("ส่วนลดแฝง (ประมาณ)", "Implied discount (est.)", "隐性折扣（估）"), kind: "money", get: (r) => Number(r.it!.implied_discount) || 0, sum: true },
       { id: "status", label: () => tr("สถานะบิล", "Bill status", "单据状态"), kind: "enum", get: (r) => STATUS()[r.o.status] ?? r.o.status, def: true,
         show: (r) => <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10.5px] font-medium ${STATUS_CLS[r.o.status] ?? "bg-surface2 text-muted"}`}>{STATUS()[r.o.status] ?? r.o.status}</span> },
       ...(showCost ? [
@@ -809,27 +815,6 @@ export function SourceTag({ source }: { source: "pos" | "lark" }) {
 }
 
 /** บิลจากระบบเดิม — ไม่มีที่มาในระบบนี้ แสดงรายการตามที่ดึงมา */
-function LarkBillDrawer({ order, onClose }: { order: Order; onClose: () => void }) {
-  return (
-    <Drawer open onClose={onClose} title={<span className="inline-flex items-center gap-2"><SourceTag source="lark" /><span className="font-mono">{order.order_no}</span></span>}
-      subtitle={tr("ข้อมูลจากระบบเดิม (Lark) ผ่าน Dataverse — อ่านอย่างเดียว · อัปเดตอัตโนมัติทุก 15 นาที", "From the legacy system (Lark) via Dataverse — read only · refreshed every 15 min", "来自旧系统 (Lark) — 只读 · 每 15 分钟更新")}>
-      <div className="p-5 space-y-3 text-sm">
-        <p className="text-xs text-muted">{new Date(order.created_at).toLocaleDateString("th-TH", { dateStyle: "long" })}{order.status === "voided" ? ` · ${tr("คืนสินค้า", "Returned", "已退货")}` : ""}</p>
-        <table className="w-full text-sm">
-          <thead className="text-[11px] text-muted"><tr><th className="text-left font-medium py-1">{tr("สินค้า", "Item", "商品")}</th><th className="text-right font-medium py-1">{tr("จำนวน", "Qty", "数量")}</th><th className="text-right font-medium py-1">{tr("ยอด", "Amount", "金额")}</th></tr></thead>
-          <tbody className="divide-y divide-line/60">
-            {order.items.map((i) => (
-              <tr key={i.id}><td className="py-1.5"><span className="block" translate="no">{i.name}</span><span className="text-[11px] text-muted font-mono" translate="no">{i.sku}</span></td>
-                <td className="py-1.5 text-right tnum">{i.qty}</td><td className="py-1.5 text-right tnum">{formatTHB(i.line_total)}</td></tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="flex justify-between font-semibold border-t border-line pt-2"><span>{tr("ยอดสุทธิ", "Net total", "合计")}</span><span className="tnum">{formatTHB(order.grand_total)}</span></div>
-      </div>
-    </Drawer>
-  );
-}
-
 type MenuItem = { sep: true } | { icon: React.ReactNode; label: string; kbd?: string; run: () => void };
 /** เมนูคลิกขวาของตาราง — วางตามตำแหน่งเมาส์ ไม่ล้นจอ · ปิดเมื่อคลิกที่อื่น/Esc/เลื่อน */
 function CellMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
