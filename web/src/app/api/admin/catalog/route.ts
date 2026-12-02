@@ -30,6 +30,17 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams, sb = supabaseAdmin();
   const strip = <T extends Record<string, unknown> | null>(r: T): T => { if (r && !showCost) { delete (r as Record<string, unknown>).cost; } return r; };
   try {
+    const ph = sp.get("price_history"), phPos = sp.get("pos_id");
+    if (ph || phPos) {
+      // ขายที่ราคาไหน ได้เท่าไร (Lark + POS) — ตรวจแบรนด์ก่อน
+      const sku = ph ? (await sb.from("dv_skus").select("brand_id").eq("sku_id", ph).maybeSingle()).data : null;
+      const pp = phPos && UUID.test(phPos) ? (await sb.from("products").select("brand_id").eq("id", phPos).maybeSingle()).data : null;
+      const brand = (pp?.brand_id as string | null) ?? (sku?.brand_id as string | null) ?? null;
+      if (brands !== null && (!brand || !brands.includes(brand))) return reply({ error: "สินค้านี้อยู่นอกแบรนด์ที่คุณเห็นได้" }, 403);
+      const r = await sb.rpc("pos_price_sales_history", { p_sku_id: ph || null, p_pos: phPos && UUID.test(phPos) ? phPos : null });
+      if (r.error) throw Error(r.error.message);
+      return reply(r.data);
+    }
     const group = sp.get("group");
     if (group) {
       // สินค้าจริง + SKU ย่อย (สี/ความจุ) — กลุ่มจาก Dataverse หรือจับจากชื่อระหว่างรอ
