@@ -9,7 +9,7 @@
 //   "ตรวจแล้วบันทึก" = ขั้นตอนนำเข้าเดียวกับไฟล์ Excel (ตรวจกฎ + AI → ยืนยัน → 1 ชุด ย้อนกลับได้)
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter, Columns3 } from "lucide-react";
+import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter, Columns3, ListChecks } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
@@ -87,7 +87,9 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
   const [q, setQ] = useState(""), [brand, setBrand] = useState(""), [cat, setCat] = useState(""), [status, setStatus] = useState<"all" | "on" | "off">("all");
   const [priceState, setPriceState] = useState<"all" | "noprice" | "promo">("all"), [onlyChanged, setOnlyChanged] = useState(false);
   const [picked, setPicked] = useState<string[]>(initialIds ?? []);
-  useEffect(() => { if (initialIds?.length) setPicked(initialIds); }, [initialIds]);
+  useEffect(() => { if (initialIds?.length) { setPicked(initialIds); setScopeOpen(false); } }, [initialIds]);
+  // ขั้นแรก: เลือกสินค้าที่จะตั้งราคา (แบรนด์/หมวด/สถานะ/ราคา/ค้นหา/ติ๊กรายตัว) — เปิดเองเมื่อเริ่มตารางใหม่
+  const [scopeOpen, setScopeOpen] = useState(() => !initialIds?.length && !initialDraft && !Object.keys(store.get<Edits>(LOCAL, {})).length);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const bn = useMemo(() => new Map(data.brands.map((b) => [b.id, b.name])), [data.brands]);
   const cn = useMemo(() => new Map(data.categories.map((c) => [c.id, c.name])), [data.categories]);
@@ -192,7 +194,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       setDraft({ id: d.id, name: d.name, version: d.version, can_edit: j.can_edit, mine: j.mine });
       if (d.col_widths && Object.keys(d.col_widths).length) setWidths(d.col_widths);
       const f = d.filters ?? {}; setQ(f.q ?? ""); setBrand(f.brand ?? ""); setCat(f.cat ?? ""); setStatus(f.status ?? "all"); setPriceState(f.priceState ?? "all"); setOnlyChanged(!!f.onlyChanged); setSort(f.sort ?? null);
-      setPicked(d.product_ids ?? []); setHist({ versions: j.versions, events: j.events, names: j.names }); setMenu(null);
+      setPicked(d.product_ids ?? []); setScopeOpen(false); setHist({ versions: j.versions, events: j.events, names: j.names }); setMenu(null);
       const u = new URL(window.location.href); u.searchParams.set("draft", d.id); window.history.replaceState(null, "", u);
     } catch (e) { toast.push({ tone: "danger", title: L("เปิดร่างไม่สำเร็จ", "Couldn't open draft", "打开草稿失败"), body: e instanceof Error ? e.message : String(e) }); }
   }, [L, toast]);
@@ -223,7 +225,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       await loadList(); await openDraft(j.id);
     } catch (e) { toast.push({ tone: "danger", title: L("สร้างร่างไม่สำเร็จ", "Couldn't create draft", "创建草稿失败"), body: e instanceof Error ? e.message : String(e) }); }
   };
-  const newBlank = () => { if (dirty && draft && !confirm(L("ร่างนี้ยังไม่ได้บันทึกบางส่วน — เปิดตารางใหม่?", "Unsaved changes — start a new sheet?", "有未保存内容 — 新建？"))) return; setDraft(null); undo.current = []; setEditsRaw({}); setDirty(false); setSaving("idle"); setHist(null); setPicked([]); const u = new URL(window.location.href); u.searchParams.delete("draft"); window.history.replaceState(null, "", u); };
+  const newBlank = () => { if (dirty && draft && !confirm(L("ร่างนี้ยังไม่ได้บันทึกบางส่วน — เปิดตารางใหม่?", "Unsaved changes — start a new sheet?", "有未保存内容 — 新建？"))) return; setDraft(null); undo.current = []; setEditsRaw({}); setDirty(false); setSaving("idle"); setHist(null); setPicked([]); setScopeOpen(true); const u = new URL(window.location.href); u.searchParams.delete("draft"); window.history.replaceState(null, "", u); };
   const rename = async () => { if (!draft) return; const name = prompt(L("ชื่อร่างใหม่", "New name", "新名称"), draft.name); if (!name?.trim() || name === draft.name) return; try { await api({ action: "rename", id: draft.id, name }); setDraft({ ...draft, name }); void loadList(); void refreshHist(); } catch (e) { toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) }); } };
   const remove = async () => { if (!draft || !confirm(L(`ลบร่าง “${draft.name}”? ลิงก์แชร์ของร่างนี้จะถูกปิดด้วย`, `Delete “${draft.name}”? Its share links will be disabled.`, `删除草稿？分享链接将被关闭`))) return; try { await api({ action: "delete", id: draft.id }); newBlank(); void loadList(); toast.push({ tone: "ok", title: L("ลบร่างแล้ว", "Draft deleted", "已删除") }); } catch (e) { toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) }); } };
   const restore = async (v: number) => { if (!draft || !confirm(L(`ย้อนตารางกลับไปเวอร์ชัน ${v}? (เวอร์ชันปัจจุบันยังเก็บไว้ ย้อนกลับมาได้)`, `Restore version ${v}? (current version is kept)`, `恢复到版本 ${v}？`))) return; try { const j = await api({ action: "restore", id: draft.id, version_no: v }); undo.current = []; setEditsRaw(j.edits ?? {}); setDraft({ ...draft, version: j.version }); setDirty(false); void refreshHist(); toast.push({ tone: "ok", title: L(`ย้อนกลับเป็นเวอร์ชัน ${v} แล้ว`, `Restored version ${v}`, `已恢复版本 ${v}`) }); } catch (e) { toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) }); } };
@@ -426,7 +428,8 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         <span className="w-px h-5 bg-line mx-0.5" />
         <div className="relative"><Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา", "Search", "搜索")} className="w-36 focus:w-52 transition-all h-8 pl-7 pr-2 rounded-md border border-line bg-surface text-[12px] outline-none focus:border-brand/50" /></div>
-        {(() => { const nf = [brand, cat, status !== "all", priceState !== "all", onlyChanged, picked.length].filter(Boolean).length; return (
+        <button onClick={() => setScopeOpen(true)} title={L("เลือกแบรนด์/สินค้าที่จะตั้งราคา", "Choose brands/products to price", "选择要定价的品牌/商品")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${picked.length ? "bg-coral/15 text-[#4B3FB8] font-semibold" : "hover:bg-surface2 text-muted"}`}><ListChecks size={13} />{picked.length ? L(`${formatInt(picked.length)} สินค้า`, `${formatInt(picked.length)} products`, `${formatInt(picked.length)} 个商品`) : L("ทุกสินค้า", "All products", "全部商品")}</button>
+        {(() => { const nf = [brand, cat, status !== "all", priceState !== "all", onlyChanged].filter(Boolean).length; return (
           <div className="relative">
             <button onClick={() => setMenu(menu === "filter" ? null : "filter")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${nf ? "bg-brand/10 text-brand font-semibold" : "hover:bg-surface2 text-muted"}`}><Filter size={13} />{L("ตัวกรอง", "Filter", "筛选")}{nf ? ` (${nf})` : ""}</button>
             {menu === "filter" ? (
@@ -502,8 +505,10 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         <span className="px-2 py-1 text-[11px] text-muted border-l border-line whitespace-nowrap hidden md:block">{active?.col.label}</span>
       </div>
 
+      {scopeOpen ? <ScopePicker data={data} initial={picked} edited={Object.keys(edits)} L={L} onCancel={picked.length || draft || Object.keys(edits).length ? () => setScopeOpen(false) : undefined}
+        onApply={(ids) => { setPicked(ids); setScopeOpen(false); setSel({ r: 0, c: firstEdit }); setAnchor({ r: 0, c: firstEdit }); if (draft) setDirty(true); }} /> : null}
       {/* ตาราง */}
-      <div className="flex gap-3">
+      <div className={`flex gap-3 ${scopeOpen ? "hidden" : ""}`}>
         <div ref={box} tabIndex={0} onKeyDown={onKey} onPaste={(e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData("text/plain")); }}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onMouseUp={() => { dragging.current = false; }}
           style={{ height: `min(calc(100vh - 250px), ${Math.max(6, rows.length) * RH + HDR + 6}px)` }}
@@ -617,6 +622,77 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         </div>
       ) : null}
       {panel === "share" && draft ? <ShareCenter kind="price_sheet" id={draft.id} publicPath="/share/price-sheet/" snapshot={() => ({ server: true })} onClose={() => setPanel(null)} onChanged={() => void loadList()} /> : null}
+    </div>
+  );
+}
+
+/** ขั้นเลือกสินค้าที่จะตั้งราคา — กรองละเอียด แล้วติ๊กเลือก/ไม่เลือกรายตัว */
+function ScopePicker({ data, initial, edited, L, onApply, onCancel }: { data: PData; initial: string[]; edited: string[]; L: (a: string, b: string, c: string) => string; onApply: (ids: string[]) => void; onCancel?: () => void }) {
+  const [brands, setBrands] = useState<string[]>([]), [cats, setCats] = useState<string[]>([]), [status, setStatus] = useState<"all" | "on" | "off">("all");
+  const [price, setPrice] = useState<"all" | "noprice" | "priced" | "promo" | "nopromo">("all"), [q, setQ] = useState("");
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(initial.length ? initial : []));
+  const [touched, setTouched] = useState(initial.length > 0);
+  const count = (pred: (p: PProd) => boolean) => data.products.filter(pred).length;
+  const match = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return data.products.filter((p) => (!brands.length || brands.includes(p.brand_id ?? "")) && (!cats.length || cats.includes(p.category_id ?? ""))
+      && (status === "all" || (status === "on") === p.is_active)
+      && (price === "all" || (price === "noprice" ? n(p.price) <= 0 : price === "priced" ? n(p.price) > 0 : price === "promo" ? n(p.current_price) !== n(p.price) : n(p.current_price) === n(p.price)))
+      && (!t || `${p.sku} ${p.name_th}`.toLowerCase().includes(t)));
+  }, [data.products, brands, cats, status, price, q]);
+  // ยังไม่แตะรายตัว = เลือกทุกตัวที่ตรงตัวกรอง
+  const picked = touched ? data.products.filter((p) => chosen.has(p.id)) : match;
+  const toggle = (id: string) => { const base = touched ? new Set(chosen) : new Set(match.map((p) => p.id)); if (base.has(id)) base.delete(id); else base.add(id); setChosen(base); setTouched(true); };
+  const setAllMatch = (on: boolean) => { const base = touched ? new Set(chosen) : new Set(match.map((p) => p.id)); for (const p of match) { if (on) base.add(p.id); else base.delete(p.id); } setChosen(base); setTouched(true); };
+  const chip = (on: boolean) => `h-7 px-2.5 rounded-full border text-[11.5px] inline-flex items-center gap-1 ${on ? "border-coral bg-coral/15 text-[#4B3FB8] font-semibold" : "border-line hover:border-coral/50"}`;
+  const brandIds = [...new Set(data.products.map((p) => p.brand_id).filter(Boolean))] as string[];
+  const catIds = [...new Set(data.products.filter((p) => !brands.length || brands.includes(p.brand_id ?? "")).map((p) => p.category_id).filter(Boolean))] as string[];
+  const allSelected = !touched && !brands.length && !cats.length && status === "all" && price === "all" && !q.trim();
+  return (
+    <div className="rounded-2xl border border-line bg-surface overflow-hidden">
+      <div className="px-4 py-3 bg-gradient-to-r from-brand to-[#2B3F7A] text-white flex items-center gap-3">
+        <ListChecks size={18} />
+        <div className="mr-auto"><p className="font-semibold text-[14px]">{L("เลือกสินค้าที่จะตั้งราคา", "Choose products to price", "选择要定价的商品")}</p>
+          <p className="text-[11.5px] text-white/75">{L("กรองแบรนด์ หมวด สถานะ ราคา แล้วติ๊กเอาออก/เพิ่มรายตัวได้ — ตารางจะแสดงเฉพาะสินค้าที่เลือก", "Filter by brand, category, status, price, then tick items in/out — the sheet shows only these", "按品牌/类别/状态/价格筛选，可逐个勾选")}</p></div>
+        {onCancel ? <button onClick={onCancel} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={16} /></button> : null}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] divide-y lg:divide-y-0 lg:divide-x divide-line">
+        <div className="p-4 space-y-3 text-[12px]">
+          <div><p className="text-muted mb-1.5">{L("แบรนด์", "Brands", "品牌")}</p>
+            <div className="flex flex-wrap gap-1.5">{brandIds.map((id) => { const on = brands.includes(id); return <button key={id} onClick={() => { setBrands((x) => (on ? x.filter((y) => y !== id) : [...x, id])); setCats([]); }} className={chip(on)} translate="no">{on ? <Check size={11} /> : null}{data.brands.find((b) => b.id === id)?.name ?? "—"}<span className="text-muted tnum">{count((p) => p.brand_id === id)}</span></button>; })}</div></div>
+          {catIds.length ? <div><p className="text-muted mb-1.5">{L("หมวด", "Categories", "类别")}</p>
+            <div className="flex flex-wrap gap-1.5">{catIds.map((id) => { const on = cats.includes(id); return <button key={id} onClick={() => setCats((x) => (on ? x.filter((y) => y !== id) : [...x, id]))} className={chip(on)}>{on ? <Check size={11} /> : null}{data.categories.find((c) => c.id === id)?.name ?? "—"}<span className="text-muted tnum">{count((p) => p.category_id === id && (!brands.length || brands.includes(p.brand_id ?? "")))}</span></button>; })}</div></div> : null}
+          <div><p className="text-muted mb-1.5">{L("สถานะขาย", "Sale status", "销售状态")}</p>
+            <div className="flex flex-wrap gap-1.5">{([["all", L("ทั้งหมด", "All", "全部")], ["on", L("เปิดขาย", "On sale", "在售")], ["off", L("ปิดขาย", "Off sale", "未上架")]] as const).map(([v, t]) => <button key={v} onClick={() => setStatus(v)} className={chip(status === v)}>{t}</button>)}</div></div>
+          <div><p className="text-muted mb-1.5">{L("สถานะราคา", "Price status", "价格状态")}</p>
+            <div className="flex flex-wrap gap-1.5">{([["all", L("ทั้งหมด", "All", "全部")], ["noprice", L("ยังไม่มีราคา", "No price", "无价格")], ["priced", L("มีราคาแล้ว", "Priced", "已定价")], ["promo", L("มีโปรอยู่", "On promo", "促销中")], ["nopromo", L("ไม่มีโปร", "No promo", "无促销")]] as const).map(([v, t]) => <button key={v} onClick={() => setPrice(v)} className={chip(price === v)}>{t}</button>)}</div></div>
+          {edited.length ? <p className="rounded-lg bg-coral/10 px-2.5 py-1.5 text-[11.5px]">{L(`สินค้าที่กรอกค่าไว้แล้ว ${edited.length} รายการ จะอยู่ในตารางเสมอ`, `${edited.length} products with entries always stay in the sheet`, `已填写的 ${edited.length} 个商品始终保留`)}</p> : null}
+        </div>
+        <div className="p-4 flex flex-col min-h-[340px]">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="relative flex-1"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / SKU", "Search name / SKU", "搜索名称 / SKU")} className="w-full h-8 pl-8 pr-2 rounded-lg border border-line bg-surface text-[12.5px]" /></div>
+            <button onClick={() => setAllMatch(true)} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px]">{L("เลือกทั้งหมดที่แสดง", "Select shown", "全选显示")}</button>
+            <button onClick={() => setAllMatch(false)} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px]">{L("ไม่เลือก", "None", "全不选")}</button>
+          </div>
+          <div className="flex-1 overflow-auto max-h-[44vh] rounded-lg border border-line divide-y divide-line/60">
+            {match.slice(0, 500).map((p) => { const on = touched ? chosen.has(p.id) : true; return (
+              <label key={p.id} className={`flex items-center gap-2 px-2.5 py-1.5 text-[12px] cursor-pointer hover:bg-surface2 ${on ? "" : "opacity-50"}`}>
+                <input type="checkbox" checked={on} onChange={() => toggle(p.id)} className="accent-[rgb(var(--c-coral))]" />
+                <span className="font-mono text-[11px] text-muted w-36 truncate" translate="no">{p.sku}</span>
+                <span className="flex-1 truncate" translate="no">{p.name_th}</span>
+                <span className="text-[10.5px] text-muted truncate max-w-[90px]" translate="no">{data.brands.find((b) => b.id === p.brand_id)?.name ?? ""}</span>
+                <span className="tnum w-20 text-right">{n(p.price) > 0 ? baht(n(p.price)) : <span className="text-warn text-[11px]">{L("ไม่มีราคา", "no price", "无价格")}</span>}</span>
+              </label>); })}
+            {!match.length ? <p className="text-center text-muted py-8 text-[12px]">{L("ไม่มีสินค้าตามตัวกรอง", "No products match", "无匹配商品")}</p> : null}
+            {match.length > 500 ? <p className="text-center text-muted py-2 text-[11px]">{L(`แสดง 500 จาก ${formatInt(match.length)} — ใช้ตัวกรองให้แคบลงเพื่อติ๊กรายตัว`, `Showing 500 of ${formatInt(match.length)}`, `显示 500 / ${formatInt(match.length)}`)}</p> : null}
+          </div>
+        </div>
+      </div>
+      <div className="px-4 py-3 border-t border-line bg-surface2/50 flex flex-wrap items-center gap-2">
+        <span className="text-[12.5px]">{L(`เลือก ${formatInt(picked.length)} จาก ${formatInt(data.products.length)} สินค้า`, `${formatInt(picked.length)} of ${formatInt(data.products.length)} selected`, `已选 ${formatInt(picked.length)} / ${formatInt(data.products.length)}`)}</span>
+        <button onClick={() => onApply([])} className="h-9 px-3 rounded-xl border border-line text-[12.5px]">{L("ใช้ทุกสินค้า", "Use all products", "使用全部商品")}</button>
+        <button disabled={!picked.length} onClick={() => onApply(allSelected ? [] : picked.map((p) => p.id))} className="ml-auto h-9 px-4 rounded-xl bg-coral text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{L(`เปิดตารางตั้งราคา ${formatInt(picked.length)} สินค้า →`, `Open sheet with ${formatInt(picked.length)} products →`, `打开 ${formatInt(picked.length)} 个商品的表格 →`)}</button>
+      </div>
     </div>
   );
 }
