@@ -125,7 +125,7 @@ function ProductsLive() {
         onSaved={() => void load()} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /> : null}
       {view && tab === "pricing" ? <PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
         sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
-        sheetView={<PriceSheet data={view} initialIds={sheetIds} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
+        sheetView={<PriceSheet data={view} initialIds={sheetIds} initialDraft={sp.get("draft")} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
         historyView={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />}
         onListPrice={(p, preset) => setListEdit({ ...(p as P), ...(preset ? { presetPrice: preset.price, presetReason: preset.reason } : {}) })}

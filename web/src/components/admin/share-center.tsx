@@ -16,7 +16,7 @@ type Link = { id: string; token?: string; label: string | null; mode: "live" | "
   created_at: string; created_by_name: string; views: number; last_opened_at: string | null; status: "active" | "disabled" | "expired" };
 type Ev = { id: number; action: string; detail: Record<string, unknown> | null; actor: string; at: string };
 type Data = { mine: boolean; can_link: boolean; name: string; owner: Person | null; shared: boolean; shared_with: Person[]; links: Link[]; events: Ev[] };
-export type ShareKind = "sheet_view" | "ai_dashboard" | "page_view";
+export type ShareKind = "sheet_view" | "ai_dashboard" | "page_view" | "price_sheet";
 
 const fmt = (s?: string | null, time = true) => (s ? new Date(s).toLocaleString("th-TH", time ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" }) : "—");
 const dateInput = (s?: string | null) => (s ? new Date(new Date(s).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : "");
@@ -51,7 +51,7 @@ export function ShareCenter({ kind, id, publicPath, snapshot, onClose, onChanged
         <div className="flex items-center gap-2 px-5 pt-4 pb-3">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold truncate">{tr("แชร์", "Share", "共享")} “<span translate="no">{d?.name ?? "…"}</span>”</p>
-            <p className="text-xs text-muted">{kind === "sheet_view" ? tr("มุมมองตารางยอดขาย", "Sales sheet view", "销售表视图") : kind === "page_view" ? tr("มุมมองหน้า (ตัวกรอง + การตั้งค่า)", "Page view (filters + settings)", "页面视图") : tr("แดชบอร์ด AI", "AI dashboard", "AI 仪表盘")}</p>
+            <p className="text-xs text-muted">{kind === "price_sheet" ? tr("ตารางตั้งราคา (ไม่แสดงต้นทุน)", "Pricing sheet (cost hidden)", "定价表（隐藏成本）") : kind === "sheet_view" ? tr("มุมมองตารางยอดขาย", "Sales sheet view", "销售表视图") : kind === "page_view" ? tr("มุมมองหน้า (ตัวกรอง + การตั้งค่า)", "Page view (filters + settings)", "页面视图") : tr("แดชบอร์ด AI", "AI dashboard", "AI 仪表盘")}</p>
           </div>
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
         </div>

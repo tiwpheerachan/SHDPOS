@@ -14,7 +14,9 @@ import { aclFor, aclAnd } from "@/lib/sso/access";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
-import { visibleBranchIds } from "@/lib/sso/scope";
+import { visibleBranchIds, visibleBrandIds } from "@/lib/sso/scope";
+import { aclBrands } from "@/lib/sso/access";
+import { buildSharedSheet, type SheetDraft } from "@/lib/server/price-sheet-share";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -22,7 +24,7 @@ export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
-const TABLE = { sheet_view: "pos_report_views", ai_dashboard: "ai_dashboards", page_view: "pos_report_views" } as const;
+const TABLE = { sheet_view: "pos_report_views", ai_dashboard: "ai_dashboards", page_view: "pos_report_views", price_sheet: "price_sheet_drafts" } as const;
 type Kind = keyof typeof TABLE;
 const empName = (e: { first_name?: string | null; last_name?: string | null; nickname?: string | null }) => e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ");
 
@@ -44,17 +46,19 @@ async function log(kind: Kind, id: string, actor: string, action: string, detail
 // ภาพรวม "ลิงก์ที่แชร์ทั้งหมด": ของฉัน (ที่ฉันสร้าง/รายการของฉัน) · ผู้มีสิทธิ์ audit.view เห็นของทุกคน
 const ROUTE: Record<string, string> = { dashboard: "/admin", finance: "/admin/finance", insights_classic: "/admin/insights/classic", inventory: "/admin/inventory", customers: "/admin/customers", transfers: "/admin/transfers", activity: "/admin/activity", movement: "/admin/movement", payments: "/admin/payments", loyalty: "/admin/loyalty", compare: "/admin/compare" };
 const PAGE_NAME: Record<string, string> = { sales_sheet: "ยอดขาย (ตาราง)", dashboard: "แดชบอร์ด", finance: "การเงิน", insights_classic: "AI เครื่องมือเดิม", inventory: "สต๊อก", customers: "ลูกค้า", transfers: "โอนย้าย", activity: "บันทึกการแก้ไข", movement: "ความเคลื่อนไหวสต๊อก", payments: "รับชำระ/EDC", loyalty: "แต้มสะสม", compare: "เปรียบเทียบ" };
-const PUBLIC: Record<Kind, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/" };
+const PUBLIC: Record<Kind, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/", price_sheet: "/share/price-sheet/" };
 async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
   const sb = supabaseAdmin();
   const all = hasPerm(c.email, c.authz, "audit.view");
-  const [views, dashes] = await Promise.all([
+  const [views, dashes, sheets] = await Promise.all([
     sb.from("pos_report_views").select("id,name,report,owner_id").limit(2000),
     sb.from("ai_dashboards").select("id,name,owner_id").limit(2000),
+    sb.from("price_sheet_drafts").select("id,name,owner_id").neq("status", "archived").limit(2000),
   ]);
   const item = new Map<string, { name: string; owner: string; href: string; page: string }>();
   for (const v of views.data ?? []) item.set(v.id, { name: v.name, owner: v.owner_id, href: v.report === "sales_sheet" ? `/admin/sales?view=${v.id}` : `${ROUTE[v.report] ?? "/admin"}?view=${v.id}`, page: PAGE_NAME[v.report] ?? v.report });
   for (const d of dashes.data ?? []) item.set(d.id, { name: d.name, owner: d.owner_id, href: `/admin/insights?dash=${d.id}`, page: "แดชบอร์ด AI" });
+  for (const d of sheets.data ?? []) item.set(d.id, { name: d.name, owner: d.owner_id, href: `/admin/products?tab=pricing&sub=sheet&draft=${d.id}`, page: "ตารางตั้งราคา" });
   let q = sb.from("share_links").select("id,target_kind,target_id,token,label,mode,snapshot_at,expires_at,disabled_at,created_by,created_at,views,last_opened_at").order("created_at", { ascending: false }).limit(1000);
   if (!all) q = q.eq("created_by", c.me);
   const links = (await q).data ?? [];
@@ -131,7 +135,13 @@ export async function POST(req: NextRequest) {
     if (!c.canLink) return reply({ error: "ไม่มีสิทธิ์สร้างลิงก์สาธารณะ (ต้องมีสิทธิ์แชร์รายงาน)" }, 403);
     const mode = b.mode === "snapshot" ? "snapshot" : "live";
     let snapshot: unknown = null;
-    if (mode === "snapshot") {
+    if (mode === "snapshot" && kind === "price_sheet") {
+      // ตารางตั้งราคา: เซิร์ฟเวอร์สร้างภาพนิ่งเอง (ไม่รับจากเบราว์เซอร์) · ไม่มีต้นทุน · เฉพาะแบรนด์ที่ผู้แชร์เห็น
+      const dr = (await sb.from("price_sheet_drafts").select("id,name,edits,product_ids,updated_at,version,owner_id").eq("id", id).maybeSingle()).data as SheetDraft | null;
+      if (!dr) return reply({ error: "ไม่พบร่าง" }, 404);
+      const a = aclBrands(await aclFor(c.email, c.authz, "sales.view")), s = visibleBrandIds(c.authz);
+      snapshot = await buildSharedSheet(sb, dr, a === null ? s : s === null ? a : a.filter((x) => s.includes(x)), b.only_edited === true);
+    } else if (mode === "snapshot") {
       snapshot = b.snapshot;
       if (!snapshot || typeof snapshot !== "object") return reply({ error: "ไม่มีข้อมูลภาพนิ่ง" }, 400);
       // ภาพนิ่ง: ทุกอาร์เรย์ "orders" (ทุกระดับ) ตัดข้อมูลลูกค้า/ต้นทุนซ้ำฝั่งเซิร์ฟเวอร์
