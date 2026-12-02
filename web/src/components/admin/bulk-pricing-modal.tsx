@@ -177,7 +177,6 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
                 <span className={`w-6 h-6 rounded-lg grid place-items-center ${i === 0 ? "bg-white/20" : `bg-gradient-to-br ${a.tone} text-white`}`}>{busy && a.k !== "import" ? <Loader2 size={13} className="animate-spin" /> : a.icon}</span>{a.t}
               </button>); })}
           </div>
-          </div>
         </div>
       </div>
     </div>
