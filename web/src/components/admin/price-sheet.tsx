@@ -9,7 +9,7 @@
 //   "ตรวจแล้วบันทึก" = ขั้นตอนนำเข้าเดียวกับไฟล์ Excel (ตรวจกฎ + AI → ยืนยัน → 1 ชุด ย้อนกลับได้)
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter } from "lucide-react";
+import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter, Columns3 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
@@ -28,8 +28,8 @@ type Stat = { ref: number | null; avg: number | null };
 type DraftMeta = { id: string; name: string; version: number; mine: boolean; owner_name: string; updated_at: string; updated_by_name: string; rows: number; status: string; shared: boolean; shared_with: string[] };
 type Ev = { id: number; action: string; detail: Record<string, unknown> | null; actor_id: string | null; at: string };
 type Ver = { version: number; rows_changed: number; saved_by: string | null; saved_at: string };
-const LOCAL = "shd-price-sheet-draft-v1", WIDTHS = "shd-price-sheet-widths-v1";
-const RH = 30, HDR = 54, ROWNUM = 46;
+const LOCAL = "shd-price-sheet-draft-v1", WIDTHS = "shd-price-sheet-widths-v1", HIDDEN = "shd-price-sheet-hidden-v1";
+const RH = 32, HDR = 40, ROWNUM = 40;
 const n = (x: unknown) => Number(x) || 0;
 const baht = (x: number) => formatTHB(x, false);
 const letter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
@@ -105,7 +105,10 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
     { key: "final", label: L("ราคาขายสุดท้าย", "Final price", "最终售价"), w: 115, right: true },
     { key: "check", label: L("ตรวจ", "Check", "检查"), w: 230 },
   ], [L, data.perms.cost]);
-  const cols = useMemo(() => baseCols.map((c) => ({ ...c, w: widths[c.key] ?? c.w })), [baseCols, widths]);
+  // คอลัมน์ที่ซ่อน (เลือกแสดงได้ที่ปุ่ม "คอลัมน์") — ค่าเริ่มต้นซ่อนที่ไม่ค่อยใช้ ให้ตารางโล่ง
+  const [hidden, setHidden] = useState<string[]>(() => store.get<string[]>(HIDDEN, ["cat", "cost", "type", "rounding"]));
+  useEffect(() => { store.set(HIDDEN, hidden); }, [hidden]);
+  const cols = useMemo(() => baseCols.filter((c) => !hidden.includes(c.key) || c.key === "sku").map((c) => ({ ...c, w: widths[c.key] ?? c.w })), [baseCols, widths, hidden]);
   const stickyLeft = useMemo(() => { const m: Record<string, number> = {}; let x = ROWNUM; for (const c of cols) if (c.sticky) { m[c.key] = x; x += c.w; } return m; }, [cols]);
   const typeOpts = useMemo(() => Object.values(PRICE_TYPE()).map((t) => t.label), []), roundOpts = useMemo(() => Object.values(ROUNDING()).map(shortLabel), []);
 
@@ -142,7 +145,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       case "sku": return p.sku; case "name": return p.name_th;
       case "brand": return bn.get(p.brand_id ?? "") ?? ""; case "cat": return cn.get(p.category_id ?? "") ?? "";
       case "status": return p.is_active ? L("เปิดขาย", "On", "在售") : L("ปิดขาย", "Off", "未上架");
-      case "cost": return p.cost != null ? String(n(p.cost)) : "";
+      case "cost": return n(p.cost) > 0 ? String(n(p.cost)) : "";
       case "list": return n(p.price) ? String(n(p.price)) : "";
       case "now": return n(p.current_price) ? String(n(p.current_price)) : "";
       case "ref": return st?.ref ? String(n(st.ref)) : "";
@@ -166,7 +169,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
   }, [data.products, picked, q, brand, cat, status, priceState, onlyChanged, sort, cellText]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── ร่างบนเซิร์ฟเวอร์ ──
-  const [drafts, setDrafts] = useState<DraftMeta[] | null>(null), [menu, setMenu] = useState<null | "open" | "filter" | "fill">(null), [panel, setPanel] = useState<null | "history" | "share">(null);
+  const [drafts, setDrafts] = useState<DraftMeta[] | null>(null), [menu, setMenu] = useState<null | "open" | "filter" | "fill" | "cols">(null), [panel, setPanel] = useState<null | "history" | "share">(null);
   const [hist, setHist] = useState<{ versions: Ver[]; events: Ev[]; names: Record<string, string> } | null>(null);
   const loadList = useCallback(async () => { try { const r = await fetch("/api/admin/price-sheets", { cache: "no-store" }); const j = await r.json(); if (r.ok) setDrafts(j.drafts); } catch { /* ออฟไลน์ */ } }, []);
   useEffect(() => { void loadList(); }, [loadList]);
@@ -380,10 +383,10 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
   return (
     <div className="space-y-1.5">
       {/* แถบเครื่องมือแถวเดียว (ประหยัดพื้นที่): ไฟล์/ร่าง · ค้นหา · ตัวกรอง · เครื่องมือ · ดาวน์โหลด/แชร์/ประวัติ */}
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface px-1.5 py-1 border-l-4 border-l-[#217346]">
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface px-1.5 py-1">
         <div className="relative">
           <button onClick={() => { setMenu(menu === "open" ? null : "open"); void loadList(); }} title={L("เปิด/สร้างร่าง", "Open / new draft", "打开/新建草稿")} className="h-8 pl-2 pr-1.5 rounded-md hover:bg-surface2 inline-flex items-center gap-1.5 text-[12.5px] max-w-[240px]">
-            <FolderOpen size={15} className="text-[#217346] shrink-0" /><span className="font-semibold truncate" translate="no">{draft?.name ?? L("ตารางใหม่", "New sheet", "新表格")}</span><ChevronDown size={13} className="text-muted shrink-0" />
+            <FolderOpen size={15} className="text-brand shrink-0" /><span className="font-semibold truncate" translate="no">{draft?.name ?? L("ตารางใหม่", "New sheet", "新表格")}</span><ChevronDown size={13} className="text-muted shrink-0" />
           </button>
           {menu === "open" ? (
             <div className="absolute z-50 mt-1 w-[360px] rounded-xl border border-line bg-surface shadow-pop p-1.5 max-h-[60vh] overflow-auto">
@@ -402,7 +405,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
             </div>
           ) : null}
         </div>
-        {editable ? <button onClick={() => (draft ? void saveDraft() : void saveAs())} title={`${draft ? L("บันทึกร่าง", "Save draft", "保存草稿") : L("บันทึกเป็นร่าง (เปิดจากเครื่องอื่น/แชร์ได้)", "Save as draft (open elsewhere / share)", "保存为草稿")} ⌘S`} className="h-8 px-2 rounded-md bg-[#217346] text-white text-[12px] inline-flex items-center gap-1"><Save size={13} /><span className="hidden lg:inline">{draft ? L("บันทึก", "Save", "保存") : L("บันทึกร่าง", "Save draft", "存草稿")}</span></button> : null}
+        {editable ? <button onClick={() => (draft ? void saveDraft() : void saveAs())} title={`${draft ? L("บันทึกร่าง", "Save draft", "保存草稿") : L("บันทึกเป็นร่าง (เปิดจากเครื่องอื่น/แชร์ได้)", "Save as draft (open elsewhere / share)", "保存为草稿")} ⌘S`} className="h-8 px-2 rounded-md bg-ink text-surface text-[12px] inline-flex items-center gap-1"><Save size={13} /><span className="hidden lg:inline">{draft ? L("บันทึก", "Save", "保存") : L("บันทึกร่าง", "Save draft", "存草稿")}</span></button> : null}
         <span className="px-1 text-[11px] text-muted inline-flex items-center gap-1 whitespace-nowrap" title={!draft ? L("เก็บชั่วคราวในเครื่องนี้ — บันทึกเป็นร่างเพื่อเปิดจากเครื่องอื่น/แชร์ได้", "Kept on this device only — save as a draft to share or open elsewhere", "仅保存在本机") : undefined}>
           {!draft ? <><CloudOff size={12} />{L("ในเครื่อง", "Local", "本机")}</>
             : saving === "saving" ? <Loader2 size={12} className="animate-spin" />
@@ -412,10 +415,10 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         </span>
         <span className="w-px h-5 bg-line mx-0.5" />
         <div className="relative"><Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา", "Search", "搜索")} className="w-36 focus:w-52 transition-all h-8 pl-7 pr-2 rounded-md border border-line bg-surface text-[12px] outline-none focus:border-[#217346]/50" /></div>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา", "Search", "搜索")} className="w-36 focus:w-52 transition-all h-8 pl-7 pr-2 rounded-md border border-line bg-surface text-[12px] outline-none focus:border-brand/50" /></div>
         {(() => { const nf = [brand, cat, status !== "all", priceState !== "all", onlyChanged, picked.length].filter(Boolean).length; return (
           <div className="relative">
-            <button onClick={() => setMenu(menu === "filter" ? null : "filter")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${nf ? "bg-[#217346]/10 text-[#217346] font-semibold" : "hover:bg-surface2 text-muted"}`}><Filter size={13} />{L("ตัวกรอง", "Filter", "筛选")}{nf ? ` (${nf})` : ""}</button>
+            <button onClick={() => setMenu(menu === "filter" ? null : "filter")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${nf ? "bg-brand/10 text-brand font-semibold" : "hover:bg-surface2 text-muted"}`}><Filter size={13} />{L("ตัวกรอง", "Filter", "筛选")}{nf ? ` (${nf})` : ""}</button>
             {menu === "filter" ? (
               <div className="absolute z-50 mt-1 w-[280px] rounded-xl border border-line bg-surface shadow-pop p-2.5 space-y-2 text-[12px]">
                 <select value={brand} onChange={(e) => setBrand(e.target.value)} className={`${sel1} w-full`}><option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{data.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
@@ -424,8 +427,8 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                   <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className={sel1}><option value="all">{L("ทุกสถานะ", "Any status", "全部状态")}</option><option value="on">{L("เปิดขาย", "On sale", "在售")}</option><option value="off">{L("ปิดขาย", "Off sale", "未上架")}</option></select>
                   <select value={priceState} onChange={(e) => setPriceState(e.target.value as typeof priceState)} className={sel1}><option value="all">{L("ทุกราคา", "Any price", "全部价格")}</option><option value="noprice">{L("ยังไม่มีราคา", "No price", "无价格")}</option><option value="promo">{L("มีโปรอยู่", "On promo", "促销中")}</option></select>
                 </div>
-                <label className="flex items-center gap-1.5"><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} className="accent-[#217346]" />{L("เฉพาะแถวที่แก้", "Edited rows only", "仅已编辑")}</label>
-                {picked.length ? <p className="flex items-center gap-1.5 rounded-md bg-[#217346]/[0.08] px-2 py-1">{L(`ขอบเขต ${picked.length} สินค้า (จากตารางสินค้า)`, `Scope: ${picked.length} products`, `范围 ${picked.length} 个商品`)}<button onClick={() => setPicked([])} className="ml-auto text-[#217346] underline">{L("ล้าง", "Clear", "清除")}</button></p> : null}
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} className="accent-[rgb(var(--c-brand))]" />{L("เฉพาะแถวที่แก้", "Edited rows only", "仅已编辑")}</label>
+                {picked.length ? <p className="flex items-center gap-1.5 rounded-md bg-brand/[0.08] px-2 py-1">{L(`ขอบเขต ${picked.length} สินค้า (จากตารางสินค้า)`, `Scope: ${picked.length} products`, `范围 ${picked.length} 个商品`)}<button onClick={() => setPicked([])} className="ml-auto text-brand underline">{L("ล้าง", "Clear", "清除")}</button></p> : null}
                 <div className="flex items-center gap-2 pt-1 border-t border-line">
                   {nf ? <button onClick={() => { setBrand(""); setCat(""); setStatus("all"); setPriceState("all"); setOnlyChanged(false); setPicked([]); }} className="text-muted underline">{L("ล้างตัวกรองทั้งหมด", "Clear all filters", "清除全部")}</button> : null}
                   {Object.keys(widths).length ? <button onClick={() => setWidths({})} className="text-muted underline">{L("คืนความกว้างคอลัมน์", "Reset widths", "重置列宽")}</button> : null}
@@ -434,6 +437,19 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
               </div>
             ) : null}
           </div>); })()}
+        <div className="relative">
+          <button onClick={() => setMenu(menu === "cols" ? null : "cols")} title={L("เลือกคอลัมน์ที่แสดง", "Choose columns", "选择列")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${menu === "cols" ? "bg-surface2" : "hover:bg-surface2 text-muted"}`}><Columns3 size={13} /><span className="hidden xl:inline">{L("คอลัมน์", "Columns", "列")}</span></button>
+          {menu === "cols" ? (
+            <div className="absolute z-50 mt-1 w-[240px] rounded-xl border border-line bg-surface shadow-pop p-2 text-[12px] max-h-[60vh] overflow-auto">
+              {baseCols.filter((c) => c.key !== "sku").map((c) => (
+                <label key={c.key} className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-surface2 cursor-pointer">
+                  <input type="checkbox" checked={!hidden.includes(c.key)} onChange={() => setHidden((h) => (h.includes(c.key) ? h.filter((x) => x !== c.key) : [...h, c.key]))} className="accent-[rgb(var(--c-brand))]" />
+                  <span className={c.edit ? "text-brand" : ""}>{c.label}</span>
+                </label>))}
+              <button onClick={() => setHidden(["cat", "cost", "type", "rounding"])} className="mt-1 w-full text-left px-1.5 py-1 text-muted underline">{L("ค่าเริ่มต้น", "Defaults", "默认")}</button>
+            </div>
+          ) : null}
+        </div>
         {editable ? <>
           <span className="w-px h-5 bg-line mx-0.5" />
           <div className="relative">
@@ -446,7 +462,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                   : bulk.k === "start" || bulk.k === "end" ? <input type="date" value={bulk.v} onChange={(e) => setBulk({ ...bulk, v: e.target.value })} className={`${sel1} w-full`} />
                   : bulk.k === "branches" ? <BranchInline value={bulk.v} branches={data.branches} L={L} onChange={(v) => setBulk({ ...bulk, v })} />
                   : <input value={bulk.v} onChange={(e) => setBulk({ ...bulk, v: e.target.value })} placeholder={bulk.k === "special" ? "10% / -500 / 4990" : ""} className={`${sel1} w-full`} />}
-                <div className="flex justify-end gap-2"><button onClick={() => setMenu(null)} className="h-7 px-2.5 rounded-md border border-line">{L("ปิด", "Close", "关闭")}</button><button onClick={() => { applyColumn(); setMenu(null); }} disabled={!rows.length} className="h-7 px-2.5 rounded-md bg-[#217346] text-white disabled:opacity-40">{L("ใส่", "Fill", "填充")}</button></div>
+                <div className="flex justify-end gap-2"><button onClick={() => setMenu(null)} className="h-7 px-2.5 rounded-md border border-line">{L("ปิด", "Close", "关闭")}</button><button onClick={() => { applyColumn(); setMenu(null); }} disabled={!rows.length} className="h-7 px-2.5 rounded-md bg-brand text-white disabled:opacity-40">{L("ใส่", "Fill", "填充")}</button></div>
               </div>
             ) : null}
           </div>
@@ -480,28 +496,28 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       <div className="flex gap-3">
         <div ref={box} tabIndex={0} onKeyDown={onKey} onPaste={(e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData("text/plain")); }}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onMouseUp={() => { dragging.current = false; }}
-          className="relative flex-1 min-w-0 overflow-auto rounded-xl border border-line bg-surface h-[calc(100vh-250px)] min-h-[420px] outline-none focus:ring-2 focus:ring-[#217346]/25 select-none">
+          style={{ height: `min(calc(100vh - 250px), ${Math.max(6, rows.length) * RH + HDR + 6}px)` }}
+          className="relative flex-1 min-w-0 overflow-auto rounded-xl border border-line bg-surface outline-none focus:ring-2 focus:ring-brand/20 select-none">
           <table className="border-separate border-spacing-0 text-[12.5px]" style={{ width: totalW, tableLayout: "fixed" }}>
             <colgroup><col style={{ width: ROWNUM }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
             <thead className="sticky top-0 z-20">
-              <tr style={{ height: 20 }}>
-                <th className="sticky left-0 z-30 bg-[#E9EEF2] dark:bg-surface2 border-b border-r border-line" onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} title={L("เลือกทั้งหมด", "Select all", "全选")} />
-                {cols.map((c, ci) => <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined} onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }}
-                  className={`${c.sticky ? "sticky z-30" : ""} border-b border-r border-line text-[10px] font-normal cursor-pointer ${range.c1 <= ci && ci <= range.c2 ? "bg-[#217346]/20 text-[#217346] font-semibold" : "bg-[#E9EEF2] dark:bg-surface2 text-muted"}`}>{letter(ci)}</th>)}
-              </tr>
-              <tr style={{ height: 34 }}>
-                <th className="sticky left-0 z-30 bg-surface2 border-b border-r border-line" />
-                {cols.map((c) => (
-                  <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined}
-                    className={`${c.sticky ? "sticky z-30" : ""} relative border-b border-r border-line px-2 text-[11px] font-semibold whitespace-nowrap overflow-hidden text-ellipsis text-white ${c.edit ? "bg-[#7950D8]" : "bg-[#132436]"} ${c.right ? "text-right" : "text-left"}`}>
-                    <span className="cursor-pointer" onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))} title={L("คลิกเพื่อเรียง", "Click to sort", "点击排序")}>
-                      {c.kind ? <ChevronDown size={11} className="inline mr-0.5 opacity-70" /> : null}{c.label}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</span>
-                    <span onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); resizing.current = { key: c.key, x: e.clientX, w: c.w }; document.body.style.cursor = "col-resize"; }}
-                      onDoubleClick={() => setWidths((w) => { const x = { ...w }; delete x[c.key]; return x; })}
-                      title={L("ลากเพื่อปรับความกว้าง · ดับเบิลคลิก = ค่าเดิม", "Drag to resize · double-click to reset", "拖动调整宽度 · 双击重置")}
-                      className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-white/60" />
-                  </th>
-                ))}
+              <tr style={{ height: HDR }}>
+                <th className="sticky left-0 z-30 bg-surface2 border-b border-r border-line/60 cursor-pointer" onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} title={L("เลือกทั้งหมด", "Select all", "全选")} />
+                {cols.map((c, ci) => {
+                  const colSel = range.c1 <= ci && ci <= range.c2;
+                  return (
+                    <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined}
+                      className={`${c.sticky ? "sticky z-30" : ""} relative border-b border-r border-line/60 px-2 py-1 align-bottom font-normal ${colSel ? "bg-brand/[0.08]" : "bg-surface2"} ${c.right ? "text-right" : "text-left"}`}>
+                      <span onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }} className={`block text-[9.5px] leading-none mb-1 cursor-pointer ${colSel ? "text-brand font-semibold" : "text-muted/70"}`}>{letter(ci)}</span>
+                      <span onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))} title={L("คลิกเพื่อเรียง", "Click to sort", "点击排序")}
+                        className={`block cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] ${c.edit ? "text-brand font-semibold" : "text-ink/80 font-medium"}`}>
+                        {c.edit ? <Pencil size={9} className="inline mr-1 -mt-0.5 opacity-70" /> : null}{c.label}{c.kind ? <ChevronDown size={10} className="inline ml-0.5 opacity-60" /> : null}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</span>
+                      <span onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); resizing.current = { key: c.key, x: e.clientX, w: c.w }; document.body.style.cursor = "col-resize"; }}
+                        onDoubleClick={() => setWidths((w) => { const x = { ...w }; delete x[c.key]; return x; })}
+                        title={L("ลากเพื่อปรับความกว้าง · ดับเบิลคลิก = ค่าเดิม", "Drag to resize · double-click to reset", "拖动调整宽度 · 双击重置")}
+                        className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-brand/40" />
+                    </th>);
+                })}
               </tr>
             </thead>
             <tbody>
@@ -510,7 +526,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                 const r = start + i, ev = evalRow(p), isChanged = changed(p.id), rowSel = range.r1 <= r && r <= range.r2;
                 return (
                   <tr key={p.id} style={{ height: RH }}>
-                    <td onClick={() => { setAnchor({ r, c: 0 }); setSel({ r, c: cols.length - 1 }); }} className={`sticky left-0 z-10 border-b border-r border-line text-[10.5px] text-center tnum cursor-pointer ${isChanged ? (ev.bad ? "bg-danger/15 text-danger" : "bg-[#217346]/15 text-[#217346] font-semibold") : rowSel ? "bg-[#217346]/10 text-[#217346]" : "bg-surface2 text-muted"}`}>{r + 1}</td>
+                    <td onClick={() => { setAnchor({ r, c: 0 }); setSel({ r, c: cols.length - 1 }); }} className={`sticky left-0 z-10 border-b border-r border-line/60 text-[10.5px] text-center tnum cursor-pointer ${rowSel ? "bg-brand/[0.08] text-brand" : "bg-surface2 text-muted/80"}`}>{isChanged ? <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${ev.bad ? "bg-danger" : "bg-brand"}`} /> : null}{r + 1}</td>
                     {cols.map((c, ci) => {
                       const on = inRange(r, ci), cur = sel.r === r && sel.c === ci, isEd = editing && editing.r === r && editing.c === ci;
                       const txt = cellText(p, c.key);
@@ -521,10 +537,10 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                           onMouseEnter={() => { if (dragging.current) setSel({ r, c: ci }); }}
                           onDoubleClick={() => { setSel({ r, c: ci }); setAnchor({ r, c: ci }); if (editable && c.edit) setEditing({ r, c: ci, v: txt }); }}
                           title={c.key === "check" || c.key === "name" || c.key === "branches" ? txt : undefined}
-                          className={`${c.sticky ? "sticky z-10" : ""} relative border-b border-r border-line/70 px-2 whitespace-nowrap ${isEd && c.kind === "branches" ? "overflow-visible" : "overflow-hidden"} text-ellipsis ${c.right ? "text-right tnum" : ""}
-                            ${c.edit ? (txt ? "bg-[#FFF3C4] dark:bg-amber-500/20 font-semibold" : "bg-[#FFFBEA] dark:bg-amber-500/[0.07]") : c.sticky ? "bg-surface" : ""}
+                          className={`${c.sticky ? "sticky z-10" : ""} relative border-b border-r border-line/40 px-2 whitespace-nowrap ${isEd && c.kind === "branches" ? "overflow-visible" : "overflow-hidden"} text-ellipsis ${c.right ? "text-right tnum" : ""}
+                            ${c.edit ? (txt ? "bg-brand/[0.06] font-semibold text-ink" : "bg-brand/[0.02]") : c.sticky ? "bg-surface" : "text-ink/80"}
                             ${c.key === "final" && txt ? "font-semibold text-danger" : ""} ${c.key === "check" ? (ev.bad ? "text-danger" : "text-warn") + " text-[11px]" : ""} ${c.key === "sku" ? "font-mono text-[11.5px]" : ""}
-                            ${on ? "!bg-[#217346]/[0.12]" : ""} ${cur ? "outline outline-2 -outline-offset-2 outline-[#217346]" : ""}`}>
+                            ${on ? "!bg-brand/[0.10]" : ""} ${cur ? "outline outline-2 -outline-offset-2 outline-brand" : ""}`}>
                           {isEd ? editorFor(c, p)
                             : numeric && c.key !== "special" ? baht(Number(txt))
                             : c.key === "check" && !txt && isChanged ? <span className="text-ok">✓</span>
@@ -543,7 +559,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
 
         {/* ประวัติร่าง */}
         {panel === "history" && draft && hist ? (
-          <aside className="w-[300px] shrink-0 rounded-xl border border-line bg-surface h-[calc(100vh-250px)] min-h-[420px] flex flex-col">
+          <aside className="w-[300px] shrink-0 rounded-xl border border-line bg-surface max-h-[calc(100vh-250px)] min-h-[300px] flex flex-col">
             <div className="flex items-center px-3 py-2 border-b border-line"><p className="text-[13px] font-semibold mr-auto">{L("ประวัติร่าง", "Draft history", "草稿历史")}</p><button onClick={() => setPanel(null)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface2"><X size={14} /></button></div>
             <div className="flex-1 overflow-auto p-3 space-y-3 text-[12px]">
               <section>
@@ -551,7 +567,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                 {hist.versions.map((v) => (
                   <div key={v.version} className="flex items-center gap-2 py-1">
                     <span className="font-mono text-[11px] w-8">v{v.version}</span><span className="flex-1 text-muted truncate">{v.rows_changed} {L("สินค้า", "products", "商品")} · {dt(v.saved_at)}{v.saved_by ? ` · ${hist.names[v.saved_by] ?? ""}` : ""}</span>
-                    {draft.can_edit && v.version !== draft.version ? <button onClick={() => void restore(v.version)} title={L("ย้อนเป็นเวอร์ชันนี้", "Restore this version", "恢复此版本")} className="text-[#217346]"><RotateCcw size={13} /></button> : v.version === draft.version ? <span className="text-[10px] text-ok">{L("ปัจจุบัน", "current", "当前")}</span> : null}
+                    {draft.can_edit && v.version !== draft.version ? <button onClick={() => void restore(v.version)} title={L("ย้อนเป็นเวอร์ชันนี้", "Restore this version", "恢复此版本")} className="text-brand"><RotateCcw size={13} /></button> : v.version === draft.version ? <span className="text-[10px] text-ok">{L("ปัจจุบัน", "current", "当前")}</span> : null}
                   </div>))}
               </section>
               <section>
@@ -569,13 +585,13 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       </div>
 
       {/* แถบสถานะ (เหมือน Excel) + ปุ่มตั้งราคาจริง — แถวเดียว */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-[#217346] text-white pl-3 pr-1 py-1 text-[11.5px]">
-        <span>{formatInt(rows.length)} {L("แถว", "rows", "行")} · {L(`แก้ ${changedRows.length}`, `${changedRows.length} edited`, `已编辑 ${changedRows.length}`)}{badRows.length ? <b className="text-[#FFD7D7]"> · {L(`ผิด ${badRows.length}`, `${badRows.length} errors`, `${badRows.length} 错误`)}</b> : null}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface2/60 text-muted pl-3 pr-1 py-1 text-[11.5px]">
+        <span>{formatInt(rows.length)} {L("แถว", "rows", "行")} · {L(`แก้ ${changedRows.length}`, `${changedRows.length} edited`, `已编辑 ${changedRows.length}`)}{badRows.length ? <b className="text-danger"> · {L(`ผิด ${badRows.length}`, `${badRows.length} errors`, `${badRows.length} 错误`)}</b> : null}</span>
         {selStats && selStats.cnt > 1 ? <span className="tnum">{L("จำนวน", "Count", "计数")}: {formatInt(selStats.cnt)}{selStats.nums ? <> · {L("ผลรวม", "Sum", "求和")}: {baht(selStats.sum)} · {L("เฉลี่ย", "Avg", "平均")}: {baht(selStats.avg)} · {L("ต่ำสุด", "Min", "最小")}: {baht(selStats.min)} · {L("สูงสุด", "Max", "最大")}: {baht(selStats.max)}</> : null}</span>
-          : <span className="opacity-75 hidden md:inline">{L("⌘C/V คัดลอก/วาง · ⌘D เติมลง · ⌘Z ย้อน · ⌘S บันทึก · Enter เปิด dropdown", "⌘C/V copy/paste · ⌘D fill down · ⌘Z undo · ⌘S save · Enter opens dropdowns", "⌘C/V 复制粘贴 · ⌘D 向下填充 · ⌘Z 撤销 · ⌘S 保存")}</span>}
+          : <span className="hidden md:inline">{L("⌘C/V คัดลอก/วาง · ⌘D เติมลง · ⌘Z ย้อน · ⌘S บันทึก · Enter เปิด dropdown", "⌘C/V copy/paste · ⌘D fill down · ⌘Z undo · ⌘S save · Enter opens dropdowns", "⌘C/V 复制粘贴 · ⌘D 向下填充 · ⌘Z 撤销 · ⌘S 保存")}</span>}
         <span className="ml-auto flex items-center gap-1">
-          <button onClick={() => void download("edited")} disabled={!changedRows.length} title={L("ดาวน์โหลดเฉพาะแถวที่แก้ (นำเข้ากลับได้)", "Download edited rows (re-importable)", "下载已编辑行")} className="h-7 w-7 grid place-items-center rounded-md hover:bg-white/15 disabled:opacity-40"><Download size={13} /></button>
-          <button disabled={!editable || !changedRows.length} onClick={submit} className="h-7 px-3 rounded-md bg-white text-[#217346] text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"><ShieldCheck size={13} />{L(`ตรวจ (กฎ + AI) แล้วตั้งราคาจริง ${changedRows.length ? `(${changedRows.length})` : ""} →`, `Check (rules + AI) & apply ${changedRows.length ? `(${changedRows.length})` : ""} →`, `检查并应用 ${changedRows.length ? `(${changedRows.length})` : ""} →`)}</button>
+          <button onClick={() => void download("edited")} disabled={!changedRows.length} title={L("ดาวน์โหลดเฉพาะแถวที่แก้ (นำเข้ากลับได้)", "Download edited rows (re-importable)", "下载已编辑行")} className="h-7 w-7 grid place-items-center rounded-md hover:bg-surface disabled:opacity-40"><Download size={13} /></button>
+          <button disabled={!editable || !changedRows.length} onClick={submit} className="h-7 px-3 rounded-md bg-ink text-surface text-[12px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"><ShieldCheck size={13} />{L(`ตรวจ (กฎ + AI) แล้วตั้งราคาจริง ${changedRows.length ? `(${changedRows.length})` : ""} →`, `Check (rules + AI) & apply ${changedRows.length ? `(${changedRows.length})` : ""} →`, `检查并应用 ${changedRows.length ? `(${changedRows.length})` : ""} →`)}</button>
         </span>
       </div>
 
@@ -609,7 +625,7 @@ function BranchPicker({ value, branches, brandId, L, onDone, onCancel }: { value
       className="absolute left-0 top-full z-50 mt-0.5 w-[300px] rounded-xl border border-line bg-surface shadow-pop p-2 space-y-1.5 text-[12px] font-normal">
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสาขา", "Search branch", "搜索门店")} className="w-full h-8 rounded-lg border border-line bg-surface px-2" />
       <div className="flex flex-wrap gap-1">
-        <button onClick={() => setPicked([])} className={`h-7 px-2 rounded-md border ${!picked.length ? "border-[#217346] bg-[#217346]/10 text-[#217346]" : "border-line"}`}>{L("ทุกสาขา", "All branches", "所有门店")}</button>
+        <button onClick={() => setPicked([])} className={`h-7 px-2 rounded-md border ${!picked.length ? "border-brand bg-brand/10 text-brand" : "border-line"}`}>{L("ทุกสาขา", "All branches", "所有门店")}</button>
         {brandId ? <button onClick={() => setPicked(branches.filter(sells).map((b) => b.code))} className="h-7 px-2 rounded-md border border-line">{L("สาขาที่ขายแบรนด์นี้", "Branches selling this brand", "售此品牌的门店")}</button> : null}
       </div>
       <div className="max-h-52 overflow-auto">{list.map((b) => (
@@ -620,7 +636,7 @@ function BranchPicker({ value, branches, brandId, L, onDone, onCancel }: { value
       <div className="flex items-center gap-2 pt-1 border-t border-line">
         <span className="text-muted mr-auto">{picked.length ? L(`${picked.length} สาขา`, `${picked.length} branches`, `${picked.length} 家`) : L("ทุกสาขา", "All branches", "所有门店")}</span>
         <button onClick={onCancel} className="h-7 px-2.5 rounded-md border border-line">{L("ยกเลิก", "Cancel", "取消")}</button>
-        <button onClick={() => onDone(picked.join(", "))} className="h-7 px-2.5 rounded-md bg-[#217346] text-white">{L("ตกลง", "OK", "确定")}</button>
+        <button onClick={() => onDone(picked.join(", "))} className="h-7 px-2.5 rounded-md bg-brand text-white">{L("ตกลง", "OK", "确定")}</button>
       </div>
     </div>
   );
