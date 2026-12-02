@@ -28,6 +28,7 @@ export function ExportTemplateModal({ data, onClose, initialPicked }: { data: PD
   const [brands, setBrands] = useState<string[]>([]), [cats, setCats] = useState<string[]>([]), [status, setStatus] = useState<"all" | "on" | "off">("all");
   const [stockBranches, setStockBranches] = useState<string[]>([]), [onlyStock, setOnlyStock] = useState(false), [stockCols, setStockCols] = useState(true);
   const [picked, setPicked] = useState<string[]>(initialPicked ?? []);
+  const [q, setQ] = useState(""), [priceState, setPriceState] = useState<"all" | "noprice" | "priced" | "promo" | "nopromo">("all");
   const [branchBrandSel, setBranchBrandSel] = useState<Record<string, string[]>>({}); // สาขาหลายแบรนด์ → เอาแบรนด์ไหน (ไม่ตั้ง = ทุกแบรนด์ของสาขา)
   const [prefill, setPrefill] = useState({ action: "none" as "none" | "percent" | "amount" | "price_list", value: "", from: todayYmd(), to: monthEnd(todayYmd()), branches: [] as string[], type: "monthly" as PriceType, promo: "", rounding: "baht" as Rounding });
   const [stock, setStock] = useState<{ rows: { branch_id: string; product_id: string; available: number }[] } | null>(null), [busy, setBusy] = useState(false);
@@ -50,8 +51,10 @@ export function ExportTemplateModal({ data, onClose, initialPicked }: { data: PD
   useEffect(() => { setBrands((cur) => { const ok = cur.filter((id) => brandOpts.some((b) => b.id === id)); return ok.length === cur.length ? cur : ok; }); }, [brandOpts]);
   const list = useMemo(() => data.products.filter((p) => (!brands.length || brands.includes(p.brand_id ?? "")) && (!cats.length || cats.includes(p.category_id ?? ""))
     && (status === "all" || (status === "on" ? p.is_active : !p.is_active)) && (!picked.length || picked.includes(p.id))
+    && (!q.trim() || `${p.sku} ${p.name_th}`.toLowerCase().includes(q.trim().toLowerCase()))
+    && (priceState === "all" || (priceState === "noprice" ? Number(p.price) <= 0 : priceState === "priced" ? Number(p.price) > 0 : priceState === "promo" ? Number(p.current_price) !== Number(p.price) : Number(p.current_price) === Number(p.price)))
     && (!stockBranches.length || stockBranches.some((b) => branchTakes(b, p.brand_id)))
-    && (!onlyStock || scopeBranches.some((b) => branchTakes(b, p.brand_id) && (stockBy.get(p.id)?.get(b) ?? 0) > 0))), [data.products, brands, cats, status, picked, onlyStock, scopeBranches, stockBy, stockBranches, branchTakes]);
+    && (!onlyStock || scopeBranches.some((b) => branchTakes(b, p.brand_id) && (stockBy.get(p.id)?.get(b) ?? 0) > 0))), [data.products, brands, cats, status, picked, onlyStock, scopeBranches, stockBy, stockBranches, branchTakes, q, priceState]);
   // คอลัมน์สต๊อก: สาขาที่เลือก หรือ (ไม่เลือก) เฉพาะสาขาที่มีของของสินค้าในไฟล์จริง — ไม่ใส่ครบทุกสาขา
   const stockBranchList = useMemo(() => data.branches.filter((b) => stockBranches.length ? stockBranches.includes(b.id) : list.some((p) => (stockBy.get(p.id)?.get(b.id) ?? 0) !== 0)), [data.branches, stockBranches, list, stockBy]);
   const names = (ids: string[], src: { id: string; name: string }[]) => src.filter((x) => ids.includes(x.id)).map((x) => x.name);
@@ -130,12 +133,21 @@ export function ExportTemplateModal({ data, onClose, initialPicked }: { data: PD
         <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!list.length || stock === null} onClick={() => void download()}><FileDown size={14} />{L("ดาวน์โหลด .xlsx", "Download .xlsx", "下载 .xlsx")}</Button></div></div>}>
       <div className="space-y-4 text-sm">
         <section className="space-y-2">
-          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Filter size={14} />{L("สินค้าที่จะอยู่ในไฟล์", "Products in the file", "文件包含的商品")}</p>
+          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Filter size={14} />{L("กรองสินค้าก่อนดาวน์โหลด", "Filter before downloading", "下载前筛选")}</p>
+          {initialPicked?.length ? <p className="text-[11.5px] rounded-lg bg-brand/[0.06] px-2.5 py-1.5">{L(`ใช้รายการจากตัวกรองในตารางสินค้า (${initialPicked.length} รายการ)`, `Using ${initialPicked.length} items from the product table filter`, `使用商品表筛选的 ${initialPicked.length} 项`)} · <button type="button" className="text-brand underline" onClick={() => setPicked([])}>{L("ล้าง ใช้ทุกสินค้า", "Clear — all products", "清除 — 全部商品")}</button></p> : null}
+          <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / SKU", "Search name / SKU", "搜索名称 / SKU")} className="pl-8" /></div>
           <div className="grid sm:grid-cols-2 gap-2">
             <MultiSelect label={L("แบรนด์", "Brand", "品牌")} placeholder={L("ทุกแบรนด์", "All brands", "全部品牌")} options={brandOpts.map((b) => ({ value: b.id, label: b.name }))} value={brands} onChange={setBrands} noTranslate />
             <MultiSelect label={L("หมวด", "Category", "类别")} placeholder={L("ทุกหมวด", "All categories", "全部类别")} options={data.categories.map((c) => ({ value: c.id, label: c.name }))} value={cats} onChange={setCats} />
             <MultiSelect label={L("เฉพาะบาง SKU (ไม่บังคับ)", "Specific SKUs (optional)", "特定 SKU（可选）")} placeholder={L("ทุก SKU ตามตัวกรอง", "All SKUs in filter", "筛选内全部 SKU")} options={data.products.map((p) => ({ value: p.id, label: p.sku, sub: p.name_th }))} value={picked} onChange={setPicked} noTranslate />
             <div><span className="block text-[11px] text-muted mb-1">{L("สถานะ", "Status", "状态")}</span><Segmented size="sm" value={status} onChange={setStatus} options={[{ value: "all", label: L("ทั้งหมด", "All", "全部") }, { value: "on", label: L("เปิดขาย", "On sale", "在售") }, { value: "off", label: L("ปิดขาย", "Off", "未上架") }]} /></div>
+            <div className="sm:col-span-2"><span className="block text-[11px] text-muted mb-1">{L("สถานะราคา", "Price status", "价格状态")}</span><Segmented size="sm" value={priceState} onChange={setPriceState} options={[{ value: "all", label: L("ทั้งหมด", "All", "全部") }, { value: "noprice", label: L("ยังไม่มีราคา", "No price", "无价格") }, { value: "priced", label: L("มีราคาแล้ว", "Priced", "已定价") }, { value: "promo", label: L("มีโปรอยู่", "On promo", "促销中") }, { value: "nopromo", label: L("ไม่มีโปร", "No promo", "无促销") }]} /></div>
+          </div>
+          <div className="rounded-lg border border-line">
+            <p className="px-2.5 py-1.5 text-[11px] text-muted border-b border-line">{L(`ตัวอย่างสินค้าที่จะอยู่ในไฟล์ (${formatInt(list.length)} รายการ)`, `Preview of products in the file (${formatInt(list.length)})`, `文件商品预览（${formatInt(list.length)}）`)}</p>
+            <div className="max-h-40 overflow-auto divide-y divide-line/60">{list.slice(0, 50).map((p) => (
+              <div key={p.id} className="flex items-center gap-2 px-2.5 py-1 text-[11.5px]"><span className="font-mono text-muted w-40 truncate" translate="no">{p.sku}</span><span className="flex-1 truncate" translate="no">{p.name_th}</span><span className="tnum">{Number(p.price) > 0 ? baht(Number(p.price)) : <span className="text-warn">{L("ยังไม่มีราคา", "no price", "无价格")}</span>}</span>{Number(p.current_price) !== Number(p.price) ? <span className="tnum text-danger">{baht(Number(p.current_price))}</span> : null}</div>
+            ))}{!list.length ? <p className="text-center text-[11.5px] text-muted py-4">{L("ไม่มีสินค้าตามตัวกรอง", "No products match", "无匹配商品")}</p> : null}{list.length > 50 ? <p className="text-center text-[11px] text-muted py-1">+{formatInt(list.length - 50)}</p> : null}</div>
           </div>
         </section>
         <section className="rounded-xl border border-line p-3 space-y-2">
@@ -184,7 +196,22 @@ export function ExportTemplateModal({ data, onClose, initialPicked }: { data: PD
 type PreviewRow = { line: number; sku: string; product?: PProd; status: "ok" | "warn" | "error" | "skip"; msgs: string[];
   newList: number | null; rule: { mode: PriceMode; value: number; rounding: Rounding; from: string; to: string; branch_ids: string[]; type: PriceType; name: string } | null; finalPrice: number | null };
 
-export function ImportPricesModal({ data, onClose, onDone }: { data: PData; onClose: () => void; onDone: () => void }) {
+type MapRole = ColKey | "cost" | "ref" | "ignore";
+type ColMap = { index: number; head: string; samples: string[]; role: MapRole; meaning: string };
+export const MAP_HEAD: Record<ColKey, string> = { sku: "SKU", name: "ชื่อสินค้า", new_list: "ราคาหลักใหม่", special: "ราคาพิเศษ / ส่วนลด", start: "เริ่ม", end: "ถึง", branches: "สาขา", type: "ประเภทราคา", promo: "ชื่อโปร", rounding: "ปัดเศษ" };
+/** แปลงไฟล์ที่หัวตารางไม่ตรง → ตารางรูปแบบเทมเพลต ตามการจับคอลัมน์ (AI หรือผู้ใช้) */
+function remapGrid(grid: unknown[][], headerRow: number, cols: ColMap[], percent: boolean): unknown[][] {
+  const use = cols.filter((c) => c.role in MAP_HEAD) as (ColMap & { role: ColKey })[];
+  const head = use.map((c) => (c.role === "special" && percent ? `${MAP_HEAD.special} %` : MAP_HEAD[c.role]));
+  const body = grid.slice(headerRow + 1).map((r) => use.map((c) => {
+    const v = r[c.index];
+    if (c.role === "special" && percent && typeof v === "number" && v > 0) return v < 1 ? `${Math.round(v * 10000) / 100}%` : v < 100 ? `${v}%` : v;
+    return v;
+  }));
+  return [head, ...body];
+}
+
+export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data: PData; onClose: () => void; onDone: () => void; /** จากมุมมองตาราง Excel ในเว็บ */ initialGrid?: { grid: unknown[][]; name: string } }) {
   const { L } = useI18n();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -198,8 +225,43 @@ export function ImportPricesModal({ data, onClose, onDone }: { data: PData; onCl
   const byLoose = useMemo(() => { const m = new Map<string, PProd[]>(); for (const p of data.products) for (const k of new Set([loose(p.sku), loose(p.name_th)])) m.set(k, [...(m.get(k) ?? []), p]); return m; }, [data.products]);
   const suggest = (raw: string) => { const k = loose(raw); if (k.length < 3) return []; return data.products.filter((p) => loose(p.sku).includes(k) || k.includes(loose(p.sku)) || loose(p.name_th).includes(k)).slice(0, 3); };
   const [ack, setAck] = useState(false), [focus, setFocus] = useState<Finding | null>(null);
-  const [ai, setAi] = useState<{ state: "idle" | "loading" | "done" | "none"; verdict?: Verdict; summary?: string; findings?: Finding[] }>({ state: "idle" });
+  const [ai, setAi] = useState<{ state: "idle" | "loading" | "done" | "none"; verdict?: Verdict; summary?: string; findings?: Finding[]; notes?: Record<string, string> }>({ state: "idle" });
+  // ไฟล์ที่หัวตารางไม่ตรงเทมเพลต → จับคอลัมน์ (AI ช่วย + แก้เองได้)
+  const [mapping, setMapping] = useState<{ grid: unknown[][]; headerRow: number; cols: ColMap[]; percent: boolean; state: "loading" | "ai" | "manual"; meaning?: string; cautions?: string[] } | null>(null);
+  const openMapper = useCallback(async (grid: unknown[][], preset?: NonNullable<ReturnType<typeof detectHeader>>) => {
+    const sample = grid.slice(0, 15).map((r) => (r ?? []).slice(0, 30).map((x) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x ?? ""))));
+    const build = (hr: number, roles: Record<number, { role: MapRole; meaning: string }>) => {
+      const width = Math.min(30, Math.max(0, ...grid.slice(hr, hr + 20).map((r) => r?.length ?? 0)));
+      return Array.from({ length: width }, (_, i) => ({ index: i, head: String(grid[hr]?.[i] ?? "").trim() || `${L("คอลัมน์", "Column", "列")} ${i + 1}`, samples: grid.slice(hr + 1, hr + 4).map((r) => String(r?.[i] ?? "").slice(0, 30)).filter(Boolean), role: roles[i]?.role ?? "ignore", meaning: roles[i]?.meaning ?? "" }));
+    };
+    const pre: Record<number, { role: MapRole; meaning: string }> = {};
+    if (preset) for (const [k, i] of Object.entries(preset.map)) pre[i as number] = { role: k as ColKey, meaning: L("จับจากหัวตาราง", "From header", "按表头识别") };
+    setMapping({ grid, headerRow: preset?.row ?? 0, cols: build(preset?.row ?? 0, pre), percent: preset?.percentHint ?? false, state: "loading" });
+    try {
+      const r = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ai_map_columns", rows: sample }) });
+      const j = await r.json();
+      if (j.source !== "ai") { setMapping((m) => (m ? { ...m, state: "manual" } : m)); return; }
+      const roles: Record<number, { role: MapRole; meaning: string }> = {};
+      for (const c of j.columns as { index: number; role: MapRole; meaning: string }[]) roles[c.index] = { role: c.role, meaning: c.meaning };
+      setMapping({ grid, headerRow: j.header_row, cols: build(j.header_row, roles), percent: !!j.percent_hint, state: "ai", meaning: j.file_meaning, cautions: j.cautions });
+    } catch { setMapping((m) => (m ? { ...m, state: "manual" } : m)); }
+  }, [L]);
+  const applyMapping = () => {
+    if (!mapping) return;
+    const g = remapGrid(mapping.grid, mapping.headerRow, mapping.cols, mapping.percent);
+    const hdr = detectHeader(g);
+    if (!hdr) { setErr(L("ต้องเลือกคอลัมน์ “SKU” และอย่างน้อย 1 คอลัมน์ราคา (ราคาหลักใหม่ หรือ ราคาพิเศษ/ส่วนลด)", "Pick a SKU column and at least one price column", "需选择 SKU 列和至少一个价格列")); return; }
+    setErr(""); setRaw({ grid: g, hdr }); setMapping(null);
+  };
+  useEffect(() => {
+    if (!initialGrid) return;
+    setFileName(initialGrid.name); setTitle(initialGrid.name);
+    const hdr = detectHeader(initialGrid.grid);
+    if (hdr) setRaw({ grid: initialGrid.grid, hdr }); else setErr(L("ข้อมูลจากตารางไม่ครบ", "Sheet data incomplete", "表格数据不完整"));
+  }, [initialGrid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [lastGrid, setLastGrid] = useState<unknown[][] | null>(null);
   async function readFile(f: File) {
+    setMapping(null); setRaw(null);
     setParsing(true); setErr(""); setRows(null); setFocus(null); setFileName(f.name); setTitle(f.name.replace(/\.(xlsx|csv)$/i, ""));
     try {
       let grid: unknown[][] = [];
@@ -213,8 +275,9 @@ export function ImportPricesModal({ data, onClose, onDone }: { data: PData; onCl
         grid = sheetGrid(ws, 100000);
       }
       const hdr = detectHeader(grid);
-      if (!hdr) throw Error(L("ไม่พบหัวตาราง — ต้องมีคอลัมน์ SKU และ “ราคาหลักใหม่” หรือ “ราคาพิเศษ / ส่วนลด” (ใช้เทมเพลตจากปุ่มดาวน์โหลด)", "Header not found — need SKU and “New list price” or “Special price / discount” columns", "未找到表头 — 需要 SKU 和“新标价”或“特价/折扣”列"));
-      setRaw({ grid, hdr });
+      // ไม่ใช่เทมเพลตของระบบ (เช่น ใบราคาจากแบรนด์) → ให้ AI อ่านว่าคอลัมน์ไหนคืออะไร แล้วให้ผู้ใช้ตรวจ/แก้ก่อน
+      if (!hdr) { setLastGrid(grid); void openMapper(grid); return; }
+      setLastGrid(grid); setRaw({ grid, hdr });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setParsing(false); }
   }
   // แปลงทุกครั้งที่ค่าเริ่มต้นวันที่เปลี่ยน
@@ -296,7 +359,7 @@ export function ImportPricesModal({ data, onClose, onDone }: { data: PData; onCl
     const t = setTimeout(() => {
       const sample = review.rr.filter((r) => r.changed).slice(0, 60).map((r) => ({ sku: r.sku, list: r.list, new_list: r.newList, mode: r.mode, value: r.value, final: r.final, from: r.from, to: r.to, branches: r.branchCount || "all" }));
       void fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ai_review", stats: review.stats, findings: review.findings, sample }) })
-        .then((r) => r.json()).then((j) => { if (!off) setAi(j.source === "ai" ? { state: "done", verdict: j.verdict, summary: j.summary, findings: j.findings } : { state: "none" }); })
+        .then((r) => r.json()).then((j) => { if (!off) setAi(j.source === "ai" ? { state: "done", verdict: j.verdict, summary: j.summary, findings: j.findings, notes: j.notes } : { state: "none" }); })
         .catch(() => { if (!off) setAi({ state: "none" }); });
     }, 600);
     return () => { off = true; clearTimeout(t); };
@@ -329,9 +392,36 @@ export function ImportPricesModal({ data, onClose, onDone }: { data: PData; onCl
         <div className="flex flex-wrap items-center gap-2">
           <input ref={fileRef} type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.currentTarget.value = ""; }} />
           <Button variant="soft" onClick={() => fileRef.current?.click()}>{parsing ? <Loader2 size={14} className="animate-spin" /> : <FileUp size={14} />}{fileName || L("เลือกไฟล์ .xlsx / .csv", "Choose .xlsx / .csv", "选择 .xlsx / .csv")}</Button>
-          <span className="text-[11px] text-muted">{L("ระบบจับคอลัมน์จากหัวตารางเอง · แถวที่ไม่มีการเปลี่ยนจะถูกข้าม", "Columns detected from the header · unchanged rows are skipped", "自动识别表头 · 无变化的行将被跳过")}</span>
+          <span className="text-[11px] text-muted">{L("ใช้เทมเพลตของระบบ หรือไฟล์ราคาจากแบรนด์/ทีมก็ได้ — AI อ่านว่าคอลัมน์ไหนคือราคาอะไร · แถวที่ไม่เปลี่ยนจะถูกข้าม", "System template or any brand/team price file — AI works out which column is which price · unchanged rows skipped", "系统模板或任何价目表均可 — AI 判断各价格列 · 无变化行跳过")}</span>
         </div>
         {err ? <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-[12.5px] text-danger">{err}</p> : null}
+        {mapping ? (
+          <div className="rounded-xl border border-brand/30 bg-brand/[0.03] p-3 space-y-2">
+            <p className="font-semibold text-[13.5px] flex items-center gap-1.5"><Sparkle size={14} className="text-brand" />{L("ไฟล์นี้ไม่ใช่เทมเพลตของระบบ — ตรวจว่าแต่ละคอลัมน์คืออะไร", "Not the system template — check what each column means", "非系统模板 — 请核对各列含义")}</p>
+            {mapping.state === "loading" ? <p className="text-[12px] text-muted inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" />{L("AI กำลังอ่านไฟล์…", "AI is reading the file…", "AI 正在读取文件…")}</p>
+              : mapping.state === "ai" ? <>{mapping.meaning ? <p className="text-[12.5px]"><b>{L("AI อ่านว่า:", "AI reads:", "AI 判断：")}</b> {mapping.meaning}</p> : null}{mapping.cautions?.length ? <ul className="text-[11.5px] text-warn list-disc pl-5">{mapping.cautions.map((x) => <li key={x}>{x}</li>)}</ul> : null}</>
+              : <p className="text-[12px] text-muted">{L("AI ไม่พร้อมใช้งาน — เลือกเองว่าคอลัมน์ไหนคืออะไร", "AI unavailable — map columns yourself", "AI 不可用 — 请手动映射")}</p>}
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="text-muted">{L("แถวหัวตาราง", "Header row", "表头行")}</span>
+              <Select value={String(mapping.headerRow)} onChange={(e) => setMapping({ ...mapping, headerRow: Number(e.target.value), cols: mapping.cols.map((c) => ({ ...c, head: String(mapping.grid[Number(e.target.value)]?.[c.index] ?? "").trim() || c.head })) })} className="w-24">{Array.from({ length: Math.min(15, mapping.grid.length) }, (_, i) => <option key={i} value={i}>{i + 1}</option>)}</Select>
+              <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={mapping.percent} onChange={(e) => setMapping({ ...mapping, percent: e.target.checked })} className="accent-[rgb(var(--c-brand))]" />{L("คอลัมน์ราคาพิเศษเป็น % ส่วนลด", "Special column is % off", "特价列为折扣%")}</label>
+            </div>
+            <div className="rounded-lg border border-line overflow-auto max-h-[40vh]">
+              <table className="w-full text-[12px]"><thead className="sticky top-0 bg-surface2 text-[10.5px] text-muted"><tr><th className="text-left font-medium px-2 py-1.5">{L("คอลัมน์ในไฟล์", "File column", "文件列")}</th><th className="text-left font-medium px-2 py-1.5">{L("ตัวอย่าง", "Samples", "示例")}</th><th className="text-left font-medium px-2 py-1.5">{L("คือ", "Means", "含义")}</th><th className="text-left font-medium px-2 py-1.5">{L("เหตุผล", "Why", "原因")}</th></tr></thead>
+                <tbody className="divide-y divide-line/60">{mapping.cols.map((c, k) => (
+                  <tr key={c.index} className={c.role === "ignore" ? "text-muted" : ""}>
+                    <td className="px-2 py-1.5 font-medium" translate="no">{c.head}</td>
+                    <td className="px-2 py-1.5 text-[11px] text-muted max-w-[200px] truncate" translate="no">{c.samples.join(" · ")}</td>
+                    <td className="px-2 py-1.5"><Select value={c.role} onChange={(e) => { const cols = [...mapping.cols]; cols[k] = { ...c, role: e.target.value as MapRole, meaning: L("เลือกเอง", "Set manually", "手动设置") }; setMapping({ ...mapping, cols }); }} className="min-w-[150px]">
+                      {([["sku", L("SKU / รหัสสินค้า", "SKU / item code", "SKU / 商品编码")], ["name", L("ชื่อสินค้า", "Product name", "商品名称")], ["new_list", L("ราคาหลักใหม่ (ราคาปกติ)", "New list price", "新标价")], ["special", L("ราคาโปร / ส่วนลด", "Promo price / discount", "促销价/折扣")], ["start", L("วันเริ่ม", "Start date", "开始日期")], ["end", L("วันสิ้นสุด", "End date", "结束日期")], ["branches", L("สาขา", "Branches", "门店")], ["promo", L("ชื่อโปร", "Promo name", "促销名称")], ["type", L("ประเภทราคา", "Price type", "价格类型")], ["rounding", L("ปัดเศษ", "Rounding", "取整")], ["cost", L("ทุน (ไม่นำเข้า)", "Cost (not imported)", "成本（不导入）")], ["ref", L("ราคาอ้างอิง (ดูเฉยๆ)", "Reference (view only)", "参考价（仅查看）")], ["ignore", L("ไม่ใช้", "Ignore", "忽略")]] as const).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    </Select></td>
+                    <td className="px-2 py-1.5 text-[11px] text-muted">{c.meaning}</td>
+                  </tr>))}</tbody></table>
+            </div>
+            <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setMapping(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" disabled={mapping.state === "loading"} onClick={applyMapping}><Check size={14} />{L("ใช้การจับคอลัมน์นี้ → ตรวจราคา", "Use this mapping → review", "使用此映射 → 检查")}</Button></div>
+          </div>
+        ) : null}
+        {raw && lastGrid && !mapping ? <p className="text-[11.5px] text-muted">{L("จับคอลัมน์ได้: ", "Detected: ", "识别到：")}{Object.keys(raw.hdr.map).map((k) => MAP_HEAD[k as ColKey]).join(" · ")} · <button type="button" className="text-brand underline" onClick={() => void openMapper(lastGrid, raw.grid === lastGrid ? raw.hdr : undefined)}>{L("ไม่ถูก? ให้ AI อ่านใหม่ / จับเอง", "Wrong? Let AI re-read / map manually", "不对？让 AI 重读 / 手动映射")}</button></p> : null}
         {rows ? (
           <>
             <div className="grid sm:grid-cols-3 gap-2">
@@ -395,6 +485,7 @@ export function ImportPricesModal({ data, onClose, onDone }: { data: PData; onCl
                         <td className={`px-2 py-1.5 text-[11px] ${stCls[r.status]}`}>
                           <span className="inline-flex items-center gap-1 font-medium">{r.status === "ok" ? <Check size={12} /> : r.status === "warn" ? <AlertTriangle size={12} /> : <XCircle size={12} />}{r.status === "ok" ? L("ผ่าน", "OK", "通过") : r.status === "warn" ? L("ตรวจอีกครั้ง", "Review", "请复核") : L("ไม่นำเข้า", "Not imported", "不导入")}</span>
                           {r.msgs.length ? <span className="block text-muted">{r.msgs.join(" · ")}</span> : null}
+                          {ai.notes?.[r.sku] ? <span className="block text-brand mt-0.5"><Sparkle size={10} className="inline mr-0.5" />{ai.notes[r.sku]}</span> : null}
                         </td>
                       </tr>
                     );

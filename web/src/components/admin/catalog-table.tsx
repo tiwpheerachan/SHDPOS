@@ -6,7 +6,7 @@
 //   ยอดขายรายสินค้าอยู่ที่หน้า ยอดขาย → แท็บสินค้า
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X } from "lucide-react";
+import { Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X, Sheet } from "lucide-react";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { condName, condTone, type PosPrice } from "@/components/admin/catalog-detail-drawer";
@@ -30,10 +30,10 @@ type Ref = { id: string; name: string; origin?: string | null };
 const PAGE = 60;
 const n = (x: number | null | undefined) => Number(x) || 0;
 
-export function CatalogTable({ brands, posProducts, branches, perms, onSaved, onExport, onImport }: {
+export function CatalogTable({ brands, posProducts, branches, perms, onSaved, onExport, onImport, onSheet }: {
   brands: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean };
   /** หลังตั้งราคา → โหลดราคาใหม่ */ onSaved: () => void;
-  /** ดาวน์โหลดเทมเพลต Excel เฉพาะสินค้าที่กรอง */ onExport: (posIds: string[]) => void; /** นำเข้าไฟล์ราคา (AI ตรวจ) */ onImport: () => void;
+  /** ดาวน์โหลดเทมเพลต Excel เฉพาะสินค้าที่กรอง */ onExport: (posIds: string[]) => void; /** นำเข้าไฟล์ราคา (AI ตรวจ) */ onImport: () => void; /** เปิดในมุมมองตาราง Excel (เฉพาะที่กรอง) */ onSheet: (posIds: string[]) => void;
 }) {
   const { L, locale } = useI18n();
   const [q, setQ] = useState(""), [qd, setQd] = useState("");
@@ -245,10 +245,11 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             <div className="flex items-center"><p className="font-semibold mr-auto">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p><button onClick={() => setBulk(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2"><X size={16} /></button></div>
             <p className="text-[12px] text-muted">{L(`ใช้กับสินค้าในตัวกรองตอนนี้ที่อยู่ใน POS (${formatInt(summary?.in_pos ?? 0)} รายการ) — สินค้าที่ยังไม่อยู่ใน POS ตั้งราคาไม่ได้`, `Applies to filtered items already in POS (${formatInt(summary?.in_pos ?? 0)}) — items not in POS can't be priced`, `适用于当前筛选中已在 POS 的商品（${formatInt(summary?.in_pos ?? 0)}）`)}</p>
             {([[<Tag key="a" size={16} />, L("ตั้งราคาในหน้าต่างเดียว", "Set prices in one dialog", "在一个窗口中定价"), L("ราคาโปร/ช่วงเวลา หรือราคาปกติ ให้ทุกรายการพร้อมกัน · ตรวจและยืนยันก่อนบันทึก", "Promo/period or list price for all at once · review & confirm", "一次性设置促销价或标价"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(ids.length ? { ids } : null); } finally { setBulkBusy(false); } }],
+              [<Sheet key="s" size={16} />, L("ตั้งราคาในตาราง Excel บนเว็บ (เฉพาะที่กรอง)", "Price in the web Excel sheet (filtered only)", "在网页 Excel 表格中定价（仅筛选）"), L("กรอกเหมือน Excel · วางจาก Excel ได้ · ตรวจกฎ + AI ก่อนบันทึก", "Type like Excel · paste from Excel · rules + AI check before saving", "像 Excel 一样填写 · 可粘贴 · 保存前规则 + AI 检查"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onSheet(ids); } finally { setBulkBusy(false); } }],
               [<FileDown key="b" size={16} />, L("ดาวน์โหลดเทมเพลต Excel (เฉพาะที่กรอง)", "Download Excel template (filtered only)", "下载 Excel 模板（仅筛选）"), L("กรอกราคาในไฟล์ แล้วนำเข้ากลับ", "Fill prices in the file, then import", "在文件中填写价格后导入"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onExport(ids); } finally { setBulkBusy(false); } }],
               [<FileUp key="c" size={16} />, L("นำเข้าไฟล์ราคา (AI ตรวจ)", "Import price file (AI review)", "导入价格文件（AI 审核）"), L("พรีวิว · AI ตรวจความผิดปกติ · ยืนยันก่อนใช้ · ย้อนกลับทั้งชุดได้", "Preview · AI checks anomalies · confirm · revertible", "预览 · AI 检查 · 确认 · 可整批撤回"), async () => { setBulk(null); onImport(); }]] as const).map(([icon, t, d, fn], k) => (
               <button key={k} disabled={bulkBusy} onClick={() => void fn()} className="w-full text-left rounded-xl border border-line p-3 hover:border-brand/50 flex gap-3 disabled:opacity-50">
-                <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0">{bulkBusy && k < 2 ? <Loader2 size={16} className="animate-spin" /> : icon}</span>
+                <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0">{bulkBusy && k < 3 ? <Loader2 size={16} className="animate-spin" /> : icon}</span>
                 <span><span className="block text-[13px] font-semibold">{t}</span><span className="block text-[11.5px] text-muted">{d}</span></span>
               </button>
             ))}

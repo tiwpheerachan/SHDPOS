@@ -7,7 +7,7 @@
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, Tag, History, ShieldCheck, Pencil, Wand2, Loader2, X, Info, Lock, TrendingDown, CheckCircle2 } from "lucide-react";
+import { Search, Tag, History, ShieldCheck, Pencil, Wand2, Loader2, X, Info, Lock, TrendingDown, CheckCircle2, Sheet } from "lucide-react";
 import { SkuImage } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { useI18n } from "@/lib/i18n/provider";
@@ -19,12 +19,12 @@ import { tr } from "@/lib/i18n/tr";
 export type PP = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
 type Stat = { ref_price: number | null; avg_price_90d: number | null; units_90d: number | null; revenue_90d: number | null };
-type Sub = "list" | "period" | "history";
+type Sub = "sheet" | "list" | "period" | "history";
 const n = (x: number | null | undefined) => Number(x) || 0;
 
-export function PricingWorkspace({ products, brands, perms, sub, onSub, periodView, historyView, onListPrice, onRule, onHistory, onReview, onReload }: {
+export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetView, periodView, historyView, onListPrice, onRule, onHistory, onReview, onReload }: {
   products: PP[]; brands: { id: string; name: string }[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean };
-  sub: Sub; onSub: (s: Sub) => void; periodView: React.ReactNode; historyView: React.ReactNode;
+  sub: Sub; onSub: (s: Sub) => void; sheetView: React.ReactNode; periodView: React.ReactNode; historyView: React.ReactNode;
   onListPrice: (p: PP, preset?: { price: number; reason: string }) => void; onRule: (ids: string[], locked?: boolean) => void; onHistory: (p: PP) => void; onReview: (id: string) => void; onReload: () => void;
 }) {
   const { L, locale } = useI18n();
@@ -75,12 +75,13 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, periodVi
   return (
     <div className="space-y-3">
       <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
+        {subBtn("sheet", <Sheet size={14} />, L("ตาราง Excel", "Excel sheet", "Excel 表格"))}
         {subBtn("list", <Tag size={14} />, L("ราคาหลัก", "List prices", "标价"))}
         {subBtn("period", <TrendingDown size={14} />, L("ราคาช่วงเวลา / โปร", "Period prices / promos", "时段价/促销"))}
         {subBtn("history", <History size={14} />, L("ประวัติราคา", "Price history", "价格历史"))}
       </div>
 
-      {sub === "period" ? periodView : sub === "history" ? historyView : (
+      {sub === "sheet" ? sheetView : sub === "period" ? periodView : sub === "history" ? historyView : (
         <>
           <div className="rounded-2xl border border-line bg-surface2/50 px-4 py-2.5 text-[12px] text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
             <Info size={14} className="shrink-0" />

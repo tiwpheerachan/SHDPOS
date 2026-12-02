@@ -21,6 +21,7 @@ import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, ruleValu
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { CatalogTable } from "@/components/admin/catalog-table";
 import { PricingWorkspace } from "@/components/admin/pricing-workspace";
+import { PriceSheet } from "@/components/admin/price-sheet";
 
 type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
@@ -28,7 +29,7 @@ type Ref = { id: string; name: string; origin?: string | null };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };
 type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; commission: boolean; commission_view: boolean } };
 type Tab = "products" | "pricing" | "stock" | "commission" | "film";
-type Sub = "list" | "period" | "history";
+type Sub = "sheet" | "list" | "period" | "history";
 const baht = (n: number) => formatTHB(n, false);
 const pct = (list: number, price: number) => (list > 0 ? Math.round(((list - price) / list) * 1000) / 10 : 0);
 
@@ -66,6 +67,8 @@ function ProductsLive() {
   const [listEdit, setListEdit] = useState<(P & { presetPrice?: number; presetReason?: string }) | null>(null);
   const [exportOpen, setExportOpen] = useState(false), [importOpen, setImportOpen] = useState(false), [timeline, setTimeline] = useState<P | null>(null);
   const [exportPicked, setExportPicked] = useState<string[] | undefined>(undefined);
+  // ตาราง Excel ในเว็บ → ส่งเข้าขั้นตอนนำเข้าเดียวกับไฟล์ (ตรวจกฎ + AI → ยืนยัน → 1 ชุด ย้อนกลับได้)
+  const [sheetIds, setSheetIds] = useState<string[] | undefined>(undefined), [sheetGrid, setSheetGrid] = useState<{ grid: unknown[][]; name: string } | undefined>(undefined), [sheetDone, setSheetDone] = useState(0);
 
   const kpi = useMemo(() => {
     const p = data?.products ?? [];
@@ -119,9 +122,10 @@ function ProductsLive() {
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5">{err}</p> : null}
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
       {view && tab === "products" ? <CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
-        onSaved={() => void load()} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} /> : null}
+        onSaved={() => void load()} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /> : null}
       {view && tab === "pricing" ? <PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
         sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
+        sheetView={<PriceSheet data={view} initialIds={sheetIds} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
         historyView={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />}
         onListPrice={(p, preset) => setListEdit({ ...(p as P), ...(preset ? { presetPrice: preset.price, presetReason: preset.reason } : {}) })}
@@ -132,7 +136,7 @@ function ProductsLive() {
 
       {ruleDraft && view ? <PriceRuleDrawer data={view} initial={ruleDraft} onClose={() => setRuleDraft(null)} onSaved={() => { setRuleDraft(null); void load(); toast.push({ tone: "ok", title: L("บันทึกราคาช่วงเวลาแล้ว — หน้าร้านจะใช้ราคานี้ตามช่วงที่ตั้ง", "Period price saved — POS will apply it in the set window", "时段价格已保存 — 门店将在设定期间自动使用") }); }} /> : null}
       {exportOpen && data ? <ExportTemplateModal data={data} initialPicked={exportPicked} onClose={() => { setExportOpen(false); setExportPicked(undefined); }} /> : null}
-      {importOpen && view ? <ImportPricesModal data={view} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); void load(); setTab("pricing", "history"); }} /> : null}
+      {importOpen && view ? <ImportPricesModal data={view} initialGrid={sheetGrid} onClose={() => { setImportOpen(false); setSheetGrid(undefined); }} onDone={() => { const fromSheet = !!sheetGrid; setImportOpen(false); setSheetGrid(undefined); void load(); if (fromSheet) setSheetDone((x) => x + 1); else setTab("pricing", "history"); }} /> : null}
       {timeline && view ? <ProductPriceTimeline product={timeline} canEdit={{ list: view.perms.list, period: view.perms.period }} onClose={() => setTimeline(null)}
         onRestoreList={(price) => { const p = timeline; setTimeline(null); setListEdit({ ...p, presetPrice: price, presetReason: L("นำราคาเดิมกลับมาใช้", "Restore previous price", "恢复原价") }); }}
         onReuseRule={(r) => { const p = timeline; setTimeline(null); setRuleDraft({ name: String(r.name ?? ""), price_type: r.price_type as PriceType, scope: (r.scope as PriceScope) ?? "sku", brand_id: (r.brand_id as string) ?? null, category_id: (r.category_id as string) ?? null,

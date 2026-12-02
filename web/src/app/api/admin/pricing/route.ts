@@ -213,16 +213,50 @@ export async function POST(req: NextRequest) {
   if (b?.action === "ai_review") {
     // AI ให้ความเห็นไฟล์ราคาก่อนนำเข้า — ส่งเฉพาะ SKU/ราคา/สถิติ (ไม่มีข้อมูลส่วนบุคคล) · ไม่มีคีย์/ล้ม → source "none" (หน้าจอใช้ผลตรวจจากกฎ)
     if (!hasPerm(c.profile.email, c.authz, "price.period") && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
-    const sample = (Array.isArray(b.sample) ? b.sample : []).slice(0, 60);
+    const sample = (Array.isArray(b.sample) ? b.sample : []).slice(0, 60) as { sku?: string }[];
+    // ความรู้เพิ่มจากระบบ: ราคาอ้างอิง Dataverse · ราคาขายจริงเฉลี่ย 90 วัน · ชิ้นที่ขาย · ขายล่าสุด (ไม่มีข้อมูลลูกค้า)
+    const skus = [...new Set(sample.map((r) => String(r.sku ?? "")).filter(Boolean))].slice(0, 60);
+    const market: Record<string, unknown> = {};
+    if (skus.length) {
+      const prods = (await sb.from("products").select("sku,dv_sku_id,brand_id").in("sku", skus)).data ?? [];
+      const okProds = prods.filter((x) => c.brands === null || c.brands.includes(x.brand_id as string));
+      const ids = okProds.map((x) => x.dv_sku_id).filter(Boolean) as string[];
+      const stats = ids.length ? ((await sb.from("dv_sku_stats").select("sku_id,ref_price,avg_price_90d,units_90d,last_sold,branches_90d").in("sku_id", ids)).data ?? []) : [];
+      const sm = new Map(stats.map((x) => [x.sku_id, x]));
+      for (const x of okProds) { const st = sm.get(x.dv_sku_id as string); if (st) market[x.sku as string] = { ref_price: st.ref_price, avg_sold_90d: st.avg_price_90d, units_90d: st.units_90d, last_sold: st.last_sold, branches_90d: st.branches_90d }; }
+    }
     const system = `คุณคือผู้ตรวจราคาสินค้าก่อนนำเข้าระบบ POS ร้านค้าปลีกไทย ตรวจหา: ราคาพิมพ์ผิดหลัก, ใส่ราคาแทน %, ส่วนลดไม่สมเหตุผลเทียบสินค้าอื่น, ช่วงวันที่แปลก, สินค้าที่น่าจะตกหล่น, ราคาต่ำกว่าทุน
-ตอบเป็น JSON เท่านั้น: {"verdict":"ok|review|stop","summary":"สรุป 1-2 ประโยคภาษาไทย บอกว่าควรยืนยันหรือไม่ เพราะอะไร","findings":[{"severity":"high|medium|info","title":"หัวข้อสั้น","detail":"รายละเอียดสั้น","skus":["SKU"]}]}
-วันนี้คือ today_bangkok — ช่วงวันที่ในเดือนถัดไปถือว่าปกติ · ราคาหลักเดิม 0 = สินค้าตั้งราคาครั้งแรก ไม่ใช่ความผิดปกติ · ห้ามซ้ำกับข้อสังเกตที่ระบบตรวจแล้ว (ให้เสริมเฉพาะที่เห็นเพิ่ม) · ถ้าไม่พบอะไรเพิ่ม findings เป็น [] · verdict=stop เมื่อมีโอกาสสูงว่าพิมพ์ผิด`;
+market = ความรู้จากยอดขายจริงของบริษัท ต่อ SKU: ref_price (ราคาอ้างอิง/ราคาป้ายในระบบเดิม), avg_sold_90d (ราคาที่ลูกค้าจ่ายจริงเฉลี่ย 90 วัน), units_90d (ชิ้นที่ขายได้), last_sold — ใช้เทียบว่าราคาใหม่สมเหตุผลไหม เช่น ราคาหลักใหม่ต่ำกว่าที่ขายได้จริงมาก = อาจตั้งต่ำเกิน, ราคาโปรสูงกว่าที่ขายจริงอยู่แล้ว = โปรไม่มีผล
+ตอบเป็น JSON เท่านั้น: {"verdict":"ok|review|stop","summary":"สรุป 1-2 ประโยคภาษาไทย บอกว่าควรยืนยันหรือไม่ เพราะอะไร","findings":[{"severity":"high|medium|info","title":"หัวข้อสั้น","detail":"รายละเอียดสั้น","skus":["SKU"]}],"notes":[{"sku":"SKU","note":"อธิบายสั้นๆ ภาษาไทยว่าราคาใหม่แถวนี้คืออะไร เทียบกับที่เคยขายจริง เช่น 'ราคาโปรต่ำกว่าที่ขายจริงเฉลี่ย 8% · ระดับเดียวกับโปรเดือนก่อน'"}]}
+วันนี้คือ today_bangkok — ช่วงวันที่ในเดือนถัดไปถือว่าปกติ · ราคาหลักเดิม 0 = สินค้าตั้งราคาครั้งแรก ไม่ใช่ความผิดปกติ · ห้ามซ้ำกับข้อสังเกตที่ระบบตรวจแล้ว (ให้เสริมเฉพาะที่เห็นเพิ่ม) · ถ้าไม่พบอะไรเพิ่ม findings เป็น [] · notes ใส่เฉพาะ SKU ที่มีข้อมูล market (สูงสุด 30) · verdict=stop เมื่อมีโอกาสสูงว่าพิมพ์ผิด`;
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-    const user = JSON.stringify({ today_bangkok: today, stats: b.stats ?? {}, rule_findings: (Array.isArray(b.findings) ? b.findings : []).map((x: { title?: string }) => x.title).slice(0, 20), rows: sample });
-    const out = await aiJson<{ verdict?: string; summary?: string; findings?: { severity?: string; title?: string; detail?: string; skus?: string[] }[] }>(system, user, { timeoutMs: 15_000, maxTokens: 900 });
-    if (!out) return reply({ source: "none" });
+    const user = JSON.stringify({ today_bangkok: today, stats: b.stats ?? {}, rule_findings: (Array.isArray(b.findings) ? b.findings : []).map((x: { title?: string }) => x.title).slice(0, 20), rows: sample, market });
+    const out = await aiJson<{ verdict?: string; summary?: string; findings?: { severity?: string; title?: string; detail?: string; skus?: string[] }[]; notes?: { sku?: string; note?: string }[] }>(system, user, { timeoutMs: 25_000, maxTokens: 2200 });
+    if (!out) return reply({ source: "none", market });
     return reply({ source: "ai", verdict: ["ok", "review", "stop"].includes(String(out.verdict)) ? out.verdict : "review", summary: String(out.summary ?? "").slice(0, 600),
-      findings: (out.findings ?? []).slice(0, 10).map((x, i) => ({ id: `ai${i}`, severity: ["high", "medium", "info"].includes(String(x.severity)) ? x.severity : "info", title: String(x.title ?? "").slice(0, 160), detail: String(x.detail ?? "").slice(0, 400), skus: Array.isArray(x.skus) ? x.skus.map(String).slice(0, 50) : [] })) });
+      findings: (out.findings ?? []).slice(0, 10).map((x, i) => ({ id: `ai${i}`, severity: ["high", "medium", "info"].includes(String(x.severity)) ? x.severity : "info", title: String(x.title ?? "").slice(0, 160), detail: String(x.detail ?? "").slice(0, 400), skus: Array.isArray(x.skus) ? x.skus.map(String).slice(0, 50) : [] })),
+      notes: Object.fromEntries((out.notes ?? []).filter((x) => x?.sku && x?.note).slice(0, 40).map((x) => [String(x.sku), String(x.note).slice(0, 240)])), market });
+  }
+  if (b?.action === "ai_map_columns") {
+    // ไฟล์ที่ไม่ใช่เทมเพลตของระบบ (เช่น ใบราคาจากแบรนด์) → AI อ่านว่าแต่ละคอลัมน์คืออะไร (ราคาหลัก/ราคาโปร/ทุน/ไม่ใช้) — ส่งเฉพาะ 15 แถวแรก
+    if (!hasPerm(c.profile.email, c.authz, "price.period") && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+    const grid = (Array.isArray(b.rows) ? b.rows : []).slice(0, 15).map((r) => (Array.isArray(r) ? r : []).slice(0, 30).map((x) => String(x ?? "").slice(0, 60)));
+    if (!grid.length) return reply({ error: "ไฟล์ว่าง" }, 400);
+    const ROLES = ["sku", "name", "new_list", "special", "start", "end", "branches", "type", "promo", "rounding", "cost", "ref", "ignore"];
+    const system = `คุณช่วยอ่านไฟล์ราคาสินค้า (Excel/CSV) ของร้านค้าปลีกไทย ที่อาจมาจากแบรนด์หรือทีมขาย หัวตารางไม่ตรงรูปแบบ บอกว่าแต่ละคอลัมน์คืออะไร
+role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รหัส JST/Item code — คอลัมน์ที่ใช้จับคู่สินค้า), name (ชื่อสินค้า), new_list (ราคาขายปกติ/ราคาป้าย/RRP/SRP/ราคาตั้ง ที่จะเป็นราคาหลักใหม่), special (ราคาโปร/ราคาพิเศษ/ส่วนลด/ราคาหลังลด), start/end (วันเริ่ม/สิ้นสุดโปร), branches (สาขา), type (ประเภทราคา), promo (ชื่อโปร/แคมเปญ), rounding, cost (ทุน/dealer/ราคาส่ง — ระบบจะไม่นำเข้า), ref (ราคาเดิม/ราคาอ้างอิงเพื่อดูเฉยๆ), ignore
+ระวัง: ถ้ามีหลายคอลัมน์ราคา ให้แยกให้ถูกว่าอันไหนคือราคาขายปกติ อันไหนคือราคาโปร อันไหนคือทุน · ถ้าไม่มั่นใจให้ ignore และเขียนใน cautions · ใช้ sku/new_list/special ได้อย่างละ 1 คอลัมน์
+ตอบ JSON เท่านั้น: {"header_row":เลขแถวหัวตาราง (เริ่ม 0),"file_meaning":"ไฟล์นี้คืออะไร 1 ประโยค","percent_hint":true ถ้าคอลัมน์ special เป็นเปอร์เซ็นต์,"columns":[{"index":0,"role":"sku","meaning":"อธิบายสั้นๆ ว่าคอลัมน์นี้คืออะไร และทำไม"}],"cautions":["สิ่งที่ผู้ใช้ควรตรวจ"]}`;
+    const out = await aiJson<{ header_row?: number; file_meaning?: string; percent_hint?: boolean; columns?: { index?: number; role?: string; meaning?: string }[]; cautions?: string[] }>(system, JSON.stringify({ rows: grid }), { timeoutMs: 25_000, maxTokens: 1500 });
+    if (!out) return reply({ source: "none" });
+    const hr = Number.isInteger(out.header_row) && out.header_row! >= 0 && out.header_row! < grid.length ? out.header_row! : 0;
+    const used = new Set<string>();
+    const columns = (out.columns ?? []).filter((x) => Number.isInteger(x.index) && x.index! >= 0 && x.index! < 30).map((x) => {
+      let role = ROLES.includes(String(x.role)) ? String(x.role) : "ignore";
+      if (["sku", "name", "new_list", "special", "start", "end", "branches", "type", "promo", "rounding"].includes(role)) { if (used.has(role)) role = "ignore"; else used.add(role); }
+      return { index: x.index!, role, meaning: String(x.meaning ?? "").slice(0, 200) };
+    });
+    return reply({ source: "ai", header_row: hr, file_meaning: String(out.file_meaning ?? "").slice(0, 300), percent_hint: !!out.percent_hint, columns, cautions: (out.cautions ?? []).map(String).slice(0, 6) });
   }
   if (b?.action === "revert_batch") {
     if (!hasPerm(c.profile.email, c.authz, "price.period") && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
