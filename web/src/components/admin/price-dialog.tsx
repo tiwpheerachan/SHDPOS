@@ -45,7 +45,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   // ฟอร์ม
   const [kind, setKind] = useState<"promo" | "list">(perms.period ? "promo" : "list");
   const [name, setName] = useState(""), [ptype, setPtype] = useState<PriceType>("monthly");
-  const [mode, setMode] = useState<PriceMode>("percent"), [value, setValue] = useState(""), [rounding, setRounding] = useState<Rounding>("baht");
+  const [mode, setMode] = useState<PriceMode>("price"), [value, setValue] = useState(""), [rounding, setRounding] = useState<Rounding>("baht");
   const [from, setFrom] = useState(today()), [to, setTo] = useState(monthEnd(today()));
   const [allBranches, setAllBranches] = useState(true), [brSel, setBrSel] = useState<string[]>([]), [brQ, setBrQ] = useState("");
   const [reason, setReason] = useState(""), [ack, setAck] = useState(false), [busy, setBusy] = useState(false);
@@ -157,8 +157,9 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   const priceTypes = PRICE_TYPE();
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] bg-black/45 grid place-items-center p-2 sm:p-4" onClick={busy ? undefined : onClose}>
-      <div className="w-full max-w-5xl max-h-[94vh] rounded-[22px] bg-surface border border-line shadow-pop flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[80] bg-black/35 flex justify-end" onClick={busy ? undefined : onClose}>
+      {/* แผงด้านขวา — ตารางสินค้ายังเห็นอยู่ด้านซ้าย */}
+      <div className="w-full sm:w-[min(880px,92vw)] h-full bg-surface border-l border-line shadow-pop flex flex-col overflow-hidden drawer-in" onClick={(e) => e.stopPropagation()}>
         {/* หัว */}
         <div className="flex items-center gap-3 px-5 py-3.5 border-b border-line">
           <span className="w-11 h-11 rounded-xl overflow-hidden border border-line shrink-0"><SkuImage sku={chosen[0]?.sku ?? skus[0]?.sku} src={chosen[0]?.image_url} iconSize={16} className="w-full h-full" /></span>
@@ -208,7 +209,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
           )}
 
           {view === "set" ? (step === "form" ? (
-            <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_280px] gap-4">
               <section className="space-y-4">
                 {/* ② แบบราคา */}
                 <div className="grid grid-cols-2 gap-2">
