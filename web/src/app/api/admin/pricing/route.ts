@@ -68,6 +68,37 @@ export async function GET(req: NextRequest) {
       const emps = ids.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", ids)).data ?? []) : [];
       return reply({ batches: data ?? [], names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])) });
     }
+    if (view === "product_rules") {
+      // ราคาช่วงเวลาที่ใช้กับสินค้าชุดนี้ (ยังไม่ยกเลิก · ยังไม่หมด) — รายการ SKU / ทั้งแบรนด์ / ทั้งหมวด ที่ครอบสินค้าเหล่านี้
+      const ids = (req.nextUrl.searchParams.get("ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 200);
+      if (!ids.length) return reply({ rules: [] });
+      const prods = (await sb.from("products").select("id,brand_id,category_id").in("id", ids)).data ?? [];
+      if (c.brands !== null && prods.some((p) => !c.brands!.includes(p.brand_id as string))) return reply({ error: "ไม่มีสิทธิ์ดูสินค้านี้" }, 403);
+      const nowIso = new Date().toISOString();
+      const { data, error } = await sb.from("pos_price_rules").select("*").neq("status", "cancelled").gt("ends_at", nowIso).order("starts_at").limit(300);
+      if (error) throw Error(error.message);
+      const rules = (data ?? []).filter((r) => r.scope === "sku" ? (r.product_ids as string[]).some((x) => ids.includes(x))
+        : prods.some((p) => (r.scope === "brand" ? r.brand_id === p.brand_id : r.category_id === p.category_id && (!r.brand_id || r.brand_id === p.brand_id))));
+      return reply({ rules });
+    }
+    if (view === "rule_templates") {
+      // เทมเพลต = ราคาช่วงเวลาที่เคยตั้ง (ล่าสุดก่อน ไม่ซ้ำชื่อ+วิธี+ค่า) — นำกลับมาใช้ได้ (วันที่เลื่อนให้เริ่มวันนี้ ระยะเท่าเดิม)
+      let q = sb.from("pos_price_rules").select("id,name,price_type,scope,brand_id,product_ids,mode,value,rounding,branch_ids,starts_at,ends_at,status,created_at").neq("status", "cancelled").order("created_at", { ascending: false }).limit(300); // โปรที่ถูกยกเลิกไม่นับเป็นเทมเพลต
+      if (c.brands !== null) q = q.or(`brand_id.in.(${(c.brands.length ? c.brands : [NO_BRANCH]).join(",")}),scope.eq.sku`);
+      const { data, error } = await q;
+      if (error) throw Error(error.message);
+      let list = data ?? [];
+      if (c.brands !== null) {
+        // กฎรายสินค้า: ต้องเป็นสินค้าในแบรนด์ที่เห็นได้ทุกตัว (ไม่ให้เห็นชื่อ/ค่าโปรของแบรนด์อื่น)
+        const pids = [...new Set(list.filter((r) => r.scope === "sku").flatMap((r) => r.product_ids as string[]))];
+        const pb = new Map(pids.length ? ((await sb.from("products").select("id,brand_id").in("id", pids.slice(0, 2000))).data ?? []).map((x) => [x.id as string, x.brand_id as string | null]) : []);
+        list = list.filter((r) => r.scope !== "sku" ? c.brands!.includes(r.brand_id as string) : (r.product_ids as string[]).every((id) => c.brands!.includes(pb.get(id) as string)));
+      }
+      const seen = new Set<string>();
+      const templates = list.filter((r) => { const k = `${r.name}|${r.mode}|${r.value}|${r.price_type}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 40)
+        .map((r) => ({ ...r, days: Math.max(1, Math.round((+new Date(r.ends_at) - +new Date(r.starts_at)) / 86400000)), product_count: (r.product_ids as string[]).length }));
+      return reply({ templates });
+    }
     if (view === "rules") {
       const from = req.nextUrl.searchParams.get("from"), to = req.nextUrl.searchParams.get("to");
       let q = sb.from("pos_price_rules").select("*").neq("status", "cancelled").order("starts_at", { ascending: false }).limit(500);

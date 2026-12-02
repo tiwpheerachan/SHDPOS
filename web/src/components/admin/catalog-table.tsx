@@ -1,14 +1,16 @@
 "use client";
 // =====================================================================
 // สินค้าและราคา → แคตตาล็อกเต็มทุกแบรนด์ (Dataverse MDM + สินค้าใน POS) — ค้นหา/กรอง/เรียง/แบ่งหน้าที่เซิร์ฟเวอร์
-//   คอลัมน์: รูป (กดดูเต็มจอ) · สินค้า+สภาพ · แบรนด์ · สถานะ POS · ราคา POS / อ้างอิง / ขายจริงเฉลี่ย · ขาย 90 วัน · สต๊อก · ขายล่าสุด
-//   กดแถว = รายละเอียด (แกลเลอรี · ยอดรายเดือน · สาขา · สต๊อก · รุ่นเดียวกัน · ปุ่มแก้ราคา/ตรวจสินค้า) · มุมมองตาราง/การ์ด · Excel
+//   เน้นราคา: รูป (กดดูเต็มจอ) · สินค้า+สภาพ · แบรนด์ · สถานะ POS · ราคาตอนนี้ (+ชื่อโปร) · ราคาอ้างอิง · ปุ่มตั้งราคา
+//   กดแถว = หน้าต่างตั้งราคาสินค้านั้น (SKU ย่อย · ประวัติ/เทมเพลต · กราฟราคา) · ตั้งหลายรายการ = ตามตัวกรอง (ตั้งในหน้าต่าง / Excel / นำเข้า+AI)
+//   ยอดขายรายสินค้าอยู่ที่หน้า ยอดขาย → แท็บสินค้า
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, TrendingUp, Tag, Boxes, Sparkles, ChevronDown, ScanLine } from "lucide-react";
+import { Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X } from "lucide-react";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
-import { CatalogDetailDrawer, condName, condTone, type PosPrice } from "@/components/admin/catalog-detail-drawer";
+import { condName, condTone, type PosPrice } from "@/components/admin/catalog-detail-drawer";
+import { PriceDialog, type PosP } from "@/components/admin/price-dialog";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -21,15 +23,17 @@ type Row = {
   ref_price: number | null; last_sold: string | null; units_all: number | null; revenue_all: number | null; branches_90d: number | null;
 };
 type Summary = { in_pos: number; active: number; normal: number; selling: number; revenue_90d: number; noprice: number };
-type PosInfo = { id: string; current_price: number; price: number; rule_id: string | null; rule_name: string | null; rule_ends_at: string | null; branch_rules: number };
+type PosInfo = PosP & { rule_ends_at: string | null; branch_rules: number };
+type Branch = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null; brand_ids?: string[] };
 type Ref = { id: string; name: string; origin?: string | null };
 
 const PAGE = 60;
 const n = (x: number | null | undefined) => Number(x) || 0;
 
-export function CatalogTable({ brands, posProducts, branchName, perms, onListPrice, onRule, onReview, onHistory }: {
-  brands: Ref[]; posProducts: PosInfo[]; branchName: (id: string) => string; perms: { list: boolean; period: boolean; review: boolean; cost: boolean };
-  onListPrice: (posId: string) => void; onRule: (posIds: string[], locked?: boolean) => void; onReview: (posId: string) => void; onHistory: (posId: string) => void;
+export function CatalogTable({ brands, posProducts, branches, perms, onSaved, onExport, onImport }: {
+  brands: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean };
+  /** หลังตั้งราคา → โหลดราคาใหม่ */ onSaved: () => void;
+  /** ดาวน์โหลดเทมเพลต Excel เฉพาะสินค้าที่กรอง */ onExport: (posIds: string[]) => void; /** นำเข้าไฟล์ราคา (AI ตรวจ) */ onImport: () => void;
 }) {
   const { L, locale } = useI18n();
   const [q, setQ] = useState(""), [qd, setQd] = useState("");
@@ -37,7 +41,8 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
   const [view, setView] = useState<"table" | "grid">("table");
   const [rows, setRows] = useState<Row[]>([]), [total, setTotal] = useState(0), [summary, setSummary] = useState<Summary | null>(null);
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [more, setMore] = useState(false);
-  const [open, setOpen] = useState<{ key: string; sku: string; title: string } | null>(null);
+  const [open, setOpen] = useState<{ key: string; title: string } | null>(null);
+  const [bulk, setBulk] = useState<null | "menu" | { ids: string[] }>(null), [bulkBusy, setBulkBusy] = useState(false);
   const [box, setBox] = useState<{ sku: string; title: string; src: string | null } | null>(null);
   const [exporting, setExporting] = useState(false);
   const seq = useRef(0);
@@ -61,6 +66,15 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
   const setV = (v: "table" | "grid") => { setView(v); try { localStorage.setItem("catalog.view", v); } catch { /* ไม่มี storage */ } };
   const posPrice = (r: Row): PosPrice => { const p = r.pos_id ? posMap.get(r.pos_id) : null; return p ? { current_price: p.current_price, price: p.price, rule_id: p.rule_id, rule_name: p.rule_name, rule_ends_at: p.rule_ends_at, branch_rules: p.branch_rules } : null; };
   const brandLabel = (r: Row) => r.brand_name ? `${r.brand_name}` : L("ไม่มีแบรนด์", "No brand", "无品牌");
+  const filteredPosIds = async () => {
+    const ids: string[] = [];
+    for (let off = 0; off < Math.min(total, 3000); off += 200) {
+      const r = await fetch(`/api/admin/catalog?${params(off, 200)}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error);
+      for (const x of j.rows as Row[]) if (x.pos_id) ids.push(x.pos_id);
+      if (j.rows.length < 200) break;
+    }
+    return [...new Set(ids)];
+  };
   const exportXls = async () => {
     setExporting(true);
     try {
@@ -92,13 +106,11 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
   return (
     <div className="space-y-3">
       {/* สรุป */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} />
-        <Tile icon={<Store size={14} />} label={L("อยู่ใน POS", "In POS", "已在 POS")} value={formatInt(summary?.in_pos ?? 0)} sub={L(`เปิดขาย ${formatInt(summary?.active ?? 0)}`, `${formatInt(summary?.active ?? 0)} on sale`, `在售 ${formatInt(summary?.active ?? 0)}`)} />
-        <Tile icon={<TrendingUp size={14} />} label={L("มียอดขาย 90 วัน", "Sold in 90d", "90 天有销售")} value={formatInt(summary?.selling ?? 0)} />
-        <Tile icon={<Boxes size={14} />} label={L("ยอดขาย 90 วัน", "Sales 90d", "90 天销售额")} value={`฿${formatCompact(summary?.revenue_90d ?? 0)}`} />
-        <Tile icon={<Sparkles size={14} />} label={L("ของใหม่ (ปกติ)", "New (normal)", "全新（正常）")} value={formatInt(summary?.normal ?? 0)} />
+        <Tile icon={<Store size={14} />} label={L("อยู่ใน POS · เปิดขาย", "In POS · on sale", "已在 POS · 在售")} value={`${formatInt(summary?.in_pos ?? 0)} · ${formatInt(summary?.active ?? 0)}`} />
         <Tile icon={<Tag size={14} />} label={L("อยู่ใน POS แต่ยังไม่มีราคา", "In POS, no price", "POS 无价格")} value={formatInt(summary?.noprice ?? 0)} warn={(summary?.noprice ?? 0) > 0} />
+        <Tile icon={<Sparkles size={14} />} label={L("กำลังใช้ราคาโปร", "On promo now", "促销中")} value={formatInt(posProducts.filter((p) => p.rule_id).length)} />
       </div>
 
       {/* ตัวกรอง */}
@@ -111,14 +123,13 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
             {brands.map((b) => <option key={b.id} value={b.id}>{b.name}{b.origin === "dataverse_auto" ? ` · ${L("อัตโนมัติ", "auto", "自动")}` : ""}</option>)}
           </select>
           <select value={sort} onChange={(e) => setSort(e.target.value)} className={sel}>
-            <option value="revenue">{L("เรียง: ยอดขาย 90 วัน", "Sort: sales 90d", "排序：90 天销售")}</option>
-            <option value="units">{L("เรียง: ชิ้นที่ขาย 90 วัน", "Sort: units 90d", "排序：90 天件数")}</option>
-            <option value="last_sold">{L("เรียง: ขายล่าสุด", "Sort: last sold", "排序：最近售出")}</option>
+            <option value="revenue">{L("เรียง: ขายดีก่อน", "Sort: best sellers", "排序：畅销优先")}</option>
             <option value="price">{L("เรียง: ราคา", "Sort: price", "排序：价格")}</option>
             <option value="stock">{L("เรียง: สต๊อก", "Sort: stock", "排序：库存")}</option>
             <option value="name">{L("เรียง: ชื่อ A–Z", "Sort: name A–Z", "排序：名称")}</option>
           </select>
           <div className="ml-auto flex items-center gap-1.5">
+            <button onClick={() => setBulk("menu")} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
             <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("grid")} title={L("การ์ดรูป", "Cards", "卡片")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "grid" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
@@ -129,7 +140,7 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
             {seg("all", pos, setPos, L("ทั้งหมด", "All", "全部"))}{seg("in", pos, setPos, L("อยู่ใน POS", "In POS", "已在 POS"))}{seg("active", pos, setPos, L("เปิดขาย", "On sale", "在售"))}
-            {seg("not_in", pos, setPos, L("ยังไม่นำเข้า", "Not in POS", "未导入"))}{seg("selling", pos, setPos, L("มียอดขาย 90 วัน", "Selling", "有销售"))}{seg("noprice", pos, setPos, L("รอตั้งราคา", "No price", "待定价"))}
+            {seg("noprice", pos, setPos, L("รอตั้งราคา", "No price", "待定价"))}{seg("not_in", pos, setPos, L("ยังไม่นำเข้า", "Not in POS", "未导入"))}
           </div>
           <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
             {seg("normal", cond, setCond, L("ของใหม่", "New", "全新"))}{seg("not_normal", cond, setCond, L("ไม่ใช่ของใหม่", "Not new", "非全新"))}{seg("unreviewed", cond, setCond, L("ยังไม่ตรวจสภาพ", "Unreviewed", "未核查"))}{seg("", cond, setCond, L("ทุกสภาพ", "Any", "全部状态"))}
@@ -149,18 +160,16 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
                 <th className="border-b border-line text-left font-medium px-2 py-2">{L("สินค้า", "Product", "商品")}</th>
                 <th className="border-b border-line text-left font-medium px-2 py-2">{L("แบรนด์", "Brand", "品牌")}</th>
                 <th className="border-b border-line text-center font-medium px-2 py-2">{L("สถานะ POS", "POS status", "POS 状态")}</th>
-                <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาขาย POS", "POS price", "POS 售价")}</th>
-                <th className="border-b border-line text-right font-medium px-2 py-2" title={L("ราคาอ้างอิงจาก Dataverse / ราคาเฉลี่ยที่ขายได้จริง 90 วัน", "Dataverse reference / actual average 90d", "参考价 / 90 天实售均价")}>{L("อ้างอิง · ขายจริง", "Ref · actual", "参考·实售")}</th>
-                <th className="border-b border-line text-right font-medium px-2 py-2 min-w-[150px]">{L("ขาย 90 วัน", "Sold 90d", "90 天销售")}</th>
-                <th className="border-b border-line text-right font-medium px-2 py-2">{L("สต๊อก POS", "POS stock", "POS 库存")}</th>
-                <th className="border-b border-line text-right font-medium px-3 py-2">{L("ขายล่าสุด", "Last sold", "最近售出")}</th>
+                <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาขายตอนนี้", "Selling now", "当前售价")}</th>
+                <th className="border-b border-line text-right font-medium px-2 py-2" title={L("ค่าประมาณของ Dataverse จากข้อมูลขายย้อนหลัง", "Dataverse estimate from historical sales", "Dataverse 根据历史销售的估算")}>{L("ราคาอ้างอิง", "Reference", "参考价")}</th>
+                <th className="border-b border-line px-3 py-2" />
               </tr></thead>
               <tbody>
                 {rows.map((r) => {
                   const pp = posPrice(r), price = n(pp?.current_price ?? r.price), special = pp?.rule_id && pp.current_price !== pp.price;
-                  const avg = n(r.avg_price_90d), ref = n(r.ref_price);
+                  const ref = n(r.ref_price);
                   return (
-                    <tr key={r.key} onClick={() => setOpen({ key: r.key, sku: r.sku, title: r.name })} className="hover:bg-brand/[0.035] cursor-pointer">
+                    <tr key={r.key} onClick={() => setOpen({ key: r.key, title: r.name })} className="group hover:bg-brand/[0.035] cursor-pointer">
                       <td className="border-b border-line/70 px-3 py-2">
                         <button onClick={(e) => { e.stopPropagation(); setBox({ sku: r.sku, title: r.name, src: r.image_url }); }} className="w-12 h-12 rounded-xl overflow-hidden border border-line block hover:ring-2 hover:ring-brand/40" title={L("ดูรูปเต็มจอ", "View image", "查看大图")}>
                           <SkuImage sku={r.sku} src={r.image_url} iconSize={16} className="w-full h-full" />
@@ -181,21 +190,14 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
                           : <span className="text-[11px] px-2 py-0.5 rounded-full border border-dashed border-line text-muted">{L("ยังไม่นำเข้า", "Not in POS", "未导入")}</span>}
                       </td>
                       <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">
-                        {r.pos_id ? (price ? <><span className={`font-semibold ${special ? "text-danger" : ""}`}>{formatTHB(price, false)}</span>{special ? <span className="block text-[10px] text-muted line-through">{formatTHB(n(pp?.price), false)}</span> : null}</> : <span className="text-[11px] text-warn">{L("ยังไม่ตั้งราคา", "No price", "未定价")}</span>) : <span className="text-muted">—</span>}
+                        {r.pos_id ? (price ? <><span className={`font-semibold ${special ? "text-danger" : ""}`}>{formatTHB(price, false)}</span>
+                          {special ? <span className="block text-[10.5px] text-danger">{pp?.rule_name}<span className="text-muted line-through ml-1">{formatTHB(n(pp?.price), false)}</span></span> : null}</>
+                          : <span className="text-[11px] px-2 py-0.5 rounded-full bg-warn/12 text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span>) : <span className="text-muted">—</span>}
                       </td>
-                      <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">
-                        <span className="block">{ref ? formatTHB(ref, false) : "—"}</span>
-                        {avg ? <span className={`block text-[10.5px] ${ref && avg < ref * 0.97 ? "text-warn" : "text-muted"}`}>{formatTHB(avg, false)}{ref ? ` (${(((avg - ref) / ref) * 100).toFixed(0)}%)` : ""}</span> : null}
+                      <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">{ref ? <>{formatTHB(ref, false)}{price ? <span className={`block text-[10.5px] ${price < ref * 0.97 ? "text-warn" : "text-muted"}`}>{price >= ref ? "+" : ""}{(((price - ref) / ref) * 100).toFixed(0)}%</span> : null}</> : <span className="text-muted">—</span>}</td>
+                      <td className="border-b border-line/70 px-3 py-2 text-right whitespace-nowrap">
+                        <span className={`h-8 px-3 rounded-lg text-[12px] inline-flex items-center gap-1.5 ${r.pos_id ? "border border-line group-hover:border-brand" : "text-muted"}`}><Tag size={13} />{r.pos_id ? L("ตั้งราคา", "Set price", "定价") : L("ดู", "View", "查看")}</span>
                       </td>
-                      <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap">
-                        {n(r.revenue_90d) ? <>
-                          <span className="tnum font-medium">{formatTHB(n(r.revenue_90d), false)}</span>
-                          <span className="block text-[10.5px] text-muted tnum">{formatInt(n(r.units_90d))} {L("ชิ้น", "pcs", "件")} · {formatInt(n(r.branches_90d))} {L("สาขา", "br.", "店")}</span>
-                          <span className="mt-1 ml-auto block h-1 w-24 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand/70" style={{ width: `${(n(r.revenue_90d) / maxRev) * 100}%` }} /></span>
-                        </> : <span className="text-muted">—</span>}
-                      </td>
-                      <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">{r.pos_id ? <>{formatInt(n(r.on_hand))}{n(r.stock_branches) ? <span className="block text-[10.5px] text-muted">{formatInt(n(r.stock_branches))} {L("สาขา", "br.", "店")}</span> : null}</> : <span className="text-muted">—</span>}</td>
-                      <td className="border-b border-line/70 px-3 py-2 text-right whitespace-nowrap text-muted">{dateFmt(r.last_sold)}</td>
                     </tr>
                   );
                 })}
@@ -209,7 +211,7 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
           {rows.map((r) => {
             const pp = posPrice(r), price = n(pp?.current_price ?? r.price);
             return (
-              <button key={r.key} onClick={() => setOpen({ key: r.key, sku: r.sku, title: r.name })} className="card p-2 text-left hover:shadow-card hover:border-brand/30 transition flex flex-col">
+              <button key={r.key} onClick={() => setOpen({ key: r.key, title: r.name })} className="card p-2 text-left hover:shadow-card hover:border-brand/30 transition flex flex-col">
                 <span className="relative block aspect-square rounded-xl overflow-hidden border border-line">
                   <SkuImage sku={r.sku} src={r.image_url} iconSize={26} className="w-full h-full" />
                   {r.cond !== "normal" ? <span className={`absolute bottom-1.5 left-1.5 text-[9.5px] px-1.5 py-0.5 rounded-md ${condTone(r.cond)} bg-surface/90`}>{condName(L, r.cond, r.cond_grade)}</span> : null}
@@ -219,7 +221,7 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
                 <span className="text-[12px] font-medium leading-snug line-clamp-2 flex-1" translate="no">{r.name}</span>
                 <span className="mt-1 flex items-end justify-between gap-1">
                   <span className="tnum text-[13px] font-bold">{price ? formatTHB(price, false) : n(r.ref_price) ? <span className="text-muted font-medium text-[11.5px]">~{formatTHB(n(r.ref_price), false)}</span> : "—"}</span>
-                  {n(r.units_90d) ? <span className="text-[10px] text-muted tnum">{formatInt(n(r.units_90d))} {L("ชิ้น/90ว", "pcs/90d", "件/90天")}</span> : null}
+                  {pp?.rule_name ? <span className="text-[10px] text-danger truncate max-w-[50%]">{pp.rule_name}</span> : null}
                 </span>
               </button>
             );
@@ -235,13 +237,24 @@ export function CatalogTable({ brands, posProducts, branchName, perms, onListPri
         "Source: every SKU in the Dataverse (MDM) catalog + products imported to POS · reference price = Dataverse estimate from historical sales · sales = POS + legacy (Lark) · items not yet in POS can't be sold until imported from the central warehouse",
         "来源：Dataverse (MDM) 全部 SKU + 已导入 POS 的商品 · 参考价 = Dataverse 根据历史销售的估算 · 销售 = POS + 旧系统 (Lark) · 未导入 POS 的商品需先从中央仓库导入才能销售")}</p>
 
-      {open ? <CatalogDetailDrawer itemKey={open.key} sku={open.sku} title={open.title} branchName={branchName} onClose={() => setOpen(null)} onOpen={(key, sku, title) => setOpen({ key, sku, title })}
-        posPrice={(() => { const r = rows.find((x) => x.key === open.key); return r ? posPrice(r) : null; })()}
-        perms={perms}
-        onListPrice={(() => { const r = rows.find((x) => x.key === open.key); return r?.pos_id ? () => onListPrice(r.pos_id!) : undefined; })()}
-        onRule={(() => { const r = rows.find((x) => x.key === open.key); return r?.pos_id ? () => onRule([r.pos_id!], true) : undefined; })()}
-        onReview={(() => { const r = rows.find((x) => x.key === open.key); return r?.pos_id ? () => onReview(r.pos_id!) : undefined; })()}
-        onHistory={(() => { const r = rows.find((x) => x.key === open.key); return r?.pos_id ? () => onHistory(r.pos_id!) : undefined; })()} /> : null}
+      {open ? <PriceDialog itemKey={open.key} title={open.title} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setOpen(null)} onSaved={onSaved} /> : null}
+      {bulk && typeof bulk === "object" ? <PriceDialog title={L(`ตั้งราคา ${bulk.ids.length} รายการตามตัวกรอง`, `Pricing ${bulk.ids.length} filtered items`, `为筛选的 ${bulk.ids.length} 项定价`)} initialPosIds={bulk.ids} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setBulk(null)} onSaved={onSaved} /> : null}
+      {bulk === "menu" ? (
+        <div className="fixed inset-0 z-[80] bg-black/40 grid place-items-center p-4" onClick={() => setBulk(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-surface border border-line shadow-pop p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center"><p className="font-semibold mr-auto">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p><button onClick={() => setBulk(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2"><X size={16} /></button></div>
+            <p className="text-[12px] text-muted">{L(`ใช้กับสินค้าในตัวกรองตอนนี้ที่อยู่ใน POS (${formatInt(summary?.in_pos ?? 0)} รายการ) — สินค้าที่ยังไม่อยู่ใน POS ตั้งราคาไม่ได้`, `Applies to filtered items already in POS (${formatInt(summary?.in_pos ?? 0)}) — items not in POS can't be priced`, `适用于当前筛选中已在 POS 的商品（${formatInt(summary?.in_pos ?? 0)}）`)}</p>
+            {([[<Tag key="a" size={16} />, L("ตั้งราคาในหน้าต่างเดียว", "Set prices in one dialog", "在一个窗口中定价"), L("ราคาโปร/ช่วงเวลา หรือราคาปกติ ให้ทุกรายการพร้อมกัน · ตรวจและยืนยันก่อนบันทึก", "Promo/period or list price for all at once · review & confirm", "一次性设置促销价或标价"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(ids.length ? { ids } : null); } finally { setBulkBusy(false); } }],
+              [<FileDown key="b" size={16} />, L("ดาวน์โหลดเทมเพลต Excel (เฉพาะที่กรอง)", "Download Excel template (filtered only)", "下载 Excel 模板（仅筛选）"), L("กรอกราคาในไฟล์ แล้วนำเข้ากลับ", "Fill prices in the file, then import", "在文件中填写价格后导入"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onExport(ids); } finally { setBulkBusy(false); } }],
+              [<FileUp key="c" size={16} />, L("นำเข้าไฟล์ราคา (AI ตรวจ)", "Import price file (AI review)", "导入价格文件（AI 审核）"), L("พรีวิว · AI ตรวจความผิดปกติ · ยืนยันก่อนใช้ · ย้อนกลับทั้งชุดได้", "Preview · AI checks anomalies · confirm · revertible", "预览 · AI 检查 · 确认 · 可整批撤回"), async () => { setBulk(null); onImport(); }]] as const).map(([icon, t, d, fn], k) => (
+              <button key={k} disabled={bulkBusy} onClick={() => void fn()} className="w-full text-left rounded-xl border border-line p-3 hover:border-brand/50 flex gap-3 disabled:opacity-50">
+                <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0">{bulkBusy && k < 2 ? <Loader2 size={16} className="animate-spin" /> : icon}</span>
+                <span><span className="block text-[13px] font-semibold">{t}</span><span className="block text-[11.5px] text-muted">{d}</span></span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {box ? <ImageLightboxFor sku={box.sku} src={box.src} title={box.title} onClose={() => setBox(null)} /> : null}
     </div>
   );

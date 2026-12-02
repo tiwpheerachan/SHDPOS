@@ -65,6 +65,7 @@ function ProductsLive() {
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [listEdit, setListEdit] = useState<(P & { presetPrice?: number; presetReason?: string }) | null>(null);
   const [exportOpen, setExportOpen] = useState(false), [importOpen, setImportOpen] = useState(false), [timeline, setTimeline] = useState<P | null>(null);
+  const [exportPicked, setExportPicked] = useState<string[] | undefined>(undefined);
 
   const kpi = useMemo(() => {
     const p = data?.products ?? [];
@@ -117,10 +118,8 @@ function ProductsLive() {
         : canEditAny ? <p className="text-[11.5px] text-muted flex items-center gap-1.5"><Lock size={12} />{L("ล็อกการแก้ไขอยู่ (กันแก้ผิดโดยไม่ตั้งใจ) — ติ๊ก “เปิดโหมดแก้ไข” เมื่อต้องการตั้งราคา", "Editing is locked to prevent mistakes — tick “Enable editing” to change prices", "编辑已锁定以防误操作 — 勾选“开启编辑”后才能改价")}</p> : null}
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5">{err}</p> : null}
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
-      {view && tab === "products" ? <CatalogTable brands={view.brands} posProducts={view.products} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
-        branchName={(id) => { const b = view.branches.find((x) => x.id === id); return b ? (locale === "th" ? b.name_th ?? b.name : b.name) : id; }}
-        onListPrice={(id) => { const p = view.products.find((x) => x.id === id); if (p) setListEdit(p); }} onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })}
-        onReview={setReviewId} onHistory={(id) => { const p = view.products.find((x) => x.id === id); if (p) setTimeline(p); }} /> : null}
+      {view && tab === "products" ? <CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
+        onSaved={() => void load()} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} /> : null}
       {view && tab === "pricing" ? <PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
         sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
@@ -132,7 +131,7 @@ function ProductsLive() {
       {view && tab === "commission" ? <CommissionTab products={view.products} brands={view.brands} categories={view.categories} branches={view.branches} canManage={view.perms.commission} /> : null}
 
       {ruleDraft && view ? <PriceRuleDrawer data={view} initial={ruleDraft} onClose={() => setRuleDraft(null)} onSaved={() => { setRuleDraft(null); void load(); toast.push({ tone: "ok", title: L("บันทึกราคาช่วงเวลาแล้ว — หน้าร้านจะใช้ราคานี้ตามช่วงที่ตั้ง", "Period price saved — POS will apply it in the set window", "时段价格已保存 — 门店将在设定期间自动使用") }); }} /> : null}
-      {exportOpen && data ? <ExportTemplateModal data={data} onClose={() => setExportOpen(false)} /> : null}
+      {exportOpen && data ? <ExportTemplateModal data={data} initialPicked={exportPicked} onClose={() => { setExportOpen(false); setExportPicked(undefined); }} /> : null}
       {importOpen && view ? <ImportPricesModal data={view} onClose={() => setImportOpen(false)} onDone={() => { setImportOpen(false); void load(); setTab("pricing", "history"); }} /> : null}
       {timeline && view ? <ProductPriceTimeline product={timeline} canEdit={{ list: view.perms.list, period: view.perms.period }} onClose={() => setTimeline(null)}
         onRestoreList={(price) => { const p = timeline; setTimeline(null); setListEdit({ ...p, presetPrice: price, presetReason: L("นำราคาเดิมกลับมาใช้", "Restore previous price", "恢复原价") }); }}

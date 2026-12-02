@@ -3,7 +3,8 @@ import { OrderTraceButton } from "@/components/order-trace";
 
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { OwSaleBadge, useOwSaleStatus } from "@/components/pos/ow-sale-badge";
-import { Download, Search, LayoutDashboard, Store, Tag, Users, ReceiptText, Loader2, AlertTriangle, Cloud, ChevronRight } from "lucide-react";
+import { Download, Search, LayoutDashboard, Store, Tag, Users, ReceiptText, Loader2, AlertTriangle, Cloud, ChevronRight, Package } from "lucide-react";
+import { ProductSalesView } from "@/components/admin/product-sales";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
@@ -29,7 +30,7 @@ import CellColumnTrend from "@/components/ui/cell-column-trend";
 import type { ChartConfig } from "@/components/ui/chart";
 import { isCountedSale, saleAt, bkkHour } from "@/lib/sales-basis";
 
-type Tab = "overview" | "branch" | "brand" | "staff" | "bills";
+type Tab = "overview" | "branch" | "brand" | "product" | "staff" | "bills";
 
 export default function AdminSalesPageRoute() {
   // useSearchParams ต้องอยู่ใต้ Suspense (Next app router)
@@ -188,6 +189,7 @@ function AdminSalesPage() {
           { value: "overview", label: <span className="inline-flex items-center gap-1.5"><LayoutDashboard size={14} />{L("ภาพรวม", "Overview", "总览")}</span> },
           { value: "branch", label: <span className="inline-flex items-center gap-1.5"><Store size={14} />{L("รายสาขา", "Branches", "门店")}</span> },
           { value: "brand", label: <span className="inline-flex items-center gap-1.5"><Tag size={14} />{L("แบรนด์", "Brands", "品牌")}</span> },
+          { value: "product", label: <span className="inline-flex items-center gap-1.5"><Package size={14} />{L("รายสินค้า", "Products", "商品")}</span> },
           ...(can(employee, "report.employee_perf") ? [{ value: "staff" as Tab, label: <span className="inline-flex items-center gap-1.5"><Users size={14} />{L("ผลงานพนักงาน", "Staff performance", "员工业绩")}</span> }] : []),
         ]} />
         <span className="text-[11px] text-muted inline-flex items-center gap-1.5">
@@ -228,6 +230,7 @@ function AdminSalesPage() {
         onDrill={(to, patch) => { if (to === "staff" && patch?.person) { const u = new URLSearchParams(sp.toString()); u.set("tab", "staff"); u.set("person", String(patch.person)); router.push(`/admin/sales?${u}`, { scroll: false }); } else setTab(to); }} /> : null}
 
       {tab === "branch" ? <BranchView orders={rows} branches={branches} brands={brands} showCost={showCost} L={L} locale={locale} onDrill={(id) => drill({ branchIds: [id] })} /> : null}
+      {tab === "product" ? <ProductSalesView orders={rows} branches={branches} brands={brands} employees={employees} L={L} locale={locale} /> : null}
       {tab === "brand" ? <BrandView orders={rows} branches={branches} brands={brands} products={products} showCost={showCost} range={{ from: filter.from, to: filter.to }} L={L} locale={locale} onDrill={(id) => drill({ brandIds: [id], branchIds: [] }, "branch")} /> : null}
       {tab === "staff" && can(employee, "report.employee_perf") ? <StaffPerformance filtered={rows} employees={employees} branches={branches} brands={brands} initialPerson={sp.get("person")} positions={data.positions} /> : null}
       </div>

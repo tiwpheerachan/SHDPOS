@@ -30,6 +30,15 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams, sb = supabaseAdmin();
   const strip = <T extends Record<string, unknown> | null>(r: T): T => { if (r && !showCost) { delete (r as Record<string, unknown>).cost; } return r; };
   try {
+    const group = sp.get("group");
+    if (group) {
+      // สินค้าจริง + SKU ย่อย (สี/ความจุ) — กลุ่มจาก Dataverse หรือจับจากชื่อระหว่างรอ
+      const r = await sb.rpc("pos_catalog_group", { p_key: group });
+      if (r.error) throw Error(r.error.message);
+      const g = r.data as { mode: string; skus: (Record<string, unknown> & { brand_id: string | null })[] };
+      g.skus = g.skus.filter((x) => brands === null || (x.brand_id && brands.includes(x.brand_id))).map((x) => strip(x));
+      return reply(g);
+    }
     const key = sp.get("key");
     if (key) {
       const r = await sb.rpc("pos_catalog_detail", { p_key: key });

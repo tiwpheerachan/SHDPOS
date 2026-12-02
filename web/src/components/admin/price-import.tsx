@@ -22,12 +22,12 @@ const todayYmd = () => toBkkYmd(new Date().toISOString());
 const monthEnd = (ymd: string) => { const [y, m] = ymd.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; };
 
 // ═════════════ ดาวน์โหลดเทมเพลต ═════════════
-export function ExportTemplateModal({ data, onClose }: { data: PData; onClose: () => void }) {
+export function ExportTemplateModal({ data, onClose, initialPicked }: { data: PData; onClose: () => void; /** ดาวน์โหลดเฉพาะสินค้าที่กรองไว้ในแท็บสินค้า */ initialPicked?: string[] }) {
   const { L, locale } = useI18n();
   const toast = useToast();
   const [brands, setBrands] = useState<string[]>([]), [cats, setCats] = useState<string[]>([]), [status, setStatus] = useState<"all" | "on" | "off">("all");
   const [stockBranches, setStockBranches] = useState<string[]>([]), [onlyStock, setOnlyStock] = useState(false), [stockCols, setStockCols] = useState(true);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(initialPicked ?? []);
   const [branchBrandSel, setBranchBrandSel] = useState<Record<string, string[]>>({}); // สาขาหลายแบรนด์ → เอาแบรนด์ไหน (ไม่ตั้ง = ทุกแบรนด์ของสาขา)
   const [prefill, setPrefill] = useState({ action: "none" as "none" | "percent" | "amount" | "price_list", value: "", from: todayYmd(), to: monthEnd(todayYmd()), branches: [] as string[], type: "monthly" as PriceType, promo: "", rounding: "baht" as Rounding });
   const [stock, setStock] = useState<{ rows: { branch_id: string; product_id: string; available: number }[] } | null>(null), [busy, setBusy] = useState(false);
