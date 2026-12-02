@@ -314,7 +314,7 @@ function Tile({ icon, label, value, sub, warn }: { icon: React.ReactNode; label:
 // คลิก = เลือกช่อง · ดับเบิลคลิก/Enter = ตั้งราคา · ลูกศร/Shift = เลือกช่วง · ⌘C คัดลอก (วางลง Excel ได้)
 type GKey = "product" | "state" | "price" | "sales" | "action";
 const GSTYLE: Record<GKey, { head: string; letter: string; body: string }> = {
-  product: { head: "bg-brand/90 text-white", letter: "text-white/55", body: "" },
+  product: { head: "bg-brand text-white", letter: "text-white/55", body: "" },
   state: { head: "bg-peach text-[#7A3B22]", letter: "text-[#7A3B22]/50", body: "bg-peach/[0.12]" },
   price: { head: "bg-aqua text-brand", letter: "text-brand/45", body: "bg-aqua/[0.12]" },
   sales: { head: "bg-mint text-[#1F5E46]", letter: "text-[#1F5E46]/50", body: "bg-mint/[0.14]" },
@@ -517,7 +517,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
         <table className="border-separate border-spacing-0 text-[12.5px]" style={{ width: totalW, tableLayout: "fixed" }}>
           <colgroup><col style={{ width: 40 }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
           <thead className="sticky top-0 z-20"><tr style={{ height: 40 }}>
-            <th className="sticky left-0 z-30 bg-brand/90 border-b border-r border-white/10 cursor-pointer" title={L("เลือกทั้งหมด", "Select all", "全选")} onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} />
+            <th className="sticky left-0 z-30 bg-brand border-b border-r border-white/10 cursor-pointer" title={L("เลือกทั้งหมด", "Select all", "全选")} onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} />
             {cols.map((c, ci) => { const st = GSTYLE[c.g], fl = isActive(colFilters[c.key]), so = colSort?.key === c.key ? colSort.dir : null, colSel = rg.c1 <= ci && ci <= rg.c2 && rg.r2 - rg.r1 + 1 === rows.length;
               return (
                 <th key={c.key} style={c.sticky ? { left: left[c.key] } : undefined} title={c.title} onContextMenu={(e) => { if (!c.nofilter) openHead(e, c.key); }}
@@ -534,14 +534,14 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
           <tbody>{rows.map((r, ri) => (
             <tr key={r.key} style={{ height: 34 }} className="group">
               <td onClick={() => { setAnchor({ r: ri, c: 0 }); setSel({ r: ri, c: cols.length - 1 }); }} onDoubleClick={() => onOpen(r)}
-                className={`sticky left-0 z-10 border-b border-r border-line/60 text-[10.5px] text-center tnum cursor-pointer ${rg.r1 <= ri && ri <= rg.r2 ? "bg-coral/25 text-brand font-semibold" : "bg-surface2 text-muted group-hover:bg-coral/15"}`}>{offset + ri + 1}</td>
+                className={`sticky left-0 z-10 border-b border-r border-line/60 text-[10.5px] text-center tnum cursor-pointer bg-surface2 ${rg.r1 <= ri && ri <= rg.r2 ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)] text-brand font-semibold" : "text-muted group-hover:shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.08)]"}`}>{offset + ri + 1}</td>
               {cols.map((c, ci) => { const on = inRg(ri, ci), cur = sel.r === ri && sel.c === ci; return (
                 <td key={c.key} data-gcell={`${ri}-${ci}`} style={c.sticky ? { left: left[c.key] } : undefined}
                   onMouseDown={(e) => { if (e.button === 2) return; gridRef.current?.focus(); if (e.shiftKey) setSel({ r: ri, c: ci }); else { setSel({ r: ri, c: ci }); setAnchor({ r: ri, c: ci }); } dragging.current = true; }}
                   onMouseEnter={() => { if (dragging.current) setSel({ r: ri, c: ci }); }}
                   onDoubleClick={() => onOpen(r)}
                   onContextMenu={(e) => { e.preventDefault(); gridRef.current?.focus(); if (!on) { setSel({ r: ri, c: ci }); setAnchor({ r: ri, c: ci }); } setCmenu({ x: e.clientX, y: e.clientY, r: ri, c: ci }); }}
-                  className={`${c.sticky ? "sticky z-10 bg-surface" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "!bg-coral/20" : "group-hover:bg-coral/[0.06]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
+                  className={`${c.sticky ? "sticky z-10 bg-surface" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : "group-hover:shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.08)]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
                   title={c.key === "name" ? r.name : undefined}>{cell(r, c)}</td>); })}
             </tr>))}</tbody>
         </table>

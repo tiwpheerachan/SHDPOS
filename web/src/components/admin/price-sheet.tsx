@@ -46,7 +46,7 @@ type Group = "product" | "price" | "edit" | "result";
 const groupOf = (c: Col): Group => (c.edit ? "edit" : ["final", "check"].includes(c.key) ? "result" : ["cost", "list", "now", "ref", "avg"].includes(c.key) ? "price" : "product");
 // สีกลุ่มตามธีมแอป: กรมท่า (brand) · ฟ้าอ่อน (aqua) · ม่วง (coral/lavender) · เขียวมินต์ (mint)
 const GROUP: Record<Group, { label: () => string; icon: React.ReactNode; band: string; head: string; letter: string; cellBorder: string; body: string; bodyFilled: string }> = {
-  product: { label: () => tr("ข้อมูลสินค้า", "Product", "商品信息"), icon: null, band: "bg-brand text-white", head: "bg-brand/90 text-white", letter: "text-white/55", cellBorder: "border-white/10", body: "", bodyFilled: "" },
+  product: { label: () => tr("ข้อมูลสินค้า", "Product", "商品信息"), icon: null, band: "bg-brand text-white", head: "bg-brand text-white", letter: "text-white/55", cellBorder: "border-white/10", body: "", bodyFilled: "" },
   price: { label: () => tr("ราคาปัจจุบัน / อ้างอิง", "Current / reference price", "当前 / 参考价"), icon: null, band: "bg-[#7FCFD8] text-brand", head: "bg-aqua text-brand", letter: "text-brand/45", cellBorder: "border-brand/10", body: "bg-aqua/[0.12]", bodyFilled: "bg-aqua/[0.12]" },
   edit: { label: () => tr("ตั้งราคาใหม่ — กรอกได้", "New prices — editable", "新价格 — 可编辑"), icon: <Pencil size={10} />, band: "bg-coral text-white", head: "bg-lavender text-[#4B3FB8]", letter: "text-[#4B3FB8]/50", cellBorder: "border-[#4B3FB8]/10", body: "bg-lavender/30", bodyFilled: "bg-lavender/80 font-semibold text-ink" },
   result: { label: () => tr("ผลลัพธ์", "Result", "结果"), icon: null, band: "bg-[#5FC9A0] text-white", head: "bg-mint text-[#1F5E46]", letter: "text-[#1F5E46]/50", cellBorder: "border-[#1F5E46]/10", body: "bg-mint/[0.18]", bodyFilled: "bg-mint/[0.18]" },
@@ -565,7 +565,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
             <colgroup><col style={{ width: ROWNUM }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
             <thead className="sticky top-0 z-20">
               <tr style={{ height: HDR }}>
-                <th className="sticky left-0 z-30 bg-brand/90 border-b border-r border-white/10 cursor-pointer" onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} title={L("เลือกทั้งหมด", "Select all", "全选")} />
+                <th className="sticky left-0 z-30 bg-brand border-b border-r border-white/10 cursor-pointer" onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} title={L("เลือกทั้งหมด", "Select all", "全选")} />
                 {cols.map((c, ci) => {
                   const colSel = range.c1 <= ci && ci <= range.c2, g = GROUP[groupOf(c)];
                   return (
@@ -591,7 +591,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                 const r = start + i, ev = evalRow(p), isChanged = changed(p.id), rowSel = range.r1 <= r && r <= range.r2;
                 return (
                   <tr key={p.id} style={{ height: RH }}>
-                    <td onClick={() => { setAnchor({ r, c: 0 }); setSel({ r, c: cols.length - 1 }); }} className={`sticky left-0 z-10 border-b border-r border-line/60 text-[10.5px] text-center tnum cursor-pointer ${rowSel ? "bg-coral/20 text-brand font-semibold" : "bg-surface2 text-muted/80"}`}>{isChanged ? <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${ev.bad ? "bg-danger" : "bg-coral"}`} /> : null}{r + 1}</td>
+                    <td onClick={() => { setAnchor({ r, c: 0 }); setSel({ r, c: cols.length - 1 }); }} className={`sticky left-0 z-10 border-b border-r border-line/60 text-[10.5px] text-center tnum cursor-pointer bg-surface2 ${rowSel ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)] text-brand font-semibold" : "text-muted/80"}`}>{isChanged ? <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${ev.bad ? "bg-danger" : "bg-coral"}`} /> : null}{r + 1}</td>
                     {cols.map((c, ci) => {
                       const on = inRange(r, ci), cur = sel.r === r && sel.c === ci, isEd = editing && editing.r === r && editing.c === ci;
                       const txt = cellText(p, c.key);
@@ -606,7 +606,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                           className={`${c.sticky ? "sticky z-10" : ""} relative border-b border-r border-line/40 px-2 whitespace-nowrap ${isEd && c.kind === "branches" ? "overflow-visible" : "overflow-hidden"} text-ellipsis ${c.right ? "text-right tnum" : ""}
                             ${c.edit ? (txt ? GROUP.edit.bodyFilled : GROUP.edit.body) : c.sticky ? "bg-surface" : `${GROUP[groupOf(c)].body} text-ink/85`}
                             ${c.key === "final" && txt ? "font-bold text-[#1F5E46]" : ""} ${c.key === "check" ? (ev.bad ? "text-danger" : "text-warn") + " text-[11px]" : ""} ${c.key === "sku" ? "font-mono text-[11.5px]" : ""}
-                            ${on ? "!bg-coral/20" : ""} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}>
+                            ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : ""} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}>
                           {isEd ? editorFor(c, p)
                             : numeric && c.key !== "special" ? baht(Number(txt))
                             : c.key === "check" && !txt && isChanged ? <span className="text-ok">✓</span>
