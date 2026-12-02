@@ -24,6 +24,17 @@ export function startDailyJobs(): void {
   setTimeout(() => void run(), 60_000);
   setInterval(() => void run(), 30 * 60_000);
 
+  // ราคาปกติที่ตั้งล่วงหน้า: เขียนลง products.price เมื่อถึงเวลา (ราคาขายใช้ถูกตั้งแต่วินาทีแรกอยู่แล้วผ่าน pos_effective_prices)
+  const listSchedules = async () => {
+    try {
+      const { data, error } = await supabaseAdmin().rpc("pos_apply_due_list_schedules");
+      if (error) throw new Error(error.message);
+      if (Number(data) > 0) console.log(JSON.stringify({ at: new Date().toISOString(), list_price_schedules_applied: data }));
+    } catch (e) { console.error("[daily-jobs:list-schedules]", e instanceof Error ? e.message : e); }
+  };
+  setTimeout(() => void listSchedules(), 15_000);
+  setInterval(() => void listSchedules(), 60_000);
+
   // ยอดขายระบบเดิม (Lark ผ่าน Dataverse): เดือนนี้ทุก 15 นาที · เดือนก่อนทุกชั่วโมง (ระบบเดิมยังใช้คู่กัน/แก้ย้อนหลังได้) · ปิดด้วย LEGACY_SYNC=0
   // ดึงทันทีเมื่อเปิดเซิร์ฟเวอร์ (ไม่ต้องรอ 3 นาที) — ข้อมูลบนแดชบอร์ดจะไม่ค้างหลังรีสตาร์ต/ดีพลอย
   if (dataverseReady() && process.env.LEGACY_SYNC !== "0") {

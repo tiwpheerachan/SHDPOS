@@ -24,7 +24,7 @@ const ERR: [string, string][] = [
   ["price_rule_product_not_found", "ไม่พบสินค้าบางรายการ"], ["price_rule_not_found", "ไม่พบกฎราคา"],
   ["pos_price_rules_check", "ข้อมูลกฎไม่ถูกต้อง (ช่วงวันที่/ค่าที่ลด/ขอบเขต)"], ["violates check constraint", "ข้อมูลกฎไม่ถูกต้อง (ช่วงวันที่ต้องถูกลำดับ · ลด % ต้องน้อยกว่า 100 · ต้องเลือกขอบเขต)"],
   ["price_revert_reason_required", "กรุณาระบุเหตุผลที่ย้อนกลับ"], ["price_import_", "ข้อมูลนำเข้าไม่ถูกต้อง"],
-  ["list_price_reason_required", "กรุณาระบุเหตุผลที่เปลี่ยนราคาหลัก"], ["list_price_invalid", "ราคาไม่ถูกต้อง"], ["employee_access_revoked", "บัญชีถูกระงับ"],
+  ["list_price_reason_required", "กรุณาระบุเหตุผลที่เปลี่ยนราคาหลัก"], ["list_price_invalid", "ราคาไม่ถูกต้อง"], ["list_schedule_too_far", "ตั้งล่วงหน้าได้ไม่เกิน 1 ปี"], ["list_schedule_duplicate", "มีราคาที่ตั้งไว้เวลาเดียวกันอยู่แล้ว"], ["list_schedule_already_due", "ถึงเวลาใช้ราคานี้แล้ว — ยกเลิกไม่ได้ ให้ตั้งราคาใหม่แทน"], ["list_schedule_not_pending", "รายการนี้ใช้แล้วหรือยกเลิกแล้ว"], ["dv_sku_conflict", "SKU นี้ใน POS ผูกกับสินค้าคลังกลางตัวอื่นอยู่ — ตรวจที่หน้าเชื่อมคลังกลาง"], ["dv_sku_not_found", "ไม่พบสินค้าในคลังกลาง"], ["employee_access_revoked", "บัญชีถูกระงับ"],
 ];
 const friendly = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? m;
 
@@ -60,6 +60,17 @@ export async function GET(req: NextRequest) {
         bids.length ? sb.from("pos_price_batches").select("id,title,file_name,status").in("id", bids) : Promise.resolve({ data: [] as { id: string; title: string; file_name: string | null; status: string }[] }),
       ]);
       return reply({ events: data ?? [], names: Object.fromEntries((emps.data ?? []).map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])), batches: Object.fromEntries((batches.data ?? []).map((b) => [b.id, b])) });
+    }
+    if (view === "list_schedules") {
+      // ราคาปกติที่ตั้งล่วงหน้า (รอใช้) ของสินค้าชุดนี้
+      const ids = (req.nextUrl.searchParams.get("ids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 200);
+      if (!ids.length) return reply({ schedules: [] });
+      const prods = (await sb.from("products").select("id,brand_id").in("id", ids)).data ?? [];
+      const ok = prods.filter((p) => c.brands === null || c.brands.includes(p.brand_id as string)).map((p) => p.id as string);
+      if (!ok.length) return reply({ schedules: [] });
+      const { data, error } = await sb.from("price_list_schedules").select("id,product_id,price,effective_at,reason,status,created_by,created_at").in("product_id", ok).eq("status", "pending").order("effective_at");
+      if (error) throw Error("อ่านราคาล่วงหน้าไม่สำเร็จ — ตรวจ migration 0126");
+      return reply({ schedules: data ?? [] });
     }
     if (view === "batches") {
       const { data, error } = await sb.from("pos_price_batches").select("*").order("created_at", { ascending: false }).limit(100);
@@ -229,6 +240,36 @@ export async function POST(req: NextRequest) {
     if (!UUID.test(String(b.product_id))) return reply({ error: "ระบุสินค้าไม่ถูกต้อง" }, 400);
     if (!(await inScope(null, [String(b.product_id)]))) return reply({ error: "ตั้งราคาได้เฉพาะสินค้าในแบรนด์ที่คุณดูแล" }, 403);
     const { data, error } = await sb.rpc("pos_set_list_price", { p_actor: c.authz.employee_id, p_product: b.product_id, p_price: Number(b.price), p_reason: String(b.reason ?? "").slice(0, 500) });
+    if (error) return reply({ error: friendly(error.message) }, 409);
+    return reply(data);
+  }
+  if (b?.action === "schedule_list_price") {
+    // ราคาปกติแบบกำหนดวันเริ่ม (ถึงเวลาแล้ว = เปลี่ยนทันที)
+    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (!UUID.test(String(b.product_id))) return reply({ error: "ระบุสินค้าไม่ถูกต้อง" }, 400);
+    if (!(await inScope(null, [String(b.product_id)]))) return reply({ error: "ตั้งราคาได้เฉพาะสินค้าในแบรนด์ที่คุณดูแล" }, 403);
+    const at = typeof b.effective_at === "string" && !Number.isNaN(Date.parse(b.effective_at)) ? new Date(b.effective_at).toISOString() : null;
+    const { data, error } = await sb.rpc("pos_schedule_list_price", { p_actor: c.authz.employee_id, p_product: b.product_id, p_price: Number(b.price), p_effective_at: at, p_reason: String(b.reason ?? "").slice(0, 500) });
+    if (error) return reply({ error: friendly(error.message) }, 409);
+    return reply(data);
+  }
+  if (b?.action === "cancel_list_schedule") {
+    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (!UUID.test(String(b.id))) return reply({ error: "ระบุรายการไม่ถูกต้อง" }, 400);
+    const s = (await sb.from("price_list_schedules").select("product_id").eq("id", String(b.id)).maybeSingle()).data;
+    if (!s || !(await inScope(null, [s.product_id as string]))) return reply({ error: "ไม่พบรายการ หรืออยู่นอกแบรนด์ที่คุณดูแล" }, 403);
+    const { data, error } = await sb.rpc("pos_cancel_list_schedule", { p_actor: c.authz.employee_id, p_id: b.id });
+    if (error) return reply({ error: friendly(error.message) }, 409);
+    return reply(data);
+  }
+  if (b?.action === "prepare_dv_product") {
+    // สินค้าคลังกลางที่ยังไม่อยู่ใน POS → สร้างใน POS (ยังไม่เปิดขาย) เพื่อตั้งราคา
+    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    const skuId = String(b.sku_id ?? "").slice(0, 100);
+    const d = skuId ? (await sb.from("dv_skus").select("brand_id").eq("sku_id", skuId).maybeSingle()).data : null;
+    if (!d) return reply({ error: "ไม่พบสินค้าในคลังกลาง" }, 404);
+    if (c.brands !== null && !(d.brand_id && c.brands.includes(d.brand_id as string))) return reply({ error: "ตั้งราคาได้เฉพาะสินค้าในแบรนด์ที่คุณดูแล" }, 403);
+    const { data, error } = await sb.rpc("pos_prepare_dv_product", { p_actor: c.authz.employee_id, p_sku_id: skuId });
     if (error) return reply({ error: friendly(error.message) }, 409);
     return reply(data);
   }

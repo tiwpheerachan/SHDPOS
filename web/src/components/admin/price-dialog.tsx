@@ -52,6 +52,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   const [from, setFrom] = useState(today()), [to, setTo] = useState(monthEnd(today()));
   const [allBranches, setAllBranches] = useState(true), [brSel, setBrSel] = useState<string[]>([]), [brQ, setBrQ] = useState("");
   const [reason, setReason] = useState(""), [ack, setAck] = useState(false), [busy, setBusy] = useState(false);
+  const [when, setWhen] = useState<"now" | "later">("now"), [effDate, setEffDate] = useState(addDays(today(), 1)), [effTime, setEffTime] = useState("00:00");
   const [rules, setRules] = useState<Rule[]>([]), [tpls, setTpls] = useState<Tpl[]>([]), [events, setEvents] = useState<Ev[]>([]), [names, setNames] = useState<Record<string, string>>({});
   const [focus, setFocus] = useState<string | null>(null);
   const [ph, setPh] = useState<PH | null>(null), [phBusy, setPhBusy] = useState(false);
@@ -63,11 +64,12 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
       void fetch(`/api/admin/catalog?group=${encodeURIComponent(itemKey)}`, { cache: "no-store" }).then((r) => r.json()).then((g: { mode: string; skus: Sku[] }) => {
         setGroupMode(g.mode); setRows(g.skus ?? []);
         const me = (g.skus ?? []).find((x) => x.is_me) ?? g.skus?.[0];
-        setSel(new Set(me?.pos_id ? [me.pos_id] : [])); setFocus(me?.key ?? null);
+        setSel(new Set(me ? [me.key] : [])); setFocus(me?.key ?? null);
+        if (me && !me.pos_id && perms.list) setKind("list"); // ยังไม่อยู่ใน POS → เริ่มที่ราคาปกติ
       }).catch(() => setRows([]));
     } else {
       const list: Sku[] = (initialPosIds ?? []).map((id) => posMap.get(id)).filter(Boolean).map((p) => ({ key: p!.id, sku_id: null, sku: p!.sku, sku_code: p!.sku, name: p!.name_th, cond: "normal", pos_id: p!.id, price: p!.price, is_active: p!.is_active, image_url: null, cost: p!.cost, ref_price: null, avg_price_90d: null, units_90d: null, is_me: true }));
-      setGroupMode("bulk"); setRows(list); setSel(new Set(list.map((s) => s.pos_id!))); setFocus(list[0]?.key ?? null);
+      setGroupMode("bulk"); setRows(list); setSel(new Set(list.map((s) => s.key))); setFocus(list[0]?.key ?? null);
       // ราคาอ้างอิง/ขายจริงของรายการที่ส่งมา
       void (async () => {
         const m = new Map<string, Sku>();
@@ -76,9 +78,11 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
       })();
     }
   }, [itemKey, initialPosIds, posMap]);
-  const posIds = useMemo(() => [...sel], [sel]);
+  const posIds = useMemo(() => (rows ?? []).filter((s) => sel.has(s.key) && s.pos_id).map((s) => s.pos_id!), [rows, sel]);
+  const [scheds, setScheds] = useState<{ id: string; product_id: string; price: number; effective_at: string; reason: string }[]>([]);
   const loadSide = useCallback(() => {
-    if (!posIds.length) { setRules([]); setEvents([]); return; }
+    if (!posIds.length) { setRules([]); setEvents([]); setScheds([]); return; }
+    void fetch(`/api/admin/pricing?view=list_schedules&ids=${posIds.join(",")}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setScheds(j.schedules ?? [])).catch(() => {});
     void fetch(`/api/admin/pricing?view=product_rules&ids=${posIds.join(",")}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setRules(j.rules ?? [])).catch(() => {});
     void Promise.all(posIds.slice(0, 8).map((id) => fetch(`/api/admin/pricing?view=history&product_id=${id}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({ events: [] }))))
       .then((arr) => { setEvents(arr.flatMap((j) => j.events ?? []).sort((a: Ev, b: Ev) => +new Date(b.at) - +new Date(a.at))); setNames(Object.assign({}, ...arr.map((j) => j.names ?? {}))); });
@@ -103,18 +107,19 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   }, [addQ]);
   const addRow = (s: Sku) => {
     setRows((cur) => (cur ?? []).some((x) => x.key === s.key) ? cur : [...(cur ?? []), s]);
-    if (s.pos_id) setSel((x) => new Set([...x, s.pos_id!]));
+    if (s.pos_id || s.sku_id) setSel((x) => new Set([...x, s.key]));
     setAddQ(""); setAddRes([]);
   };
 
   const list = rows ?? [];
   const pr = (s: Sku) => { const p = s.pos_id ? posMap.get(s.pos_id) : null; return { list: n(p?.price ?? s.price), now: n(p?.current_price ?? p?.price ?? s.price), cost: p?.cost ?? s.cost ?? null, rule: p?.rule_name ?? null }; };
   const calc = (s: Sku) => {
-    const { list: lp, now, cost } = pr(s), ref = n(s.ref_price), raw = price[s.pos_id ?? ""] ?? "", next = raw === "" ? null : Number(raw);
+    const { list: lp, now, cost } = pr(s), ref = n(s.ref_price), raw = price[s.key] ?? "", next = raw === "" ? null : Number(raw);
     const warn: string[] = []; let block = false;
     if (next != null) {
       if (!(next > 0)) { warn.push(L("ราคาต้องมากกว่า 0", "Price must be > 0", "价格须 > 0")); block = true; }
-      if (kind === "promo" && lp <= 0) { warn.push(L("ยังไม่มีราคาปกติ — ตั้งราคาปกติก่อน", "No list price — set it first", "尚无标价")); block = true; }
+      if (kind === "promo" && lp <= 0) { warn.push(L("ยังไม่มีราคาปกติ — สลับไป “ราคาปกติ” ตั้งก่อน", "No list price — set the list price first", "尚无标价 — 请先设置标价")); block = true; }
+      if (kind === "list" && !s.pos_id) warn.push(L("จะสร้างสินค้าใน POS ให้ (ยังไม่เปิดขาย)", "Will be created in POS (not on sale yet)", "将在 POS 中创建（暂不销售）"));
       if (cost != null && next > 0) { const gp = ((next / 1.07 - cost) / (next / 1.07)) * 100; if (gp < 0) warn.push(L("ต่ำกว่าต้นทุน", "Below cost", "低于成本")); else if (gp < MIN_GP) warn.push(L(`GP เหลือ ${gp.toFixed(1)}%`, `GP only ${gp.toFixed(1)}%`, `毛利仅 ${gp.toFixed(1)}%`)); }
       if (ref && next < ref * 0.8) warn.push(L(`ต่ำกว่าอ้างอิง ${Math.round((1 - next / ref) * 100)}%`, `${Math.round((1 - next / ref) * 100)}% below ref`, `低于参考 ${Math.round((1 - next / ref) * 100)}%`));
       const base = kind === "promo" ? lp : now;
@@ -124,20 +129,23 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
     }
     return { lp, now, cost, ref, next, warn, block };
   };
-  const chosen = list.filter((s) => s.pos_id && sel.has(s.pos_id));
+  const canPick = (s: Sku) => !!(s.pos_id || s.sku_id);
+  const chosen = list.filter((s) => canPick(s) && sel.has(s.key));
   const ready = chosen.filter((s) => calc(s).next != null);
   const blocked = ready.some((s) => calc(s).block);
-  const missingFields = kind === "promo" ? !name.trim() || !from || !to || to < from || (!allBranches && !brSel.length) : reason.trim().length < 3;
+  const effIso = when === "later" && effDate ? new Date(`${effDate}T${effTime || "00:00"}:00+07:00`).toISOString() : null;
+  const effBad = when === "later" && (!effIso || +new Date(effIso) <= Date.now());
+  const missingFields = kind === "promo" ? !name.trim() || !from || !to || to < from || (!allBranches && !brSel.length) : reason.trim().length < 3 || effBad;
   const applyFill = (target?: "ref") => {
     const v = Number(fill.value);
     const next: Record<string, string> = { ...price };
     for (const s of chosen) {
-      if (target === "ref") { if (n(s.ref_price)) next[s.pos_id!] = String(Math.round(n(s.ref_price))); continue; }
+      if (target === "ref") { if (n(s.ref_price)) next[s.key] = String(Math.round(n(s.ref_price))); continue; }
       if (!(v > 0)) continue;
       const { lp, now } = calc(s);
       const base = lp || now;
       const r = fill.mode === "price" ? v : ruleValue(fill.mode, v, base, fill.rounding);
-      if (r != null && r > 0) next[s.pos_id!] = String(Math.round(r * 100) / 100);
+      if (r != null && r > 0) next[s.key] = String(Math.round(r * 100) / 100);
     }
     setPrice(next);
   };
@@ -155,6 +163,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   const sellsBrand = (b: Branch) => (b.brand_ids?.length ? b.brand_ids : b.brand_id ? [b.brand_id] : []).some((x) => brands.has(x));
   const bName = (b: Branch) => (locale === "th" ? b.name_th ?? b.name : b.name);
   const dt = (iso: string, end = false) => new Date(`${toBkkYmd(iso, end)}T12:00:00+07:00`).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "2-digit" });
+  const dtFull = (iso: string) => new Date(iso).toLocaleString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" });
   const dYmd = (ymd: string | null) => (ymd ? new Date(`${ymd}T12:00:00+07:00`).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "—");
   const mLabel = (m: string) => new Date(`${m}-15T12:00:00+07:00`).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { month: "short", year: "2-digit" });
 
@@ -164,7 +173,17 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
     setView("set"); setStep("form");
     toast.push({ tone: "ok", title: L(`ใช้เทมเพลต “${t.name}” — กด “ใส่” เพื่อคำนวณราคาให้แถวที่เลือก`, `Template “${t.name}” loaded — press “Apply”`, `已载入“${t.name}” — 点“应用”`) });
   };
-  const restoreList = (posId: string, p: number) => { setKind("list"); setPrice((x) => ({ ...x, [posId]: String(p) })); setSel((x) => new Set([...x, posId])); setReason(L("นำราคาเดิมกลับมาใช้", "Restore previous price", "恢复原价")); setView("set"); setStep("form"); };
+  const restoreList = (key: string, p: number) => { setKind("list"); setWhen("now"); setPrice((x) => ({ ...x, [key]: String(p) })); setSel((x) => new Set([...x, key])); setReason(L("นำราคาเดิมกลับมาใช้", "Restore previous price", "恢复原价")); setView("set"); setStep("form"); };
+  const cancelSched = async (id: string) => {
+    if (!confirm(L("ยกเลิกราคาที่ตั้งล่วงหน้านี้?", "Cancel this scheduled price?", "取消此预设价格？"))) return;
+    const r = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_list_schedule", id }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) { toast.push({ tone: "danger", title: j.error ?? L("ยกเลิกไม่สำเร็จ", "Cancel failed", "取消失败") }); return; }
+    toast.push({ tone: "ok", title: L("ยกเลิกราคาล่วงหน้าแล้ว", "Scheduled price cancelled", "已取消预设价格") }); loadSide();
+  };
+  // ประวัติราคาปกติ (เพื่อดู/นำกลับมา) + เหตุผลที่เคยใช้ (= เทมเพลตเหตุผล)
+  const listEvents = events.filter((e) => e.kind === "list_price" || e.kind === "list_schedule");
+  const pastReasons = [...new Set(events.map((e) => (e.after as { reason?: string } | null)?.reason).filter((x): x is string => !!x && x.length >= 3))].slice(0, 6);
+  const REASONS = [L("ปรับตามราคาแบรนด์", "Brand price update", "品牌调价"), L("ปรับตามราคาตลาด", "Market price", "市场价调整"), L("สินค้าใหม่ ตั้งราคาครั้งแรก", "New product — first price", "新品首次定价"), L("ปรับลดเพื่อระบายสต๊อก", "Lower to clear stock", "降价清库存")];
 
   const submit = async () => {
     setBusy(true);
@@ -172,12 +191,24 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
       const items = ready.map((s) => ({ s, next: calc(s).next! })).filter((x) => kind === "promo" || x.next !== calc(x.s).lp);
       if (kind === "list") {
         const errs: string[] = []; let ok = 0;
+        let made = 0;
         for (const { s, next } of items) {
-          const r = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set_list_price", product_id: s.pos_id, price: Math.round(next * 100) / 100, reason: reason.trim() }) });
+          let pid = s.pos_id;
+          if (!pid && s.sku_id) {
+            // สินค้าคลังกลางที่ยังไม่อยู่ใน POS → สร้างใน POS (ยังไม่เปิดขาย) ก่อนตั้งราคา
+            const r0 = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prepare_dv_product", sku_id: s.sku_id }) });
+            const j0 = await r0.json().catch(() => ({})); if (!r0.ok) { errs.push(`${s.sku}: ${j0.error ?? r0.status}`); continue; }
+            pid = j0.id as string; if (j0.created) made++;
+            setRows((cur) => (cur ?? []).map((x) => (x.key === s.key ? { ...x, pos_id: pid } : x)));
+          }
+          if (!pid) continue;
+          const body = effIso ? { action: "schedule_list_price", product_id: pid, price: Math.round(next * 100) / 100, effective_at: effIso, reason: reason.trim() } : { action: "set_list_price", product_id: pid, price: Math.round(next * 100) / 100, reason: reason.trim() };
+          const r = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
           const j = await r.json().catch(() => ({})); if (r.ok) ok++; else errs.push(`${s.sku}: ${j.error ?? r.status}`);
         }
-        if (errs.length) throw Error(errs.join("\n"));
-        toast.push({ tone: "ok", title: L(`ตั้งราคาปกติแล้ว ${ok} SKU — หน้าร้านใช้ทันที`, `List price set for ${ok} SKU`, `已设置 ${ok} 个 SKU 标价`) });
+        if (errs.length) { if (ok) onSaved(); throw Error(L(`สำเร็จ ${ok} รายการ · ไม่สำเร็จ:\n`, `${ok} saved · failed:\n`, `成功 ${ok} · 失败：\n`) + errs.join("\n")); }
+        toast.push({ tone: "ok", title: effIso ? L(`ตั้งราคาปกติล่วงหน้าแล้ว ${ok} SKU — มีผล ${dtFull(effIso)}`, `Scheduled list price for ${ok} SKU — from ${dtFull(effIso)}`, `已预设 ${ok} 个 SKU 标价`) : L(`ตั้งราคาปกติแล้ว ${ok} SKU — หน้าร้านใช้ทันที`, `List price set for ${ok} SKU`, `已设置 ${ok} 个 SKU 标价`),
+          body: made ? L(`สร้างสินค้าใหม่ใน POS ${made} รายการ (ยังไม่เปิดขาย — ตรวจ SN/หมวด/ต้นทุนที่แท็บตั้งราคา › รอตรวจ ก่อนเปิดขาย)`, `${made} product(s) created in POS (not on sale — review before enabling)`, `已在 POS 创建 ${made} 个商品（暂不销售）`) : undefined });
       } else {
         // ราคาต่อแถวอาจต่างกัน → 1 กฎต่อราคา (ชื่อเดียวกัน) แบบ "ราคาใหม่" (ค่าที่เห็นในตาราง = ค่าที่หน้าร้านใช้)
         const byPrice = new Map<number, string[]>();
@@ -276,14 +307,14 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                         <button key={s.key} onClick={() => addRow(s)} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surface2 text-left">
                           <span className="w-8 h-8 rounded-md overflow-hidden border border-line shrink-0"><SkuImage sku={s.sku} src={s.image_url} iconSize={12} className="w-full h-full" /></span>
                           <span className="flex-1 min-w-0 text-[12px] truncate" translate="no">{s.name}<span className="ml-1 text-muted font-mono text-[10.5px]">{s.sku}</span></span>
-                          {s.pos_id ? <span className="text-[10.5px] text-ok inline-flex items-center gap-0.5"><Plus size={11} />{L("เพิ่ม", "Add", "添加")}</span> : <span className="text-[10.5px] text-muted">{L("ยังไม่อยู่ใน POS", "Not in POS", "未导入")}</span>}
+                          <span className="text-[10.5px] text-ok inline-flex items-center gap-0.5"><Plus size={11} />{L("เพิ่ม", "Add", "添加")}{!s.pos_id ? <span className="text-muted ml-1">· {L("ยังไม่อยู่ใน POS", "not in POS", "未导入")}</span> : null}</span>
                         </button>
                       ))}
                     </div>
                   ) : null}
                 </div>
-                {list.filter((s) => s.pos_id).length > 1 ? <>
-                  <button onClick={() => setSel(new Set(list.filter((s) => s.pos_id).map((s) => s.pos_id!)))} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px]">{L("เลือกทุก SKU", "All SKUs", "全部 SKU")}</button>
+                {list.filter(canPick).length > 1 ? <>
+                  <button onClick={() => setSel(new Set(list.filter(canPick).map((s) => s.key)))} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px]">{L("เลือกทุก SKU", "All SKUs", "全部 SKU")}</button>
                   <button onClick={() => setSel(new Set())} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px]">{L("ไม่เลือก", "None", "全不选")}</button>
                 </> : null}
               </div>
@@ -317,29 +348,29 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                       <th className="border-b border-line text-left font-medium px-2 py-2">{L("ตรวจ", "Check", "检查")}</th>
                     </tr></thead>
                     <tbody>{list.map((s) => {
-                      const c = calc(s), on = !!s.pos_id && sel.has(s.pos_id), base = kind === "promo" ? c.lp : c.now;
+                      const c = calc(s), on = canPick(s) && sel.has(s.key), base = kind === "promo" ? c.lp : c.now;
                       const gp = perms.cost && c.cost != null && c.next ? ((c.next / 1.07 - c.cost) / (c.next / 1.07)) * 100 : null;
                       return (
-                        <tr key={s.key} className={`cursor-pointer ${!s.pos_id ? "opacity-60" : ""} ${focus === s.key ? "bg-brand/[0.04]" : ""}`} onClick={() => setFocus(s.key)}>
-                          <td className={`${cell} pl-3 pr-1`}>{s.pos_id ? <input type="checkbox" checked={on} onChange={() => { const x = new Set(sel); if (on) x.delete(s.pos_id!); else x.add(s.pos_id!); setSel(x); }} onClick={(e) => e.stopPropagation()} className="accent-[rgb(var(--c-brand))]" /> : null}</td>
+                        <tr key={s.key} className={`cursor-pointer ${!canPick(s) ? "opacity-50" : ""} ${focus === s.key ? "bg-brand/[0.04]" : ""}`} onClick={() => setFocus(s.key)}>
+                          <td className={`${cell} pl-3 pr-1`}>{canPick(s) ? <input type="checkbox" checked={on} onChange={() => { const x = new Set(sel); if (on) x.delete(s.key); else x.add(s.key); setSel(x); }} onClick={(e) => e.stopPropagation()} className="accent-[rgb(var(--c-brand))]" /> : null}</td>
                           <td className={`${cell} max-w-[300px]`}>
                             <div className="flex items-center gap-2">
                               <span className="w-9 h-9 rounded-lg overflow-hidden border border-line shrink-0"><SkuImage sku={s.sku} src={s.image_url} iconSize={13} className="w-full h-full" /></span>
                               <span className="min-w-0">
                                 <span className="block leading-snug line-clamp-2" translate="no">{s.name}</span>
                                 <span className="block text-[10.5px] text-muted font-mono truncate" translate="no">{s.sku}</span>
-                                {!s.pos_id ? <Link href={`/admin/catalog-sync?q=${encodeURIComponent(s.sku)}`} onClick={(e) => e.stopPropagation()} className="text-[10.5px] text-brand inline-flex items-center gap-0.5"><Download size={10} />{L("ต้องนำเข้า POS ก่อน", "Import to POS first", "需先导入 POS")}</Link> : null}
+                                {!s.pos_id ? <span className="text-[10.5px] text-muted inline-flex items-center gap-1"><Download size={10} />{L("ยังไม่อยู่ใน POS — ตั้งราคาปกติแล้วระบบสร้างให้", "Not in POS — set a list price and it's created", "未在 POS — 设标价后自动创建")}</span> : null}
                               </span>
                             </div>
                           </td>
-                          <td className={`${cell} text-right tnum whitespace-nowrap`}>{s.pos_id ? (c.lp ? formatTHB(c.lp, false) : <span className="text-warn text-[11px]">{L("ยังไม่มี", "none", "无")}</span>) : "—"}</td>
+                          <td className={`${cell} text-right tnum whitespace-nowrap`}>{c.lp ? formatTHB(c.lp, false) : <span className="text-warn text-[11px]">{L("ยังไม่มี", "none", "无")}</span>}{scheds.filter((x) => x.product_id === s.pos_id).map((x) => <span key={x.id} className="block text-[10px] text-sky-600" title={x.reason}>→ {formatTHB(Number(x.price), false)} · {dtFull(x.effective_at)}</span>)}</td>
                           <td className={`${cell} text-right tnum whitespace-nowrap`}>{s.pos_id && c.now ? <>{c.now !== c.lp ? <span className="text-danger">{formatTHB(c.now, false)}</span> : formatTHB(c.now, false)}{pr(s).rule ? <span className="block text-[10px] text-danger truncate max-w-[110px]">{pr(s).rule}</span> : null}</> : "—"}</td>
                           <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{c.ref ? formatTHB(c.ref, false) : "—"}</td>
                           <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{n(s.avg_price_90d) ? <>{formatTHB(n(s.avg_price_90d), false)}<span className="block text-[10px]">{formatInt(n(s.units_90d))} {L("ชิ้น", "pcs", "件")}</span></> : "—"}</td>
                           {perms.cost ? <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{c.cost != null ? formatTHB(c.cost, false) : "—"}</td> : null}
                           <td className={`${cell} text-right bg-brand/[0.03]`}>
-                            {s.pos_id ? <input type="number" min={0} inputMode="decimal" value={price[s.pos_id] ?? ""} disabled={!on} onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => setPrice((x) => ({ ...x, [s.pos_id!]: e.target.value }))} placeholder={base ? String(base) : "—"}
+                            {canPick(s) ? <input type="number" min={0} inputMode="decimal" value={price[s.key] ?? ""} disabled={!on} onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setPrice((x) => ({ ...x, [s.key]: e.target.value }))} placeholder={base ? String(base) : "—"}
                               className="w-28 h-9 rounded-lg border border-line bg-surface px-2 text-right text-[14px] font-semibold tnum outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 disabled:opacity-40" /> : null}
                             {gp != null ? <span className={`block text-[10px] mt-0.5 ${gp < MIN_GP ? "text-danger" : "text-muted"}`}>GP {gp.toFixed(1)}%</span> : null}
                           </td>
@@ -351,7 +382,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                   </table>
                 )}
               </div>
-              {list.some((s) => !s.pos_id) ? <p className="mt-1.5 text-[11px] text-muted flex items-center gap-1.5"><Info size={12} />{L("แถวสีจาง = SKU ยังไม่อยู่ใน POS จึงยังไม่มีสินค้าให้ผูกราคา — กด “ต้องนำเข้า POS ก่อน” แล้วกลับมาตั้งราคา", "Faded rows aren't in POS yet, so they can't be priced — import them first", "淡色行尚未导入 POS，无法定价 — 请先导入")}</p> : null}
+              {list.some((s) => !s.pos_id) ? <p className="mt-1.5 text-[11px] text-muted flex items-start gap-1.5"><Info size={12} className="mt-0.5 shrink-0" />{L("SKU ที่ยังไม่อยู่ใน POS: ตั้ง “ราคาปกติ” ได้เลย — ระบบสร้างสินค้าใน POS ให้แบบ “ยังไม่เปิดขาย” (ต้องตรวจ SN/หมวด/ต้นทุนก่อนเปิดขาย) · ราคาโปรตั้งได้หลังมีราคาปกติแล้ว", "SKUs not in POS: set a list price and the product is created in POS (not on sale until reviewed). Promos need a list price first.", "未在 POS 的 SKU：设置标价后自动创建（审核前不销售）。促销需先有标价。")}</p> : null}
             </section>
 
             {/* ② รายละเอียดโปร / เหตุผล */}
@@ -374,8 +405,25 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                   </div>
                 </div>
               ) : (
-                <label className="block"><span className="text-[12px] text-muted">{L("เหตุผลที่เปลี่ยนราคาปกติ (จำเป็น · เก็บในประวัติ)", "Reason (required · logged)", "改价原因（必填）")}</span>
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("เช่น ปรับตามราคาตลาด / ราคาใหม่จากแบรนด์", "e.g. market price / new brand price", "如：按市场价调整")} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] outline-none focus:border-brand/60" /></label>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <p className="text-[12px] text-muted flex items-center gap-1.5"><CalendarRange size={13} />{L("เริ่มใช้ราคาปกติใหม่", "New list price takes effect", "新标价生效时间")}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button onClick={() => setWhen("now")} className={`h-8 px-3 rounded-lg border text-[12px] ${when === "now" ? "border-brand bg-brand/[0.06] font-semibold" : "border-line"}`}>{L("ทันที", "Now", "立即")}</button>
+                      <button onClick={() => setWhen("later")} className={`h-8 px-3 rounded-lg border text-[12px] ${when === "later" ? "border-brand bg-brand/[0.06] font-semibold" : "border-line"}`}>{L("ตั้งล่วงหน้า (กำหนดวันเวลา)", "Schedule (date & time)", "预设（日期时间）")}</button>
+                    </div>
+                    {when === "later" ? <div className="flex flex-wrap items-center gap-2">
+                      <input type="date" value={effDate} min={today()} onChange={(e) => setEffDate(e.target.value)} className="h-9 rounded-xl border border-line bg-surface px-2 text-[13px] tnum" />
+                      <input type="time" value={effTime} onChange={(e) => setEffTime(e.target.value)} className="h-9 rounded-xl border border-line bg-surface px-2 text-[13px] tnum" />
+                      {([[L("พรุ่งนี้", "Tomorrow", "明天"), addDays(today(), 1)], [L("ต้นเดือนหน้า", "1st next month", "下月 1 日"), addDays(monthEnd(today()), 1)]] as const).map(([lb, d]) => <button key={lb} onClick={() => { setEffDate(d); setEffTime("00:00"); }} className="h-7 px-2.5 rounded-full border border-line text-[11.5px]">{lb}</button>)}
+                      {effBad ? <span className="text-[11.5px] text-danger">{L("ต้องเป็นเวลาในอนาคต", "Must be in the future", "须为将来时间")}</span> : null}
+                    </div> : null}
+                    <p className="text-[11px] text-muted">{when === "now" ? L("ทุกสาขาใช้ราคาใหม่ทันทีหลังยืนยัน", "All branches use the new price right after confirming", "确认后所有门店立即使用") : L("หน้าร้านเปลี่ยนเป็นราคาใหม่เองเมื่อถึงเวลา · ยกเลิกได้ก่อนถึงเวลา", "POS switches automatically at that time · cancel any time before", "到时自动切换 · 之前可取消")}</p>
+                  </div>
+                  <label className="block"><span className="text-[12px] text-muted">{L("เหตุผลที่เปลี่ยนราคาปกติ (จำเป็น · เก็บในประวัติ)", "Reason (required · logged)", "改价原因（必填）")}</span>
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("เช่น ปรับตามราคาตลาด / ราคาใหม่จากแบรนด์", "e.g. market price / new brand price", "如：按市场价调整")} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] outline-none focus:border-brand/60" /></label>
+                  <div className="flex flex-wrap gap-1.5">{[...new Set([...pastReasons, ...REASONS])].slice(0, 8).map((r) => <button key={r} onClick={() => setReason(r)} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] hover:border-brand/50">{r}</button>)}</div>
+                </div>
               )}
               {kind === "promo" ? (
                 <div className="space-y-2">
@@ -396,7 +444,33 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                   ) : null}
                   <label className="block"><span className="text-[12px] text-muted">{L("หมายเหตุ (ไม่บังคับ)", "Note (optional)", "备注")}</span><input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 w-full h-9 rounded-xl border border-line bg-surface px-3 text-[13px]" /></label>
                 </div>
-              ) : null}
+              ) : (
+                <div className="space-y-3">
+                  {scheds.length ? <div className="rounded-xl border border-sky-500/30 bg-sky-500/[0.04] p-3">
+                    <p className="text-[12.5px] font-semibold mb-1.5">{L("ราคาปกติที่ตั้งล่วงหน้า (รอใช้)", "Scheduled list prices", "预设标价")}</p>
+                    {scheds.map((x) => { const r = list.find((s) => s.pos_id === x.product_id); return (
+                      <div key={x.id} className="flex items-center gap-2 text-[12px] py-1">
+                        <span className="min-w-0 flex-1 truncate" translate="no">{r?.name ?? x.product_id}</span>
+                        <span className="tnum font-semibold">{formatTHB(Number(x.price), false)}</span>
+                        <span className="text-muted text-[11px] whitespace-nowrap">{dtFull(x.effective_at)}</span>
+                        {perms.list ? <button onClick={() => void cancelSched(x.id)} title={L("ยกเลิก", "Cancel", "取消")} className="h-7 w-7 grid place-items-center rounded-lg border border-line hover:text-danger"><Ban size={12} /></button> : null}
+                      </div>); })}
+                  </div> : null}
+                  <div className="rounded-xl border border-line p-3">
+                    <p className="text-[12.5px] font-semibold mb-1.5 flex items-center gap-1.5"><History size={13} className="text-muted" />{L("ประวัติราคาปกติ — กดเพื่อนำกลับมาใช้", "List price history — click to reuse", "标价历史 — 点击复用")}</p>
+                    {listEvents.length ? <div className="space-y-1 max-h-52 overflow-auto">{listEvents.slice(0, 20).map((e) => {
+                      const a = (e.after ?? {}) as Record<string, unknown>, b = (e.before ?? {}) as Record<string, unknown>, row = list.find((s) => s.sku === a.sku);
+                      return (
+                        <div key={e.id} className="flex items-center gap-2 text-[11.5px] rounded-lg px-2 py-1 hover:bg-surface2/60">
+                          <span className="text-muted whitespace-nowrap">{dtFull(e.at)}</span>
+                          <span className="tnum"><span className="text-muted line-through">{formatTHB(n(b.price as number), false)}</span> → <b>{formatTHB(n(a.price as number), false)}</b>{e.kind === "list_schedule" ? <span className="text-sky-600"> · {L("ตั้งล่วงหน้า", "scheduled", "预设")} {dtFull(a.effective_at as string)}</span> : null}</span>
+                          <span className="text-muted truncate flex-1" title={(a.reason as string) ?? ""}>{(a.reason as string) ?? ""}{e.actor_id && names[e.actor_id] ? ` · ${names[e.actor_id]}` : ""}</span>
+                          {perms.list && row && n(b.price as number) > 0 ? <button onClick={() => restoreList(row.key, n(b.price as number))} title={L("ใช้ราคาเดิม", "Use old price", "用原价")} className="text-brand inline-flex items-center gap-0.5 whitespace-nowrap"><RotateCcw size={11} />{formatTHB(n(b.price as number), false)}</button> : null}
+                        </div>);
+                    })}</div> : <p className="text-[11.5px] text-muted">{L("ยังไม่เคยเปลี่ยนราคาปกติของ SKU ที่เลือก", "No list price changes yet", "暂无标价变更")}</p>}
+                  </div>
+                </div>
+              )}
             </section>
 
             {/* โปรทับกัน + โปรที่ใช้อยู่ */}
@@ -487,7 +561,8 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
             <section className="max-w-3xl mx-auto space-y-3">
               <div className="rounded-2xl border border-brand/30 bg-brand/[0.04] p-4 space-y-2">
                 <p className="text-[15px] font-semibold flex items-center gap-2"><CheckCircle2 size={17} className="text-brand" />{L("ยืนยันการตั้งราคา", "Confirm price change", "确认定价")}</p>
-                <p className="text-[13px] leading-relaxed">{kind === "list" ? L(`เปลี่ยน “ราคาปกติ” ${ready.length} SKU — มีผลทุกสาขาทันทีและถาวรจนกว่าจะเปลี่ยนอีกครั้ง`, `Change the list price of ${ready.length} SKU — live in all branches now`, `修改 ${ready.length} 个 SKU 标价 — 立即生效`)
+                <p className="text-[13px] leading-relaxed">{kind === "list" ? (effIso ? L(`ตั้ง “ราคาปกติ” ใหม่ ${ready.length} SKU ล่วงหน้า — ทุกสาขาเปลี่ยนเองเมื่อ ${dtFull(effIso)} (ยกเลิกได้ก่อนถึงเวลา)`, `Schedule new list price for ${ready.length} SKU — from ${dtFull(effIso)}`, `预设 ${ready.length} 个 SKU 新标价 — ${dtFull(effIso)} 生效`) : L(`เปลี่ยน “ราคาปกติ” ${ready.length} SKU — มีผลทุกสาขาทันทีและถาวรจนกว่าจะเปลี่ยนอีกครั้ง`, `Change the list price of ${ready.length} SKU — live in all branches now`, `修改 ${ready.length} 个 SKU 标价 — 立即生效`))
+                    + (ready.some((s) => !s.pos_id) ? L(` · สร้างสินค้าใหม่ใน POS ${ready.filter((s) => !s.pos_id).length} รายการ (ยังไม่เปิดขาย)`, ` · creates ${ready.filter((s) => !s.pos_id).length} product(s) in POS (not on sale)`, ` · 新建 ${ready.filter((s) => !s.pos_id).length} 个商品`) : "")
                   : L(`ตั้ง “${name}” (${priceTypes[ptype].label}) ${ready.length} SKU · ${allBranches ? "ทุกสาขา" : `${brSel.length} สาขา`} · ${dt(bkkStart(from))} – ${dt(bkkEndExclusive(to), true)} — หน้าร้านใช้อัตโนมัติ หมดเวลากลับราคาปกติ`, `Set “${name}” for ${ready.length} SKU · ${allBranches ? "all branches" : `${brSel.length} branches`} · ${dt(bkkStart(from))} – ${dt(bkkEndExclusive(to), true)}`, `为 ${ready.length} 个 SKU 设置“${name}”`)}</p>
                 <table className="w-full text-[12.5px]"><thead className="text-[11px] text-muted"><tr><th className="text-left font-medium py-1">SKU</th><th className="text-right font-medium">{L("เดิม", "Before", "原价")}</th><th className="text-right font-medium">{L("ใหม่", "New", "新价")}</th><th className="text-right font-medium">%</th><th className="text-left font-medium pl-2">{L("คำเตือน", "Warnings", "警告")}</th></tr></thead>
                   <tbody className="divide-y divide-line/60">{ready.map((s) => { const c = calc(s), base = kind === "promo" ? c.lp : c.now; return (
@@ -526,13 +601,13 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
               <div className="space-y-1.5 max-h-[70vh] overflow-auto">{events.map((e) => {
                 const a = (e.after ?? {}) as Record<string, unknown>, b = (e.before ?? {}) as Record<string, unknown>;
                 const who = e.actor_id ? names[e.actor_id] : null;
-                const posId = list.find((s) => s.sku === a.sku)?.pos_id ?? null;
+                const rowKey = list.find((s) => s.sku === a.sku)?.key ?? null;
                 return (
                   <div key={e.id} className="rounded-xl bg-surface2/50 px-3 py-2 text-[12px]">
-                    <div className="flex items-center gap-2"><span className="font-medium">{e.kind === "list_price" ? L("ราคาปกติ", "List price", "标价") : e.kind === "rule_create" ? L("ตั้งราคาโปร", "Promo created", "新建促销") : e.kind === "rule_status" ? L("เปลี่ยนสถานะโปร", "Promo status", "促销状态") : e.kind === "rule_update" ? L("แก้ราคาโปร", "Promo edited", "修改促销") : e.kind}</span>
+                    <div className="flex items-center gap-2"><span className="font-medium">{e.kind === "list_price" ? L("ราคาปกติ", "List price", "标价") : e.kind === "list_schedule" ? L("ตั้งราคาปกติล่วงหน้า", "Scheduled list price", "预设标价") : e.kind === "list_schedule_cancel" ? L("ยกเลิกราคาล่วงหน้า", "Schedule cancelled", "取消预设") : e.kind === "rule_create" ? L("ตั้งราคาโปร", "Promo created", "新建促销") : e.kind === "rule_status" ? L("เปลี่ยนสถานะโปร", "Promo status", "促销状态") : e.kind === "rule_update" ? L("แก้ราคาโปร", "Promo edited", "修改促销") : e.kind}</span>
                       <span className="text-muted text-[11px] ml-auto">{new Date(e.at).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" })}{who ? ` · ${who}` : ""}</span></div>
-                    {e.kind === "list_price" ? <div className="flex items-center gap-2 tnum"><span className="text-muted">{a.sku as string}</span><span className="text-muted line-through">{formatTHB(n(b.price as number), false)}</span><span className="font-semibold">→ {formatTHB(n(a.price as number), false)}</span>
-                      {perms.list && n(b.price as number) > 0 && posId ? <button onClick={() => restoreList(posId, n(b.price as number))} className="ml-auto text-[11px] text-brand inline-flex items-center gap-1"><RotateCcw size={11} />{L(`นำ ${formatTHB(n(b.price as number), false)} กลับมา`, `Restore ${formatTHB(n(b.price as number), false)}`, `恢复`)}</button> : null}</div>
+                    {e.kind === "list_price" || e.kind === "list_schedule" ? <div className="flex flex-wrap items-center gap-2 tnum"><span className="text-muted">{a.sku as string}</span><span className="text-muted line-through">{formatTHB(n(b.price as number), false)}</span><span className="font-semibold">→ {formatTHB(n(a.price as number), false)}</span>{a.effective_at ? <span className="text-sky-600 text-[11px]">{L("มีผล", "from", "生效")} {dtFull(a.effective_at as string)}</span> : null}{a.reason ? <span className="text-muted text-[11px]">· {a.reason as string}</span> : null}
+                      {perms.list && n(b.price as number) > 0 && rowKey ? <button onClick={() => restoreList(rowKey, n(b.price as number))} className="ml-auto text-[11px] text-brand inline-flex items-center gap-1"><RotateCcw size={11} />{L(`นำ ${formatTHB(n(b.price as number), false)} กลับมา`, `Restore ${formatTHB(n(b.price as number), false)}`, `恢复`)}</button> : null}</div>
                       : <p className="text-muted">{(a.name as string) ?? ""}{a.mode ? ` · ${a.mode === "percent" ? `-${a.value}%` : a.mode === "amount" ? `-฿${a.value}` : `฿${a.value}`}` : ""}{a.status ? ` · ${a.status}` : ""}{a.starts_at ? ` · ${dt(a.starts_at as string)} – ${dt(a.ends_at as string, true)}` : ""}</p>}
                   </div>
                 );
