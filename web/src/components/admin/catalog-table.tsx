@@ -14,6 +14,7 @@ import { PriceDialog, type PosP } from "@/components/admin/price-dialog";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
+import { BulkPricingModal } from "@/components/admin/bulk-pricing-modal";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
 type Row = {
@@ -107,8 +108,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const CHUNK = 1000, DIALOG_MAX = 300;
   const [makeProg, setMakeProg] = useState<{ done: number; total: number } | null>(null);
   /** รายการสินค้า POS ของขอบเขตที่เลือก — ถ้าติ๊กให้เพิ่มสินค้าที่ยังไม่มีในระบบขาย: สร้างให้ก่อน (ปิดขายไว้) ทยอยทีละ 1,000 จนครบ แล้วโหลดราคาใหม่ */
-  const filteredPosIds = async () => {
-    const rs = scopeRows();
+  const resolvePosIds = async (rs: Row[]) => {
     const ids = new Set(rs.map((r) => r.pos_id).filter(Boolean) as string[]);
     const missing = rs.filter((r) => !r.pos_id && r.sku_id).map((r) => r.sku_id!);
     if (includeNew && missing.length) {
@@ -258,41 +258,19 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
 
       {open ? <PriceDialog itemKey={open.key} title={open.title} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setOpen(null)} onSaved={onSaved} /> : null}
       {bulk && typeof bulk === "object" ? <PriceDialog title={L(`ตั้งราคา ${bulk.ids.length} รายการตามตัวกรอง`, `Pricing ${bulk.ids.length} filtered items`, `为筛选的 ${bulk.ids.length} 项定价`)} initialPosIds={bulk.ids} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setBulk(null)} onSaved={onSaved} /> : null}
-      {bulk === "menu" ? (
-        <div className="fixed inset-0 z-[80] bg-black/40 grid place-items-center p-4" onClick={() => setBulk(null)}>
-          <div className="w-full max-w-md rounded-2xl bg-surface border border-line shadow-pop p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex flex-wrap items-center"><p className="font-semibold mr-auto">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p>{bulkErr ? <p role="alert" className="basis-full order-last mt-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[12px] text-danger">{bulkErr}</p> : null}<button onClick={() => setBulk(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2"><X size={16} /></button></div>
-            {(() => { const rs = scopeRows(), inPos = rs.filter((r) => r.pos_id).length, notIn = rs.filter((r) => !r.pos_id && r.sku_id).length; return (
-              <div className="rounded-xl border border-line p-3 space-y-2 text-[12.5px]">
-                <p className="font-medium">{L("ใช้กับสินค้าไหน", "Which products", "适用商品")}</p>
-                <label className="flex items-center gap-2 cursor-pointer"><input type="radio" checked={scope === "filtered"} onChange={() => setScope("filtered")} className="accent-[rgb(var(--c-coral))]" />
-                  <span>{Object.keys(colFilters).length || qd || brand || cond || pos !== "all" ? L(`ทุกรายการที่กรองอยู่ (${formatInt(sorted.length)})`, `All filtered rows (${formatInt(sorted.length)})`, `全部筛选结果（${formatInt(sorted.length)}）`) : L(`ทั้งหมด — ไม่ได้กรอง (${formatInt(sorted.length)})`, `Everything — no filter (${formatInt(sorted.length)})`, `全部 — 未筛选（${formatInt(sorted.length)}）`)}</span></label>
-                <label className={`flex items-center gap-2 ${selRows.length > 1 ? "cursor-pointer" : "opacity-45"}`}><input type="radio" disabled={selRows.length < 2} checked={scope === "selected"} onChange={() => setScope("selected")} className="accent-[rgb(var(--c-coral))]" />
-                  <span>{selRows.length > 1 ? L(`เฉพาะแถวที่เลือก/ไฮไลต์ในตาราง (${formatInt(selRows.length)})`, `Only highlighted rows (${formatInt(selRows.length)})`, `仅选中行（${formatInt(selRows.length)}）`) : L("เฉพาะแถวที่เลือกในตาราง (ลากเลือกหลายแถวก่อน)", "Only highlighted rows (drag-select first)", "仅选中行（先拖选）")}</span></label>
-                <div className="rounded-lg bg-surface2/70 px-2.5 py-2 text-[12px] space-y-1">
-                  <p className="flex justify-between"><span>{L("มีในระบบขายหน้าร้าน (POS) แล้ว — ตั้งราคาได้เลย", "Already in POS — can be priced now", "已在 POS — 可直接定价")}</span><b className="tnum">{formatInt(inPos)}</b></p>
-                  <p className="flex justify-between"><span>{L("มีแค่ในคลังกลาง ยังไม่มีในระบบขาย", "Only in the central catalog, not in POS yet", "仅在中央目录，未在 POS")}</span><b className="tnum">{formatInt(notIn)}</b></p>
-                  {notIn ? <label className="flex items-start gap-2 pt-1 cursor-pointer"><input type="checkbox" checked={includeNew} onChange={(e) => setIncludeNew(e.target.checked)} disabled={!perms.list} className="mt-0.5 accent-[rgb(var(--c-coral))]" />
-                    <span><b>{L(`เพิ่ม ${formatInt(notIn)} รายการนี้เข้าระบบขายด้วย`, `Also add these ${formatInt(notIn)} to POS`, `同时把这 ${formatInt(notIn)} 项加入 POS`)}</b>
-                      <span className="block text-muted text-[11.5px]">{L("ระบบเพิ่มให้แบบ “ปิดขาย” ไว้ก่อน (หน้าร้านยังขายไม่ได้) เพื่อให้ตั้งราคาได้ครบทุกตัว · เปิดขายทีหลังเมื่อตรวจ SN/หมวด/ต้นทุนแล้ว · ทยอยเพิ่มให้อัตโนมัติจนครบ", "Added as “off sale” so every item can be priced · enable later after checking SN/category/cost · added automatically in batches", "以“暂不销售”加入以便定价 · 核对后再上架 · 自动分批添加")}</span>
-                      {!perms.list ? <span className="block text-warn">{L("ต้องมีสิทธิ์ตั้งราคาหลัก + เปิดโหมดแก้ไข", "Needs list-price permission + editing on", "需标价权限并开启编辑")}</span> : null}</span></label> : null}
-                  <p className="flex justify-between border-t border-line pt-1 font-semibold"><span>{L("จะส่งไปตั้งราคา", "Will be priced", "将定价")}</span><span className="tnum">{formatInt(inPos + (includeNew && perms.list ? notIn : 0))} / {formatInt(rs.length)}</span></p>
-                  {makeProg ? <div className="pt-1"><div className="h-1.5 rounded-full bg-line overflow-hidden"><div className="h-full bg-coral transition-all" style={{ width: `${(makeProg.done / makeProg.total) * 100}%` }} /></div>
-                    <p className="text-[11.5px] text-muted mt-1">{L(`กำลังเพิ่มเข้าระบบขาย ${formatInt(makeProg.done)} / ${formatInt(makeProg.total)} — อย่าปิดหน้านี้`, `Adding to POS ${formatInt(makeProg.done)} / ${formatInt(makeProg.total)} — keep this page open`, `正在添加 ${formatInt(makeProg.done)} / ${formatInt(makeProg.total)}`)}</p></div> : null}
-                </div>
-              </div>); })()}
-            {([[<Tag key="a" size={16} />, L("ตั้งราคาในหน้าต่างเดียว", "Set prices in one dialog", "在一个窗口中定价"), L("ราคาโปร/ช่วงเวลา หรือราคาปกติ ให้ทุกรายการพร้อมกัน · ตรวจและยืนยันก่อนบันทึก", "Promo/period or list price for all at once · review & confirm", "一次性设置促销价或标价"), async () => { const rs = scopeRows(), will = rs.filter((r) => r.pos_id).length + (includeNew && perms.list ? rs.filter((r) => !r.pos_id && r.sku_id).length : 0); if (will > DIALOG_MAX) throw Error(L(`หน้าต่างเดียวรองรับไม่เกิน ${DIALOG_MAX} รายการ (ตอนนี้ ${formatInt(will)}) — ใช้ “ตาราง Excel บนเว็บ” แทน หรือกรองให้น้อยลง`, `One dialog handles up to ${DIALOG_MAX} items (now ${formatInt(will)}) — use the web Excel sheet instead`, `单窗口最多 ${DIALOG_MAX} 项 — 请用网页 Excel 表格`)); setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(ids.length ? { ids } : null); } finally { setBulkBusy(false); } }],
-              [<Sheet key="s" size={16} />, L("ตั้งราคาในตาราง Excel บนเว็บ", "Price in the web Excel sheet", "在网页 Excel 表格中定价"), L("กรอกเหมือน Excel · วางจาก Excel ได้ · ตรวจกฎ + AI ก่อนบันทึก", "Type like Excel · paste from Excel · rules + AI check before saving", "像 Excel 一样填写 · 可粘贴 · 保存前规则 + AI 检查"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onSheet(ids); } finally { setBulkBusy(false); } }],
-              [<FileDown key="b" size={16} />, L("ดาวน์โหลดเทมเพลต Excel", "Download Excel template", "下载 Excel 模板"), L("กรอกราคาในไฟล์ แล้วนำเข้ากลับ", "Fill prices in the file, then import", "在文件中填写价格后导入"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onExport(ids); } finally { setBulkBusy(false); } }],
-              [<FileUp key="c" size={16} />, L("นำเข้าไฟล์ราคา (AI ตรวจ)", "Import price file (AI review)", "导入价格文件（AI 审核）"), L("พรีวิว · AI ตรวจความผิดปกติ · ยืนยันก่อนใช้ · ย้อนกลับทั้งชุดได้", "Preview · AI checks anomalies · confirm · revertible", "预览 · AI 检查 · 确认 · 可整批撤回"), async () => { setBulk(null); onImport(); }]] as const).map(([icon, t, d, fn], k) => (
-              <button key={k} disabled={bulkBusy} onClick={() => { setBulkErr(""); void Promise.resolve(fn()).catch((e: unknown) => setBulkErr(e instanceof Error ? e.message : String(e))); }} className="w-full text-left rounded-xl border border-line p-3 hover:border-brand/50 flex gap-3 disabled:opacity-50">
-                <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0">{bulkBusy && k < 3 ? <Loader2 size={16} className="animate-spin" /> : icon}</span>
-                <span><span className="block text-[13px] font-semibold">{t}</span><span className="block text-[11.5px] text-muted">{d}</span></span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {bulk === "menu" ? <BulkPricingModal base={scopeRows()} selectedCount={selRows.length} scope={scope} setScope={setScope} posPrice={(r) => posPrice(r as Row)}
+        canCreate={perms.list} includeNew={includeNew} setIncludeNew={setIncludeNew} busy={bulkBusy} progress={makeProg} err={bulkErr} dialogMax={DIALOG_MAX}
+        onClose={() => setBulk(null)}
+        onRun={(kind, picked) => {
+          setBulkErr("");
+          if (kind === "import") { setBulk(null); onImport(); return; }
+          setBulkBusy(true);
+          void resolvePosIds(picked as Row[]).then((ids) => {
+            if (!ids.length) { setBulkErr(L("ไม่มีสินค้าที่ตั้งราคาได้ในรายการนี้", "Nothing to price in this selection", "没有可定价的商品")); return; }
+            if (kind === "dialog") setBulk({ ids });
+            else { setBulk(null); if (kind === "sheet") onSheet(ids); else onExport(ids); }
+          }).catch((e: unknown) => setBulkErr(e instanceof Error ? e.message : String(e))).finally(() => setBulkBusy(false));
+        }} /> : null}
       {box ? <ImageLightboxFor sku={box.sku} src={box.src} title={box.title} onClose={() => setBox(null)} /> : null}
     </div>
   );
