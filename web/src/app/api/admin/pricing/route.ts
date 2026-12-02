@@ -11,6 +11,7 @@ import { visibleBrandIds, visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { effectivePrices } from "@/lib/server/effective-prices";
 import { aiJson } from "@/lib/server/ai-text";
+import { aclFor, aclBrands } from "@/lib/sso/access";
 import { branchBrandMap } from "@/lib/server/branch-brands";
 
 export const runtime = "nodejs";
@@ -32,7 +33,9 @@ async function ctx(req: NextRequest) {
   if (!profile) return null;
   const authz = await resolveAuthz(profile);
   if (!authz.allowed) return null;
-  return { profile, authz, brands: visibleBrandIds(authz) };
+  // แบรนด์ที่เห็น/แก้ได้ = สิทธิ์รายแบรนด์ (brand_access) ∩ ขอบเขตแบรนด์หลัก — กันบัญชีที่จำกัดแบรนด์เห็นสินค้า/ราคาแบรนด์อื่น
+  const aclB = aclBrands(await aclFor(profile.email, authz, "sales.view")), scopeB = visibleBrandIds(authz);
+  return { profile, authz, brands: aclB === null ? scopeB : scopeB === null ? aclB : aclB.filter((b) => scopeB.includes(b)) };
 }
 
 export async function GET(req: NextRequest) {
@@ -84,7 +87,7 @@ export async function GET(req: NextRequest) {
     }
     let q = sb.from("products").select("id,sku,name_th,name_en,brand_id,category_id,price,cost,is_active,track_serial,image_url,kind,updated_at").order("sku").limit(5000);
     if (c.brands !== null) { if (!c.brands.length) return reply({ products: [], brands: [], categories: [], branches: [], perms: {} }); q = q.in("brand_id", c.brands); }
-    const [prods, brands, cats, branchesAllowed] = await Promise.all([q, sb.from("brands").select("id,name").order("name"), sb.from("categories").select("id,name_th").order("name_th"), visibleBranchIds(c.authz)]);
+    const [prods, brands, cats, branchesAllowed] = await Promise.all([q, sb.from("brands").select("id,name,origin").order("name"), sb.from("categories").select("id,name_th").order("name_th"), visibleBranchIds(c.authz)]);
     if (prods.error) throw Error("อ่านสินค้าไม่สำเร็จ");
     let bq = sb.from("branches").select("id,code,name,name_th,brand_id").eq("is_active", true).order("code");
     if (branchesAllowed !== null) bq = bq.in("id", branchesAllowed.length ? branchesAllowed : [NO_BRANCH]);

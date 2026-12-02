@@ -1,0 +1,56 @@
+// /api/admin/catalog — แคตตาล็อกเต็มทุกแบรนด์ (Dataverse MDM + สินค้า POS) สำหรับหน้า "สินค้าและราคา"
+//   GET ?q&brand&cond&pos&sort&limit&offset → { total, summary, rows } (กรอง/เรียง/แบ่งหน้าที่ฐานข้อมูล pos_catalog_list)
+//   GET ?key=<sku_id | pos:<product id>> → รายละเอียด (pos_catalog_detail): ยอดรายเดือน · รายสาขา · สต๊อก · รุ่นเดียวกัน
+//   สิทธิ์ product.view · เห็นเฉพาะแบรนด์ในขอบเขต (ถูกจำกัดแบรนด์ = ไม่เห็นรายการที่ไม่มีแบรนด์) · ต้นทุนเฉพาะ report.cost
+import { NextRequest, NextResponse } from "next/server";
+import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
+import { resolveAuthz } from "@/lib/sso/grants";
+import { hasPerm } from "@/lib/sso/guard";
+import { visibleBrandIds } from "@/lib/sso/scope";
+import { aclFor, aclBrands } from "@/lib/sso/access";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CONDS = new Set(["normal", "not_normal", "display", "damaged", "spare", "sample", "unreviewed"]);
+const POS = new Set(["all", "in", "active", "not_in", "noprice", "selling"]);
+const SORT = new Set(["revenue", "units", "name", "price", "last_sold", "stock"]);
+
+export async function GET(req: NextRequest) {
+  const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
+  if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
+  const authz = await resolveAuthz(profile);
+  if (!authz.allowed || !hasPerm(profile.email, authz, "product.view")) return reply({ error: "ไม่มีสิทธิ์ดูสินค้า" }, 403);
+  // แบรนด์ที่เห็นได้ = สิทธิ์รายแบรนด์ (brand_access — เช่นบัญชี Brand Shop เห็นแค่แบรนด์ตัวเอง) ∩ ขอบเขตแบรนด์หลัก · null = ทุกแบรนด์
+  const aclB = aclBrands(await aclFor(profile.email, authz, "sales.view")), scopeB = visibleBrandIds(authz);
+  const brands = aclB === null ? scopeB : scopeB === null ? aclB : aclB.filter((b) => scopeB.includes(b));
+  const showCost = hasPerm(profile.email, authz, "report.cost");
+  const sp = req.nextUrl.searchParams, sb = supabaseAdmin();
+  const strip = <T extends Record<string, unknown> | null>(r: T): T => { if (r && !showCost) { delete (r as Record<string, unknown>).cost; } return r; };
+  try {
+    const key = sp.get("key");
+    if (key) {
+      const r = await sb.rpc("pos_catalog_detail", { p_key: key });
+      if (r.error) throw Error(r.error.message);
+      const d = r.data as { dv: { brand_id: string | null } | null; pos: Record<string, unknown> & { brand_id: string | null } | null } & Record<string, unknown>;
+      if (!d.dv && !d.pos) return reply({ error: "ไม่พบสินค้า" }, 404);
+      const brand = (d.pos?.brand_id as string | null) ?? d.dv?.brand_id ?? null;
+      if (brands !== null && (!brand || !brands.includes(brand))) return reply({ error: "สินค้านี้อยู่นอกแบรนด์ที่คุณเห็นได้" }, 403);
+      strip(d.pos);
+      return reply({ ...d, show_cost: showCost });
+    }
+    const brand = sp.get("brand"), cond = sp.get("cond"), pos = sp.get("pos") ?? "all", sort = sp.get("sort") ?? "revenue";
+    const r = await sb.rpc("pos_catalog_list", {
+      p_q: (sp.get("q") ?? "").slice(0, 100) || null, p_brands: brands, p_allow_nobrand: brands === null,
+      p_brand: brand && UUID.test(brand) ? brand : null, p_cond: cond && CONDS.has(cond) ? cond : null,
+      p_pos: POS.has(pos) ? pos : "all", p_sort: SORT.has(sort) ? sort : "revenue",
+      p_limit: Math.min(200, Math.max(1, Number(sp.get("limit") ?? 60) || 60)), p_offset: Math.max(0, Number(sp.get("offset") ?? 0) || 0),
+    });
+    if (r.error) throw Error(r.error.message);
+    const d = r.data as { total: number; summary: unknown; rows: Record<string, unknown>[] };
+    for (const row of d.rows) strip(row);
+    return reply({ ...d, show_cost: showCost });
+  } catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านแคตตาล็อกไม่สำเร็จ" }, 503); }
+}

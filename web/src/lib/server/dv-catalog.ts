@@ -88,6 +88,9 @@ export async function syncDvCatalog(sb: SupabaseClient, opts: { kind?: "manual" 
     // สภาพสินค้า → แคตตาล็อก POS (0117) — ป้ายตัวโชว์/ชำรุด/อะไหล่ในหน้าขาย
     const applied = await sb.rpc("pos_apply_dv_conditions");
     if (applied.error) throw Error(`pos_apply_dv_conditions: ${applied.error.message}`);
+    // ยอดขาย/ราคาอ้างอิงต่อ SKU (หน้า "สินค้าทุกแบรนด์") — ไม่ให้งานล้มทั้งก้อนถ้าคำนวณไม่สำเร็จ
+    const stats = await sb.rpc("refresh_dv_sku_stats");
+    if (stats.error) console.error("[dv-catalog:stats]", stats.error.message);
     if (runId) await sb.from("dv_catalog_runs").update({ status: "ok", skus: skuRows.length, products: prods.out.length, categories: cats.out.length, request_id: skus.rid, finished_at: new Date().toISOString() }).eq("id", runId);
     return { skus: skuRows.length, products: prods.out.length, categories: cats.out.length, request_id: skus.rid, pos: applied.data };
   } catch (e) {
