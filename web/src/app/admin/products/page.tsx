@@ -122,7 +122,7 @@ function ProductsLive() {
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5">{err}</p> : null}
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
       {view && tab === "products" ? <CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
-        onSaved={() => void load()} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /> : null}
+        onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /> : null}
       {view && tab === "pricing" ? <PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
         sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
         sheetView={<PriceSheet data={view} initialIds={sheetIds} initialDraft={sp.get("draft")} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}

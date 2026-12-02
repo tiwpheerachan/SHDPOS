@@ -296,6 +296,17 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
     if (error) return reply({ error: friendly(error.message) }, 409);
     return reply(data);
   }
+  if (b?.action === "prepare_dv_products") {
+    // หลายรายการ (ตั้งราคาหลายรายการ/ตาราง Excel) — เฉพาะแบรนด์ที่ดูแล · สูงสุด 1,000 ต่อครั้ง
+    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก — สร้างสินค้าใน POS ไม่ได้" }, 403);
+    const ids = [...new Set((Array.isArray(b.sku_ids) ? b.sku_ids : []).map((x) => String(x).slice(0, 100)).filter(Boolean))].slice(0, 1000);
+    if (!ids.length) return reply({ results: [] });
+    const rows = (await sb.from("dv_skus").select("sku_id,brand_id").in("sku_id", ids)).data ?? [];
+    const ok = rows.filter((d) => c.brands === null || (d.brand_id && c.brands.includes(d.brand_id as string))).map((d) => d.sku_id as string);
+    const { data, error } = await sb.rpc("pos_prepare_dv_products", { p_actor: c.authz.employee_id, p_sku_ids: ok });
+    if (error) return reply({ error: friendly(error.message) }, 409);
+    return reply({ results: data, skipped: ids.length - ok.length });
+  }
   if (b?.action === "prepare_dv_product") {
     // สินค้าคลังกลางที่ยังไม่อยู่ใน POS → สร้างใน POS (ยังไม่เปิดขาย) เพื่อตั้งราคา
     if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);

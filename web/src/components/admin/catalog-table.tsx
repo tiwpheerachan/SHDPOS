@@ -31,9 +31,9 @@ type Ref = { id: string; name: string; origin?: string | null };
 const PAGE = 60;
 const n = (x: number | null | undefined) => Number(x) || 0;
 
-export function CatalogTable({ brands, posProducts, branches, perms, onSaved, onExport, onImport, onSheet }: {
+export function CatalogTable({ brands, posProducts, branches, perms, onSaved, onReload, onExport, onImport, onSheet }: {
   brands: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean };
-  /** หลังตั้งราคา → โหลดราคาใหม่ */ onSaved: () => void;
+  /** หลังตั้งราคา → โหลดราคาใหม่ */ onSaved: () => void; /** โหลดสินค้า/ราคาใหม่และรอจนเสร็จ (หลังสร้างสินค้าใน POS) */ onReload?: () => Promise<void>;
   /** ดาวน์โหลดเทมเพลต Excel เฉพาะสินค้าที่กรอง */ onExport: (posIds: string[]) => void; /** นำเข้าไฟล์ราคา (AI ตรวจ) */ onImport: () => void; /** เปิดในมุมมองตาราง Excel (เฉพาะที่กรอง) */ onSheet: (posIds: string[]) => void;
 }) {
   const { L, locale } = useI18n();
@@ -90,12 +90,41 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const rows = useMemo(() => sorted.slice(page * pageSize, (page + 1) * pageSize), [sorted, page, pageSize]);
   const setFilter = (k: string, f: ColFilter | null) => { setColFilters((x) => { const n = { ...x }; if (f) n[k] = f; else delete n[k]; return n; }); setPage(0); };
   const valuesFor = useCallback((k: string) => { const { [k]: _omit, ...rest } = colFilters; void _omit; return applyColFilters(all, rest, textOf, typeOf).map((r) => textOf(r, k)); }, [all, colFilters, textOf, typeOf]);
+  // ตัวเลขทุกจุดนับจากแถวที่กรองอยู่จริง (รวมตัวกรองคอลัมน์) — ไม่ใช้สรุปจากเซิร์ฟเวอร์ที่ไม่รู้ตัวกรองคอลัมน์
+  const counts = useMemo(() => {
+    let inPos = 0, active = 0, noprice = 0, promo = 0;
+    for (const r of sorted) { if (!r.pos_id) continue; inPos++; const p = posMap.get(r.pos_id); if (r.is_active) active++; if (!(n(p?.price ?? r.price) > 0)) noprice++; if (p?.rule_id) promo++; }
+    return { inPos, active, noprice, promo, notIn: sorted.length - inPos };
+  }, [sorted, posMap]);
+  const [selRows, setSelRows] = useState<Row[]>([]);
+  const [scope, setScope] = useState<"filtered" | "selected">("filtered"), [includeNew, setIncludeNew] = useState(true);
   const goPage = (pg: number) => { setPage(Math.max(0, Math.min(pages - 1, pg))); gridRef.current?.scrollTo({ top: 0 }); };
 
   const setV = (v: "table" | "grid") => { setView(v); try { localStorage.setItem("catalog.view", v); } catch { /* ไม่มี storage */ } };
   const posPrice = posPrice0, brandLabel = brandLabel0;
   // ตั้งราคาหลายรายการ / ดาวน์โหลด = ตามที่กรองอยู่จริง (รวมตัวกรองคอลัมน์)
-  const filteredPosIds = async () => [...new Set(sorted.map((r) => r.pos_id).filter(Boolean) as string[])].slice(0, 5000);
+  const scopeRows = () => (scope === "selected" && selRows.length ? selRows : sorted);
+  const MAX_NEW = 1000;
+  /** รายการสินค้า POS ของขอบเขตที่เลือก — ถ้าเลือกให้รวมสินค้าที่ยังไม่อยู่ใน POS: สร้างให้ก่อน (ยังไม่เปิดขาย) แล้วโหลดราคาใหม่ */
+  const filteredPosIds = async () => {
+    const rs = scopeRows();
+    const ids = new Set(rs.map((r) => r.pos_id).filter(Boolean) as string[]);
+    const missing = rs.filter((r) => !r.pos_id && r.sku_id).map((r) => r.sku_id!) ;
+    if (includeNew && missing.length) {
+      if (missing.length > MAX_NEW) throw Error(L(`สินค้าที่ยังไม่อยู่ใน POS มี ${formatInt(missing.length)} รายการ — เกิน ${formatInt(MAX_NEW)} ต่อครั้ง กรองให้แคบลง หรือไม่ติ๊ก “สร้างสินค้าที่ยังไม่อยู่ใน POS”`, `${formatInt(missing.length)} items not in POS — over ${formatInt(MAX_NEW)} per batch; narrow the filter or untick “create”`, `未导入 ${formatInt(missing.length)} 项，超过上限`));
+      const r = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prepare_dv_products", sku_ids: missing }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401) throw Error(L("เซสชันหมดอายุ — รีเฟรชหน้าแล้วล็อกอินใหม่", "Session expired — refresh and sign in", "会话已过期"));
+      if (!r.ok) throw Error(j.error ?? L("สร้างสินค้าใน POS ไม่สำเร็จ", "Couldn't create POS products", "创建失败"));
+      const res = (j.results ?? []) as { sku_id: string; id?: string; created?: boolean; error?: string }[];
+      for (const x of res) if (x.id) ids.add(x.id);
+      const bad = res.filter((x) => x.error).length + (j.skipped ?? 0);
+      if (onReload) await onReload();
+      void load();
+      if (bad) setBulkErr(L(`สร้างไม่ได้ ${bad} รายการ (นอกแบรนด์ที่ดูแล/ข้อมูลไม่ครบ) — รายการอื่นไปต่อได้`, `${bad} item(s) couldn't be created — continuing with the rest`, `${bad} 项无法创建`));
+    }
+    return [...ids].slice(0, 5000);
+  };
   const exportXls = async () => {
     setExporting(true);
     try {
@@ -126,9 +155,9 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {/* สรุป */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} sub={total !== all.length ? L(`จาก ${formatInt(all.length)}`, `of ${formatInt(all.length)}`, `共 ${formatInt(all.length)}`) : undefined} />
-        <Tile icon={<Store size={14} />} label={L("อยู่ใน POS · เปิดขาย", "In POS · on sale", "已在 POS · 在售")} value={`${formatInt(summary?.in_pos ?? 0)} · ${formatInt(summary?.active ?? 0)}`} />
-        <Tile icon={<Tag size={14} />} label={L("อยู่ใน POS แต่ยังไม่มีราคา", "In POS, no price", "POS 无价格")} value={formatInt(summary?.noprice ?? 0)} warn={(summary?.noprice ?? 0) > 0} />
-        <Tile icon={<Sparkles size={14} />} label={L("กำลังใช้ราคาโปร", "On promo now", "促销中")} value={formatInt(posProducts.filter((p) => p.rule_id).length)} />
+        <Tile icon={<Store size={14} />} label={L("อยู่ใน POS · เปิดขาย", "In POS · on sale", "已在 POS · 在售")} value={`${formatInt(counts.inPos)} · ${formatInt(counts.active)}`} sub={counts.notIn ? L(`ยังไม่อยู่ใน POS ${formatInt(counts.notIn)}`, `${formatInt(counts.notIn)} not in POS`, `未导入 ${formatInt(counts.notIn)}`) : undefined} />
+        <Tile icon={<Tag size={14} />} label={L("อยู่ใน POS แต่ยังไม่มีราคา", "In POS, no price", "POS 无价格")} value={formatInt(counts.noprice)} warn={counts.noprice > 0} />
+        <Tile icon={<Sparkles size={14} />} label={L("กำลังใช้ราคาโปร", "On promo now", "促销中")} value={formatInt(counts.promo)} />
       </div>
 
       {/* ตัวกรอง */}
@@ -147,7 +176,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             <option value="name">{L("เรียง: ชื่อ A–Z", "Sort: name A–Z", "排序：名称")}</option>
           </select>
           <div className="ml-auto flex items-center gap-1.5">
-            <button onClick={() => { setBulkErr(""); setBulk("menu"); }} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
+            <button onClick={() => { setBulkErr(""); setScope("filtered"); setBulk("menu"); }} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
             <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("grid")} title={L("การ์ดรูป", "Cards", "卡片")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "grid" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
@@ -173,7 +202,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {view === "table" ? (
         <CatalogGrid cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
           colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
-          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} />
+          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
           {rows.map((r) => {
@@ -223,10 +252,24 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
         <div className="fixed inset-0 z-[80] bg-black/40 grid place-items-center p-4" onClick={() => setBulk(null)}>
           <div className="w-full max-w-md rounded-2xl bg-surface border border-line shadow-pop p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex flex-wrap items-center"><p className="font-semibold mr-auto">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p>{bulkErr ? <p role="alert" className="basis-full order-last mt-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[12px] text-danger">{bulkErr}</p> : null}<button onClick={() => setBulk(null)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2"><X size={16} /></button></div>
-            <p className="text-[12px] text-muted">{L(`ใช้กับสินค้าในตัวกรองตอนนี้ที่อยู่ใน POS (${formatInt(summary?.in_pos ?? 0)} รายการ) — สินค้าที่ยังไม่อยู่ใน POS ตั้งราคาไม่ได้`, `Applies to filtered items already in POS (${formatInt(summary?.in_pos ?? 0)}) — items not in POS can't be priced`, `适用于当前筛选中已在 POS 的商品（${formatInt(summary?.in_pos ?? 0)}）`)}</p>
+            {(() => { const rs = scopeRows(), inPos = rs.filter((r) => r.pos_id).length, notIn = rs.filter((r) => !r.pos_id && r.sku_id).length; return (
+              <div className="rounded-xl border border-line p-3 space-y-2 text-[12.5px]">
+                <p className="font-medium">{L("ใช้กับสินค้าไหน", "Which products", "适用商品")}</p>
+                <label className="flex items-center gap-2 cursor-pointer"><input type="radio" checked={scope === "filtered"} onChange={() => setScope("filtered")} className="accent-[rgb(var(--c-coral))]" />
+                  <span>{Object.keys(colFilters).length || qd || brand || cond || pos !== "all" ? L(`ทุกรายการที่กรองอยู่ (${formatInt(sorted.length)})`, `All filtered rows (${formatInt(sorted.length)})`, `全部筛选结果（${formatInt(sorted.length)}）`) : L(`ทั้งหมด — ไม่ได้กรอง (${formatInt(sorted.length)})`, `Everything — no filter (${formatInt(sorted.length)})`, `全部 — 未筛选（${formatInt(sorted.length)}）`)}</span></label>
+                <label className={`flex items-center gap-2 ${selRows.length > 1 ? "cursor-pointer" : "opacity-45"}`}><input type="radio" disabled={selRows.length < 2} checked={scope === "selected"} onChange={() => setScope("selected")} className="accent-[rgb(var(--c-coral))]" />
+                  <span>{selRows.length > 1 ? L(`เฉพาะแถวที่เลือก/ไฮไลต์ในตาราง (${formatInt(selRows.length)})`, `Only highlighted rows (${formatInt(selRows.length)})`, `仅选中行（${formatInt(selRows.length)}）`) : L("เฉพาะแถวที่เลือกในตาราง (ลากเลือกหลายแถวก่อน)", "Only highlighted rows (drag-select first)", "仅选中行（先拖选）")}</span></label>
+                <div className="rounded-lg bg-surface2/70 px-2.5 py-2 text-[12px] space-y-1">
+                  <p className="flex justify-between"><span>{L("อยู่ใน POS แล้ว (ตั้งราคาได้ทันที)", "Already in POS", "已在 POS")}</span><b className="tnum">{formatInt(inPos)}</b></p>
+                  <p className="flex justify-between"><span>{L("ยังไม่อยู่ใน POS", "Not in POS yet", "未导入 POS")}</span><b className="tnum">{formatInt(notIn)}</b></p>
+                  {notIn ? <label className="flex items-start gap-2 pt-1 cursor-pointer"><input type="checkbox" checked={includeNew} onChange={(e) => setIncludeNew(e.target.checked)} disabled={!perms.list} className="mt-0.5 accent-[rgb(var(--c-coral))]" />
+                    <span>{L(`สร้างสินค้า ${formatInt(notIn)} รายการใน POS ให้ด้วย (ยังไม่เปิดขาย — ตรวจ SN/หมวดก่อนเปิดขาย) เพื่อให้ไปครบทุกรายการ`, `Also create ${formatInt(notIn)} products in POS (not on sale) so every item is included`, `同时在 POS 创建 ${formatInt(notIn)} 个商品（暂不销售）`)}{!perms.list ? <span className="block text-warn">{L("ต้องมีสิทธิ์ตั้งราคาหลัก + เปิดโหมดแก้ไข", "Needs list-price permission + editing on", "需标价权限并开启编辑")}</span> : notIn > MAX_NEW ? <span className="block text-warn">{L(`เกิน ${formatInt(MAX_NEW)} ต่อครั้ง — กรองให้แคบลง`, `Over ${formatInt(MAX_NEW)} per batch — narrow the filter`, `超过上限`)}</span> : null}</span></label> : null}
+                  <p className="flex justify-between border-t border-line pt-1 font-semibold"><span>{L("จะส่งไปตั้งราคา", "Will be priced", "将定价")}</span><span className="tnum">{formatInt(inPos + (includeNew && perms.list && notIn <= MAX_NEW ? notIn : 0))} / {formatInt(rs.length)}</span></p>
+                </div>
+              </div>); })()}
             {([[<Tag key="a" size={16} />, L("ตั้งราคาในหน้าต่างเดียว", "Set prices in one dialog", "在一个窗口中定价"), L("ราคาโปร/ช่วงเวลา หรือราคาปกติ ให้ทุกรายการพร้อมกัน · ตรวจและยืนยันก่อนบันทึก", "Promo/period or list price for all at once · review & confirm", "一次性设置促销价或标价"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(ids.length ? { ids } : null); } finally { setBulkBusy(false); } }],
-              [<Sheet key="s" size={16} />, L("ตั้งราคาในตาราง Excel บนเว็บ (เฉพาะที่กรอง)", "Price in the web Excel sheet (filtered only)", "在网页 Excel 表格中定价（仅筛选）"), L("กรอกเหมือน Excel · วางจาก Excel ได้ · ตรวจกฎ + AI ก่อนบันทึก", "Type like Excel · paste from Excel · rules + AI check before saving", "像 Excel 一样填写 · 可粘贴 · 保存前规则 + AI 检查"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onSheet(ids); } finally { setBulkBusy(false); } }],
-              [<FileDown key="b" size={16} />, L("ดาวน์โหลดเทมเพลต Excel (เฉพาะที่กรอง)", "Download Excel template (filtered only)", "下载 Excel 模板（仅筛选）"), L("กรอกราคาในไฟล์ แล้วนำเข้ากลับ", "Fill prices in the file, then import", "在文件中填写价格后导入"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onExport(ids); } finally { setBulkBusy(false); } }],
+              [<Sheet key="s" size={16} />, L("ตั้งราคาในตาราง Excel บนเว็บ", "Price in the web Excel sheet", "在网页 Excel 表格中定价"), L("กรอกเหมือน Excel · วางจาก Excel ได้ · ตรวจกฎ + AI ก่อนบันทึก", "Type like Excel · paste from Excel · rules + AI check before saving", "像 Excel 一样填写 · 可粘贴 · 保存前规则 + AI 检查"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onSheet(ids); } finally { setBulkBusy(false); } }],
+              [<FileDown key="b" size={16} />, L("ดาวน์โหลดเทมเพลต Excel", "Download Excel template", "下载 Excel 模板"), L("กรอกราคาในไฟล์ แล้วนำเข้ากลับ", "Fill prices in the file, then import", "在文件中填写价格后导入"), async () => { setBulkBusy(true); try { const ids = await filteredPosIds(); setBulk(null); onExport(ids); } finally { setBulkBusy(false); } }],
               [<FileUp key="c" size={16} />, L("นำเข้าไฟล์ราคา (AI ตรวจ)", "Import price file (AI review)", "导入价格文件（AI 审核）"), L("พรีวิว · AI ตรวจความผิดปกติ · ยืนยันก่อนใช้ · ย้อนกลับทั้งชุดได้", "Preview · AI checks anomalies · confirm · revertible", "预览 · AI 检查 · 确认 · 可整批撤回"), async () => { setBulk(null); onImport(); }]] as const).map(([icon, t, d, fn], k) => (
               <button key={k} disabled={bulkBusy} onClick={() => { setBulkErr(""); void Promise.resolve(fn()).catch((e: unknown) => setBulkErr(e instanceof Error ? e.message : String(e))); }} className="w-full text-left rounded-xl border border-line p-3 hover:border-brand/50 flex gap-3 disabled:opacity-50">
                 <span className="w-9 h-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0">{bulkBusy && k < 3 ? <Loader2 size={16} className="animate-spin" /> : icon}</span>
@@ -334,12 +377,12 @@ const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i
 const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1";
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet }: {
+function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected }: {
   cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
   textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
   colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
   posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
-  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void;
+  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void;
 }) {
   const { L } = useI18n();
   const [hidden, setHidden] = useState<string[]>(() => ls.get<string[]>(GHIDE, ["name_en", "sku_code"]));
@@ -362,6 +405,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
   useEffect(() => { setSel({ r: 0, c: 2 }); setAnchor({ r: 0, c: 2 }); }, [offset, rows.length]);
   const rg = { r1: Math.min(sel.r, anchor.r), r2: Math.max(sel.r, anchor.r), c1: Math.min(sel.c, anchor.c), c2: Math.max(sel.c, anchor.c) };
   const inRg = (r: number, c: number) => r >= rg.r1 && r <= rg.r2 && c >= rg.c1 && c <= rg.c2;
+  useEffect(() => { onSelectRows?.(rows.slice(rg.r1, rg.r2 + 1)); }, [rg.r1, rg.r2, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const move = (r: number, c: number, ext = false) => {
     const nr = Math.max(0, Math.min(rows.length - 1, r)), nc = Math.max(0, Math.min(cols.length - 1, c));
     setSel({ r: nr, c: nc }); if (!ext) setAnchor({ r: nr, c: nc });
@@ -415,6 +459,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
         "sep" as const] : []),
       { label: row.pos_id ? L("ตั้งราคาสินค้านี้", "Set this product's price", "为此商品定价") : L("ดูสินค้านี้", "View this product", "查看此商品"), icon: <Tag size={13} />, hint: "Enter", onClick: () => onOpen(row) },
       { label: L("เปิดในตาราง Excel ตั้งราคา", "Open in pricing sheet", "在定价表中打开"), icon: <Sheet size={13} />, disabled: !row.pos_id, onClick: () => onSheet(row) },
+      ...(rg.r2 > rg.r1 ? [{ label: L(`ตั้งราคาหลายรายการ — ${rg.r2 - rg.r1 + 1} แถวที่เลือก`, `Bulk price ${rg.r2 - rg.r1 + 1} selected rows`, `批量定价选中 ${rg.r2 - rg.r1 + 1} 行`), icon: <Layers size={13} />, onClick: () => onBulkSelected?.() }] : []),
       { label: L("ดูรูปสินค้า", "View image", "查看图片"), icon: <ImageIcon size={13} />, onClick: () => onImage(row) },
       ...(col.label && !col.sticky ? ["sep" as const, { label: L(`ซ่อนคอลัมน์ “${col.label}”`, `Hide column “${col.label}”`, `隐藏列`), icon: <EyeOff size={13} />, onClick: () => setHidden((h) => [...h, col.key]) }] : []),
     ];
