@@ -28,7 +28,11 @@ export async function GET(req: NextRequest) {
   const brands = aclB === null ? scopeB : scopeB === null ? aclB : aclB.filter((b) => scopeB.includes(b));
   const showCost = hasPerm(profile.email, authz, "report.cost");
   const sp = req.nextUrl.searchParams, sb = supabaseAdmin();
-  const strip = <T extends Record<string, unknown> | null>(r: T): T => { if (r && !showCost) { delete (r as Record<string, unknown>).cost; } return r; };
+  // สิทธิ์รายคอลัมน์ "สินค้าและราคา" (field_access.pricing) — ตัดข้อมูลที่ห้ามเห็นออกก่อนส่ง
+  const hideP = new Set(authz.isSuperadmin ? [] : authz.field_access?.pricing ?? []);
+  const DROP: Record<string, string[]> = { cost: ["cost"], ref_price: ["ref_price", "ref_price_at"], actual_price: ["avg_price_90d"], sales: ["units_90d", "revenue_90d", "bills_90d", "units_all", "revenue_all", "branches_90d", "last_sold", "bills_all"], stock: ["on_hand", "stock_branches"] };
+  const drop = [...(showCost ? [] : ["cost"]), ...[...hideP].flatMap((k) => DROP[k] ?? [])];
+  const strip = <T extends Record<string, unknown> | null>(r: T): T => { if (r) for (const k of drop) delete (r as Record<string, unknown>)[k]; return r; };
   try {
     const ph = sp.get("price_history"), phPos = sp.get("pos_id");
     if (ph || phPos) {
@@ -37,6 +41,7 @@ export async function GET(req: NextRequest) {
       const pp = phPos && UUID.test(phPos) ? (await sb.from("products").select("brand_id").eq("id", phPos).maybeSingle()).data : null;
       const brand = (pp?.brand_id as string | null) ?? (sku?.brand_id as string | null) ?? null;
       if (brands !== null && (!brand || !brands.includes(brand))) return reply({ error: "สินค้านี้อยู่นอกแบรนด์ที่คุณเห็นได้" }, 403);
+      if (hideP.has("sales")) return reply({ points: [], months: [], total: { units: 0, revenue: 0, first: null, last: null }, hidden: true });
       const r = await sb.rpc("pos_price_sales_history", { p_sku_id: ph || null, p_pos: phPos && UUID.test(phPos) ? phPos : null });
       if (r.error) throw Error(r.error.message);
       return reply(r.data);
@@ -58,7 +63,9 @@ export async function GET(req: NextRequest) {
       if (!d.dv && !d.pos) return reply({ error: "ไม่พบสินค้า" }, 404);
       const brand = (d.pos?.brand_id as string | null) ?? d.dv?.brand_id ?? null;
       if (brands !== null && (!brand || !brands.includes(brand))) return reply({ error: "สินค้านี้อยู่นอกแบรนด์ที่คุณเห็นได้" }, 403);
-      strip(d.pos);
+      strip(d.pos); strip(d.stats as Record<string, unknown> | null);
+      if (hideP.has("sales")) { d.monthly = []; d.by_branch = []; d.price_quality = null; }
+      if (hideP.has("stock")) d.stock = [];
       return reply({ ...d, show_cost: showCost });
     }
     const brand = sp.get("brand"), cond = sp.get("cond"), pos = sp.get("pos") ?? "all", sort = sp.get("sort") ?? "revenue";

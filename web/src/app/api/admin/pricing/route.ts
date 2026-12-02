@@ -217,7 +217,8 @@ export async function POST(req: NextRequest) {
     // ความรู้เพิ่มจากระบบ: ราคาอ้างอิง Dataverse · ราคาขายจริงเฉลี่ย 90 วัน · ชิ้นที่ขาย · ขายล่าสุด (ไม่มีข้อมูลลูกค้า)
     const skus = [...new Set(sample.map((r) => String(r.sku ?? "")).filter(Boolean))].slice(0, 60);
     const market: Record<string, unknown> = {};
-    if (skus.length) {
+    const hideP = c.authz.isSuperadmin ? [] : c.authz.field_access?.pricing ?? [];
+    if (skus.length && !hideP.some((k) => ["ref_price", "actual_price", "sales"].includes(k))) { // ไม่มีสิทธิ์เห็นราคาอ้างอิง/ขายจริง/ยอดขาย → AI ไม่ได้ข้อมูลนี้ด้วย
       const prods = (await sb.from("products").select("sku,dv_sku_id,brand_id").in("sku", skus)).data ?? [];
       const okProds = prods.filter((x) => c.brands === null || c.brands.includes(x.brand_id as string));
       const ids = okProds.map((x) => x.dv_sku_id).filter(Boolean) as string[];

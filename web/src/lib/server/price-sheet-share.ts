@@ -15,7 +15,7 @@ export type SharedSheet = {
 };
 
 /** brands: null = ไม่จำกัด · onlyEdited: แชร์เฉพาะแถวที่กรอก */
-export async function buildSharedSheet(sb: SupabaseClient, draft: SheetDraft, brands: string[] | null, onlyEdited = false): Promise<SharedSheet> {
+export async function buildSharedSheet(sb: SupabaseClient, draft: SheetDraft, brands: string[] | null, onlyEdited = false, hide: string[] = []): Promise<SharedSheet> {
   const editedIds = Object.keys(draft.edits ?? {});
   const scope = onlyEdited ? editedIds : draft.product_ids?.length ? [...new Set([...draft.product_ids, ...editedIds])] : null;
   let q = sb.from("products").select("id,sku,name_th,brand_id,category_id,price,is_active,dv_sku_id").order("sku").limit(5000);
@@ -43,7 +43,7 @@ export async function buildSharedSheet(sb: SupabaseClient, draft: SheetDraft, br
       const sp = (e.special ?? "").trim() ? parsePriceValue(e.special) : null;
       const final = sp && !("error" in sp) ? ruleValue(sp.mode, sp.value, list, parseRounding(e.rounding) ?? "baht") : nl > 0 ? nl : null;
       return { sku: p.sku as string, name: p.name_th as string, brand: bn.get(p.brand_id as string) ?? "", category: cn.get(p.category_id as string) ?? "", active: !!p.is_active,
-        list: Number(p.price) || 0, now: em.get(p.id as string) ?? (Number(p.price) || 0), ref: st?.ref_price ?? null, avg: st?.avg_price_90d != null ? Math.round(Number(st.avg_price_90d)) : null, edits: e, final };
+        list: Number(p.price) || 0, now: em.get(p.id as string) ?? (Number(p.price) || 0), ref: hide.includes("ref_price") ? null : st?.ref_price ?? null, avg: hide.includes("actual_price") || st?.avg_price_90d == null ? null : Math.round(Number(st.avg_price_90d)), edits: e, final };
     }),
   };
 }

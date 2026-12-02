@@ -8,6 +8,7 @@
 import { useMemo, useState } from "react";
 import { X, Search, Tag, Sheet, FileDown, FileUp, Layers, Check, Loader2, Store, PackagePlus, AlertTriangle, RotateCcw, Boxes } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { useDrawerWidth } from "@/components/admin/drawer-resize";
 import { formatTHB, formatInt } from "@/lib/money";
 import { SkuImage } from "@/components/sku-image";
 import { condName } from "@/components/admin/catalog-detail-drawer";
@@ -26,12 +27,14 @@ function Seg<T extends string>({ v, set, opts }: { v: T; set: (x: T) => void; op
 }
 function Sec({ title, children }: { title: string; children: React.ReactNode }) { return <div><p className="text-[11px] font-semibold text-muted uppercase tracking-wide mb-1.5">{title}</p>{children}</div>; }
 
-export function BulkPricingModal({ base, selectedCount, scope, setScope, posPrice, canCreate, includeNew, setIncludeNew, busy, progress, err, dialogMax, onRun, onClose }: {
+export function BulkPricingModal({ hideStock, hideSales, base, selectedCount, scope, setScope, posPrice, canCreate, includeNew, setIncludeNew, busy, progress, err, dialogMax, onRun, onClose }: {
+  /** สิทธิ์รายคอลัมน์: ซ่อนสต๊อก / ยอดขาย */ hideStock?: boolean; hideSales?: boolean;
   base: BulkRow[]; selectedCount: number; scope: "filtered" | "selected"; setScope: (s: "filtered" | "selected") => void; posPrice: (r: BulkRow) => Price;
   canCreate: boolean; includeNew: boolean; setIncludeNew: (v: boolean) => void; busy: boolean; progress: { done: number; total: number } | null; err: string; dialogMax: number;
   onRun: (kind: BulkKind, rows: BulkRow[]) => void; onClose: () => void;
 }) {
   const { L } = useI18n();
+  const dw = useDrawerWidth("bulk-pricing", 1000, 520);
   const [brands, setBrands] = useState<string[]>([]), [conds, setConds] = useState<string[]>([]);
   const [sale, setSale] = useState<"all" | "on" | "off" | "notin">("all"), [pstate, setPstate] = useState<"all" | "noprice" | "priced" | "promo" | "nopromo">("all");
   const [stock, setStock] = useState<"all" | "in" | "out">("all"), [sold, setSold] = useState<"all" | "sold" | "never">("all");
@@ -74,7 +77,8 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
 
   return (
     <div className="fixed inset-0 z-[80] bg-black/35 flex justify-end" onClick={busy ? undefined : onClose}>
-      <div className="w-full sm:w-[min(1000px,94vw)] h-full bg-surface border-l border-line shadow-pop flex flex-col overflow-hidden drawer-in" onClick={(e) => e.stopPropagation()}>
+      <div style={dw.style} className="relative h-full bg-surface border-l border-line shadow-pop flex flex-col overflow-hidden drawer-in" onClick={(e) => e.stopPropagation()}>
+        {dw.handle}
         {/* หัว */}
         <div className="relative px-5 py-4 bg-gradient-to-r from-brand via-[#22356B] to-[#4B3FB8] text-white">
           <div className="flex items-start gap-3">
@@ -117,8 +121,8 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
             <Sec title={L("ช่วงราคา (ราคาขายตอนนี้ หรือราคาอ้างอิง)", "Price range (selling or reference)", "价格区间")}>
               <div className="flex items-center gap-1.5"><input type="number" min={0} value={pmin} onChange={(e) => setPmin(e.target.value)} placeholder={L("ต่ำสุด ฿", "Min ฿", "最低 ฿")} className="flex-1 min-w-0 h-8 rounded-lg border border-line bg-surface px-2 text-[12.5px] tnum" /><span className="text-muted">–</span><input type="number" min={0} value={pmax} onChange={(e) => setPmax(e.target.value)} placeholder={L("สูงสุด ฿", "Max ฿", "最高 ฿")} className="flex-1 min-w-0 h-8 rounded-lg border border-line bg-surface px-2 text-[12.5px] tnum" /></div>
             </Sec>
-            <Sec title={L("สต๊อก", "Stock", "库存")}><Seg v={stock} set={setStock} opts={[["all", L("ทั้งหมด", "All", "全部"), null], ["in", L("มีสต๊อก", "In stock", "有货"), cnt("stock", (r) => n(r.on_hand) > 0)], ["out", L("ไม่มีสต๊อก", "No stock", "无货"), cnt("stock", (r) => n(r.on_hand) <= 0)]]} /></Sec>
-            <Sec title={L("ยอดขาย 90 วัน", "Sales in 90 days", "90 天销售")}><Seg v={sold} set={setSold} opts={[["all", L("ทั้งหมด", "All", "全部"), null], ["sold", L("ขายได้", "Sold", "有销售"), cnt("sold", (r) => n(r.units_90d) > 0)], ["never", L("ไม่มียอดขาย", "No sales", "无销售"), cnt("sold", (r) => n(r.units_90d) <= 0)]]} /></Sec>
+            {!hideStock ? <Sec title={L("สต๊อก", "Stock", "库存")}><Seg v={stock} set={setStock} opts={[["all", L("ทั้งหมด", "All", "全部"), null], ["in", L("มีสต๊อก", "In stock", "有货"), cnt("stock", (r) => n(r.on_hand) > 0)], ["out", L("ไม่มีสต๊อก", "No stock", "无货"), cnt("stock", (r) => n(r.on_hand) <= 0)]]} /></Sec> : null}
+            {!hideSales ? <Sec title={L("ยอดขาย 90 วัน", "Sales in 90 days", "90 天销售")}><Seg v={sold} set={setSold} opts={[["all", L("ทั้งหมด", "All", "全部"), null], ["sold", L("ขายได้", "Sold", "有销售"), cnt("sold", (r) => n(r.units_90d) > 0)], ["never", L("ไม่มียอดขาย", "No sales", "无销售"), cnt("sold", (r) => n(r.units_90d) <= 0)]]} /></Sec> : null}
           </div>
 
           {/* รายการ */}
@@ -136,8 +140,8 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
                   <th className="border-b border-line text-left font-medium px-2">{L("แบรนด์", "Brand", "品牌")}</th>
                   <th className="border-b border-line text-left font-medium px-2">{L("ระบบขาย", "POS", "POS")}</th>
                   <th className="border-b border-line text-right font-medium px-2">{L("ราคาตอนนี้", "Now", "当前")}</th>
-                  <th className="border-b border-line text-right font-medium px-2">{L("สต๊อก", "Stock", "库存")}</th>
-                  <th className="border-b border-line text-right font-medium px-2 pr-4">{L("ขาย 90 วัน", "Sold 90d", "90天")}</th>
+                  {!hideStock ? <th className="border-b border-line text-right font-medium px-2">{L("สต๊อก", "Stock", "库存")}</th> : null}
+                  {!hideSales ? <th className="border-b border-line text-right font-medium px-2 pr-4">{L("ขาย 90 วัน", "Sold 90d", "90天")}</th> : null}
                 </tr></thead>
                 <tbody>{matched.slice(0, 300).map((r) => { const off = excluded.has(r.key), p = now(r); return (
                   <tr key={r.key} className={`hover:bg-coral/[0.05] ${off ? "opacity-40" : ""}`}>
@@ -146,8 +150,8 @@ export function BulkPricingModal({ base, selectedCount, scope, setScope, posPric
                     <td className="border-b border-line/50 px-2 text-muted truncate max-w-[110px]" translate="no">{r.brand_name ?? "—"}</td>
                     <td className="border-b border-line/50 px-2">{r.pos_id ? (r.is_active ? <span className="text-[10.5px] px-1.5 py-px rounded-full bg-ok/12 text-ok">{L("เปิดขาย", "On", "在售")}</span> : <span className="text-[10.5px] px-1.5 py-px rounded-full bg-surface2 text-muted">{L("ปิดขาย", "Off", "未上架")}</span>) : <span className="text-[10.5px] px-1.5 py-px rounded-full border border-dashed border-line text-muted">{L("ยังไม่มี", "Not in", "未导入")}</span>}</td>
                     <td className="border-b border-line/50 px-2 text-right tnum">{p ? <span className={posPrice(r)?.rule_id ? "text-danger" : ""}>{formatTHB(p, false)}</span> : r.pos_id ? <span className="text-warn text-[11px]">{L("ไม่มีราคา", "none", "无")}</span> : <span className="text-muted">~{n(r.ref_price) ? formatTHB(n(r.ref_price), false) : "—"}</span>}</td>
-                    <td className="border-b border-line/50 px-2 text-right tnum text-muted">{n(r.on_hand) ? formatInt(n(r.on_hand)) : ""}</td>
-                    <td className="border-b border-line/50 px-2 pr-4 text-right tnum text-muted">{n(r.units_90d) ? formatInt(n(r.units_90d)) : ""}</td>
+                    {!hideStock ? <td className="border-b border-line/50 px-2 text-right tnum text-muted">{n(r.on_hand) ? formatInt(n(r.on_hand)) : ""}</td> : null}
+                    {!hideSales ? <td className="border-b border-line/50 px-2 pr-4 text-right tnum text-muted">{n(r.units_90d) ? formatInt(n(r.units_90d)) : ""}</td> : null}
                   </tr>); })}</tbody>
               </table>
               {matched.length > 300 ? <p className="text-center text-[11.5px] text-muted py-2">{L(`แสดง 300 จาก ${formatInt(matched.length)} — ทั้งหมดจะถูกส่งไป (กรองเพิ่มเพื่อดู/ติ๊กรายตัว)`, `Showing 300 of ${formatInt(matched.length)} — all will be sent`, `显示 300 / ${formatInt(matched.length)}`)}</p> : null}

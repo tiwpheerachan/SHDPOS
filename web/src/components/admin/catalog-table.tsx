@@ -11,6 +11,8 @@ import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { condName, condTone, type PosPrice } from "@/components/admin/catalog-detail-drawer";
 import { PriceDialog, type PosP } from "@/components/admin/price-dialog";
+import { useSession } from "@/lib/store/session";
+import { hiddenCols } from "@/lib/field-access";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -76,7 +78,10 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const gridRef = useRef<HTMLDivElement>(null);
   const brandLabel0 = (r: Row) => r.brand_name ? `${r.brand_name}` : L("ไม่มีแบรนด์", "No brand", "无品牌");
   const posPrice0 = (r: Row): PosPrice => { const p = r.pos_id ? posMap.get(r.pos_id) : null; return p ? { current_price: p.current_price, price: p.price, rule_id: p.rule_id, rule_name: p.rule_name, rule_ends_at: p.rule_ends_at, branch_rules: p.branch_rules } : null; };
-  const gcols = useMemo(() => catalogCols(L, perms.cost), [L, perms.cost]);
+  // สิทธิ์รายคอลัมน์ (ตั้งที่ ผู้ใช้ & สิทธิ์ › ข้อมูลที่เห็นได้ › สินค้าและราคา) — เซิร์ฟเวอร์ตัดข้อมูลแล้ว หน้าจอซ่อนคอลัมน์ให้ตรงกัน
+  const { employee } = useSession();
+  const noCols = useMemo(() => hiddenCols(employee?.field_access ?? null, "pricing"), [employee?.field_access]);
+  const gcols = useMemo(() => catalogCols(L, perms.cost).filter((c) => !noCols.has(c.key === "promo" ? "promo_cur" : c.key)), [L, perms.cost, noCols]);
   const typeOf = useCallback((k: string): ColType => gcols.find((c) => c.key === k)?.type ?? "text", [gcols]);
   const textOf = useCallback((r: Row, k: string) => cellTextOf(r, k, L, posPrice0, brandLabel0), [L, posMap]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtered = useMemo(() => applyColFilters(all, colFilters, textOf, typeOf), [all, colFilters, textOf, typeOf]);
@@ -259,6 +264,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {open ? <PriceDialog itemKey={open.key} title={open.title} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setOpen(null)} onSaved={onSaved} /> : null}
       {bulk && typeof bulk === "object" ? <PriceDialog title={L(`ตั้งราคา ${bulk.ids.length} รายการตามตัวกรอง`, `Pricing ${bulk.ids.length} filtered items`, `为筛选的 ${bulk.ids.length} 项定价`)} initialPosIds={bulk.ids} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setBulk(null)} onSaved={onSaved} /> : null}
       {bulk === "menu" ? <BulkPricingModal base={scopeRows()} selectedCount={selRows.length} scope={scope} setScope={setScope} posPrice={(r) => posPrice(r as Row)}
+        hideStock={noCols.has("stock")} hideSales={noCols.has("sold")}
         canCreate={perms.list} includeNew={includeNew} setIncludeNew={setIncludeNew} busy={bulkBusy} progress={makeProg} err={bulkErr} dialogMax={DIALOG_MAX}
         onClose={() => setBulk(null)}
         onRun={(kind, picked) => {

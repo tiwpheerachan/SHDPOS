@@ -8,7 +8,7 @@ export type FieldDef = { k: string; th: string; en: string; zh: string; group: s
 export type FieldPage = { th: string; en: string; zh: string; fields: FieldDef[] };
 export type FieldAccess = Record<string, string[]>;
 
-export const FIELD_PAGES: Record<"sales" | "customers", FieldPage> = {
+export const FIELD_PAGES: Record<"sales" | "customers" | "pricing", FieldPage> = {
   sales: {
     th: "ยอดขาย (ตาราง · แดชบอร์ด · รายงาน)", en: "Sales (sheet · dashboard · reports)", zh: "销售",
     fields: [
@@ -25,6 +25,18 @@ export const FIELD_PAGES: Record<"sales" | "customers", FieldPage> = {
       { k: "payment_ref", th: "เลขอ้างอิง / ธนาคาร / EDC", en: "Payment ref / bank / EDC", zh: "付款参考", group: "การชำระ", cols: ["pay_ref", "edc_bank", "payment_bank"] },
       { k: "sn", th: "Serial (SN)", en: "Serial numbers", zh: "序列号", group: "สินค้า", cols: ["sn", "l_sn"] },
       { k: "void_reason", th: "เหตุผลยกเลิก", en: "Void reason", zh: "作废原因", group: "สินค้า", cols: ["void_reason"] },
+    ],
+  },
+  // หน้าสินค้าและราคา (ตารางสินค้า · ตาราง Excel ตั้งราคา · แผงตั้งราคา · ตั้งราคาหลายรายการ · ลิงก์แชร์) — ข้อมูลอ่อนไหว
+  pricing: {
+    th: "สินค้าและราคา (ตารางสินค้า · ตาราง Excel · แผงตั้งราคา)", en: "Products & pricing (catalog · Excel sheet · price panel)", zh: "商品与价格",
+    fields: [
+      { k: "cost", th: "ต้นทุน / GP", en: "Cost / GP", zh: "成本/毛利", group: "ราคา", cols: ["cost", "gp"], hint: "ต้องมีสิทธิ์ดูต้นทุนด้วย" },
+      { k: "ref_price", th: "ราคาอ้างอิง (Dataverse) / ต่างจากอ้างอิง", en: "Reference price / vs ref.", zh: "参考价", group: "ราคา", cols: ["ref", "diff"] },
+      { k: "actual_price", th: "ราคาขายจริงเฉลี่ย", en: "Actual average selling price", zh: "实售均价", group: "ราคา", cols: ["a90", "avg"] },
+      { k: "promo", th: "ชื่อโปร / วันหมดโปร", en: "Promo name / end", zh: "促销名称/结束", group: "ราคา", cols: ["promo_cur", "promo_end"] },
+      { k: "sales", th: "ยอดขาย / ชิ้น / บิล / ขายล่าสุด / ประวัติขายตามราคา", en: "Sales / units / bills / last sold / sales by price", zh: "销售/件数/单数", group: "ยอดขาย", cols: ["u90", "r90", "b90", "br90", "last", "uall", "rall", "sold"], hint: "รวมกราฟ “ขายที่ราคาไหนได้เท่าไร”" },
+      { k: "stock", th: "สต๊อก / สาขาที่มีของ", en: "Stock / branches with stock", zh: "库存", group: "สต๊อก", cols: ["on_hand", "stock_br", "stock"] },
     ],
   },
   customers: {

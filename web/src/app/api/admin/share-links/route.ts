@@ -140,7 +140,7 @@ export async function POST(req: NextRequest) {
       const dr = (await sb.from("price_sheet_drafts").select("id,name,edits,product_ids,updated_at,version,owner_id").eq("id", id).maybeSingle()).data as SheetDraft | null;
       if (!dr) return reply({ error: "ไม่พบร่าง" }, 404);
       const a = aclBrands(await aclFor(c.email, c.authz, "sales.view")), s = visibleBrandIds(c.authz);
-      snapshot = await buildSharedSheet(sb, dr, a === null ? s : s === null ? a : a.filter((x) => s.includes(x)), b.only_edited === true);
+      snapshot = await buildSharedSheet(sb, dr, a === null ? s : s === null ? a : a.filter((x) => s.includes(x)), b.only_edited === true, c.authz.isSuperadmin ? [] : c.authz.field_access?.pricing ?? []);
     } else if (mode === "snapshot") {
       snapshot = b.snapshot;
       if (!snapshot || typeof snapshot !== "object") return reply({ error: "ไม่มีข้อมูลภาพนิ่ง" }, 400);

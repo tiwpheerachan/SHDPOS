@@ -14,7 +14,10 @@ import Link from "next/link";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import { X, Tag, Sparkles, History, CheckCircle2, AlertTriangle, Loader2, Store, Pause, Play, Ban, RotateCcw, Wand2, CalendarRange, ChevronLeft, Info, Search, Plus, Download, LineChart as LineIcon, Trash2 } from "lucide-react";
 import { SkuImage } from "@/components/sku-image";
+import { useSession } from "@/lib/store/session";
+import { hiddenCols } from "@/lib/field-access";
 import { useI18n } from "@/lib/i18n/provider";
+import { useDrawerWidth } from "@/components/admin/drawer-resize";
 import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
 import { PRICE_TYPE, ROUNDING, ruleValue, bkkStart, bkkEndExclusive, toBkkYmd, type PriceMode, type PriceType, type Rounding } from "@/lib/pricing/rules";
@@ -38,6 +41,10 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   posProducts: PosP[]; branches: Branch[]; perms: { list: boolean; period: boolean; cost: boolean }; onClose: () => void; onSaved: () => void;
 }) {
   const { L, locale } = useI18n();
+  const { employee } = useSession();
+  const dw = useDrawerWidth("price-panel", 1080, 560);
+  const noCols = useMemo(() => hiddenCols(employee?.field_access ?? null, "pricing"), [employee?.field_access]);
+  const showRef = !noCols.has("ref"), showAvg = !noCols.has("a90") && !noCols.has("sold"), showSales = !noCols.has("sold"), showCost = perms.cost && !noCols.has("cost");
   const toast = useToast();
   const posMap = useMemo(() => new Map(posProducts.map((p) => [p.id, p])), [posProducts]);
   const [mode, setGroupMode] = useState<string>("single");
@@ -267,7 +274,8 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[80] bg-black/35 flex justify-end" onClick={busy ? undefined : onClose}>
-      <div className="w-full sm:w-[min(1080px,94vw)] h-full bg-surface border-l border-line shadow-pop flex flex-col overflow-hidden drawer-in" onClick={(e) => e.stopPropagation()}>
+      <div style={dw.style} className="relative h-full bg-surface border-l border-line shadow-pop flex flex-col overflow-hidden drawer-in" onClick={(e) => e.stopPropagation()}>
+        {dw.handle}
         {/* หัว */}
         <div className="flex items-center gap-3 px-5 py-3 border-b border-line">
           <span className="w-10 h-10 rounded-xl overflow-hidden border border-line shrink-0"><SkuImage sku={fRow?.sku ?? list[0]?.sku} src={fRow?.image_url} iconSize={15} className="w-full h-full" /></span>
@@ -340,16 +348,16 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                       <th className="border-b border-line text-left font-medium px-2 py-2">{L("สินค้า / SKU", "Product / SKU", "商品 / SKU")}</th>
                       <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาปกติ", "List", "标价")}</th>
                       <th className="border-b border-line text-right font-medium px-2 py-2">{L("ขายตอนนี้", "Now", "当前")}</th>
-                      <th className="border-b border-line text-right font-medium px-2 py-2">{L("อ้างอิง", "Ref.", "参考")}</th>
-                      <th className="border-b border-line text-right font-medium px-2 py-2">{L("ขายจริง 90ว", "Sold 90d", "90天实售")}</th>
-                      {perms.cost ? <th className="border-b border-line text-right font-medium px-2 py-2">{L("ทุน", "Cost", "成本")}</th> : null}
+                      {showRef ? <th className="border-b border-line text-right font-medium px-2 py-2">{L("อ้างอิง", "Ref.", "参考")}</th> : null}
+                      {showAvg ? <th className="border-b border-line text-right font-medium px-2 py-2">{L("ขายจริง 90ว", "Sold 90d", "90天实售")}</th> : null}
+                      {showCost ? <th className="border-b border-line text-right font-medium px-2 py-2">{L("ทุน", "Cost", "成本")}</th> : null}
                       <th className="border-b border-line text-right font-medium px-2 py-2 bg-brand/[0.06] text-ink">{L("ราคาใหม่ ฿", "New price ฿", "新价 ฿")}</th>
                       <th className="border-b border-line text-right font-medium px-2 py-2">{L("เปลี่ยน", "Change", "变动")}</th>
                       <th className="border-b border-line text-left font-medium px-2 py-2">{L("ตรวจ", "Check", "检查")}</th>
                     </tr></thead>
                     <tbody>{list.map((s) => {
                       const c = calc(s), on = canPick(s) && sel.has(s.key), base = kind === "promo" ? c.lp : c.now;
-                      const gp = perms.cost && c.cost != null && c.next ? ((c.next / 1.07 - c.cost) / (c.next / 1.07)) * 100 : null;
+                      const gp = showCost && c.cost != null && c.next ? ((c.next / 1.07 - c.cost) / (c.next / 1.07)) * 100 : null;
                       return (
                         <tr key={s.key} className={`cursor-pointer ${!canPick(s) ? "opacity-50" : ""} ${focus === s.key ? "bg-brand/[0.04]" : ""}`} onClick={() => setFocus(s.key)}>
                           <td className={`${cell} pl-3 pr-1`}>{canPick(s) ? <input type="checkbox" checked={on} onChange={() => { const x = new Set(sel); if (on) x.delete(s.key); else x.add(s.key); setSel(x); }} onClick={(e) => e.stopPropagation()} className="accent-[rgb(var(--c-brand))]" /> : null}</td>
@@ -365,9 +373,9 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                           </td>
                           <td className={`${cell} text-right tnum whitespace-nowrap`}>{c.lp ? formatTHB(c.lp, false) : <span className="text-warn text-[11px]">{L("ยังไม่มี", "none", "无")}</span>}{scheds.filter((x) => x.product_id === s.pos_id).map((x) => <span key={x.id} className="block text-[10px] text-sky-600" title={x.reason}>→ {formatTHB(Number(x.price), false)} · {dtFull(x.effective_at)}</span>)}</td>
                           <td className={`${cell} text-right tnum whitespace-nowrap`}>{s.pos_id && c.now ? <>{c.now !== c.lp ? <span className="text-danger">{formatTHB(c.now, false)}</span> : formatTHB(c.now, false)}{pr(s).rule ? <span className="block text-[10px] text-danger truncate max-w-[110px]">{pr(s).rule}</span> : null}</> : "—"}</td>
-                          <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{c.ref ? formatTHB(c.ref, false) : "—"}</td>
-                          <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{n(s.avg_price_90d) ? <>{formatTHB(n(s.avg_price_90d), false)}<span className="block text-[10px]">{formatInt(n(s.units_90d))} {L("ชิ้น", "pcs", "件")}</span></> : "—"}</td>
-                          {perms.cost ? <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{c.cost != null ? formatTHB(c.cost, false) : "—"}</td> : null}
+                          {showRef ? <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{c.ref ? formatTHB(c.ref, false) : "—"}</td> : null}
+                          {showAvg ? <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{n(s.avg_price_90d) ? <>{formatTHB(n(s.avg_price_90d), false)}<span className="block text-[10px]">{formatInt(n(s.units_90d))} {L("ชิ้น", "pcs", "件")}</span></> : "—"}</td> : null}
+                          {showCost ? <td className={`${cell} text-right tnum whitespace-nowrap text-muted`}>{c.cost != null ? formatTHB(c.cost, false) : "—"}</td> : null}
                           <td className={`${cell} text-right bg-brand/[0.03]`}>
                             {canPick(s) ? <input type="number" min={0} inputMode="decimal" value={price[s.key] ?? ""} disabled={!on} onClick={(e) => e.stopPropagation()}
                               onChange={(e) => setPrice((x) => ({ ...x, [s.key]: e.target.value }))} placeholder={base ? String(base) : "—"}
@@ -504,8 +512,8 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
               </section>
             ) : null}
 
-            {/* ③ ข้อมูลราคา: กราฟ + ขายที่ราคาไหน + ช่วงราคาตามเวลา */}
-            <section className="mx-5 my-4 rounded-2xl border border-line p-4 space-y-3">
+            {/* ③ ข้อมูลราคา: กราฟ + ขายที่ราคาไหน + ช่วงราคาตามเวลา (ซ่อนถ้าไม่มีสิทธิ์เห็นยอดขาย) */}
+            {showSales ? <section className="mx-5 my-4 rounded-2xl border border-line p-4 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[13px] font-semibold flex items-center gap-1.5 mr-auto"><LineIcon size={14} className="text-muted" />{L("ราคาที่ผ่านมา และขายได้เท่าไร", "Past prices and what sold", "以往价格与销量")}{fRow ? <span className="font-normal text-muted text-[12px]"> · <span translate="no">{fRow.name}</span></span> : null}</p>
                 {list.length > 1 ? <select value={focus ?? ""} onChange={(e) => setFocus(e.target.value)} className="h-8 max-w-[260px] rounded-lg border border-line bg-surface px-2 text-[12px]">{list.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select> : null}
@@ -551,7 +559,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                   </div>
                 </div>
               </>)}
-            </section>
+            </section> : null}
           </div>
         ) : null}
 

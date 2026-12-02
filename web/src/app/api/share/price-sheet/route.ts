@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const dr = (await sb.from("price_sheet_drafts").select("id,name,edits,product_ids,updated_at,version,owner_id,status").eq("id", link.target_id).maybeSingle()).data as (SheetDraft & { status: string }) | null;
   if (!dr || dr.status === "archived") return reply({ error: "ร่างนี้ถูกลบแล้ว" }, 404);
   try {
-    const sheet = await buildSharedSheet(sb, dr, aclBrands(link.access?.sales ?? null));
+    const sheet = await buildSharedSheet(sb, dr, aclBrands(link.access?.sales ?? null), false, link.access?.fields?.pricing ?? []);
     return reply({ mode: "live", sheet });
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503); }
 }

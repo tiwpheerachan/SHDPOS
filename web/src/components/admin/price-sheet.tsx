@@ -10,6 +10,8 @@
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter, Columns3, ListChecks, Copy, Scissors, ClipboardPaste as PasteIcon, FilterX, ArrowDownAZ, ArrowUpZA, EyeOff, Hash, Rows3, PencilLine } from "lucide-react";
+import { useSession } from "@/lib/store/session";
+import { hiddenCols } from "@/lib/field-access";
 import { useI18n } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
@@ -121,7 +123,9 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
   // คอลัมน์ที่ซ่อน (เลือกแสดงได้ที่ปุ่ม "คอลัมน์") — ค่าเริ่มต้นซ่อนที่ไม่ค่อยใช้ ให้ตารางโล่ง
   const [hidden, setHidden] = useState<string[]>(() => store.get<string[]>(HIDDEN, ["cat", "cost", "type", "rounding"]));
   useEffect(() => { store.set(HIDDEN, hidden); }, [hidden]);
-  const cols = useMemo(() => baseCols.filter((c) => !hidden.includes(c.key) || c.key === "sku").map((c) => ({ ...c, w: widths[c.key] ?? c.w })), [baseCols, widths, hidden]);
+  const { employee } = useSession();
+  const noCols = useMemo(() => hiddenCols(employee?.field_access ?? null, "pricing"), [employee?.field_access]); // สิทธิ์รายคอลัมน์ (คอลัมน์ที่กรอกได้ไม่ถูกซ่อน)
+  const cols = useMemo(() => baseCols.filter((c) => (!hidden.includes(c.key) || c.key === "sku") && (c.edit || !noCols.has(c.key))).map((c) => ({ ...c, w: widths[c.key] ?? c.w })), [baseCols, widths, hidden, noCols]);
   const stickyLeft = useMemo(() => { const m: Record<string, number> = {}; let x = ROWNUM; for (const c of cols) if (c.sticky) { m[c.key] = x; x += c.w; } return m; }, [cols]);
   const typeOpts = useMemo(() => Object.values(PRICE_TYPE()).map((t) => t.label), []), roundOpts = useMemo(() => Object.values(ROUNDING()).map(shortLabel), []);
 
