@@ -9,7 +9,7 @@
 //   "ตรวจแล้วบันทึก" = ขั้นตอนนำเข้าเดียวกับไฟล์ Excel (ตรวจกฎ + AI → ยืนยัน → 1 ชุด ย้อนกลับได้)
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter, Columns3, ListChecks } from "lucide-react";
+import { Search, Undo2, Eraser, ArrowDownToLine, ClipboardPaste, ShieldCheck, X, Save, FilePlus2, FolderOpen, Share2, Download, History, Pencil, Trash2, Loader2, Cloud, CloudOff, ChevronDown, Check, RotateCcw, Filter, Columns3, ListChecks, Copy, Scissors, ClipboardPaste as PasteIcon, FilterX, ArrowDownAZ, ArrowUpZA, EyeOff, Hash, Rows3, PencilLine } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
@@ -19,6 +19,7 @@ import { parseBranches, parseDateCell, parsePriceValue, parseRounding, shortLabe
 import { MAP_HEAD, type PData, type PProd } from "@/components/admin/price-import";
 import { ShareCenter } from "@/components/admin/share-center";
 import { downloadSheetXlsx, safeFile } from "@/lib/price-sheet-xlsx";
+import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
 type EK = "new_list" | "special" | "start" | "end" | "branches" | "type" | "promo" | "rounding";
 const EDIT_KEYS: EK[] = ["new_list", "special", "start", "end", "branches", "type", "promo", "rounding"];
@@ -168,24 +169,33 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
     }
   }, [stats, bn, cn, L, evalRow, edits]);
 
-  const rows = useMemo(() => {
+  // ตัวกรองรายคอลัมน์ (มาตรฐานเดียวกับแท็บสินค้า — components/admin/xgrid)
+  const [colFilters, setColFilters] = useState<ColFilters>({});
+  const NUMK = ["cost", "list", "now", "ref", "avg", "final", "new_list"];
+  const colType = useCallback((k: string): ColType => (NUMK.includes(k) ? "number" : "text"), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const setColFilter = (k: string, f: ColFilter | null) => { setColFilters((x) => { const n2 = { ...x }; if (f) n2[k] = f; else delete n2[k]; return n2; }); };
+  // แถวตามตัวกรองหลัก (ยังไม่ใช้ตัวกรองรายคอลัมน์) — ใช้หาค่าในเมนูกรองแบบ Excel
+  const baseRows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    let r = data.products.filter((p) => (!picked.length || picked.includes(p.id) || changed(p.id)) && (!t || `${p.sku} ${p.name_th}`.toLowerCase().includes(t))
+    return data.products.filter((p) => (!picked.length || picked.includes(p.id) || changed(p.id)) && (!t || `${p.sku} ${p.name_th}`.toLowerCase().includes(t))
       && (!brand || p.brand_id === brand) && (!cat || p.category_id === cat) && (status === "all" || (status === "on") === p.is_active)
       && (priceState === "all" || (priceState === "noprice" ? n(p.price) <= 0 : n(p.current_price) !== n(p.price))) && (!onlyChanged || changed(p.id)));
+  }, [data.products, picked, q, brand, cat, status, priceState, onlyChanged, edits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => {
+    let r = applyColFilters(baseRows, colFilters, cellText, colType);
     if (sort) {
       const numeric = ["cost", "list", "now", "ref", "avg", "final", "new_list"].includes(sort.key);
       r = [...r].sort((a, b) => { const x = cellText(a, sort.key), y = cellText(b, sort.key); return (numeric ? (Number(x) || 0) - (Number(y) || 0) : x.localeCompare(y)) * sort.dir; });
     }
     return r;
-  }, [data.products, picked, q, brand, cat, status, priceState, onlyChanged, sort, cellText]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [baseRows, sort, cellText, colFilters, colType]);
 
   // ── ร่างบนเซิร์ฟเวอร์ ──
   const [drafts, setDrafts] = useState<DraftMeta[] | null>(null), [menu, setMenu] = useState<null | "open" | "filter" | "fill" | "cols">(null), [panel, setPanel] = useState<null | "history" | "share">(null);
   const [hist, setHist] = useState<{ versions: Ver[]; events: Ev[]; names: Record<string, string> } | null>(null);
   const loadList = useCallback(async () => { try { const r = await fetch("/api/admin/price-sheets", { cache: "no-store" }); const j = await r.json(); if (r.ok) setDrafts(j.drafts); } catch { /* ออฟไลน์ */ } }, []);
   useEffect(() => { void loadList(); }, [loadList]);
-  const filtersNow = () => ({ q, brand, cat, status, priceState, onlyChanged, sort });
+  const filtersNow = () => ({ q, brand, cat, status, priceState, onlyChanged, sort, colFilters });
   const openDraft = useCallback(async (id: string) => {
     try {
       const r = await fetch(`/api/admin/price-sheets?id=${id}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error);
@@ -193,7 +203,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       undo.current = []; setEditsRaw(d.edits ?? {}); setDirty(false); setSaving("saved"); setSavedAt(d.updated_at);
       setDraft({ id: d.id, name: d.name, version: d.version, can_edit: j.can_edit, mine: j.mine });
       if (d.col_widths && Object.keys(d.col_widths).length) setWidths(d.col_widths);
-      const f = d.filters ?? {}; setQ(f.q ?? ""); setBrand(f.brand ?? ""); setCat(f.cat ?? ""); setStatus(f.status ?? "all"); setPriceState(f.priceState ?? "all"); setOnlyChanged(!!f.onlyChanged); setSort(f.sort ?? null);
+      const f = d.filters ?? {}; setQ(f.q ?? ""); setBrand(f.brand ?? ""); setCat(f.cat ?? ""); setStatus(f.status ?? "all"); setPriceState(f.priceState ?? "all"); setOnlyChanged(!!f.onlyChanged); setSort(f.sort ?? null); setColFilters(f.colFilters ?? {});
       setPicked(d.product_ids ?? []); setScopeOpen(false); setHist({ versions: j.versions, events: j.events, names: j.names }); setMenu(null);
       const u = new URL(window.location.href); u.searchParams.set("draft", d.id); window.history.replaceState(null, "", u);
     } catch (e) { toast.push({ tone: "danger", title: L("เปิดร่างไม่สำเร็จ", "Couldn't open draft", "打开草稿失败"), body: e instanceof Error ? e.message : String(e) }); }
@@ -290,6 +300,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
     const mod = e.metaKey || e.ctrlKey, k = e.key;
     if (mod && k.toLowerCase() === "s") { e.preventDefault(); if (draft) void saveDraft(); else void saveAs(); return; }
     if (mod && k.toLowerCase() === "c") { e.preventDefault(); void copy(); return; }
+    if (mod && k.toLowerCase() === "x") { e.preventDefault(); void copy().then(() => clear()); return; }
     if (mod && k.toLowerCase() === "d") { e.preventDefault(); fillDown(); return; }
     if (mod && k.toLowerCase() === "z") { e.preventDefault(); doUndo(); return; }
     if (mod && k.toLowerCase() === "a") { e.preventDefault(); setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); return; }
@@ -302,6 +313,42 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
     else if (k === "Enter" || k === "F2" || (k === " " && cols[sel.c]?.kind)) { e.preventDefault(); if (k === "Enter" && !cols[sel.c]?.edit) move(sel.r + 1, sel.c); else startEdit(); }
     else if (k === "Delete" || k === "Backspace") { e.preventDefault(); clear(); }
     else if (k.length === 1 && !e.altKey) { e.preventDefault(); startEdit(k); }
+  };
+
+  // ── เมนูหัวคอลัมน์ + คลิกขวา (มาตรฐานเดียวกับแท็บสินค้า) ──
+  const [hmenu, setHmenu] = useState<{ x: number; y: number; key: string } | null>(null);
+  const [cmenu, setCmenu] = useState<{ x: number; y: number; r: number; c: number } | null>(null);
+  const openHead = (e: React.MouseEvent, key: string) => { e.preventDefault(); e.stopPropagation(); const rc = (e.currentTarget as HTMLElement).closest("th")!.getBoundingClientRect(); setHmenu({ x: rc.left, y: rc.bottom + 2, key }); };
+  const valuesFor = (k: string) => { const { [k]: _o, ...rest } = colFilters; void _o; return applyColFilters(baseRows, rest, cellText, colType).map((p) => cellText(p, k)); };
+  const [flashMsg, setFlashMsg] = useState("");
+  const flash = (m: string) => { setFlashMsg(m); setTimeout(() => setFlashMsg(""), 1600); };
+  const ctxItems = (r: number, c: number): CtxItem[] => {
+    const p = rows[r], col = cols[c]; if (!p || !col) return [];
+    const v = cellText(p, col.key), multi = range.r2 > range.r1 || range.c2 > range.c1, canEditCol = editable && !!col.edit;
+    const show = v === "" ? L("(ว่าง)", "(blank)", "（空白）") : v.length > 24 ? `${v.slice(0, 24)}…` : v, key = v.trim() === "" ? "(ว่าง)" : v.trim();
+    const rangeHasEdit = cols.slice(range.c1, range.c2 + 1).some((x) => x.edit) && editable;
+    return [
+      { header: `${p.sku} · ${col.label}` },
+      { label: multi ? L(`คัดลอก (${(range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1)} ช่อง)`, "Copy selection", "复制选区") : L("คัดลอก", "Copy", "复制"), icon: <Copy size={13} />, hint: "⌘C", onClick: () => { void copy().then(() => flash(L("คัดลอกแล้ว", "Copied", "已复制"))); } },
+      { label: L("ตัด", "Cut", "剪切"), icon: <Scissors size={13} />, hint: "⌘X", disabled: !rangeHasEdit, onClick: () => { void copy().then(() => clear()); } },
+      { label: L("วาง", "Paste", "粘贴"), icon: <PasteIcon size={13} />, hint: "⌘V", disabled: !rangeHasEdit, onClick: () => { void navigator.clipboard.readText().then((t) => paste(t)).catch(() => flash(L("เบราว์เซอร์ไม่อนุญาต — ใช้ ⌘V แทน", "Browser blocked — use ⌘V", "浏览器禁止 — 请用 ⌘V"))); } },
+      { label: L("ล้างค่า", "Clear contents", "清除内容"), icon: <Eraser size={13} />, hint: "Del", disabled: !rangeHasEdit, onClick: clear },
+      ...(canEditCol ? [{ label: col.kind ? L("เลือกค่า…", "Choose…", "选择…") : L("แก้ไขช่อง", "Edit cell", "编辑单元格"), icon: <PencilLine size={13} />, hint: "F2", onClick: () => startEdit() },
+        { label: L("เติมลง (ค่าบนสุดของช่วง)", "Fill down", "向下填充"), icon: <ArrowDownToLine size={13} />, hint: "⌘D", disabled: !multi, onClick: fillDown },
+        { label: L(`ใส่ “${show}” ทั้งคอลัมน์ (${formatInt(rows.length)} แถวที่แสดง)`, `Fill “${show}” down the column`, `整列填入“${show}”`), icon: <ArrowDownToLine size={13} />, disabled: v === "", onClick: () => setCells(rows.map((_, rr) => ({ r: rr, c, v }))) },
+        { label: L("ล้างทุกช่องที่กรอกในแถวนี้", "Clear all entries in this row", "清除本行所有填写"), icon: <Eraser size={13} />, danger: true, disabled: !changed(p.id), onClick: () => commit((cur) => { const x = { ...cur }; delete x[p.id]; return x; }) }] : []),
+      "sep",
+      { label: L("คัดลอก SKU", "Copy SKU", "复制 SKU"), icon: <Hash size={13} />, onClick: () => { void copyText(p.sku).then(() => flash(L("คัดลอก SKU แล้ว", "SKU copied", "已复制 SKU"))); } },
+      { label: L("คัดลอกทั้งแถว (พร้อมหัวคอลัมน์)", "Copy whole row (with headers)", "复制整行"), icon: <Rows3 size={13} />, onClick: () => { void copyText(`${cols.map((x) => x.label).join("\t")}\n${cols.map((x) => cellText(p, x.key)).join("\t")}`).then(() => flash(L("คัดลอกแถวแล้ว", "Row copied", "已复制行"))); } },
+      { label: L(`คัดลอกทั้งคอลัมน์ “${col.label}”`, `Copy column “${col.label}”`, "复制整列"), icon: <Columns3 size={13} />, onClick: () => { void copyText([col.label, ...rows.map((x) => cellText(x, col.key))].join("\n")).then(() => flash(L("คัดลอกคอลัมน์แล้ว", "Column copied", "已复制列"))); } },
+      "sep",
+      { label: L(`กรองเฉพาะ “${show}”`, `Filter to “${show}”`, `仅筛选“${show}”`), icon: <Filter size={13} />, onClick: () => setColFilter(col.key, { ...(colFilters[col.key] ?? {}), values: [key] }) },
+      { label: L(`ไม่เอา “${show}”`, `Exclude “${show}”`, `排除“${show}”`), icon: <FilterX size={13} />, onClick: () => { const d = [...new Set(valuesFor(col.key).map((x) => (x.trim() === "" ? "(ว่าง)" : x.trim())))]; setColFilter(col.key, { ...(colFilters[col.key] ?? {}), values: (colFilters[col.key]?.values ?? d).filter((x) => x !== key) }); } },
+      ...(isActive(colFilters[col.key]) ? [{ label: L(`ล้างตัวกรอง “${col.label}”`, `Clear filter on “${col.label}”`, "清除筛选"), icon: <X size={13} />, onClick: () => setColFilter(col.key, null) }] : []),
+      { label: colType(col.key) === "number" ? L("เรียงน้อย → มาก", "Sort ascending", "升序") : L("เรียง ก → ฮ / A → Z", "Sort A → Z", "升序"), icon: <ArrowDownAZ size={13} />, onClick: () => setSort({ key: col.key, dir: 1 }) },
+      { label: colType(col.key) === "number" ? L("เรียงมาก → น้อย", "Sort descending", "降序") : L("เรียง ฮ → ก / Z → A", "Sort Z → A", "降序"), icon: <ArrowUpZA size={13} />, onClick: () => setSort({ key: col.key, dir: -1 }) },
+      ...(col.key !== "sku" ? ["sep" as const, { label: L(`ซ่อนคอลัมน์ “${col.label}”`, `Hide column “${col.label}”`, "隐藏列"), icon: <EyeOff size={13} />, onClick: () => setHidden((h) => [...h, col.key]) }] : []),
+    ];
   };
 
   // ── ปรับความกว้างคอลัมน์ ──
@@ -492,6 +539,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       </div>
       {menu ? <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} /> : null}
 
+      <FilterChips filters={colFilters} label={(k) => baseCols.find((c) => c.key === k)?.label ?? k} typeOf={colType} onClear={(k) => setColFilter(k, null)} onClearAll={() => setColFilters({})} count={rows.length} total={baseRows.length} />
       {/* แถบสูตร */}
       <div className="flex items-stretch rounded-lg border border-line bg-surface text-[12.5px] overflow-hidden">
         <span className="w-16 shrink-0 px-2 py-1 border-r border-line font-mono text-center bg-surface2/60">{active?.addr ?? ""}</span>
@@ -521,15 +569,17 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                 {cols.map((c, ci) => {
                   const colSel = range.c1 <= ci && ci <= range.c2, g = GROUP[groupOf(c)];
                   return (
-                    <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined}
-                      className={`${c.sticky ? "sticky z-30" : ""} relative border-b border-r ${g.cellBorder} px-2 py-1 align-bottom font-normal ${g.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
+                    <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined} onContextMenu={(e) => openHead(e, c.key)}
+                      className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r ${g.cellBorder} pl-2 pr-5 py-1 align-bottom font-normal ${g.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
                       <span onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }} className={`block text-[9.5px] leading-none mb-1 cursor-pointer ${colSel ? "font-bold" : ""} ${g.letter}`}>{letter(ci)}</span>
                       <span onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))} title={L("คลิกเพื่อเรียง", "Click to sort", "点击排序")}
                         className="block cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] font-semibold">
                         {c.edit ? <Pencil size={9} className="inline mr-1 -mt-0.5 opacity-80" /> : null}{c.label}{c.kind ? <ChevronDown size={10} className="inline ml-0.5 opacity-70" /> : null}{sort?.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</span>
+                      <button onClick={(e) => openHead(e, c.key)} title={L("เรียง / กรอง", "Sort / filter", "排序 / 筛选")}
+                        className={`absolute right-1 bottom-1.5 h-4 w-4 grid place-items-center rounded ${isActive(colFilters[c.key]) ? "bg-coral text-white" : "opacity-60 group-hover/h:opacity-100 hover:bg-black/10"}`}>{isActive(colFilters[c.key]) ? <Filter size={9} /> : <ChevronDown size={11} />}</button>
                       <span onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); resizing.current = { key: c.key, x: e.clientX, w: c.w }; document.body.style.cursor = "col-resize"; }}
-                        onDoubleClick={() => setWidths((w) => { const x = { ...w }; delete x[c.key]; return x; })}
-                        title={L("ลากเพื่อปรับความกว้าง · ดับเบิลคลิก = ค่าเดิม", "Drag to resize · double-click to reset", "拖动调整宽度 · 双击重置")}
+                        onDoubleClick={() => setWidths((w) => ({ ...w, [c.key]: fitWidth(rows.map((r) => cellText(r, c.key)), c.label) }))}
+                        title={L("ลากเพื่อปรับ · ดับเบิลคลิก = พอดีเนื้อหา", "Drag to resize · double-click to auto-fit", "拖动调整 · 双击自适应")}
                         className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-coral/60" />
                     </th>);
                 })}
@@ -548,7 +598,8 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                       const numeric = c.right && txt !== "" && !Number.isNaN(Number(txt));
                       return (
                         <td key={c.key} data-cell={`${r}-${ci}`} style={c.sticky ? { left: stickyLeft[c.key] } : undefined}
-                          onMouseDown={(e) => { if (isEd) return; box.current?.focus(); if (e.shiftKey) setSel({ r, c: ci }); else { setSel({ r, c: ci }); setAnchor({ r, c: ci }); } dragging.current = true; }}
+                          onContextMenu={(e) => { e.preventDefault(); if (isEd) return; box.current?.focus(); if (!on) { setSel({ r, c: ci }); setAnchor({ r, c: ci }); } setCmenu({ x: e.clientX, y: e.clientY, r, c: ci }); }}
+                          onMouseDown={(e) => { if (isEd || e.button === 2) return; box.current?.focus(); if (e.shiftKey) setSel({ r, c: ci }); else { setSel({ r, c: ci }); setAnchor({ r, c: ci }); } dragging.current = true; }}
                           onMouseEnter={() => { if (dragging.current) setSel({ r, c: ci }); }}
                           onDoubleClick={() => { setSel({ r, c: ci }); setAnchor({ r, c: ci }); if (editable && c.edit) setEditing({ r, c: ci, v: txt }); }}
                           title={c.key === "check" || c.key === "name" || c.key === "branches" ? txt : undefined}
@@ -621,6 +672,11 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
           </div>
         </div>
       ) : null}
+      {hmenu ? (() => { const hc = baseCols.find((x) => x.key === hmenu.key); return hc ? <ColumnMenu x={hmenu.x} y={hmenu.y} label={hc.label} type={colType(hc.key)} values={valuesFor(hc.key)} filter={colFilters[hc.key]} sortDir={sort?.key === hc.key ? sort.dir : null}
+        onSort={(d) => setSort(d ? { key: hc.key, dir: d } : null)} onFilter={(f) => setColFilter(hc.key, f)} onClose={() => setHmenu(null)}
+        onHide={hc.key === "sku" ? undefined : () => setHidden((h) => [...h, hc.key])} onAutoFit={() => setWidths((w) => ({ ...w, [hc.key]: fitWidth(rows.map((r) => cellText(r, hc.key)), hc.label) }))} /> : null; })() : null}
+      {cmenu ? <ContextMenu x={cmenu.x} y={cmenu.y} items={ctxItems(cmenu.r, cmenu.c)} onClose={() => setCmenu(null)} /> : null}
+      {flashMsg ? <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[130] rounded-lg bg-ink text-surface text-[12px] px-3 py-1.5 shadow-pop">{flashMsg}</div> : null}
       {panel === "share" && draft ? <ShareCenter kind="price_sheet" id={draft.id} publicPath="/share/price-sheet/" snapshot={() => ({ server: true })} onClose={() => setPanel(null)} onChanged={() => void loadList()} /> : null}
     </div>
   );

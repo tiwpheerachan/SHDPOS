@@ -6,7 +6,7 @@
 //   ยอดขายรายสินค้าอยู่ที่หน้า ยอดขาย → แท็บสินค้า
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X, Sheet, Columns3 } from "lucide-react";
+import { Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X, Sheet, Columns3, Copy, Hash, Type, Filter, FilterX, ArrowDownAZ, ArrowUpZA, Image as ImageIcon, EyeOff } from "lucide-react";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { condName, condTone, type PosPrice } from "@/components/admin/catalog-detail-drawer";
@@ -14,6 +14,7 @@ import { PriceDialog, type PosP } from "@/components/admin/price-dialog";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
+import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
 type Row = {
   key: string; sku_id: string | null; sku: string; sku_code: string; name: string; name_en: string | null; brand_id: string | null; brand_name: string | null; brand_origin: string | null;
@@ -39,9 +40,11 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const [q, setQ] = useState(""), [qd, setQd] = useState("");
   const [brand, setBrand] = useState(""), [cond, setCond] = useState("normal"), [pos, setPos] = useState("all"), [sort, setSort] = useState("revenue");
   const [view, setView] = useState<"table" | "grid">("table");
-  const [rows, setRows] = useState<Row[]>([]), [total, setTotal] = useState(0), [summary, setSummary] = useState<Summary | null>(null);
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [more, setMore] = useState(false);
+  // ข้อมูลทั้งชุดตามตัวกรองหลัก (ค้นหา/แบรนด์/สภาพ/สถานะ POS) — ดึงทีละ 5,000 แถว แล้วกรองคอลัมน์/เรียง/แบ่งหน้าในเครื่อง (ตัวกรองเห็นทุกแถว ไม่ใช่แค่หน้าที่เปิด)
+  const [all, setAll] = useState<Row[]>([]), [summary, setSummary] = useState<Summary | null>(null);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [progress, setProgress] = useState<{ got: number; total: number } | null>(null);
   const [page, setPage] = useState(0), [pageSize, setPageSize] = useState(() => { try { return Number(localStorage.getItem("catalog.pageSize")) || 100; } catch { return 100; } });
+  const [colFilters, setColFilters] = useState<ColFilters>({}), [colSort, setColSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [open, setOpen] = useState<{ key: string; title: string } | null>(null);
   const [bulk, setBulk] = useState<null | "menu" | { ids: string[] }>(null), [bulkBusy, setBulkBusy] = useState(false), [bulkErr, setBulkErr] = useState("");
   const [box, setBox] = useState<{ sku: string; title: string; src: string | null } | null>(null);
@@ -50,42 +53,52 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const posMap = useMemo(() => new Map(posProducts.map((p) => [p.id, p])), [posProducts]);
   useEffect(() => { const qq = new URLSearchParams(window.location.search).get("q"); if (qq) { setQ(qq); setQd(qq); } try { const v = localStorage.getItem("catalog.view"); if (v === "grid" || v === "table") setView(v); } catch { /* ไม่มี storage */ } }, []);
   useEffect(() => { const t = setTimeout(() => setQd(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  const params = useCallback((offset: number, limit = PAGE) => new URLSearchParams({ ...(qd ? { q: qd } : {}), ...(brand ? { brand } : {}), ...(cond ? { cond } : {}), pos, sort, limit: String(limit), offset: String(offset) }), [qd, brand, cond, pos, sort]);
-  // แบ่งหน้า (หน้าละ 50/100/200 แถว) — เปลี่ยนตัวกรอง = กลับหน้าแรก
-  const load = useCallback(async (pg: number) => {
+  const params = useCallback((offset: number, limit = PAGE) => new URLSearchParams({ ...(qd ? { q: qd } : {}), ...(brand ? { brand } : {}), ...(cond ? { cond } : {}), pos, sort: "revenue", limit: String(limit), offset: String(offset), bulk: "1" }), [qd, brand, cond, pos]);
+  const load = useCallback(async () => {
     const my = ++seq.current;
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setProgress(null);
     try {
-      const r = await fetch(`/api/admin/catalog?${params(pg * pageSize, pageSize)}`, { cache: "no-store" });
-      const j = await r.json(); if (r.status === 401) throw Error(L("เซสชันหมดอายุ — รีเฟรชหน้าแล้วล็อกอินใหม่", "Session expired — refresh and sign in", "会话已过期")); if (!r.ok) throw Error(j.error);
-      if (my !== seq.current) return;
-      setRows(j.rows); setTotal(j.total); setSummary(j.summary); setPage(pg);
-      gridRef.current?.scrollTo({ top: 0 });
+      let got: Row[] = [], total = 0;
+      for (let off = 0; off < 60000; off += 5000) {
+        const r = await fetch(`/api/admin/catalog?${params(off, 5000)}`, { cache: "no-store" });
+        const j = await r.json().catch(() => ({})); if (r.status === 401) throw Error(L("เซสชันหมดอายุ — รีเฟรชหน้าแล้วล็อกอินใหม่", "Session expired — refresh and sign in", "会话已过期")); if (!r.ok) throw Error(j.error);
+        if (my !== seq.current) return;
+        got = [...got, ...(j.rows as Row[])]; total = j.total;
+        if (off === 0) setSummary(j.summary);
+        setAll(got); setProgress({ got: got.length, total });
+        if (got.length >= total || (j.rows as Row[]).length < 5000) break;
+      }
     } catch (e) { if (my === seq.current) setErr(e instanceof Error ? e.message : String(e)); }
-    finally { if (my === seq.current) { setBusy(false); setMore(false); } }
-  }, [params, pageSize, L]);
-  useEffect(() => { void load(0); }, [qd, brand, cond, pos, sort, pageSize]); // eslint-disable-line react-hooks/exhaustive-deps
+    finally { if (my === seq.current) { setBusy(false); setProgress(null); } }
+  }, [params, L]);
+  useEffect(() => { setPage(0); void load(); }, [qd, brand, cond, pos]); // eslint-disable-line react-hooks/exhaustive-deps
   const gridRef = useRef<HTMLDivElement>(null);
+  const brandLabel0 = (r: Row) => r.brand_name ? `${r.brand_name}` : L("ไม่มีแบรนด์", "No brand", "无品牌");
+  const posPrice0 = (r: Row): PosPrice => { const p = r.pos_id ? posMap.get(r.pos_id) : null; return p ? { current_price: p.current_price, price: p.price, rule_id: p.rule_id, rule_name: p.rule_name, rule_ends_at: p.rule_ends_at, branch_rules: p.branch_rules } : null; };
+  const gcols = useMemo(() => catalogCols(L, perms.cost), [L, perms.cost]);
+  const typeOf = useCallback((k: string): ColType => gcols.find((c) => c.key === k)?.type ?? "text", [gcols]);
+  const textOf = useCallback((r: Row, k: string) => cellTextOf(r, k, L, posPrice0, brandLabel0), [L, posMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = useMemo(() => applyColFilters(all, colFilters, textOf, typeOf), [all, colFilters, textOf, typeOf]);
+  const sorted = useMemo(() => {
+    if (!colSort) return filtered;
+    const t = typeOf(colSort.key);
+    return [...filtered].sort((a, b) => { const x = textOf(a, colSort.key), y = textOf(b, colSort.key); if (x === "" && y !== "") return 1; if (y === "" && x !== "") return -1; return (t === "number" ? (Number(x) || 0) - (Number(y) || 0) : x.localeCompare(y)) * colSort.dir; });
+  }, [filtered, colSort, textOf, typeOf]);
+  const total = sorted.length;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  useEffect(() => { if (page >= pages) setPage(0); }, [pages]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => sorted.slice(page * pageSize, (page + 1) * pageSize), [sorted, page, pageSize]);
+  const setFilter = (k: string, f: ColFilter | null) => { setColFilters((x) => { const n = { ...x }; if (f) n[k] = f; else delete n[k]; return n; }); setPage(0); };
+  const valuesFor = useCallback((k: string) => { const { [k]: _omit, ...rest } = colFilters; void _omit; return applyColFilters(all, rest, textOf, typeOf).map((r) => textOf(r, k)); }, [all, colFilters, textOf, typeOf]);
+  const goPage = (pg: number) => { setPage(Math.max(0, Math.min(pages - 1, pg))); gridRef.current?.scrollTo({ top: 0 }); };
 
   const setV = (v: "table" | "grid") => { setView(v); try { localStorage.setItem("catalog.view", v); } catch { /* ไม่มี storage */ } };
-  const posPrice = (r: Row): PosPrice => { const p = r.pos_id ? posMap.get(r.pos_id) : null; return p ? { current_price: p.current_price, price: p.price, rule_id: p.rule_id, rule_name: p.rule_name, rule_ends_at: p.rule_ends_at, branch_rules: p.branch_rules } : null; };
-  const brandLabel = (r: Row) => r.brand_name ? `${r.brand_name}` : L("ไม่มีแบรนด์", "No brand", "无品牌");
-  const filteredPosIds = async () => {
-    const ids: string[] = [];
-    for (let off = 0; off < Math.min(total, 3000); off += 200) {
-      const r = await fetch(`/api/admin/catalog?${params(off, 200)}`, { cache: "no-store" }); const j = await r.json().catch(() => ({}));
-      if (r.status === 401) throw Error(L("เซสชันหมดอายุ — กรุณาเข้าสู่ระบบใหม่ (รีเฟรชหน้าแล้วล็อกอิน) ร่างในตาราง Excel ยังอยู่", "Session expired — please sign in again (refresh and log in). Your sheet draft is kept.", "会话已过期 — 请重新登录（刷新后登录），表格草稿仍保留"));
-      if (!r.ok) throw Error(j.error ?? L("โหลดรายการไม่สำเร็จ", "Couldn't load the list", "加载列表失败"));
-      for (const x of j.rows as Row[]) if (x.pos_id) ids.push(x.pos_id);
-      if (j.rows.length < 200) break;
-    }
-    return [...new Set(ids)];
-  };
+  const posPrice = posPrice0, brandLabel = brandLabel0;
+  // ตั้งราคาหลายรายการ / ดาวน์โหลด = ตามที่กรองอยู่จริง (รวมตัวกรองคอลัมน์)
+  const filteredPosIds = async () => [...new Set(sorted.map((r) => r.pos_id).filter(Boolean) as string[])].slice(0, 5000);
   const exportXls = async () => {
     setExporting(true);
     try {
-      const all: Row[] = [];
-      for (let off = 0; off < Math.min(total, 5000); off += 200) { const r = await fetch(`/api/admin/catalog?${params(off, 200)}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); all.push(...j.rows); if (j.rows.length < 200) break; }
       downloadExcel(stampFilename("catalog"), [
         { key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "brand", label: L("แบรนด์", "Brand", "品牌"), map: (r: Row) => r.brand_name ?? "" },
         { key: "cond", label: L("สภาพ", "Condition", "状态"), map: (r: Row) => condName(L, r.cond, r.cond_grade) },
@@ -98,7 +111,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
         { key: "stock", label: L("สต๊อก POS", "POS stock", "POS 库存"), map: (r: Row) => n(r.on_hand) },
         { key: "last", label: L("ขายล่าสุด", "Last sold", "最近售出"), map: (r: Row) => r.last_sold ?? "" },
         { key: "sku_id", label: "sku_id", map: (r: Row) => r.sku_id ?? "" },
-      ], all, L("แคตตาล็อกสินค้า", "Product catalog", "商品目录"));
+      ], sorted, L("แคตตาล็อกสินค้า", "Product catalog", "商品目录"));
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setExporting(false); }
   };
 
@@ -106,14 +119,13 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const seg = (v: string, cur: string, set: (x: string) => void, label: string, count?: number) => (
     <button key={v} onClick={() => set(v)} className={`h-8 px-3 rounded-[10px] text-[12px] whitespace-nowrap ${cur === v ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{label}{count != null ? <span className="ml-1 text-[10.5px] text-muted tnum">{formatInt(count)}</span> : null}</button>
   );
-  const maxRev = Math.max(1, ...rows.map((r) => n(r.revenue_90d)));
   const dateFmt = (s: string | null) => (s ? new Date(`${s}T12:00:00+07:00`).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "—");
 
   return (
     <div className="space-y-3">
       {/* สรุป */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} />
+        <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} sub={total !== all.length ? L(`จาก ${formatInt(all.length)}`, `of ${formatInt(all.length)}`, `共 ${formatInt(all.length)}`) : undefined} />
         <Tile icon={<Store size={14} />} label={L("อยู่ใน POS · เปิดขาย", "In POS · on sale", "已在 POS · 在售")} value={`${formatInt(summary?.in_pos ?? 0)} · ${formatInt(summary?.active ?? 0)}`} />
         <Tile icon={<Tag size={14} />} label={L("อยู่ใน POS แต่ยังไม่มีราคา", "In POS, no price", "POS 无价格")} value={formatInt(summary?.noprice ?? 0)} warn={(summary?.noprice ?? 0) > 0} />
         <Tile icon={<Sparkles size={14} />} label={L("กำลังใช้ราคาโปร", "On promo now", "促销中")} value={formatInt(posProducts.filter((p) => p.rule_id).length)} />
@@ -128,7 +140,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             <option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>
             {brands.map((b) => <option key={b.id} value={b.id}>{b.name}{b.origin === "dataverse_auto" ? ` · ${L("อัตโนมัติ", "auto", "自动")}` : ""}</option>)}
           </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value)} className={sel}>
+          <select value={sort} onChange={(e) => { setSort(e.target.value); setColSort(({ revenue: { key: "r90", dir: -1 }, price: { key: "now", dir: -1 }, stock: { key: "on_hand", dir: -1 }, name: { key: "name", dir: 1 } } as Record<string, { key: string; dir: 1 | -1 }>)[e.target.value] ?? null); }} className={sel}>
             <option value="revenue">{L("เรียง: ขายดีก่อน", "Sort: best sellers", "排序：畅销优先")}</option>
             <option value="price">{L("เรียง: ราคา", "Sort: price", "排序：价格")}</option>
             <option value="stock">{L("เรียง: สต๊อก", "Sort: stock", "排序：库存")}</option>
@@ -157,9 +169,11 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
 
       {err ? <p className="text-sm text-danger">{err}</p> : null}
 
+      <FilterChips filters={colFilters} label={(k) => gcols.find((c) => c.key === k)?.label ?? k} typeOf={typeOf} onClear={(k) => setFilter(k, null)} onClearAll={() => { setColFilters({}); setPage(0); }} count={total} total={all.length} />
       {view === "table" ? (
-        <CatalogGrid rows={rows} busy={busy} offset={page * pageSize} perms={perms} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt} gridRef={gridRef}
-          sort={sort} onSort={setSort} onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} />
+        <CatalogGrid cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
+          colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
+          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
           {rows.map((r) => {
@@ -186,15 +200,15 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {/* แบ่งหน้า (แบบแถบสถานะ Excel) */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-gradient-to-r from-brand to-[#2B3F7A] text-white/90 px-3 py-1.5 text-[12px]">
         <span className="tnum">{total ? L(`แถว ${formatInt(page * pageSize + 1)}–${formatInt(Math.min(total, (page + 1) * pageSize))} จาก ${formatInt(total)}`, `Rows ${formatInt(page * pageSize + 1)}–${formatInt(Math.min(total, (page + 1) * pageSize))} of ${formatInt(total)}`, `第 ${formatInt(page * pageSize + 1)}–${formatInt(Math.min(total, (page + 1) * pageSize))} 行 / 共 ${formatInt(total)}`) : L("ไม่มีแถว", "No rows", "无数据")}</span>
-        {busy ? <Loader2 size={13} className="animate-spin" /> : null}
+        {progress ? <span className="inline-flex items-center gap-1"><Loader2 size={13} className="animate-spin" />{L(`กำลังโหลด ${formatInt(progress.got)}/${formatInt(progress.total)}`, `Loading ${formatInt(progress.got)}/${formatInt(progress.total)}`, `加载中 ${formatInt(progress.got)}/${formatInt(progress.total)}`)}</span> : busy ? <Loader2 size={13} className="animate-spin" /> : null}
         <span className="ml-auto inline-flex items-center gap-1">
-          <button onClick={() => void load(0)} disabled={!page || busy} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">«</button>
-          <button onClick={() => void load(page - 1)} disabled={!page || busy} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">‹</button>
+          <button onClick={() => goPage(0)} disabled={!page} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">«</button>
+          <button onClick={() => goPage(page - 1)} disabled={!page} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">‹</button>
           <span className="tnum px-1">{L("หน้า", "Page", "页")}</span>
-          <input key={page} defaultValue={page + 1} onKeyDown={(e) => { if (e.key === "Enter") { const v = Math.max(1, Math.min(Math.ceil(total / pageSize) || 1, Number((e.target as HTMLInputElement).value) || 1)); void load(v - 1); } }} className="w-12 h-7 rounded-md bg-white/15 text-center tnum outline-none focus:bg-white/25" />
+          <input key={page} defaultValue={page + 1} onKeyDown={(e) => { if (e.key === "Enter") { const v = Math.max(1, Math.min(Math.ceil(total / pageSize) || 1, Number((e.target as HTMLInputElement).value) || 1)); goPage(v - 1); } }} className="w-12 h-7 rounded-md bg-white/15 text-center tnum outline-none focus:bg-white/25" />
           <span className="tnum px-1">/ {formatInt(Math.max(1, Math.ceil(total / pageSize)))}</span>
-          <button onClick={() => void load(page + 1)} disabled={(page + 1) * pageSize >= total || busy} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">›</button>
-          <button onClick={() => void load(Math.max(0, Math.ceil(total / pageSize) - 1))} disabled={(page + 1) * pageSize >= total || busy} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">»</button>
+          <button onClick={() => goPage(page + 1)} disabled={(page + 1) * pageSize >= total} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">›</button>
+          <button onClick={() => goPage(pages - 1)} disabled={(page + 1) * pageSize >= total} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">»</button>
           <select value={pageSize} onChange={(e) => { const v = Number(e.target.value); setPageSize(v); try { localStorage.setItem("catalog.pageSize", String(v)); } catch { /* ไม่มีที่เก็บ */ } }} className="ml-2 h-7 rounded-md bg-white/15 px-1.5 text-white outline-none [&>option]:text-ink">
             {[50, 100, 200].map((x) => <option key={x} value={x}>{L(`${x} แถว/หน้า`, `${x} / page`, `${x} 行/页`)}</option>)}</select>
         </span>
@@ -253,7 +267,8 @@ function Tile({ icon, label, value, sub, warn }: { icon: React.ReactNode; label:
 }
 
 // ═════════════ ตารางสินค้าแบบ Excel ═════════════
-// คอลัมน์ครบ (~30) เลื่อนแนวนอน · หัวสีตามกลุ่ม (ธีม) · ตรึงรูป/SKU/ชื่อ · ลากปรับความกว้าง · เลือกคอลัมน์ที่แสดง · คลิกหัวเพื่อเรียง · คลิกแถว = ตั้งราคา
+// คอลัมน์ครบ (~30) เลื่อนแนวนอน · หัวสีตามกลุ่ม · ตรึงรูป/SKU/ชื่อ · ปรับ/ซ่อนคอลัมน์ · เมนูหัวคอลัมน์ (เรียง/กรองตามเงื่อนไข/กรองตามค่า) · คลิกขวา (คัดลอก/กรองค่านี้/ตั้งราคา…)
+// คลิก = เลือกช่อง · ดับเบิลคลิก/Enter = ตั้งราคา · ลูกศร/Shift = เลือกช่วง · ⌘C คัดลอก (วางลง Excel ได้)
 type GKey = "product" | "state" | "price" | "sales" | "action";
 const GSTYLE: Record<GKey, { head: string; letter: string; body: string }> = {
   product: { head: "bg-brand/90 text-white", letter: "text-white/55", body: "" },
@@ -262,46 +277,71 @@ const GSTYLE: Record<GKey, { head: string; letter: string; body: string }> = {
   sales: { head: "bg-mint text-[#1F5E46]", letter: "text-[#1F5E46]/50", body: "bg-mint/[0.14]" },
   action: { head: "bg-lavender text-[#4B3FB8]", letter: "text-[#4B3FB8]/50", body: "" },
 };
-type GCol = { key: string; label: string; w: number; g: GKey; right?: boolean; sticky?: boolean; server?: string; title?: string };
+type GCol = { key: string; label: string; w: number; g: GKey; type: ColType; right?: boolean; sticky?: boolean; title?: string; nofilter?: boolean };
+type L3 = (th: string, en: string, zh: string) => string;
+function catalogCols(L: L3, cost: boolean): GCol[] {
+  return [
+    { key: "img", label: L("รูป", "Img", "图"), w: 46, g: "product", type: "text", sticky: true, nofilter: true },
+    { key: "sku", label: "SKU", w: 165, g: "product", type: "text", sticky: true },
+    { key: "name", label: L("ชื่อสินค้า", "Product", "商品名称"), w: 260, g: "product", type: "text", sticky: true },
+    { key: "name_en", label: L("ชื่ออังกฤษ", "English name", "英文名"), w: 180, g: "product", type: "text" },
+    { key: "brand", label: L("แบรนด์", "Brand", "品牌"), w: 110, g: "product", type: "text" },
+    { key: "brand_src", label: L("ที่มาแบรนด์", "Brand source", "品牌来源"), w: 95, g: "product", type: "text" },
+    { key: "sku_code", label: L("รหัส MDM", "MDM code", "MDM 编码"), w: 150, g: "product", type: "text" },
+    { key: "cond", label: L("สภาพ", "Condition", "状态"), w: 100, g: "state", type: "text" },
+    { key: "sn", label: "SN", w: 56, g: "state", type: "text" },
+    { key: "pos", label: L("สถานะ POS", "POS status", "POS 状态"), w: 105, g: "state", type: "text" },
+    { key: "list", label: L("ราคาหลัก", "List price", "标价"), w: 100, g: "price", type: "number", right: true },
+    { key: "now", label: L("ราคาขายตอนนี้", "Selling now", "当前售价"), w: 110, g: "price", type: "number", right: true },
+    { key: "promo", label: L("ชื่อโปร", "Promo", "促销"), w: 140, g: "price", type: "text" },
+    { key: "promo_end", label: L("โปรถึง", "Promo ends", "促销结束"), w: 95, g: "price", type: "date" },
+    { key: "ref", label: L("ราคาอ้างอิง", "Reference", "参考价"), w: 100, g: "price", type: "number", right: true, title: L("ค่าประมาณ Dataverse จากยอดขายย้อนหลัง", "Dataverse estimate", "Dataverse 估算") },
+    { key: "diff", label: L("ต่างจากอ้างอิง %", "vs ref. %", "与参考差 %"), w: 100, g: "price", type: "number", right: true },
+    ...(cost ? [{ key: "cost", label: L("ทุน", "Cost", "成本"), w: 90, g: "price" as GKey, type: "number" as ColType, right: true }] : []),
+    { key: "on_hand", label: L("สต๊อก", "Stock", "库存"), w: 75, g: "sales", type: "number", right: true },
+    { key: "stock_br", label: L("สาขาที่มีของ", "Branches w/ stock", "有货门店"), w: 95, g: "sales", type: "number", right: true },
+    { key: "u90", label: L("ชิ้น 90 วัน", "Units 90d", "90天件数"), w: 85, g: "sales", type: "number", right: true },
+    { key: "r90", label: L("ยอด 90 วัน", "Sales 90d", "90天销售额"), w: 115, g: "sales", type: "number", right: true },
+    { key: "b90", label: L("บิล 90 วัน", "Bills 90d", "90天单数"), w: 80, g: "sales", type: "number", right: true },
+    { key: "a90", label: L("ราคาขายจริงเฉลี่ย", "Avg sold price", "实售均价"), w: 115, g: "sales", type: "number", right: true },
+    { key: "br90", label: L("สาขาที่ขาย 90 วัน", "Selling branches", "销售门店"), w: 105, g: "sales", type: "number", right: true },
+    { key: "last", label: L("ขายล่าสุด", "Last sold", "最近售出"), w: 95, g: "sales", type: "date" },
+    { key: "uall", label: L("ชิ้นทั้งหมด", "Units all-time", "累计件数"), w: 95, g: "sales", type: "number", right: true },
+    { key: "rall", label: L("ยอดทั้งหมด", "Sales all-time", "累计销售额"), w: 125, g: "sales", type: "number", right: true },
+    { key: "act", label: "", w: 84, g: "action", type: "text", nofilter: true },
+  ];
+}
+/** ข้อความของช่อง (ใช้กรอง/เรียง/คัดลอก) — ตัวเลขเป็นตัวเลขดิบ · วันที่ YYYY-MM-DD */
+function cellTextOf(r: Row, k: string, L: L3, posPrice: (r: Row) => PosPrice, brandLabel: (r: Row) => string): string {
+  const pp = posPrice(r), numS = (x: number | null | undefined) => (x != null && Number(x) !== 0 ? String(Math.round(Number(x) * 100) / 100) : "");
+  switch (k) {
+    case "sku": return r.sku; case "name": return r.name; case "name_en": return r.name_en ?? ""; case "brand": return brandLabel(r); case "sku_code": return r.sku_code ?? "";
+    case "brand_src": return r.brand_origin === "dataverse_auto" ? L("อัตโนมัติ", "Auto", "自动") : r.brand_id ? L("ตั้งเอง", "Manual", "手动") : "";
+    case "cond": return condName(L, r.cond, r.cond_grade);
+    case "sn": return (r.track_serial ?? r.serial_tracking) ? "SN" : "";
+    case "pos": return r.pos_id ? (r.is_active ? L("เปิดขาย", "On sale", "在售") : L("ปิด/รอตรวจ", "Off", "未上架")) : L("ยังไม่นำเข้า", "Not in POS", "未导入");
+    case "list": return r.pos_id ? numS(pp?.price ?? r.price) : "";
+    case "now": return r.pos_id ? numS(pp?.current_price ?? r.price) : "";
+    case "promo": return pp?.rule_name ?? ""; case "promo_end": return pp?.rule_ends_at ? pp.rule_ends_at.slice(0, 10) : "";
+    case "ref": return numS(r.ref_price);
+    case "diff": { const now = n(pp?.current_price ?? r.price), ref = n(r.ref_price); return now && ref ? String(Math.round(((now - ref) / ref) * 1000) / 10) : ""; }
+    case "cost": return numS(r.cost); case "on_hand": return numS(r.on_hand); case "stock_br": return numS(r.stock_branches); case "u90": return numS(r.units_90d); case "r90": return numS(r.revenue_90d);
+    case "b90": return numS(r.bills_90d); case "a90": return numS(r.avg_price_90d); case "br90": return numS(r.branches_90d); case "last": return r.last_sold ?? ""; case "uall": return numS(r.units_all); case "rall": return numS(r.revenue_all);
+    default: return "";
+  }
+}
 const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1";
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ rows, busy, offset, perms, posPrice, brandLabel, dateFmt, gridRef, sort, onSort, onOpen, onImage }: {
-  rows: Row[]; busy: boolean; offset: number; perms: { cost: boolean }; posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
-  gridRef: React.RefObject<HTMLDivElement>; sort: string; onSort: (s: string) => void; onOpen: (r: Row) => void; onImage: (r: Row) => void;
+function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet }: {
+  cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
+  textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
+  colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
+  posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
+  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void;
 }) {
   const { L } = useI18n();
-  const all: GCol[] = useMemo(() => [
-    { key: "img", label: L("รูป", "Img", "图"), w: 46, g: "product", sticky: true },
-    { key: "sku", label: "SKU", w: 165, g: "product", sticky: true },
-    { key: "name", label: L("ชื่อสินค้า", "Product", "商品名称"), w: 260, g: "product", sticky: true, server: "name" },
-    { key: "name_en", label: L("ชื่ออังกฤษ", "English name", "英文名"), w: 180, g: "product" },
-    { key: "brand", label: L("แบรนด์", "Brand", "品牌"), w: 110, g: "product" },
-    { key: "brand_src", label: L("ที่มาแบรนด์", "Brand source", "品牌来源"), w: 95, g: "product" },
-    { key: "sku_code", label: L("รหัส MDM", "MDM code", "MDM 编码"), w: 150, g: "product" },
-    { key: "cond", label: L("สภาพ", "Condition", "状态"), w: 100, g: "state" },
-    { key: "sn", label: "SN", w: 50, g: "state" },
-    { key: "pos", label: L("สถานะ POS", "POS status", "POS 状态"), w: 100, g: "state" },
-    { key: "list", label: L("ราคาหลัก", "List price", "标价"), w: 100, g: "price", right: true, server: "price" },
-    { key: "now", label: L("ราคาขายตอนนี้", "Selling now", "当前售价"), w: 110, g: "price", right: true, server: "price" },
-    { key: "promo", label: L("ชื่อโปร", "Promo", "促销"), w: 140, g: "price" },
-    { key: "promo_end", label: L("โปรถึง", "Promo ends", "促销结束"), w: 95, g: "price" },
-    { key: "ref", label: L("ราคาอ้างอิง", "Reference", "参考价"), w: 100, g: "price", right: true, title: L("ค่าประมาณ Dataverse จากยอดขายย้อนหลัง", "Dataverse estimate", "Dataverse 估算") },
-    { key: "diff", label: L("ต่างจากอ้างอิง", "vs ref.", "与参考差"), w: 90, g: "price", right: true },
-    ...(perms.cost ? [{ key: "cost", label: L("ทุน", "Cost", "成本"), w: 90, g: "price" as GKey, right: true }] : []),
-    { key: "on_hand", label: L("สต๊อก", "Stock", "库存"), w: 75, g: "sales", right: true, server: "stock" },
-    { key: "stock_br", label: L("สาขาที่มีของ", "Branches w/ stock", "有货门店"), w: 90, g: "sales", right: true },
-    { key: "u90", label: L("ชิ้น 90 วัน", "Units 90d", "90天件数"), w: 85, g: "sales", right: true, server: "revenue" },
-    { key: "r90", label: L("ยอด 90 วัน", "Sales 90d", "90天销售额"), w: 115, g: "sales", right: true, server: "revenue" },
-    { key: "b90", label: L("บิล 90 วัน", "Bills 90d", "90天单数"), w: 80, g: "sales", right: true },
-    { key: "a90", label: L("ราคาขายจริงเฉลี่ย", "Avg sold price", "实售均价"), w: 115, g: "sales", right: true },
-    { key: "br90", label: L("สาขาที่ขาย 90 วัน", "Selling branches", "销售门店"), w: 100, g: "sales", right: true },
-    { key: "last", label: L("ขายล่าสุด", "Last sold", "最近售出"), w: 95, g: "sales" },
-    { key: "uall", label: L("ชิ้นทั้งหมด", "Units all-time", "累计件数"), w: 95, g: "sales", right: true },
-    { key: "rall", label: L("ยอดทั้งหมด", "Sales all-time", "累计销售额"), w: 125, g: "sales", right: true },
-    { key: "act", label: "", w: 84, g: "action" },
-  ], [L, perms.cost]);
   const [hidden, setHidden] = useState<string[]>(() => ls.get<string[]>(GHIDE, ["name_en", "sku_code"]));
   const [widths, setWidths] = useState<Record<string, number>>(() => ls.get<Record<string, number>>(GWIDTH, {}));
   useEffect(() => ls.set(GHIDE, hidden), [hidden]);
@@ -309,64 +349,111 @@ function CatalogGrid({ rows, busy, offset, perms, posPrice, brandLabel, dateFmt,
   const [colsOpen, setColsOpen] = useState(false);
   const cols = all.filter((c) => !hidden.includes(c.key) || c.sticky).map((c) => ({ ...c, w: widths[c.key] ?? c.w }));
   const left = useMemo(() => { const m: Record<string, number> = {}; let x = 40; for (const c of cols) if (c.sticky) { m[c.key] = x; x += c.w; } return m; }, [cols]);
-  const [local, setLocal] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const resizing = useRef<{ key: string; x: number; w: number } | null>(null);
   useEffect(() => {
     const mv = (e: MouseEvent) => { const r = resizing.current; if (r) setWidths((w) => ({ ...w, [r.key]: Math.max(40, Math.min(600, r.w + e.clientX - r.x)) })); };
-    const up = () => { resizing.current = null; document.body.style.cursor = ""; };
+    const up = () => { resizing.current = null; document.body.style.cursor = ""; dragging.current = false; };
     window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up);
     return () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); };
   }, []);
-  const val = (r: Row, k: string): number | string | null => {
-    const pp = posPrice(r);
-    switch (k) {
-      case "list": return r.pos_id ? n(pp?.price ?? r.price) || null : null;
-      case "now": return r.pos_id ? n(pp?.current_price ?? r.price) || null : null;
-      case "ref": return n(r.ref_price) || null;
-      case "diff": { const now = n(pp?.current_price ?? r.price), ref = n(r.ref_price); return now && ref ? ((now - ref) / ref) * 100 : null; }
-      case "cost": return n(r.cost) || null;
-      case "on_hand": return r.on_hand; case "stock_br": return r.stock_branches; case "u90": return r.units_90d; case "r90": return r.revenue_90d; case "b90": return r.bills_90d;
-      case "a90": return r.avg_price_90d; case "br90": return r.branches_90d; case "uall": return r.units_all; case "rall": return r.revenue_all;
-      case "name": return r.name; case "sku": return r.sku; case "brand": return brandLabel(r); case "last": return r.last_sold;
-      default: return null;
-    }
+  // การเลือกช่อง
+  const [sel, setSel] = useState({ r: 0, c: 2 }), [anchor, setAnchor] = useState({ r: 0, c: 2 });
+  const dragging = useRef(false);
+  useEffect(() => { setSel({ r: 0, c: 2 }); setAnchor({ r: 0, c: 2 }); }, [offset, rows.length]);
+  const rg = { r1: Math.min(sel.r, anchor.r), r2: Math.max(sel.r, anchor.r), c1: Math.min(sel.c, anchor.c), c2: Math.max(sel.c, anchor.c) };
+  const inRg = (r: number, c: number) => r >= rg.r1 && r <= rg.r2 && c >= rg.c1 && c <= rg.c2;
+  const move = (r: number, c: number, ext = false) => {
+    const nr = Math.max(0, Math.min(rows.length - 1, r)), nc = Math.max(0, Math.min(cols.length - 1, c));
+    setSel({ r: nr, c: nc }); if (!ext) setAnchor({ r: nr, c: nc });
+    requestAnimationFrame(() => document.querySelector(`[data-gcell="${nr}-${nc}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   };
-  const shown = useMemo(() => {
-    if (!local) return rows;
-    return [...rows].sort((a, b) => { const x = val(a, local.key), y = val(b, local.key); if (typeof x === "number" || typeof y === "number") return ((Number(x) || 0) - (Number(y) || 0)) * local.dir; return String(x ?? "").localeCompare(String(y ?? "")) * local.dir; });
-  }, [rows, local]); // eslint-disable-line react-hooks/exhaustive-deps
-  const clickHead = (c: GCol) => { if (c.key === "img" || c.key === "act") return; if (c.server && (c.server !== sort || local)) { setLocal(null); onSort(c.server); return; } setLocal((s) => (s?.key === c.key ? (s.dir === -1 ? { key: c.key, dir: 1 } : null) : { key: c.key, dir: -1 })); };
-  const money = (x: number | null) => (x ? formatTHB(x, false) : "");
-  const num = (x: number | null) => (x != null && x !== 0 ? formatInt(x) : "");
+  const rangeTsv = (withHead = false) => {
+    const lines: string[] = [];
+    if (withHead) lines.push(cols.slice(rg.c1, rg.c2 + 1).map((c) => c.label).join("\t"));
+    for (let r = rg.r1; r <= rg.r2; r++) lines.push(cols.slice(rg.c1, rg.c2 + 1).map((c) => (rows[r] ? textOf(rows[r], c.key) : "")).join("\t"));
+    return lines.join("\n");
+  };
+  const [toast, setToast] = useState("");
+  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(""), 1600); };
+  const copy = async (s: string, what: string) => { if (await copyText(s)) flash(L(`คัดลอก${what}แล้ว`, `Copied ${what}`, `已复制${what}`)); };
+  const onKey = (e: React.KeyboardEvent) => {
+    const mod = e.metaKey || e.ctrlKey, k = e.key;
+    if (mod && k.toLowerCase() === "c") { e.preventDefault(); void copy(rangeTsv(), ""); return; }
+    if (mod && k.toLowerCase() === "a") { e.preventDefault(); setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); return; }
+    if (mod) return;
+    if (k === "ArrowDown") { e.preventDefault(); move(sel.r + 1, sel.c, e.shiftKey); }
+    else if (k === "ArrowUp") { e.preventDefault(); move(sel.r - 1, sel.c, e.shiftKey); }
+    else if (k === "ArrowRight" || (k === "Tab" && !e.shiftKey)) { e.preventDefault(); move(sel.r, sel.c + 1, e.shiftKey && k !== "Tab"); }
+    else if (k === "ArrowLeft" || (k === "Tab" && e.shiftKey)) { e.preventDefault(); move(sel.r, sel.c - 1, e.shiftKey && k !== "Tab"); }
+    else if (k === "Enter" && rows[sel.r]) { e.preventDefault(); onOpen(rows[sel.r]); }
+  };
+  // เมนู
+  const [hmenu, setHmenu] = useState<{ x: number; y: number; key: string } | null>(null);
+  const [cmenu, setCmenu] = useState<{ x: number; y: number; r: number; c: number } | null>(null);
+  const openHead = (e: React.MouseEvent, key: string) => { e.preventDefault(); e.stopPropagation(); const rc = (e.currentTarget as HTMLElement).closest("th")!.getBoundingClientRect(); setHmenu({ x: rc.left, y: rc.bottom + 2, key }); };
+  const ctxItems = (r: number, c: number): CtxItem[] => {
+    const row = rows[r], col = cols[c]; if (!row || !col) return [];
+    const v = textOf(row, col.key), multi = rg.r2 > rg.r1 || rg.c2 > rg.c1;
+    const show = v === "" ? L("(ว่าง)", "(blank)", "（空白）") : v.length > 24 ? `${v.slice(0, 24)}…` : v;
+    const distinct = () => [...new Set(valuesFor(col.key).map((x) => (x.trim() === "" ? "(ว่าง)" : x.trim())))];
+    const key = v.trim() === "" ? "(ว่าง)" : v.trim();
+    return [
+      { header: `${row.sku} · ${col.label || L("ปุ่ม", "Action", "操作")}` },
+      { label: multi ? L(`คัดลอกช่วงที่เลือก (${(rg.r2 - rg.r1 + 1) * (rg.c2 - rg.c1 + 1)} ช่อง)`, "Copy selection", "复制选区") : L("คัดลอกค่าในช่อง", "Copy cell", "复制单元格"), icon: <Copy size={13} />, hint: "⌘C", onClick: () => void copy(rangeTsv(), "") },
+      ...(multi ? [{ label: L("คัดลอกช่วงพร้อมหัวคอลัมน์", "Copy with headers", "连表头复制"), icon: <Copy size={13} />, onClick: () => void copy(rangeTsv(true), "") }] : []),
+      { label: L("คัดลอก SKU", "Copy SKU", "复制 SKU"), icon: <Hash size={13} />, onClick: () => void copy(row.sku, " SKU") },
+      { label: L("คัดลอกชื่อสินค้า", "Copy product name", "复制商品名"), icon: <Type size={13} />, onClick: () => void copy(row.name, L("ชื่อ", " name", "名称")) },
+      { label: L("คัดลอกทั้งแถว (พร้อมหัวคอลัมน์)", "Copy whole row (with headers)", "复制整行"), icon: <Rows3 size={13} />, onClick: () => void copy(`${cols.filter((x) => x.label).map((x) => x.label).join("\t")}\n${cols.filter((x) => x.label).map((x) => textOf(row, x.key)).join("\t")}`, L("แถว", " row", "行")) },
+      ...(col.label ? [{ label: L(`คัดลอกทั้งคอลัมน์ “${col.label}” (${formatInt(total)} แถวที่กรอง)`, `Copy column “${col.label}” (${formatInt(total)} rows)`, `复制整列`), icon: <Columns3 size={13} />, onClick: () => void copy([col.label, ...valuesFor(col.key)].join("\n"), L("คอลัมน์", " column", "列")) }] : []),
+      "sep",
+      ...(!col.nofilter ? [
+        { label: L(`กรองเฉพาะ “${show}”`, `Filter to “${show}”`, `仅筛选“${show}”`), icon: <Filter size={13} />, onClick: () => setFilter(col.key, { ...(colFilters[col.key] ?? {}), values: [key] }) },
+        { label: L(`ไม่เอา “${show}”`, `Exclude “${show}”`, `排除“${show}”`), icon: <FilterX size={13} />, onClick: () => setFilter(col.key, { ...(colFilters[col.key] ?? {}), values: (colFilters[col.key]?.values ?? distinct()).filter((x) => x !== key) }) },
+        ...(isActive(colFilters[col.key]) ? [{ label: L(`ล้างตัวกรอง “${col.label}”`, `Clear filter on “${col.label}”`, `清除筛选`), icon: <X size={13} />, onClick: () => setFilter(col.key, null) }] : []),
+        { label: col.type === "number" ? L("เรียงน้อย → มาก", "Sort ascending", "升序") : L("เรียง ก → ฮ / A → Z", "Sort A → Z", "升序"), icon: <ArrowDownAZ size={13} />, onClick: () => setColSort({ key: col.key, dir: 1 }) },
+        { label: col.type === "number" ? L("เรียงมาก → น้อย", "Sort descending", "降序") : L("เรียง ฮ → ก / Z → A", "Sort Z → A", "降序"), icon: <ArrowUpZA size={13} />, onClick: () => setColSort({ key: col.key, dir: -1 }) },
+        "sep" as const] : []),
+      { label: row.pos_id ? L("ตั้งราคาสินค้านี้", "Set this product's price", "为此商品定价") : L("ดูสินค้านี้", "View this product", "查看此商品"), icon: <Tag size={13} />, hint: "Enter", onClick: () => onOpen(row) },
+      { label: L("เปิดในตาราง Excel ตั้งราคา", "Open in pricing sheet", "在定价表中打开"), icon: <Sheet size={13} />, disabled: !row.pos_id, onClick: () => onSheet(row) },
+      { label: L("ดูรูปสินค้า", "View image", "查看图片"), icon: <ImageIcon size={13} />, onClick: () => onImage(row) },
+      ...(col.label && !col.sticky ? ["sep" as const, { label: L(`ซ่อนคอลัมน์ “${col.label}”`, `Hide column “${col.label}”`, `隐藏列`), icon: <EyeOff size={13} />, onClick: () => setHidden((h) => [...h, col.key]) }] : []),
+    ];
+  };
+  const money = (x: string) => (x ? formatTHB(Number(x), false) : "");
   const cell = (r: Row, c: GCol): React.ReactNode => {
-    const pp = posPrice(r);
+    const pp = posPrice(r), t = textOf(r, c.key);
     switch (c.key) {
       case "img": return <button onClick={(e) => { e.stopPropagation(); onImage(r); }} className="w-7 h-7 rounded-md overflow-hidden border border-line block mx-auto hover:ring-2 hover:ring-coral/50"><SkuImage sku={r.sku} src={r.image_url} iconSize={11} className="w-full h-full" /></button>;
-      case "sku": return <span className="font-mono text-[11.5px]" translate="no">{r.sku}</span>;
-      case "name": return <span className="font-medium" translate="no">{r.name}</span>;
-      case "name_en": return <span translate="no">{r.name_en ?? ""}</span>;
-      case "brand": return <span translate="no">{brandLabel(r)}</span>;
-      case "brand_src": return r.brand_origin === "dataverse_auto" ? <span className="text-warn">{L("อัตโนมัติ", "Auto", "自动")}</span> : r.brand_id ? L("ตั้งเอง", "Manual", "手动") : "";
-      case "sku_code": return <span className="font-mono text-[11px]" translate="no">{r.sku_code}</span>;
-      case "cond": return <span className={`text-[10.5px] px-1.5 py-px rounded-md ${condTone(r.cond)}`}>{condName(L, r.cond, r.cond_grade)}</span>;
-      case "sn": return (r.track_serial ?? r.serial_tracking) ? <ScanLine size={13} className="mx-auto text-muted" /> : "";
-      case "pos": return r.pos_id ? (r.is_active ? <span className="text-[10.5px] px-1.5 py-px rounded-full bg-ok/12 text-ok">{L("เปิดขาย", "On sale", "在售")}</span> : <span className="text-[10.5px] px-1.5 py-px rounded-full bg-surface2 text-muted">{L("ปิด/รอตรวจ", "Off", "未上架")}</span>) : <span className="text-[10.5px] px-1.5 py-px rounded-full border border-dashed border-line text-muted">{L("ยังไม่นำเข้า", "Not in POS", "未导入")}</span>;
-      case "now": { const v = val(r, "now") as number | null; const sp = pp?.rule_id && pp.current_price !== pp.price; return r.pos_id && !v ? <span className="text-[10.5px] text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span> : <span className={sp ? "text-danger font-semibold" : "font-semibold"}>{money(v)}</span>; }
-      case "promo": return pp?.rule_name ? <span className="text-danger" translate="no">{pp.rule_name}</span> : "";
-      case "promo_end": return pp?.rule_ends_at ? dateFmt(pp.rule_ends_at.slice(0, 10)) : "";
-      case "diff": { const d = val(r, "diff") as number | null; return d == null ? "" : <span className={d < -3 ? "text-warn" : "text-muted"}>{d >= 0 ? "+" : ""}{d.toFixed(0)}%</span>; }
-      case "last": return r.last_sold ? dateFmt(r.last_sold) : "";
-      case "list": case "ref": case "cost": case "r90": case "a90": case "rall": return money(val(r, c.key) as number | null);
-      case "on_hand": case "stock_br": case "u90": case "b90": case "br90": case "uall": return num(val(r, c.key) as number | null);
-      case "act": return <span className={`h-6 px-2 rounded-md text-[11px] inline-flex items-center gap-1 ${r.pos_id ? "bg-coral/15 text-[#4B3FB8] group-hover:bg-coral group-hover:text-white" : "text-muted"}`}><Tag size={11} />{r.pos_id ? L("ตั้งราคา", "Price", "定价") : L("ดู", "View", "查看")}</span>;
-      default: return "";
+      case "sku": case "sku_code": return <span className="font-mono text-[11.5px]" translate="no">{t}</span>;
+      case "name": return <span className="font-medium" translate="no">{t}</span>;
+      case "name_en": case "brand": case "promo": return <span translate="no" className={c.key === "promo" ? "text-danger" : ""}>{t}</span>;
+      case "brand_src": return <span className={r.brand_origin === "dataverse_auto" ? "text-warn" : ""}>{t}</span>;
+      case "cond": return <span className={`text-[10.5px] px-1.5 py-px rounded-md ${condTone(r.cond)}`}>{t}</span>;
+      case "sn": return t ? <ScanLine size={13} className="mx-auto text-muted" /> : "";
+      case "pos": return <span className={`text-[10.5px] px-1.5 py-px rounded-full ${r.pos_id ? (r.is_active ? "bg-ok/12 text-ok" : "bg-surface2 text-muted") : "border border-dashed border-line text-muted"}`}>{t}</span>;
+      case "now": { const sp = pp?.rule_id && pp.current_price !== pp.price; return r.pos_id && !t ? <span className="text-[10.5px] text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span> : <span className={sp ? "text-danger font-semibold" : "font-semibold"}>{money(t)}</span>; }
+      case "diff": return t === "" ? "" : <span className={Number(t) < -3 ? "text-warn" : "text-muted"}>{Number(t) >= 0 ? "+" : ""}{Math.round(Number(t))}%</span>;
+      case "promo_end": case "last": return t ? dateFmt(t) : "";
+      case "list": case "ref": case "cost": case "r90": case "a90": case "rall": return money(t);
+      case "on_hand": case "stock_br": case "u90": case "b90": case "br90": case "uall": return t ? formatInt(Number(t)) : "";
+      case "act": return <button onClick={(e) => { e.stopPropagation(); onOpen(r); }} className={`h-6 px-2 rounded-md text-[11px] inline-flex items-center gap-1 ${r.pos_id ? "bg-coral/15 text-[#4B3FB8] hover:bg-coral hover:text-white" : "text-muted"}`}><Tag size={11} />{r.pos_id ? L("ตั้งราคา", "Price", "定价") : L("ดู", "View", "查看")}</button>;
+      default: return t;
     }
   };
+  const selStats = useMemo(() => {
+    if ((rg.r2 - rg.r1 + 1) * (rg.c2 - rg.c1 + 1) < 2) return null;
+    let cnt = 0, nums = 0, sum = 0;
+    for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) { const row = rows[r], col = cols[c]; if (!row || !col) continue; const v = textOf(row, col.key); if (v === "") continue; cnt++; if (col.type === "number") { nums++; sum += Number(v) || 0; } }
+    return { cnt, nums, sum };
+  }, [rg.r1, rg.r2, rg.c1, rg.c2, rows, cols, textOf]);
   const totalW = cols.reduce((s, c) => s + c.w, 0) + 40;
+  const hcol = hmenu ? all.find((c) => c.key === hmenu.key) : null;
   return (
     <div className="relative">
       <div className="flex items-center justify-end mb-1.5 gap-2 text-[11.5px] text-muted">
-        <span className="mr-auto">{L("เลื่อนซ้าย–ขวาเพื่อดูคอลัมน์ทั้งหมด · ลากขอบหัวคอลัมน์เพื่อปรับความกว้าง · คลิกหัวเพื่อเรียง · คลิกแถวเพื่อตั้งราคา", "Scroll sideways for all columns · drag header edges to resize · click a header to sort · click a row to price", "左右滚动查看全部列 · 拖动表头边缘调整宽度 · 点击表头排序 · 点击行定价")}</span>
+        <span className="mr-auto">{selStats ? <span className="text-ink tnum">{L("จำนวน", "Count", "计数")} {formatInt(selStats.cnt)}{selStats.nums ? ` · ${L("ผลรวม", "Sum", "求和")} ${formatTHB(selStats.sum, false)} · ${L("เฉลี่ย", "Avg", "平均")} ${formatTHB(selStats.sum / selStats.nums, false)}` : ""}</span>
+          : L("คลิกเลือกช่อง · ดับเบิลคลิก/Enter = ตั้งราคา · ▾ ที่หัวคอลัมน์ = เรียง/กรอง · คลิกขวา = เมนู (คัดลอก/กรองค่านี้…) · ⌘C คัดลอกไป Excel", "Click to select · double-click/Enter to price · ▾ on headers to sort/filter · right-click for menu · ⌘C copies to Excel", "单击选择 · 双击/Enter 定价 · 表头 ▾ 排序/筛选 · 右键菜单 · ⌘C 复制")}</span>
+        {toast ? <span className="text-ok">{toast}</span> : null}
         {Object.keys(widths).length ? <button onClick={() => setWidths({})} className="underline">{L("คืนความกว้าง", "Reset widths", "重置列宽")}</button> : null}
         <span className="relative">
           <button onClick={() => setColsOpen(!colsOpen)} className="h-7 px-2 rounded-md border border-line bg-surface inline-flex items-center gap-1 text-ink"><Columns3 size={13} />{L(`คอลัมน์ (${cols.length}/${all.length})`, `Columns (${cols.length}/${all.length})`, `列 (${cols.length}/${all.length})`)}</button>
@@ -381,33 +468,45 @@ function CatalogGrid({ rows, busy, offset, perms, posPrice, brandLabel, dateFmt,
             </div></> : null}
         </span>
       </div>
-      <div ref={gridRef} className="overflow-auto rounded-xl border border-line bg-surface" style={{ maxHeight: "calc(100vh - 330px)", minHeight: 240 }}>
+      <div ref={gridRef} tabIndex={0} onKeyDown={onKey} className="overflow-auto rounded-xl border border-line bg-surface outline-none focus:ring-2 focus:ring-coral/30 select-none" style={{ maxHeight: "calc(100vh - 330px)", minHeight: 240 }}>
         <table className="border-separate border-spacing-0 text-[12.5px]" style={{ width: totalW, tableLayout: "fixed" }}>
           <colgroup><col style={{ width: 40 }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
           <thead className="sticky top-0 z-20"><tr style={{ height: 40 }}>
-            <th className="sticky left-0 z-30 bg-brand/90 border-b border-r border-white/10" />
-            {cols.map((c, ci) => { const st = GSTYLE[c.g], act = (local?.key === c.key) || (!local && c.server === sort && ["name", "price", "stock", "revenue"].includes(sort) && (c.key === ({ name: "name", price: "now", stock: "on_hand", revenue: "r90" } as Record<string, string>)[sort]));
+            <th className="sticky left-0 z-30 bg-brand/90 border-b border-r border-white/10 cursor-pointer" title={L("เลือกทั้งหมด", "Select all", "全选")} onClick={() => { setAnchor({ r: 0, c: 0 }); setSel({ r: rows.length - 1, c: cols.length - 1 }); }} />
+            {cols.map((c, ci) => { const st = GSTYLE[c.g], fl = isActive(colFilters[c.key]), so = colSort?.key === c.key ? colSort.dir : null, colSel = rg.c1 <= ci && ci <= rg.c2 && rg.r2 - rg.r1 + 1 === rows.length;
               return (
-                <th key={c.key} style={c.sticky ? { left: left[c.key] } : undefined} title={c.title}
-                  className={`${c.sticky ? "sticky z-30" : ""} relative border-b border-r border-black/5 px-2 py-1 align-bottom font-normal ${st.head} ${c.right ? "text-right" : "text-left"}`}>
-                  <span className={`block text-[9.5px] leading-none mb-1 ${st.letter}`}>{colLetter(ci)}</span>
-                  <span onClick={() => clickHead(c)} className={`block whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] font-semibold ${c.key !== "img" && c.key !== "act" ? "cursor-pointer" : ""}`}>{c.label}{act ? (local?.dir === 1 ? " ↑" : " ↓") : ""}</span>
-                  <span onMouseDown={(e) => { e.preventDefault(); resizing.current = { key: c.key, x: e.clientX, w: c.w }; document.body.style.cursor = "col-resize"; }} onDoubleClick={() => setWidths((w) => { const x = { ...w }; delete x[c.key]; return x; })}
-                    className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-coral/60" />
+                <th key={c.key} style={c.sticky ? { left: left[c.key] } : undefined} title={c.title} onContextMenu={(e) => { if (!c.nofilter) openHead(e, c.key); }}
+                  className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r border-black/5 pl-2 pr-5 py-1 align-bottom font-normal ${st.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
+                  <span onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }} className={`block text-[9.5px] leading-none mb-1 cursor-pointer ${st.letter}`}>{colLetter(ci)}</span>
+                  <span onClick={() => { if (!c.nofilter) setColSort(so === 1 ? { key: c.key, dir: -1 } : so === -1 ? null : { key: c.key, dir: c.type === "number" ? -1 : 1 }); }} className={`block whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] font-semibold ${c.nofilter ? "" : "cursor-pointer"}`}>{c.label}{so ? (so === 1 ? " ↑" : " ↓") : ""}</span>
+                  {!c.nofilter ? <button onClick={(e) => openHead(e, c.key)} title={L("เรียง / กรอง", "Sort / filter", "排序 / 筛选")}
+                    className={`absolute right-1 bottom-1.5 h-4 w-4 grid place-items-center rounded ${fl ? "bg-coral text-white opacity-100" : "opacity-60 group-hover/h:opacity-100 hover:bg-black/10"}`}>{fl ? <Filter size={9} /> : <ChevronDown size={11} />}</button> : null}
+                  <span onMouseDown={(e) => { e.preventDefault(); resizing.current = { key: c.key, x: e.clientX, w: c.w }; document.body.style.cursor = "col-resize"; }}
+                    onDoubleClick={() => setWidths((w) => ({ ...w, [c.key]: fitWidth(rows.map((r) => textOf(r, c.key)), c.label) }))} title={L("ลากเพื่อปรับ · ดับเบิลคลิก = พอดีเนื้อหา", "Drag to resize · double-click to auto-fit", "拖动调整 · 双击自适应")}
+                    className="absolute right-0 top-0 h-full w-1 cursor-col-resize hover:bg-coral/60" />
                 </th>); })}
           </tr></thead>
-          <tbody>{shown.map((r, i) => (
-            <tr key={r.key} onClick={() => onOpen(r)} style={{ height: 34 }} className="group cursor-pointer">
-              <td className="sticky left-0 z-10 bg-surface2 group-hover:bg-coral/20 border-b border-r border-line/60 text-[10.5px] text-center tnum text-muted">{offset + i + 1}</td>
-              {cols.map((c) => (
-                <td key={c.key} style={c.sticky ? { left: left[c.key] } : undefined}
-                  className={`${c.sticky ? "sticky z-10 bg-surface" : GSTYLE[c.g].body} group-hover:!bg-coral/[0.08] border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""}`}
-                  title={c.key === "name" ? r.name : undefined}>{cell(r, c)}</td>))}
+          <tbody>{rows.map((r, ri) => (
+            <tr key={r.key} style={{ height: 34 }} className="group">
+              <td onClick={() => { setAnchor({ r: ri, c: 0 }); setSel({ r: ri, c: cols.length - 1 }); }} onDoubleClick={() => onOpen(r)}
+                className={`sticky left-0 z-10 border-b border-r border-line/60 text-[10.5px] text-center tnum cursor-pointer ${rg.r1 <= ri && ri <= rg.r2 ? "bg-coral/25 text-brand font-semibold" : "bg-surface2 text-muted group-hover:bg-coral/15"}`}>{offset + ri + 1}</td>
+              {cols.map((c, ci) => { const on = inRg(ri, ci), cur = sel.r === ri && sel.c === ci; return (
+                <td key={c.key} data-gcell={`${ri}-${ci}`} style={c.sticky ? { left: left[c.key] } : undefined}
+                  onMouseDown={(e) => { if (e.button === 2) return; gridRef.current?.focus(); if (e.shiftKey) setSel({ r: ri, c: ci }); else { setSel({ r: ri, c: ci }); setAnchor({ r: ri, c: ci }); } dragging.current = true; }}
+                  onMouseEnter={() => { if (dragging.current) setSel({ r: ri, c: ci }); }}
+                  onDoubleClick={() => onOpen(r)}
+                  onContextMenu={(e) => { e.preventDefault(); gridRef.current?.focus(); if (!on) { setSel({ r: ri, c: ci }); setAnchor({ r: ri, c: ci }); } setCmenu({ x: e.clientX, y: e.clientY, r: ri, c: ci }); }}
+                  className={`${c.sticky ? "sticky z-10 bg-surface" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "!bg-coral/20" : "group-hover:bg-coral/[0.06]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
+                  title={c.key === "name" ? r.name : undefined}>{cell(r, c)}</td>); })}
             </tr>))}</tbody>
         </table>
         {!rows.length && !busy ? <p className="text-center text-sm text-muted py-12">{L("ไม่พบสินค้าตามตัวกรอง", "No products match", "没有符合的商品")}</p> : null}
         {busy && !rows.length ? <div className="py-12 grid place-items-center text-muted"><Loader2 className="animate-spin" /></div> : null}
       </div>
+      {hmenu && hcol ? <ColumnMenu x={hmenu.x} y={hmenu.y} label={hcol.label} type={hcol.type} values={valuesFor(hcol.key)} filter={colFilters[hcol.key]} sortDir={colSort?.key === hcol.key ? colSort.dir : null}
+        onSort={(d) => setColSort(d ? { key: hcol.key, dir: d } : null)} onFilter={(f) => setFilter(hcol.key, f)} onClose={() => setHmenu(null)}
+        onHide={hcol.sticky ? undefined : () => setHidden((h) => [...h, hcol.key])} onAutoFit={() => setWidths((w) => ({ ...w, [hcol.key]: fitWidth(rows.map((r) => textOf(r, hcol.key)), hcol.label) }))} /> : null}
+      {cmenu ? <ContextMenu x={cmenu.x} y={cmenu.y} items={ctxItems(cmenu.r, cmenu.c)} onClose={() => setCmenu(null)} /> : null}
     </div>
   );
 }

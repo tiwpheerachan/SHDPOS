@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
       p_q: (sp.get("q") ?? "").slice(0, 100) || null, p_brands: brands, p_allow_nobrand: brands === null,
       p_brand: brand && UUID.test(brand) ? brand : null, p_cond: cond && CONDS.has(cond) ? cond : null,
       p_pos: POS.has(pos) ? pos : "all", p_sort: SORT.has(sort) ? sort : "revenue",
-      p_limit: Math.min(200, Math.max(1, Number(sp.get("limit") ?? 60) || 60)), p_offset: Math.max(0, Number(sp.get("offset") ?? 0) || 0),
+      p_limit: Math.min(sp.get("bulk") === "1" ? 5000 : 200, Math.max(1, Number(sp.get("limit") ?? 60) || 60)) /* bulk=1: ดึงทั้งชุดมากรอง/เรียงในเครื่อง (ตารางแบบ Excel) */, p_offset: Math.max(0, Number(sp.get("offset") ?? 0) || 0),
     });
     if (r.error) throw Error(r.error.message);
     const d = r.data as { total: number; summary: unknown; rows: Record<string, unknown>[] };
