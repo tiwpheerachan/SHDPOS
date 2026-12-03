@@ -60,6 +60,20 @@ export async function pendingSaleQty(branchId: string, source: string): Promise<
   return out;
 }
 
+/** รายการ SN ทั้งหมดของคลังจาก OW (แบ่งหน้าด้วย cursor) — อ่านไม่ได้ = [] */
+export async function owListSerials(warehouseId: string, max = 2000): Promise<string[]> {
+  const out: string[] = [];
+  let cursor = "";
+  for (let i = 0; i < 20 && out.length < max; i++) {
+    const r = await owCall<{ items?: { serialNo?: string }[]; next_cursor?: string | null; nextCursor?: string | null }>("GET", `serials?${new URLSearchParams({ warehouseId, limit: "200", ...(cursor ? { cursor } : {}) })}`);
+    if (!r.ok || !r.data) break;
+    for (const x of r.data.items ?? []) if (x.serialNo) out.push(String(x.serialNo));
+    cursor = r.data.next_cursor ?? r.data.nextCursor ?? "";
+    if (!cursor) break;
+  }
+  return out.slice(0, max);
+}
+
 export async function owReconcileBranch(branchId: string, actor: string, extraSerials: string[] = [], opts: { settleMinutes?: number } = {}): Promise<ReconcileReport> {
   const sb = supabaseAdmin(), source = owConfig().source;
   const links = await warehouseLinks();
@@ -88,8 +102,10 @@ export async function owReconcileBranch(branchId: string, actor: string, extraSe
   }
   const owQty = new Map<string, number>();
   const skus = [...bySku.keys()].filter((k) => !k.includes(",")); // คั่นด้วย , ในพารามิเตอร์ — SKU ที่มี , ส่งไม่ได้
-  for (let i = 0; i < skus.length; i += 50) {
-    const chunk = skus.slice(i, i + 50);
+  // อ่านสต๊อกพร้อมกัน 6 ชุด (ชุดละ 50 SKU) — เดิมทีละชุด ~100 ครั้ง × 1.5 วิ = เกือบ 4 นาที (หน้าเว็บหมดเวลา)
+  const chunks: string[][] = [];
+  for (let i = 0; i < skus.length; i += 50) chunks.push(skus.slice(i, i + 50));
+  await pool(chunks, async (chunk) => {
     type StockRow = { sku: string; warehouseId: string; qty: number };
     const res: OwResult<StockRow[]> = await owCall<StockRow[]>("GET", `stock?${new URLSearchParams({ warehouseId: wh, skus: chunk.join(",") })}`);
     if (!res.ok || !Array.isArray(res.data)) throw new OwTransferError(`อ่านสต๊อก OW ไม่สำเร็จ: ${res.error?.message ?? res.status}`, 502, res.error?.code ?? "stock_read");
@@ -98,22 +114,33 @@ export async function owReconcileBranch(branchId: string, actor: string, extraSe
       if (row.warehouseId !== wh || !chunk.includes(row.sku) || !Number.isFinite(row.qty)) throw new OwTransferError(`ข้อมูลสต๊อก OW ผิดรูปแบบ (${row.sku})`, 502, "stock_shape");
       owQty.set(row.sku, row.qty);
     }
-  }
+  }, 6);
   const stock: ReconcileReport["stock"] = [];
-  for (const [sku, qty] of owQty) {
+  // ยอด POS ปัจจุบันของสาขา — SKU ที่ยอดตรงอยู่แล้วไม่ต้องเรียก RPC (เดิมเรียกทุก SKU ทีละตัว → หลายนาที)
+  const cur = new Map<string, number>();
+  for (let from = 0; ; from += 1000) {
+    const r = await sb.from("stock_levels").select("product_id,qty_on_hand").eq("branch_id", branchId).order("product_id").range(from, from + 999);
+    if (r.error) throw new OwTransferError("อ่านสต๊อก POS ไม่สำเร็จ", 503, "stock_read_pos");
+    for (const x of r.data ?? []) cur.set(x.product_id as string, Number(x.qty_on_hand));
+    if ((r.data ?? []).length < 1000) break;
+  }
+  await pool([...owQty], async ([sku, qty]) => {
     const p = bySku.get(sku)!;
     const pend = pending.get(p.id) ?? 0;
     const target = Math.max(0, qty - pend);
-    if (settling.has(p.id)) { stock.push({ sku, ow_qty: qty, pending_sales: pend, target, delta: null, settling: true }); continue; }
+    if (settling.has(p.id)) { stock.push({ sku, ow_qty: qty, pending_sales: pend, target, delta: null, settling: true }); return; }
+    if ((cur.get(p.id) ?? 0) === target) { stock.push({ sku, ow_qty: qty, pending_sales: pend, target, delta: 0 }); return; }
     const { data, error } = await sb.rpc("pos_ow_reconcile_stock", { p_source: source, p_key: `reconcile:${run}:${branchId}:${p.id}`, p_branch: branchId, p_product: p.id, p_target: target, p_ref: ref });
     if (error) throw new OwTransferError(`ปรับยอด ${sku} ไม่สำเร็จ: ${error.message}`, 503, "stock_apply");
     stock.push({ sku, ow_qty: qty, pending_sales: pend, target, delta: data == null ? null : Number(data) });
-  }
+  }, 8);
 
   // ── SN ──
   const known = await sb.from("serials").select("serial_no").eq("branch_id", branchId).limit(5000);
   if (known.error) throw new OwTransferError("อ่าน SN ไม่สำเร็จ", 503, "serials_read");
-  const cands = [...new Set([...(known.data ?? []).map((r) => r.serial_no as string), ...extraSerials.map((s) => s.trim()).filter(Boolean)])].slice(0, 2000);
+  // OW มี GET /serials (รายการ SN ของคลัง) แล้ว → ดึง SN ที่ JST มีแต่ POS ยังไม่รู้จักมาด้วย (เดิมต้องพิมพ์ทีละตัว) · OW รุ่นเก่า/อ่านไม่ได้ = ข้ามไป ใช้เฉพาะที่รู้จัก
+  const fromOw = await owListSerials(wh);
+  const cands = [...new Set([...(known.data ?? []).map((r) => r.serial_no as string), ...fromOw, ...extraSerials.map((s) => s.trim()).filter(Boolean)])].slice(0, 2000);
   const rep: ReconcileReport["serials"] = { checked: cands.length, updated: 0, unknown: [], other_warehouse: [], skipped: [], held_sold: [] };
   await pool(cands, async (sn) => {
     const r = await owCall<OwSerial>("GET", `serials/${encodeURIComponent(sn)}`);
