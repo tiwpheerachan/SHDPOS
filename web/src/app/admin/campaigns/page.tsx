@@ -16,6 +16,7 @@ import {
 import { EmptyState, Drawer, Segmented } from "@/components/ui";
 import { CouponAnalytics } from "@/components/admin/coupon-analytics";
 import { CampaignSheet, type SheetCampaign } from "@/components/admin/campaign-sheet";
+import { ProductPromoView } from "@/components/admin/product-promo-view";
 import { GiftWizard, type WizCampaign, type WizProd } from "@/components/admin/gift-wizard";
 import { useAdminScope } from "@/components/admin/filters";
 import { useI18n } from "@/lib/i18n/provider";
@@ -95,12 +96,15 @@ export default function AdminCampaignsPage() {
   const [uploading, setUploading] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
   // มุมมองตาราง (ค่าเริ่มต้น) / การ์ด · แผงตั้งของแถมแบบง่าย
-  const [view, setView] = useState<"table" | "cards">(() => { try { return localStorage.getItem("campaigns.view") === "cards" ? "cards" : "table"; } catch { return "table"; } });
-  const setV = (v: "table" | "cards") => { setView(v); try { localStorage.setItem("campaigns.view", v); } catch { /* ไม่มีที่เก็บ */ } };
+  const [view, setView] = useState<"table" | "cards" | "product">(() => { try { const v = localStorage.getItem("campaigns.view"); return v === "cards" || v === "product" ? v : "table"; } catch { return "table"; } });
+  const setV = (v: "table" | "cards" | "product") => { setView(v); try { localStorage.setItem("campaigns.view", v); } catch { /* ไม่มีที่เก็บ */ } };
   const [gift, setGift] = useState<null | { initial?: WizCampaign | null; preset?: WizProd[] }>(null);
+  const [promoQ, setPromoQ] = useState("");
   // เปิดจากแท็บสินค้า: /admin/campaigns?gift_for=[{product_id,sku,name}]
   useEffect(() => {
-    try { const raw = new URLSearchParams(window.location.search).get("gift_for"); if (!raw) return;
+    try { const sp0 = new URLSearchParams(window.location.search), po = sp0.get("promo_of");
+      if (po) { setPromoQ(po); setView("product"); window.history.replaceState(null, "", window.location.pathname); return; }
+      const raw = sp0.get("gift_for"); if (!raw) return;
       const list = JSON.parse(raw) as WizProd[]; if (Array.isArray(list) && list.length) setGift({ preset: list.slice(0, 50) });
       window.history.replaceState(null, "", window.location.pathname);
     } catch { /* ลิงก์ไม่ถูกต้อง */ }
@@ -254,6 +258,7 @@ export default function AdminCampaignsPage() {
         {tab === "manage" && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
+              <button onClick={() => setV("product")} title={L("ตามสินค้า", "By product", "按商品")} className={`h-9 px-2.5 grid place-items-center rounded-[10px] text-[12px] ${view === "product" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L("ตามสินค้า", "By product", "按商品")}</button>
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("cards")} title={L("การ์ด", "Cards", "卡片")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "cards" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
             </div>
@@ -273,6 +278,8 @@ export default function AdminCampaignsPage() {
         <div className="py-20 text-center text-muted"><Loader2 className="inline animate-spin" size={20} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
       ) : shownItems.length === 0 ? (
         <EmptyState icon={<Ticket size={26} />} title={items.length ? L("ไม่ตรงกับตัวกรอง", "No match for filter", "无匹配筛选") : L("ยังไม่มีแคมเปญ", "No campaigns yet", "暂无活动")} body={items.length ? L("ลองเปลี่ยนแบรนด์/สาขาบนแถบบน", "Try changing the brand/branch on the top bar", "请尝试更改顶栏的品牌/门店") : L("กด “สร้างแคมเปญ” เพื่อเริ่ม", "Tap “Create campaign” to start", "点击“创建活动”开始")} />
+      ) : view === "product" ? (
+        <ProductPromoView key={promoQ} initialQ={promoQ} items={shownItems as unknown as SheetCampaign[]} brands={brands} brandName={brandName} onOpen={(c) => setGift({ initial: c as unknown as WizCampaign })} />
       ) : view === "table" ? (
         <CampaignSheet items={shownItems as unknown as SheetCampaign[]} brandName={brandName} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]}
           channels={CHANNELS.map((ch) => ({ v: ch.v, label: channelLabel(ch.v) }))}
