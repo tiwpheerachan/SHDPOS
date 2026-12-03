@@ -7,8 +7,8 @@
 //   • ตัวกรองละเอียด: ค้นหา · ประเภท · สถานะ · แบรนด์ · สาขา · ช่องทาง · ช่วงวันที่ + ตัวกรองรายคอลัมน์ (คลิกหัวคอลัมน์)
 //   • แถบมุมมองติดหัวตาราง (บันทึก/แชร์) · ดาวน์โหลด Excel
 // =====================================================================
-import { useMemo, useRef, useState } from "react";
-import { Search, Download, Gift, Tag, Ticket, Pencil, Copy, Power, BarChart3, TrendingUp, Archive, Columns3, FilterX, Wand2, MoreHorizontal, Lock, Unlock, Plus, Loader2, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, Download, Gift, Tag, Ticket, Pencil, Copy, Power, BarChart3, TrendingUp, Archive, Columns3, FilterX, Wand2, MoreHorizontal, Lock, Unlock, Plus, Loader2, SlidersHorizontal, X, PanelRight, AlertTriangle, Clock, Package } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -26,7 +26,7 @@ export type SheetCampaign = {
   uses: number; discount_total: number; revenue: number; customers: number;
 };
 /** ช่องที่แก้ในตารางได้ → ชนิด input */
-type Edit = "text" | "number" | "date" | "time" | "active";
+type Edit = "text" | "number" | "date" | "time" | "active" | "open";
 type Col = { key: string; label: string; w: number; type: ColType; right?: boolean; tone: string; edit?: Edit; field?: string };
 type Br = { id: string; code: string; name: string; name_th: string | null };
 const DAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"], DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -52,6 +52,9 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
   const [editing, setEditing] = useState<{ id: string; key: string; v: string } | null>(null);
   const [saving, setSaving] = useState<string | null>(null), [cellErr, setCellErr] = useState<{ id: string; key: string; msg: string } | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
+  // แผงสรุปรวมด้านขวา (จำการเปิด/ปิดในเครื่อง)
+  const [showSum, setShowSum] = useState(() => { try { return localStorage.getItem("campaign_sheet.sum") === "1"; } catch { return false; } });
+  const toggleSum = () => setShowSum((x) => { try { localStorage.setItem("campaign_sheet.sum", x ? "0" : "1"); } catch { /* ไม่มีที่เก็บ */ } return !x; });
   const saveHidden = (h: string[]) => { setHidden(h); try { localStorage.setItem(LS, JSON.stringify(h)); } catch { /* ไม่มีที่เก็บ */ } };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -71,8 +74,8 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
     { key: "name", label: L("ชื่อแคมเปญ", "Campaign", "活动"), w: 220, type: "text", tone: "bg-brand text-white", edit: "text", field: "name" },
     { key: "kind", label: L("ประเภท", "Type", "类型"), w: 120, type: "text", tone: "bg-brand text-white" },
     { key: "status", label: L("สถานะ", "Status", "状态"), w: 105, type: "text", tone: "bg-brand text-white", edit: "active", field: "active" },
-    { key: "buy", label: L("ซื้อสินค้า", "Buy", "购买"), w: 220, type: "text", tone: "bg-peach text-[#7A3B22]" },
-    { key: "gift", label: L("ของแถม", "Gifts", "赠品"), w: 250, type: "text", tone: "bg-sky-300 text-ink" },
+    { key: "buy", label: L("ซื้อสินค้า", "Buy", "购买"), w: 220, type: "text", tone: "bg-peach text-[#7A3B22]", edit: "open" as Edit },
+    { key: "gift", label: L("ของแถม", "Gifts", "赠品"), w: 250, type: "text", tone: "bg-sky-300 text-ink", edit: "open" as Edit },
     { key: "value", label: L("ส่วนลด", "Discount", "折扣"), w: 95, type: "number", right: true, tone: "bg-sky-300 text-ink", edit: "number", field: "discount_value" },
     { key: "minqty", label: L("ซื้อขั้นต่ำ (ชิ้น)", "Min qty", "最少件数"), w: 105, type: "number", right: true, tone: "bg-peach text-[#7A3B22]", edit: "number", field: "eligible_min_qty" },
     { key: "minspend", label: L("ยอดขั้นต่ำ", "Min spend", "最低消费"), w: 105, type: "number", right: true, tone: "bg-peach text-[#7A3B22]", edit: "number", field: "min_spend" },
@@ -132,7 +135,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
   const clearMore = () => { setFBrands([]); setFBranches([]); setFChannel(""); setFFrom(""); setFTo(""); };
 
   // ช่องนี้แก้ได้ไหม (ส่วนลดเฉพาะแคมเปญส่วนลด)
-  const canEdit = (c: SheetCampaign, col: Col) => editMode && !!col.edit && !(col.key === "value" && c.promo_type === "gift");
+  const canEdit = (c: SheetCampaign, col: Col) => editMode && !!col.edit && !(col.key === "value" && c.promo_type === "gift") && !(col.key === "gift" && c.promo_type !== "gift");
   const rawOf = (c: SheetCampaign, col: Col) => col.edit === "active" ? (c.active ? "1" : "0") : col.edit === "time" ? text(c, col.key) : text(c, col.key);
   const commit = async (c: SheetCampaign, col: Col, v: string) => {
     setEditing(null);
@@ -163,6 +166,23 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
     { label: L("เก็บเข้าประวัติ", "Archive", "归档"), icon: <Archive size={13} />, danger: true, onClick: () => onArchive(c) },
   ];
   const totalW = shown.reduce((s, c) => s + W(c), 0) + 74;
+  // ── สรุปรวม (ตามแถวที่กรองอยู่) ──
+  const sum = useMemo(() => {
+    const by = (f: (c: SheetCampaign) => string) => rows.reduce<Record<string, number>>((m, c) => { const k = f(c); m[k] = (m[k] ?? 0) + 1; return m; }, {});
+    const soon = rows.filter((c) => status(c) === "live" && c.ends_at && (Date.parse(c.ends_at) - Date.now()) / 86400000 <= 7).sort((a, b) => String(a.ends_at).localeCompare(String(b.ends_at)));
+    const quota = rows.filter((c) => c.active && c.usage_limit && c.uses / c.usage_limit >= 0.8);
+    const top = [...rows].sort((a, b) => Number(b.revenue) - Number(a.revenue)).filter((c) => Number(c.revenue) > 0).slice(0, 5);
+    return { status: by(status), kind: by(kindOf), uses: rows.reduce((s, c) => s + Number(c.uses || 0), 0), customers: rows.reduce((s, c) => s + Number(c.customers || 0), 0),
+      discount: rows.reduce((s, c) => s + Number(c.discount_total || 0), 0), revenue: rows.reduce((s, c) => s + Number(c.revenue || 0), 0), soon, quota, top };
+  }, [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  // สต๊อกของแถมของแคมเปญที่กำลังใช้/ตั้งเวลาไว้ (รวมทุกสาขา) — แสดงตัวที่ใกล้หมด
+  const giftIds = useMemo(() => [...new Set(rows.filter((c) => c.promo_type === "gift" && ["live", "upcoming"].includes(status(c))).flatMap((c) => c.gift_products.map((g) => g.product_id)).filter(Boolean) as string[])].slice(0, 100).join(","), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [gStock, setGStock] = useState<Record<string, { qty: number; branches: number }>>({});
+  useEffect(() => { if (!showSum || !giftIds) return; void fetch(`/api/admin/campaigns?gift_stock=${giftIds}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setGStock(j.stock ?? {})).catch(() => {}); }, [showSum, giftIds]);
+  const lowGifts = useMemo(() => { const seen = new Map<string, { name: string; qty: number; camps: string[] }>();
+    for (const c of rows) if (c.promo_type === "gift" && ["live", "upcoming"].includes(status(c))) for (const g of c.gift_products) { if (!g.product_id) continue; const q = gStock[g.product_id]?.qty; if (q == null || q >= 10) continue;
+      const x = seen.get(g.product_id) ?? { name: g.name ?? g.sku, qty: q, camps: [] }; x.camps.push(c.name); seen.set(g.product_id, x); }
+    return [...seen.values()].sort((a, b) => a.qty - b.qty); }, [rows, gStock]); // eslint-disable-line react-hooks/exhaustive-deps
   const moveTo = (ri: number, key: string) => { const c = rows[ri]; const col = cols.find((x) => x.key === key); if (c && col && canEdit(c, col)) setEditing({ id: c.id, key, v: rawOf(c, col) }); };
 
   const cell = (c: SheetCampaign, col: Col, ri: number) => {
@@ -178,6 +198,13 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
           else if (e.key === "ArrowUp") { e.preventDefault(); void commit(c, col, editing!.v).then(() => moveTo(ri - 1, col.key)); } }}
         className={`w-full h-7 px-1.5 rounded-md border-2 border-brand bg-surface text-[12.5px] outline-none ${col.right ? "text-right tnum" : ""}`} />;
     }
+    // ช่องสินค้าที่ซื้อ/ของแถม → เปิดแผงตั้งของแถม (เพิ่ม/ลบ/เปลี่ยน/เรียงลำดับ) หรือฟอร์มเต็มสำหรับแคมเปญส่วนลด
+    if (canEdit(c, col) && col.edit === "open") return (
+      <button type="button" onClick={() => (c.promo_type === "gift" ? onGift(c) : onEdit(c))} title={L("กดเพื่อเพิ่ม/ลบ/เปลี่ยนสินค้า", "Click to add/remove/change products", "点击增删改商品")}
+        className="w-full h-7 px-1.5 rounded-md border border-dashed border-line/80 hover:border-brand bg-surface text-left inline-flex items-center gap-1 min-w-0">
+        <span className="truncate flex-1">{t || <span className="text-muted/60">—</span>}</span>
+        <span className="shrink-0 inline-flex items-center gap-0.5 text-[10.5px] text-brand font-semibold"><Plus size={11} />{col.key === "gift" ? L("ของแถม", "gift", "赠品") : L("แก้", "edit", "编辑")}</span>
+      </button>);
     if (canEdit(c, col) && col.edit === "active") return (
       <select value={c.active ? "1" : "0"} disabled={busy} onChange={(e) => void commit(c, col, e.target.value)} className={`h-7 w-full rounded-md border border-line px-1 text-[12px] ${c.active ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
         <option value="1">{L("เปิดใช้", "On", "启用")}</option><option value="0">{L("ปิดอยู่", "Off", "停用")}</option>
@@ -208,6 +235,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
             {colsOpen ? <div className="absolute right-0 top-10 z-30 w-52 rounded-xl border border-line bg-surface shadow-xl p-1.5 max-h-80 overflow-auto" onMouseLeave={() => setColsOpen(false)}>
               {cols.map((c) => <label key={c.key} className="flex items-center gap-2 px-2 py-1 text-[12px] rounded-md hover:bg-surface2"><input type="checkbox" className="accent-[#132436]" checked={!hidden.includes(c.key)} onChange={() => saveHidden(hidden.includes(c.key) ? hidden.filter((x) => x !== c.key) : [...hidden, c.key])} />{c.label}</label>)}
             </div> : null}</span>
+          <button onClick={toggleSum} className={`h-9 px-3 rounded-xl text-[12px] inline-flex items-center gap-1.5 ${showSum ? "bg-brand text-white" : "border border-line"}`}><PanelRight size={13} />{L("สรุปรวม", "Summary", "汇总")}</button>
           <button onClick={exportXls} disabled={!rows.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
           <button onClick={() => { setEditMode((x) => !x); setEditing(null); setCellErr(null); }} className={`h-9 px-3 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 ${editMode ? "bg-warn text-white" : "border border-line"}`}>
             {editMode ? <Unlock size={13} /> : <Lock size={13} />}{editMode ? L("กำลังแก้ไข · ปิดโหมด", "Editing · turn off", "编辑中 · 关闭") : L("เปิดโหมดแก้ไข", "Enable editing", "开启编辑")}</button>
@@ -231,6 +259,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
           <button onClick={onNewGift} className="h-8 px-3 rounded-lg bg-brand text-white text-[12px] inline-flex items-center gap-1"><Plus size={13} /><Gift size={12} />{L("เพิ่มของแถม", "Add gift", "添加赠品")}</button>
           <button onClick={onNewAdvanced} className="h-8 px-3 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Plus size={13} />{L("เพิ่มแคมเปญ/คูปอง", "Add campaign/coupon", "添加活动")}</button></span></p> : null}
       <FilterChips filters={colFilters} label={(k) => cols.find((c) => c.key === k)?.label ?? k} typeOf={typeOf} onClear={(k) => setFilter(k, null)} onClearAll={() => setColFilters({})} count={rows.length} total={items.length} />
+      <div className={showSum ? "flex gap-3 items-start" : ""}><div className={showSum ? "flex-1 min-w-0" : ""}>
       <div className="rounded-t-xl border border-b-0 border-line bg-surface">
         <SheetViewTabs report="campaigns_sheet" shareKind="page_view"
           capture={() => ({ q, kind, state, fBrands, fBranches, fChannel, fFrom, fTo, colFilters, colSort, hidden, widths })}
@@ -263,6 +292,34 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
             </tr>))}</tbody>
         </table>
         {!rows.length ? <p className="py-10 text-center text-sm text-muted inline-flex w-full justify-center items-center gap-1.5"><FilterX size={14} />{L("ไม่มีแคมเปญตามตัวกรอง", "No campaigns match", "无匹配")}</p> : null}
+      </div>
+      </div>
+      {showSum ? (
+        <aside className="w-[300px] shrink-0 rounded-xl border border-line bg-surface overflow-hidden sticky top-2 max-h-[80vh] overflow-y-auto">
+          <div className="px-4 py-2.5 bg-gradient-to-r from-brand to-[#2B3F7A] text-white flex items-center gap-2"><PanelRight size={14} /><p className="text-[13px] font-semibold mr-auto">{L("สรุปรวม", "Summary", "汇总")}</p>
+            <span className="text-[11px] text-white/75">{L(`${formatInt(rows.length)} แคมเปญ`, `${formatInt(rows.length)} campaigns`, `${formatInt(rows.length)} 个活动`)}</span>
+            <button onClick={toggleSum} className="h-6 w-6 grid place-items-center rounded hover:bg-white/15"><X size={13} /></button></div>
+          <div className="p-3 space-y-3 text-[12px]">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["live", "upcoming", "ended", "off"] as const).map((k) => <button key={k} onClick={() => setState(state === k ? "" : k)} className={`rounded-lg px-2.5 py-2 text-left ${tone[k]} ${state === k ? "ring-2 ring-brand/40" : ""}`}>
+                <span className="block text-[18px] font-bold tnum leading-none">{formatInt(sum.status[k] ?? 0)}</span><span className="text-[11px]">{statusLabel(k)}</span></button>)}
+            </div>
+            <div className="flex flex-wrap gap-1">{(["gift", "auto", "coupon"] as const).map((k) => <button key={k} onClick={() => setKind(kind === k ? "" : k)} className={`h-7 px-2.5 rounded-full border text-[11.5px] ${kind === k ? "border-brand bg-brand/10 text-brand" : "border-line text-muted"}`}>{kindLabel(k)} <b className="tnum">{sum.kind[k] ?? 0}</b></button>)}</div>
+            <div className="rounded-lg border border-line divide-y divide-line/70">
+              {[[L("ใช้สิทธิ์แล้ว", "Uses", "使用次数"), formatInt(sum.uses)], [L("ลูกค้าที่ใช้", "Customers", "客户"), formatInt(sum.customers)], [L("ส่วนลดที่ให้ไป", "Discount given", "折扣合计"), formatTHB(sum.discount, false)], [L("ยอดขายที่เกิด", "Revenue", "销售额"), formatTHB(sum.revenue, false)]].map(([a, b]) =>
+                <div key={a} className="flex items-center justify-between px-3 py-1.5"><span className="text-muted">{a}</span><b className="tnum">{b}</b></div>)}
+            </div>
+            {lowGifts.length ? <div><p className="font-semibold flex items-center gap-1 text-danger mb-1"><Package size={12} />{L("ของแถมใกล้หมด / หมด", "Gifts low / out", "赠品不足")}</p>
+              {lowGifts.slice(0, 6).map((g) => <p key={g.name} className="flex justify-between gap-2 py-0.5"><span className="truncate" title={g.camps.join(", ")}>{g.name}</span><b className={`tnum shrink-0 ${g.qty <= 0 ? "text-danger" : "text-warn"}`}>{g.qty <= 0 ? L("หมด", "out", "缺货") : formatInt(g.qty)}</b></p>)}</div> : null}
+            {sum.soon.length ? <div><p className="font-semibold flex items-center gap-1 text-warn mb-1"><Clock size={12} />{L("ใกล้หมดอายุ (7 วัน)", "Ending within 7 days", "7天内结束")}</p>
+              {sum.soon.slice(0, 6).map((c) => <button key={c.id} onClick={() => (c.promo_type === "gift" ? onGift(c) : onEdit(c))} title={L("กดเพื่อแก้ไข", "Click to edit", "点击编辑")} className="w-full flex justify-between gap-2 py-0.5 text-left"><span className="truncate">{c.name}</span><span className="text-muted shrink-0">{c.ends_at && new Date(c.ends_at + "T00:00:00").toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" })}</span></button>)}</div> : null}
+            {sum.quota.length ? <div><p className="font-semibold flex items-center gap-1 text-warn mb-1"><AlertTriangle size={12} />{L("โควตาใกล้เต็ม (≥80%)", "Quota ≥ 80% used", "配额将满")}</p>
+              {sum.quota.slice(0, 6).map((c) => <p key={c.id} className="flex justify-between gap-2 py-0.5"><span className="truncate">{c.name}</span><b className="tnum shrink-0">{c.uses}/{c.usage_limit}</b></p>)}</div> : null}
+            {sum.top.length ? <div><p className="font-semibold flex items-center gap-1 mb-1"><TrendingUp size={12} />{L("ยอดขายสูงสุด", "Top by revenue", "销售额最高")}</p>
+              {sum.top.map((c, i) => <p key={c.id} className="flex justify-between gap-2 py-0.5"><span className="truncate">{i + 1}. {c.name}</span><b className="tnum shrink-0">{formatTHB(Number(c.revenue), false)}</b></p>)}</div> : null}
+            {!lowGifts.length && !sum.soon.length && !sum.quota.length ? <p className="text-muted text-[11.5px]">{L("ไม่มีเรื่องที่ต้องระวัง: ของแถมพอ · ไม่มีแคมเปญใกล้หมดอายุ · โควตายังไม่ใกล้เต็ม", "Nothing to watch: gifts stocked · none ending soon · quotas fine", "暂无需关注事项")}</p> : null}
+          </div>
+        </aside>) : null}
       </div>
       {cellErr ? <p className="text-[12px] text-danger">{L("บันทึกไม่สำเร็จ", "Save failed", "保存失败")}: {cellErr.msg}</p> : null}
       {menu ? (() => { const col = cols.find((c) => c.key === menu.key)!; return (
