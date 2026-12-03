@@ -12,7 +12,7 @@ export function campaignReferences(eligible: unknown, gifts: unknown, products: 
       if (matches.length!==1) throw Error("ไม่พบสินค้าที่อ้างอิงในแคตตาล็อก POS กรุณาเลือกสินค้าใหม่");
       const product=matches[0];
       if (typeof p.sku==="string" && p.sku.trim().toUpperCase()!==product.sku.toUpperCase()) throw Error("รหัสสินค้าไม่ตรงกับ product_id กรุณาเลือกสินค้าใหม่");
-      if (active && !product.is_active) throw Error(`${product.sku} ยังไม่เปิดใช้งาน กรุณาบันทึกแคมเปญเป็นแบบร่าง`);
+      if (active && !product.is_active) throw Error(`เปิดใช้แคมเปญไม่ได้: สินค้า ${product.sku} ยังปิดขายอยู่ — เปิดขายสินค้าก่อน (สินค้าและราคา › แท็บสินค้า › ตรวจและเปิดขาย) หรือเก็บแคมเปญเป็นแบบร่างไว้`);
       const qty=role==="gift" ? Number(p.gift_qty ?? 1) : 1;
       if (!Number.isSafeInteger(qty)||qty<1) throw Error("จำนวนของแถมต้องเป็นจำนวนเต็มมากกว่า 0");
       if (result.some(v=>v.role===role && v.product_id===product.id)) throw Error("สินค้าแคมเปญซ้ำ");

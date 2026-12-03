@@ -16,7 +16,7 @@ import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { SearchSelect } from "@/components/admin/search-select";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
-type Ref = { product_id: string | null; sku: string; name: string | null; gift_qty?: number; gift_group?: string | null; brand_id?: string | null };
+type Ref = { product_id: string | null; sku: string; name: string | null; gift_qty?: number; gift_group?: string | null; brand_id?: string | null; is_active?: boolean };
 export type SheetCampaign = {
   id: string; version: number; name: string; code: string | null; promo_type: string; is_automatic: boolean; active: boolean;
   discount_type: string; discount_value: number; max_discount: number | null; min_spend: number; eligible_scope: string; eligible_min_qty: number | null;
@@ -51,6 +51,9 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
   const [editMode, setEditMode] = useState(false);
   const [editing, setEditing] = useState<{ id: string; key: string; v: string } | null>(null);
   const [saving, setSaving] = useState<string | null>(null), [cellErr, setCellErr] = useState<{ id: string; key: string; msg: string } | null>(null);
+  // แจ้งผลการบันทึกให้เห็นชัด (แถบบนตาราง) — สำเร็จหายเอง · ไม่สำเร็จค้างจนปิด
+  const [notice, setNotice] = useState<{ ok: boolean; msg: string; name: string } | null>(null);
+  const flash = (n: { ok: boolean; msg: string; name: string }) => { setNotice(n); if (n.ok) window.setTimeout(() => setNotice((x) => (x === n ? null : x)), 2500); };
   const tableRef = useRef<HTMLTableElement>(null);
   // แผงสรุปรวมด้านขวา (จำการเปิด/ปิดในเครื่อง)
   const [showSum, setShowSum] = useState(() => { try { return localStorage.getItem("campaign_sheet.sum") === "1"; } catch { return false; } });
@@ -154,10 +157,17 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
     if (col.edit === "active") val = v === "1";
     if (f === "ends_at" && val && c.starts_at && String(val) < c.starts_at) { setCellErr({ id: c.id, key: col.key, msg: L("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม", "End before start", "结束早于开始") }); return; }
     if (f === "starts_at" && val && c.ends_at && String(val) > c.ends_at) { setCellErr({ id: c.id, key: col.key, msg: L("วันเริ่มต้องไม่หลังวันสิ้นสุด", "Start after end", "开始晚于结束") }); return; }
+    // เปิดใช้: สินค้าที่ผูกทุกตัวต้องเปิดขายอยู่ — บอกทันทีไม่ต้องรอเซิร์ฟเวอร์
+    if (f === "active" && val === true) {
+      const off = [...(c.eligible_scope === "all" ? [] : c.eligible_products), ...c.gift_products].filter((p) => p.is_active === false);
+      if (off.length) { const m = L(`เปิดใช้ไม่ได้ — สินค้ายังปิดขายอยู่: ${off.map((p) => p.sku).join(", ")} · เปิดขายสินค้าก่อนที่ สินค้าและราคา › แท็บสินค้า › ตรวจและเปิดขาย`, `Can't enable — product(s) still off sale: ${off.map((p) => p.sku).join(", ")} · enable them first in Products › Review & enable`, `无法启用 — 商品未上架：${off.map((p) => p.sku).join(", ")}`);
+        setCellErr({ id: c.id, key: col.key, msg: m }); flash({ ok: false, msg: m, name: c.name }); return; }
+    }
     setSaving(`${c.id}:${col.key}`); setCellErr(null);
     const e = await onSaveField(c, { [f]: val });
     setSaving(null);
-    if (e) setCellErr({ id: c.id, key: col.key, msg: e });
+    if (e) { setCellErr({ id: c.id, key: col.key, msg: e }); flash({ ok: false, msg: e, name: c.name }); }
+    else flash({ ok: true, msg: col.edit === "active" ? (val ? L("เปิดใช้แล้ว", "Enabled", "已启用") : L("ปิดแล้ว", "Disabled", "已停用")) : L(`บันทึก “${col.label}” แล้ว`, `Saved “${col.label}”`, `已保存`), name: c.name });
   };
   const actions = (c: SheetCampaign): CtxItem[] => [
     { header: c.name },
@@ -212,7 +222,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
         <span className="shrink-0 inline-flex items-center gap-0.5 text-[10.5px] text-brand font-semibold"><Plus size={11} />{col.key === "gift" ? L("ของแถม", "gift", "赠品") : L("แก้", "edit", "编辑")}</span>
       </button>);
     if (canEdit(c, col) && col.edit === "active") return (
-      <select value={c.active ? "1" : "0"} disabled={busy} onChange={(e) => void commit(c, col, e.target.value)} className={`h-7 w-full rounded-md border border-line px-1 text-[12px] ${c.active ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
+      <select value={c.active ? "1" : "0"} disabled={busy} title={err ?? undefined} onChange={(e) => void commit(c, col, e.target.value)} className={`h-7 w-full rounded-md border px-1 text-[12px] ${err ? "border-danger ring-2 ring-danger/30" : "border-line"} ${c.active ? "bg-ok/10 text-ok" : "bg-danger/10 text-danger"}`}>
         <option value="1">{L("เปิดใช้", "On", "启用")}</option><option value="0">{L("ปิดอยู่", "Off", "停用")}</option>
       </select>);
     const body = col.key === "name" ? <span className="inline-flex items-center gap-1.5 font-medium min-w-0">{c.promo_type === "gift" ? <Gift size={13} className="text-brand shrink-0" /> : c.code ? <Ticket size={13} className="text-muted shrink-0" /> : <Tag size={13} className="text-muted shrink-0" />}<span className="truncate">{t}</span></span>
@@ -263,6 +273,11 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
         {L("โหมดแก้ไข: คลิกช่องที่มีกรอบเส้นประแล้วพิมพ์ได้เลย · Enter = บันทึกแล้วลงแถวถัดไป · Esc = ยกเลิก · มีผลกับหน้าร้านทันที", "Edit mode: click a dashed cell and type · Enter = save & next row · Esc = cancel · applies to stores immediately", "编辑模式：点击虚线格直接输入 · Enter 保存 · Esc 取消")}
         <span className="ml-auto inline-flex gap-1.5">
           <button onClick={onNewGift} className="h-8 px-3 rounded-lg bg-brand text-white text-[12px] inline-flex items-center gap-1"><Plus size={13} />{L("สร้างโปร", "New promotion", "新建促销")}</button></span></p> : null}
+      {notice ? (
+        <div role="status" className={`rounded-xl px-3 py-2 text-[12.5px] flex items-start gap-2 border ${notice.ok ? "bg-ok/10 border-ok/30 text-ok" : "bg-danger/8 border-danger/40 text-danger"}`}>
+          <span className="font-semibold shrink-0">{notice.ok ? "✓" : "⚠"} {notice.name}:</span><span className="min-w-0">{notice.msg}</span>
+          <button onClick={() => setNotice(null)} className="ml-auto shrink-0 h-6 w-6 grid place-items-center rounded hover:bg-black/5"><X size={13} /></button>
+        </div>) : null}
       <FilterChips filters={colFilters} label={(k) => cols.find((c) => c.key === k)?.label ?? k} typeOf={typeOf} onClear={(k) => setFilter(k, null)} onClearAll={() => setColFilters({})} count={rows.length} total={items.length} />
       <div className={showSum ? "flex gap-3 items-start" : ""}><div className={showSum ? "flex-1 min-w-0" : ""}>
       <div className="rounded-t-xl border border-b-0 border-line bg-surface">
@@ -326,7 +341,6 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
           </div>
         </aside>) : null}
       </div>
-      {cellErr ? <p className="text-[12px] text-danger">{L("บันทึกไม่สำเร็จ", "Save failed", "保存失败")}: {cellErr.msg}</p> : null}
       {menu ? (() => { const col = cols.find((c) => c.key === menu.key)!; return (
         <ColumnMenu x={menu.x} y={menu.y} label={col.label} type={col.type} values={items.map((c) => text(c, col.key))} filter={colFilters[col.key]} sortDir={colSort?.key === col.key ? colSort.dir : null}
           onSort={(d) => setColSort(d ? { key: col.key, dir: d } : null)} onFilter={(f) => setFilter(col.key, f)} onHide={() => saveHidden([...hidden, col.key])}
