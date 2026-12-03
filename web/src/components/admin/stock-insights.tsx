@@ -7,7 +7,7 @@
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, Legend, ReferenceLine } from "recharts";
-import { ShieldCheck, ShieldAlert, Loader2, Download, Search, ArrowUpRight, ArrowDownRight, Package, Store, BookOpen, X, RefreshCw, Lightbulb } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Loader2, Download, Search, ArrowUpRight, ArrowDownRight, Package, Store, BookOpen, X, RefreshCw, Lightbulb, ScanLine, Calculator } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt, formatTHB } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -15,6 +15,8 @@ import { SkuImage } from "@/components/sku-image";
 import { StockTraceDrawer, type TraceTarget } from "@/components/admin/stock-trace-drawer";
 import { DocLink } from "@/components/admin/doc-link";
 import { StockAdvice } from "@/components/admin/stock-advice";
+import { StockSerials } from "@/components/admin/stock-serials";
+import { CostImportDrawer } from "@/components/admin/cost-import-drawer";
 import { PageViews } from "@/components/admin/page-views";
 
 type Daily = { day: string; qty_in: number; qty_out: number; by_type: Record<string, number>; closing_qty: number; closing_value: number | null };
@@ -277,6 +279,9 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
   const [branch, setBranch] = useState(""), [days, setDays] = useState(30), [tick, setTick] = useState(0);
   const [ledgerInit, setLedgerInit] = useState<{ product?: { id: string; label: string }; type?: string } | undefined>(undefined), [lkey, setLkey] = useState(0);
   const [trace, setTrace] = useState<TraceTarget | null>(null), [snq, setSnq] = useState("");
+  // นำเข้าต้นทุน (เฉพาะผู้มีสิทธิ์ดูต้นทุน + นำเข้าต้นทุน)
+  const [canCost, setCanCost] = useState(false), [costOpen, setCostOpen] = useState(false);
+  useEffect(() => { void fetch("/api/admin/costs?kind=batches", { cache: "no-store" }).then((r) => setCanCost(r.ok)).catch(() => {}); }, []);
   // ภาพนิ่งสำหรับลิงก์แชร์ (ตัวเลข ณ ตอนแชร์) — เตรียมไว้ล่วงหน้าเพราะการแชร์เรียกแบบทันที
   const snap = useRef<{ overview: unknown; branches: unknown } | null>(null);
   useEffect(() => {
@@ -297,7 +302,7 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
           snapshot={() => snap.current} onApply={(v) => { if (v.tab) setTab(v.tab); setBranch(v.branch ?? ""); setDays([7, 30, 90].includes(Number(v.days)) ? Number(v.days) : 30); }} />
         <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
           {tabBtn("overview", <ShieldCheck size={14} />, L("ภาพรวม", "Overview", "概览"))}{tabBtn("branches", <Store size={14} />, L("รายสาขา", "By branch", "按门店"))}
-          {tabBtn("products", <Package size={14} />, L("รายสินค้า", "By product", "按商品"))}{tabBtn("ledger", <BookOpen size={14} />, L("สมุดเข้า-ออก", "In/out ledger", "进出流水"))}{tabBtn("advice", <Lightbulb size={14} />, L("คำแนะนำ & แจ้งเตือน", "Advice & alerts", "建议与提醒"))}
+          {tabBtn("products", <Package size={14} />, L("รายสินค้า", "By product", "按商品"))}{tabBtn("ledger", <BookOpen size={14} />, L("สมุดเข้า-ออก", "In/out ledger", "进出流水"))}{tabBtn("serials", <ScanLine size={14} />, L("ทะเบียน SN", "Serial register", "SN登记"))}{tabBtn("advice", <Lightbulb size={14} />, L("คำแนะนำ & แจ้งเตือน", "Advice & alerts", "建议与提醒"))}
         </div>
         {tab !== "products" ? <>
           {tab !== "branches" ? <select value={branch} onChange={(e) => setBranch(e.target.value)} className={`h-9 px-2.5 rounded-xl border text-[12.5px] max-w-[240px] ${branch ? "border-brand/40 bg-brand/5" : "border-line bg-surface"}`}>
@@ -305,7 +310,8 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
           {tab !== "ledger" && tab !== "advice" ? <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{[7, 30, 90].map((n) => <button key={n} onClick={() => setDays(n)} className={`h-8 px-3 rounded-[10px] text-[12px] ${days === n ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L(`${n} วัน`, `${n} days`, `${n}天`)}</button>)}</div> : null}
           <button onClick={() => setTick((x) => x + 1)} className="h-9 w-9 grid place-items-center rounded-xl border border-line text-muted hover:text-ink" title={L("โหลดใหม่", "Reload", "刷新")}><RefreshCw size={14} /></button>
         </> : null}
-        <form onSubmit={(e) => { e.preventDefault(); if (snq.trim()) { setTrace({ kind: "serial", sn: snq.trim().toUpperCase() }); setSnq(""); } }} className="relative ml-auto">
+        {canCost ? <button onClick={() => setCostOpen(true)} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 ml-auto"><Calculator size={14} />{L("นำเข้าต้นทุน", "Import costs", "导入成本")}</button> : null}
+        <form onSubmit={(e) => { e.preventDefault(); if (snq.trim()) { setTrace({ kind: "serial", sn: snq.trim().toUpperCase() }); setSnq(""); } }} className={`relative ${canCost ? "" : "ml-auto"}`}>
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
           <input value={snq} onChange={(e) => setSnq(e.target.value)} placeholder={L("ตามรอย SN — สแกน/พิมพ์ แล้ว Enter", "Trace a serial — scan/type + Enter", "追溯SN")} className="h-9 w-64 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" />
         </form>
@@ -314,8 +320,10 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
         : tab === "branches" ? <StockBranches days={days} tick={tick} onPick={(id) => setTrace({ kind: "branch", id, label: byId.get(id) })} />
         : tab === "ledger" ? <StockLedger key={lkey} branch={branch} branchesById={byId} initial={ledgerInit} tick={tick} />
         : tab === "advice" ? <StockAdvice branch={branch} tick={tick} onTrace={setTrace} />
+        : tab === "serials" ? <StockSerials branch={branch} tick={tick} onTrace={setTrace} />
         : productsView}
       {trace ? <StockTraceDrawer target={trace} onClose={() => setTrace(null)} onLedger={openLedger} /> : null}
+      {costOpen ? <CostImportDrawer onClose={() => setCostOpen(false)} onDone={() => setTick((x) => x + 1)} /> : null}
     </div>
   );
 }

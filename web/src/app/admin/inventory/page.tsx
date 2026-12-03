@@ -27,7 +27,7 @@ export default function AdminInventoryPage() {
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
   const [tab, setTabS] = useState("overview");
   const [branches, setBranches] = useState<Branch[]>([]);
-  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); if (t && ["overview", "branches", "products", "ledger", "advice"].includes(t)) setTabS(t); } catch { /* ไม่มี URL */ }
+  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); if (t && ["overview", "branches", "products", "ledger", "advice", "serials"].includes(t)) setTabS(t); } catch { /* ไม่มี URL */ }
     void listBranches().then((bs) => setBranches([...new Map(bs.map((b) => [b.code, b])).values()].sort((a, b) => a.code.localeCompare(b.code)))); }, []);
   const setTab = (t: string) => { setTabS(t); try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
   return (

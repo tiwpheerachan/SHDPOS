@@ -243,3 +243,44 @@ export async function stockReport(sb: SB, kind: "overview" | "branches", scope: 
     const byType: Record<string, number> = {}; for (const h of hist) byType[h.type] = (byType[h.type] ?? 0) + Number(h.qty_delta);
     return reply({ cost, days, kpi: tot, daily: daily.data ?? [], byType, topOut: top(outBy), topIn: top(inBy), integrity: { rows: levels.length, mismatch: mismatch.length, unknown: unknown.count ?? 0 } });
 }
+
+/** ทะเบียน SN รายตัว (ใช้นับสต๊อกราย SN): สาขา × สินค้า × SN พร้อมสถานะ/วันรับ/อายุ + เทียบจำนวน SN กับยอดคงเหลือ */
+export type SerialGroup = { product_id: string; branch_id: string | null; branch_code: string; sku: string; name: string; image_url: string | null; on_hand: number; in_stock: number; serials: { serial_no: string; status: string; received_at: string | null; age_days: number | null; sold_at: string | null; order_no: string | null }[] };
+export async function serialRegister(sb: SB, scope: string[] | null, opt: { statuses: string[] | null; q: string; product: string | null }): Promise<{ groups: SerialGroup[] }> {
+  const sers = await pageAll<{ serial_no: string; status: string; branch_id: string | null; product_id: string; received_at: string | null; sold_at: string | null; sold_order_id: string | null; updated_at: string }>((f, t) => {
+    let q = sb.from("serials").select("serial_no,status,branch_id,product_id,received_at,sold_at,sold_order_id,updated_at").order("product_id").order("serial_no").range(f, t);
+    if (scope) q = q.in("branch_id", scope);
+    if (opt.statuses?.length) q = q.in("status", opt.statuses);
+    if (opt.product) q = q.eq("product_id", opt.product);
+    if (opt.q) q = q.ilike("serial_no", `%${opt.q}%`);
+    return q;
+  });
+  let list = sers.slice(0, 20000);
+  const pids = [...new Set(list.map((s) => s.product_id))];
+  // ค้นด้วย SKU/ชื่อสินค้าด้วย (ถ้าไม่เจอ SN ตรง)
+  if (opt.q && !list.length) {
+    const pr = await sb.from("products").select("id").or(`sku.ilike.%${opt.q}%,name_th.ilike.%${opt.q}%`).limit(200);
+    const ids = (pr.data ?? []).map((p) => p.id as string);
+    if (ids.length) return serialRegister(sb, scope, { ...opt, q: "", product: null }).then((r) => ({ ...r, groups: r.groups.filter((g) => ids.includes(g.product_id)) }));
+  }
+  const prods = pids.length ? await pageAll<{ id: string; sku: string; name_th: string; image_url: string | null; track_serial: boolean }>((f, t) => sb.from("products").select("id,sku,name_th,image_url,track_serial").in("id", pids.slice(0, 3000)).order("id").range(f, t)) : [];
+  const P = new Map(prods.map((p) => [p.id, p]));
+  const bids = [...new Set(list.map((s) => s.branch_id).filter(Boolean) as string[])];
+  const brs = bids.length ? (await sb.from("branches").select("id,code").in("id", bids)).data ?? [] : [];
+  const code = new Map(brs.map((b) => [b.id as string, b.code as string]));
+  const levels = pids.length ? await pageAll<{ branch_id: string; product_id: string; qty_on_hand: number }>((f, t) => { let q = sb.from("stock_levels").select("branch_id,product_id,qty_on_hand").in("product_id", pids.slice(0, 3000)).order("product_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }) : [];
+  const orderIds = [...new Set(list.map((s) => s.sold_order_id).filter(Boolean) as string[])].slice(0, 2000);
+  const orders = orderIds.length ? (await sb.from("orders").select("id,order_no").in("id", orderIds)).data ?? [] : [];
+  const ord = new Map(orders.map((o) => [o.id as string, o.order_no as string]));
+  // กลุ่ม = สินค้า × สาขา
+  const groups = new Map<string, SerialGroup>();
+  for (const s of list) {
+    const k = `${s.product_id}|${s.branch_id ?? ""}`; let g = groups.get(k);
+    if (!g) { const p = P.get(s.product_id); g = { product_id: s.product_id, branch_id: s.branch_id, branch_code: s.branch_id ? code.get(s.branch_id) ?? "" : "", sku: p?.sku ?? "", name: p?.name_th ?? "", image_url: p?.image_url ?? null,
+      on_hand: Number(levels.find((l) => l.product_id === s.product_id && l.branch_id === s.branch_id)?.qty_on_hand ?? 0), in_stock: 0, serials: [] }; groups.set(k, g); }
+    if (["in_stock", "reserved", "defective"].includes(s.status)) g.in_stock++;
+    g.serials.push({ serial_no: s.serial_no, status: s.status, received_at: s.received_at, age_days: ["in_stock", "reserved", "defective"].includes(s.status) ? days(s.received_at) : null, sold_at: s.sold_at, order_no: s.sold_order_id ? ord.get(s.sold_order_id) ?? null : null });
+  }
+  list = [];
+  return { groups: [...groups.values()].sort((a, b) => a.branch_code.localeCompare(b.branch_code) || a.sku.localeCompare(b.sku)) };
+}

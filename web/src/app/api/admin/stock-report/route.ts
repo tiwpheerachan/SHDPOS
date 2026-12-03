@@ -11,7 +11,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { branchDetail, productDetail, serialJourney, stockAdvice, stockReport } from "@/lib/server/stock-trace";
+import { branchDetail, productDetail, serialJourney, serialRegister, stockAdvice, stockReport } from "@/lib/server/stock-trace";
 import { requireSameOrigin } from "@/lib/server/pos-context";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,6 +57,11 @@ export async function GET(req: NextRequest) {
       return reply({ rows, total: rows[0]?.total ?? 0, employees: e.data ?? [], branches: b.data ?? [] });
     }
 
+    if (kind === "serials") {
+      const st = (sp.get("status") ?? "in_stock,reserved,defective").split(",").filter((x) => ["in_stock", "reserved", "defective", "sold", "transferred", "returned"].includes(x));
+      const pid = sp.get("product");
+      return reply(await serialRegister(sb, scope, { statuses: sp.get("status") === "all" ? null : st, q: (sp.get("q") ?? "").trim().replace(/[%,()]/g, "").slice(0, 60), product: pid && UUID.test(pid) ? pid : null }));
+    }
     if (kind === "advice") {
       const n = (k: string, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Number(sp.get(k)) || d));
       return reply(await stockAdvice(sb, scope, { coverDays: n("cover", 7, 1, 60), targetDays: n("target", 30, 7, 120), ageDays: n("age", 90, 14, 720) }));
