@@ -4,6 +4,7 @@
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ruleValue } from "@/lib/pricing/rules";
+import { effectivePrices } from "@/lib/server/effective-prices";
 import { parsePriceValue, parseRounding } from "@/lib/pricing/import-parse";
 
 export const SHEET_EDIT_KEYS = ["new_list", "special", "start", "end", "branches", "type", "promo", "rounding"] as const;
@@ -18,14 +19,18 @@ export type SharedSheet = {
 export async function buildSharedSheet(sb: SupabaseClient, draft: SheetDraft, brands: string[] | null, onlyEdited = false, hide: string[] = []): Promise<SharedSheet> {
   const editedIds = Object.keys(draft.edits ?? {});
   const scope = onlyEdited ? editedIds : draft.product_ids?.length ? [...new Set([...draft.product_ids, ...editedIds])] : null;
-  let q = sb.from("products").select("id,sku,name_th,brand_id,category_id,price,is_active,dv_sku_id").order("sku").limit(5000);
-  if (scope) q = q.in("id", scope.length ? scope.slice(0, 5000) : ["00000000-0000-0000-0000-000000000000"]);
-  const prods = ((await q).data ?? []).filter((p) => brands === null || (p.brand_id && brands.includes(p.brand_id as string)));
+  // PostgREST คืนได้ 1,000 แถว/ครั้ง → ดึงทีละหน้า (ขอบเขตเฉพาะสินค้า: ทีละ 500 id)
+  type P = { id: string; sku: string; name_th: string; brand_id: string | null; category_id: string | null; price: number; is_active: boolean; dv_sku_id: string | null };
+  const rows: P[] = [];
+  const cols = "id,sku,name_th,brand_id,category_id,price,is_active,dv_sku_id";
+  if (scope) { for (let i = 0; i < Math.min(scope.length, 20000); i += 500) rows.push(...(((await sb.from("products").select(cols).in("id", scope.slice(i, i + 500))).data ?? []) as P[])); rows.sort((a, b) => a.sku.localeCompare(b.sku)); }
+  else for (let f = 0; f < 100_000; f += 1000) { const d = ((await sb.from("products").select(cols).order("sku").order("id").range(f, f + 999)).data ?? []) as P[]; rows.push(...d); if (d.length < 1000) break; }
+  const prods = rows.filter((p) => brands === null || (p.brand_id && brands.includes(p.brand_id as string)));
   const ids = prods.map((p) => p.id as string);
   const dvIds = prods.map((p) => p.dv_sku_id).filter(Boolean) as string[];
   const [eff, stats, brandRows, catRows, owner] = await Promise.all([
-    ids.length ? sb.rpc("pos_effective_prices", { p_branch: null, p_ids: ids }) : Promise.resolve({ data: [] }),
-    dvIds.length ? sb.from("dv_sku_stats").select("sku_id,ref_price,avg_price_90d").in("sku_id", dvIds) : Promise.resolve({ data: [] }),
+    effectivePrices(sb, "00000000-0000-0000-0000-000000000000", ids).then((m) => ({ data: [...m.values()].map((x) => ({ product_id: x.product_id, price: x.price })) })),
+    (async () => { const out: { sku_id: string; ref_price: number | null; avg_price_90d: number | null }[] = []; for (let k = 0; k < dvIds.length; k += 500) out.push(...(((await sb.from("dv_sku_stats").select("sku_id,ref_price,avg_price_90d").in("sku_id", dvIds.slice(k, k + 500))).data ?? []) as typeof out)); return { data: out }; })(),
     sb.from("brands").select("id,name"), sb.from("categories").select("id,name_th,name_en"),
     sb.from("employees").select("first_name,last_name,nickname").eq("id", draft.owner_id).maybeSingle(),
   ]);

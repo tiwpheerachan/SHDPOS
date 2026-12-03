@@ -10,7 +10,7 @@ import { hasPerm } from "@/lib/sso/guard";
 import { visibleBrandIds, visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { effectivePrices } from "@/lib/server/effective-prices";
-import { aiJson } from "@/lib/server/ai-text";
+import { aiJson, aiProvider } from "@/lib/server/ai-text";
 import { aclFor, aclBrands } from "@/lib/sso/access";
 import { branchBrandMap } from "@/lib/server/branch-brands";
 
@@ -26,6 +26,12 @@ const ERR: [string, string][] = [
   ["price_revert_reason_required", "กรุณาระบุเหตุผลที่ย้อนกลับ"], ["price_import_", "ข้อมูลนำเข้าไม่ถูกต้อง"],
   ["list_price_reason_required", "กรุณาระบุเหตุผลที่เปลี่ยนราคาหลัก"], ["list_price_invalid", "ราคาไม่ถูกต้อง"], ["list_schedule_too_far", "ตั้งล่วงหน้าได้ไม่เกิน 1 ปี"], ["list_schedule_duplicate", "มีราคาที่ตั้งไว้เวลาเดียวกันอยู่แล้ว"], ["list_schedule_already_due", "ถึงเวลาใช้ราคานี้แล้ว — ยกเลิกไม่ได้ ให้ตั้งราคาใหม่แทน"], ["list_schedule_not_pending", "รายการนี้ใช้แล้วหรือยกเลิกแล้ว"], ["dv_sku_conflict", "SKU นี้ใน POS ผูกกับสินค้าคลังกลางตัวอื่นอยู่ — ตรวจที่หน้าเชื่อมคลังกลาง"], ["dv_sku_not_found", "ไม่พบสินค้าในคลังกลาง"], ["employee_access_revoked", "บัญชีถูกระงับ"],
 ];
+/** ดึงครบทุกแถว (PostgREST จำกัด 1,000 แถวต่อครั้ง) */
+async function allRows<T>(mk: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, max = 100_000): Promise<T[]> {
+  const out: T[] = [];
+  for (let f = 0; f < max; f += 1000) { const { data, error } = await mk(f, f + 999); if (error) throw Error(error.message); out.push(...(data ?? [])); if (!data || data.length < 1000) break; }
+  return out;
+}
 const friendly = (m: string) => ERR.find(([k]) => m.includes(k))?.[1] ?? m;
 
 async function ctx(req: NextRequest) {
@@ -110,6 +116,95 @@ export async function GET(req: NextRequest) {
         .map((r) => ({ ...r, days: Math.max(1, Math.round((+new Date(r.ends_at) - +new Date(r.starts_at)) / 86400000)), product_count: (r.product_ids as string[]).length }));
       return reply({ templates });
     }
+    if (view === "overview") {
+      // ภาพรวมระบบราคา: สุขภาพข้อมูล · กฎโปรแต่ละสถานะ · ราคาล่วงหน้า · ความเชื่อมโยง (คลังกลาง → ราคา → ตัวคิดราคา → หน้าร้าน) แอคทีฟไหม
+      const nowIso = new Date().toISOString(), d7 = new Date(Date.now() - 7 * 86400_000).toISOString(), d30 = new Date(Date.now() - 30 * 86400_000).toISOString();
+      const prods = await allRows<{ id: string; brand_id: string | null; price: number; cost: number | null; is_active: boolean }>((f, t) => { let pq = sb.from("products").select("id,brand_id,price,cost,is_active").order("id").range(f, t); if (c.brands !== null) pq = pq.in("brand_id", c.brands.length ? c.brands : [NO_BRANCH]); return pq; });
+      const ids = new Set(prods.map((p) => p.id as string));
+      const showCost = hasPerm(c.profile.email, c.authz, "report.cost") && !(c.authz.field_access?.pricing ?? []).includes("cost");
+      const vb = await visibleBranchIds(c.authz);
+      let oq = sb.from("orders").select("id,created_at", { count: "exact" }).gte("created_at", d7).order("created_at", { ascending: false }).limit(1);
+      if (vb !== null) oq = oq.in("branch_id", vb.length ? vb : [NO_BRANCH]);
+      const [rulesR, schedR, ev7, ev30, evLast, lastOrder, cat, stat, drafts, links, eff] = await Promise.all([
+        sb.from("pos_price_rules").select("id,status,starts_at,ends_at,scope,brand_id,product_ids,branch_ids").neq("status", "cancelled").gt("ends_at", d30),
+        sb.from("price_list_schedules").select("id,product_id,price,effective_at,reason,created_by").eq("status", "pending").order("effective_at"),
+        sb.from("pos_price_events").select("id", { count: "exact", head: true }).gte("at", d7),
+        sb.from("pos_price_events").select("id", { count: "exact", head: true }).gte("at", d30),
+        sb.from("pos_price_events").select("kind,product_ids,before,after,actor_id,at").in("kind", ["list_price", "list_schedule"]).order("id", { ascending: false }).limit(3000),
+        oq,
+        sb.from("dv_catalog_runs").select("finished_at,status").order("started_at", { ascending: false }).limit(1).maybeSingle(),
+        sb.from("dv_sku_stats").select("refreshed_at").order("refreshed_at", { ascending: false }).limit(1).maybeSingle(),
+        sb.from("price_sheet_drafts").select("id", { count: "exact", head: true }).neq("status", "archived"),
+        sb.from("share_links").select("id", { count: "exact", head: true }).eq("target_kind", "price_sheet").is("disabled_at", null),
+        effectivePrices(sb, NO_BRANCH, [...ids]),
+      ]);
+      const inScope = (r: { scope: string; brand_id: string | null; product_ids: string[] }) => c.brands === null || (r.scope === "sku" ? r.product_ids.every((x) => ids.has(x)) : !!r.brand_id && c.brands.includes(r.brand_id));
+      const rules = (rulesR.data ?? []).filter(inScope);
+      const t = Date.now(), phase = (r: { status: string; starts_at: string; ends_at: string }) => r.status === "paused" ? "paused" : Date.parse(r.ends_at) <= t ? "ended" : Date.parse(r.starts_at) > t ? "upcoming" : "live";
+      const sched = (schedR.data ?? []).filter((x) => ids.has(x.product_id as string));
+      const lastChange: Record<string, { at: string; actor: string | null; kind: string; before: number | null; after: number | null; reason: string | null }> = {};
+      for (const e of evLast.data ?? []) for (const pid of (e.product_ids as string[]) ?? []) if (ids.has(pid) && !lastChange[pid]) lastChange[pid] = { at: e.at as string, actor: e.actor_id as string | null, kind: e.kind as string, before: (e.before as { price?: number } | null)?.price ?? null, after: (e.after as { price?: number } | null)?.price ?? null, reason: (e.after as { reason?: string } | null)?.reason ?? null };
+      const people = [...new Set([...Object.values(lastChange).map((x) => x.actor), ...sched.map((x) => x.created_by)].filter(Boolean))] as string[];
+      const emps = people.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", people)).data ?? []) : [];
+      let promoNow = 0; for (const p of prods) { const e = eff.get(p.id as string); if (e?.rule_id) promoNow++; }
+      const priced = prods.filter((p) => Number(p.price) > 0);
+      return reply({
+        health: {
+          total: prods.length, active: prods.filter((p) => p.is_active).length, priced: priced.length,
+          active_noprice: prods.filter((p) => p.is_active && !(Number(p.price) > 0)).length, noprice: prods.length - priced.length,
+          below_cost: showCost ? priced.filter((p) => Number(p.cost) > 0 && Number(p.price) / 1.07 < Number(p.cost)).length : null,
+          promo_now: promoNow, schedules: sched.length, schedules_overdue: sched.filter((x) => Date.parse(x.effective_at as string) < t - 5 * 60_000).length,
+          changes_7d: ev7.count ?? 0, changes_30d: ev30.count ?? 0,
+        },
+        rules: { live: rules.filter((r) => phase(r) === "live").length, upcoming: rules.filter((r) => phase(r) === "upcoming").length, paused: rules.filter((r) => phase(r) === "paused").length, ended_30d: rules.filter((r) => phase(r) === "ended").length, branch_only: rules.filter((r) => phase(r) === "live" && (r.branch_ids as string[]).length).length },
+        schedules: sched, last_change: lastChange,
+        connections: {
+          catalog_at: cat.data?.finished_at ?? null, catalog_status: cat.data?.status ?? null, stats_at: stat.data?.refreshed_at ?? null,
+          last_order_at: lastOrder.data?.[0]?.created_at ?? null, orders_7d: lastOrder.count ?? 0,
+          ai: aiProvider(), drafts: drafts.count ?? 0, share_links: links.count ?? 0, now: nowIso,
+        },
+        names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])),
+      });
+    }
+    if (view === "log") {
+      // ประวัติราคาทั้งระบบ (ทุกสินค้า) — กรองประเภท/คน/ช่วงวันที่/ค้นหา · แบ่งหน้า
+      const sp = req.nextUrl.searchParams;
+      const kinds = (sp.get("kinds") ?? "").split(",").filter((k) => ["list_price", "list_schedule", "list_schedule_cancel", "rule_create", "rule_update", "rule_status"].includes(k));
+      const before = Number(sp.get("before")) || null;
+      let q = sb.from("pos_price_events").select("id,kind,product_ids,rule_id,batch_id,before,after,actor_id,at").order("id", { ascending: false }).limit(200);
+      if (kinds.length) q = q.in("kind", kinds);
+      if (sp.get("actor") && UUID.test(sp.get("actor")!)) q = q.eq("actor_id", sp.get("actor")!);
+      if (sp.get("from")) q = q.gte("at", sp.get("from")!);
+      if (sp.get("to")) q = q.lt("at", sp.get("to")!);
+      if (before) q = q.lt("id", before);
+      const { data, error } = await q;
+      if (error) throw Error("อ่านประวัติราคาไม่สำเร็จ");
+      const pids = [...new Set((data ?? []).flatMap((e) => (e.product_ids as string[]) ?? []))];
+      const prods = pids.length ? ((await sb.from("products").select("id,sku,name_th,brand_id").in("id", pids.slice(0, 5000))).data ?? []) : [];
+      const pm = new Map(prods.map((p) => [p.id as string, p]));
+      const term = (sp.get("q") ?? "").trim().toLowerCase();
+      const events = (data ?? []).filter((e) => {
+        const ps = ((e.product_ids as string[]) ?? []).map((id) => pm.get(id)).filter(Boolean);
+        if (c.brands !== null && ps.some((p) => !c.brands!.includes(p!.brand_id as string))) return false;
+        if (!term) return true;
+        return ps.some((p) => `${p!.sku} ${p!.name_th}`.toLowerCase().includes(term)) || JSON.stringify(e.after ?? {}).toLowerCase().includes(term);
+      });
+      const actors = [...new Set(events.map((e) => e.actor_id).filter(Boolean))] as string[];
+      const bids = [...new Set(events.map((e) => e.batch_id).filter(Boolean))] as string[];
+      const [emps, batches, allActors] = await Promise.all([
+        actors.length ? sb.from("employees").select("id,first_name,last_name,nickname").in("id", actors) : Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string | null; nickname: string | null }[] }),
+        bids.length ? sb.from("pos_price_batches").select("id,title,status").in("id", bids) : Promise.resolve({ data: [] as { id: string; title: string; status: string }[] }),
+        sb.from("pos_price_events").select("actor_id").not("actor_id", "is", null).order("id", { ascending: false }).limit(2000),
+      ]);
+      const ppl = [...new Set((allActors.data ?? []).map((x) => x.actor_id as string))];
+      const pplE = ppl.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", ppl)).data ?? []) : [];
+      const nm = (e: { first_name: string | null; last_name: string | null; nickname: string | null }) => [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname;
+      return reply({
+        events: events.map((e) => ({ ...e, products: ((e.product_ids as string[]) ?? []).slice(0, 20).map((id) => pm.get(id)).filter(Boolean), product_count: ((e.product_ids as string[]) ?? []).length })),
+        names: Object.fromEntries((emps.data ?? []).map((e) => [e.id, nm(e)])), batches: Object.fromEntries((batches.data ?? []).map((b) => [b.id, b])),
+        people: pplE.map((e) => ({ id: e.id, name: nm(e) })), next: (data ?? []).length === 200 ? (data ?? [])[199].id : null,
+      });
+    }
     if (view === "rules") {
       const from = req.nextUrl.searchParams.get("from"), to = req.nextUrl.searchParams.get("to");
       let q = sb.from("pos_price_rules").select("*").neq("status", "cancelled").order("starts_at", { ascending: false }).limit(500);
@@ -125,11 +220,17 @@ export async function GET(req: NextRequest) {
       }
       const people = [...new Set(rules.flatMap((r) => [r.created_by, r.updated_by]).filter(Boolean))] as string[];
       const emps = people.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", people)).data ?? []) : [];
-      return reply({ rules, names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])) });
+      // มีผลจริงไหม (0130) — สินค้าในขอบเขต · มีราคาหลัก · เปิดขาย · ตัวคิดราคาเลือกกฎนี้จริง + ตัวอย่าง
+      const st = rules.length ? (await sb.rpc("pos_price_rule_stats", { p_ids: rules.map((r) => r.id) })).data ?? [] : [];
+      const stats = Object.fromEntries((st as { rule_id: string }[]).map((x) => [x.rule_id, x]));
+      const brIds = [...new Set(rules.flatMap((r) => r.branch_ids as string[]))];
+      const brs = brIds.length ? ((await sb.from("branches").select("id,code,name_th,name").in("id", brIds)).data ?? []) : [];
+      return reply({ rules, stats, branch_names: Object.fromEntries(brs.map((b) => [b.id, `${b.code} ${b.name_th ?? b.name}`])), names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])) });
     }
-    let q = sb.from("products").select("id,sku,name_th,name_en,brand_id,category_id,price,cost,is_active,track_serial,image_url,kind,updated_at").order("sku").limit(5000);
-    if (c.brands !== null) { if (!c.brands.length) return reply({ products: [], brands: [], categories: [], branches: [], perms: {} }); q = q.in("brand_id", c.brands); }
-    const [prods, brands, cats, branchesAllowed] = await Promise.all([q, sb.from("brands").select("id,name,origin").order("name"), sb.from("categories").select("id,name_th").order("name_th"), visibleBranchIds(c.authz)]);
+    if (c.brands !== null && !c.brands.length) return reply({ products: [], brands: [], categories: [], branches: [], perms: {} });
+    const prodsAll = allRows<Record<string, unknown> & { id: string }>((f, t) => { let q = sb.from("products").select("id,sku,name_th,name_en,brand_id,category_id,price,cost,is_active,track_serial,image_url,kind,updated_at").order("sku").order("id").range(f, t); if (c.brands !== null) q = q.in("brand_id", c.brands); return q; })
+      .then((data) => ({ data, error: null as null | { message: string } }), (e: Error) => ({ data: null, error: { message: e.message } }));
+    const [prods, brands, cats, branchesAllowed] = await Promise.all([prodsAll, sb.from("brands").select("id,name,origin").order("name"), sb.from("categories").select("id,name_th").order("name_th"), visibleBranchIds(c.authz)]);
     if (prods.error) throw Error("อ่านสินค้าไม่สำเร็จ");
     let bq = sb.from("branches").select("id,code,name,name_th,brand_id").eq("is_active", true).order("code");
     if (branchesAllowed !== null) bq = bq.in("id", branchesAllowed.length ? branchesAllowed : [NO_BRANCH]);

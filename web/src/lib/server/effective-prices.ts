@@ -4,10 +4,27 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type EffectivePrice = { product_id: string; list_price: number; price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; ends_at: string | null };
 
+// PostgREST คืนผลได้สูงสุด 1,000 แถวต่อครั้ง (max-rows) → ดึงทีละหน้า/ทีละชุดจนครบ (เดิมสินค้าเกิน 1,000 ตัวไม่ได้ราคาโปร)
+const PAGE = 1000;
 export async function effectivePrices(sb: SupabaseClient, branchId: string, ids: string[] | null, at?: string): Promise<Map<string, EffectivePrice>> {
-  const { data, error } = await sb.rpc("pos_effective_prices", { p_branch: branchId, p_ids: ids, p_at: at ?? new Date().toISOString() });
-  if (error) throw new Error("อ่านราคาขายไม่สำเร็จ");
-  return new Map(((data ?? []) as EffectivePrice[]).map((r) => [r.product_id, { ...r, price: Number(r.price), list_price: Number(r.list_price) }]));
+  const out = new Map<string, EffectivePrice>();
+  const t = at ?? new Date().toISOString();
+  const put = (rows: EffectivePrice[] | null) => { for (const r of rows ?? []) out.set(r.product_id, { ...r, price: Number(r.price), list_price: Number(r.list_price) }); };
+  if (ids === null) {
+    for (let from = 0; from < 200_000; from += PAGE) {
+      const { data, error } = await sb.rpc("pos_effective_prices", { p_branch: branchId, p_ids: null, p_at: t }).order("product_id").range(from, from + PAGE - 1);
+      if (error) throw new Error("อ่านราคาขายไม่สำเร็จ");
+      put(data as EffectivePrice[]);
+      if (!data || data.length < PAGE) break;
+    }
+    return out;
+  }
+  for (let i = 0; i < ids.length; i += PAGE) {
+    const { data, error } = await sb.rpc("pos_effective_prices", { p_branch: branchId, p_ids: ids.slice(i, i + PAGE), p_at: t });
+    if (error) throw new Error("อ่านราคาขายไม่สำเร็จ");
+    put(data as EffectivePrice[]);
+  }
+  return out;
 }
 
 /** คืนสินค้าชุดเดิม แต่ price = ราคาที่ใช้ขาย ณ เวลา/สาขา (คง list_price ไว้ดูราคาหลัก) */
