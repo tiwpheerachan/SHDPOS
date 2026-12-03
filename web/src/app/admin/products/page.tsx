@@ -31,7 +31,7 @@ type Ref = { id: string; name: string; origin?: string | null };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };
 type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; commission: boolean; commission_view: boolean } };
 type Tab = "products" | "pricing" | "stock" | "commission" | "film";
-type Sub = "sheet" | "list" | "period" | "history";
+type Sub = "sheet" | "period" | "history";
 const baht = (n: number) => formatTHB(n, false);
 const pct = (list: number, price: number) => (list > 0 ? Math.round(((list - price) / list) * 1000) / 10 : 0);
 
@@ -50,7 +50,9 @@ function ProductsLive() {
   // 2 แท็บหลัก: สินค้า | ตั้งราคา (ราคาหลัก · ราคาช่วงเวลา · ประวัติ) · สต๊อก/ค่าคอม/ฟิล์ม เป็นปุ่มเพิ่มเติม — ลิงก์เดิม ?tab=pos|prices|history ยังใช้ได้
   const rawTab = sp.get("tab") ?? "products";
   const tab: Tab = rawTab === "pos" || rawTab === "prices" || rawTab === "history" ? "pricing" : (["products", "pricing", "stock", "commission", "film"].includes(rawTab) ? rawTab as Tab : "products");
-  const sub: Sub = rawTab === "prices" ? "period" : rawTab === "history" ? "history" : ((sp.get("sub") as Sub) || "list");
+  const rawSub = sp.get("sub");
+  // ตาราง Excel = ที่ตั้งราคาหลัก (ค่าเริ่มต้น) · ลิงก์เก่า ?sub=list (ราคาหลักเดิม) → ตาราง Excel
+  const sub: Sub = rawTab === "prices" ? "period" : rawTab === "history" ? "history" : rawSub === "period" || rawSub === "history" ? rawSub : "sheet";
   const setTab = (t: Tab, s?: Sub) => { const u = new URLSearchParams(sp.toString()); u.set("tab", t); if (s) u.set("sub", s); else u.delete("sub"); window.history.replaceState(null, "", `/admin/products?${u}`); }; // เปลี่ยน URL ในเครื่อง (Next 14.1+ อัปเดต useSearchParams) — ไม่วิ่งไปเซิร์ฟเวอร์
   // แท็บที่เคยเปิดแล้วไม่ถูกทำลาย (ซ่อนไว้) — สลับกลับมาเห็นทันที ไม่โหลดใหม่
   const [seen, setSeen] = useState<Set<Tab>>(() => new Set([tab]));
@@ -129,13 +131,12 @@ function ProductsLive() {
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
       {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
         onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /></div> : null}
-      {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
-        sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
+      {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PricingWorkspace
+        sub={sub} onSub={(x) => setTab("pricing", x)}
         sheetView={<PriceSheet data={view} initialIds={sheetIds} initialDraft={sp.get("draft")} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
         historyView={<PriceLogTab batches={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />} />}
-        onListPrice={(p, preset) => setListEdit({ ...(p as P), ...(preset ? { presetPrice: preset.price, presetReason: preset.reason } : {}) })}
-        onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })} onHistory={(p) => setTimeline(p as P)} onReview={setReviewId} /></div> : null}
+        /></div> : null}
       {tab === "stock" ? <BranchStockTab /> : null}
       {tab === "film" ? <FilmSettingsTab editMode={editMode} /> : null}
       {view && tab === "commission" ? <CommissionTab products={view.products} brands={view.brands} categories={view.categories} branches={view.branches} canManage={view.perms.commission} /> : null}
