@@ -257,11 +257,8 @@ export default function AdminCampaignsPage() {
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("cards")} title={L("การ์ด", "Cards", "卡片")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "cards" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
             </div>
-            <button onClick={openNew} className="h-10 px-4 rounded-2xl border border-line text-sm font-semibold inline-flex items-center gap-2 hover:border-ink/40">
-              <Plus size={16} /> {L("แคมเปญ / คูปอง (ขั้นสูง)", "Campaign / coupon (advanced)", "活动/优惠券（高级）")}
-            </button>
             <button onClick={() => setGift({})} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
-              <Gift size={16} /> {L("ตั้งของแถม", "Set up gift", "设置赠品")}
+              <Plus size={16} /> {L("สร้างโปร", "New promotion", "新建促销")}
             </button>
           </div>
         )}
@@ -329,7 +326,7 @@ export default function AdminCampaignsPage() {
         </div>
       )}
 
-      {gift ? <GiftWizard initial={gift.initial} presetBuy={gift.preset} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} /> : null}
+      {gift ? <GiftWizard onAdvanced={() => { setGift(null); openNew(); }} initial={gift.initial} presetBuy={gift.preset} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} /> : null}
       {/* ฟอร์มสร้าง/แก้แคมเปญ — Drawer ด้านขวา (เห็นรายการแคมเปญด้านหลังได้) */}
       <Drawer open={open} onClose={() => setOpen(false)} width={expanded ? "xl" : "lg"}
         subtitle={L("ตั้งรูปปก ส่วนลด/ของแถม สินค้าที่ร่วม และข้อจำกัด", "Cover, discount/gifts, products and limits", "封面、折扣/赠品、商品和限制")}

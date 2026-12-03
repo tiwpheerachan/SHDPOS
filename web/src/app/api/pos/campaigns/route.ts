@@ -31,11 +31,19 @@ export async function GET(req: NextRequest) {
   let branchBrands: string[];
   try { branchBrands = await brandsSoldAtBranches([branch]); } catch { return reply({ error: "อ่านแบรนด์ของสาขาไม่สำเร็จ" }, 503); }
   const cs = await sb.from("campaigns")
-    .select("id,code,name,description,discount_type,discount_value,max_discount,min_spend,starts_at,ends_at,branch_ids,brand_ids,channels,usage_limit,eligible_scope,eligible_min_qty,target_segment,is_automatic")
+    .select("id,code,name,description,discount_type,discount_value,max_discount,min_spend,starts_at,ends_at,branch_ids,brand_ids,channels,usage_limit,eligible_scope,eligible_min_qty,target_segment,is_automatic,days_of_week,time_from,time_to")
     .eq("active", true).eq("promo_type", "discount").is("archived_at", null).not("code", "is", null);
   if (cs.error) return reply({ error: "อ่านแคมเปญไม่สำเร็จ" }, 503);
+  // วัน/เวลาที่กำหนด (เวลาไทย · 0=อาทิตย์ · ข้ามคืนได้) — เหมือน pos_in_time_window ฝั่ง DB
+  const bkk = new Date(Date.now() + 7 * 3600_000), dow = bkk.getUTCDay(), hm = bkk.toISOString().slice(11, 16);
+  const inWindow = (c: { days_of_week?: number[] | null; time_from?: string | null; time_to?: string | null }) => {
+    if (c.days_of_week?.length && !c.days_of_week.includes(dow)) return false;
+    const f = c.time_from?.slice(0, 5), t = c.time_to?.slice(0, 5);
+    if (f && t && f > t) return hm >= f || hm < t;
+    return (!f || hm >= f) && (!t || hm < t);
+  };
   const list = (cs.data ?? []).filter((c) =>
-    String(c.code ?? "").trim() &&
+    String(c.code ?? "").trim() && inWindow(c) &&
     (!c.starts_at || today >= c.starts_at) && (!c.ends_at || today <= c.ends_at) &&
     (!(c.branch_ids as string[] | null)?.length || (c.branch_ids as string[]).includes(branch)) &&
     (!(c.channels as string[] | null)?.length || !channel || (c.channels as string[]).includes(channel)) &&

@@ -161,8 +161,8 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
   };
   const actions = (c: SheetCampaign): CtxItem[] => [
     { header: c.name },
-    ...(c.promo_type === "gift" ? [{ label: L("ตั้งของแถม (แบบง่าย)", "Set up gift (simple)", "简易赠品设置"), icon: <Wand2 size={13} />, onClick: () => onGift(c) }] : []),
-    { label: L("แก้ไขทั้งหมด", "Edit all fields", "编辑全部"), icon: <Pencil size={13} />, onClick: () => onEdit(c) },
+    { label: L("แก้ไข (ทีละขั้น)", "Edit (step by step)", "分步编辑"), icon: <Wand2 size={13} />, hint: L("ดับเบิลคลิก", "double-click", "双击"), onClick: () => onGift(c) },
+    { label: L("แก้ไขทั้งหมด (ฟอร์มเต็ม)", "Edit all fields (full form)", "完整编辑"), icon: <Pencil size={13} />, onClick: () => onEdit(c) },
     { label: L("ทำสำเนา", "Duplicate", "复制"), icon: <Copy size={13} />, onClick: () => onDuplicate(c) },
     { label: c.active ? L("ปิดใช้งาน", "Disable", "停用") : L("เปิดใช้งาน", "Enable", "启用"), icon: <Power size={13} />, onClick: () => onToggle(c) },
     "sep",
@@ -206,7 +206,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
     }
     // ช่องสินค้าที่ซื้อ/ของแถม → เปิดแผงตั้งของแถม (เพิ่ม/ลบ/เปลี่ยน/เรียงลำดับ) หรือฟอร์มเต็มสำหรับแคมเปญส่วนลด
     if (canEdit(c, col) && col.edit === "open") return (
-      <button type="button" onClick={() => (c.promo_type === "gift" ? onGift(c) : onEdit(c))} title={L("กดเพื่อเพิ่ม/ลบ/เปลี่ยนสินค้า", "Click to add/remove/change products", "点击增删改商品")}
+      <button type="button" onClick={() => onGift(c)} title={L("กดเพื่อเพิ่ม/ลบ/เปลี่ยนสินค้า", "Click to add/remove/change products", "点击增删改商品")}
         className="w-full h-7 px-1.5 rounded-md border border-dashed border-line/80 hover:border-brand bg-surface text-left inline-flex items-center gap-1 min-w-0">
         <span className="truncate flex-1">{t || <span className="text-muted/60">—</span>}</span>
         <span className="shrink-0 inline-flex items-center gap-0.5 text-[10.5px] text-brand font-semibold"><Plus size={11} />{col.key === "gift" ? L("ของแถม", "gift", "赠品") : L("แก้", "edit", "编辑")}</span>
@@ -262,8 +262,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
       {editMode ? <p className="rounded-xl border border-warn/40 bg-warn/8 px-3 py-2 text-[12px] flex flex-wrap items-center gap-2"><Unlock size={13} className="text-warn" />
         {L("โหมดแก้ไข: คลิกช่องที่มีกรอบเส้นประแล้วพิมพ์ได้เลย · Enter = บันทึกแล้วลงแถวถัดไป · Esc = ยกเลิก · มีผลกับหน้าร้านทันที", "Edit mode: click a dashed cell and type · Enter = save & next row · Esc = cancel · applies to stores immediately", "编辑模式：点击虚线格直接输入 · Enter 保存 · Esc 取消")}
         <span className="ml-auto inline-flex gap-1.5">
-          <button onClick={onNewGift} className="h-8 px-3 rounded-lg bg-brand text-white text-[12px] inline-flex items-center gap-1"><Plus size={13} /><Gift size={12} />{L("เพิ่มของแถม", "Add gift", "添加赠品")}</button>
-          <button onClick={onNewAdvanced} className="h-8 px-3 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Plus size={13} />{L("เพิ่มแคมเปญ/คูปอง", "Add campaign/coupon", "添加活动")}</button></span></p> : null}
+          <button onClick={onNewGift} className="h-8 px-3 rounded-lg bg-brand text-white text-[12px] inline-flex items-center gap-1"><Plus size={13} />{L("สร้างโปร", "New promotion", "新建促销")}</button></span></p> : null}
       <FilterChips filters={colFilters} label={(k) => cols.find((c) => c.key === k)?.label ?? k} typeOf={typeOf} onClear={(k) => setFilter(k, null)} onClearAll={() => setColFilters({})} count={rows.length} total={items.length} />
       <div className={showSum ? "flex gap-3 items-start" : ""}><div className={showSum ? "flex-1 min-w-0" : ""}>
       <div className="rounded-t-xl border border-b-0 border-line bg-surface">
@@ -286,7 +285,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
                 onClick={(e) => e.stopPropagation()} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-black/15" /></th>)}
           </tr></thead>
           <tbody>{rows.map((c, ri) => (
-            <tr key={c.id} onDoubleClick={() => { if (!editMode) (c.promo_type === "gift" ? onGift(c) : onEdit(c)); }} onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, c }); }} className={`group hover:bg-surface2/60 ${c.active ? "" : "opacity-70"}`} style={{ height: 36 }}>
+            <tr key={c.id} onDoubleClick={() => { if (!editMode) onGift(c); }} onContextMenu={(e) => { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, c }); }} className={`group hover:bg-surface2/60 ${c.active ? "" : "opacity-70"}`} style={{ height: 36 }}>
               <td className="border-b border-r border-line/50 text-center text-[10.5px] text-muted tnum sticky left-0 bg-surface group-hover:bg-surface2">{ri + 1}</td>
               <td className="border-b border-r border-line/50 text-center sticky left-[36px] bg-surface group-hover:bg-surface2">
                 <button onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setCtx({ x: r.left, y: r.bottom + 2, c }); }} title={L("เมนู", "Actions", "操作")}
@@ -318,7 +317,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
             {lowGifts.length ? <div><p className="font-semibold flex items-center gap-1 text-danger mb-1"><Package size={12} />{L("ของแถมใกล้หมด / หมด", "Gifts low / out", "赠品不足")}</p>
               {lowGifts.slice(0, 6).map((g) => <p key={g.name} className="flex justify-between gap-2 py-0.5"><span className="truncate" title={g.camps.join(", ")}>{g.name}</span><b className={`tnum shrink-0 ${g.qty <= 0 ? "text-danger" : "text-warn"}`}>{g.qty <= 0 ? L("หมด", "out", "缺货") : formatInt(g.qty)}</b></p>)}</div> : null}
             {sum.soon.length ? <div><p className="font-semibold flex items-center gap-1 text-warn mb-1"><Clock size={12} />{L("ใกล้หมดอายุ (7 วัน)", "Ending within 7 days", "7天内结束")}</p>
-              {sum.soon.slice(0, 6).map((c) => <button key={c.id} onClick={() => (c.promo_type === "gift" ? onGift(c) : onEdit(c))} title={L("กดเพื่อแก้ไข", "Click to edit", "点击编辑")} className="w-full flex justify-between gap-2 py-0.5 text-left"><span className="truncate">{c.name}</span><span className="text-muted shrink-0">{c.ends_at && new Date(c.ends_at + "T00:00:00").toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" })}</span></button>)}</div> : null}
+              {sum.soon.slice(0, 6).map((c) => <button key={c.id} onClick={() => onGift(c)} title={L("กดเพื่อแก้ไข", "Click to edit", "点击编辑")} className="w-full flex justify-between gap-2 py-0.5 text-left"><span className="truncate">{c.name}</span><span className="text-muted shrink-0">{c.ends_at && new Date(c.ends_at + "T00:00:00").toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" })}</span></button>)}</div> : null}
             {sum.quota.length ? <div><p className="font-semibold flex items-center gap-1 text-warn mb-1"><AlertTriangle size={12} />{L("โควตาใกล้เต็ม (≥80%)", "Quota ≥ 80% used", "配额将满")}</p>
               {sum.quota.slice(0, 6).map((c) => <p key={c.id} className="flex justify-between gap-2 py-0.5"><span className="truncate">{c.name}</span><b className="tnum shrink-0">{c.uses}/{c.usage_limit}</b></p>)}</div> : null}
             {sum.top.length ? <div><p className="font-semibold flex items-center gap-1 mb-1"><TrendingUp size={12} />{L("ยอดขายสูงสุด", "Top by revenue", "销售额最高")}</p>
