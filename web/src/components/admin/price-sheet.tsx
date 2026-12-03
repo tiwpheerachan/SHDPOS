@@ -21,6 +21,7 @@ import { parseBranches, parseDateCell, parsePriceValue, parseRounding, shortLabe
 import { MAP_HEAD, type PData, type PProd } from "@/components/admin/price-import";
 import { ShareCenter } from "@/components/admin/share-center";
 import { downloadSheetXlsx, safeFile } from "@/lib/price-sheet-xlsx";
+import { posCatalogStats } from "@/lib/client-cache";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
 type EK = "new_list" | "special" | "start" | "end" | "branches" | "type" | "promo" | "rounding";
@@ -75,14 +76,9 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
   const [stats, setStats] = useState<Map<string, Stat>>(new Map());
   useEffect(() => {
     void (async () => {
-      const m = new Map<string, Stat>();
-      for (let off = 0; off < 3000; off += 200) {
-        const r = await fetch(`/api/admin/catalog?pos=in&cond=&limit=200&offset=${off}`, { cache: "no-store" }); if (!r.ok) break;
-        const j = await r.json() as { rows: { pos_id: string | null; ref_price: number | null; avg_price_90d: number | null }[] };
-        for (const x of j.rows) if (x.pos_id) m.set(x.pos_id, { ref: x.ref_price, avg: x.avg_price_90d });
-        if (j.rows.length < 200) break;
-      }
-      setStats(m);
+      // แคชร่วมกับแท็บอื่น (เดิมดึงทีละ 200 สูงสุด 3,000 → สินค้าเกินนั้นไม่มีราคาอ้างอิง)
+      const all = await posCatalogStats();
+      setStats(new Map([...all].map(([k, x]) => [k, { ref: x.ref_price, avg: x.avg_price_90d }])));
     })().catch(() => {});
   }, []);
 

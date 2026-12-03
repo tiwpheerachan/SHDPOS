@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { Database, Tag, CalendarClock, Percent, Cpu, Store, ShieldCheck, MonitorSmartphone, Sparkles, Sheet, History, ChevronDown, ChevronRight, RefreshCw, ArrowRight } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { cachedJson, invalidateCache } from "@/lib/client-cache";
 import { formatInt } from "@/lib/money";
 
 export type Overview = {
@@ -26,15 +27,16 @@ export function useOverview(tick = 0) {
   const [d, setD] = useState<Overview | null>(null), [err, setErr] = useState("");
   useEffect(() => {
     let alive = true;
-    void fetch("/api/admin/pricing?view=overview", { cache: "no-store" }).then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) { setD(j); setErr(""); } }).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
+    if (tick) invalidateCache("/api/admin/pricing?view=overview"); // กดรีเฟรช = ดึงใหม่ · สลับแท็บ = ใช้แคช 60 วิ
+    void cachedJson<Overview>("/api/admin/pricing?view=overview", 60_000).then((j) => { if (alive) { setD(j); setErr(""); } }).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
     return () => { alive = false; };
   }, [tick]);
   return { d, err };
 }
 
-export function PricingFlowMap({ d, onReload }: { d: Overview | null; onReload?: () => void }) {
+export function PricingFlowMap({ d, onReload, defaultOpen }: { d: Overview | null; onReload?: () => void; defaultOpen?: boolean }) {
   const { L, locale } = useI18n();
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem("pricing.flow.open") !== "0"; } catch { return true; } });
+  const [open, setOpen] = useState(() => { if (defaultOpen) return true; try { return localStorage.getItem("pricing.flow.open") !== "0"; } catch { return true; } });
   const toggle = () => { setOpen(!open); try { localStorage.setItem("pricing.flow.open", open ? "0" : "1"); } catch { /* ไม่มีที่เก็บ */ } };
   const ago = (iso: string | null) => {
     if (!iso) return L("ไม่เคย", "never", "从未");

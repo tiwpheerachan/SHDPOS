@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, Tag, History, ShieldCheck, Pencil, Wand2, Loader2, X, Info, Lock, TrendingDown, CheckCircle2, Sheet, CalendarClock, Ban } from "lucide-react";
-import { PricingFlowMap, useOverview } from "@/components/admin/pricing-overview";
+import { useOverview } from "@/components/admin/pricing-overview";
+import { posCatalogStats } from "@/lib/client-cache";
 import { useSession } from "@/lib/store/session";
 import { hiddenCols } from "@/lib/field-access";
 import { SkuImage } from "@/components/sku-image";
@@ -34,6 +35,8 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
   const toast = useToast();
   const [q, setQ] = useState(""), [brand, setBrand] = useState(""), [flt, setFlt] = useState<"all" | "on" | "off" | "active_noprice" | "noprice" | "below_cost" | "below" | "sched" | "special" | "recent">("all");
   const [page, setPage] = useState(0); const PAGE = 100;
+  const [seenSheet, setSeenSheet] = useState(sub === "sheet");
+  useEffect(() => { if (sub === "sheet") setSeenSheet(true); }, [sub]);
   const [tick, setTick] = useState(0);
   const { d: ov } = useOverview(tick);
   const { employee } = useSession();
@@ -50,14 +53,8 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
   useEffect(() => {
     let alive = true;
     void (async () => {
-      const m = new Map<string, Stat>();
-      for (let off = 0; off < 60000; off += 5000) {
-        const r = await fetch(`/api/admin/catalog?pos=in&limit=5000&offset=${off}&bulk=1`, { cache: "no-store" }); if (!r.ok) break;
-        const j = await r.json() as { rows: (Stat & { pos_id: string | null })[] };
-        for (const x of j.rows) if (x.pos_id) m.set(x.pos_id, x);
-        if (j.rows.length < 5000) break;
-      }
-      if (alive) setStats(m);
+      const m = await posCatalogStats().catch(() => new Map()); // แคชร่วมทุกแท็บ
+      if (alive) setStats(m as unknown as Map<string, Stat>);
     })();
     return () => { alive = false; };
   }, [products]);
@@ -94,9 +91,15 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
         {subBtn("history", <History size={14} />, L("ประวัติราคา", "Price history", "价格历史"))}
       </div>
 
-      {sub === "sheet" ? sheetView : sub === "period" ? periodView : sub === "history" ? historyView : (
+      {/* ตาราง Excel ไม่ถูกทำลายเมื่อสลับแท็บย่อย — ค่าที่กรอก/ตำแหน่งเลื่อนยังอยู่ */}
+      {seenSheet ? <div className={sub === "sheet" ? "" : "hidden"}>{sheetView}</div> : null}
+      {sub === "sheet" ? null : sub === "period" ? periodView : sub === "history" ? historyView : (
         <>
-          <PricingFlowMap d={ov} onReload={() => setTick((x) => x + 1)} />
+          {ov ? (() => { const bad = (ov.connections.catalog_status === "error" ? 1 : 0) + (ov.health.active_noprice ? 1 : 0) + (ov.health.schedules_overdue ? 1 : 0); return (
+            <Link href="/admin/system-status" className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-[12px] ${bad ? "border-danger/30 bg-danger/[0.04]" : "border-line bg-surface hover:border-coral/50"}`}>
+              <span className={`h-2 w-2 rounded-full ${bad ? "bg-danger" : "bg-ok"}`} /><span className="font-medium">{L("สถานะการเชื่อมต่อระบบราคา", "Pricing connection status", "定价连接状态")}</span>
+              <span className="text-muted">{bad ? L(`มีปัญหา ${bad} จุด`, `${bad} problem(s)`, `${bad} 个问题`) : L("ทำงานปกติ", "All good", "正常")}</span><span className="ml-auto text-[#4B3FB8]">{L("ดูแผนผังที่ เชื่อมระบบ › สถานะการเชื่อมต่อ →", "See map in Integrations › Connection status →", "查看 →")}</span>
+            </Link>); })() : null}
 
           {/* ตัวชี้วัด — กดเพื่อกรองตาราง */}
           {(() => {

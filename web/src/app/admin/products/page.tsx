@@ -23,6 +23,7 @@ import { CatalogTable } from "@/components/admin/catalog-table";
 import { PricingWorkspace } from "@/components/admin/pricing-workspace";
 import { PriceSheet } from "@/components/admin/price-sheet";
 import { PriceLogTab } from "@/components/admin/price-log-tab";
+import { invalidateCache } from "@/lib/client-cache";
 
 type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
@@ -50,10 +51,14 @@ function ProductsLive() {
   const rawTab = sp.get("tab") ?? "products";
   const tab: Tab = rawTab === "pos" || rawTab === "prices" || rawTab === "history" ? "pricing" : (["products", "pricing", "stock", "commission", "film"].includes(rawTab) ? rawTab as Tab : "products");
   const sub: Sub = rawTab === "prices" ? "period" : rawTab === "history" ? "history" : ((sp.get("sub") as Sub) || "list");
-  const setTab = (t: Tab, s?: Sub) => { const u = new URLSearchParams(sp.toString()); u.set("tab", t); if (s) u.set("sub", s); else u.delete("sub"); router.replace(`/admin/products?${u}`, { scroll: false }); };
+  const setTab = (t: Tab, s?: Sub) => { const u = new URLSearchParams(sp.toString()); u.set("tab", t); if (s) u.set("sub", s); else u.delete("sub"); window.history.replaceState(null, "", `/admin/products?${u}`); }; // เปลี่ยน URL ในเครื่อง (Next 14.1+ อัปเดต useSearchParams) — ไม่วิ่งไปเซิร์ฟเวอร์
+  // แท็บที่เคยเปิดแล้วไม่ถูกทำลาย (ซ่อนไว้) — สลับกลับมาเห็นทันที ไม่โหลดใหม่
+  const [seen, setSeen] = useState<Set<Tab>>(() => new Set([tab]));
+  useEffect(() => { setSeen((x) => (x.has(tab) ? x : new Set([...x, tab]))); }, [tab]);
   const toast = useToast();
   const [data, setData] = useState<Data | null>(null), [err, setErr] = useState("");
   const load = useCallback(async () => {
+    invalidateCache("/api/admin/pricing?view=overview"); invalidateCache("/api/admin/catalog?pos=in"); // ราคาเปลี่ยน → ภาพรวม/ราคาอ้างอิงต้องดึงใหม่
     try { const r = await fetch("/api/admin/pricing?view=products", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setData(j); setErr(""); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, []);
@@ -122,15 +127,15 @@ function ProductsLive() {
         : canEditAny ? <p className="text-[11.5px] text-muted flex items-center gap-1.5"><Lock size={12} />{L("ล็อกการแก้ไขอยู่ (กันแก้ผิดโดยไม่ตั้งใจ) — ติ๊ก “เปิดโหมดแก้ไข” เมื่อต้องการตั้งราคา", "Editing is locked to prevent mistakes — tick “Enable editing” to change prices", "编辑已锁定以防误操作 — 勾选“开启编辑”后才能改价")}</p> : null}
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5">{err}</p> : null}
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
-      {view && tab === "products" ? <CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
-        onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /> : null}
-      {view && tab === "pricing" ? <PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
+      {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
+        onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /></div> : null}
+      {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PricingWorkspace products={view.products} brands={view.brands} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
         sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
         sheetView={<PriceSheet data={view} initialIds={sheetIds} initialDraft={sp.get("draft")} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
         historyView={<PriceLogTab batches={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />} />}
         onListPrice={(p, preset) => setListEdit({ ...(p as P), ...(preset ? { presetPrice: preset.price, presetReason: preset.reason } : {}) })}
-        onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })} onHistory={(p) => setTimeline(p as P)} onReview={setReviewId} /> : null}
+        onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })} onHistory={(p) => setTimeline(p as P)} onReview={setReviewId} /></div> : null}
       {tab === "stock" ? <BranchStockTab /> : null}
       {tab === "film" ? <FilmSettingsTab editMode={editMode} /> : null}
       {view && tab === "commission" ? <CommissionTab products={view.products} brands={view.brands} categories={view.categories} branches={view.branches} canManage={view.perms.commission} /> : null}

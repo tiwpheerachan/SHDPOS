@@ -18,6 +18,7 @@ import { useSession } from "@/lib/store/session";
 import { hiddenCols } from "@/lib/field-access";
 import { useI18n } from "@/lib/i18n/provider";
 import { useDrawerWidth } from "@/components/admin/drawer-resize";
+import { posCatalogStats } from "@/lib/client-cache";
 import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
 import { PRICE_TYPE, ROUNDING, ruleValue, bkkStart, bkkEndExclusive, toBkkYmd, type PriceMode, type PriceType, type Rounding } from "@/lib/pricing/rules";
@@ -80,7 +81,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
       // ราคาอ้างอิง/ขายจริงของรายการที่ส่งมา
       void (async () => {
         const m = new Map<string, Sku>();
-        for (let off = 0; off < 2000; off += 200) { const r = await fetch(`/api/admin/catalog?pos=in&cond=&limit=200&offset=${off}`, { cache: "no-store" }); if (!r.ok) break; const j = await r.json(); for (const x of j.rows as Sku[]) if (x.pos_id) m.set(x.pos_id, x); if (j.rows.length < 200) break; }
+        for (const [k, v] of await posCatalogStats()) m.set(k, v as unknown as Sku);
         setRows((cur) => (cur ?? []).map((s) => { const x = s.pos_id ? m.get(s.pos_id) : null; return x ? { ...s, sku_id: x.sku_id, ref_price: x.ref_price, avg_price_90d: x.avg_price_90d, units_90d: x.units_90d, image_url: x.image_url } : s; }));
       })();
     }

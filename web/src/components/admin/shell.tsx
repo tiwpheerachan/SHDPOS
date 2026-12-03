@@ -96,6 +96,7 @@ const NAV: NavGroup[] = [
         { href: "/admin/onewarehouse", icon: Cloud, key: "onewarehouse", perm: "integration.manage" },
         { href: "/admin/catalog-sync", icon: CloudDownload, key: "catalogsync", perm: "integration.manage" },
         { href: "/admin/dataverse", icon: Database, key: "dataverse", perm: "integration.manage" },
+        { href: "/admin/system-status", icon: Activity, key: "systemstatus", perm: "integration.manage" },
       ] },
       { href: "/admin/approvals", icon: ShieldCheck, key: "approvals", perm: "approval.view" },
       { hub: "security", icon: UserCog, children: [
@@ -221,6 +222,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     onewarehouse: L("เชื่อมคลังกลาง", "OneWarehouse", "中央仓"),
     dataverse: L("ยอดขายระบบเดิม (Lark)", "Legacy sales (Lark)", "旧系统销售 (Lark)"),
     catalogsync: L("นำเข้าแคตตาล็อก", "Catalog import", "目录导入"),
+    systemstatus: L("สถานะการเชื่อมต่อ", "Connection status", "连接状态"),
   };
   const hubLabel: Record<string, string> = {
     salesHub: L("ยอดขาย", "Sales", "销售"),

@@ -16,6 +16,7 @@ import { hiddenCols } from "@/lib/field-access";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
+import { cachedJson, invalidateCache } from "@/lib/client-cache";
 import { BulkPricingModal } from "@/components/admin/bulk-pricing-modal";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
@@ -63,8 +64,9 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
     try {
       let got: Row[] = [], total = 0;
       for (let off = 0; off < 60000; off += 5000) {
-        const r = await fetch(`/api/admin/catalog?${params(off, 5000)}`, { cache: "no-store" });
-        const j = await r.json().catch(() => ({})); if (r.status === 401) throw Error(L("เซสชันหมดอายุ — รีเฟรชหน้าแล้วล็อกอินใหม่", "Session expired — refresh and sign in", "会话已过期")); if (!r.ok) throw Error(j.error);
+        const url = `/api/admin/catalog?${params(off, 5000)}`;
+        const r = await cachedJson<{ rows: Row[]; total: number; summary: Summary }>(url).then((j) => ({ ok: true, status: 200, j }), (e: { status?: number; message: string }) => ({ ok: false, status: e.status ?? 500, j: { error: e.message } as Record<string, unknown> }));
+        const j = r.j as Record<string, unknown> & { rows: Row[]; total: number; summary: Summary }; if (r.status === 401) throw Error(L("เซสชันหมดอายุ — รีเฟรชหน้าแล้วล็อกอินใหม่", "Session expired — refresh and sign in", "会话已过期")); if (!r.ok) throw Error(String(j.error ?? "error"));
         if (my !== seq.current) return;
         got = [...got, ...(j.rows as Row[])]; total = j.total;
         if (off === 0) setSummary(j.summary);
@@ -134,6 +136,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
           setMakeProg({ done: Math.min(missing.length, i + part.length), total: missing.length });
         }
       } finally { setMakeProg(null); }
+      invalidateCache("/api/admin/catalog");
       if (onReload) await onReload();
       void load();
       if (bad) setBulkErr(L(`เพิ่มไม่ได้ ${formatInt(bad)} รายการ (นอกแบรนด์ที่คุณดูแล หรือข้อมูลคลังกลางไม่ครบ) — รายการอื่นไปต่อได้`, `${formatInt(bad)} item(s) couldn't be added — continuing with the rest`, `${formatInt(bad)} 项无法添加`));

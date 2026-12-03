@@ -125,7 +125,7 @@ export async function GET(req: NextRequest) {
       const vb = await visibleBranchIds(c.authz);
       let oq = sb.from("orders").select("id,created_at", { count: "exact" }).gte("created_at", d7).order("created_at", { ascending: false }).limit(1);
       if (vb !== null) oq = oq.in("branch_id", vb.length ? vb : [NO_BRANCH]);
-      const [rulesR, schedR, ev7, ev30, evLast, lastOrder, cat, stat, drafts, links, eff] = await Promise.all([
+      const [rulesR, schedR, ev7, ev30, evLast, lastOrder, cat, stat, drafts, links, eff, catRuns, legRuns] = await Promise.all([
         sb.from("pos_price_rules").select("id,status,starts_at,ends_at,scope,brand_id,product_ids,branch_ids").neq("status", "cancelled").gt("ends_at", d30),
         sb.from("price_list_schedules").select("id,product_id,price,effective_at,reason,created_by").eq("status", "pending").order("effective_at"),
         sb.from("pos_price_events").select("id", { count: "exact", head: true }).gte("at", d7),
@@ -137,6 +137,8 @@ export async function GET(req: NextRequest) {
         sb.from("price_sheet_drafts").select("id", { count: "exact", head: true }).neq("status", "archived"),
         sb.from("share_links").select("id", { count: "exact", head: true }).eq("target_kind", "price_sheet").is("disabled_at", null),
         effectivePrices(sb, NO_BRANCH, [...ids]),
+        sb.from("dv_catalog_runs").select("id,kind,status,skus,products,error,started_at,finished_at").order("started_at", { ascending: false }).limit(10),
+        sb.from("legacy_sync_runs").select("id,kind,status,fetched,upserted,error,date_from,date_to,started_at,finished_at").order("started_at", { ascending: false }).limit(10),
       ]);
       const inScope = (r: { scope: string; brand_id: string | null; product_ids: string[] }) => c.brands === null || (r.scope === "sku" ? r.product_ids.every((x) => ids.has(x)) : !!r.brand_id && c.brands.includes(r.brand_id));
       const rules = (rulesR.data ?? []).filter(inScope);
@@ -163,6 +165,7 @@ export async function GET(req: NextRequest) {
           last_order_at: lastOrder.data?.[0]?.created_at ?? null, orders_7d: lastOrder.count ?? 0,
           ai: aiProvider(), drafts: drafts.count ?? 0, share_links: links.count ?? 0, now: nowIso,
         },
+        sync_runs: { catalog: catRuns.data ?? [], legacy: legRuns.data ?? [] },
         names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])),
       });
     }
