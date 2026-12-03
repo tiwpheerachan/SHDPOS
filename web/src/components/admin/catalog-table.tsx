@@ -477,7 +477,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
       case "cond": return <span className={`text-[10.5px] px-1.5 py-px rounded-md ${condTone(r.cond)}`}>{t}</span>;
       case "sn": return t ? <ScanLine size={13} className="mx-auto text-muted" /> : "";
       case "pos": return <span className={`text-[10.5px] px-1.5 py-px rounded-full ${r.pos_id ? (r.is_active ? "bg-ok/12 text-ok" : "bg-surface2 text-muted") : "border border-dashed border-line text-muted"}`}>{t}</span>;
-      case "now": { const sp = pp?.rule_id && pp.current_price !== pp.price; return r.pos_id && !t ? <span className="text-[10.5px] text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span> : <span className={sp ? "text-danger font-semibold" : "font-semibold"}>{money(t)}</span>; }
+      case "now": { const sp = pp?.rule_id && pp.current_price !== pp.price; return r.pos_id && !t ? <span className="text-[10.5px] text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span> : <span className="font-semibold text-ink">{money(t)}{sp ? <span className="ml-1 text-[9.5px] px-1 rounded bg-danger text-white align-middle">{L("โปร", "promo", "促销")}</span> : null}</span>; }
       case "diff": return t === "" ? "" : <span className={Number(t) < -3 ? "text-warn" : "text-muted"}>{Number(t) >= 0 ? "+" : ""}{Math.round(Number(t))}%</span>;
       case "promo_end": case "last": return t ? dateFmt(t) : "";
       case "list": case "ref": case "cost": case "r90": case "a90": case "rall": return money(t);
@@ -522,7 +522,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
             {cols.map((c, ci) => { const st = GSTYLE[c.g], fl = isActive(colFilters[c.key]), so = colSort?.key === c.key ? colSort.dir : null, colSel = rg.c1 <= ci && ci <= rg.c2 && rg.r2 - rg.r1 + 1 === rows.length;
               return (
                 <th key={c.key} style={c.sticky ? { left: left[c.key] } : undefined} title={c.title} onContextMenu={(e) => { if (!c.nofilter) openHead(e, c.key); }}
-                  className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r border-black/5 pl-2 pr-5 py-1 align-bottom font-normal ${st.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
+                  className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r border-black/5 pl-2 pr-5 py-1 align-bottom font-normal ${c.key === "list" || c.key === "now" ? "bg-yellow text-ink" : st.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
                   <span onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }} className={`block text-[9.5px] leading-none mb-1 cursor-pointer ${st.letter}`}>{colLetter(ci)}</span>
                   <span onClick={() => { if (!c.nofilter) setColSort(so === 1 ? { key: c.key, dir: -1 } : so === -1 ? null : { key: c.key, dir: c.type === "number" ? -1 : 1 }); }} className={`block whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] font-semibold ${c.nofilter ? "" : "cursor-pointer"}`}>{c.label}{so ? (so === 1 ? " ↑" : " ↓") : ""}</span>
                   {!c.nofilter ? <button onClick={(e) => openHead(e, c.key)} title={L("เรียง / กรอง", "Sort / filter", "排序 / 筛选")}
@@ -542,7 +542,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
                   onMouseEnter={() => { if (dragging.current) setSel({ r: ri, c: ci }); }}
                   onDoubleClick={() => onOpen(r)}
                   onContextMenu={(e) => { e.preventDefault(); gridRef.current?.focus(); if (!on) { setSel({ r: ri, c: ci }); setAnchor({ r: ri, c: ci }); } setCmenu({ x: e.clientX, y: e.clientY, r: ri, c: ci }); }}
-                  className={`${c.sticky ? "sticky z-10 bg-surface" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : "group-hover:shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.08)]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
+                  className={`${c.sticky ? "sticky z-10 bg-surface" : c.key === "list" || c.key === "now" ? "bg-yellow/35 text-ink font-semibold" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : "group-hover:shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.08)]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
                   title={c.key === "name" ? r.name : undefined}>{cell(r, c)}</td>); })}
             </tr>))}</tbody>
         </table>

@@ -20,6 +20,7 @@ import { PRICE_TYPE, ROUNDING, ruleValue } from "@/lib/pricing/rules";
 import { parseBranches, parseDateCell, parsePriceValue, parseRounding, shortLabel } from "@/lib/pricing/import-parse";
 import { MAP_HEAD, type PData, type PProd } from "@/components/admin/price-import";
 import { ShareCenter } from "@/components/admin/share-center";
+import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { downloadSheetXlsx, safeFile } from "@/lib/price-sheet-xlsx";
 import { posCatalogStats } from "@/lib/client-cache";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
@@ -45,6 +46,8 @@ async function api(body: unknown) {
   return j;
 }
 
+/** คอลัมน์ราคาที่เน้นทั้งคอลัมน์ (พื้นเหลืองธีม · ตัวหนังสือดำ) */
+const HL = new Set(["list", "now"]);
 type Group = "product" | "price" | "edit" | "result";
 const groupOf = (c: Col): Group => (c.edit ? "edit" : ["final", "check"].includes(c.key) ? "result" : ["cost", "list", "now", "ref", "avg"].includes(c.key) ? "price" : "product");
 // สีกลุ่มตามธีมแอป: กรมท่า (brand) · ฟ้าอ่อน (aqua) · ม่วง (coral/lavender) · เขียวมินต์ (mint)
@@ -539,6 +542,10 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       </div>
       {menu ? <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} /> : null}
 
+      {/* แถบมุมมองแบบหน้ายอดขาย — แต่ละแท็บ = ตัวกรอง + คอลัมน์ที่แสดง + ความกว้าง + การเรียง ที่บันทึกไว้ (สร้าง/เปลี่ยนชื่อ/ทำสำเนา/แชร์ทีม/ลบ) */}
+      <SheetViewTabs report="price_sheet"
+        capture={() => ({ q, brand, cat, status, priceState, onlyChanged, sort, colFilters, hidden, widths })}
+        apply={(st) => { const v = (st ?? {}) as Record<string, unknown>; setQ((v.q as string) ?? ""); setBrand((v.brand as string) ?? ""); setCat((v.cat as string) ?? ""); setStatus((v.status as typeof status) ?? "all"); setPriceState((v.priceState as typeof priceState) ?? "all"); setOnlyChanged(!!v.onlyChanged); setSort((v.sort as typeof sort) ?? null); setColFilters((v.colFilters as ColFilters) ?? {}); if (st) { if (Array.isArray(v.hidden)) setHidden(v.hidden as string[]); if (v.widths && typeof v.widths === "object") setWidths(v.widths as Record<string, number>); } }} />
       <FilterChips filters={colFilters} label={(k) => baseCols.find((c) => c.key === k)?.label ?? k} typeOf={colType} onClear={(k) => setColFilter(k, null)} onClearAll={() => setColFilters({})} count={rows.length} total={baseRows.length} />
       {/* แถบสูตร */}
       <div className="flex items-stretch rounded-lg border border-line bg-surface text-[12.5px] overflow-hidden">
@@ -570,7 +577,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                   const colSel = range.c1 <= ci && ci <= range.c2, g = GROUP[groupOf(c)];
                   return (
                     <th key={c.key} style={c.sticky ? { left: stickyLeft[c.key] } : undefined} onContextMenu={(e) => openHead(e, c.key)}
-                      className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r ${g.cellBorder} pl-2 pr-5 py-1 align-bottom font-normal ${g.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
+                      className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r ${g.cellBorder} pl-2 pr-5 py-1 align-bottom font-normal ${HL.has(c.key) ? "bg-yellow text-ink" : g.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
                       <span onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }} className={`block text-[9.5px] leading-none mb-1 cursor-pointer ${colSel ? "font-bold" : ""} ${g.letter}`}>{letter(ci)}</span>
                       <span onClick={() => setSort((s) => (s?.key === c.key ? (s.dir === 1 ? { key: c.key, dir: -1 } : null) : { key: c.key, dir: 1 }))} title={L("คลิกเพื่อเรียง", "Click to sort", "点击排序")}
                         className="block cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] font-semibold">
@@ -604,7 +611,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
                           onDoubleClick={() => { setSel({ r, c: ci }); setAnchor({ r, c: ci }); if (editable && c.edit) setEditing({ r, c: ci, v: txt }); }}
                           title={c.key === "check" || c.key === "name" || c.key === "branches" ? txt : undefined}
                           className={`${c.sticky ? "sticky z-10" : ""} relative border-b border-r border-line/40 px-2 whitespace-nowrap ${isEd && c.kind === "branches" ? "overflow-visible" : "overflow-hidden"} text-ellipsis ${c.right ? "text-right tnum" : ""}
-                            ${c.edit ? (txt ? GROUP.edit.bodyFilled : GROUP.edit.body) : c.sticky ? "bg-surface" : `${GROUP[groupOf(c)].body} text-ink/85`}
+                            ${c.edit ? (txt ? GROUP.edit.bodyFilled : GROUP.edit.body) : c.sticky ? "bg-surface" : HL.has(c.key) ? "bg-yellow/35 text-ink font-semibold" : `${GROUP[groupOf(c)].body} text-ink/85`}
                             ${c.key === "final" && txt ? "font-bold text-[#1F5E46]" : ""} ${c.key === "check" ? (ev.bad ? "text-danger" : "text-warn") + " text-[11px]" : ""} ${c.key === "sku" ? "font-mono text-[11.5px]" : ""}
                             ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : ""} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}>
                           {isEd ? editorFor(c, p)

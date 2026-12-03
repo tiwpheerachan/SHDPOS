@@ -16,20 +16,23 @@ export type SheetViewState = Record<string, unknown>;
 type Person = { id: string; name: string; photo: string | null };
 type View = { id: string; name: string; state: SheetViewState; shared: boolean; mine: boolean; owner: string; updated_at: string;
   owner_person?: Person | null; shared_with?: Person[]; link?: { token?: string; expires_at?: string | null; views?: number; active?: boolean } | null };
-const REPORT = "sales_sheet";
-const LS_ACTIVE = "shdpos.sheetView.active", LS_RECENT = "shdpos.sheetView.recent", LS_ORDER = "shdpos.sheetView.order";
+// ใช้ได้หลายหน้า: report = sales_sheet (ยอดขาย · ค่าเริ่มต้น) / price_sheet (ตาราง Excel ตั้งราคา) — คีย์ในเครื่องแยกตามหน้า
+const DEFAULT_REPORT = "sales_sheet";
+const lsKeys = (report: string) => { const sfx = report === DEFAULT_REPORT ? "" : `.${report}`; return { LS_ACTIVE: `shdpos.sheetView.active${sfx}`, LS_RECENT: `shdpos.sheetView.recent${sfx}`, LS_ORDER: `shdpos.sheetView.order${sfx}` }; };
 const read = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } };
 const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* */ } };
 const stable = (s: unknown) => JSON.stringify(s, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
 
-async function api(method: "POST" | "DELETE", body?: unknown, id?: string) {
+async function apiFor(REPORT: string, method: "POST" | "DELETE", body?: unknown, id?: string) {
   const r = await fetch(`/api/admin/report-views${id ? `?id=${id}` : ""}`, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify({ report: REPORT, ...(body as object) }) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(j.error ?? `HTTP ${r.status}`);
   return j;
 }
 
-export function SheetViewTabs({ capture, apply, snapshot }: { capture: () => SheetViewState; apply: (s: SheetViewState | null) => void; snapshot?: () => Record<string, unknown> }) {
+export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPORT }: { capture: () => SheetViewState; apply: (s: SheetViewState | null) => void; snapshot?: () => Record<string, unknown>; /** หน้าไหน (แยกมุมมองกัน) */ report?: string }) {
+  const REPORT = report, { LS_ACTIVE, LS_RECENT, LS_ORDER } = lsKeys(report), salesOnly = report === DEFAULT_REPORT; // แชร์ลิงก์สาธารณะ/แดชบอร์ด AI มีเฉพาะตารางยอดขาย
+  const api = (method: "POST" | "DELETE", body?: unknown, id?: string) => apiFor(REPORT, method, body, id);
   const router = useRouter();
   const [views, setViews] = useState<View[] | null>(null);
   const [canLink, setCanLink] = useState(false);
@@ -135,8 +138,8 @@ export function SheetViewTabs({ capture, apply, snapshot }: { capture: () => She
             <Item icon={<Pencil size={13} />} label={tr("เปลี่ยนชื่อ", "Rename", "重命名")} onClick={() => { setMenu(null); setRenaming(v.id); }} />
             <Item icon={<Save size={13} />} label={tr("บันทึกตัวกรอง/คอลัมน์ตอนนี้ลงมุมมองนี้", "Save current setup to this view", "将当前设置保存到此视图")} onClick={() => { setMenu(null); void update(v, { state: capture() }); }} />
           </> : <p className="px-2.5 py-1.5 text-[11px] text-muted">{tr(`แชร์โดย ${v.owner} — แก้ไม่ได้ ทำสำเนาไปแก้ได้`, `Shared by ${v.owner} — duplicate to edit`, `由 ${v.owner} 共享 — 复制后可编辑`)}</p>}
-          <Item icon={<Share2 size={13} />} label={v.mine ? tr("แชร์ · ใครเห็นได้บ้าง · ลิงก์", "Share · who can see · link", "共享 · 可见人员 · 链接") : tr("ใครเห็นมุมมองนี้ได้บ้าง", "Who can see this view", "谁能看到此视图")} onClick={() => { setMenu(null); setSharing(v.id); }} />
-          <Item icon={<LayoutDashboard size={13} />} label={tr("สร้างแดชบอร์ดด้วย AI จากมุมมองนี้", "Build an AI dashboard from this view", "用 AI 基于此视图生成仪表盘")} onClick={() => { setMenu(null); router.push(`/admin/insights?view=${encodeURIComponent(v.id)}`); }} />
+          {salesOnly ? <Item icon={<Share2 size={13} />} label={v.mine ? tr("แชร์ · ใครเห็นได้บ้าง · ลิงก์", "Share · who can see · link", "共享 · 可见人员 · 链接") : tr("ใครเห็นมุมมองนี้ได้บ้าง", "Who can see this view", "谁能看到此视图")} onClick={() => { setMenu(null); setSharing(v.id); }} /> : null}
+          {salesOnly ? <Item icon={<LayoutDashboard size={13} />} label={tr("สร้างแดชบอร์ดด้วย AI จากมุมมองนี้", "Build an AI dashboard from this view", "用 AI 基于此视图生成仪表盘")} onClick={() => { setMenu(null); router.push(`/admin/insights?view=${encodeURIComponent(v.id)}`); }} /> : null}
           <Item icon={<Copy size={13} />} label={tr("ทำสำเนา", "Duplicate", "复制")} onClick={() => { setMenu(null); void create(v); }} />
           {v.mine ? <Item danger icon={<Trash2 size={13} />} label={tr("ลบมุมมอง", "Delete view", "删除视图")} onClick={() => { setMenu(null); void remove(v); }} /> : null}
         </Pop>;
