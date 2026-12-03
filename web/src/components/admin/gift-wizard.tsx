@@ -1,0 +1,237 @@
+"use client";
+// =====================================================================
+// ตั้งของแถม (แบบง่าย) — แผงด้านขวา 3 ขั้น: ① ซื้ออะไร → ② แถมอะไร → ③ เมื่อไร/ที่ไหน
+//   ประโยคสรุปด้านล่างอัปเดตทันที (อ่านแล้วรู้ว่าลูกค้าได้อะไร) · เห็นสต๊อกของแถมรวมทุกสาขา
+//   ของแถม 2 แบบ: ได้ทุกชิ้น / ได้ 1 ชิ้น (ระบบเลือกตัวบนสุดที่มีของ · หน้าร้านเปลี่ยนได้) · ของแถมหมด → ขายต่อได้ (ติ๊ก)
+//   บันทึกผ่าน /api/admin/campaigns เดิม (แคมเปญของแถมอัตโนมัติ) — ฟิลด์ที่ไม่ได้แสดง (รูปปก/กลุ่มลูกค้า/โควตา) คงค่าเดิม
+// =====================================================================
+import { useEffect, useMemo, useState } from "react";
+import { X, Loader2, Search, Plus, Minus, Trash2, Gift, ShoppingBag, CalendarClock, ChevronUp, ChevronDown, CheckCircle2, AlertTriangle, Package } from "lucide-react";
+import { useI18n } from "@/lib/i18n/provider";
+import { formatInt } from "@/lib/money";
+import { useDrawerWidth } from "@/components/admin/drawer-resize";
+import { SearchSelect } from "@/components/admin/search-select";
+import { SkuImage } from "@/components/sku-image";
+
+export type WizProd = { product_id: string; sku: string; name: string | null; is_active?: boolean; gift_qty?: number; gift_group?: string | null; brand_id?: string | null };
+export type WizCampaign = Record<string, unknown> & { id?: string; version?: number; name?: string; eligible_scope?: string; eligible_products?: WizProd[]; gift_products?: WizProd[] };
+type Hit = { id: string; sku: string; name: string; is_active: boolean; brand_id: string | null };
+type Br = { id: string; code: string; name: string; name_th: string | null };
+const ymd = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+
+function Picker({ onPick, placeholder }: { onPick: (h: Hit) => void; placeholder: string }) {
+  const { L } = useI18n();
+  const [q, setQ] = useState(""), [hits, setHits] = useState<Hit[]>([]), [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!q.trim()) { setHits([]); return; }
+    const ac = new AbortController(); setBusy(true);
+    const t = setTimeout(() => void fetch(`/api/admin/products?q=${encodeURIComponent(q.trim())}`, { cache: "no-store", signal: ac.signal }).then((r) => r.json())
+      .then((j) => setHits(Array.isArray(j.products) ? j.products.slice(0, 12) : [])).catch(() => {}).finally(() => setBusy(false)), 250);
+    return () => { clearTimeout(t); ac.abort(); };
+  }, [q]);
+  return (
+    <div className="relative">
+      <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+      <input value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder={placeholder} className="w-full h-10 pl-9 pr-9 rounded-xl border border-line bg-surface text-[13px] outline-none focus:border-brand/50" />
+      {busy ? <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-muted" /> : null}
+      {open && hits.length ? (
+        <div className="absolute z-30 left-0 right-0 top-11 rounded-xl border border-line bg-surface shadow-xl max-h-72 overflow-auto p-1" onMouseLeave={() => setOpen(false)}>
+          {hits.map((h) => (
+            <button key={h.id} onClick={() => { onPick(h); setQ(""); setOpen(false); }} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surface2 text-left">
+              <span className="h-8 w-8 rounded-md overflow-hidden bg-surface2 shrink-0"><SkuImage sku={h.sku} className="h-full w-full" iconSize={13} /></span>
+              <span className="min-w-0 flex-1"><span className="block text-[12.5px] truncate" translate="no">{h.name}</span><span className="block text-[10.5px] font-mono text-muted truncate">{h.sku}</span></span>
+              {!h.is_active ? <span className="text-[10px] text-warn shrink-0">{L("ยังไม่เปิดขาย", "not on sale", "未上架")}</span> : null}
+            </button>))}
+        </div>) : null}
+    </div>
+  );
+}
+
+function Step({ n, icon, title, children }: { n: number; icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  return (
+    <section className="card p-4 space-y-3">
+      <p className="flex items-center gap-2 text-[14px] font-semibold"><span className="h-6 w-6 rounded-full bg-brand text-white grid place-items-center text-[12px]">{n}</span>{icon}{title}</p>
+      {children}
+    </section>
+  );
+}
+
+function ProdRow({ p, onRemove, children }: { p: WizProd; onRemove: () => void; children?: React.ReactNode }) {
+  const { L } = useI18n();
+  const label = (x: WizProd) => x.name ?? x.sku;
+  return (
+    <div className="flex items-center gap-2 rounded-xl border border-line px-2.5 py-2">
+      <span className="h-9 w-9 rounded-lg overflow-hidden bg-surface2 shrink-0"><SkuImage sku={p.sku} className="h-full w-full" iconSize={14} /></span>
+      <span className="min-w-0 flex-1"><span className="block text-[12.5px] truncate" translate="no">{label(p)}</span><span className="block text-[10.5px] font-mono text-muted truncate">{p.sku}{p.is_active === false ? <span className="ml-1 text-warn font-sans">· {L("ยังไม่เปิดขาย", "not on sale", "未上架")}</span> : null}</span></span>
+      {children}
+      <button onClick={onRemove} className="h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-danger"><Trash2 size={14} /></button>
+    </div>
+  );
+}
+
+export function GiftWizard({ initial, presetBuy, branches, onClose, onSaved }: {
+  initial?: WizCampaign | null; presetBuy?: WizProd[]; branches: Br[]; onClose: () => void; onSaved: () => void;
+}) {
+  const { L, locale } = useI18n();
+  const dw = useDrawerWidth("gift-wizard", 720, 520);
+  const ini = initial ?? {};
+  const iniGifts = (ini.gift_products ?? []) as WizProd[];
+  const mixed = iniGifts.some((g) => g.gift_group) && iniGifts.some((g) => !g.gift_group);
+  const [buyAll, setBuyAll] = useState(ini.eligible_scope === "all");
+  const [buy, setBuy] = useState<WizProd[]>(() => ((ini.eligible_products as WizProd[] | undefined)?.length ? (ini.eligible_products as WizProd[]) : presetBuy ?? []));
+  const [minQty, setMinQty] = useState(String(ini.eligible_min_qty ?? 1));
+  const [gifts, setGifts] = useState<WizProd[]>(() => [...iniGifts].sort((a, b) => Number((a as { gift_priority?: number }).gift_priority ?? 0) - Number((b as { gift_priority?: number }).gift_priority ?? 0)));
+  const [pickOne, setPickOne] = useState(iniGifts.length > 0 && iniGifts.every((g) => g.gift_group));
+  const [perItem, setPerItem] = useState(ini.gift_mode === "per_item");
+  const [skip, setSkip] = useState(ini.gift_allow_skip === true || !ini.id);
+  const [from, setFrom] = useState(String(ini.starts_at ?? ymd(new Date()))), [to, setTo] = useState(String(ini.ends_at ?? ""));
+  const [days, setDays] = useState<number[]>((ini.days_of_week as number[] | undefined) ?? []), [tFrom, setTFrom] = useState(String(ini.time_from ?? "").slice(0, 5)), [tTo, setTTo] = useState(String(ini.time_to ?? "").slice(0, 5));
+  const [showTime, setShowTime] = useState(!!(days.length || tFrom || tTo));
+  const [brs, setBrs] = useState<string[]>((ini.branch_ids as string[] | undefined) ?? []);
+  const [name, setName] = useState(String(ini.name ?? "")), [nameTouched, setNameTouched] = useState(!!ini.id);
+  const [active, setActive] = useState(ini.id ? ini.active !== false : true);
+  const [stock, setStock] = useState<Record<string, { qty: number; branches: number }>>({});
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+
+  const giftIds = gifts.map((g) => g.product_id).join(",");
+  useEffect(() => { if (!giftIds) return; void fetch(`/api/admin/campaigns?gift_stock=${giftIds}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setStock(j.stock ?? {})).catch(() => {}); }, [giftIds]);
+  const label = (p: WizProd) => p.name ?? p.sku;
+  const autoName = useMemo(() => {
+    const b = buyAll ? L("ทุกสินค้า", "anything", "任意商品") : buy[0] ? label(buy[0]) + (buy.length > 1 ? ` +${buy.length - 1}` : "") : "…";
+    const g = gifts[0] ? label(gifts[0]) + (gifts.length > 1 ? (pickOne ? L(` (เลือก 1 จาก ${gifts.length})`, ` (1 of ${gifts.length})`, `（${gifts.length}选1）`) : ` +${gifts.length - 1}`) : "") : "…";
+    return L(`ซื้อ ${b} แถม ${g}`, `Buy ${b}, get ${g}`, `买 ${b} 送 ${g}`);
+  }, [buy, gifts, buyAll, pickOne]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!nameTouched) setName(autoName); }, [autoName, nameTouched]);
+  const inactive = [...(buyAll ? [] : buy), ...gifts].filter((p) => p.is_active === false);
+  const dt = (s: string) => (s ? new Date(s + "T00:00:00").toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" }) : "");
+  const DN = locale === "th" ? ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"] : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const summary = useMemo(() => {
+    const qty = Number(minQty) > 1 ? L(` ${minQty} ชิ้น`, ` ${minQty} pcs`, ` ${minQty}件`) : "";
+    const b = buyAll ? L("สินค้าใดก็ได้", "any product", "任意商品") : buy.map(label).join(L(" หรือ ", " or ", " 或 ")) || "…";
+    const g = !gifts.length ? "…" : pickOne ? L(`ลูกค้าได้ 1 ชิ้น: ${gifts.map((x) => `${label(x)}×${x.gift_qty ?? 1}`).join(" → ")} (ตัวแรกหมดใช้ตัวถัดไป)`, `1 of: ${gifts.map((x) => `${label(x)}×${x.gift_qty ?? 1}`).join(" → ")}`, `1件：${gifts.map((x) => label(x)).join(" → ")}`)
+      : gifts.map((x) => `${label(x)}×${x.gift_qty ?? 1}`).join(" + ");
+    const when = `${from ? dt(from) : L("วันนี้", "today", "今天")} – ${to ? dt(to) : L("ไม่กำหนดวันจบ", "no end date", "无结束")}${days.length ? ` · ${L("เฉพาะ", "only", "仅")} ${days.map((d) => DN[d]).join(" ")}` : ""}${tFrom || tTo ? ` · ${tFrom || "00:00"}–${tTo || "24:00"}` : ""}`;
+    const where = brs.length ? L(`${brs.length} สาขา`, `${brs.length} branches`, `${brs.length} 店`) : L("ทุกสาขา", "all branches", "全部门店");
+    return { line1: L(`ซื้อ ${b}${qty}${perItem ? " (ทุกชิ้นที่ซื้อ)" : ""}`, `Buy ${b}${qty}${perItem ? " (per item)" : ""}`, `购买 ${b}${qty}`), line2: L(`แถม ${g}`, `Get ${g}`, `赠 ${g}`), line3: `${when} · ${where}${skip ? L(" · ของแถมหมดยังขายได้", " · sell even if gifts run out", " · 赠品缺货仍可售") : ""}` };
+  }, [buy, buyAll, gifts, pickOne, minQty, perItem, from, to, days, tFrom, tTo, brs, skip, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const valid = (buyAll || buy.length > 0) && gifts.length > 0 && name.trim().length >= 2 && (!to || !from || to >= from) && Number(minQty) >= 1;
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      const body = {
+        ...ini, id: ini.id, version: ini.version, name: name.trim(), promo_type: "gift", is_automatic: true, code: ini.code ?? "", discount_type: "amount", discount_value: 0,
+        min_spend: Number(ini.min_spend ?? 0), target_segment: ini.target_segment ?? "all", usage_limit: ini.usage_limit ?? "", per_customer_limit: ini.per_customer_limit ?? "",
+        active: active && !inactive.length, brand_ids: ini.brand_ids ?? [], branch_ids: brs, channels: ini.channels ?? [],
+        eligible_scope: buyAll ? "all" : "selected", eligible_min_qty: minQty, eligible_across_sku: ini.eligible_across_sku ?? true,
+        gift_mode: perItem ? "per_item" : "per_bill", gift_per_qty: perItem ? 1 : (ini.gift_per_qty ?? 1), gift_cap: ini.gift_cap ?? "",
+        starts_at: from || null, ends_at: to || null, days_of_week: showTime ? days : [], time_from: showTime && tFrom ? tFrom : null, time_to: showTime && tTo ? tTo : null,
+        gift_allow_skip: skip,
+        eligible_products: buyAll ? [] : buy.map((p) => ({ product_id: p.product_id, sku: p.sku })),
+        gift_products: gifts.map((g, i) => ({ product_id: g.product_id, sku: g.sku, gift_qty: g.gift_qty ?? 1, gift_group: pickOne ? "A" : null, gift_priority: i + 1 })),
+      };
+      const r = await fetch("/api/admin/campaigns", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json(); if (!r.ok) throw Error(j.error || r.statusText);
+      onSaved();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+
+  const seg = (on: boolean, onClick: () => void, t: string, sub: string) => (
+    <button type="button" onClick={onClick} className={`flex-1 text-left rounded-xl border px-3 py-2.5 ${on ? "border-brand bg-brand/5 ring-1 ring-brand/30" : "border-line hover:border-ink/30"}`}>
+      <span className="block text-[12.5px] font-semibold">{t}</span><span className="block text-[11px] text-muted">{sub}</span>
+    </button>
+  );
+  const chip = (t: string, f: string, e: string) => <button type="button" onClick={() => { setFrom(f); setTo(e); }} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] text-muted hover:text-ink">{t}</button>;
+  const now = new Date(), d0 = ymd(now), plus = (n: number) => ymd(new Date(now.getTime() + n * 86400_000));
+  const monthEnd = (() => { const [y, m] = d0.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; })();
+  return (
+    <div className="fixed inset-0 z-[70] flex justify-end bg-black/25" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="relative h-full bg-bg shadow-2xl flex flex-col" style={dw.style}>
+        {dw.handle}
+        <div className="px-5 py-3.5 bg-gradient-to-r from-brand to-[#2B3F7A] text-white flex items-center gap-3">
+          <Gift size={18} />
+          <div className="min-w-0 mr-auto"><p className="text-[15px] font-semibold">{ini.id ? L("แก้ของแถม", "Edit gift", "编辑赠品") : L("ตั้งของแถม", "Set up a gift", "设置赠品")}</p>
+            <p className="text-[11.5px] text-white/75">{L("3 ขั้น: ซื้ออะไร → แถมอะไร → เมื่อไร/ที่ไหน · หน้าร้านใส่ของแถมให้อัตโนมัติ", "3 steps: buy → gift → when/where · stores add the gift automatically", "3步：购买 → 赠品 → 时间/门店")}</p></div>
+          <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
+        </div>
+
+        <div className="flex-1 overflow-auto p-5 space-y-4">
+          {mixed ? <p className="rounded-xl bg-warn/10 border border-warn/30 px-3 py-2 text-[12px] text-warn">{L("แคมเปญนี้มีทั้งของแถมแน่นอนและแบบเลือก 1 — บันทึกจากหน้านี้จะใช้แบบเดียวกันทั้งหมด (ถ้าต้องการผสม ใช้ 'แก้ไขทั้งหมด')", "This campaign mixes fixed and pick-one gifts — saving here applies one mode to all (use 'Edit all fields' to mix)", "混合模式请用完整编辑")}</p> : null}
+
+          <Step n={1} icon={<ShoppingBag size={15} className="text-muted" />} title={L("ลูกค้าซื้ออะไร", "What does the customer buy?", "顾客购买什么")}>
+            <div className="flex gap-2">{seg(!buyAll, () => setBuyAll(false), L("เฉพาะสินค้าที่เลือก", "Selected products", "指定商品"), L("ซื้อตัวใดตัวหนึ่งในรายการ", "Any one of the list", "列表中任一"))}{seg(buyAll, () => setBuyAll(true), L("สินค้าใดก็ได้", "Any product", "任意商品"), L("ทุกสินค้า (ตามแบรนด์/สาขาที่ตั้ง)", "Everything (within scope)", "范围内全部"))}</div>
+            {!buyAll ? <>
+              <Picker placeholder={L("ค้นหาสินค้าที่ต้องซื้อ — ชื่อ / SKU", "Search the product to buy — name / SKU", "搜索购买商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active }]))} />
+              <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
+            </> : null}
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="text-muted">{L("ซื้อขั้นต่ำ", "Min. quantity", "最少")}</span>
+              <span className="inline-flex items-center rounded-lg border border-line"><button onClick={() => setMinQty(String(Math.max(1, Number(minQty) - 1)))} className="h-8 w-8 grid place-items-center text-muted"><Minus size={13} /></button><span className="w-8 text-center tnum">{minQty}</span><button onClick={() => setMinQty(String(Number(minQty) + 1))} className="h-8 w-8 grid place-items-center text-muted"><Plus size={13} /></button></span>
+              <span className="text-muted">{L("ชิ้น", "pcs", "件")}</span>
+            </div>
+          </Step>
+
+          <Step n={2} icon={<Gift size={15} className="text-muted" />} title={L("แถมอะไร", "What's the gift?", "赠送什么")}>
+            <Picker placeholder={L("ค้นหาของแถม — ชื่อ / SKU (แถมข้ามแบรนด์ได้)", "Search the gift — name / SKU (any brand)", "搜索赠品")} onPick={(h) => setGifts((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, gift_qty: 1 }]))} />
+            {gifts.length > 1 ? <div className="flex gap-2">{seg(!pickOne, () => setPickOne(false), L("ได้ทุกชิ้น", "Gets all of them", "全部赠送"), L("แถมทุกรายการพร้อมกัน", "All listed gifts together", "全部一起"))}{seg(pickOne, () => setPickOne(true), L("ได้ 1 ชิ้น", "Gets one", "赠送一件"), L("เรียงลำดับ: ตัวแรกหมด ใช้ตัวถัดไป · หน้าร้านเปลี่ยนได้", "In order: next one if out · store can switch", "按顺序：缺货用下一个"))}</div> : null}
+            <div className="space-y-1.5">
+              {gifts.map((g, i) => { const st = stock[g.product_id]; return (
+                <ProdRow key={g.product_id} p={g} onRemove={() => setGifts((x) => x.filter((y) => y.product_id !== g.product_id))}>
+                  {pickOne && gifts.length > 1 ? <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-brand/10 text-brand shrink-0">{i === 0 ? L("ตัวหลัก", "first", "首选") : L(`สำรอง ${i}`, `backup ${i}`, `备选${i}`)}</span> : null}
+                  <span className={`text-[10.5px] shrink-0 inline-flex items-center gap-1 ${st && st.qty > 0 ? "text-ok" : "text-danger"}`} title={L("ขายได้รวมทุกสาขา", "Sellable across branches", "各门店可售合计")}>
+                    <Package size={11} />{st ? (st.qty > 0 ? L(`${formatInt(st.qty)} ชิ้น · ${st.branches} สาขา`, `${formatInt(st.qty)} · ${st.branches} br.`, `${formatInt(st.qty)}件`) : L("ไม่มีของ", "no stock", "无库存")) : "…"}</span>
+                  <span className="inline-flex items-center rounded-lg border border-line shrink-0" title={L("จำนวนที่แถม", "Gift qty", "赠送数量")}>
+                    <button onClick={() => setGifts((x) => x.map((y) => (y.product_id === g.product_id ? { ...y, gift_qty: Math.max(1, (y.gift_qty ?? 1) - 1) } : y)))} className="h-7 w-6 grid place-items-center text-muted"><Minus size={11} /></button>
+                    <span className="w-6 text-center text-[12px] tnum">{g.gift_qty ?? 1}</span>
+                    <button onClick={() => setGifts((x) => x.map((y) => (y.product_id === g.product_id ? { ...y, gift_qty: (y.gift_qty ?? 1) + 1 } : y)))} className="h-7 w-6 grid place-items-center text-muted"><Plus size={11} /></button></span>
+                  {pickOne && gifts.length > 1 ? <span className="flex flex-col shrink-0">
+                    <button disabled={!i} onClick={() => setGifts((x) => { const a = [...x]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; return a; })} className="text-muted hover:text-ink disabled:opacity-30"><ChevronUp size={13} /></button>
+                    <button disabled={i === gifts.length - 1} onClick={() => setGifts((x) => { const a = [...x]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; return a; })} className="text-muted hover:text-ink disabled:opacity-30"><ChevronDown size={13} /></button></span> : null}
+                </ProdRow>); })}
+            </div>
+            <div className="flex gap-2">{seg(!perItem, () => setPerItem(false), L("แถม 1 ชุดต่อบิล", "1 set per bill", "每单一套"), L("ซื้อกี่ชิ้นก็ได้ 1 ชุด", "However many are bought", "无论购买多少"))}{seg(perItem, () => setPerItem(true), L("แถมทุกชิ้นที่ซื้อ", "One set per item", "每件一套"), L("ซื้อ 2 ได้ 2 ชุด", "Buy 2, get 2", "买2送2"))}</div>
+            <label className="flex items-start gap-2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} className="mt-0.5 accent-[#132436]" />
+              <span>{L("ถ้าของแถมหมด ยังขายสินค้าหลักได้", "If gifts run out, still allow the sale", "赠品缺货仍可销售")}<span className="block text-[11px] text-muted">{L("ไม่ติ๊ก = ของแถมหมดแล้วหน้าร้านชำระเงินไม่ได้จนกว่าจะเติมของ", "Unticked = stores can't check out until gifts are restocked", "不勾选=赠品缺货时无法结账")}</span></span></label>
+          </Step>
+
+          <Step n={3} icon={<CalendarClock size={15} className="text-muted" />} title={L("เมื่อไร / ที่ไหน", "When / where", "时间/门店")}>
+            <div className="flex flex-wrap gap-1.5">{chip(L("ถึงสิ้นเดือน", "Until month end", "至月底"), d0, monthEnd)}{chip(L("7 วัน", "7 days", "7天"), d0, plus(6))}{chip(L("30 วัน", "30 days", "30天"), d0, plus(29))}{chip(L("ไม่กำหนดวันจบ", "No end date", "无结束"), d0, "")}</div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-[11px] text-muted">{L("เริ่ม", "Starts", "开始")}<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]" /></label>
+              <label className="text-[11px] text-muted">{L("สิ้นสุด (ว่าง = ไม่กำหนด)", "Ends (empty = none)", "结束")}<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]" /></label>
+            </div>
+            {!showTime ? <button onClick={() => setShowTime(true)} className="text-[12px] text-brand underline-offset-2 hover:underline">{L("+ เฉพาะบางวัน / ช่วงเวลา (เช่น ทุกเสาร์–อาทิตย์ หรือ 17:00–20:00)", "+ Only certain days / hours", "+ 仅特定日期/时段")}</button> : (
+              <div className="rounded-xl border border-line p-3 space-y-2">
+                <div className="flex flex-wrap gap-1.5">{DN.map((d, i) => <button key={i} type="button" onClick={() => setDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i].sort()))} className={`h-8 min-w-[40px] px-2 rounded-full text-[12px] font-semibold ${days.includes(i) ? "bg-brand text-white" : "bg-surface2 text-muted"}`}>{d}</button>)}</div>
+                <div className="flex items-center gap-2 text-[12px]"><span className="text-muted">{L("เวลา", "Time", "时间")}</span><input type="time" value={tFrom} onChange={(e) => setTFrom(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-1.5" /><span>–</span><input type="time" value={tTo} onChange={(e) => setTTo(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-1.5" />
+                  <button onClick={() => { setShowTime(false); setDays([]); setTFrom(""); setTTo(""); }} className="ml-auto text-muted text-[11.5px] hover:text-danger">{L("ล้าง", "Clear", "清除")}</button></div>
+              </div>)}
+            <div><p className="text-[11px] text-muted mb-1">{L("สาขา", "Branches", "门店")}</p>
+              <SearchSelect allLabel={L("ทุกสาขา", "All branches", "全部门店")} placeholder={L("ค้นหาสาขา…", "Search branches…", "搜索门店…")} options={branches.map((b) => ({ v: b.id, label: b.name_th ?? b.name, sub: b.code }))} selected={brs} onChange={setBrs} /></div>
+          </Step>
+
+          <section className="card p-4 space-y-2">
+            <label className="text-[11px] text-muted block">{L("ชื่อแคมเปญ (ตั้งให้อัตโนมัติ แก้ได้)", "Campaign name (auto, editable)", "活动名称")}
+              <input value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} className="w-full h-9 rounded-xl border border-line bg-surface px-3 text-[13px]" /></label>
+            <label className="flex items-center gap-2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="accent-[#132436]" />{L("เปิดใช้งานทันที", "Turn on now", "立即启用")}</label>
+            {inactive.length ? <p className="text-[11.5px] text-warn inline-flex items-start gap-1"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{L(`มีสินค้ายังไม่เปิดขาย ${inactive.length} ตัว (${inactive.map(label).slice(0, 3).join(", ")}) — จะบันทึกเป็นแบบร่าง เปิดขายสินค้าก่อนที่ แท็บสินค้า › ตรวจและเปิดขาย`, `${inactive.length} product(s) not on sale — saved as draft; enable them first`, `有未上架商品，将保存为草稿`)}</p> : null}
+          </section>
+        </div>
+
+        <div className="border-t border-line bg-surface px-5 py-3 space-y-2">
+          <div className="rounded-xl bg-brand/5 border border-brand/15 px-3 py-2 text-[12.5px]">
+            <p className="font-semibold flex items-center gap-1.5"><CheckCircle2 size={14} className="text-brand" />{summary.line1}</p>
+            <p className="ml-5">{summary.line2}</p>
+            <p className="ml-5 text-[11.5px] text-muted">{summary.line3}</p>
+          </div>
+          {err ? <p className="text-[12px] text-danger">{err}</p> : null}
+          <div className="flex items-center gap-2">
+            <span className="mr-auto" />
+            <button onClick={onClose} className="h-10 px-4 rounded-xl bg-surface2 text-[13px] text-muted">{L("ยกเลิก", "Cancel", "取消")}</button>
+            <button disabled={!valid || busy} onClick={() => void save()} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <Gift size={14} />}{L("บันทึกของแถม", "Save gift", "保存赠品")}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

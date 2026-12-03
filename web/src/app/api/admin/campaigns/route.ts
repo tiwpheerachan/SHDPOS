@@ -30,6 +30,21 @@ export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
   const id = req.nextUrl.searchParams.get("id");
 
+  // สต๊อกของแถม (ขายได้จริง รวมทุกสาขา + จำนวนสาขาที่มีของ) — ใช้ในแผงตั้งของแถมแบบง่าย
+  const gs = req.nextUrl.searchParams.get("gift_stock");
+  if (gs !== null) {
+    const ids = gs.split(",").filter(isUuid).slice(0, 100);
+    const r = ids.length ? await sb.from("stock_levels").select("product_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held").in("product_id", ids) : { data: [], error: null };
+    if (r.error) return NextResponse.json({ error: "อ่านสต๊อกไม่สำเร็จ" }, { status: 503 });
+    const out: Record<string, { qty: number; branches: number }> = {};
+    for (const x of r.data ?? []) {
+      const a = Number(x.qty_on_hand) + Number(x.qty_otwo ?? 0) - Number(x.qty_reserved ?? 0) - Number(x.qty_reserved_order ?? 0) - Number(x.qty_quarantine ?? 0) - Number(x.qty_held ?? 0);
+      const o = (out[x.product_id as string] ??= { qty: 0, branches: 0 });
+      if (a > 0) { o.qty += a; o.branches++; }
+    }
+    return NextResponse.json({ stock: out }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   // ---------- รายงานแคมเปญรายตัว ----------
   if (id) {
     const [{ data: camp }, { data: reds }, { data: gifts }, { data: branches }] = await Promise.all([

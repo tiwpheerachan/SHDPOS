@@ -11,10 +11,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
 import {
-  Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3,
+  Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3, Rows3, LayoutGrid,
 } from "lucide-react";
 import { EmptyState, Drawer, Segmented } from "@/components/ui";
 import { CouponAnalytics } from "@/components/admin/coupon-analytics";
+import { CampaignSheet, type SheetCampaign } from "@/components/admin/campaign-sheet";
+import { GiftWizard, type WizCampaign, type WizProd } from "@/components/admin/gift-wizard";
 import { useAdminScope } from "@/components/admin/filters";
 import { useI18n } from "@/lib/i18n/provider";
 import { useScopeFilter } from "@/lib/store/scope-filter";
@@ -92,6 +94,21 @@ export default function AdminCampaignsPage() {
   const [expanded, setExpanded] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
+  // มุมมองตาราง (ค่าเริ่มต้น) / การ์ด · แผงตั้งของแถมแบบง่าย
+  const [view, setView] = useState<"table" | "cards">(() => { try { return localStorage.getItem("campaigns.view") === "cards" ? "cards" : "table"; } catch { return "table"; } });
+  const setV = (v: "table" | "cards") => { setView(v); try { localStorage.setItem("campaigns.view", v); } catch { /* ไม่มีที่เก็บ */ } };
+  const [gift, setGift] = useState<null | { initial?: WizCampaign | null; preset?: WizProd[] }>(null);
+  // เปิดจากแท็บสินค้า: /admin/campaigns?gift_for=[{product_id,sku,name}]
+  useEffect(() => {
+    try { const raw = new URLSearchParams(window.location.search).get("gift_for"); if (!raw) return;
+      const list = JSON.parse(raw) as WizProd[]; if (Array.isArray(list) && list.length) setGift({ preset: list.slice(0, 50) });
+      window.history.replaceState(null, "", window.location.pathname);
+    } catch { /* ลิงก์ไม่ถูกต้อง */ }
+  }, []);
+  const duplicate = (c: Campaign) => {
+    if (c.promo_type === "gift") { setGift({ initial: { ...c, id: undefined, version: undefined, name: `${c.name} (${L("สำเนา", "copy", "副本")})` } as unknown as WizCampaign }); return; }
+    openEdit(c); setForm((f) => ({ ...f, id: "", version: 0, name: `${c.name} (${L("สำเนา", "copy", "副本")})`, code: "" }));
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,9 +241,18 @@ export default function AdminCampaignsPage() {
           <p className="text-sm text-muted mt-0.5">{L("ตั้งเงื่อนไขละเอียด — ขอบเขตแบรนด์/สาขา เลือก SKU และของแถม แล้ววัดผล", "Set detailed conditions — brand/branch scope, choose SKUs and gifts, then measure results", "设置详细条件 — 品牌/门店范围，选择SKU和赠品，然后衡量效果")}</p>
         </div>
         {tab === "manage" && (
-          <button onClick={openNew} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
-            <Plus size={16} /> {L("สร้างแคมเปญ", "Create campaign", "创建活动")}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
+              <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
+              <button onClick={() => setV("cards")} title={L("การ์ด", "Cards", "卡片")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "cards" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
+            </div>
+            <button onClick={openNew} className="h-10 px-4 rounded-2xl border border-line text-sm font-semibold inline-flex items-center gap-2 hover:border-ink/40">
+              <Plus size={16} /> {L("แคมเปญ / คูปอง (ขั้นสูง)", "Campaign / coupon (advanced)", "活动/优惠券（高级）")}
+            </button>
+            <button onClick={() => setGift({})} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
+              <Gift size={16} /> {L("ตั้งของแถม", "Set up gift", "设置赠品")}
+            </button>
+          </div>
         )}
       </div>
 
@@ -239,6 +265,10 @@ export default function AdminCampaignsPage() {
         <div className="py-20 text-center text-muted"><Loader2 className="inline animate-spin" size={20} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
       ) : shownItems.length === 0 ? (
         <EmptyState icon={<Ticket size={26} />} title={items.length ? L("ไม่ตรงกับตัวกรอง", "No match for filter", "无匹配筛选") : L("ยังไม่มีแคมเปญ", "No campaigns yet", "暂无活动")} body={items.length ? L("ลองเปลี่ยนแบรนด์/สาขาบนแถบบน", "Try changing the brand/branch on the top bar", "请尝试更改顶栏的品牌/门店") : L("กด “สร้างแคมเปญ” เพื่อเริ่ม", "Tap “Create campaign” to start", "点击“创建活动”开始")} />
+      ) : view === "table" ? (
+        <CampaignSheet items={shownItems as unknown as SheetCampaign[]} brandName={brandName}
+          onEdit={(c) => openEdit(c as unknown as Campaign)} onGift={(c) => setGift({ initial: c as unknown as WizCampaign })} onDuplicate={(c) => duplicate(c as unknown as Campaign)}
+          onToggle={(c) => void toggleActive(c as unknown as Campaign)} onArchive={(c) => void remove(c as unknown as Campaign)} onReport={(id) => setReportId(id)} onUsage={(id) => { setUsageCampaign(id); setTab("usage"); }} />
       ) : (
         <div className="grid gap-3 lg:grid-cols-2">
           {shownItems.map((c) => (
@@ -286,6 +316,7 @@ export default function AdminCampaignsPage() {
         </div>
       )}
 
+      {gift ? <GiftWizard initial={gift.initial} presetBuy={gift.preset} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} /> : null}
       {/* ฟอร์มสร้าง/แก้แคมเปญ — Drawer ด้านขวา (เห็นรายการแคมเปญด้านหลังได้) */}
       <Drawer open={open} onClose={() => setOpen(false)} width={expanded ? "xl" : "lg"}
         subtitle={L("ตั้งรูปปก ส่วนลด/ของแถม สินค้าที่ร่วม และข้อจำกัด", "Cover, discount/gifts, products and limits", "封面、折扣/赠品、商品和限制")}

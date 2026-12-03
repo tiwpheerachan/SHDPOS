@@ -6,7 +6,7 @@
 //   ยอดขายรายสินค้าอยู่ที่หน้า ยอดขาย → แท็บสินค้า
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, PackageCheck, Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X, Sheet, Columns3, Copy, Hash, Type, Filter, FilterX, ArrowDownAZ, ArrowUpZA, Image as ImageIcon, EyeOff } from "lucide-react";
+import { Ban, Gift, PackageCheck, Search, LayoutGrid, Rows3, Download, Loader2, Package, Store, Tag, Sparkles, ChevronDown, ScanLine, Layers, FileDown, FileUp, X, Sheet, Columns3, Copy, Hash, Type, Filter, FilterX, ArrowDownAZ, ArrowUpZA, Image as ImageIcon, EyeOff } from "lucide-react";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { condName, condTone, type PosPrice } from "@/components/admin/catalog-detail-drawer";
@@ -39,7 +39,7 @@ const PAGE = 60;
 const n = (x: number | null | undefined) => Number(x) || 0;
 
 export function CatalogTable({ brands, categories = [], posProducts, branches, perms, onSaved, onReload, onExport, onImport, onSheet }: {
-  brands: Ref[]; categories?: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean; bulk?: boolean; block?: boolean; hold?: boolean };
+  brands: Ref[]; categories?: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean; bulk?: boolean; block?: boolean; hold?: boolean; gift?: boolean };
   /** หลังตั้งราคา → โหลดราคาใหม่ */ onSaved: () => void; /** โหลดสินค้า/ราคาใหม่และรอจนเสร็จ (หลังสร้างสินค้าใน POS) */ onReload?: () => Promise<void>;
   /** ดาวน์โหลดเทมเพลต Excel เฉพาะสินค้าที่กรอง */ onExport: (posIds: string[]) => void; /** นำเข้าไฟล์ราคา (AI ตรวจ) */ onImport: () => void; /** เปิดในมุมมองตาราง Excel (เฉพาะที่กรอง) */ onSheet: (posIds: string[]) => void;
 }) {
@@ -262,7 +262,8 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
       {view === "table" ? (
         <CatalogGrid tabs={viewTabs} cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
           colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
-          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onActivateSelected={perms.bulk ? () => void openActivate(selRows) : undefined} onControlSelected={perms.block || perms.hold ? (tab: "block" | "hold") => openCtl(selRows, tab) : undefined} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
+          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onActivateSelected={perms.bulk ? () => void openActivate(selRows) : undefined} onControlSelected={perms.block || perms.hold ? (tab: "block" | "hold") => openCtl(selRows, tab) : undefined}
+          onGiftSelected={perms.gift ? () => { const list = selRows.filter((r) => r.pos_id).slice(0, 50).map((r) => ({ product_id: r.pos_id!, sku: r.sku, name: r.name, is_active: !!r.is_active })); if (list.length) window.location.href = `/admin/campaigns?gift_for=${encodeURIComponent(JSON.stringify(list))}`; } : undefined} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
       ) : (
         <>{viewTabs}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
@@ -425,14 +426,14 @@ const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i
 const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1", DEFAULT_HIDDEN = ["name_en", "sku_code"];
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected, onActivateSelected, onControlSelected, hidden, setHidden, widths, setWidths}: {
+function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected, onActivateSelected, onControlSelected, onGiftSelected, hidden, setHidden, widths, setWidths}: {
   /** แถบมุมมอง — วางติดหัวตาราง */ tabs?: React.ReactNode;
   cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
   textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
   colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
   posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
   /** คอลัมน์ที่ซ่อน/ความกว้าง — อยู่ที่ตารางแม่เพื่อบันทึกไปกับมุมมอง */ hidden: string[]; setHidden: React.Dispatch<React.SetStateAction<string[]>>; widths: Record<string, number>; setWidths: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void; onActivateSelected?: () => void; onControlSelected?: (tab: "block" | "hold") => void;
+  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void; onActivateSelected?: () => void; onControlSelected?: (tab: "block" | "hold") => void; onGiftSelected?: () => void;
 }) {
   const { L } = useI18n();
 
@@ -510,6 +511,7 @@ function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, text
       ...(onActivateSelected ? [{ label: rg.r2 > rg.r1 ? L(`ตรวจและเปิดขาย — ${rg.r2 - rg.r1 + 1} แถวที่เลือก`, `Review & enable ${rg.r2 - rg.r1 + 1} selected rows`, `审核上架选中 ${rg.r2 - rg.r1 + 1} 行`) : L("ตรวจและเปิดขายสินค้านี้", "Review & enable this product", "审核上架此商品"), icon: <Store size={13} />, disabled: !!row.is_active && rg.r2 === rg.r1, onClick: () => onActivateSelected() }] : []),
       ...(onControlSelected ? [{ label: L(`ระงับขาย — ${rg.r2 - rg.r1 + 1} แถว`, `Block sales — ${rg.r2 - rg.r1 + 1} row(s)`, `停售 ${rg.r2 - rg.r1 + 1} 行`), icon: <Ban size={13} />, disabled: !row.pos_id, onClick: () => onControlSelected("block") },
         { label: L("กันสต๊อกสินค้านี้", "Hold stock for this product", "锁定此商品库存"), icon: <PackageCheck size={13} />, disabled: !row.pos_id, onClick: () => onControlSelected("hold") }] : []),
+      ...(onGiftSelected ? [{ label: rg.r2 > rg.r1 ? L(`ตั้งของแถม — ซื้อ ${rg.r2 - rg.r1 + 1} สินค้าที่เลือก`, `Set up gift for ${rg.r2 - rg.r1 + 1} selected`, `为所选设置赠品`) : L("ตั้งของแถมให้สินค้านี้", "Set up a gift for this product", "为此商品设置赠品"), icon: <Gift size={13} />, disabled: !row.pos_id, onClick: () => onGiftSelected() }] : []),
       { label: L("ดูรูปสินค้า", "View image", "查看图片"), icon: <ImageIcon size={13} />, onClick: () => onImage(row) },
       ...(col.label && !col.sticky ? ["sep" as const, { label: L(`ซ่อนคอลัมน์ “${col.label}”`, `Hide column “${col.label}”`, `隐藏列`), icon: <EyeOff size={13} />, onClick: () => setHidden((h) => [...h, col.key]) }] : []),
     ];
