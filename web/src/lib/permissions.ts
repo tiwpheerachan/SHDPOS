@@ -17,7 +17,7 @@ export const PERMISSION_KEYS = [
   "admin.branch_manage", "admin.settings", "audit.view",
   "customer.view", "customer.manage", "customer.insights", "tax.issue_full", "tax.credit_note",
   "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
-  "price.list", "price.period", "commission.manage", "commission.view", "film.manage",
+  "price.list", "price.period", "commission.manage", "commission.view", "film.manage", "product.bulk_activate",
   // ── สิทธิ์เข้าฟีเจอร์ (เมนูหลังบ้าน) — กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ที่นี่ + PERM_GROUPS ใน permissions-ui.ts ──
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
@@ -183,6 +183,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.cost": { effect: "allow" },
     "report.gross_profit": { effect: "allow" },
     "admin.product_manage": { effect: "allow" },
+    "product.bulk_activate": { effect: "allow" },
     "admin.employee_manage": { effect: "allow" },
     "admin.permission_manage": { effect: "allow" },
     "audit.view": { effect: "allow" },

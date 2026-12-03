@@ -18,6 +18,7 @@ import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { cachedJson, invalidateCache } from "@/lib/client-cache";
 import { BulkPricingModal } from "@/components/admin/bulk-pricing-modal";
+import { BulkActivateDrawer, type ActivateRow } from "@/components/admin/bulk-activate-drawer";
 import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
@@ -36,8 +37,8 @@ type Ref = { id: string; name: string; origin?: string | null };
 const PAGE = 60;
 const n = (x: number | null | undefined) => Number(x) || 0;
 
-export function CatalogTable({ brands, posProducts, branches, perms, onSaved, onReload, onExport, onImport, onSheet }: {
-  brands: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean };
+export function CatalogTable({ brands, categories = [], posProducts, branches, perms, onSaved, onReload, onExport, onImport, onSheet }: {
+  brands: Ref[]; categories?: Ref[]; posProducts: PosInfo[]; branches: Branch[]; perms: { list: boolean; period: boolean; review: boolean; cost: boolean; bulk?: boolean };
   /** หลังตั้งราคา → โหลดราคาใหม่ */ onSaved: () => void; /** โหลดสินค้า/ราคาใหม่และรอจนเสร็จ (หลังสร้างสินค้าใน POS) */ onReload?: () => Promise<void>;
   /** ดาวน์โหลดเทมเพลต Excel เฉพาะสินค้าที่กรอง */ onExport: (posIds: string[]) => void; /** นำเข้าไฟล์ราคา (AI ตรวจ) */ onImport: () => void; /** เปิดในมุมมองตาราง Excel (เฉพาะที่กรอง) */ onSheet: (posIds: string[]) => void;
 }) {
@@ -119,6 +120,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const CHUNK = 1000, DIALOG_MAX = 300;
   const [makeProg, setMakeProg] = useState<{ done: number; total: number } | null>(null);
   /** รายการสินค้า POS ของขอบเขตที่เลือก — ถ้าติ๊กให้เพิ่มสินค้าที่ยังไม่มีในระบบขาย: สร้างให้ก่อน (ปิดขายไว้) ทยอยทีละ 1,000 จนครบ แล้วโหลดราคาใหม่ */
+  const newIds = useRef(new Map<string, string>());
   const resolvePosIds = async (rs: Row[]) => {
     const ids = new Set(rs.map((r) => r.pos_id).filter(Boolean) as string[]);
     const missing = rs.filter((r) => !r.pos_id && r.sku_id).map((r) => r.sku_id!);
@@ -135,7 +137,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
           if (r.status === 401) throw Error(L("เซสชันหมดอายุ — รีเฟรชหน้าแล้วล็อกอินใหม่ (ที่เพิ่มไปแล้วยังอยู่)", "Session expired — refresh and sign in (items already added are kept)", "会话已过期"));
           if (!r.ok) throw Error(`${j.error ?? L("เพิ่มสินค้าเข้า POS ไม่สำเร็จ", "Couldn't add products to POS", "添加失败")} — ${L(`เพิ่มแล้ว ${formatInt(i)} จาก ${formatInt(missing.length)}`, `${formatInt(i)} of ${formatInt(missing.length)} added`, `已添加 ${formatInt(i)}`)}`);
           const res = (j.results ?? []) as { sku_id: string; id?: string; error?: string }[];
-          for (const x of res) if (x.id) ids.add(x.id);
+          for (const x of res) if (x.id) { ids.add(x.id); newIds.current.set(x.sku_id, x.id); }
           bad += res.filter((x) => x.error).length + (j.skipped ?? 0);
           setMakeProg({ done: Math.min(missing.length, i + part.length), total: missing.length });
         }
@@ -146,6 +148,26 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       if (bad) setBulkErr(L(`เพิ่มไม่ได้ ${formatInt(bad)} รายการ (นอกแบรนด์ที่คุณดูแล หรือข้อมูลคลังกลางไม่ครบ) — รายการอื่นไปต่อได้`, `${formatInt(bad)} item(s) couldn't be added — continuing with the rest`, `${formatInt(bad)} 项无法添加`));
     }
     return [...ids];
+  };
+  // ตรวจและเปิดขายหลายรายการ — เฉพาะที่ยังไม่เปิดขาย · สินค้าที่ยังไม่อยู่ใน POS จะถูกเพิ่ม (ปิดขาย) ก่อน
+  const [act, setAct] = useState<ActivateRow[] | null>(null), [actBusy, setActBusy] = useState(false);
+  const ACT_MAX = 2000;
+  const openActivate = async (rs: Row[]) => {
+    const off = rs.filter((r) => !r.is_active).slice(0, ACT_MAX);
+    if (!off.length) { setBulkErr(L("รายการที่เลือกเปิดขายอยู่แล้วทั้งหมด", "Everything selected is already on sale", "所选商品均已在售")); return; }
+    setActBusy(true); setBulkErr("");
+    try {
+      await resolvePosIds(off);
+      const out: ActivateRow[] = [];
+      for (const r of off) {
+        const id = r.pos_id ?? (r.sku_id ? newIds.current.get(r.sku_id) : undefined); if (!id) continue;
+        const p = posMap.get(id) as (PosInfo & { category_id?: string | null; track_serial?: boolean | null }) | undefined;
+        out.push({ pos_id: id, sku: r.sku, name: r.name, image_url: r.image_url, brand_id: p?.brand_id ?? r.brand_id, category_id: p?.category_id ?? null, price: n(p?.price ?? r.price),
+          track_serial: r.pos_id ? (p?.track_serial ?? r.track_serial) : null, is_active: false, ref_price: r.ref_price, avg_price_90d: r.avg_price_90d, units_90d: r.units_90d });
+      }
+      if (!out.length) throw Error(L("ไม่มีสินค้าที่เปิดขายได้ในรายการนี้", "Nothing to enable here", "无可上架商品"));
+      setAct(out);
+    } catch (e) { setBulkErr(e instanceof Error ? e.message : String(e)); } finally { setActBusy(false); }
   };
   const exportXls = async () => {
     setExporting(true);
@@ -206,6 +228,8 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             <option value="name">{L("เรียง: ชื่อ A–Z", "Sort: name A–Z", "排序：名称")}</option>
           </select>
           <div className="ml-auto flex items-center gap-1.5">
+            {perms.bulk ? <button onClick={() => void openActivate(selRows.length > 1 ? selRows : sorted)} disabled={!total || actBusy} title={L("ตรวจราคา แบรนด์ หมวด SN แล้วเปิดขายพร้อมกันหลายรายการ (ใช้แถวที่เลือก ถ้าไม่ได้เลือก = ทุกแถวที่กรองอยู่)", "Review and enable many products at once (selected rows, or all filtered rows)", "批量审核上架")}
+              className="h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40">{actBusy ? <Loader2 size={14} className="animate-spin" /> : <Store size={14} />}{selRows.length > 1 ? L(`ตรวจและเปิดขาย (${formatInt(selRows.length)} ที่เลือก)`, `Review & enable (${formatInt(selRows.length)} selected)`, `审核上架 (${formatInt(selRows.length)})`) : L("ตรวจและเปิดขาย", "Review & enable", "审核上架")}</button> : null}
             <button onClick={() => { setBulkErr(""); setScope("filtered"); setBulk("menu"); }} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
             <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
@@ -232,7 +256,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {view === "table" ? (
         <CatalogGrid tabs={viewTabs} cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
           colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
-          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
+          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onActivateSelected={perms.bulk ? () => void openActivate(selRows) : undefined} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
       ) : (
         <>{viewTabs}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
@@ -294,6 +318,8 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             else { setBulk(null); if (kind === "sheet") onSheet(ids); else onExport(ids); }
           }).catch((e: unknown) => setBulkErr(e instanceof Error ? e.message : String(e))).finally(() => setBulkBusy(false));
         }} /> : null}
+      {bulkErr && !bulk ? <p className="text-[12px] text-danger">{bulkErr}</p> : null}
+      {act ? <BulkActivateDrawer rows={act} brands={brands} categories={categories} canPrice={perms.list} onClose={() => setAct(null)} onDone={() => { invalidateCache("/api/admin/catalog"); onSaved(); void load(); }} /> : null}
       {box ? <ImageLightboxFor sku={box.sku} src={box.src} title={box.title} onClose={() => setBox(null)} /> : null}
     </div>
   );
@@ -392,14 +418,14 @@ const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i
 const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1", DEFAULT_HIDDEN = ["name_en", "sku_code"];
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected , hidden, setHidden, widths, setWidths}: {
+function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected, onActivateSelected, hidden, setHidden, widths, setWidths}: {
   /** แถบมุมมอง — วางติดหัวตาราง */ tabs?: React.ReactNode;
   cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
   textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
   colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
   posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
   /** คอลัมน์ที่ซ่อน/ความกว้าง — อยู่ที่ตารางแม่เพื่อบันทึกไปกับมุมมอง */ hidden: string[]; setHidden: React.Dispatch<React.SetStateAction<string[]>>; widths: Record<string, number>; setWidths: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void;
+  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void; onActivateSelected?: () => void;
 }) {
   const { L } = useI18n();
 
@@ -474,6 +500,7 @@ function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, text
       { label: row.pos_id ? L("ตั้งราคาสินค้านี้", "Set this product's price", "为此商品定价") : L("ดูสินค้านี้", "View this product", "查看此商品"), icon: <Tag size={13} />, hint: "Enter", onClick: () => onOpen(row) },
       { label: L("เปิดในตาราง Excel ตั้งราคา", "Open in pricing sheet", "在定价表中打开"), icon: <Sheet size={13} />, disabled: !row.pos_id, onClick: () => onSheet(row) },
       ...(rg.r2 > rg.r1 ? [{ label: L(`ตั้งราคาหลายรายการ — ${rg.r2 - rg.r1 + 1} แถวที่เลือก`, `Bulk price ${rg.r2 - rg.r1 + 1} selected rows`, `批量定价选中 ${rg.r2 - rg.r1 + 1} 行`), icon: <Layers size={13} />, onClick: () => onBulkSelected?.() }] : []),
+      ...(onActivateSelected ? [{ label: rg.r2 > rg.r1 ? L(`ตรวจและเปิดขาย — ${rg.r2 - rg.r1 + 1} แถวที่เลือก`, `Review & enable ${rg.r2 - rg.r1 + 1} selected rows`, `审核上架选中 ${rg.r2 - rg.r1 + 1} 行`) : L("ตรวจและเปิดขายสินค้านี้", "Review & enable this product", "审核上架此商品"), icon: <Store size={13} />, disabled: !!row.is_active && rg.r2 === rg.r1, onClick: () => onActivateSelected() }] : []),
       { label: L("ดูรูปสินค้า", "View image", "查看图片"), icon: <ImageIcon size={13} />, onClick: () => onImage(row) },
       ...(col.label && !col.sticky ? ["sep" as const, { label: L(`ซ่อนคอลัมน์ “${col.label}”`, `Hide column “${col.label}”`, `隐藏列`), icon: <EyeOff size={13} />, onClick: () => setHidden((h) => [...h, col.key]) }] : []),
     ];

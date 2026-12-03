@@ -29,7 +29,7 @@ type P = { id: string; sku: string; name_th: string; name_en: string | null; bra
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
 type Ref = { id: string; name: string; origin?: string | null };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };
-type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; commission: boolean; commission_view: boolean } };
+type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; bulk?: boolean; commission: boolean; commission_view: boolean } };
 type Tab = "products" | "pricing" | "stock" | "commission" | "film";
 type Sub = "sheet" | "period" | "history";
 const baht = (n: number) => formatTHB(n, false);
@@ -69,7 +69,7 @@ function ProductsLive() {
   // โหมดแก้ไข: ปกติล็อกไว้กันพลาด — ต้องติ๊กเปิดก่อนจึงจะแก้ราคา/ค่าคอมได้ (ไม่จำค่า · เปิดหน้าใหม่ = ล็อกเสมอ)
   const [editMode, setEditMode] = useState(false);
   const canEditAny = !!data && (data.perms.list || data.perms.period || data.perms.commission || data.perms.review);
-  const perms = data ? { ...data.perms, list: editMode && data.perms.list, period: editMode && data.perms.period, commission: editMode && data.perms.commission, review: editMode && data.perms.review } : null;
+  const perms = data ? { ...data.perms, list: editMode && data.perms.list, period: editMode && data.perms.period, commission: editMode && data.perms.commission, review: editMode && data.perms.review, bulk: editMode && !!data.perms.bulk } : null;
   const view = data && perms ? { ...data, perms } : null;
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [listEdit, setListEdit] = useState<(P & { presetPrice?: number; presetReason?: string }) | null>(null);
@@ -129,7 +129,7 @@ function ProductsLive() {
         : canEditAny ? <p className="text-[11.5px] text-muted flex items-center gap-1.5"><Lock size={12} />{L("ล็อกการแก้ไขอยู่ (กันแก้ผิดโดยไม่ตั้งใจ) — ติ๊ก “เปิดโหมดแก้ไข” เมื่อต้องการตั้งราคา", "Editing is locked to prevent mistakes — tick “Enable editing” to change prices", "编辑已锁定以防误操作 — 勾选“开启编辑”后才能改价")}</p> : null}
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5">{err}</p> : null}
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
-      {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost }}
+      {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} categories={view.categories} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost, bulk: view.perms.bulk }}
         onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /></div> : null}
       {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PricingWorkspace
         sub={sub} onSub={(x) => setTab("pricing", x)}
