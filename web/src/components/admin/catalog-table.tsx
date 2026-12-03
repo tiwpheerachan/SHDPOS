@@ -18,6 +18,7 @@ import { formatTHB, formatInt, formatCompact } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { cachedJson, invalidateCache } from "@/lib/client-cache";
 import { BulkPricingModal } from "@/components/admin/bulk-pricing-modal";
+import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
 type Row = {
@@ -49,6 +50,9 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [progress, setProgress] = useState<{ got: number; total: number } | null>(null);
   const [page, setPage] = useState(0), [pageSize, setPageSize] = useState(() => { try { return Number(localStorage.getItem("catalog.pageSize")) || 100; } catch { return 100; } });
   const [colFilters, setColFilters] = useState<ColFilters>({}), [colSort, setColSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
+  const [gHidden, setGHidden] = useState<string[]>(() => ls.get<string[]>(GHIDE, DEFAULT_HIDDEN)), [gWidths, setGWidths] = useState<Record<string, number>>(() => ls.get<Record<string, number>>(GWIDTH, {}));
+  useEffect(() => ls.set(GHIDE, gHidden), [gHidden]);
+  useEffect(() => ls.set(GWIDTH, gWidths), [gWidths]);
   const [open, setOpen] = useState<{ key: string; title: string } | null>(null);
   const [bulk, setBulk] = useState<null | "menu" | { ids: string[] }>(null), [bulkBusy, setBulkBusy] = useState(false), [bulkErr, setBulkErr] = useState("");
   const [box, setBox] = useState<{ sku: string; title: string; src: string | null } | null>(null);
@@ -170,6 +174,12 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
 
   return (
     <div className="space-y-3">
+      {/* แถบมุมมองแบบหน้ายอดขาย — ตัวกรอง/ตัวกรองคอลัมน์/การเรียง/คอลัมน์ที่แสดง/ความกว้าง/ตาราง-การ์ด/แถวต่อหน้า · แชร์ทีม/รายคน/ลิงก์สาธารณะ (หน้าแสดงผล /share/page/) */}
+      <SheetViewTabs report="catalog_sheet" shareKind="page_view" publicPath="/share/page/"
+        capture={() => ({ q, brand, cond, pos, colFilters, colSort, view, pageSize, hidden: gHidden, widths: gWidths })}
+        apply={(st) => { const v = (st ?? {}) as Record<string, unknown>; setQ((v.q as string) ?? ""); setQd(((v.q as string) ?? "").trim()); setBrand((v.brand as string) ?? ""); setCond(st ? ((v.cond as string) ?? "") : "normal"); setPos((v.pos as string) ?? "all");
+          setColFilters((v.colFilters as ColFilters) ?? {}); setColSort((v.colSort as { key: string; dir: 1 | -1 } | null) ?? null); if (v.view === "grid" || v.view === "table") setView(v.view); if (typeof v.pageSize === "number") setPageSize(v.pageSize);
+          setGHidden(Array.isArray(v.hidden) ? (v.hidden as string[]) : DEFAULT_HIDDEN); setGWidths(v.widths && typeof v.widths === "object" ? (v.widths as Record<string, number>) : {}); setPage(0); }} />
       {/* สรุป */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} sub={total !== all.length ? L(`จาก ${formatInt(all.length)}`, `of ${formatInt(all.length)}`, `共 ${formatInt(all.length)}`) : undefined} />
@@ -220,7 +230,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
       {view === "table" ? (
         <CatalogGrid cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
           colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
-          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
+          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
           {rows.map((r) => {
@@ -375,21 +385,19 @@ function cellTextOf(r: Row, k: string, L: L3, posPrice: (r: Row) => PosPrice, br
   }
 }
 const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1";
+const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1", DEFAULT_HIDDEN = ["name_en", "sku_code"];
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected }: {
+function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected , hidden, setHidden, widths, setWidths}: {
   cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
   textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
   colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
   posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
+  /** คอลัมน์ที่ซ่อน/ความกว้าง — อยู่ที่ตารางแม่เพื่อบันทึกไปกับมุมมอง */ hidden: string[]; setHidden: React.Dispatch<React.SetStateAction<string[]>>; widths: Record<string, number>; setWidths: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void;
 }) {
   const { L } = useI18n();
-  const [hidden, setHidden] = useState<string[]>(() => ls.get<string[]>(GHIDE, ["name_en", "sku_code"]));
-  const [widths, setWidths] = useState<Record<string, number>>(() => ls.get<Record<string, number>>(GWIDTH, {}));
-  useEffect(() => ls.set(GHIDE, hidden), [hidden]);
-  useEffect(() => ls.set(GWIDTH, widths), [widths]);
+
   const [colsOpen, setColsOpen] = useState(false);
   const cols = all.filter((c) => !hidden.includes(c.key) || c.sticky).map((c) => ({ ...c, w: widths[c.key] ?? c.w }));
   const left = useMemo(() => { const m: Record<string, number> = {}; let x = 40; for (const c of cols) if (c.sticky) { m[c.key] = x; x += c.w; } return m; }, [cols]);
@@ -510,7 +518,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
                 <label key={c.key} className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-surface2 cursor-pointer text-ink">
                   <input type="checkbox" checked={!hidden.includes(c.key)} onChange={() => setHidden((h) => (h.includes(c.key) ? h.filter((x) => x !== c.key) : [...h, c.key]))} className="accent-[rgb(var(--c-coral))]" />
                   <span className={`w-2 h-2 rounded-full ${GSTYLE[c.g].head.split(" ")[0]}`} />{c.label}</label>))}
-              <button onClick={() => setHidden(["name_en", "sku_code"])} className="mt-1 w-full text-left px-1.5 py-1 underline">{L("ค่าเริ่มต้น", "Defaults", "默认")}</button>
+              <button onClick={() => setHidden(DEFAULT_HIDDEN)} className="mt-1 w-full text-left px-1.5 py-1 underline">{L("ค่าเริ่มต้น", "Defaults", "默认")}</button>
             </div></> : null}
         </span>
       </div>
@@ -522,7 +530,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
             {cols.map((c, ci) => { const st = GSTYLE[c.g], fl = isActive(colFilters[c.key]), so = colSort?.key === c.key ? colSort.dir : null, colSel = rg.c1 <= ci && ci <= rg.c2 && rg.r2 - rg.r1 + 1 === rows.length;
               return (
                 <th key={c.key} style={c.sticky ? { left: left[c.key] } : undefined} title={c.title} onContextMenu={(e) => { if (!c.nofilter) openHead(e, c.key); }}
-                  className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r border-black/5 pl-2 pr-5 py-1 align-bottom font-normal ${c.key === "list" || c.key === "now" ? "bg-yellow text-ink" : st.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
+                  className={`${c.sticky ? "sticky z-30" : ""} group/h relative border-b border-r border-black/5 pl-2 pr-5 py-1 align-bottom font-normal ${c.key === "list" || c.key === "now" ? "bg-sky-300 text-ink" : st.head} ${colSel ? "ring-2 ring-inset ring-coral" : ""} ${c.right ? "text-right" : "text-left"}`}>
                   <span onClick={() => { setAnchor({ r: 0, c: ci }); setSel({ r: rows.length - 1, c: ci }); }} className={`block text-[9.5px] leading-none mb-1 cursor-pointer ${st.letter}`}>{colLetter(ci)}</span>
                   <span onClick={() => { if (!c.nofilter) setColSort(so === 1 ? { key: c.key, dir: -1 } : so === -1 ? null : { key: c.key, dir: c.type === "number" ? -1 : 1 }); }} className={`block whitespace-nowrap overflow-hidden text-ellipsis text-[11.5px] font-semibold ${c.nofilter ? "" : "cursor-pointer"}`}>{c.label}{so ? (so === 1 ? " ↑" : " ↓") : ""}</span>
                   {!c.nofilter ? <button onClick={(e) => openHead(e, c.key)} title={L("เรียง / กรอง", "Sort / filter", "排序 / 筛选")}
@@ -542,7 +550,7 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
                   onMouseEnter={() => { if (dragging.current) setSel({ r: ri, c: ci }); }}
                   onDoubleClick={() => onOpen(r)}
                   onContextMenu={(e) => { e.preventDefault(); gridRef.current?.focus(); if (!on) { setSel({ r: ri, c: ci }); setAnchor({ r: ri, c: ci }); } setCmenu({ x: e.clientX, y: e.clientY, r: ri, c: ci }); }}
-                  className={`${c.sticky ? "sticky z-10 bg-surface" : c.key === "list" || c.key === "now" ? "bg-yellow/35 text-ink font-semibold" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : "group-hover:shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.08)]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
+                  className={`${c.sticky ? "sticky z-10 bg-surface" : c.key === "list" || c.key === "now" ? "bg-sky-200/50 dark:bg-sky-500/20 text-ink font-semibold" : GSTYLE[c.g].body} relative border-b border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""} ${c.key === "img" || c.key === "sn" || c.key === "act" ? "text-center px-1" : ""} ${on ? "shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.22)]" : "group-hover:shadow-[inset_0_0_0_9999px_rgb(var(--c-coral)/0.08)]"} ${cur ? "outline outline-2 -outline-offset-2 outline-coral" : ""}`}
                   title={c.key === "name" ? r.name : undefined}>{cell(r, c)}</td>); })}
             </tr>))}</tbody>
         </table>

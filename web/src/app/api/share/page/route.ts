@@ -9,6 +9,10 @@ import { loadSalesData } from "@/lib/server/sales-data";
 import { openShareLink, viewScope } from "@/lib/server/share-scope";
 import { getFreshness } from "@/lib/server/data-freshness";
 import { anonCustomers, stripCustomerFields } from "@/lib/server/customer-anon";
+import { aclBrands } from "@/lib/sso/access";
+import { resolveAuthz } from "@/lib/sso/grants";
+import { visibleBrandIds } from "@/lib/sso/scope";
+import { effectivePrices } from "@/lib/server/effective-prices";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,6 +60,36 @@ export async function GET(req: NextRequest) {
       return reply(d);
     }
     return reply({ error: "bad part" }, 400);
+  }
+  if (v.report === "catalog_sheet") {
+    // สินค้า (แท็บสินค้าและราคา): ตามตัวกรองหลักของมุมมอง · เห็นไม่เกินแบรนด์ของผู้แชร์ "ตอนนี้" · ไม่มีต้นทุน · ตัดคอลัมน์ตามสิทธิ์รายคอลัมน์ของผู้แชร์
+    const st = (v.state ?? {}) as { q?: string; brand?: string; cond?: string; pos?: string };
+    let brands = aclBrands(link.access?.sales ?? null);
+    const by = (link as { created_by?: string | null }).created_by;
+    if (by) {
+      const emp = (await sb.from("employees").select("id,email").eq("id", by).maybeSingle()).data;
+      const authz = await resolveAuthz({ email: emp?.email ?? "", union_id: `share:${by}`, pin_employee_id: emp?.email ? undefined : by, name: "" } as never);
+      const vb = visibleBrandIds(authz);
+      brands = brands === null ? vb : vb === null ? brands : brands.filter((b) => vb.includes(b));
+    }
+    const isU = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x);
+    const rows: Record<string, unknown>[] = []; let total = 0;
+    for (let off = 0; off < 60000; off += 5000) {
+      const r = await sb.rpc("pos_catalog_list", { p_q: (st.q ?? "").slice(0, 100) || null, p_brands: brands, p_allow_nobrand: brands === null, p_brand: isU(st.brand) ? st.brand : null,
+        p_cond: st.cond || null, p_pos: ["all", "in", "active", "noprice", "not_in"].includes(st.pos ?? "") ? st.pos : "all", p_sort: "revenue", p_limit: 5000, p_offset: off });
+      if (r.error) return reply({ error: r.error.message }, 500);
+      const d = r.data as { total: number; rows: Record<string, unknown>[] }; total = d.total; rows.push(...d.rows);
+      if (d.rows.length < 5000) break;
+    }
+    const hide = new Set(link.access?.fields?.pricing ?? []);
+    const DROP: Record<string, string[]> = { ref_price: ["ref_price", "ref_price_at"], actual_price: ["avg_price_90d"], sales: ["units_90d", "revenue_90d", "bills_90d", "units_all", "revenue_all", "branches_90d", "last_sold", "bills_all"], stock: ["on_hand", "stock_branches"] };
+    const drop = ["cost", ...[...hide].flatMap((k) => DROP[k] ?? [])];
+    for (const r of rows) for (const k of drop) delete r[k];
+    // ราคาขายตอนนี้ (รวมโปรที่ใช้ทุกสาขา)
+    const posIds = rows.map((r) => r.pos_id).filter(Boolean) as string[];
+    const eff = posIds.length ? await effectivePrices(sb, "00000000-0000-0000-0000-000000000000", posIds) : new Map();
+    for (const r of rows) { const e = r.pos_id ? eff.get(r.pos_id as string) : null; r.current_price = e?.price ?? r.price ?? null; r.rule_name = hide.has("promo") ? null : e?.rule_name ?? null; }
+    return reply({ report: v.report, name: v.name, mode: "live", state: v.state, rows, total, hidden_fields: [...hide] });
   }
   if (v.report !== "dashboard") return reply({ error: "หน้านี้ยังไม่รองรับลิงก์ข้อมูลสด" }, 400);
 

@@ -30,7 +30,8 @@ async function apiFor(REPORT: string, method: "POST" | "DELETE", body?: unknown,
   return j;
 }
 
-export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPORT }: { capture: () => SheetViewState; apply: (s: SheetViewState | null) => void; snapshot?: () => Record<string, unknown>; /** หน้าไหน (แยกมุมมองกัน) */ report?: string }) {
+export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPORT, shareKind = "sheet_view", publicPath }: { capture: () => SheetViewState; apply: (s: SheetViewState | null) => void; snapshot?: () => Record<string, unknown>; /** หน้าไหน (แยกมุมมองกัน) */ report?: string;
+  /** ระบบแชร์: sheet_view = ตารางยอดขาย (/share/sheet/) · page_view = หน้าอื่น (/share/page/ ถ้ามีหน้าแสดงผลสาธารณะ ไม่งั้นแชร์ได้เฉพาะคนในระบบ) */ shareKind?: "sheet_view" | "page_view"; publicPath?: string }) {
   const REPORT = report, { LS_ACTIVE, LS_RECENT, LS_ORDER } = lsKeys(report), salesOnly = report === DEFAULT_REPORT; // แชร์ลิงก์สาธารณะ/แดชบอร์ด AI มีเฉพาะตารางยอดขาย
   const api = (method: "POST" | "DELETE", body?: unknown, id?: string) => apiFor(REPORT, method, body, id);
   const router = useRouter();
@@ -138,7 +139,7 @@ export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPOR
             <Item icon={<Pencil size={13} />} label={tr("เปลี่ยนชื่อ", "Rename", "重命名")} onClick={() => { setMenu(null); setRenaming(v.id); }} />
             <Item icon={<Save size={13} />} label={tr("บันทึกตัวกรอง/คอลัมน์ตอนนี้ลงมุมมองนี้", "Save current setup to this view", "将当前设置保存到此视图")} onClick={() => { setMenu(null); void update(v, { state: capture() }); }} />
           </> : <p className="px-2.5 py-1.5 text-[11px] text-muted">{tr(`แชร์โดย ${v.owner} — แก้ไม่ได้ ทำสำเนาไปแก้ได้`, `Shared by ${v.owner} — duplicate to edit`, `由 ${v.owner} 共享 — 复制后可编辑`)}</p>}
-          {salesOnly ? <Item icon={<Share2 size={13} />} label={v.mine ? tr("แชร์ · ใครเห็นได้บ้าง · ลิงก์", "Share · who can see · link", "共享 · 可见人员 · 链接") : tr("ใครเห็นมุมมองนี้ได้บ้าง", "Who can see this view", "谁能看到此视图")} onClick={() => { setMenu(null); setSharing(v.id); }} /> : null}
+          {<Item icon={<Share2 size={13} />} label={v.mine ? tr("แชร์ · ใครเห็นได้บ้าง · ลิงก์", "Share · who can see · link", "共享 · 可见人员 · 链接") : tr("ใครเห็นมุมมองนี้ได้บ้าง", "Who can see this view", "谁能看到此视图")} onClick={() => { setMenu(null); setSharing(v.id); }} />}
           {salesOnly ? <Item icon={<LayoutDashboard size={13} />} label={tr("สร้างแดชบอร์ดด้วย AI จากมุมมองนี้", "Build an AI dashboard from this view", "用 AI 基于此视图生成仪表盘")} onClick={() => { setMenu(null); router.push(`/admin/insights?view=${encodeURIComponent(v.id)}`); }} /> : null}
           <Item icon={<Copy size={13} />} label={tr("ทำสำเนา", "Duplicate", "复制")} onClick={() => { setMenu(null); void create(v); }} />
           {v.mine ? <Item danger icon={<Trash2 size={13} />} label={tr("ลบมุมมอง", "Delete view", "删除视图")} onClick={() => { setMenu(null); void remove(v); }} /> : null}
@@ -159,7 +160,7 @@ export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPOR
         </Pop>
       ) : null}
       {err ? <span className="mb-1.5 text-[11px] text-danger shrink-0" onClick={() => setErr("")}>{err}</span> : null}
-      {sharing ? <ShareCenter kind="sheet_view" id={sharing} publicPath="/share/sheet/" onClose={() => setSharing(null)} onChanged={load}
+      {sharing ? <ShareCenter kind={shareKind} id={sharing} publicPath={shareKind === "sheet_view" ? "/share/sheet/" : publicPath ?? ""} onClose={() => setSharing(null)} onChanged={load}
         snapshot={active === sharing ? snapshot : undefined} /> : null}
     </div>
   );
