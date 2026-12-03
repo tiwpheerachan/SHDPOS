@@ -34,6 +34,18 @@ type Col = { id: string; label: () => string; kind: Kind; get: (r: Row) => strin
   /** คอลัมน์ที่ผู้ใช้เพิ่มเอง (แก้ค่าในช่องได้) */ custom?: SalesField; /** หน้าตาค่าในรายการตัวกรอง (ป้ายสีเดียวกับในตาราง) */ chip?: (v: string) => React.ReactNode };
 type ColFilter = { text?: string; values?: string[]; min?: number | null; max?: number | null; from?: string; to?: string };
 
+// สีหัวคอลัมน์ตามกลุ่ม (ธีมเดียวกับตารางสินค้า/ตั้งราคา) — สีทึบ คอลัมน์ที่ตรึงไว้จึงไม่ซ้อน
+const HEAD_GROUP: Record<string, string> = {};
+for (const id of ["date", "time", "order_no", "source", "status", "jst", "void_reason"]) HEAD_GROUP[id] = "bill";
+for (const id of ["branch", "branch_code", "branch_brand", "province", "store_type", "channel", "order_source", "l_order_source", "sale_type", "l_sale_type"]) HEAD_GROUP[id] = "store";
+for (const id of ["sales", "cashier", "customer", "phone", "member"]) HEAD_GROUP[id] = "people";
+for (const id of ["products", "skus", "lines", "units", "gifts", "sku", "product", "category", "p_brand", "kind", "qty", "sn", "l_sn", "returned"]) HEAD_GROUP[id] = "product";
+for (const id of ["subtotal", "discount", "vat", "total", "payment", "implied_disc", "price_quality", "edc_bank", "payment_bank", "pay_ref", "price", "l_discount", "l_total", "l_price_quality", "l_implied", "cost", "gp", "gp_pct", "l_cost", "l_gp"]) HEAD_GROUP[id] = "money";
+const HEAD_CLS: Record<string, string> = {
+  bill: "bg-brand text-white", store: "bg-aqua text-brand", people: "bg-peach text-[#7A3B22]", product: "bg-lavender text-[#4B3FB8]", money: "bg-mint text-[#1F5E46]", custom: "bg-yellow/70 text-[#5C5410]",
+};
+const headCls = (c: { id: string; custom?: unknown }) => HEAD_CLS[c.custom ? "custom" : HEAD_GROUP[c.id] ?? "bill"];
+
 const PAY = (): Record<string, string> => ({ cash: tr("เงินสด", "Cash", "现金"), credit_card: tr("บัตรเครดิต", "Credit card", "信用卡"), debit_card: tr("บัตรเดบิต", "Debit card", "借记卡"), qr_promptpay: tr("พร้อมเพย์", "PromptPay", "PromptPay"), bank_transfer: tr("โอนเงิน", "Bank transfer", "银行转账"), edc: "EDC", installment: tr("ผ่อนชำระ", "Installment", "分期付款"), gift_card: tr("บัตรของขวัญ", "Gift card", "礼品卡"), store_credit: tr("เครดิตร้าน", "Store credit", "店铺余额"), online_marketplace: tr("มาร์เก็ตเพลส", "Marketplace", "电商平台"), online_payment: tr("ชำระออนไลน์", "Online payment", "线上支付"), unspecified: tr("ไม่ระบุ", "Not specified", "未注明"), other: tr("อื่น ๆ", "Other", "其他") });
 const STATUS = (): Record<string, string> => ({ completed: tr("ขายแล้ว", "Sold", "已售"), partially_refunded: tr("คืนบางส่วน", "Partly refunded", "部分退款"), refunded: tr("คืนครบ", "Refunded", "全额退款"), voided: tr("ยกเลิก", "Voided", "已作废") });
 const STATUS_CLS: Record<string, string> = { completed: "bg-ok/12 text-ok", partially_refunded: "bg-warn/15 text-warn", refunded: "bg-warn/15 text-warn", voided: "bg-danger/10 text-danger" };
@@ -545,7 +557,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
         <table className="w-full text-xs border-separate border-spacing-0">
           <thead className="sticky top-0 z-10 bg-surface">
             <tr>
-              <th style={{ width: GUTTER, minWidth: GUTTER }} className="sticky left-0 z-30 border-b border-r border-line bg-surface2 text-[10px] text-muted font-normal">
+              <th style={{ width: GUTTER, minWidth: GUTTER }} className="sticky left-0 z-30 border-b border-r border-white/10 bg-brand text-[10px] text-white/70 font-normal">
                 <button onClick={() => { grid.current?.focus({ preventScroll: true }); setSel(shown.length ? { r0: 0, c0: 0, r1: shown.length - 1, c1: visible.length - 1 } : null); }} title={tr("เลือกทั้งหน้า (⌘/Ctrl+A)", "Select all (⌘/Ctrl+A)", "全选")} className="w-full h-full py-2 hover:text-ink">#</button>
               </th>
               {visible.map((c, i) => {
@@ -556,16 +568,16 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
                   <th key={c.id} ref={(el) => { thRefs.current[i] = el; }} style={{ ...(c.w ? { minWidth: c.w } : {}), ...z.style }}
                     onMouseDown={(e) => { if (e.target !== e.currentTarget || !shown.length) return; grid.current?.focus({ preventScroll: true }); setSel(e.shiftKey && sel ? { r0: 0, c0: sel.c0, r1: shown.length - 1, c1: i } : { r0: 0, c0: i, r1: shown.length - 1, c1: i }); }}
                     title={tr("คลิกพื้นที่ว่างของหัวคอลัมน์เพื่อเลือกทั้งคอลัมน์", "Click empty header area to select column", "点击表头空白处选择整列")}
-                    className={`font-medium text-[11px] border-b border-line whitespace-nowrap ${i === 0 ? "pl-4 pr-2" : "px-2"} py-2 ${right ? "text-right" : "text-left"} ${z.className} ${box && i >= box.c0 && i <= box.c1 ? "bg-brand/15 text-ink" : "bg-surface2 text-muted"}`}>
+                    className={`font-medium text-[11px] border-b border-line whitespace-nowrap ${i === 0 ? "pl-4 pr-2" : "px-2"} py-2 ${right ? "text-right" : "text-left"} ${z.className} ${headCls(c)} border-r border-black/5 ${box && i >= box.c0 && i <= box.c1 ? "shadow-[inset_0_-3px_0_rgb(var(--c-coral))]" : ""}`}>
                     <span className={`inline-flex items-center gap-0.5 ${right ? "flex-row-reverse" : ""}`}>
-                      <button onClick={() => setSort({ id: c.id, dir: sort.id === c.id ? (sort.dir === 1 ? -1 : 1) : right ? -1 : 1 })} className="hover:text-ink inline-flex items-center gap-0.5">
+                      <button onClick={() => setSort({ id: c.id, dir: sort.id === c.id ? (sort.dir === 1 ? -1 : 1) : right ? -1 : 1 })} className="font-semibold hover:underline inline-flex items-center gap-0.5">
                         {c.label()}{sort.id === c.id ? (sort.dir === 1 ? <ArrowUp size={11} /> : <ArrowDown size={11} />) : null}
                       </button>
                       {c.custom ? (() => { const I = fieldIcon(c.custom.type); return <I size={11} className="opacity-60 shrink-0" />; })() : null}
                       {c.custom && cf.canEdit ? <button aria-label={tr("แก้ไขคอลัมน์", "Edit column", "编辑列")} title={tr("แก้ไขคอลัมน์", "Edit column", "编辑列")} onClick={(e) => setFieldEdit({ rect: (e.currentTarget as HTMLElement).getBoundingClientRect(), field: c.custom })}
-                        className="h-5 w-5 grid place-items-center rounded opacity-50 hover:opacity-100 hover:bg-surface2"><Pencil size={10} /></button> : null}
+                        className="h-5 w-5 grid place-items-center rounded opacity-60 hover:opacity-100 hover:bg-black/10"><Pencil size={10} /></button> : null}
                       <button aria-label={tr("กรองคอลัมน์", "Filter column", "筛选列")} onClick={(e) => setMenu({ id: c.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
-                        className={`h-5 w-5 grid place-items-center rounded ${on ? "text-brand bg-brand/10" : "opacity-50 hover:opacity-100 hover:bg-surface2"}`}><Filter size={10.5} /></button>
+                        className={`h-5 w-5 grid place-items-center rounded ${on ? "bg-coral text-white" : "opacity-60 hover:opacity-100 hover:bg-black/10"}`}><Filter size={10.5} /></button>
                     </span>
                   </th>
                 );
