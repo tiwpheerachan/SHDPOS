@@ -105,6 +105,17 @@ export default function AdminCampaignsPage() {
       window.history.replaceState(null, "", window.location.pathname);
     } catch { /* ลิงก์ไม่ถูกต้อง */ }
   }, []);
+  // แก้ในตาราง (โหมดแก้ไข): ส่งแคมเปญเดิมทั้งก้อน + ช่องที่เปลี่ยน ผ่านตัวบันทึกเดิม (ตรวจครบเหมือนฟอร์ม · กันชนเวอร์ชัน)
+  const saveField = async (c: SheetCampaign, patch: Record<string, unknown>): Promise<string | null> => {
+    try {
+      const body = { ...c, ...patch, id: c.id, version: c.version, eligible_products: c.eligible_products, gift_products: c.gift_products };
+      const r = await fetch("/api/admin/campaigns", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { await load(); return String(j.error ?? r.statusText); }
+      setItems((list) => list.map((x) => (x.id === c.id ? ({ ...x, ...patch, version: j.version ?? x.version + 1 } as Campaign) : x)));
+      return null;
+    } catch (e) { return e instanceof Error ? e.message : String(e); }
+  };
   const duplicate = (c: Campaign) => {
     if (c.promo_type === "gift") { setGift({ initial: { ...c, id: undefined, version: undefined, name: `${c.name} (${L("สำเนา", "copy", "副本")})` } as unknown as WizCampaign }); return; }
     openEdit(c); setForm((f) => ({ ...f, id: "", version: 0, name: `${c.name} (${L("สำเนา", "copy", "副本")})`, code: "" }));
@@ -266,7 +277,9 @@ export default function AdminCampaignsPage() {
       ) : shownItems.length === 0 ? (
         <EmptyState icon={<Ticket size={26} />} title={items.length ? L("ไม่ตรงกับตัวกรอง", "No match for filter", "无匹配筛选") : L("ยังไม่มีแคมเปญ", "No campaigns yet", "暂无活动")} body={items.length ? L("ลองเปลี่ยนแบรนด์/สาขาบนแถบบน", "Try changing the brand/branch on the top bar", "请尝试更改顶栏的品牌/门店") : L("กด “สร้างแคมเปญ” เพื่อเริ่ม", "Tap “Create campaign” to start", "点击“创建活动”开始")} />
       ) : view === "table" ? (
-        <CampaignSheet items={shownItems as unknown as SheetCampaign[]} brandName={brandName}
+        <CampaignSheet items={shownItems as unknown as SheetCampaign[]} brandName={brandName} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]}
+          channels={CHANNELS.map((ch) => ({ v: ch.v, label: channelLabel(ch.v) }))}
+          onSaveField={saveField} onNewGift={() => setGift({})} onNewAdvanced={openNew}
           onEdit={(c) => openEdit(c as unknown as Campaign)} onGift={(c) => setGift({ initial: c as unknown as WizCampaign })} onDuplicate={(c) => duplicate(c as unknown as Campaign)}
           onToggle={(c) => void toggleActive(c as unknown as Campaign)} onArchive={(c) => void remove(c as unknown as Campaign)} onReport={(id) => setReportId(id)} onUsage={(id) => { setUsageCampaign(id); setTab("usage"); }} />
       ) : (
