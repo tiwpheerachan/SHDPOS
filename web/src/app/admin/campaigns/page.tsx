@@ -22,7 +22,7 @@ import { SearchSelect } from "@/components/admin/search-select";
 import { formatTHB } from "@/lib/money";
 import { Maximize2, Minimize2, ImagePlus } from "lucide-react";
 
-interface ProdRef { product_id: string | null; sku: string; name: string | null; gift_qty?: number; is_active?: boolean; brand_id?: string | null }
+interface ProdRef { product_id: string | null; sku: string; name: string | null; gift_qty?: number; is_active?: boolean; brand_id?: string | null; gift_group?: string | null; gift_priority?: number }
 interface Campaign {
   id: string; version: number; name: string; description: string | null; code: string | null;
   discount_type: string; discount_value: number; max_discount: number | null; min_spend: number;
@@ -32,6 +32,7 @@ interface Campaign {
   promo_type: string; eligible_scope: string; eligible_min_qty: number | null; eligible_across_sku: boolean;
   gift_mode: string | null; gift_per_qty: number | null; gift_cap: number | null;
   eligible_products: ProdRef[]; gift_products: ProdRef[]; cover_url: string | null;
+  days_of_week?: number[]; time_from?: string | null; time_to?: string | null; gift_allow_skip?: boolean;
   uses: number; discount_total: number; revenue: number; customers: number;
 }
 
@@ -52,6 +53,7 @@ const EMPTY = {
   gift_mode: "per_bill", gift_per_qty: "1", gift_cap: "",
   eligible: [] as ProdRef[], gifts: [] as ProdRef[],
   cover_url: "",
+  days_of_week: [] as number[], time_from: "", time_to: "", gift_allow_skip: false,
 };
 type FormState = typeof EMPTY;
 
@@ -119,8 +121,9 @@ export default function AdminCampaignsPage() {
       eligible_across_sku: c.eligible_across_sku ?? true,
       gift_mode: c.gift_mode ?? "per_bill", gift_per_qty: String(c.gift_per_qty ?? 1),
       gift_cap: c.gift_cap != null ? String(c.gift_cap) : "",
-      eligible: c.eligible_products ?? [], gifts: c.gift_products ?? [],
+      eligible: c.eligible_products ?? [], gifts: [...(c.gift_products ?? [])].sort((a, b) => (a.gift_priority ?? 0) - (b.gift_priority ?? 0)),
       cover_url: c.cover_url ?? "",
+      days_of_week: c.days_of_week ?? [], time_from: (c.time_from ?? "").slice(0, 5), time_to: (c.time_to ?? "").slice(0, 5), gift_allow_skip: !!c.gift_allow_skip,
     });
     setErr(""); setOpen(true);
   }
@@ -157,8 +160,9 @@ export default function AdminCampaignsPage() {
         promo_type: form.promo_type, eligible_scope: form.eligible_scope,
         eligible_min_qty: form.eligible_min_qty, eligible_across_sku: form.eligible_across_sku,
         gift_mode: form.gift_mode, gift_per_qty: form.gift_per_qty, gift_cap: form.gift_cap,
-        eligible_products: form.eligible, gift_products: form.gifts,
+        eligible_products: form.eligible, gift_products: form.gifts.map((g, i) => ({ ...g, gift_priority: i + 1 })),
         cover_url: coverUrl || null,
+        days_of_week: form.days_of_week, time_from: form.time_from || null, time_to: form.time_to || null, gift_allow_skip: form.gift_allow_skip,
       };
       const res = await fetch("/api/admin/campaigns", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const j = await res.json();
@@ -360,6 +364,21 @@ export default function AdminCampaignsPage() {
               <Field label={L("เริ่ม", "Start", "开始")}><input type="date" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} className={inp} /></Field>
               <Field label={L("สิ้นสุด", "End", "结束")}><input type="date" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })} className={inp} /></Field>
             </div>
+            {/* ช่วงเวลาในวัน / วันในสัปดาห์ — ว่าง = ทุกวันทั้งวัน · เวลาข้ามคืนได้ (เช่น 22:00–02:00) */}
+            <div>
+              <div className="text-xs text-muted mb-1.5">{L("เฉพาะวัน (ไม่เลือก = ทุกวัน)", "Only on days (none = every day)", "仅限星期（不选=每天）")}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {[L("อา", "Sun", "日"), L("จ", "Mon", "一"), L("อ", "Tue", "二"), L("พ", "Wed", "三"), L("พฤ", "Thu", "四"), L("ศ", "Fri", "五"), L("ส", "Sat", "六")].map((d, i) => (
+                  <button key={i} type="button" onClick={() => setForm((f) => ({ ...f, days_of_week: f.days_of_week.includes(i) ? f.days_of_week.filter((x) => x !== i) : [...f.days_of_week, i].sort() }))}
+                    className={`h-8 min-w-[40px] px-2 rounded-full text-xs font-semibold ${form.days_of_week.includes(i) ? "bg-brand text-brandInk" : "bg-surface2 text-muted"}`}>{d}</button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field label={L("ตั้งแต่เวลา (ไม่ใส่ = ทั้งวัน)", "From time (empty = all day)", "开始时间（空=全天）")}><input type="time" value={form.time_from} onChange={(e) => setForm({ ...form, time_from: e.target.value })} className={inp} /></Field>
+              <Field label={L("ถึงเวลา", "Until time", "结束时间")}><input type="time" value={form.time_to} onChange={(e) => setForm({ ...form, time_to: e.target.value })} className={inp} /></Field>
+            </div>
+            {form.days_of_week.length || form.time_from || form.time_to ? <p className="text-[11px] text-muted">{L("หน้าร้านเห็นสิทธิ์นี้เฉพาะช่วงที่ตั้ง (เวลาไทย) · เซิร์ฟเวอร์ตรวจซ้ำตอนชำระเงิน", "Stores only see this offer in the window (Bangkok time) · re-checked at payment", "仅在设定时段内有效")}</p> : null}
           </Section>
 
           {([...form.eligible, ...form.gifts].some(p=>p.is_active === false)) ? <p className="rounded-xl bg-warn/10 border border-warn/30 px-3 py-2 text-xs text-warn">{L("มีสินค้าที่ยังไม่เปิดขาย จึงตั้งเป็นแคมเปญแบบร่าง กรุณาตรวจและเปิดใช้งานสินค้าก่อนเปิดแคมเปญ", "Inactive products selected. This is a draft until products are reviewed and activated.", "包含未启用商品，请先审核启用商品再启用活动")}</p> : null}
@@ -412,7 +431,14 @@ export default function AdminCampaignsPage() {
                 <div className="text-xs text-muted">{L("เลือกสินค้าของแถม (จะถูกเพิ่มในบิลราคา ฿0 แต่ตัดสต๊อก + คิดต้นทุน)", "Select gift products (added to the bill at ฿0 but deducts stock + counts cost)", "选择赠品（以￥0加入单据但扣减库存并计入成本）")}</div>
                 <div className="text-[11px] text-muted">{L("ของแถมเลือกได้จากทุกแบรนด์ (เช่น ซื้อกล้อง 70mai แถมอุปกรณ์ Mova) และหลายแบรนด์ในแคมเปญเดียว — สาขาต้องมีสต๊อกของแถมนั้น", "Gifts can come from any brand (e.g. buy a 70mai camera, get a Mova accessory), including several brands in one campaign. The branch must stock the gift.", "赠品可来自任意品牌（如购买70mai摄像头赠送Mova配件），同一活动可含多个品牌；门店需有该赠品库存")}</div>
                 <ProductPicker brandName={brandName} onPick={(p) => addProd("gifts", p)} />
-                <ProdList list={form.gifts} brandName={brandName} gift onRemove={(sku) => rmProd("gifts", sku)} onQty={(sku, q) => setForm((f) => ({ ...f, gifts: f.gifts.map((x) => x.sku === sku ? { ...x, gift_qty: q } : x) }))} />
+                <ProdList list={form.gifts} brandName={brandName} gift onRemove={(sku) => rmProd("gifts", sku)} onQty={(sku, q) => setForm((f) => ({ ...f, gifts: f.gifts.map((x) => x.sku === sku ? { ...x, gift_qty: q } : x) }))}
+                  onGroup={(sku, g) => setForm((f) => ({ ...f, gifts: f.gifts.map((x) => x.sku === sku ? { ...x, gift_group: g } : x) }))}
+                  onMove={(sku, d) => setForm((f) => { const a = [...f.gifts], i = a.findIndex((x) => x.sku === sku), j = i + d; if (i < 0 || j < 0 || j >= a.length) return f; [a[i], a[j]] = [a[j], a[i]]; return { ...f, gifts: a }; })} />
+                {form.gifts.length > 1 ? <p className="text-[11px] text-muted">{L("ของแถมกลุ่มเดียวกัน = ลูกค้าได้ 1 ตัว · ระบบเลือกตัวบนสุดที่มีของให้อัตโนมัติ (ลำดับสำรองตามลูกศร) · หน้าร้านกดเปลี่ยนได้ · ไม่ใส่กลุ่ม = แถมทุกตัว", "Gifts in the same group = customer gets 1 · the top available one is picked automatically (order = fallback) · stores can switch · no group = always given", "同组赠品=顾客获得1件 · 自动选择最上方有货的 · 门店可更换 · 不分组=全部赠送")}</p> : null}
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={form.gift_allow_skip} onChange={(e) => setForm({ ...form, gift_allow_skip: e.target.checked })} className="w-4 h-4 accent-current" />
+                  {L("ถ้าของแถมหมดทุกตัว ให้ขายสินค้าหลักต่อได้ (ไม่มีของแถม)", "If every gift option is out, allow selling without a gift", "赠品全部缺货时允许无赠品销售")}
+                </label>
                 <div className="grid grid-cols-3 gap-2.5">
                   <Field label={L("รูปแบบแถม", "Gift mode", "赠送方式")}>
                     <select value={form.gift_mode} onChange={(e) => setForm({ ...form, gift_mode: e.target.value })} className={inp}>
@@ -536,7 +562,7 @@ function ProductPicker({ onPick, brandName }: { onPick: (p: ProdRef) => void; br
   );
 }
 
-function ProdList({ list, gift, onRemove, onQty, brandName }: { list: ProdRef[]; gift?: boolean; onRemove: (sku: string) => void; onQty?: (sku: string, q: number) => void; brandName: (id: string) => string }) {
+function ProdList({ list, gift, onRemove, onQty, onGroup, onMove, brandName }: { list: ProdRef[]; gift?: boolean; onRemove: (sku: string) => void; onQty?: (sku: string, q: number) => void; onGroup?: (sku: string, g: string | null) => void; onMove?: (sku: string, d: -1 | 1) => void; brandName: (id: string) => string }) {
   const { locale } = useI18n();
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
   if (list.length === 0) return <p className="text-xs text-muted">{L("ยังไม่เลือกสินค้า", "No products selected", "未选择商品")}</p>;
@@ -550,6 +576,13 @@ function ProdList({ list, gift, onRemove, onQty, brandName }: { list: ProdRef[];
           </span>
           {p.brand_id ? <span className="text-[10px] px-2 py-0.5 rounded-full bg-surface2 text-muted">{brandName(p.brand_id)}</span> : null}
           {p.is_active === false ? <span className="text-[10px] text-warn">{L("แบบร่าง · ยังไม่เปิดขาย", "Draft · inactive", "草稿 · 未启用")}</span> : null}
+          {gift && onGroup ? (
+            <select value={p.gift_group ?? ""} onChange={(e) => onGroup(p.sku, e.target.value || null)} title={L("กลุ่มของแถม: กลุ่มเดียวกัน = เลือก 1 ตัว", "Gift group: same group = pick one", "赠品组：同组选一")}
+              className="h-8 px-1.5 rounded-lg bg-surface2/60 border border-line text-xs">
+              <option value="">{L("แถมแน่นอน", "Always", "必赠")}</option>
+              {["A", "B", "C"].map((g) => <option key={g} value={g}>{L(`เลือก 1 · กลุ่ม ${g}`, `Pick 1 · group ${g}`, `选1 · ${g}组`)}</option>)}
+            </select>) : null}
+          {gift && onMove ? <span className="flex flex-col -my-1"><button type="button" onClick={() => onMove(p.sku, -1)} className="text-muted hover:text-ink leading-none text-[11px]" title={L("ขึ้น (ลำดับก่อน)", "Up (higher priority)", "上移")}>▲</button><button type="button" onClick={() => onMove(p.sku, 1)} className="text-muted hover:text-ink leading-none text-[11px]" title={L("ลง (สำรอง)", "Down (fallback)", "下移")}>▼</button></span> : null}
           {gift && onQty && (
             <input type="number" min={1} value={p.gift_qty ?? 1} onChange={(e) => onQty(p.sku, Math.max(1, Number(e.target.value) || 1))}
               className="w-14 h-8 px-2 rounded-lg bg-surface2/60 border border-line text-sm text-center" title={L("จำนวน/ชุด", "Qty/set", "数量/套")} />

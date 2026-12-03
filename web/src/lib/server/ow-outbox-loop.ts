@@ -10,6 +10,7 @@ import { owConfig } from "./ow-gateway";
 import { processSaleOutbox, followUpSales } from "./ow-sales";
 import { runRecon } from "./ow-recon";
 import { owSyncAllReservations } from "./ow-reconcile";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { warehouseLinks, owSyncInbound } from "./ow-transfers";
 import { syncSaleIssues, syncOutboxHealth } from "./ow-issues";
 
@@ -39,6 +40,8 @@ export function startOwOutboxLoop(): void {
           const f = await followUpSales(source, 20);
           if (f.changed) console.log(JSON.stringify({ at: new Date().toISOString(), ow_followup: f }));
         });
+        // กันสต๊อกที่หมดอายุ → คืนเป็นยอดขายได้ (ไม่ต้องรอให้มีคนขายที่สาขานั้น)
+        await step("holds", async () => { await supabaseAdmin().rpc("pos_expire_stock_holds", { p_branch: null }); });
         // ยอดจองตาม JST (ใบโอนขาออกที่ยังไม่ส่ง) → POS ไม่ขายของที่ JST กันไว้
         await step("reservations", async () => { await owSyncAllReservations(); });
         // ใบโอนขาเข้าจากคลังกลาง — poll GET /v1/transfers ทุก 2 นาที (ทีม OW แนะนำระหว่างที่ Pub/Sub push ยังไม่เปิด)

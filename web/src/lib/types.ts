@@ -176,6 +176,8 @@ export interface StockLevel {
   qty_reserved_order?: number;
   /** Quarantine — ของที่รับมาแต่ชำรุด/SN ผิด พักตรวจ ขายไม่ได้ (อยู่ใน on_hand แต่กันออกจาก Available) */
   qty_quarantine?: number;
+  /** กันสต๊อกเอง (pos_stock_holds) — ขายไม่ได้จนกว่าจะปล่อย/หมดอายุ */
+  qty_held?: number;
   reorder_point: number;
   /** วันที่สต๊อกล็อตล่าสุดเข้าคลัง — ใช้คำนวณ "อายุสต๊อก" (เข้ามากี่วันแล้ว) */
   last_in_at?: string | null;
@@ -204,6 +206,8 @@ export interface CartLine {
   gift_source?: "campaign" | "bundle" | "manual";
   gift_campaign_id?: string | null;
   gift_of_sku?: string | null;
+  /** ช่องของแถมในแคมเปญ (เลือก 1 จากกลุ่ม) — ใช้กดเปลี่ยนของแถม */
+  gift_slot?: string | null;
   /** โปรรายสินค้า (แคมเปญผูกสินค้า) — ยอดจริงเซิร์ฟเวอร์คิด (pos_apply_line_campaigns) ค่านี้ใช้แสดง/ประเมิน */
   campaign?: LineCampaign | null;
   /** ภาษีของสินค้า (ค่าเริ่มต้น รวม VAT 7%) — exclusive = ราคาก่อน VAT บวกเพิ่มตอนคิดเงิน */

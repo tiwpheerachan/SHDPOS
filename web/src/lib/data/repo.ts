@@ -1911,7 +1911,11 @@ export interface GiftCampaign {
   brand_ids: string[]; eligible_scope: string; eligible_min_qty: number | null;
   eligible_across_sku: boolean; min_spend: number;
   gift_mode: string; gift_per_qty: number; gift_cap: number | null;
-  eligible_skus: string[]; gift_skus: { sku: string; gift_qty: number }[];
+  eligible_skus: string[];
+  /** ของแถม — group เดียวกัน = เลือก 1 ตัว (เรียงตาม priority = ลำดับสำรอง) · ไม่มี group = แถมแน่นอน · sellable/blocked = ยอดขายได้จริงที่สาขาจากเซิร์ฟเวอร์ */
+  gift_skus: { sku: string; gift_qty: number; product_id?: string; group?: string | null; priority?: number; blocked?: boolean; sellable?: number }[];
+  /** ของแถมหมดทุกตัวในช่อง → ขายต่อได้โดยไม่มีของแถม */
+  gift_allow_skip?: boolean;
 }
 
 export interface GiftCampaignBundle {

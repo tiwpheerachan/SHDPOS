@@ -29,7 +29,7 @@ type P = { id: string; sku: string; name_th: string; name_en: string | null; bra
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
 type Ref = { id: string; name: string; origin?: string | null };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };
-type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; bulk?: boolean; commission: boolean; commission_view: boolean } };
+type Data = { products: P[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; perms: { list: boolean; period: boolean; cost: boolean; review: boolean; bulk?: boolean; block?: boolean; hold?: boolean; commission: boolean; commission_view: boolean } };
 type Tab = "products" | "pricing" | "stock" | "commission" | "film";
 type Sub = "sheet" | "period" | "history";
 const baht = (n: number) => formatTHB(n, false);
@@ -69,7 +69,7 @@ function ProductsLive() {
   // โหมดแก้ไข: ปกติล็อกไว้กันพลาด — ต้องติ๊กเปิดก่อนจึงจะแก้ราคา/ค่าคอมได้ (ไม่จำค่า · เปิดหน้าใหม่ = ล็อกเสมอ)
   const [editMode, setEditMode] = useState(false);
   const canEditAny = !!data && (data.perms.list || data.perms.period || data.perms.commission || data.perms.review);
-  const perms = data ? { ...data.perms, list: editMode && data.perms.list, period: editMode && data.perms.period, commission: editMode && data.perms.commission, review: editMode && data.perms.review, bulk: editMode && !!data.perms.bulk } : null;
+  const perms = data ? { ...data.perms, list: editMode && data.perms.list, period: editMode && data.perms.period, commission: editMode && data.perms.commission, review: editMode && data.perms.review, bulk: editMode && !!data.perms.bulk, block: editMode && !!data.perms.block, hold: editMode && !!data.perms.hold } : null;
   const view = data && perms ? { ...data, perms } : null;
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [listEdit, setListEdit] = useState<(P & { presetPrice?: number; presetReason?: string }) | null>(null);
@@ -129,7 +129,7 @@ function ProductsLive() {
         : canEditAny ? <p className="text-[11.5px] text-muted flex items-center gap-1.5"><Lock size={12} />{L("ล็อกการแก้ไขอยู่ (กันแก้ผิดโดยไม่ตั้งใจ) — ติ๊ก “เปิดโหมดแก้ไข” เมื่อต้องการตั้งราคา", "Editing is locked to prevent mistakes — tick “Enable editing” to change prices", "编辑已锁定以防误操作 — 勾选“开启编辑”后才能改价")}</p> : null}
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5">{err}</p> : null}
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
-      {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} categories={view.categories} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost, bulk: view.perms.bulk }}
+      {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} categories={view.categories} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost, bulk: view.perms.bulk, block: view.perms.block, hold: view.perms.hold }}
         onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /></div> : null}
       {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PricingWorkspace
         sub={sub} onSub={(x) => setTab("pricing", x)}
@@ -316,6 +316,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
     mode: (initial.mode ?? "percent") as PriceMode, value: initial.value != null ? String(initial.value) : "", rounding: (initial.rounding ?? "baht") as Rounding,
     allBranches: !(initial.branch_ids?.length), branch_ids: initial.branch_ids ?? [],
     from: initial.starts_at ? toBkkYmd(initial.starts_at) : today, to: initial.ends_at ? toBkkYmd(initial.ends_at, true) : monthEnd(today), note: initial.note ?? "",
+    days: initial.days_of_week ?? [], tFrom: (initial.time_from ?? "").slice(0, 5), tTo: (initial.time_to ?? "").slice(0, 5),
   });
   const [q, setQ] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -339,7 +340,8 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
       const rule = { id: initial.id, version: initial.version, status: initial.status ?? "active", name: f.name.trim(), price_type: f.price_type, scope: f.scope,
         brand_id: f.scope === "sku" ? (targets[0]?.brand_id ?? null) : f.brand_id || null, category_id: f.scope === "category" ? f.category_id : null, product_ids: f.scope === "sku" ? f.product_ids : [],
         mode: f.mode, value: val, rounding: f.mode === "price" ? "none" : f.rounding, branch_ids: f.allBranches ? [] : f.branch_ids,
-        starts_at: bkkStart(f.from), ends_at: bkkEndExclusive(f.to), note: f.note };
+        starts_at: bkkStart(f.from), ends_at: bkkEndExclusive(f.to), note: f.note,
+        days_of_week: f.days, time_from: f.tFrom || null, time_to: f.tTo || null };
       const r = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_rule", rule }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       onSaved();
@@ -418,6 +420,18 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
             <Field label={L("ถึง (สิ้นวัน)", "End (end of day)", "结束（当日结束）")}><Input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} /></Field>
           </div>
           <p className="text-[11px] text-muted mt-1">{fmtD(f.from)} 00:00 – {fmtD(f.to)} 23:59 ({L("เวลาไทย", "Bangkok time", "曼谷时间")})</p>
+          {/* เฉพาะวัน/ช่วงเวลา (เช่น Happy hour ทุกศุกร์ 17:00–19:00) — ว่าง = ทุกวันทั้งวัน */}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted mr-1">{L("เฉพาะวัน", "Only on", "仅限")}</span>
+            {[L("อา", "Sun", "日"), L("จ", "Mon", "一"), L("อ", "Tue", "二"), L("พ", "Wed", "三"), L("พฤ", "Thu", "四"), L("ศ", "Fri", "五"), L("ส", "Sat", "六")].map((d, i) => (
+              <button key={i} type="button" onClick={() => set({ days: f.days.includes(i) ? f.days.filter((x) => x !== i) : [...f.days, i].sort() })}
+                className={`h-7 min-w-[34px] px-1.5 rounded-full text-[11px] font-semibold ${f.days.includes(i) ? "bg-brand text-white" : "bg-surface2 text-muted"}`}>{d}</button>))}
+            <span className="text-[11px] text-muted ml-2">{L("เวลา", "Time", "时间")}</span>
+            <input type="time" value={f.tFrom} onChange={(e) => set({ tFrom: e.target.value })} className="h-7 rounded-lg border border-line bg-surface px-1.5 text-[12px]" />
+            <span className="text-muted">–</span>
+            <input type="time" value={f.tTo} onChange={(e) => set({ tTo: e.target.value })} className="h-7 rounded-lg border border-line bg-surface px-1.5 text-[12px]" />
+          </div>
+          {f.days.length || f.tFrom || f.tTo ? <p className="text-[11px] text-muted mt-1">{L("ราคานี้ใช้เฉพาะวัน/เวลาที่เลือก นอกช่วงกลับเป็นราคาหลัก · หน้าร้านอัปเดตราคาภายใน ~5 นาที (เซิร์ฟเวอร์ตรวจซ้ำทุกบิล)", "Applies only on the chosen days/times; otherwise list price · stores refresh within ~5 min (server re-checks every bill)", "仅在所选时段生效")}</p> : null}
         </Step>
 
         <Step n={4} title={L("สาขาที่ใช้ราคานี้", "Branches", "适用门店")}>

@@ -31,8 +31,9 @@ const quoteErrors:Record<string,string>={
  campaign_gifts_changed_reload:"สิทธิ์ของแถมเปลี่ยน กรุณาตรวจสิทธิ์ของแถมอีกครั้ง",campaign_gift_mismatch:"รายการหรือจำนวนของแถมไม่ตรงกับสิทธิ์",
  insufficient_available_points:"แต้มคงเหลือถูกใช้หรือจองโดยบิลอื่น กรุณาตรวจยอดใหม่",insufficient_brand_points:"แต้มสำหรับแบรนด์นี้ไม่เพียงพอ",
  promotion_total_changed_preview_required:"ยอดส่วนลดเปลี่ยน กรุณาตรวจคูปองและยอดชำระใหม่",invalid_expected_payable:"ยอดรับชำระไม่ถูกต้อง",
- gift_product_not_ready:"สินค้าของแถมยังไม่พร้อมขาย กรุณาให้ผู้ดูแลตรวจสอบ",gift_serial_count_mismatch:"กรุณาสแกน SN ของแถมให้ครบจำนวน",
+ gift_product_not_ready:"ของแถมนี้ยังขายไม่ได้ (ปิดขาย/ถูกระงับ) — กดเปลี่ยนของแถมเป็นตัวอื่น หรือให้ผู้ดูแลตรวจสอบ",gift_serial_count_mismatch:"กรุณาสแกน SN ของแถมให้ครบจำนวน",
  promotion_requires_positive_payable:"ส่วนลดและแต้มต้องเหลือยอดชำระมากกว่าศูนย์",
+ insufficient_available_stock:"สต๊อกที่ขายได้ไม่พอ (อาจถูกกันสต๊อก/จองไว้) — ตรวจจำนวนหรือเปลี่ยนของแถม",
 };
 
 export async function POST(req: NextRequest) {
@@ -165,7 +166,9 @@ export async function POST(req: NextRequest) {
         p_expected:body.action==="preview"?null:draft.grand_total,p_preview:body.action==="preview",
       });
       if (r.error)
-        throw new PosError(quoteErrors[r.error.message]||`จองสินค้าไม่สำเร็จ: ${r.error.message}`, 409);
+        throw new PosError(quoteErrors[r.error.message]
+          || (r.error.message.startsWith("product_sale_blocked:") ? `${r.error.message.slice(21).trim()} ถูกระงับขายที่สาขานี้ — เอาออกจากตะกร้า หรือให้ผู้ดูแลยกเลิกการระงับ` : "")
+          || `จองสินค้าไม่สำเร็จ: ${r.error.message}`, 409);
       return NextResponse.json(r.data);
     }
     const { data: hold, error } = await sb

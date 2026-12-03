@@ -7,7 +7,7 @@ import {
   Search, Plus, Minus, Trash2, Percent, Barcode, Inbox, PauseCircle, PlayCircle,
   UserRound, AlertTriangle, PackageX, Tag, UserPlus, Phone, ChevronRight, X, Star, Wallet, Ticket, Gift, Package, Maximize2, Minimize2, Store, Sparkles, CheckCircle2,
   Loader2,
-  Car,
+  Car, RefreshCw,
 } from "lucide-react";
 import { FilmJobModal, loadPosFilmConfig } from "@/components/pos/film-job-modal";
 import { useI18n } from "@/lib/i18n/provider";
@@ -22,7 +22,7 @@ import {
   listReservedOrders, deliverOrder, cancelReservedOrder, expireReservations,
   listPromoCampaigns, promoDiscount, type PromoCampaign,
 } from "@/lib/data/repo";
-import { computeCampaignGifts, giftSig } from "@/lib/promo/gifts";
+import { computeCampaignGifts, giftSig, type GiftSlot } from "@/lib/promo/gifts";
 import type { Branch, CartLine, Category, Employee, LineCampaign, Order, Product, StockLevel, PaymentEntry } from "@/lib/types";
 import { availableQty } from "@/lib/stock";
 import { formatTHB, lineTotal, lineCampaignDiscount, lineManualDiscount, round2 } from "@/lib/money";
@@ -122,6 +122,8 @@ export default function SellPage() {
   const [giftProducts, setGiftProducts] = useState<Product[]>([]);
   const [branchBrandIds, setBranchBrandIds] = useState<string[] | null>(null);
   const [giftWarns, setGiftWarns] = useState<string[]>([]);
+  // ของแถมแบบเลือก 1 จากกลุ่ม: ตัวที่พนักงานกดเปลี่ยน (ช่อง → สินค้า) + ช่องทั้งหมดไว้แสดงตัวเลือก
+  const [giftChoice, setGiftChoice] = useState<Record<string, string>>({}), [giftSlots, setGiftSlots] = useState<GiftSlot[]>([]);
 
   const employee = session.employee;
   const branchId = session.branchId;
@@ -251,19 +253,22 @@ export default function SellPage() {
     if (!giftCampaigns.length) {
       if (cart.lines.some((l) => l.gift_source === "campaign")) cart.setCampaignGifts([]);
       if (giftWarns.length) setGiftWarns([]);
+      if (giftSlots.length) setGiftSlots([]);
       return;
     }
     const saleLines = cart.lines.filter((l) => l.gift_source !== "campaign");
-    const { gifts, warnings } = computeCampaignGifts(
+    const { gifts, warnings, slots } = computeCampaignGifts(
       saleLines,
       giftCampaigns,
       (sku) => productBySku.get(sku),
       (pid) => availableQty(stock.get(pid)),
+      giftChoice,
     );
+    setGiftSlots(slots);
     if (giftSig(gifts) !== giftSig(cart.lines)) cart.setCampaignGifts(gifts);
     setGiftWarns((prev) => (prev.join("|") === warnings.join("|") ? prev : warnings));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.lines, giftCampaigns, productBySku, stock,deferredMode]);
+  }, [cart.lines, giftCampaigns, productBySku, stock,deferredMode,giftChoice]);
 
   useEffect(()=>{
     const refresh=()=>void listProducts().then(setProducts);
@@ -357,8 +362,20 @@ export default function SellPage() {
     return ({ display: L("ตัวโชว์", "Display unit", "展示机") + g, damaged: L("ชำรุด", "Damaged", "残次"), spare: L("อะไหล่", "Spare part", "配件"),
       sample: L("ตัวอย่าง", "Sample", "样品"), unreviewed: L("รอตรวจสภาพ", "Condition unverified", "待核查状态") } as Record<string, string>)[c] ?? c;
   };
+  // สินค้าที่ถูกระงับขายในสาขานี้ (ทุกสาขา/เฉพาะสาขา) — เซิร์ฟเวอร์บล็อกจริงตอนจองสต๊อก · ที่นี่กันใส่ตะกร้า + แสดงป้าย
+  const [blocked, setBlocked] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!branchId || !isLiveMode()) { setBlocked(new Map()); return; }
+    let alive = true;
+    const load = () => void fetch(`/api/pos/sale-blocks?branch_id=${branchId}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+      .then((j: { blocks?: { product_id: string; reason: string }[] } | null) => { if (alive && j?.blocks) setBlocked(new Map(j.blocks.map((b) => [b.product_id, b.reason]))); }).catch(() => {});
+    load(); const timer = window.setInterval(load, 60000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [branchId]);
   const addProduct = useCallback(
     (p: Product) => {
+      const why = blocked.get(p.id);
+      if (why) { toast.push({ tone: "danger", title: L("สินค้านี้ถูกระงับขายที่สาขานี้", "This product is blocked at this branch", "该商品在本店停售"), body: `${p.name_th} — ${why}` }); return; }
       const sl = stock.get(p.id);
       if (p.is_stocked && sl && availableQty(sl) <= 0) {
         toast.push({ tone: "warn", title: t.pos.outOfStock, body: p.name_th });
@@ -369,7 +386,7 @@ export default function SellPage() {
       cart.addProduct(p);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stock, t.pos.outOfStock, locale]
+    [stock, t.pos.outOfStock, locale, blocked]
   );
 
   function onSearchEnter() {
@@ -1058,7 +1075,9 @@ export default function SellPage() {
                           title={p.unit_condition_source === "code" ? L("อ่านจากรหัสสินค้า ยังไม่ยืนยันใน Dataverse", "Read from SKU code, not yet confirmed in Dataverse", "由编码判断，尚未在 Dataverse 确认") : undefined}>
                           {condLabel(p)}{p.unit_condition_source === "code" ? "*" : ""}</span>
                       ) : null}
-                      {out ? (
+                      {blocked.has(p.id) ? (
+                        <span title={blocked.get(p.id)} className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-ink text-white shadow-sm">{L("ระงับขาย", "Blocked", "停售")}</span>
+                      ) : out ? (
                         <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-danger text-white tnum shadow-sm">{L("หมด", "Out", "缺货")}</span>
                       ) : low ? (
                         <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-warn text-white tnum shadow-sm inline-flex items-center gap-0.5"><AlertTriangle size={8} />{qty}</span>
@@ -1271,6 +1290,15 @@ export default function SellPage() {
                           {l.is_gift && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-ink text-surface align-middle inline-flex items-center gap-0.5"><Gift size={9} />{l.gift_source === "campaign" ? L("ของแถมแคมเปญ", "Campaign gift", "活动赠品") : L("ของแถม", "Gift", "赠品")}</span>}
                         </p>
                         <p className="text-[10px] font-mono text-muted mt-0.5" translate="no">{l.sku}</p>
+                        {(() => { const slot = isCampaignGift ? giftSlots.find((x) => x.key === l.gift_slot) : null; if (!slot || slot.options.length < 2) return null;
+                          return (
+                            <label className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+                              <RefreshCw size={11} />{L("เปลี่ยนของแถม", "Change gift", "更换赠品")}
+                              <select value={slot.chosen ?? ""} onChange={(e) => setGiftChoice((c) => ({ ...c, [slot.key]: e.target.value }))} className="h-6 max-w-[170px] rounded-md border border-line bg-surface text-[11px] px-1 text-ink">
+                                {slot.options.map((o) => <option key={o.product.id} value={o.product.id} disabled={!o.ok}>{o.product.name_th}{o.blocked ? ` · ${L("ระงับขาย", "blocked", "停售")}` : !o.ok ? ` · ${L("หมด", "out", "缺货")}` : Number.isFinite(o.available) ? ` · ${L("เหลือ", "left", "剩")} ${o.available}` : ""}</option>)}
+                              </select>
+                            </label>);
+                        })()}
                       </div>
                       {!isCampaignGift && (
                         <button onClick={() => cart.removeLine(l.lineId)} className="text-muted hover:text-danger p-1">

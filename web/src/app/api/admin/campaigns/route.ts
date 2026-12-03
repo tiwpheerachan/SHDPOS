@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
   const [{ data: camps, error }, { data: reds }, { data: cprods }] = await Promise.all([
     sb.from("campaigns").select("*").is("archived_at",null).order("created_at", { ascending: false }),
     sb.from("coupon_redemptions").select("campaign_id,customer_id,discount_amount,order_total"),
-    sb.from("campaign_products").select("campaign_id,product_id,sku,name,role,gift_qty"),
+    sb.from("campaign_products").select("campaign_id,product_id,sku,name,role,gift_qty,gift_group,gift_priority").order("gift_priority"),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -91,7 +91,7 @@ export async function GET(req: NextRequest) {
   const prodByCamp: Record<string, { eligible: unknown[]; gift: unknown[] }> = {};
   for (const p of cprods ?? []) {
     const g = (prodByCamp[p.campaign_id as string] ??= { eligible: [], gift: [] });
-    (p.role === "gift" ? g.gift : g.eligible).push({ product_id: p.product_id, sku: p.sku, name: p.name, gift_qty: p.gift_qty, is_active: states.get(p.product_id) ?? false, brand_id: brandOf.get(p.product_id) ?? null });
+    (p.role === "gift" ? g.gift : g.eligible).push({ product_id: p.product_id, sku: p.sku, name: p.name, gift_qty: p.gift_qty, gift_group: p.gift_group, gift_priority: p.gift_priority, is_active: states.get(p.product_id) ?? false, brand_id: brandOf.get(p.product_id) ?? null });
   }
 
   const stats: Record<string, { uses: number; discount: number; revenue: number; customers: Set<string> }> = {};
@@ -173,15 +173,20 @@ export async function POST(req: NextRequest) {
     gift_per_qty: b.gift_per_qty != null && b.gift_per_qty !== "" ? Math.trunc(Number(b.gift_per_qty)) : 1,
     gift_cap: b.gift_cap != null && b.gift_cap !== "" ? Math.trunc(Number(b.gift_cap)) : null,
     cover_url: typeof b.cover_url === "string" ? b.cover_url.trim() || null : undefined,
+    // ช่วงเวลาในวัน/วันในสัปดาห์ (0=อาทิตย์) — ว่าง = ทั้งวัน/ทุกวัน · ข้ามคืนได้ (22:00–02:00)
+    days_of_week: Array.isArray(b.days_of_week) ? [...new Set(b.days_of_week.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [],
+    time_from: typeof b.time_from === "string" && /^\d{2}:\d{2}$/.test(b.time_from) ? b.time_from : null,
+    time_to: typeof b.time_to === "string" && /^\d{2}:\d{2}$/.test(b.time_to) ? b.time_to : null,
+    gift_allow_skip: promo === "gift" && b.gift_allow_skip === true,
     updated_at: new Date().toISOString(),
   };
 
   // Resolve all references before any campaign row or relation is changed.
   let refs;
   try {
-    let previous: {role:string;product_id:string|null;sku:string;gift_qty:number}[]=[];
+    let previous: {role:string;product_id:string|null;sku:string;gift_qty:number;gift_group?:string|null;gift_priority?:number}[]=[];
     if (isUuid(b.id) && (b.eligible_products === undefined || b.gift_products === undefined)) {
-      const result=await sb.from("campaign_products").select("role,product_id,sku,gift_qty").eq("campaign_id",b.id);
+      const result=await sb.from("campaign_products").select("role,product_id,sku,gift_qty,gift_group,gift_priority").eq("campaign_id",b.id);
       if(result.error) throw Error("อ่านสินค้าแคมเปญเดิมไม่สำเร็จ");
       previous=result.data ?? [];
     }
@@ -199,7 +204,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req:NextRequest){
  const ctx=await requireAdmin(req);if(!ctx)return NextResponse.json({error:"forbidden"},{status:403});
  const b=await req.json().catch(()=>null);if(!b||!isUuid(b.id)||!Number.isSafeInteger(b.version))return NextResponse.json({error:"รหัสหรือเวอร์ชันไม่ถูกต้อง"},{status:400});
- const sb=supabaseAdmin();const [campaign,products]=await Promise.all([sb.from("campaigns").select("*").eq("id",b.id).single(),sb.from("campaign_products").select("product_id,sku,role,gift_qty").eq("campaign_id",b.id)]);
+ const sb=supabaseAdmin();const [campaign,products]=await Promise.all([sb.from("campaigns").select("*").eq("id",b.id).single(),sb.from("campaign_products").select("product_id,sku,role,gift_qty,gift_group,gift_priority").eq("campaign_id",b.id)]);
  if(campaign.error||products.error)return NextResponse.json({error:"อ่านแคมเปญไม่สำเร็จ"},{status:503});
  const row={...campaign.data,active:typeof b.active==="boolean"?b.active:campaign.data.active};
  if(b.usage_limit!==undefined){if(b.usage_limit!==null&&(!Number.isSafeInteger(b.usage_limit)||b.usage_limit<1))return NextResponse.json({error:"จำนวนครั้งไม่ถูกต้อง"},{status:400});row.usage_limit=b.usage_limit;}

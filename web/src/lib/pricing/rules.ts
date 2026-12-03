@@ -8,6 +8,8 @@ export type PriceScope = "sku" | "category" | "brand";
 export type PriceRule = {
   id: string; name: string; price_type: PriceType; scope: PriceScope; brand_id: string | null; category_id: string | null; product_ids: string[];
   mode: PriceMode; value: number; rounding: Rounding; branch_ids: string[]; starts_at: string; ends_at: string;
+  /** ช่วงเวลาในวัน/วันในสัปดาห์ (0=อาทิตย์) — ว่าง = ทั้งวัน/ทุกวัน */
+  days_of_week?: number[]; time_from?: string | null; time_to?: string | null;
   status: "active" | "paused" | "cancelled"; note: string | null; created_by: string | null; created_at: string; updated_by: string | null; updated_at: string; version: number;
 };
 
