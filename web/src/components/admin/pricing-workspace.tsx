@@ -7,7 +7,10 @@
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, Tag, History, ShieldCheck, Pencil, Wand2, Loader2, X, Info, Lock, TrendingDown, CheckCircle2, Sheet } from "lucide-react";
+import { Search, Tag, History, ShieldCheck, Pencil, Wand2, Loader2, X, Info, Lock, TrendingDown, CheckCircle2, Sheet, CalendarClock, Ban } from "lucide-react";
+import { PricingFlowMap, useOverview } from "@/components/admin/pricing-overview";
+import { useSession } from "@/lib/store/session";
+import { hiddenCols } from "@/lib/field-access";
 import { SkuImage } from "@/components/sku-image";
 import { ImageLightbox } from "@/components/image-lightbox";
 import { useI18n } from "@/lib/i18n/provider";
@@ -29,7 +32,14 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
 }) {
   const { L, locale } = useI18n();
   const toast = useToast();
-  const [q, setQ] = useState(""), [brand, setBrand] = useState(""), [flt, setFlt] = useState<"all" | "noprice" | "below" | "special" | "on" | "off">("all");
+  const [q, setQ] = useState(""), [brand, setBrand] = useState(""), [flt, setFlt] = useState<"all" | "on" | "off" | "active_noprice" | "noprice" | "below_cost" | "below" | "sched" | "special" | "recent">("all");
+  const [page, setPage] = useState(0); const PAGE = 100;
+  const [tick, setTick] = useState(0);
+  const { d: ov } = useOverview(tick);
+  const { employee } = useSession();
+  const noCols = useMemo(() => hiddenCols(employee?.field_access ?? null, "pricing"), [employee?.field_access]);
+  const showRef = !noCols.has("ref"), showAvg = !noCols.has("a90"), showCost = perms.cost && !noCols.has("cost"), showSales = !noCols.has("sold");
+  const schedBy = useMemo(() => { const m = new Map<string, { id: string; price: number; effective_at: string; reason: string; created_by: string | null }>(); for (const x of ov?.schedules ?? []) if (!m.has(x.product_id)) m.set(x.product_id, x); return m; }, [ov]);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [stats, setStats] = useState<Map<string, Stat>>(new Map());
   const [bulk, setBulk] = useState<null | { items: { p: PP; to: number }[] }>(null);
@@ -41,11 +51,11 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
     let alive = true;
     void (async () => {
       const m = new Map<string, Stat>();
-      for (let off = 0; off < 2000; off += 200) {
-        const r = await fetch(`/api/admin/catalog?pos=in&cond=&limit=200&offset=${off}`, { cache: "no-store" }); if (!r.ok) break;
+      for (let off = 0; off < 60000; off += 5000) {
+        const r = await fetch(`/api/admin/catalog?pos=in&limit=5000&offset=${off}&bulk=1`, { cache: "no-store" }); if (!r.ok) break;
         const j = await r.json() as { rows: (Stat & { pos_id: string | null })[] };
         for (const x of j.rows) if (x.pos_id) m.set(x.pos_id, x);
-        if (j.rows.length < 200) break;
+        if (j.rows.length < 5000) break;
       }
       if (alive) setStats(m);
     })();
@@ -57,12 +67,15 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     return products.filter((p) => (!brand || p.brand_id === brand)
-      && (flt === "all" || (flt === "noprice" ? n(p.price) <= 0 : flt === "below" ? below(p) : flt === "special" ? !!p.rule_id : flt === "on" ? p.is_active : !p.is_active))
+      && (flt === "all" || (flt === "noprice" ? n(p.price) <= 0 : flt === "active_noprice" ? p.is_active && n(p.price) <= 0 : flt === "below_cost" ? n(p.cost) > 0 && n(p.price) > 0 && n(p.price) / 1.07 < n(p.cost)
+        : flt === "below" ? below(p) : flt === "special" ? !!p.rule_id : flt === "sched" ? schedBy.has(p.id) : flt === "recent" ? !!ov?.last_change[p.id] && Date.now() - Date.parse(ov.last_change[p.id].at) < 7 * 86400_000 : flt === "on" ? p.is_active : !p.is_active))
       && (!t || p.sku.toLowerCase().includes(t) || p.name_th.toLowerCase().includes(t) || (p.name_en ?? "").toLowerCase().includes(t)))
       .sort((a, b) => (n(a.price) > 0 ? 1 : 0) - (n(b.price) > 0 ? 1 : 0) || n(st(b.id)?.revenue_90d) - n(st(a.id)?.revenue_90d));
-  }, [products, q, brand, flt, stats]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [products, q, brand, flt, stats, schedBy, ov]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPage(0); }, [q, brand, flt]);
+  const pageRows = rows.slice(page * PAGE, (page + 1) * PAGE), pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const counts = useMemo(() => ({ noprice: products.filter((p) => n(p.price) <= 0).length, below: products.filter(below).length, special: products.filter((p) => p.rule_id).length }), [products, stats]); // eslint-disable-line react-hooks/exhaustive-deps
-  const allSel = rows.length > 0 && rows.every((r) => sel.has(r.id));
+  const allSel = pageRows.length > 0 && pageRows.every((r) => sel.has(r.id));
   const selected = products.filter((p) => sel.has(p.id));
   const withRef = selected.filter((p) => n(st(p.id)?.ref_price) > 0 && n(st(p.id)?.ref_price) !== n(p.price));
   const chip = (v: typeof flt, label: string, count?: number) => (
@@ -83,99 +96,105 @@ export function PricingWorkspace({ products, brands, perms, sub, onSub, sheetVie
 
       {sub === "sheet" ? sheetView : sub === "period" ? periodView : sub === "history" ? historyView : (
         <>
-          <div className="rounded-2xl border border-line bg-surface2/50 px-4 py-2.5 text-[12px] text-muted flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Info size={14} className="shrink-0" />
-            <span className="flex-1 min-w-[240px]">{L("ตั้งราคาได้เฉพาะสินค้าที่อยู่ใน POS แล้ว · ราคาหลัก = ฐานที่หน้าร้านใช้ · ราคาช่วงเวลาทับราคาหลักตามวัน/สาขา · ทุกการแก้ต้องระบุเหตุผลและเก็บประวัติ",
-              "Only products already in POS can be priced · list price = POS base · period prices override by date/branch · every change needs a reason and is logged",
-              "仅已在 POS 的商品可定价 · 标价 = 收银基础价 · 时段价按日期/门店覆盖 · 每次修改需填写原因并记录")}</span>
-            <Link href="/admin/products?tab=products" className="text-brand whitespace-nowrap">{L("สินค้าที่ยังไม่อยู่ใน POS →", "Products not in POS →", "未导入 POS 的商品 →")}</Link>
-            {!perms.list && !perms.period ? <span className="inline-flex items-center gap-1 text-warn"><Lock size={12} />{L("เปิด “โหมดแก้ไข” มุมขวาบนเพื่อแก้ราคา", "Turn on “Edit mode” (top right) to change prices", "开启右上角“编辑模式”以改价")}</span> : null}
-          </div>
+          <PricingFlowMap d={ov} onReload={() => setTick((x) => x + 1)} />
 
-          <div className="card p-3 flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px] max-w-sm"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / SKU", "Search name / SKU", "搜索名称/SKU")} className="w-full h-9 pl-9 pr-3 rounded-xl border border-line bg-surface text-[13px] outline-none focus:border-brand/50" /></div>
-            <select value={brand} onChange={(e) => setBrand(e.target.value)} className="h-9 rounded-xl border border-line bg-surface px-2.5 text-[12.5px]">
-              <option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-            <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
-              {chip("all", L("ทั้งหมด", "All", "全部"), products.length)}{chip("noprice", L("ยังไม่มีราคา", "No price", "无价格"), counts.noprice)}
-              {chip("below", L("ต่ำกว่าราคาอ้างอิง", "Below reference", "低于参考价"), counts.below)}{chip("special", L("มีราคาช่วงเวลา", "Period price", "时段价"), counts.special)}
-              {chip("on", L("เปิดขาย", "On sale", "在售"))}{chip("off", L("ปิดขาย", "Off", "未上架"))}
+          {/* ตัวชี้วัด — กดเพื่อกรองตาราง */}
+          {(() => {
+            const h = ov?.health; const T = (k: typeof flt, label: string, v: number | null | undefined, tone: string, hint: string) => v == null ? null : (
+              <button key={k} onClick={() => setFlt(flt === k ? "all" : k)} title={hint} className={`text-left rounded-2xl border px-3 py-2 transition ${flt === k ? "border-coral ring-2 ring-coral/25 bg-coral/[0.06]" : "border-line bg-surface hover:border-coral/50"}`}>
+                <p className="text-[11px] text-muted truncate">{label}</p><p className={`text-[18px] font-bold tnum leading-tight ${tone}`}>{formatInt(v)}</p></button>);
+            return <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
+              {T("all", L("สินค้าใน POS", "Products in POS", "POS 商品"), h?.total ?? products.length, "", L("ทุกสินค้าที่อยู่ในระบบขาย", "All products in POS", "全部"))}
+              {T("on", L("เปิดขาย", "On sale", "在售"), h?.active, "text-ok", L("หน้าร้านขายได้", "Sellable at POS", "可销售"))}
+              {T("active_noprice", L("เปิดขายแต่ไม่มีราคา", "On sale, no price", "在售无价"), h?.active_noprice, h?.active_noprice ? "text-danger" : "", L("วิกฤต: หน้าร้านเห็นสินค้าแต่ราคา 0", "Critical: sellable with price 0", "严重"))}
+              {T("noprice", L("ยังไม่มีราคาหลัก", "No list price", "无标价"), h?.noprice, h?.noprice ? "text-warn" : "", L("ราคา 0 — กฎโปรก็คิดไม่ได้", "Price 0 — promos can't apply", "标价为 0"))}
+              {showCost ? T("below_cost", L("ราคาต่ำกว่าทุน", "Below cost", "低于成本"), h?.below_cost, h?.below_cost ? "text-danger" : "", L("ราคาหลักไม่รวม VAT ต่ำกว่าต้นทุน", "List price ex VAT below cost", "低于成本")) : null}
+              {T("sched", L("ราคาล่วงหน้ารอเปลี่ยน", "Scheduled changes", "预设待生效"), h?.schedules, "text-[#4B3FB8]", L("ราคาปกติที่ตั้งไว้ล่วงหน้า", "List prices scheduled ahead", "预设标价"))}
+              {T("special", L("กำลังใช้ราคาโปร", "On promo now", "促销中"), h?.promo_now, "text-danger", L("ตัวคิดราคาเลือกกฎโปรอยู่", "Engine picks a promo rule", "正在使用促销"))}
+              {T("recent", L("แก้ราคาใน 7 วัน", "Changed in 7 days", "7 天内改价"), ov ? products.filter((p) => ov.last_change[p.id] && Date.now() - Date.parse(ov.last_change[p.id].at) < 7 * 86400_000).length : null, "", L("ราคาหลักเปลี่ยนล่าสุดภายใน 7 วัน", "List price changed recently", "近期改价"))}
+            </div>;
+          })()}
+
+          {/* ราคาล่วงหน้าที่รอ */}
+          {ov?.schedules.length ? (
+            <div className="card px-4 py-3">
+              <p className="text-[12.5px] font-semibold flex items-center gap-1.5 mb-2"><CalendarClock size={14} className="text-[#4B3FB8]" />{L(`ราคาปกติที่ตั้งล่วงหน้า (${ov.schedules.length})`, `Scheduled list prices (${ov.schedules.length})`, `预设标价（${ov.schedules.length}）`)}<span className="font-normal text-muted text-[11.5px]">— {L("ถึงเวลาหน้าร้านใช้ราคาใหม่ทันที", "POS switches at that time", "到时门店即用新价")}</span></p>
+              <div className="grid gap-1.5 md:grid-cols-2 xl:grid-cols-3">{ov.schedules.slice(0, 12).map((x) => { const p = products.find((y) => y.id === x.product_id); const late = Date.parse(x.effective_at) < Date.now(); return (
+                <div key={x.id} className="flex items-center gap-2 rounded-xl border border-line px-2.5 py-1.5 text-[12px]">
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium" translate="no">{p?.name_th ?? x.product_id}</span><span className="block text-[11px] text-muted truncate" title={x.reason}>{formatTHB(n(p?.price), false)} → <b className="text-ink">{formatTHB(Number(x.price), false)}</b> · {new Date(x.effective_at).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}{late ? <span className="text-warn"> · {L("เลยเวลา", "overdue", "逾期")}</span> : null}{x.created_by && ov.names[x.created_by] ? ` · ${ov.names[x.created_by]}` : ""}</span></span>
+                  {perms.list ? <button title={L("ยกเลิกราคาล่วงหน้า", "Cancel scheduled price", "取消预设")} onClick={() => { if (!confirm(L("ยกเลิกราคาล่วงหน้านี้?", "Cancel this scheduled price?", "取消此预设价格？"))) return; void fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "cancel_list_schedule", id: x.id }) }).then(async (r) => { const j = await r.json(); if (!r.ok) toast.push({ tone: "danger", title: j.error }); else { toast.push({ tone: "ok", title: L("ยกเลิกแล้ว", "Cancelled", "已取消") }); setTick((t) => t + 1); onReload(); } }); }} className="h-7 w-7 grid place-items-center rounded-lg border border-line hover:text-danger"><Ban size={12} /></button> : null}
+                </div>); })}</div>
             </div>
+          ) : null}
+
+          {/* ค้นหา/กรอง */}
+          <div className="card p-2.5 flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px] max-w-sm"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / SKU", "Search name / SKU", "搜索名称/SKU")} className="w-full h-8 pl-8 pr-3 rounded-lg border border-line bg-surface text-[12.5px] outline-none focus:border-coral/50" /></div>
+            <select value={brand} onChange={(e) => setBrand(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-[12px]"><option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            <div className="inline-flex flex-wrap rounded-lg border border-line bg-surface2/70 p-0.5">{chip("all", L("ทั้งหมด", "All", "全部"), products.length)}{chip("noprice", L("ยังไม่มีราคา", "No price", "无价格"), counts.noprice)}{showRef ? chip("below", L("ต่ำกว่าอ้างอิง", "Below reference", "低于参考价"), counts.below) : null}{chip("special", L("มีโปร", "Promo", "促销"), counts.special)}{chip("off", L("ปิดขาย", "Off", "未上架"))}</div>
+            {!perms.list && !perms.period ? <span className="text-[11.5px] text-warn inline-flex items-center gap-1"><Lock size={12} />{L("เปิด “โหมดแก้ไข” เพื่อแก้ราคา", "Turn on “Edit mode” to edit", "开启编辑模式")}</span> : null}
+            <span className="ml-auto text-[11.5px] text-muted">{L(`${formatInt(rows.length)} รายการ`, `${formatInt(rows.length)} items`, `${formatInt(rows.length)} 项`)}</span>
           </div>
 
+          {/* ตาราง */}
           <div className="card overflow-hidden">
-            <div className="overflow-auto max-h-[68vh]">
+            <div className="overflow-auto max-h-[64vh]">
               <table className="w-full text-[12.5px] border-separate border-spacing-0">
-                <thead className="sticky top-0 z-10 bg-surface2 text-[11px] text-muted"><tr>
-                  <th className="border-b border-line pl-4 pr-1 py-2 w-8"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(rows.map((r) => r.id)))} className="accent-[rgb(var(--c-brand))]" /></th>
-                  <th className="border-b border-line text-left font-medium px-2 py-2 w-[60px]">{L("รูป", "Image", "图片")}</th>
-                  <th className="border-b border-line text-left font-medium px-2 py-2">{L("สินค้า", "Product", "商品")}</th>
-                  <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาหลัก", "List price", "标价")}</th>
-                  <th className="border-b border-line text-right font-medium px-2 py-2">{L("ราคาขายตอนนี้", "Selling now", "当前售价")}</th>
-                  <th className="border-b border-line text-right font-medium px-2 py-2" title={L("ค่าประมาณของ Dataverse จากข้อมูลขายย้อนหลัง", "Dataverse estimate from historical sales", "Dataverse 根据历史销售估算")}>{L("ราคาอ้างอิง", "Reference", "参考价")}</th>
-                  <th className="border-b border-line text-right font-medium px-2 py-2">{L("ขายจริงเฉลี่ย 90 วัน", "Avg sold 90d", "90 天实售均价")}</th>
-                  {perms.cost ? <th className="border-b border-line text-right font-medium px-2 py-2">{L("ต้นทุน / GP", "Cost / GP", "成本 / 毛利")}</th> : null}
-                  <th className="border-b border-line text-center font-medium px-2 py-2">{L("สถานะ", "Status", "状态")}</th>
-                  <th className="border-b border-line px-3 py-2" />
+                <thead className="sticky top-0 z-10 text-[11px]"><tr>
+                  <th className="bg-brand text-white border-b border-white/10 pl-3 pr-1 py-2 w-8"><input type="checkbox" checked={allSel} onChange={() => { const x = new Set(sel); for (const r of pageRows) { if (allSel) x.delete(r.id); else x.add(r.id); } setSel(x); }} className="accent-[rgb(var(--c-coral))]" /></th>
+                  <th className="bg-brand text-white font-semibold text-left px-2 py-2 border-b border-white/10" colSpan={2}>{L("สินค้า", "Product", "商品")}</th>
+                  <th className="bg-brand text-white font-semibold text-center px-2 py-2 border-b border-white/10">{L("สถานะ", "Status", "状态")}</th>
+                  <th className="bg-aqua text-brand font-semibold text-right px-2 py-2 border-b border-black/5">{L("ราคาหลัก", "List price", "标价")}</th>
+                  <th className="bg-aqua text-brand font-semibold text-right px-2 py-2 border-b border-black/5">{L("ขายตอนนี้", "Selling now", "当前售价")}</th>
+                  <th className="bg-lavender text-[#4B3FB8] font-semibold text-right px-2 py-2 border-b border-black/5">{L("ราคาล่วงหน้า", "Scheduled", "预设")}</th>
+                  {showRef ? <th className="bg-mint text-[#1F5E46] font-semibold text-right px-2 py-2 border-b border-black/5">{L("อ้างอิง", "Reference", "参考价")}</th> : null}
+                  {showAvg ? <th className="bg-mint text-[#1F5E46] font-semibold text-right px-2 py-2 border-b border-black/5">{L("ขายจริง 90 วัน", "Sold 90d", "90天实售")}</th> : null}
+                  {showCost ? <th className="bg-peach text-[#7A3B22] font-semibold text-right px-2 py-2 border-b border-black/5">{L("ทุน / GP", "Cost / GP", "成本 / 毛利")}</th> : null}
+                  <th className="bg-surface2 text-muted font-semibold text-left px-2 py-2 border-b border-line">{L("แก้ล่าสุด", "Last change", "最近修改")}</th>
+                  <th className="bg-surface2 border-b border-line px-2 py-2" />
                 </tr></thead>
-                <tbody>
-                  {rows.map((p) => {
-                    const s = st(p.id), ref = n(s?.ref_price), avg = n(s?.avg_price_90d), price = n(p.price), cur = n(p.current_price);
-                    const special = !!p.rule_id && cur !== price;
-                    const gp = perms.cost && p.cost != null && cur > 0 ? ((cur / 1.07 - p.cost) / (cur / 1.07)) * 100 : null;
-                    return (
-                      <tr key={p.id} className={`hover:bg-brand/[0.035] ${sel.has(p.id) ? "bg-brand/[0.05]" : ""}`}>
-                        <td className="border-b border-line/70 pl-4 pr-1 py-2"><input type="checkbox" checked={sel.has(p.id)} onChange={() => { const x = new Set(sel); if (x.has(p.id)) x.delete(p.id); else x.add(p.id); setSel(x); }} className="accent-[rgb(var(--c-brand))]" /></td>
-                        <td className="border-b border-line/70 px-2 py-2"><button onClick={() => setBox(p)} className="w-11 h-11 rounded-xl overflow-hidden border border-line block hover:ring-2 hover:ring-brand/40"><SkuImage sku={p.sku} src={p.image_url} iconSize={15} className="w-full h-full" /></button></td>
-                        <td className="border-b border-line/70 px-2 py-2 max-w-[320px]">
-                          <p className="font-medium leading-snug line-clamp-2" translate="no">{p.name_th}</p>
-                          <p className="text-[10.5px] text-muted truncate" translate="no"><span className="font-mono">{p.sku}</span>{p.brand_id ? ` · ${bn.get(p.brand_id) ?? ""}` : ""}</p>
-                          {n(s?.units_90d) ? <p className="text-[10.5px] text-muted">{L(`ขาย 90 วัน ${formatInt(n(s?.units_90d))} ชิ้น · ${formatTHB(n(s?.revenue_90d), false)}`, `Sold 90d: ${formatInt(n(s?.units_90d))} pcs · ${formatTHB(n(s?.revenue_90d), false)}`, `90 天售 ${formatInt(n(s?.units_90d))} 件 · ${formatTHB(n(s?.revenue_90d), false)}`)}</p> : null}
-                        </td>
-                        <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap">
-                          {price > 0 ? (
-                            <button disabled={!perms.list} onClick={() => onListPrice(p)} className={`tnum font-semibold inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 ${perms.list ? "hover:bg-brand/10 hover:text-brand" : ""} ${special ? "text-muted line-through" : ""}`}>{formatTHB(price, false)}{perms.list ? <Pencil size={11} className="opacity-60" /> : null}</button>
-                          ) : (
-                            <span className="inline-flex flex-col items-end gap-1">
-                              <span className="text-[11px] px-2 py-0.5 rounded-full bg-warn/12 text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span>
-                              {perms.list ? (ref ? <button onClick={() => onListPrice(p, { price: ref, reason: L("ตั้งตามราคาอ้างอิง Dataverse", "Set from Dataverse reference price", "按 Dataverse 参考价设置") })} className="text-[11px] text-brand inline-flex items-center gap-1 hover:underline"><Wand2 size={11} />{L(`ใช้ ${formatTHB(ref, false)}`, `Use ${formatTHB(ref, false)}`, `使用 ${formatTHB(ref, false)}`)}</button>
-                                : <button onClick={() => onListPrice(p)} className="text-[11px] text-brand hover:underline">{L("ตั้งราคา", "Set price", "定价")}</button>) : null}
-                            </span>
-                          )}
-                        </td>
-                        <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap">
-                          {special ? <span title={p.rule_name ?? ""}><span className="font-semibold text-danger tnum">{formatTHB(cur, false)}</span>
-                            <span className={`block mt-0.5 text-[10px] px-1.5 py-px rounded inline-block ${PRICE_TYPE()[(p.price_type ?? "other") as PriceType]?.cls ?? ""}`}>{PRICE_TYPE()[(p.price_type ?? "other") as PriceType]?.label ?? p.rule_name}</span>
-                            {p.rule_ends_at ? <span className="block text-[10px] text-muted">{L("ถึง", "until", "至")} {new Date(p.rule_ends_at).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" })}</span> : null}</span>
-                            : <span className="text-muted text-[11.5px]">{price > 0 ? L("= ราคาหลัก", "= list", "= 标价") : "—"}</span>}
-                          {p.branch_rules ? <span className="block text-[10px] text-muted mt-0.5">+ {L(`เฉพาะสาขา ${p.branch_rules} กฎ`, `${p.branch_rules} branch rules`, `${p.branch_rules} 条门店规则`)}</span> : null}
-                        </td>
-                        <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">{ref ? <>{formatTHB(ref, false)}{cur ? <span className={`block text-[10.5px] ${below(p) ? "text-warn" : "text-muted"}`}>{cur >= ref ? "+" : ""}{(((cur - ref) / ref) * 100).toFixed(1)}%</span> : null}</> : <span className="text-muted">—</span>}</td>
-                        <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">{avg ? formatTHB(avg, false) : <span className="text-muted">—</span>}</td>
-                        {perms.cost ? <td className="border-b border-line/70 px-2 py-2 text-right whitespace-nowrap tnum">{p.cost != null ? formatTHB(p.cost, false) : "—"}{gp != null ? <span className={`block text-[10.5px] ${gp < 10 ? "text-danger" : "text-muted"}`}>GP {gp.toFixed(1)}%</span> : null}</td> : null}
-                        <td className="border-b border-line/70 px-2 py-2 text-center">{p.is_active ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-ok/10 text-ok">{L("เปิดขาย", "On sale", "在售")}</span> : <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface2 text-muted">{L("ปิด/รอตรวจ", "Off/pending", "未上架")}</span>}</td>
-                        <td className="border-b border-line/70 px-3 py-2 text-right whitespace-nowrap">
-                          <button onClick={() => onHistory(p)} title={L("ประวัติราคา", "Price history", "价格历史")} className="h-7 w-7 inline-grid place-items-center rounded-lg border border-line text-muted hover:text-brand hover:border-brand/40"><History size={13} /></button>
-                          {perms.period ? <button onClick={() => onRule([p.id], true)} className="ml-1 h-7 px-2 rounded-lg border border-line text-[11px] inline-flex items-center gap-1 hover:border-brand/50 hover:text-brand"><Tag size={12} />{L("ราคาช่วงเวลา", "Period", "时段价")}</button> : null}
-                          {perms.review ? <button onClick={() => onReview(p.id)} className="ml-1 h-7 px-2 rounded-lg border border-line text-[11px] inline-flex items-center gap-1 hover:border-brand/50 hover:text-brand"><ShieldCheck size={12} />{L("ตรวจ", "Review", "审核")}</button> : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
+                <tbody>{pageRows.map((p) => {
+                  const s = st(p.id), ref = n(s?.ref_price), avg = n(s?.avg_price_90d), price = n(p.price), cur = n(p.current_price), special = !!p.rule_id && cur !== price;
+                  const gp = showCost && p.cost != null && n(p.cost) > 0 && cur > 0 ? ((cur / 1.07 - n(p.cost)) / (cur / 1.07)) * 100 : null;
+                  const sc = schedBy.get(p.id), lc = ov?.last_change[p.id];
+                  const crit = p.is_active && price <= 0;
+                  return (
+                    <tr key={p.id} className={`group hover:bg-coral/[0.05] ${sel.has(p.id) ? "bg-coral/[0.07]" : crit ? "bg-danger/[0.03]" : ""}`}>
+                      <td className="border-b border-line/60 pl-3 pr-1 py-1.5"><input type="checkbox" checked={sel.has(p.id)} onChange={() => { const x = new Set(sel); if (x.has(p.id)) x.delete(p.id); else x.add(p.id); setSel(x); }} className="accent-[rgb(var(--c-coral))]" /></td>
+                      <td className="border-b border-line/60 px-1 py-1.5 w-[44px]"><button onClick={() => setBox(p)} className="w-9 h-9 rounded-lg overflow-hidden border border-line block hover:ring-2 hover:ring-coral/40"><SkuImage sku={p.sku} src={p.image_url} iconSize={13} className="w-full h-full" /></button></td>
+                      <td className="border-b border-line/60 px-2 py-1.5 max-w-[300px]"><p className="font-medium leading-snug truncate" translate="no" title={p.name_th}>{p.name_th}</p><p className="text-[10.5px] text-muted truncate" translate="no"><span className="font-mono">{p.sku}</span>{p.brand_id ? ` · ${bn.get(p.brand_id) ?? ""}` : ""}{showSales && n(s?.units_90d) ? ` · ${L(`ขาย 90ว ${formatInt(n(s?.units_90d))}`, `${formatInt(n(s?.units_90d))} sold/90d`, `90天 ${formatInt(n(s?.units_90d))}`)}` : ""}</p></td>
+                      <td className="border-b border-line/60 px-2 py-1.5 text-center whitespace-nowrap">{p.is_active ? <span className="text-[10.5px] px-1.5 py-px rounded-full bg-ok/12 text-ok">{L("เปิดขาย", "On sale", "在售")}</span> : <span className="text-[10.5px] px-1.5 py-px rounded-full bg-surface2 text-muted">{L("ปิดขาย", "Off", "未上架")}</span>}{crit ? <span className="block text-[10px] text-danger mt-0.5">{L("ไม่มีราคา!", "no price!", "无价格！")}</span> : null}</td>
+                      <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap bg-aqua/[0.08]">{price > 0
+                        ? <button disabled={!perms.list} onClick={() => onListPrice(p)} className={`tnum font-semibold inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ${perms.list ? "hover:bg-coral/10 hover:text-[#4B3FB8]" : ""}`}>{formatTHB(price, false)}{perms.list ? <Pencil size={10} className="opacity-0 group-hover:opacity-60" /> : null}</button>
+                        : <span className="inline-flex flex-col items-end gap-0.5"><span className="text-[10.5px] px-1.5 py-px rounded-full bg-warn/12 text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span>{perms.list ? (ref && showRef ? <button onClick={() => onListPrice(p, { price: ref, reason: L("ตั้งตามราคาอ้างอิง Dataverse", "Set from Dataverse reference price", "按 Dataverse 参考价设置") })} className="text-[10.5px] text-[#4B3FB8] hover:underline inline-flex items-center gap-0.5"><Wand2 size={10} />{L(`ใช้ ${formatTHB(ref, false)}`, `Use ${formatTHB(ref, false)}`, `用 ${formatTHB(ref, false)}`)}</button> : <button onClick={() => onListPrice(p)} className="text-[10.5px] text-[#4B3FB8] hover:underline">{L("ตั้งราคา", "Set", "定价")}</button>) : null}</span>}</td>
+                      <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap bg-aqua/[0.08]">{special ? <span title={p.rule_name ?? ""}><span className="font-semibold text-danger tnum">{formatTHB(cur, false)}</span><span className={`block text-[10px] px-1 rounded ${PRICE_TYPE()[(p.price_type ?? "other") as PriceType]?.cls ?? ""} truncate max-w-[130px] ml-auto`}>{p.rule_name}</span>{p.rule_ends_at ? <span className="block text-[10px] text-muted">{L("ถึง", "until", "至")} {new Date(p.rule_ends_at).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short" })}</span> : null}</span> : <span className="text-muted text-[11px]">{price > 0 ? L("= ราคาหลัก", "= list", "= 标价") : "—"}</span>}{p.branch_rules ? <span className="block text-[10px] text-muted">+{L(`เฉพาะสาขา ${p.branch_rules} กฎ`, `${p.branch_rules} branch rules`, `${p.branch_rules} 门店规则`)}</span> : null}</td>
+                      <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap bg-lavender/[0.15]">{sc ? <span title={sc.reason}><b className="tnum text-[#4B3FB8]">{formatTHB(Number(sc.price), false)}</b><span className="block text-[10px] text-muted">{new Date(sc.effective_at).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></span> : <span className="text-muted">—</span>}</td>
+                      {showRef ? <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap tnum bg-mint/[0.12]">{ref ? <>{formatTHB(ref, false)}{cur ? <span className={`block text-[10px] ${below(p) ? "text-warn" : "text-muted"}`}>{cur >= ref ? "+" : ""}{(((cur - ref) / ref) * 100).toFixed(0)}%</span> : null}</> : <span className="text-muted">—</span>}</td> : null}
+                      {showAvg ? <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap tnum bg-mint/[0.12]">{avg ? formatTHB(avg, false) : <span className="text-muted">—</span>}</td> : null}
+                      {showCost ? <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap tnum bg-peach/[0.12]">{n(p.cost) > 0 ? formatTHB(n(p.cost), false) : <span className="text-muted">—</span>}{gp != null ? <span className={`block text-[10px] ${gp < 5 ? "text-danger" : "text-muted"}`}>GP {gp.toFixed(1)}%</span> : null}</td> : null}
+                      <td className="border-b border-line/60 px-2 py-1.5 text-[11px] text-muted whitespace-nowrap max-w-[170px]" title={lc?.reason ?? ""}>{lc ? <><span className="block">{new Date(lc.at).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit" })}{lc.actor && ov?.names[lc.actor] ? ` · ${ov.names[lc.actor]}` : ""}</span><span className="block truncate">{lc.before != null && lc.after != null ? `${formatTHB(lc.before, false)} → ${formatTHB(lc.after, false)}` : ""}{lc.kind === "list_schedule" ? ` (${L("ล่วงหน้า", "scheduled", "预设")})` : ""}</span></> : "—"}</td>
+                      <td className="border-b border-line/60 px-2 py-1.5 text-right whitespace-nowrap">
+                        <button onClick={() => onHistory(p)} title={L("ประวัติราคา", "Price history", "价格历史")} className="h-7 w-7 inline-grid place-items-center rounded-lg border border-line text-muted hover:text-ink"><History size={13} /></button>
+                        {perms.period ? <button onClick={() => onRule([p.id], true)} className="ml-1 h-7 px-2 rounded-lg border border-line text-[11px] inline-flex items-center gap-1 hover:border-coral/50"><TrendingDown size={12} />{L("โปร", "Promo", "促销")}</button> : null}
+                        {perms.review ? <button onClick={() => onReview(p.id)} className="ml-1 h-7 px-2 rounded-lg border border-line text-[11px] inline-flex items-center gap-1 hover:border-coral/50"><ShieldCheck size={12} />{L("ตรวจ", "Review", "审核")}</button> : null}
+                      </td>
+                    </tr>);
+                })}</tbody>
               </table>
               {!rows.length ? <p className="text-center text-sm text-muted py-12">{L("ไม่พบสินค้าตามตัวกรอง", "No products match", "没有符合的商品")}</p> : null}
             </div>
-            <div className="px-4 py-2 border-t border-line text-[11px] text-muted">{L(`${formatInt(rows.length)} / ${formatInt(products.length)} รายการ · เรียง: ยังไม่มีราคาก่อน แล้วตามยอดขาย 90 วัน`, `${formatInt(rows.length)} / ${formatInt(products.length)} · sorted: missing price first, then 90-day sales`, `${formatInt(rows.length)} / ${formatInt(products.length)} · 排序：无价格优先，再按 90 天销售`)}</div>
+            <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-brand to-[#2B3F7A] text-white/90 text-[12px]">
+              <span className="tnum">{rows.length ? L(`แถว ${formatInt(page * PAGE + 1)}–${formatInt(Math.min(rows.length, (page + 1) * PAGE))} จาก ${formatInt(rows.length)}`, `Rows ${formatInt(page * PAGE + 1)}–${formatInt(Math.min(rows.length, (page + 1) * PAGE))} of ${formatInt(rows.length)}`, `${formatInt(page * PAGE + 1)}–${formatInt(Math.min(rows.length, (page + 1) * PAGE))} / ${formatInt(rows.length)}`) : ""} · {L("เรียง: ยังไม่มีราคาก่อน แล้วตามยอดขาย 90 วัน", "Sorted: no price first, then 90-day sales", "排序：无价格优先")}</span>
+              <span className="ml-auto inline-flex items-center gap-1"><button disabled={!page} onClick={() => setPage(page - 1)} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">‹</button><span className="tnum">{page + 1} / {pages}</span><button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)} className="h-7 px-2 rounded-md hover:bg-white/15 disabled:opacity-40">›</button></span>
+            </div>
           </div>
 
           {sel.size ? (
             <div className="sticky bottom-3 z-20 mx-auto max-w-3xl rounded-2xl border border-line bg-surface shadow-pop px-4 py-2.5 flex flex-wrap items-center gap-2">
               <span className="text-[13px] font-semibold mr-auto">{L(`เลือก ${sel.size} รายการ`, `${sel.size} selected`, `已选 ${sel.size} 项`)}</span>
               {perms.period ? <button onClick={() => onRule([...sel], false)} className="h-9 px-3 rounded-xl bg-ink text-surface text-[12.5px] inline-flex items-center gap-1.5"><Tag size={14} />{L("ตั้งราคาช่วงเวลา", "Set period price", "设置时段价")}</button> : null}
-              {perms.list ? <button disabled={!withRef.length} onClick={() => setBulk({ items: withRef.map((p) => ({ p, to: n(st(p.id)?.ref_price) })) })} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:border-brand/50 disabled:opacity-40" title={L("ตั้งราคาหลัก = ราคาอ้างอิง Dataverse (เฉพาะที่มีราคาอ้างอิง)", "Set list price = Dataverse reference (items with a reference only)", "标价 = 参考价")}><Wand2 size={14} />{L(`ใช้ราคาอ้างอิง (${withRef.length})`, `Use reference (${withRef.length})`, `使用参考价（${withRef.length}）`)}</button> : null}
+              {perms.list && showRef ? <button disabled={!withRef.length} onClick={() => setBulk({ items: withRef.map((p) => ({ p, to: n(st(p.id)?.ref_price) })) })} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40"><Wand2 size={14} />{L(`ใช้ราคาอ้างอิงเป็นราคาหลัก (${withRef.length})`, `Use reference as list price (${withRef.length})`, `用参考价（${withRef.length}）`)}</button> : null}
               <button onClick={() => setSel(new Set())} className="h-9 w-9 grid place-items-center rounded-xl text-muted hover:text-ink"><X size={16} /></button>
             </div>
           ) : null}

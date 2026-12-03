@@ -22,6 +22,7 @@ import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { CatalogTable } from "@/components/admin/catalog-table";
 import { PricingWorkspace } from "@/components/admin/pricing-workspace";
 import { PriceSheet } from "@/components/admin/price-sheet";
+import { PriceLogTab } from "@/components/admin/price-log-tab";
 
 type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
@@ -127,7 +128,7 @@ function ProductsLive() {
         sub={sub} onSub={(x) => setTab("pricing", x)} onReload={() => void load()}
         sheetView={<PriceSheet data={view} initialIds={sheetIds} initialDraft={sp.get("draft")} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}
-        historyView={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />}
+        historyView={<PriceLogTab batches={<PriceHistoryTab canEdit={!!perms && (perms.period || perms.list)} onChanged={() => void load()} />} />}
         onListPrice={(p, preset) => setListEdit({ ...(p as P), ...(preset ? { presetPrice: preset.price, presetReason: preset.reason } : {}) })}
         onRule={(ids, locked) => setRuleDraft({ scope: "sku", product_ids: ids, locked })} onHistory={(p) => setTimeline(p as P)} onReview={setReviewId} /> : null}
       {tab === "stock" ? <BranchStockTab /> : null}
@@ -159,79 +160,135 @@ function Kpi({ icon, tint, label, value, sub }: { icon: React.ReactNode; tint: s
 
 // ═════════════ แท็บสินค้า ═════════════
 // ═════════════ แท็บราคาช่วงเวลา ═════════════
+type RuleStat = { rule_id: string; affected: number; priced: number; active: number; winning: number; eval_at: string; sample: { id: string; sku: string; name: string; list: number; active: boolean; rule_price: number | null; win: boolean | null; win_name: string | null; eff: number }[] };
+// ราคาช่วงเวลา / โปร — แต่ละกฎ: สถานะ · แถบเวลาในเดือน · ขอบเขต · สาขา · "มีผลจริงกี่สินค้า และถ้าไม่มีผลเพราะอะไร" · ตัวอย่างสินค้า (ชนะ/ถูกกฎไหนทับ)
 function PeriodTab({ data, onEdit, onChanged }: { data: Data; onEdit: (r: Partial<PriceRule>) => void; onChanged: () => void }) {
   const { L, locale } = useI18n();
   const toast = useToast();
   const [month, setMonth] = useState(() => { const d = new Date(Date.now() + 7 * 3600000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
-  const [rules, setRules] = useState<PriceRule[] | null>(null), [names, setNames] = useState<Record<string, string>>({});
+  const [rules, setRules] = useState<PriceRule[] | null>(null), [names, setNames] = useState<Record<string, string>>({}), [stats, setStats] = useState<Record<string, RuleStat>>({}), [brNames, setBrNames] = useState<Record<string, string>>({});
+  const [ph, setPh] = useState<"all" | "live" | "upcoming" | "paused" | "ended">("all"), [type, setType] = useState(""), [q, setQ] = useState(""), [open, setOpen] = useState<string | null>(null);
   const range = useMemo(() => { const [y, m] = month.split("-").map(Number); const last = new Date(Date.UTC(y, m, 0)).getUTCDate(); return { from: bkkStart(`${month}-01`), to: bkkEndExclusive(`${month}-${String(last).padStart(2, "0")}`) }; }, [month]);
   const load = useCallback(async () => {
     setRules(null);
     const r = await fetch(`/api/admin/pricing?view=rules&from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`, { cache: "no-store" });
     const j = await r.json(); if (!r.ok) { toast.push({ tone: "danger", title: j.error }); setRules([]); return; }
-    setRules(j.rules); setNames(j.names);
+    setRules(j.rules); setNames(j.names ?? {}); setStats(j.stats ?? {}); setBrNames(j.branch_names ?? {});
   }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, [load]);
-  const shift = (d: number) => { const [y, m] = month.split("-").map(Number); const n = new Date(Date.UTC(y, m - 1 + d, 1)); setMonth(`${n.getUTCFullYear()}-${String(n.getUTCMonth() + 1).padStart(2, "0")}`); };
+  const shift = (d: number) => { const [y, m] = month.split("-").map(Number); const x = new Date(Date.UTC(y, m - 1 + d, 1)); setMonth(`${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, "0")}`); };
   const monthLabel = new Date(`${month}-15T00:00:00Z`).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { month: "long", year: "numeric" });
   const now = Date.now();
   const phase = (r: PriceRule) => r.status === "paused" ? "paused" : Date.parse(r.ends_at) <= now ? "ended" : Date.parse(r.starts_at) > now ? "upcoming" : "live";
-  const PH: Record<string, [string, "ok" | "info" | "neutral" | "warn"]> = { live: [L("กำลังใช้", "Live", "生效中"), "ok"], upcoming: [L("รอเริ่ม", "Upcoming", "待开始"), "info"], ended: [L("หมดแล้ว", "Ended", "已结束"), "neutral"], paused: [L("หยุดชั่วคราว", "Paused", "已暂停"), "warn"] };
+  const PH: Record<string, [string, string]> = { live: [L("กำลังใช้", "Live", "生效中"), "bg-ok/12 text-ok"], upcoming: [L("รอเริ่ม", "Upcoming", "待开始"), "bg-sky-500/12 text-sky-600"], paused: [L("หยุดอยู่", "Paused", "已暂停"), "bg-warn/15 text-warn"], ended: [L("หมดแล้ว", "Ended", "已结束"), "bg-surface2 text-muted"] };
   const bn = new Map(data.brands.map((b) => [b.id, b.name])), cn = new Map(data.categories.map((c) => [c.id, c.name])), pn = new Map(data.products.map((p) => [p.id, p]));
   const dt = (iso: string, end = false) => new Date(toBkkYmd(iso, end) + "T00:00:00").toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short" });
   async function setStatus(r: PriceRule, status: PriceRule["status"]) {
+    if (status === "cancelled" && !confirm(L(`ยกเลิก “${r.name}”? หน้าร้านกลับไปใช้ราคาหลักทันที`, `Cancel “${r.name}”? POS returns to list price.`, `取消“${r.name}”？`))) return;
     const res = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save_rule", rule: { ...r, status } }) });
     const j = await res.json(); if (!res.ok) { toast.push({ tone: "danger", title: j.error }); return; }
-    toast.push({ tone: "ok", title: status === "active" ? L("เปิดใช้ราคาแล้ว", "Price resumed", "价格已恢复") : status === "paused" ? L("หยุดราคาชั่วคราว — หน้าร้านกลับไปใช้ราคาหลัก", "Paused — POS uses list price", "已暂停 — 门店恢复标价") : L("ยกเลิกแล้ว", "Cancelled", "已取消") });
+    toast.push({ tone: "ok", title: status === "active" ? L("เปิดใช้ราคาแล้ว", "Price resumed", "价格已恢复") : status === "paused" ? L("หยุดราคาชั่วคราว — หน้าร้านกลับไปใช้ราคาหลัก", "Paused — POS uses list price", "已暂停") : L("ยกเลิกแล้ว", "Cancelled", "已取消") });
     void load(); onChanged();
   }
   function duplicateNextMonth(r: PriceRule) {
-    const s = new Date(r.starts_at), e = new Date(r.ends_at);
-    const add = (d: Date) => { const n = new Date(d); n.setUTCMonth(n.getUTCMonth() + 1); return n.toISOString(); };
-    onEdit({ ...r, id: undefined, version: undefined, status: "active", name: `${r.name} (${L("ต่อ", "next", "续")})`, starts_at: add(s), ends_at: add(e) });
+    const add = (d: string) => { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + 1); return x.toISOString(); };
+    onEdit({ ...r, id: undefined, version: undefined, status: "active", name: `${r.name} (${L("ต่อ", "next", "续")})`, starts_at: add(r.starts_at), ends_at: add(r.ends_at) });
   }
-  const groups = (["live", "upcoming", "paused", "ended"] as const).map((k) => [k, (rules ?? []).filter((r) => phase(r) === k)] as const).filter(([, l]) => l.length);
+  const all = rules ?? [];
+  const list = all.filter((r) => (ph === "all" || phase(r) === ph) && (!type || r.price_type === type) && (!q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase())));
+  const cnt = (k: string) => all.filter((r) => phase(r) === k).length;
+  const endSoon = all.filter((r) => phase(r) === "live" && Date.parse(r.ends_at) - now < 7 * 86400_000).length;
+  const winning = all.filter((r) => phase(r) === "live").reduce((a, r) => a + (stats[r.id]?.winning ?? 0), 0);
+  const ms = Date.parse(range.from), me = Date.parse(range.to), pct = (t: number) => Math.max(0, Math.min(100, ((t - ms) / (me - ms)) * 100));
+  const diag = (r: PriceRule, s?: RuleStat): [string, string] | null => {
+    if (!s) return null;
+    if (r.status === "paused") return [L("หยุดอยู่ — หน้าร้านใช้ราคาหลัก", "Paused — POS uses list price", "已暂停"), "text-warn"];
+    if (!s.affected) return [L("ไม่มีสินค้าในขอบเขตนี้", "No products in scope", "范围内无商品"), "text-danger"];
+    if (!s.priced) return [L("สินค้าในขอบเขตยังไม่มีราคาหลัก — กฎคิดราคาไม่ได้ (ตั้งราคาหลักก่อน)", "Products have no list price — rule can't apply", "商品无标价 — 规则无法计算"), "text-danger"];
+    if (!s.winning) return [L("ถูกกฎที่เจาะจงกว่า/เริ่มทีหลังทับทั้งหมด", "Fully overridden by more specific/later rules", "被其他规则完全覆盖"), "text-danger"];
+    if (s.winning < s.priced) return [L(`ทับกับกฎอื่นบางส่วน — มีผล ${s.winning} จาก ${s.priced}`, `Partly overridden — applies to ${s.winning} of ${s.priced}`, `部分被覆盖`), "text-warn"];
+    if (!s.active) return [L("มีผลแต่สินค้าทั้งหมดยังปิดขาย", "Applies, but all products are off sale", "商品均未上架"), "text-warn"];
+    return [L("มีผลครบตามขอบเขต", "Applies to all in scope", "全部生效"), "text-ok"];
+  };
+  const T = (k: typeof ph, label: string, v: number, tone = "") => <button key={k} onClick={() => setPh(ph === k ? "all" : k)} className={`text-left rounded-2xl border px-3 py-2 ${ph === k ? "border-coral ring-2 ring-coral/25 bg-coral/[0.06]" : "border-line bg-surface hover:border-coral/50"}`}><p className="text-[11px] text-muted">{label}</p><p className={`text-[18px] font-bold tnum ${tone}`}>{formatInt(v)}</p></button>;
   return (
     <div className="space-y-3">
-      <div className="card px-4 py-3 flex flex-wrap items-center gap-2">
-        <button onClick={() => shift(-1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronLeft size={15} /></button>
-        <span className="text-sm font-semibold min-w-[140px] text-center">{monthLabel}</span>
-        <button onClick={() => shift(1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronRight size={15} /></button>
-        <span className="text-[11.5px] text-muted ml-2">{L("กฎราคาที่มีผลในเดือนนี้ · กฎที่เจาะจงกว่าชนะ (SKU > หมวด > ทั้งแบรนด์)", "Rules active in this month · more specific wins (SKU > category > brand)", "本月生效的价格规则 · 越具体优先（SKU > 类别 > 品牌）")}</span>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+        {T("live", L("กำลังใช้", "Live", "生效中"), cnt("live"), "text-ok")}{T("upcoming", L("รอเริ่ม", "Upcoming", "待开始"), cnt("upcoming"), "text-sky-600")}{T("paused", L("หยุดอยู่", "Paused", "已暂停"), cnt("paused"), "text-warn")}{T("ended", L("หมดแล้ว (เดือนนี้)", "Ended (this month)", "已结束"), cnt("ended"))}
+        <div className="rounded-2xl border border-line bg-surface px-3 py-2"><p className="text-[11px] text-muted">{L("หมดใน 7 วัน", "Ending in 7 days", "7 天内结束")}</p><p className={`text-[18px] font-bold tnum ${endSoon ? "text-warn" : ""}`}>{formatInt(endSoon)}</p></div>
+        <div className="rounded-2xl border border-line bg-surface px-3 py-2"><p className="text-[11px] text-muted">{L("สินค้าได้ราคาโปรตอนนี้", "Products on promo now", "促销中商品")}</p><p className="text-[18px] font-bold tnum text-danger">{formatInt(winning)}</p></div>
       </div>
-      {rules === null ? <Skeleton className="h-24" /> : !rules.length ? (
-        <div className="card"><EmptyState icon={<CalendarRange size={26} />} title={L("เดือนนี้ยังไม่มีราคาช่วงเวลา", "No period prices this month", "本月暂无时段价格")} body={L("ทุกสินค้าขายตามราคาหลัก", "All products sell at list price", "所有商品按标价销售")} /></div>
-      ) : groups.map(([k, list]) => (
-        <section key={k} className="space-y-2">
-          <p className="text-[11px] font-semibold text-muted px-0.5">{PH[k][0]} · {list.length}</p>
+      <div className="card px-3 py-2.5 flex flex-wrap items-center gap-2">
+        <button onClick={() => shift(-1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronLeft size={15} /></button>
+        <span className="text-sm font-semibold min-w-[130px] text-center">{monthLabel}</span>
+        <button onClick={() => shift(1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronRight size={15} /></button>
+        <div className="relative ml-2"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อโปร", "Search promo", "搜索促销")} className="w-44 h-8 pl-7 pr-2 rounded-lg border border-line bg-surface text-[12px]" /></div>
+        <select value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-[12px]"><option value="">{L("ทุกประเภท", "All types", "全部类型")}</option>{(Object.keys(PRICE_TYPE()) as PriceType[]).map((k) => <option key={k} value={k}>{PRICE_TYPE()[k].label}</option>)}</select>
+        <span className="text-[11px] text-muted ml-auto">{L("กติกา: SKU > หมวด > แบรนด์ · ระดับเดียวกันเริ่มทีหลังชนะ · ราคาหลัก 0 = กฎคิดไม่ได้", "Rule: SKU > category > brand · same level: later start wins · list price 0 = can't apply", "规则：SKU > 类别 > 品牌")}</span>
+      </div>
+      {rules === null ? <Skeleton className="h-24" /> : !list.length ? (
+        <div className="card"><EmptyState icon={<CalendarRange size={26} />} title={all.length ? L("ไม่มีกฎตามตัวกรอง", "No rules match", "无匹配规则") : L("เดือนนี้ยังไม่มีราคาช่วงเวลา", "No period prices this month", "本月暂无时段价格")} body={L("ทุกสินค้าขายตามราคาหลัก · ตั้งโปรได้จากแผงตั้งราคาสินค้า หรือปุ่ม “ตั้งราคารายกลุ่มสินค้า”", "All products sell at list price · create promos from the price panel or “Group pricing”", "所有商品按标价销售")} /></div>
+      ) : (
+        <div className="card overflow-hidden divide-y divide-line">
+          <div className="hidden md:grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_120px] gap-3 px-4 py-2 bg-brand text-white text-[11px] font-semibold">
+            <span>{L("ราคาโปร", "Promo", "促销")}</span><span>{L("ช่วงเวลา (แถบ = เดือนที่เลือก)", "Period (bar = selected month)", "时间")}</span><span>{L("ขอบเขต · สาขา", "Scope · branches", "范围 · 门店")}</span><span>{L("มีผลจริงไหม", "Actually applied?", "是否生效")}</span><span className="text-right">{L("จัดการ", "Actions", "操作")}</span>
+          </div>
           {list.map((r) => {
-            const T = PRICE_TYPE()[r.price_type];
-            const target = r.scope === "sku" ? (r.product_ids.length === 1 ? pn.get(r.product_ids[0])?.sku ?? "1 SKU" : L(`${r.product_ids.length} รายการ`, `${r.product_ids.length} SKUs`, `${r.product_ids.length} 个 SKU`))
+            const k = phase(r), T2 = PRICE_TYPE()[r.price_type], s = stats[r.id], dg = diag(r, s);
+            const target = r.scope === "sku" ? (r.product_ids.length === 1 ? pn.get(r.product_ids[0])?.sku ?? "1 SKU" : L(`${r.product_ids.length} SKU`, `${r.product_ids.length} SKUs`, `${r.product_ids.length} 个 SKU`))
               : r.scope === "category" ? `${L("หมวด", "Category", "类别")} ${cn.get(r.category_id ?? "") ?? "?"}${r.brand_id ? ` · ${bn.get(r.brand_id) ?? ""}` : ""}` : `${L("ทั้งแบรนด์", "Whole brand", "整个品牌")} ${bn.get(r.brand_id ?? "") ?? "?"}`;
-            const sample = r.scope === "sku" ? r.product_ids.slice(0, 3).map((id) => pn.get(id)).filter(Boolean) as P[] : data.products.filter((p) => r.scope === "category" ? p.category_id === r.category_id && (!r.brand_id || p.brand_id === r.brand_id) : p.brand_id === r.brand_id).slice(0, 3);
+            const s0 = pct(Date.parse(r.starts_at)), e0 = pct(Date.parse(r.ends_at)), nowP = pct(now);
             return (
-              <div key={r.id} className={`card px-4 py-3 flex flex-wrap items-start gap-3 ${k === "ended" ? "opacity-70" : ""}`}>
-                <span className={`h-10 w-10 rounded-xl grid place-items-center shrink-0 ${T.cls}`}><Tag size={17} /></span>
-                <div className="flex-1 min-w-[220px]">
-                  <p className="text-sm font-semibold flex flex-wrap items-center gap-1.5">{r.name}<span className={`text-[10.5px] px-1.5 py-px rounded ${T.cls}`}>{T.label}</span><Badge tone={PH[k][1]}>{PH[k][0]}</Badge></p>
-                  <p className="text-[12px] mt-0.5"><b>{describeRule(r)}</b>{r.mode !== "price" ? <span className="text-muted"> · {ROUNDING()[r.rounding].split(" (")[0]}</span> : null} · <span translate="no">{target}</span></p>
-                  <p className="text-[11.5px] text-muted mt-0.5">{dt(r.starts_at)} – {dt(r.ends_at, true)} · {r.branch_ids.length ? L(`${r.branch_ids.length} สาขา`, `${r.branch_ids.length} branches`, `${r.branch_ids.length} 家门店`) : L("ทุกสาขา", "All branches", "所有门店")} · {L("โดย", "by", "由")} {names[r.updated_by ?? r.created_by ?? ""] ?? "—"}</p>
-                  {sample.length ? <p className="text-[11px] mt-1 flex flex-wrap gap-x-3 gap-y-0.5" translate="no">{sample.map((p) => { const v = ruleValue(r.mode, Number(r.value), Number(p.price), r.rounding); return <span key={p.id}>{p.sku}: <span className="line-through text-muted">{baht(Number(p.price))}</span> → <b className="text-danger">{v != null ? baht(v) : "—"}</b></span>; })}</p> : null}
+              <div key={r.id} className={k === "ended" ? "opacity-75" : ""}>
+                <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)_120px] gap-3 px-4 py-3 items-center">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold flex flex-wrap items-center gap-1.5"><span className="truncate">{r.name}</span><span className={`text-[10px] px-1.5 py-px rounded ${PH[k][1]}`}>{PH[k][0]}</span></p>
+                    <p className="text-[12px] mt-0.5"><span className={`text-[10.5px] px-1.5 py-px rounded mr-1 ${T2?.cls ?? ""}`}>{T2?.label}</span><b>{describeRule(r)}</b>{r.mode !== "price" ? <span className="text-muted"> · {ROUNDING()[r.rounding].split(" (")[0]}</span> : null}</p>
+                    <p className="text-[10.5px] text-muted mt-0.5">{L("สร้างโดย", "by", "创建")} {names[r.created_by ?? ""] ?? "—"}{r.updated_by && r.updated_by !== r.created_by ? ` · ${L("แก้ล่าสุด", "edited by", "修改")} ${names[r.updated_by] ?? ""}` : ""}{r.note ? ` · ${r.note}` : ""}</p>
+                  </div>
+                  <div>
+                    <p className="text-[12px] tnum">{dt(r.starts_at)} – {dt(r.ends_at, true)} <span className="text-muted text-[11px]">({Math.max(1, Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 86400_000))} {L("วัน", "days", "天")})</span></p>
+                    <div className="relative h-2 mt-1.5 rounded-full bg-surface2 overflow-hidden">
+                      <div className={`absolute top-0 h-full rounded-full ${k === "live" ? "bg-ok" : k === "upcoming" ? "bg-sky-500" : k === "paused" ? "bg-warn" : "bg-muted/40"}`} style={{ left: `${s0}%`, width: `${Math.max(1.5, e0 - s0)}%` }} />
+                      {nowP > 0 && nowP < 100 ? <div className="absolute top-[-2px] h-3 w-0.5 bg-danger" style={{ left: `${nowP}%` }} title={L("วันนี้", "today", "今天")} /> : null}
+                    </div>
+                  </div>
+                  <div className="text-[12px] min-w-0"><p className="truncate" translate="no">{target}</p><p className="text-[11px] text-muted truncate" title={r.branch_ids.map((b) => brNames[b] ?? b).join(", ")}>{r.branch_ids.length ? `${L(`${r.branch_ids.length} สาขา`, `${r.branch_ids.length} branches`, `${r.branch_ids.length} 家`)}: ${r.branch_ids.slice(0, 2).map((b) => brNames[b] ?? "?").join(", ")}${r.branch_ids.length > 2 ? "…" : ""}` : L("ทุกสาขา", "All branches", "所有门店")}</p></div>
+                  <div className="text-[11.5px]">
+                    {s ? <>
+                      <p className="tnum flex flex-wrap gap-x-2"><span title={L("สินค้าในขอบเขตกฎ", "In scope", "范围内")}>{L("ขอบเขต", "scope", "范围")} <b>{formatInt(s.affected)}</b></span><span title={L("มีราคาหลัก > 0", "Has list price", "有标价")}>{L("มีราคา", "priced", "有价")} <b>{formatInt(s.priced)}</b></span><span title={L("เปิดขาย", "On sale", "在售")}>{L("เปิดขาย", "on sale", "在售")} <b>{formatInt(s.active)}</b></span><span title={L("ตัวคิดราคาเลือกกฎนี้จริง", "Engine picks this rule", "实际生效")}>{L("ได้ราคานี้", "applied", "生效")} <b className={s.winning ? "text-ok" : "text-danger"}>{formatInt(s.winning)}</b></span></p>
+                      {dg ? <p className={`mt-0.5 ${dg[1]}`}>{dg[0]}</p> : null}
+                    </> : <span className="text-muted">—</span>}
+                  </div>
+                  <div className="flex items-center justify-end gap-1">
+                    <IconBtn title={open === r.id ? L("ซ่อนรายละเอียด", "Hide details", "收起") : L("ดูสินค้าที่ได้ราคานี้", "Show products", "查看商品")} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? <ChevronLeft size={14} className="rotate-90" /> : <ChevronRight size={14} className="rotate-90" />}</IconBtn>
+                    {data.perms.period ? <>
+                      {k !== "ended" ? <IconBtn title={L("แก้ไข", "Edit", "编辑")} onClick={() => onEdit(r)}><Pencil size={14} /></IconBtn> : null}
+                      <IconBtn title={L("ทำซ้ำเดือนถัดไป", "Duplicate to next month", "复制到下个月")} onClick={() => duplicateNextMonth(r)}><Copy size={14} /></IconBtn>
+                      {k === "live" || k === "upcoming" ? <IconBtn title={L("หยุดชั่วคราว", "Pause", "暂停")} onClick={() => void setStatus(r, "paused")}><Pause size={14} /></IconBtn> : null}
+                      {k === "paused" ? <IconBtn title={L("ใช้ต่อ", "Resume", "恢复")} onClick={() => void setStatus(r, "active")}><Play size={14} /></IconBtn> : null}
+                      {k !== "ended" ? <IconBtn title={L("ยกเลิกกฎ", "Cancel rule", "取消规则")} onClick={() => void setStatus(r, "cancelled")}><X size={14} /></IconBtn> : null}
+                    </> : null}
+                  </div>
                 </div>
-                {data.perms.period ? (
-                  <div className="flex items-center gap-1">
-                    {k !== "ended" ? <IconBtn title={L("แก้ไข", "Edit", "编辑")} onClick={() => onEdit(r)}><Pencil size={14} /></IconBtn> : null}
-                    <IconBtn title={L("ทำซ้ำเดือนถัดไป", "Duplicate to next month", "复制到下个月")} onClick={() => duplicateNextMonth(r)}><Copy size={14} /></IconBtn>
-                    {k === "live" || k === "upcoming" ? <IconBtn title={L("หยุดชั่วคราว", "Pause", "暂停")} onClick={() => void setStatus(r, "paused")}><Pause size={14} /></IconBtn> : null}
-                    {k === "paused" ? <IconBtn title={L("ใช้ต่อ", "Resume", "恢复")} onClick={() => void setStatus(r, "active")}><Play size={14} /></IconBtn> : null}
-                    {k !== "ended" ? <IconBtn title={L("ยกเลิกกฎ", "Cancel rule", "取消规则")} onClick={() => void setStatus(r, "cancelled")}><X size={14} /></IconBtn> : null}
+                {open === r.id && s ? (
+                  <div className="px-4 pb-3">
+                    <div className="rounded-xl border border-line overflow-auto max-h-72">
+                      <table className="w-full text-[12px]"><thead className="sticky top-0 bg-surface2 text-[10.5px] text-muted"><tr><th className="text-left font-medium px-2 py-1.5">SKU</th><th className="text-left font-medium px-2">{L("สินค้า", "Product", "商品")}</th><th className="text-right font-medium px-2">{L("ราคาหลัก", "List", "标价")}</th><th className="text-right font-medium px-2">{L("ราคาตามกฎนี้", "This rule", "本规则价")}</th><th className="text-right font-medium px-2">{L("ราคาที่หน้าร้านใช้", "POS uses", "门店实际")}</th><th className="text-left font-medium px-2">{L("ผล", "Result", "结果")}</th></tr></thead>
+                        <tbody className="divide-y divide-line/60">{s.sample.map((x) => (
+                          <tr key={x.id}><td className="px-2 py-1 font-mono text-[11px]" translate="no">{x.sku}</td><td className="px-2 truncate max-w-[240px]" translate="no">{x.name}{!x.active ? <span className="ml-1 text-[10px] text-muted">({L("ปิดขาย", "off", "未上架")})</span> : null}</td>
+                            <td className="px-2 text-right tnum">{Number(x.list) > 0 ? formatTHB(Number(x.list), false) : <span className="text-danger">0</span>}</td><td className="px-2 text-right tnum">{x.rule_price != null ? formatTHB(Number(x.rule_price), false) : "—"}</td><td className="px-2 text-right tnum font-semibold">{Number(x.eff) > 0 ? formatTHB(Number(x.eff), false) : "—"}</td>
+                            <td className="px-2 text-[11px]">{x.win ? <span className="text-ok">{L("ได้ราคานี้", "Applied", "生效")}</span> : !(Number(x.list) > 0) ? <span className="text-danger">{L("ไม่มีราคาหลัก", "No list price", "无标价")}</span> : x.win_name ? <span className="text-warn">{L(`ถูก “${x.win_name}” ทับ`, `Overridden by “${x.win_name}”`, `被“${x.win_name}”覆盖`)}</span> : <span className="text-muted">{r.status === "paused" ? L("หยุดอยู่", "Paused", "已暂停") : L("ไม่มีผล ณ เวลานี้", "Not applied", "未生效")}</span>}</td></tr>))}</tbody></table>
+                      {s.affected > s.sample.length ? <p className="text-center text-[11px] text-muted py-1.5">{L(`แสดง ${s.sample.length} จาก ${formatInt(s.affected)} สินค้า (ที่ได้ราคานี้ขึ้นก่อน)`, `Showing ${s.sample.length} of ${formatInt(s.affected)}`, `显示 ${s.sample.length} / ${formatInt(s.affected)}`)}</p> : null}
+                    </div>
+                    <p className="text-[10.5px] text-muted mt-1">{L(`ประเมิน ณ ${new Date(s.eval_at).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${r.branch_ids.length ? " · ที่สาขาแรกของกฎ" : ""}`, `Evaluated at ${new Date(s.eval_at).toLocaleString("en-GB")}`, `评估时间 ${new Date(s.eval_at).toLocaleString("zh-CN")}`)}</p>
                   </div>
                 ) : null}
               </div>
             );
           })}
-        </section>
-      ))}
+        </div>
+      )}
     </div>
   );
 }
