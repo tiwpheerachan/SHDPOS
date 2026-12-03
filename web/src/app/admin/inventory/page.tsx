@@ -17,7 +17,7 @@ import { formatTHB, formatInt } from "@/lib/money";
 import { stockView } from "@/lib/stock";
 import { can, visibleBranchIds } from "@/lib/permissions";
 import { coordOf, haversineKm, fmtKm } from "@/lib/geo";
-import { ProductStockDrawer } from "@/components/admin/product-stock-drawer";
+import { StockTraceDrawer } from "@/components/admin/stock-trace-drawer";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { StockTabs } from "@/components/admin/stock-insights";
 
@@ -404,15 +404,8 @@ function ProductStockList() {
         </section>
       )}
 
-      <ProductStockDrawer
-        product={detailProduct}
-        open={!!detailProduct}
-        onClose={() => setDetailId(null)}
-        branches={uniqBranches}
-        stock={stock}
-        brandName={detailProduct ? brandName(detailProduct.brand_id) : null}
-        showCost={showCost}
-      />
+      {/* ตามรอยรายสินค้า (ข้อมูลเซิร์ฟเวอร์): อยู่สาขาไหน ทั้งอยู่และออก · ล็อต/อายุ · SN ทุกตัว → เส้นทางรายชิ้น */}
+      {detailProduct ? <StockTraceDrawer target={{ kind: "product", id: detailProduct.id, label: detailProduct.sku }} onClose={() => setDetailId(null)} /> : null}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { branchDetail, productDetail, serialJourney } from "@/lib/server/stock-trace";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,6 +56,9 @@ export async function GET(req: NextRequest) {
       return reply({ rows, total: rows[0]?.total ?? 0, employees: e.data ?? [], branches: b.data ?? [] });
     }
 
+    if (kind === "branch_detail") { if (!br) return reply({ error: "เลือกสาขา" }, 400); return reply(await branchDetail(sb, br, cost)); }
+    if (kind === "product_detail") { const pid = sp.get("product") ?? ""; if (!UUID.test(pid)) return reply({ error: "สินค้าไม่ถูกต้อง" }, 400); return reply(await productDetail(sb, pid, scope, cost)); }
+    if (kind === "serial") { const sn = (sp.get("sn") ?? "").trim().slice(0, 120); if (!sn) return reply({ error: "ระบุ SN" }, 400); return reply(await serialJourney(sb, sn, allowed)); }
     if (kind === "daily") { // กราฟรายวันของสินค้าเดียว (หน้าสมุดเข้า-ออก)
       const product = sp.get("product");
       const r = await sb.rpc("pos_stock_daily", { p_branches: scope, p_from: from, p_to: today, p_product: product && UUID.test(product) ? product : null });

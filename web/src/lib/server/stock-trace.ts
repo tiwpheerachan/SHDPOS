@@ -1,0 +1,138 @@
+// =====================================================================
+// ตามรอยสต๊อก (ฝั่งเซิร์ฟเวอร์) — สาขา / สินค้า / SN รายชิ้น
+//   อายุสต๊อก: สินค้ามี SN = นับจากวันรับเข้าของ SN · ไม่มี SN = เข้าก่อน-ออกก่อน (FIFO) จากสมุดเข้า-ออก (v_stock_history)
+//   เส้นทาง SN: การเคลื่อนไหวคลังกลาง (รับ/ส่งโอน/ปรับ) + ขาย + คืน + สถานะปัจจุบัน
+// =====================================================================
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+type SB = ReturnType<typeof supabaseAdmin>;
+export type Hist = { branch_id: string; product_id: string; type: string; qty_delta: number; ref_no: string | null; note: string | null; occurred_at: string };
+export type Layer = { at: string; qty: number; type: string; ref_no: string | null };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function pageAll<T>(q: (f: number, t: number) => any): Promise<T[]> {
+  const out: T[] = [];
+  for (let f = 0; ; f += 1000) { const r = (await q(f, f + 999)) as { data: T[] | null; error: { message: string } | null }; if (r.error) throw Error(r.error.message); out.push(...(r.data ?? [])); if ((r.data ?? []).length < 1000) break; }
+  return out;
+}
+
+/** ล็อตที่ยังเหลือ (FIFO): ทุกการเข้าเป็นล็อต การออกตัดล็อตเก่าก่อน */
+export function fifoLayers(rows: Hist[]): Layer[] {
+  const layers: Layer[] = [];
+  for (const r of [...rows].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))) {
+    const q = Number(r.qty_delta);
+    if (q > 0) layers.push({ at: r.occurred_at, qty: q, type: r.type, ref_no: r.ref_no });
+    else { let need = -q; while (need > 0 && layers.length) { const l = layers[0]; const take = Math.min(l.qty, need); l.qty -= take; need -= take; if (l.qty <= 0.0005) layers.shift(); } }
+  }
+  return layers.filter((l) => l.qty > 0.0005);
+}
+const days = (iso: string | null) => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400_000)) : null);
+
+function summarize(rows: Hist[], since: string) {
+  const ins = rows.filter((r) => r.qty_delta > 0), outs = rows.filter((r) => r.qty_delta < 0);
+  const sum = (xs: Hist[], f?: (r: Hist) => boolean) => xs.filter((r) => !f || f(r)).reduce((s, r) => s + Math.abs(Number(r.qty_delta)), 0);
+  const first = ins.reduce<string | null>((m, r) => (!m || r.occurred_at < m ? r.occurred_at : m), null);
+  const lastIn = ins.reduce<string | null>((m, r) => (!m || r.occurred_at > m ? r.occurred_at : m), null);
+  const lastOut = outs.reduce<string | null>((m, r) => (!m || r.occurred_at > m ? r.occurred_at : m), null);
+  return { first_in: first, last_in: lastIn, last_out: lastOut, qty_in: sum(ins), qty_out: sum(outs), sold: sum(outs, (r) => r.type === "sale") - sum(ins, (r) => r.type === "return"),
+    transferred_out: sum(outs, (r) => r.type === "transfer_out"), received: sum(ins, (r) => ["transfer_in", "receive"].includes(r.type)), sold_recent: sum(outs, (r) => r.type === "sale" && r.occurred_at >= since) };
+}
+
+/** รายละเอียดสาขา: สินค้าทุกตัวที่เคยมี/มีอยู่ · จำนวน · SN · อายุ · รับเข้าเมื่อไร */
+export async function branchDetail(sb: SB, branch: string, cost: boolean) {
+  const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const [levels, hist, sers, br] = await Promise.all([
+    pageAll<{ product_id: string; qty_on_hand: number; qty_otwo: number; qty_reserved: number; qty_reserved_order: number; qty_quarantine: number; qty_held: number }>((f, t) => sb.from("stock_levels").select("product_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held").eq("branch_id", branch).order("product_id").range(f, t)),
+    pageAll<Hist>((f, t) => sb.from("v_stock_history").select("branch_id,product_id,type,qty_delta,ref_no,note,occurred_at").eq("branch_id", branch).order("occurred_at").range(f, t)),
+    pageAll<{ product_id: string; serial_no: string; status: string; received_at: string | null; updated_at: string }>((f, t) => sb.from("serials").select("product_id,serial_no,status,received_at,updated_at").eq("branch_id", branch).order("serial_no").range(f, t)),
+    sb.from("branches").select("id,code,name,name_th").eq("id", branch).maybeSingle(),
+  ]);
+  const pids = [...new Set([...levels.map((l) => l.product_id), ...hist.map((h) => h.product_id)])];
+  const prods = pids.length ? await pageAll<{ id: string; sku: string; name_th: string; image_url: string | null; track_serial: boolean; cost: number | null; brand_id: string | null }>((f, t) => sb.from("products").select("id,sku,name_th,image_url,track_serial,cost,brand_id").in("id", pids.slice(0, 2000)).order("id").range(f, t)) : [];
+  const P = new Map(prods.map((p) => [p.id, p]));
+  const LV = new Map(levels.map((l) => [l.product_id, l]));
+  const HG = new Map<string, Hist[]>(); for (const h of hist) { const a = HG.get(h.product_id); if (a) a.push(h); else HG.set(h.product_id, [h]); }
+  const SG = new Map<string, typeof sers>(); for (const x of sers) { const a = SG.get(x.product_id); if (a) a.push(x); else SG.set(x.product_id, [x]); }
+  const rows = pids.map((pid) => {
+    const l = LV.get(pid), H = HG.get(pid) ?? [], p = P.get(pid);
+    const onHand = Number(l?.qty_on_hand ?? 0);
+    const avail = l ? onHand + Number(l.qty_otwo || 0) - Number(l.qty_reserved || 0) - Number(l.qty_reserved_order || 0) - Number(l.qty_quarantine || 0) - Number(l.qty_held || 0) : 0;
+    const S = (SG.get(pid) ?? []).filter((s) => ["in_stock", "defective", "reserved"].includes(s.status));
+    const layers = p?.track_serial && S.length ? S.filter((s) => s.received_at).map((s) => ({ at: s.received_at!, qty: 1, type: "serial", ref_no: s.serial_no })).sort((a, b) => a.at.localeCompare(b.at)) : fifoLayers(H);
+    const oldest = layers[0]?.at ?? null;
+    const avgAge = layers.length ? Math.round(layers.reduce((s, x) => s + (days(x.at) ?? 0) * x.qty, 0) / Math.max(1, layers.reduce((s, x) => s + x.qty, 0))) : null;
+    return { product_id: pid, sku: p?.sku ?? "", name: p?.name_th ?? "", image_url: p?.image_url ?? null, brand_id: p?.brand_id ?? null, track_serial: !!p?.track_serial,
+      on_hand: onHand, available: Math.max(0, avail), reserved: Number(l?.qty_reserved ?? 0) + Number(l?.qty_reserved_order ?? 0), quarantine: Number(l?.qty_quarantine ?? 0), held: Number(l?.qty_held ?? 0), transit: Number(l?.qty_otwo ?? 0),
+      value: cost ? onHand * Number(p?.cost ?? 0) : null, ...summarize(H, since), oldest_at: oldest, oldest_days: days(oldest), avg_age_days: avgAge,
+      serials: S.map((s) => ({ serial_no: s.serial_no, status: s.status, received_at: s.received_at, age_days: days(s.received_at) })),
+      layers: layers.slice(0, 50).map((x) => ({ ...x, age_days: days(x.at) })) };
+  }).sort((a, b) => b.on_hand - a.on_hand || (b.last_out ?? "").localeCompare(a.last_out ?? ""));
+  return { branch: br.data, rows };
+}
+
+/** รายละเอียดสินค้า: อยู่สาขาไหน (ทั้งที่มีอยู่และเคยมี) · ล็อต/อายุ · SN ทุกตัว (รวมขายแล้ว/โอนออก) */
+export async function productDetail(sb: SB, product: string, scope: string[] | null, cost: boolean) {
+  const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const [p, levels, hist, sers] = await Promise.all([
+    sb.from("products").select("id,sku,name_th,image_url,track_serial,cost,price,brand_id").eq("id", product).maybeSingle(),
+    pageAll<{ branch_id: string; qty_on_hand: number; qty_otwo: number; qty_reserved: number; qty_reserved_order: number; qty_quarantine: number; qty_held: number }>((f, t) => { let q = sb.from("stock_levels").select("branch_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held").eq("product_id", product).order("branch_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
+    pageAll<Hist>((f, t) => { let q = sb.from("v_stock_history").select("branch_id,product_id,type,qty_delta,ref_no,note,occurred_at").eq("product_id", product).order("occurred_at").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
+    pageAll<{ serial_no: string; status: string; branch_id: string | null; received_at: string | null; sold_at: string | null; sold_order_id: string | null; updated_at: string; note: string | null }>((f, t) => sb.from("serials").select("serial_no,status,branch_id,received_at,sold_at,sold_order_id,updated_at,note").eq("product_id", product).order("serial_no").range(f, t)),
+  ]);
+  const bids = [...new Set([...levels.map((l) => l.branch_id), ...hist.map((h) => h.branch_id), ...sers.map((s) => s.branch_id).filter(Boolean) as string[]])].filter((b) => !scope || scope.includes(b));
+  const brs = bids.length ? (await sb.from("branches").select("id,code,name,name_th").in("id", bids)).data ?? [] : [];
+  const orderIds = [...new Set(sers.map((s) => s.sold_order_id).filter(Boolean) as string[])];
+  const orders = orderIds.length ? (await sb.from("orders").select("id,order_no,status").in("id", orderIds)).data ?? [] : [];
+  const branches = bids.map((bid) => {
+    const l = levels.find((x) => x.branch_id === bid), H = hist.filter((h) => h.branch_id === bid), b = brs.find((x) => x.id === bid);
+    const onHand = Number(l?.qty_on_hand ?? 0);
+    const S = sers.filter((s) => s.branch_id === bid && ["in_stock", "defective", "reserved"].includes(s.status));
+    const layers = p.data?.track_serial && S.length ? S.filter((s) => s.received_at).map((s) => ({ at: s.received_at!, qty: 1, type: "serial", ref_no: s.serial_no })).sort((a, c) => a.at.localeCompare(c.at)) : fifoLayers(H);
+    return { branch_id: bid, code: b?.code ?? "", name: b?.name_th || b?.name || "", on_hand: onHand, present: onHand > 0,
+      available: l ? Math.max(0, onHand + Number(l.qty_otwo || 0) - Number(l.qty_reserved || 0) - Number(l.qty_reserved_order || 0) - Number(l.qty_quarantine || 0) - Number(l.qty_held || 0)) : 0,
+      quarantine: Number(l?.qty_quarantine ?? 0), reserved: Number(l?.qty_reserved ?? 0) + Number(l?.qty_reserved_order ?? 0),
+      ...summarize(H, since), oldest_at: layers[0]?.at ?? null, oldest_days: days(layers[0]?.at ?? null), layers: layers.slice(0, 50).map((x) => ({ ...x, age_days: days(x.at) })),
+      serials_here: S.length };
+  }).filter((b) => b.on_hand !== 0 || b.qty_in > 0 || b.qty_out > 0 || b.serials_here > 0)
+    .sort((a, b) => Number(b.present) - Number(a.present) || b.on_hand - a.on_hand || (b.last_out ?? "").localeCompare(a.last_out ?? ""));
+  const brName = (id: string | null) => { const b = brs.find((x) => x.id === id); return b ? b.code : ""; };
+  return {
+    product: p.data ? { ...p.data, cost: cost ? p.data.cost : null } : null, branches,
+    serials: sers.filter((s) => !s.branch_id || !scope || scope.includes(s.branch_id)).map((s) => ({ ...s, branch_code: brName(s.branch_id), age_days: ["in_stock", "defective", "reserved"].includes(s.status) ? days(s.received_at) : null,
+      order_no: orders.find((o) => o.id === s.sold_order_id)?.order_no ?? null })),
+    totals: { on_hand: branches.reduce((s, b) => s + b.on_hand, 0), branches_present: branches.filter((b) => b.present).length, branches_ever: branches.length },
+  };
+}
+
+/** เส้นทาง SN รายชิ้น */
+export async function serialJourney(sb: SB, sn: string, scope: string[] | null) {
+  const s = await sb.from("serials").select("id,serial_no,status,branch_id,received_at,sold_at,sold_order_id,product_id,note,updated_at,products(sku,name_th)").eq("serial_no", sn).limit(5);
+  if (s.error) throw Error(s.error.message);
+  const ser = (s.data ?? [])[0] as unknown as { id: string; serial_no: string; status: string; branch_id: string | null; received_at: string | null; sold_at: string | null; sold_order_id: string | null; product_id: string; updated_at: string; products: { sku: string; name_th: string } | null } | undefined;
+  if (!ser) return { serial: null, events: [] };
+  if (scope && ser.branch_id && !scope.includes(ser.branch_id)) return { serial: null, events: [] };
+  const [ow, ois, rets] = await Promise.all([
+    sb.from("pos_ow_movements").select("branch_id,qty_on_hand,qty_quarantine,serial_status,ref,applied_at,move_key").contains("serials", [sn]).order("applied_at"),
+    sb.from("order_item_serials").select("order_item_id,order_items(order_id,orders(order_no,status,branch_id,created_at))").eq("serial_no", sn),
+    sb.from("return_items").select("return_id,condition,returns(return_no,kind,status,branch_id,created_at)").or(`serial_id.eq.${ser.id},serials.cs.{${sn}}`),
+  ]);
+  type Ev = { at: string; kind: string; branch_id: string | null; ref: string | null; detail: string };
+  const ev: Ev[] = [];
+  for (const m of ow.data ?? []) {
+    const k = String(m.move_key).startsWith("reconcile") ? "sync" : Number(m.qty_on_hand) > 0 || m.serial_status === "in_stock" ? "in" : Number(m.qty_on_hand) < 0 || m.serial_status === "transferred" ? "out" : "status";
+    ev.push({ at: m.applied_at as string, kind: k, branch_id: m.branch_id as string, ref: String(m.ref ?? "").split(" ")[0] || null, detail: `${m.serial_status ?? ""}${Number(m.qty_quarantine) ? " · quarantine" : ""} · ${m.ref ?? ""}` });
+  }
+  for (const x of (ois.data ?? []) as unknown as { order_items: { order_id: string; orders: { order_no: string; status: string; branch_id: string; created_at: string } | null } | null }[]) {
+    const o = x.order_items?.orders; if (o) ev.push({ at: o.created_at, kind: "sale", branch_id: o.branch_id, ref: o.order_no, detail: o.status });
+  }
+  for (const x of (rets.data ?? []) as unknown as { condition: string; returns: { return_no: string; kind: string; status: string; branch_id: string; created_at: string } | null }[]) {
+    const r = x.returns; if (r) ev.push({ at: r.created_at, kind: r.kind === "void" ? "void" : "return", branch_id: r.branch_id, ref: r.return_no, detail: `${r.status} · ${x.condition}` });
+  }
+  if (ser.received_at && !ev.some((e) => e.kind === "in")) ev.push({ at: ser.received_at, kind: "in", branch_id: ser.branch_id, ref: null, detail: "received" });
+  ev.sort((a, b) => a.at.localeCompare(b.at));
+  const bids = [...new Set([ser.branch_id, ...ev.map((e) => e.branch_id)].filter(Boolean) as string[])];
+  const brs = bids.length ? (await sb.from("branches").select("id,code,name,name_th").in("id", bids)).data ?? [] : [];
+  const code = (id: string | null) => brs.find((b) => b.id === id)?.code ?? "";
+  return { serial: { ...ser, branch_code: code(ser.branch_id), age_days: ["in_stock", "defective", "reserved"].includes(ser.status) ? days(ser.received_at) : null },
+    events: ev.filter((e) => !scope || !e.branch_id || scope.includes(e.branch_id)).map((e) => ({ ...e, branch_code: code(e.branch_id) })) };
+}

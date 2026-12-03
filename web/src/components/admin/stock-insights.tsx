@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { formatInt, formatTHB } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { SkuImage } from "@/components/sku-image";
+import { StockTraceDrawer, type TraceTarget } from "@/components/admin/stock-trace-drawer";
 
 type Daily = { day: string; qty_in: number; qty_out: number; by_type: Record<string, number>; closing_qty: number; closing_value: number | null };
 type Overview = { cost: boolean; days: number; kpi: Record<string, number>; daily: Daily[]; byType: Record<string, number>; topOut: Top[]; topIn: Top[]; integrity: { rows: number; mismatch: number; unknown: number } };
@@ -73,7 +74,7 @@ function Kpi({ label, value, sub, tone = "" }: { label: string; value: string; s
   return <div className={`${card} px-4 py-3`}><p className="text-[11.5px] text-muted">{label}</p><p className={`text-[20px] font-bold tnum leading-tight ${tone}`}>{value}</p>{sub ? <p className="text-[11px] text-muted">{sub}</p> : null}</div>;
 }
 
-export function StockOverview({ branch, days, onOpenLedger, tick }: { branch: string; days: number; onOpenLedger: (f: { product?: { id: string; label: string }; type?: string }) => void; tick: number }) {
+export function StockOverview({ branch, days, onOpenLedger, onTrace, tick }: { branch: string; days: number; onOpenLedger: (f: { product?: { id: string; label: string }; type?: string }) => void; onTrace: (t: TraceTarget) => void; tick: number }) {
   const { L, locale } = useI18n();
   const T = useMoveTypes();
   const [noAdj, setNoAdj] = useState(true);
@@ -139,7 +140,7 @@ export function StockOverview({ branch, days, onOpenLedger, tick }: { branch: st
           <section key={title} className={`${card} p-4`}>
             <p className="text-[14px] font-semibold mb-2 flex items-center gap-1.5">{icon}{title}</p>
             <div className="space-y-1">{list.map((x) => (
-              <button key={x.product_id} onClick={() => onOpenLedger({ product: { id: x.product_id, label: `${x.sku} · ${x.name}` } })} className="w-full flex items-center gap-2 hover:bg-surface2 rounded-lg px-1.5 py-1 text-left">
+              <button key={x.product_id} onClick={() => onTrace({ kind: "product", id: x.product_id, label: x.sku })} className="w-full flex items-center gap-2 hover:bg-surface2 rounded-lg px-1.5 py-1 text-left">
                 <span className="h-8 w-8 rounded-md overflow-hidden bg-surface2 shrink-0"><SkuImage sku={x.sku} className="h-full w-full" iconSize={12} /></span>
                 <span className="min-w-0 flex-1"><span className="block text-[12.5px] truncate" translate="no">{x.name}</span><span className="block text-[10.5px] text-muted font-mono truncate">{x.sku} · {L("คงเหลือ", "on hand", "在库")} {formatInt(x.on_hand)}</span></span>
                 <b className="tnum text-[12.5px]">{formatInt(x.qty)}</b></button>))}
@@ -266,9 +267,10 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
   const { L, locale } = useI18n();
   const [branch, setBranch] = useState(""), [days, setDays] = useState(30), [tick, setTick] = useState(0);
   const [ledgerInit, setLedgerInit] = useState<{ product?: { id: string; label: string }; type?: string } | undefined>(undefined), [lkey, setLkey] = useState(0);
+  const [trace, setTrace] = useState<TraceTarget | null>(null), [snq, setSnq] = useState("");
   const byId = useMemo(() => new Map(branches.map((b) => [b.id, b.code])), [branches]);
   const tabBtn = (k: string, icon: React.ReactNode, t: string) => <button onClick={() => setTab(k)} className={`h-9 px-3.5 rounded-[10px] text-[12.5px] inline-flex items-center gap-1.5 ${tab === k ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{icon}{t}</button>;
-  const openLedger = (f: { product?: { id: string; label: string }; type?: string }) => { setLedgerInit(f); setLkey((x) => x + 1); setTab("ledger"); };
+  const openLedger = (f: { product?: { id: string; label: string }; type?: string; branch?: string }) => { if (f.branch !== undefined) setBranch(f.branch); setLedgerInit(f); setLkey((x) => x + 1); setTrace(null); setTab("ledger"); };
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -282,11 +284,16 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
           {tab !== "ledger" ? <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{[7, 30, 90].map((n) => <button key={n} onClick={() => setDays(n)} className={`h-8 px-3 rounded-[10px] text-[12px] ${days === n ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L(`${n} วัน`, `${n} days`, `${n}天`)}</button>)}</div> : null}
           <button onClick={() => setTick((x) => x + 1)} className="h-9 w-9 grid place-items-center rounded-xl border border-line text-muted hover:text-ink" title={L("โหลดใหม่", "Reload", "刷新")}><RefreshCw size={14} /></button>
         </> : null}
+        <form onSubmit={(e) => { e.preventDefault(); if (snq.trim()) { setTrace({ kind: "serial", sn: snq.trim().toUpperCase() }); setSnq(""); } }} className="relative ml-auto">
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+          <input value={snq} onChange={(e) => setSnq(e.target.value)} placeholder={L("ตามรอย SN — สแกน/พิมพ์ แล้ว Enter", "Trace a serial — scan/type + Enter", "追溯SN")} className="h-9 w-64 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" />
+        </form>
       </div>
-      {tab === "overview" ? <StockOverview branch={branch} days={days} onOpenLedger={openLedger} tick={tick} />
-        : tab === "branches" ? <StockBranches days={days} tick={tick} onPick={(id) => { setBranch(id); setTab("overview"); }} />
+      {tab === "overview" ? <StockOverview branch={branch} days={days} onOpenLedger={openLedger} onTrace={setTrace} tick={tick} />
+        : tab === "branches" ? <StockBranches days={days} tick={tick} onPick={(id) => setTrace({ kind: "branch", id, label: byId.get(id) })} />
         : tab === "ledger" ? <StockLedger key={lkey} branch={branch} branchesById={byId} initial={ledgerInit} tick={tick} />
         : productsView}
+      {trace ? <StockTraceDrawer target={trace} onClose={() => setTrace(null)} onLedger={openLedger} /> : null}
     </div>
   );
 }
