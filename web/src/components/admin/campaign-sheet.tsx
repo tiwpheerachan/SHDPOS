@@ -16,7 +16,7 @@ import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { SearchSelect } from "@/components/admin/search-select";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 
-type Ref = { product_id: string | null; sku: string; name: string | null; gift_qty?: number; gift_group?: string | null };
+type Ref = { product_id: string | null; sku: string; name: string | null; gift_qty?: number; gift_group?: string | null; brand_id?: string | null };
 export type SheetCampaign = {
   id: string; version: number; name: string; code: string | null; promo_type: string; is_automatic: boolean; active: boolean;
   discount_type: string; discount_value: number; max_discount: number | null; min_spend: number; eligible_scope: string; eligible_min_qty: number | null;
@@ -67,12 +67,18 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
     const fixed = c.gift_products.filter((g) => !g.gift_group), pick = c.gift_products.filter((g) => g.gift_group);
     return [...fixed.map((g) => `${g.name ?? g.sku}×${g.gift_qty ?? 1}`), ...(pick.length ? [`${L("เลือก 1:", "pick 1:", "选1:")} ${pick.map((g) => g.name ?? g.sku).join(" / ")}`] : [])].join(" · ");
   };
+  // แบรนด์อัตโนมัติจากสินค้า: ซื้อ = แบรนด์ที่จำกัดไว้ ไม่งั้นแบรนด์ของสินค้าที่เลือก · ของแถม = แบรนด์ของสินค้าของแถม
+  const uniq = (ids: (string | null | undefined)[]) => [...new Set(ids.filter(Boolean) as string[])];
+  const buyBrandIds = (c: SheetCampaign) => (c.brand_ids.length ? c.brand_ids : c.eligible_scope === "selected" ? uniq(c.eligible_products.map((p) => p.brand_id)) : []);
+  const giftBrandIds = (c: SheetCampaign) => uniq(c.gift_products.map((p) => p.brand_id));
   const buyText = (c: SheetCampaign) => c.eligible_scope === "all" ? (c.brand_ids.length ? `${L("ทุกสินค้า", "All products", "全部商品")} · ${c.brand_ids.map(brandName).join(", ")}` : L("ทุกสินค้า", "All products", "全部商品"))
     : c.eligible_products.map((p) => p.name ?? p.sku).join(", ");
 
   const cols: Col[] = useMemo(() => [
     { key: "name", label: L("ชื่อแคมเปญ", "Campaign", "活动"), w: 220, type: "text", tone: "bg-brand text-white", edit: "text", field: "name" },
     { key: "kind", label: L("ประเภท", "Type", "类型"), w: 120, type: "text", tone: "bg-brand text-white" },
+    { key: "brand", label: L("แบรนด์ (ซื้อ)", "Brand (buy)", "品牌（购买）"), w: 120, type: "text", tone: "bg-lavender text-[#4B3A8C]" },
+    { key: "gbrand", label: L("แบรนด์ของแถม", "Gift brand", "赠品品牌"), w: 120, type: "text", tone: "bg-lavender text-[#4B3A8C]" },
     { key: "status", label: L("สถานะ", "Status", "状态"), w: 105, type: "text", tone: "bg-brand text-white", edit: "active", field: "active" },
     { key: "buy", label: L("ซื้อสินค้า", "Buy", "购买"), w: 220, type: "text", tone: "bg-peach text-[#7A3B22]", edit: "open" as Edit },
     { key: "gift", label: L("ของแถม", "Gifts", "赠品"), w: 250, type: "text", tone: "bg-sky-300 text-ink", edit: "open" as Edit },
@@ -85,7 +91,6 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
     { key: "tfrom", label: L("เวลาเริ่ม", "From", "开始时间"), w: 90, type: "text", tone: "bg-aqua text-brand", edit: "time", field: "time_from" },
     { key: "tto", label: L("เวลาจบ", "Until", "结束时间"), w: 90, type: "text", tone: "bg-aqua text-brand", edit: "time", field: "time_to" },
     { key: "scope", label: L("สาขา", "Branches", "门店"), w: 110, type: "text", tone: "bg-lavender text-[#4B3A8C]" },
-    { key: "brand", label: L("แบรนด์", "Brands", "品牌"), w: 120, type: "text", tone: "bg-lavender text-[#4B3A8C]" },
     { key: "channel", label: L("ช่องทาง", "Channels", "渠道"), w: 120, type: "text", tone: "bg-lavender text-[#4B3A8C]" },
     { key: "limit", label: L("โควตารวม", "Quota", "配额"), w: 90, type: "number", right: true, tone: "bg-mint text-[#1F5E46]", edit: "number", field: "usage_limit" },
     { key: "percust", label: L("ต่อคน", "Per customer", "每人"), w: 80, type: "number", right: true, tone: "bg-mint text-[#1F5E46]", edit: "number", field: "per_customer_limit" },
@@ -105,7 +110,8 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
       case "start": return c.starts_at ?? ""; case "end": return c.ends_at ?? ""; case "days": return days(c);
       case "tfrom": return (c.time_from ?? "").slice(0, 5); case "tto": return (c.time_to ?? "").slice(0, 5);
       case "scope": return c.branch_ids.length ? c.branch_ids.map((id) => branches.find((b) => b.id === id)?.code ?? "").filter(Boolean).join(", ") || L(`${c.branch_ids.length} สาขา`, `${c.branch_ids.length} branches`, `${c.branch_ids.length} 店`) : L("ทุกสาขา", "All", "全部");
-      case "brand": return c.brand_ids.length ? c.brand_ids.map(brandName).join(", ") : L("ทุกแบรนด์", "All", "全部");
+      case "brand": { const b = buyBrandIds(c); return b.length ? b.map(brandName).join(", ") : L("ทุกแบรนด์", "All", "全部"); }
+      case "gbrand": { const b = giftBrandIds(c); return b.length ? b.map(brandName).join(", ") : ""; }
       case "channel": return c.channels.length ? c.channels.map(chLabel).join(", ") : L("ทุกช่องทาง", "All", "全部");
       case "limit": return c.usage_limit != null ? String(c.usage_limit) : ""; case "percust": return c.per_customer_limit != null ? String(c.per_customer_limit) : "";
       case "uses": return String(c.uses ?? 0); case "customers": return String(c.customers ?? 0);
@@ -116,7 +122,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     let r = items.filter((c) => (!kind || kindOf(c) === kind) && (!state || status(c) === state)
-      && (!fBrands.length || !c.brand_ids.length || c.brand_ids.some((b) => fBrands.includes(b)))
+      && (!fBrands.length || (() => { const b = [...buyBrandIds(c), ...giftBrandIds(c)]; return !buyBrandIds(c).length && c.eligible_scope === "all" ? true : b.some((x) => fBrands.includes(x)); })())
       && (!fBranches.length || !c.branch_ids.length || c.branch_ids.some((b) => fBranches.includes(b)))
       && (!fChannel || !c.channels.length || c.channels.includes(fChannel))
       && (!fFrom || !c.ends_at || c.ends_at >= fFrom) && (!fTo || !c.starts_at || c.starts_at <= fTo)

@@ -329,7 +329,7 @@ export default function AdminCampaignsPage() {
         </div>
       )}
 
-      {gift ? <GiftWizard initial={gift.initial} presetBuy={gift.preset} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} /> : null}
+      {gift ? <GiftWizard initial={gift.initial} presetBuy={gift.preset} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} /> : null}
       {/* ฟอร์มสร้าง/แก้แคมเปญ — Drawer ด้านขวา (เห็นรายการแคมเปญด้านหลังได้) */}
       <Drawer open={open} onClose={() => setOpen(false)} width={expanded ? "xl" : "lg"}
         subtitle={L("ตั้งรูปปก ส่วนลด/ของแถม สินค้าที่ร่วม และข้อจำกัด", "Cover, discount/gifts, products and limits", "封面、折扣/赠品、商品和限制")}

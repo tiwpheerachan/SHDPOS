@@ -56,21 +56,21 @@ function Step({ n, icon, title, children }: { n: number; icon: React.ReactNode; 
   );
 }
 
-function ProdRow({ p, onRemove, children }: { p: WizProd; onRemove: () => void; children?: React.ReactNode }) {
+function ProdRow({ p, onRemove, children, brandName }: { p: WizProd; onRemove: () => void; children?: React.ReactNode; brandName?: (id: string) => string }) {
   const { L } = useI18n();
   const label = (x: WizProd) => x.name ?? x.sku;
   return (
     <div className="flex items-center gap-2 rounded-xl border border-line px-2.5 py-2">
       <span className="h-9 w-9 rounded-lg overflow-hidden bg-surface2 shrink-0"><SkuImage sku={p.sku} className="h-full w-full" iconSize={14} /></span>
-      <span className="min-w-0 flex-1"><span className="block text-[12.5px] truncate" translate="no">{label(p)}</span><span className="block text-[10.5px] font-mono text-muted truncate">{p.sku}{p.is_active === false ? <span className="ml-1 text-warn font-sans">· {L("ยังไม่เปิดขาย", "not on sale", "未上架")}</span> : null}</span></span>
+      <span className="min-w-0 flex-1"><span className="block text-[12.5px] truncate" translate="no">{label(p)}</span><span className="block text-[10.5px] font-mono text-muted truncate">{p.brand_id && brandName ? <span className="font-sans font-semibold text-brand mr-1">{brandName(p.brand_id)}</span> : null}{p.sku}{p.is_active === false ? <span className="ml-1 text-warn font-sans">· {L("ยังไม่เปิดขาย", "not on sale", "未上架")}</span> : null}</span></span>
       {children}
       <button onClick={onRemove} className="h-7 w-7 grid place-items-center rounded-lg text-muted hover:text-danger"><Trash2 size={14} /></button>
     </div>
   );
 }
 
-export function GiftWizard({ initial, presetBuy, branches, onClose, onSaved }: {
-  initial?: WizCampaign | null; presetBuy?: WizProd[]; branches: Br[]; onClose: () => void; onSaved: () => void;
+export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose, onSaved }: {
+  initial?: WizCampaign | null; presetBuy?: WizProd[]; branches: Br[]; brands?: { id: string; name: string }[]; onClose: () => void; onSaved: () => void;
 }) {
   const { L, locale } = useI18n();
   const dw = useDrawerWidth("gift-wizard", 720, 520);
@@ -96,6 +96,7 @@ export function GiftWizard({ initial, presetBuy, branches, onClose, onSaved }: {
   const giftIds = gifts.map((g) => g.product_id).join(",");
   useEffect(() => { if (!giftIds) return; void fetch(`/api/admin/campaigns?gift_stock=${giftIds}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setStock(j.stock ?? {})).catch(() => {}); }, [giftIds]);
   const label = (p: WizProd) => p.name ?? p.sku;
+  const bn = (id: string) => brands.find((b) => b.id === id)?.name ?? "";
   const autoName = useMemo(() => {
     const b = buyAll ? L("ทุกสินค้า", "anything", "任意商品") : buy[0] ? label(buy[0]) + (buy.length > 1 ? ` +${buy.length - 1}` : "") : "…";
     const g = gifts[0] ? label(gifts[0]) + (gifts.length > 1 ? (pickOne ? L(` (เลือก 1 จาก ${gifts.length})`, ` (1 of ${gifts.length})`, `（${gifts.length}选1）`) : ` +${gifts.length - 1}`) : "") : "…";
@@ -161,8 +162,8 @@ export function GiftWizard({ initial, presetBuy, branches, onClose, onSaved }: {
           <Step n={1} icon={<ShoppingBag size={15} className="text-muted" />} title={L("ลูกค้าซื้ออะไร", "What does the customer buy?", "顾客购买什么")}>
             <div className="flex gap-2">{seg(!buyAll, () => setBuyAll(false), L("เฉพาะสินค้าที่เลือก", "Selected products", "指定商品"), L("ซื้อตัวใดตัวหนึ่งในรายการ", "Any one of the list", "列表中任一"))}{seg(buyAll, () => setBuyAll(true), L("สินค้าใดก็ได้", "Any product", "任意商品"), L("ทุกสินค้า (ตามแบรนด์/สาขาที่ตั้ง)", "Everything (within scope)", "范围内全部"))}</div>
             {!buyAll ? <>
-              <Picker placeholder={L("ค้นหาสินค้าที่ต้องซื้อ — ชื่อ / SKU", "Search the product to buy — name / SKU", "搜索购买商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active }]))} />
-              <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
+              <Picker placeholder={L("ค้นหาสินค้าที่ต้องซื้อ — ชื่อ / SKU", "Search the product to buy — name / SKU", "搜索购买商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} />
+              <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} brandName={bn} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
             </> : null}
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               <span className="text-muted">{L("ซื้อขั้นต่ำ", "Min. quantity", "最少")}</span>
@@ -172,11 +173,11 @@ export function GiftWizard({ initial, presetBuy, branches, onClose, onSaved }: {
           </Step>
 
           <Step n={2} icon={<Gift size={15} className="text-muted" />} title={L("แถมอะไร", "What's the gift?", "赠送什么")}>
-            <Picker placeholder={L("ค้นหาของแถม — ชื่อ / SKU (แถมข้ามแบรนด์ได้)", "Search the gift — name / SKU (any brand)", "搜索赠品")} onPick={(h) => setGifts((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, gift_qty: 1 }]))} />
+            <Picker placeholder={L("ค้นหาของแถม — ชื่อ / SKU (แถมข้ามแบรนด์ได้)", "Search the gift — name / SKU (any brand)", "搜索赠品")} onPick={(h) => setGifts((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, gift_qty: 1, brand_id: h.brand_id }]))} />
             {gifts.length > 1 ? <div className="flex gap-2">{seg(!pickOne, () => setPickOne(false), L("ได้ทุกชิ้น", "Gets all of them", "全部赠送"), L("แถมทุกรายการพร้อมกัน", "All listed gifts together", "全部一起"))}{seg(pickOne, () => setPickOne(true), L("ได้ 1 ชิ้น", "Gets one", "赠送一件"), L("เรียงลำดับ: ตัวแรกหมด ใช้ตัวถัดไป · หน้าร้านเปลี่ยนได้", "In order: next one if out · store can switch", "按顺序：缺货用下一个"))}</div> : null}
             <div className="space-y-1.5">
               {gifts.map((g, i) => { const st = stock[g.product_id]; return (
-                <ProdRow key={g.product_id} p={g} onRemove={() => setGifts((x) => x.filter((y) => y.product_id !== g.product_id))}>
+                <ProdRow key={g.product_id} p={g} brandName={bn} onRemove={() => setGifts((x) => x.filter((y) => y.product_id !== g.product_id))}>
                   {pickOne && gifts.length > 1 ? <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-brand/10 text-brand shrink-0">{i === 0 ? L("ตัวหลัก", "first", "首选") : L(`สำรอง ${i}`, `backup ${i}`, `备选${i}`)}</span> : null}
                   <span className={`text-[10.5px] shrink-0 inline-flex items-center gap-1 ${st && st.qty > 0 ? "text-ok" : "text-danger"}`} title={L("ขายได้รวมทุกสาขา", "Sellable across branches", "各门店可售合计")}>
                     <Package size={11} />{st ? (st.qty > 0 ? L(`${formatInt(st.qty)} ชิ้น · ${st.branches} สาขา`, `${formatInt(st.qty)} · ${st.branches} br.`, `${formatInt(st.qty)}件`) : L("ไม่มีของ", "no stock", "无库存")) : "…"}</span>
