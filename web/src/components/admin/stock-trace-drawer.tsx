@@ -128,14 +128,14 @@ function BranchView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) => 
         <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{chip("has", L("มีของ", "In stock", "有货"), has.length)}{chip("sn", L("มี SN", "Serialized", "有SN"), all.filter((r) => r.track_serial).length)}{chip("old", L("ค้างนาน", "Aged", "滞留"), has.filter((r) => (r.oldest_days ?? 0) >= 30).length)}{chip("gone", L("ออกหมดแล้ว", "Gone", "已出完"), all.filter((r) => r.on_hand === 0).length)}{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}</div>
         {onLedger ? <button onClick={() => onLedger({ branch: id })} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกสาขานี้", "Branch ledger", "本店流水")}</button> : null}
       </div>
-      <div className="rounded-2xl border border-line bg-surface overflow-hidden">
-        <div className="grid grid-cols-[24px_minmax(200px,1.6fr)_70px_70px_60px_105px_105px_105px_80px] gap-2 px-3 py-2 bg-brand text-white text-[11px] font-semibold">
+      <div className="rounded-2xl border border-line bg-surface overflow-x-auto"><div className="min-w-[900px]">
+        <div className="grid grid-cols-[24px_minmax(220px,1.6fr)_70px_70px_60px_100px_100px_100px_80px] gap-2 px-3 py-2 bg-brand text-white text-[11px] font-semibold whitespace-nowrap">
           <span /><span>{L("สินค้า", "Product", "商品")}</span><span className="text-right">{L("คงเหลือ", "On hand", "在库")}</span><span className="text-right">{L("พร้อมขาย", "Avail.", "可售")}</span><span className="text-right">SN</span>
           <span>{L("รับเข้าครั้งแรก", "First in", "首次入库")}</span><span>{L("รับเข้าล่าสุด", "Last in", "最近入库")}</span><span>{L("ออกล่าสุด", "Last out", "最近出库")}</span><span>{L("อายุเก่าสุด", "Oldest", "最久")}</span>
         </div>
         <div className="divide-y divide-line/70">{rows.map((r) => { const isOpen = open === r.product_id; const snGap = r.track_serial && r.serials.length !== r.on_hand; return (
           <div key={r.product_id}>
-            <button onClick={() => setOpen(isOpen ? null : r.product_id)} className="w-full grid grid-cols-[24px_minmax(200px,1.6fr)_70px_70px_60px_105px_105px_105px_80px] gap-2 px-3 py-2 items-center text-left text-[12.5px] hover:bg-surface2/60">
+            <button onClick={() => setOpen(isOpen ? null : r.product_id)} className="w-full grid grid-cols-[24px_minmax(220px,1.6fr)_70px_70px_60px_100px_100px_100px_80px] gap-2 px-3 py-2 items-center text-left text-[12.5px] hover:bg-surface2/60">
               {isOpen ? <ChevronDown size={14} className="text-muted" /> : <ChevronRight size={14} className="text-muted" />}
               <span className="flex items-center gap-2 min-w-0"><span className="h-8 w-8 rounded-md overflow-hidden bg-surface2 shrink-0"><SkuImage sku={r.sku} src={r.image_url} className="h-full w-full" iconSize={12} /></span>
                 <span className="min-w-0"><span className="block truncate" translate="no">{r.name}</span><span className="block text-[10.5px] font-mono text-muted truncate">{r.sku}</span></span></span>
@@ -166,7 +166,7 @@ function BranchView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) => 
           </div>); })}
           {!rows.length ? <p className="py-10 text-center text-sm text-muted">{L("ไม่มีรายการ", "Nothing here", "无")}</p> : null}
         </div>
-      </div>
+      </div></div>
     </div>
   );
 }
@@ -198,18 +198,19 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
 
       <section className="rounded-2xl border border-line bg-surface overflow-hidden">
         <p className="px-4 py-2.5 text-[13.5px] font-semibold border-b border-line">{L("อยู่สาขาไหนบ้าง (ทั้งที่ยังอยู่ และที่ออกไปแล้ว)", "Where it is — and where it has been", "所在与曾在门店")}</p>
-        <div className="grid grid-cols-[24px_minmax(150px,1.2fr)_90px_60px_60px_105px_105px_80px_80px_70px] gap-2 px-3 py-2 bg-brand text-white text-[11px] font-semibold">
+        <div className="overflow-x-auto"><div className="min-w-[880px]">
+        <div className="grid grid-cols-[24px_minmax(170px,1.3fr)_96px_70px_70px_100px_100px_60px_70px_70px] gap-2 px-3 py-2 bg-brand text-white text-[11px] font-semibold whitespace-nowrap">
           <span /><span>{L("สาขา", "Branch", "门店")}</span><span>{L("สถานะ", "Status", "状态")}</span><span className="text-right">{L("คงเหลือ", "On hand", "在库")}</span><span className="text-right">{L("พร้อมขาย", "Avail.", "可售")}</span>
           <span>{L("รับเข้าครั้งแรก", "First in", "首次入库")}</span><span>{L("ออกล่าสุด", "Last out", "最近出库")}</span><span className="text-right">{L("ขาย", "Sold", "售出")}</span><span className="text-right">{L("โอนออก", "Transf. out", "调出")}</span><span>{L("อายุ", "Age", "库龄")}</span>
         </div>
         <div className="divide-y divide-line/70">{d.branches.map((b) => { const isOpen = open === b.branch_id; return (
           <div key={b.branch_id}>
-            <button onClick={() => setOpen(isOpen ? null : b.branch_id)} className="w-full grid grid-cols-[24px_minmax(150px,1.2fr)_90px_60px_60px_105px_105px_80px_80px_70px] gap-2 px-3 py-2 items-center text-left text-[12.5px] hover:bg-surface2/60">
+            <button onClick={() => setOpen(isOpen ? null : b.branch_id)} className="w-full grid grid-cols-[24px_minmax(170px,1.3fr)_96px_70px_70px_100px_100px_60px_70px_70px] gap-2 px-3 py-2 items-center text-left text-[12.5px] hover:bg-surface2/60">
               {isOpen ? <ChevronDown size={14} className="text-muted" /> : <ChevronRight size={14} className="text-muted" />}
-              <span className="min-w-0"><b>{b.code}</b> <span className="text-muted truncate">{b.name}</span></span>
+              <span className="min-w-0 overflow-hidden"><span className="block font-semibold truncate">{b.code}</span><span className="block text-[11px] text-muted truncate" title={b.name}>{b.name}</span></span>
               <span>{b.present ? <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-ok/12 text-ok">{L("ยังอยู่", "Present", "在库")}</span> : <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-surface2 text-muted">{L("ออกหมดแล้ว", "All out", "已出完")}</span>}</span>
               <span className="text-right tnum font-semibold">{formatInt(b.on_hand)}</span><span className="text-right tnum text-ok">{formatInt(b.available)}</span>
-              <span className="text-[11.5px] text-muted">{fmt(b.first_in, locale === "th")}</span><span className="text-[11.5px] text-muted">{fmt(b.last_out, locale === "th")}</span>
+              <span className="text-[11.5px] text-muted whitespace-nowrap">{fmt(b.first_in, locale === "th")}</span><span className="text-[11.5px] text-muted whitespace-nowrap">{fmt(b.last_out, locale === "th")}</span>
               <span className="text-right tnum">{formatInt(b.sold)}</span><span className="text-right tnum">{formatInt(b.transferred_out)}</span><span>{b.present ? <Age d={b.oldest_days} /> : "—"}</span>
             </button>
             {isOpen ? <div className="px-4 pb-4 pt-1 bg-surface2/30 space-y-3">
@@ -224,6 +225,7 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
           </div>); })}
           {!d.branches.length ? <p className="py-8 text-center text-sm text-muted">{L("ยังไม่เคยมีสต๊อกในสาขาใด", "Never stocked at any branch", "从未有库存")}</p> : null}
         </div>
+        </div></div>
       </section>
 
       {d.serials.length ? <section className="rounded-2xl border border-line bg-surface overflow-hidden">
@@ -235,7 +237,7 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
             {["in_stock", "sold", "defective", "transferred", "returned", "reserved"].map((st) => statusCount(st) ? <option key={st} value={st}>{st} ({statusCount(st)})</option> : null)}
           </select>
         </div>
-        <div className="max-h-[360px] overflow-auto divide-y divide-line/60">{sers.map((s) => (
+        <div className="max-h-[360px] overflow-auto divide-y divide-line/60 [&>button]:min-w-[760px]">{sers.map((s) => (
           <button key={s.serial_no} onClick={() => go({ kind: "serial", sn: s.serial_no })} className="w-full grid grid-cols-[minmax(150px,1fr)_120px_90px_120px_70px_minmax(120px,1fr)] gap-2 px-4 py-1.5 items-center text-left text-[12px] hover:bg-surface2/60">
             <span className="font-mono">{s.serial_no}</span><SnStatus s={s.status} /><span className="font-semibold">{s.branch_code || "—"}</span>
             <span className="text-muted">{L("รับ", "in", "入")} {fmt(s.received_at, locale === "th")}</span><span><Age d={s.age_days} /></span>
