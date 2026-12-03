@@ -172,14 +172,16 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
   );
   const dateFmt = (s: string | null) => (s ? new Date(`${s}T12:00:00+07:00`).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "—");
 
-  return (
-    <div className="space-y-3">
-      {/* แถบมุมมองแบบหน้ายอดขาย — ตัวกรอง/ตัวกรองคอลัมน์/การเรียง/คอลัมน์ที่แสดง/ความกว้าง/ตาราง-การ์ด/แถวต่อหน้า · แชร์ทีม/รายคน/ลิงก์สาธารณะ (หน้าแสดงผล /share/page/) */}
+  // แถบมุมมองแบบหน้ายอดขาย — วางติดหัวตาราง (ควบคุมตารางด้านล่าง) · จำตัวกรอง/ตัวกรองคอลัมน์/การเรียง/คอลัมน์/ความกว้าง/ตาราง-การ์ด/แถวต่อหน้า · แชร์ทีม/รายคน/ลิงก์สาธารณะ
+  const viewTabs = (
       <SheetViewTabs report="catalog_sheet" shareKind="page_view" publicPath="/share/page/"
         capture={() => ({ q, brand, cond, pos, colFilters, colSort, view, pageSize, hidden: gHidden, widths: gWidths })}
         apply={(st) => { const v = (st ?? {}) as Record<string, unknown>; setQ((v.q as string) ?? ""); setQd(((v.q as string) ?? "").trim()); setBrand((v.brand as string) ?? ""); setCond(st ? ((v.cond as string) ?? "") : "normal"); setPos((v.pos as string) ?? "all");
           setColFilters((v.colFilters as ColFilters) ?? {}); setColSort((v.colSort as { key: string; dir: 1 | -1 } | null) ?? null); if (v.view === "grid" || v.view === "table") setView(v.view); if (typeof v.pageSize === "number") setPageSize(v.pageSize);
           setGHidden(Array.isArray(v.hidden) ? (v.hidden as string[]) : DEFAULT_HIDDEN); setGWidths(v.widths && typeof v.widths === "object" ? (v.widths as Record<string, number>) : {}); setPage(0); }} />
+  );
+  return (
+    <div className="space-y-3">
       {/* สรุป */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} sub={total !== all.length ? L(`จาก ${formatInt(all.length)}`, `of ${formatInt(all.length)}`, `共 ${formatInt(all.length)}`) : undefined} />
@@ -228,10 +230,11 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
 
       <FilterChips filters={colFilters} label={(k) => gcols.find((c) => c.key === k)?.label ?? k} typeOf={typeOf} onClear={(k) => setFilter(k, null)} onClearAll={() => { setColFilters({}); setPage(0); }} count={total} total={all.length} />
       {view === "table" ? (
-        <CatalogGrid cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
+        <CatalogGrid tabs={viewTabs} cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
           colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
           onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
       ) : (
+        <>{viewTabs}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
           {rows.map((r) => {
             const pp = posPrice(r), price = n(pp?.current_price ?? r.price);
@@ -252,6 +255,7 @@ export function CatalogTable({ brands, posProducts, branches, perms, onSaved, on
             );
           })}
         </div>
+        </>
       )}
 
       {/* แบ่งหน้า (แบบแถบสถานะ Excel) */}
@@ -388,7 +392,8 @@ const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i
 const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1", DEFAULT_HIDDEN = ["name_en", "sku_code"];
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected , hidden, setHidden, widths, setWidths}: {
+function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected , hidden, setHidden, widths, setWidths}: {
+  /** แถบมุมมอง — วางติดหัวตาราง */ tabs?: React.ReactNode;
   cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
   textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
   colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
@@ -522,7 +527,8 @@ function CatalogGrid({ cols: all, rows, busy, offset, total, gridRef, textOf, ty
             </div></> : null}
         </span>
       </div>
-      <div ref={gridRef} tabIndex={0} onKeyDown={onKey} className="overflow-auto rounded-xl border border-line bg-surface outline-none focus:ring-2 focus:ring-coral/30 select-none" style={{ maxHeight: "calc(100vh - 330px)", minHeight: 240 }}>
+      {tabs ? <div className="rounded-t-xl border border-b-0 border-line bg-surface">{tabs}</div> : null}
+      <div ref={gridRef} tabIndex={0} onKeyDown={onKey} className={`overflow-auto border border-line bg-surface outline-none focus:ring-2 focus:ring-coral/30 select-none ${tabs ? "rounded-b-xl border-t-0" : "rounded-xl"}`} style={{ maxHeight: "calc(100vh - 330px)", minHeight: 240 }}>
         <table className="border-separate border-spacing-0 text-[12.5px]" style={{ width: totalW, tableLayout: "fixed" }}>
           <colgroup><col style={{ width: 40 }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
           <thead className="sticky top-0 z-20"><tr style={{ height: 40 }}>

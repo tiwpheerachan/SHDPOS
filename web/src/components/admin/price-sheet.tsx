@@ -542,10 +542,6 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       </div>
       {menu ? <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} /> : null}
 
-      {/* แถบมุมมองแบบหน้ายอดขาย — แต่ละแท็บ = ตัวกรอง + คอลัมน์ที่แสดง + ความกว้าง + การเรียง ที่บันทึกไว้ (สร้าง/เปลี่ยนชื่อ/ทำสำเนา/แชร์ทีม/ลบ) */}
-      <SheetViewTabs report="price_sheet" shareKind="page_view"
-        capture={() => ({ q, brand, cat, status, priceState, onlyChanged, sort, colFilters, hidden, widths })}
-        apply={(st) => { const v = (st ?? {}) as Record<string, unknown>; setQ((v.q as string) ?? ""); setBrand((v.brand as string) ?? ""); setCat((v.cat as string) ?? ""); setStatus((v.status as typeof status) ?? "all"); setPriceState((v.priceState as typeof priceState) ?? "all"); setOnlyChanged(!!v.onlyChanged); setSort((v.sort as typeof sort) ?? null); setColFilters((v.colFilters as ColFilters) ?? {}); if (st) { if (Array.isArray(v.hidden)) setHidden(v.hidden as string[]); if (v.widths && typeof v.widths === "object") setWidths(v.widths as Record<string, number>); } }} />
       <FilterChips filters={colFilters} label={(k) => baseCols.find((c) => c.key === k)?.label ?? k} typeOf={colType} onClear={(k) => setColFilter(k, null)} onClearAll={() => setColFilters({})} count={rows.length} total={baseRows.length} />
       {/* แถบสูตร */}
       <div className="flex items-stretch rounded-lg border border-line bg-surface text-[12.5px] overflow-hidden">
@@ -562,12 +558,16 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
 
       {scopeOpen ? <ScopePicker data={data} initial={picked} edited={Object.keys(edits)} L={L} onCancel={picked.length || draft || Object.keys(edits).length ? () => setScopeOpen(false) : undefined}
         onApply={(ids) => { setPicked(ids); setScopeOpen(false); setSel({ r: 0, c: firstEdit }); setAnchor({ r: 0, c: firstEdit }); if (draft) setDirty(true); }} /> : null}
+      {/* แถบมุมมองแบบหน้ายอดขาย (ติดหัวตาราง) — แต่ละแท็บ = ตัวกรอง + คอลัมน์ที่แสดง + ความกว้าง + การเรียง ที่บันทึกไว้ (สร้าง/เปลี่ยนชื่อ/ทำสำเนา/แชร์ทีม/ลบ) */}
+      <div className="-mb-1.5 rounded-t-xl border border-b-0 border-line bg-surface"><SheetViewTabs report="price_sheet" shareKind="page_view"
+        capture={() => ({ q, brand, cat, status, priceState, onlyChanged, sort, colFilters, hidden, widths })}
+        apply={(st) => { const v = (st ?? {}) as Record<string, unknown>; setQ((v.q as string) ?? ""); setBrand((v.brand as string) ?? ""); setCat((v.cat as string) ?? ""); setStatus((v.status as typeof status) ?? "all"); setPriceState((v.priceState as typeof priceState) ?? "all"); setOnlyChanged(!!v.onlyChanged); setSort((v.sort as typeof sort) ?? null); setColFilters((v.colFilters as ColFilters) ?? {}); if (st) { if (Array.isArray(v.hidden)) setHidden(v.hidden as string[]); if (v.widths && typeof v.widths === "object") setWidths(v.widths as Record<string, number>); } }} /></div>
       {/* ตาราง */}
       <div className={`flex gap-3 ${scopeOpen ? "hidden" : ""}`}>
         <div ref={box} tabIndex={0} onKeyDown={onKey} onPaste={(e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData("text/plain")); }}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onMouseUp={() => { dragging.current = false; }}
           style={{ height: `min(calc(100vh - 250px), ${Math.max(6, rows.length) * RH + HDR + 6}px)` }}
-          className="relative flex-1 min-w-0 overflow-auto rounded-xl border border-line bg-surface outline-none focus:ring-2 focus:ring-brand/20 select-none">
+          className="relative flex-1 min-w-0 overflow-auto rounded-b-xl rounded-t-none border border-t-0 border-line bg-surface outline-none focus:ring-2 focus:ring-brand/20 select-none">
           <table className="border-separate border-spacing-0 text-[12.5px]" style={{ width: totalW, tableLayout: "fixed" }}>
             <colgroup><col style={{ width: ROWNUM }} />{cols.map((c) => <col key={c.key} style={{ width: c.w }} />)}</colgroup>
             <thead className="sticky top-0 z-20">
