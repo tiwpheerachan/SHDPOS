@@ -19,12 +19,33 @@ import { can, visibleBranchIds } from "@/lib/permissions";
 import { coordOf, haversineKm, fmtKm } from "@/lib/geo";
 import { ProductStockDrawer } from "@/components/admin/product-stock-drawer";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
+import { StockTabs } from "@/components/admin/stock-insights";
+
+// หน้าสต๊อก: ภาพรวม (สมุดเข้า-ออกครบทุกทาง + กราฟ) · รายสาขา · รายสินค้า (รายการเดิม) · สมุดเข้า-ออก — จำแท็บใน URL (?tab=)
+export default function AdminInventoryPage() {
+  const { locale } = useI18n();
+  const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
+  const [tab, setTabS] = useState("overview");
+  const [branches, setBranches] = useState<Branch[]>([]);
+  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); if (t && ["overview", "branches", "products", "ledger"].includes(t)) setTabS(t); } catch { /* ไม่มี URL */ }
+    void listBranches().then((bs) => setBranches([...new Map(bs.map((b) => [b.code, b])).values()].sort((a, b) => a.code.localeCompare(b.code)))); }, []);
+  const setTab = (t: string) => { setTabS(t); try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
+  return (
+    <div className="p-4 sm:p-6 space-y-4">
+      <div>
+        <h1 className="text-xl font-semibold flex items-center gap-2"><Boxes size={19} className="text-muted" />{L("สต๊อกสินค้า", "Stock", "库存")}</h1>
+        <p className="text-[12.5px] text-muted mt-0.5">{L("ยอดคงเหลือ เข้า-ออก และสืบย้อนได้ทุกชิ้น ว่าเข้า/ออกเมื่อไร เพราะอะไร ใครทำ — ภาพรวม รายสาขา รายสินค้า", "On-hand, in/out and a full trail of when, why and who — overall, by branch, by product", "库存、进出及完整追溯")}</p>
+      </div>
+      <StockTabs tab={tab} setTab={setTab} branches={branches.map((b) => ({ id: b.id, code: b.code, name: b.name, name_th: b.name_th ?? null }))} productsView={<ProductStockList />} />
+    </div>
+  );
+}
 
 type SRow = StockLevel & { key: string };
 type Cond = "quarantine" | "transit" | "reserved" | "aged";
 type Sort = "avail_asc" | "avail_desc" | "name" | "age" | "value";
 
-export default function AdminInventoryPage() {
+function ProductStockList() {
   const { t, locale, pick } = useI18n();
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
   const { employee, branchId: sessionBranchId } = useSession();
@@ -166,10 +187,10 @@ export default function AdminInventoryPage() {
   );
 
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="space-y-4">
       {/* ── หัวแถวเดียว ── */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
-        <h1 className="text-xl font-semibold flex items-center gap-2 whitespace-nowrap"><Boxes size={19} className="text-muted" />{L("สต๊อกสินค้า", "Stock", "库存")}<a href="/admin/insights?source=stock" title={L("ให้ AI ออกแบบแดชบอร์ดจากข้อมูลนี้", "Build an AI dashboard from this data", "用 AI 基于此数据生成仪表盘")} className="ml-2 font-normal inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/></svg>{L("วิเคราะห์ด้วย AI", "Analyze with AI", "AI 分析")}</a></h1>
+        <h2 className="text-[14px] font-semibold flex items-center gap-2 whitespace-nowrap"><Package size={16} className="text-muted" />{L("สต๊อกรายสินค้า", "Stock by product", "按商品库存")}<a href="/admin/insights?source=stock" title={L("ให้ AI ออกแบบแดชบอร์ดจากข้อมูลนี้", "Build an AI dashboard from this data", "用 AI 基于此数据生成仪表盘")} className="ml-2 font-normal inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/></svg>{L("วิเคราะห์ด้วย AI", "Analyze with AI", "AI 分析")}</a></h2>
         <PageViews<InvView> report="inventory" state={{ q, view, branchId, scope, group, fBrand, fCat, fSn, conds, sort }}
           onApply={(v) => { setQ(v.q ?? ""); setView(v.view ?? "all"); setBranchId(v.branchId ?? "all"); setScope(v.scope ?? "byBranch"); setGroup(v.group ?? "product"); setFBrand(v.fBrand ?? "all"); setFCat(v.fCat ?? "all"); setFSn(v.fSn ?? "all"); setConds(v.conds ?? []); setSort(v.sort ?? "avail_asc"); }} />
         <Seg value={scope} onChange={setScope} options={[["byBranch", L("รายสาขา", "By branch", "按门店")], ["crossBranch", L("ค้นหาข้ามสาขา", "Across branches", "跨店查询")]]} />
