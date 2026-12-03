@@ -105,6 +105,7 @@ export function BulkActivateDrawer({ rows, brands, categories, canPrice, onClose
           <Store size={18} />
           <div className="min-w-0 mr-auto"><p className="text-[15px] font-semibold">{L(`ตรวจและเปิดขาย · ${formatInt(rows.length)} รายการ`, `Review & enable · ${formatInt(rows.length)} items`, `审核上架 · ${formatInt(rows.length)} 项`)}</p>
             <p className="text-[11.5px] text-white/75">{L("ต้องมีราคา แบรนด์ หมวดหมู่ และยืนยันการติดตาม SN — ระบบเติมค่าแนะนำให้แล้ว (ไอคอน ✦) ตรวจแล้วแก้ได้", "Needs price, brand, category and SN policy — suggestions prefilled (✦), review and edit", "需要价格、品牌、类别与 SN 策略 — 已预填建议 (✦)")}</p></div>
+          {dw.maxButton}
           <button onClick={onClose} disabled={busy} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>
 

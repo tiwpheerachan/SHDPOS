@@ -87,6 +87,7 @@ export function BulkPricingModal({ hideStock, hideSales, base, selectedCount, sc
               <p className="text-[16px] font-semibold">{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</p>
               <p className="text-[12px] text-white/75">{L("กรองให้เหลือเฉพาะสินค้าที่จะตั้งราคา แล้วเลือกวิธี — ตัวเลขทุกจุดนับจากรายการจริง", "Narrow down to the products to price, then pick a method — every number is exact", "筛选要定价的商品后选择方式")}</p>
             </div>
+            {dw.maxButton}
             <button onClick={onClose} disabled={busy} className="h-9 w-9 grid place-items-center rounded-xl hover:bg-white/15"><X size={18} /></button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-[12px]">

@@ -6,12 +6,14 @@
 //   SN    → เส้นทางรายชิ้น: ปรับตาม JST / โอนออก / รับเข้า / ขาย / คืน พร้อมเวลา สาขา เอกสาร
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
-import { X, ArrowLeft, Loader2, Store, Package, ScanLine, Search, ChevronDown, ChevronRight, ArrowDownLeft, ArrowUpRight, ShoppingCart, RotateCcw, RefreshCw, CircleDot, AlertTriangle, BookOpen } from "lucide-react";
+import { X, ArrowLeft, Loader2, Store, Package, ScanLine, Search, ChevronDown, ChevronRight, ArrowDownLeft, ArrowUpRight, ShoppingCart, RotateCcw, RefreshCw, CircleDot, AlertTriangle, BookOpen, Download } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt, formatTHB } from "@/lib/money";
 import { useDrawerWidth } from "@/components/admin/drawer-resize";
 import { SkuImage } from "@/components/sku-image";
 import { useMoveTypes } from "@/components/admin/stock-insights";
+import { DocLink } from "@/components/admin/doc-link";
+import { downloadExcel, stampFilename } from "@/lib/export";
 
 export type TraceTarget = { kind: "branch"; id: string; label?: string } | { kind: "product"; id: string; label?: string } | { kind: "serial"; sn: string };
 type Layer = { at: string; qty: number; type: string; ref_no: string | null; age_days: number | null };
@@ -52,6 +54,7 @@ export function StockTraceDrawer({ target, onClose, onLedger }: { target: TraceT
             <ScanLine size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/60" />
             <input value={snq} onChange={(e) => setSnq(e.target.value)} placeholder={L("สแกน / พิมพ์ SN", "Scan / type SN", "扫描SN")} className="h-8 w-44 pl-8 pr-2 rounded-lg bg-white/15 placeholder:text-white/60 text-[12px] outline-none focus:bg-white/25" />
           </form>
+          {dw.maxButton}
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>
         <div className="flex-1 overflow-auto p-5">
@@ -92,7 +95,7 @@ function Layers({ layers }: { layers: Layer[] }) {
           <span className="tnum font-semibold w-16 text-right">{formatInt(x.qty)} {L("ชิ้น", "pcs", "件")}</span>
           <span className="text-muted">{L("รับเข้า", "received", "入库")} {fmt(x.at, locale === "th", true)}</span>
           <span className="px-1.5 rounded-full text-[10.5px] text-white" style={{ background: T[x.type]?.color ?? "#94A3B8" }}>{x.type === "serial" ? `SN ${x.ref_no}` : T[x.type]?.label ?? x.type}</span>
-          {x.ref_no && x.type !== "serial" ? <span className="font-mono text-[11px] text-muted">{x.ref_no}</span> : null}
+          {x.ref_no && x.type !== "serial" ? <DocLink no={x.ref_no} /> : null}
           <span className="ml-auto"><Age d={x.age_days} /></span>
         </div>))}
     </div>
@@ -126,7 +129,11 @@ function BranchView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) => 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-64"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสินค้า / SKU / SN", "Search product / SKU / SN", "搜索")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
         <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{chip("has", L("มีของ", "In stock", "有货"), has.length)}{chip("sn", L("มี SN", "Serialized", "有SN"), all.filter((r) => r.track_serial).length)}{chip("old", L("ค้างนาน", "Aged", "滞留"), has.filter((r) => (r.oldest_days ?? 0) >= 30).length)}{chip("gone", L("ออกหมดแล้ว", "Gone", "已出完"), all.filter((r) => r.on_hand === 0).length)}{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}</div>
-        {onLedger ? <button onClick={() => onLedger({ branch: id })} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกสาขานี้", "Branch ledger", "本店流水")}</button> : null}
+        <button onClick={() => downloadExcel(stampFilename(`stock-${d.branch?.code ?? "branch"}`), [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") },
+          { key: "sn", label: L("SN ในสาขา", "Serials here", "本店SN"), map: (r: BRow) => r.serials.map((s) => s.serial_no).join(", ") }, { key: "first_in", label: L("รับเข้าครั้งแรก", "First in", "首次入库"), map: (r: BRow) => fmt(r.first_in, true) }, { key: "last_in", label: L("รับเข้าล่าสุด", "Last in", "最近入库"), map: (r: BRow) => fmt(r.last_in, true) },
+          { key: "last_out", label: L("ออกล่าสุด", "Last out", "最近出库"), map: (r: BRow) => fmt(r.last_out, true) }, { key: "oldest_days", label: L("อายุเก่าสุด (วัน)", "Oldest (days)", "最久") }, { key: "avg_age_days", label: L("อายุเฉลี่ย (วัน)", "Avg age (days)", "平均") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "transferred_out", label: L("โอนออก", "Transferred out", "调出") }], rows)}
+          className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><Download size={13} />Excel</button>
+        {onLedger ? <button onClick={() => onLedger({ branch: id })} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกสาขานี้", "Branch ledger", "本店流水")}</button> : null}
       </div>
       <div className="rounded-2xl border border-line bg-surface overflow-x-auto"><div className="min-w-[900px]">
         <div className="grid grid-cols-[24px_minmax(220px,1.6fr)_70px_70px_60px_100px_100px_100px_80px] gap-2 px-3 py-2 bg-brand text-white text-[11px] font-semibold whitespace-nowrap">
@@ -187,7 +194,9 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
       <div className="flex items-center gap-3">
         <span className="h-14 w-14 rounded-xl overflow-hidden bg-surface2 shrink-0"><SkuImage sku={p?.sku} src={p?.image_url} className="h-full w-full" iconSize={20} /></span>
         <div className="min-w-0"><p className="text-[16px] font-semibold truncate" translate="no">{p?.name_th}</p><p className="text-[12px] font-mono text-muted">{p?.sku}{p?.track_serial ? <span className="ml-2 font-sans px-1.5 rounded-full bg-brand/10 text-brand">{L("ติดตาม SN", "Serialized", "SN管理")}</span> : null}</p></div>
-        {onLedger && p ? <button onClick={() => onLedger({ product: { id: p.id, label: `${p.sku} · ${p.name_th}` } })} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกทุกสาขา", "Ledger, all branches", "全部流水")}</button> : null}
+        <button onClick={() => downloadExcel(stampFilename(`stock-${p?.sku ?? "product"}`), [{ key: "serial_no", label: "SN" }, { key: "status", label: L("สถานะ", "Status", "状态") }, { key: "branch_code", label: L("สาขา", "Branch", "门店") }, { key: "received_at", label: L("รับเข้า", "Received", "入库"), map: (s: Ser) => fmt(s.received_at, true, true) }, { key: "age_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "sold_at", label: L("ขายเมื่อ", "Sold at", "售出"), map: (s: Ser) => fmt(s.sold_at, true, true) }, { key: "order_no", label: L("บิล", "Bill", "单号") }], d.serials)}
+          className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5" title={L("ดาวน์โหลดรายการ SN ทั้งหมด", "Download all serials", "下载SN")}><Download size={13} />{L("Excel SN", "Serials Excel", "SN Excel")}</button>
+        {onLedger && p ? <button onClick={() => onLedger({ product: { id: p.id, label: `${p.sku} · ${p.name_th}` } })} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกทุกสาขา", "Ledger, all branches", "全部流水")}</button> : null}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <Stat label={L("คงเหลือรวม", "Total on hand", "总库存")} value={formatInt(d.totals.on_hand)} />
@@ -238,11 +247,11 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
           </select>
         </div>
         <div className="max-h-[360px] overflow-auto divide-y divide-line/60 [&>button]:min-w-[760px]">{sers.map((s) => (
-          <button key={s.serial_no} onClick={() => go({ kind: "serial", sn: s.serial_no })} className="w-full grid grid-cols-[minmax(150px,1fr)_120px_90px_120px_70px_minmax(120px,1fr)] gap-2 px-4 py-1.5 items-center text-left text-[12px] hover:bg-surface2/60">
+          <div role="button" tabIndex={0} key={s.serial_no} onClick={() => go({ kind: "serial", sn: s.serial_no })} className="cursor-pointer w-full grid grid-cols-[minmax(150px,1fr)_120px_90px_120px_70px_minmax(120px,1fr)] gap-2 px-4 py-1.5 items-center text-left text-[12px] hover:bg-surface2/60">
             <span className="font-mono">{s.serial_no}</span><SnStatus s={s.status} /><span className="font-semibold">{s.branch_code || "—"}</span>
             <span className="text-muted">{L("รับ", "in", "入")} {fmt(s.received_at, locale === "th")}</span><span><Age d={s.age_days} /></span>
-            <span className="text-muted truncate">{s.status === "sold" ? `${L("ขาย", "sold", "售")} ${fmt(s.sold_at, locale === "th")} · ${s.order_no ?? ""}` : ""}</span>
-          </button>))}</div>
+            <span className="text-muted truncate inline-flex items-center gap-1">{s.status === "sold" ? <>{L("ขาย", "sold", "售")} {fmt(s.sold_at, locale === "th")} · <DocLink no={s.order_no} table="orders" /></> : null}</span>
+          </div>))}</div>
       </section> : null}
       {p?.cost != null ? <p className="text-[11.5px] text-muted">{L("ต้นทุน", "Cost", "成本")} {formatTHB(Number(p.cost), false)} · {L("มูลค่าคงเหลือ", "Stock value", "库存价值")} {formatTHB(Number(p.cost) * d.totals.on_hand, false)}</p> : null}
     </div>
@@ -281,7 +290,7 @@ function SerialView({ sn, go }: { sn: string; go: (t: TraceTarget) => void }) {
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
               <b>{t}</b>
               {e.branch_id ? <button onClick={() => go({ kind: "branch", id: e.branch_id!, label: e.branch_code })} className="px-1.5 rounded-full border border-line text-[11.5px] hover:border-brand">{e.branch_code}</button> : null}
-              {e.ref ? <span className="font-mono text-[11.5px]">{e.ref}</span> : null}
+              {e.ref ? <DocLink no={e.ref} table={e.kind === "sale" ? "orders" : null} /> : null}
               <span className="ml-auto text-[11.5px] text-muted tnum">{fmt(e.at, locale === "th", true)}</span>
             </div>
             {e.detail ? <p className="text-[11px] text-muted truncate" title={e.detail}>{e.detail}</p> : null}

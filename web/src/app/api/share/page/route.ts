@@ -13,6 +13,8 @@ import { aclBrands } from "@/lib/sso/access";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { visibleBrandIds } from "@/lib/sso/scope";
 import { effectivePrices } from "@/lib/server/effective-prices";
+import { stockReport } from "@/lib/server/stock-trace";
+import { visibleBranchIds as visibleBranchIdsScope } from "@/lib/sso/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,6 +62,22 @@ export async function GET(req: NextRequest) {
       return reply(d);
     }
     return reply({ error: "bad part" }, 400);
+  }
+  if (v.report === "stock") {
+    // สต๊อก (ภาพรวม + รายสาขา): เห็นไม่เกินสาขาของผู้แชร์ "ตอนนี้" · ไม่มีมูลค่า/ต้นทุน
+    const st = (v.state ?? {}) as { branch?: string; days?: number };
+    const by = (link as { created_by?: string | null }).created_by;
+    let scope: string[] | null = [];
+    if (by) {
+      const emp = (await sb.from("employees").select("id,email").eq("id", by).maybeSingle()).data;
+      const authz = await resolveAuthz({ email: emp?.email ?? "", union_id: `share:${by}`, pin_employee_id: emp?.email ? undefined : by, name: "" } as never);
+      scope = await visibleBranchIdsScope(authz);
+    }
+    if (st.branch && /^[0-9a-f-]{36}$/i.test(st.branch)) scope = scope === null || scope.includes(st.branch) ? [st.branch] : [];
+    if (scope !== null && !scope.length) return reply({ report: "stock", name: v.name, mode: "live", state: v.state, empty: true });
+    const days = [7, 30, 90].includes(Number(st.days)) ? Number(st.days) : 30;
+    const [overview, branches] = await Promise.all([stockReport(sb, "overview", scope, days, false), stockReport(sb, "branches", scope, days, false)]);
+    return reply({ report: "stock", name: v.name, mode: "live", state: v.state, overview, branches });
   }
   if (v.report === "catalog_sheet") {
     // สินค้า (แท็บสินค้าและราคา): ตามตัวกรองหลักของมุมมอง · เห็นไม่เกินแบรนด์ของผู้แชร์ "ตอนนี้" · ไม่มีต้นทุน · ตัดคอลัมน์ตามสิทธิ์รายคอลัมน์ของผู้แชร์

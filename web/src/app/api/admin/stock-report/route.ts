@@ -11,7 +11,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { branchDetail, productDetail, serialJourney } from "@/lib/server/stock-trace";
+import { branchDetail, productDetail, serialJourney, stockAdvice, stockReport } from "@/lib/server/stock-trace";
+import { requireSameOrigin } from "@/lib/server/pos-context";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,6 +57,10 @@ export async function GET(req: NextRequest) {
       return reply({ rows, total: rows[0]?.total ?? 0, employees: e.data ?? [], branches: b.data ?? [] });
     }
 
+    if (kind === "advice") {
+      const n = (k: string, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Number(sp.get(k)) || d));
+      return reply(await stockAdvice(sb, scope, { coverDays: n("cover", 7, 1, 60), targetDays: n("target", 30, 7, 120), ageDays: n("age", 90, 14, 720) }));
+    }
     if (kind === "branch_detail") { if (!br) return reply({ error: "เลือกสาขา" }, 400); return reply(await branchDetail(sb, br, cost)); }
     if (kind === "product_detail") { const pid = sp.get("product") ?? ""; if (!UUID.test(pid)) return reply({ error: "สินค้าไม่ถูกต้อง" }, 400); return reply(await productDetail(sb, pid, scope, cost)); }
     if (kind === "serial") { const sn = (sp.get("sn") ?? "").trim().slice(0, 120); if (!sn) return reply({ error: "ระบุ SN" }, 400); return reply(await serialJourney(sb, sn, allowed)); }
@@ -65,51 +70,28 @@ export async function GET(req: NextRequest) {
       if (r.error) throw Error(r.error.message);
       return reply({ daily: (r.data ?? []).map((d: { closing_value: number }) => (cost ? d : { ...d, closing_value: null })) });
     }
-    // ยอดปัจจุบันรายแถว (ตามขอบเขต)
-    type SL = { branch_id: string; product_id: string; qty_on_hand: number; qty_otwo: number; qty_reserved: number; qty_reserved_order: number; qty_quarantine: number; qty_held: number; reorder_point: number | null; products: { sku: string; name_th: string; cost: number | null; is_stocked: boolean; reorder_point?: number | null } | null };
-    const levels = await pageAll<SL>((f, t) => { let q = sb.from("stock_levels").select("branch_id,product_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held,reorder_point,products(sku,name_th,cost,is_stocked)").order("branch_id").order("product_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; });
-    const avail = (x: SL) => Number(x.qty_on_hand) + Number(x.qty_otwo || 0) - Number(x.qty_reserved || 0) - Number(x.qty_reserved_order || 0) - Number(x.qty_quarantine || 0) - Number(x.qty_held || 0);
-    const daily = await sb.rpc("pos_stock_daily", { p_branches: scope, p_from: from, p_to: today, p_product: null });
-    if (daily.error) throw Error(daily.error.message);
-    // ความตรงของสมุด: ผลรวมสมุด = ยอดคงเหลือ
-    const ledgerSum = await pageAll<{ branch_id: string; product_id: string; qty_delta: number }>((f, t) => { let q = sb.from("stock_movements").select("branch_id,product_id,qty_delta").order("id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; });
-    const sums = new Map<string, number>(); for (const m of ledgerSum) sums.set(`${m.branch_id}|${m.product_id}`, (sums.get(`${m.branch_id}|${m.product_id}`) ?? 0) + Number(m.qty_delta));
-    const mismatch = levels.filter((x) => Math.abs((sums.get(`${x.branch_id}|${x.product_id}`) ?? 0) - Number(x.qty_on_hand)) > 0.0005);
-    const unknown = await sb.from("stock_movements").select("id", { count: "exact", head: true }).eq("type", "manual_adjust").like("note", "ปรับยอดโดยระบบ (ไม่ระบุที่มา)%");
-
-    if (kind === "branches") {
-      const brs = await sb.from("branches").select("id,code,name,name_th,is_active").in("id", [...new Set(levels.map((x) => x.branch_id))]);
-      const hist = await pageAll<{ branch_id: string; qty_delta: number; occurred_at: string; type: string }>((f, t) => { let q = sb.from("v_stock_history").select("branch_id,qty_delta,occurred_at,type").gte("occurred_at", `${from}T00:00:00+07:00`).order("occurred_at").range(f, t); if (scope) q = q.in("branch_id", scope); return q; });
-      const last = await pageAll<{ branch_id: string; occurred_at: string }>((f, t) => { let q = sb.from("v_stock_history").select("branch_id,occurred_at").order("occurred_at", { ascending: false }).range(f, t); if (scope) q = q.in("branch_id", scope); return q.limit(5000); });
-      const rows = (brs.data ?? []).map((b) => {
-        const L = levels.filter((x) => x.branch_id === b.id), H = hist.filter((x) => x.branch_id === b.id);
-        return { id: b.id, code: b.code, name: b.name_th || b.name, skus: L.filter((x) => Number(x.qty_on_hand) > 0).length, on_hand: L.reduce((s, x) => s + Number(x.qty_on_hand), 0), available: L.reduce((s, x) => s + Math.max(0, avail(x)), 0),
-          value: cost ? L.reduce((s, x) => s + Number(x.qty_on_hand) * Number(x.products?.cost ?? 0), 0) : null,
-          low: L.filter((x) => x.products?.is_stocked && avail(x) > 0 && avail(x) <= Number(x.reorder_point ?? 0)).length, out: L.filter((x) => x.products?.is_stocked && avail(x) <= 0 && Number(x.qty_on_hand) >= 0).length,
-          qty_in: H.filter((x) => x.qty_delta > 0).reduce((s, x) => s + Number(x.qty_delta), 0), qty_out: -H.filter((x) => x.qty_delta < 0).reduce((s, x) => s + Number(x.qty_delta), 0),
-          sold: -H.filter((x) => x.type === "sale").reduce((s, x) => s + Number(x.qty_delta), 0), last_move: last.find((x) => x.branch_id === b.id)?.occurred_at ?? null,
-          mismatch: mismatch.filter((x) => x.branch_id === b.id).length, rows: L.length };
-      }).sort((a, b) => b.on_hand - a.on_hand);
-      return reply({ rows, cost, days });
-    }
-
-    // overview
-    const tot = { on_hand: 0, available: 0, transit: 0, reserved: 0, quarantine: 0, held: 0, value: 0, skus: 0, low: 0, out: 0 };
-    for (const x of levels) {
-      const a = avail(x); tot.on_hand += Number(x.qty_on_hand); tot.available += Math.max(0, a); tot.transit += Number(x.qty_otwo || 0); tot.reserved += Number(x.qty_reserved || 0) + Number(x.qty_reserved_order || 0);
-      tot.quarantine += Number(x.qty_quarantine || 0); tot.held += Number(x.qty_held || 0); tot.value += Number(x.qty_on_hand) * Number(x.products?.cost ?? 0);
-      if (Number(x.qty_on_hand) > 0) tot.skus++;
-      if (x.products?.is_stocked && a > 0 && a <= Number(x.reorder_point ?? 0)) tot.low++;
-      if (x.products?.is_stocked && a <= 0) tot.out++;
-    }
-    if (!cost) tot.value = 0;
-    const hist = await pageAll<{ product_id: string; type: string; qty_delta: number }>((f, t) => { let q = sb.from("v_stock_history").select("product_id,type,qty_delta").gte("occurred_at", `${from}T00:00:00+07:00`).order("occurred_at").range(f, t); if (scope) q = q.in("branch_id", scope); return q; });
-    const outBy = new Map<string, number>(), inBy = new Map<string, number>();
-    for (const h of hist) { if (h.qty_delta < 0) outBy.set(h.product_id, (outBy.get(h.product_id) ?? 0) - Number(h.qty_delta)); else inBy.set(h.product_id, (inBy.get(h.product_id) ?? 0) + Number(h.qty_delta)); }
-    const name = new Map(levels.map((x) => [x.product_id, x.products]));
-    const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, q]) => ({ product_id: id, sku: name.get(id)?.sku ?? "", name: name.get(id)?.name_th ?? "", qty: q,
-      on_hand: levels.filter((x) => x.product_id === id).reduce((s, x) => s + Number(x.qty_on_hand), 0) }));
-    const byType: Record<string, number> = {}; for (const h of hist) byType[h.type] = (byType[h.type] ?? 0) + Number(h.qty_delta);
-    return reply({ cost, days, kpi: tot, daily: daily.data ?? [], byType, topOut: top(outBy), topIn: top(inBy), integrity: { rows: levels.length, mismatch: mismatch.length, unknown: unknown.count ?? 0 } });
+    return reply(await stockReport(sb, kind === "branches" ? "branches" : "overview", scope, days, cost));
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านรายงานสต๊อกไม่สำเร็จ" }, 503); }
+}
+
+// POST {action:"task", branch_id, title, description, priority} → งานใน "งานของฉัน/ทีม" (pos_work_items) มอบให้ผู้สร้าง แล้วมอบต่อได้ที่หน้างาน
+export async function POST(req: NextRequest) {
+  try {
+    requireSameOrigin(req);
+    const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
+    if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
+    const authz = await resolveAuthz(profile);
+    if (!authz.allowed || !authz.employee_id || !hasPerm(profile.email, authz, "inventory.view")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+    const b = await req.json().catch(() => ({})) as Record<string, unknown>;
+    if (b.action !== "task") return reply({ error: "คำสั่งไม่ถูกต้อง" }, 400);
+    const br = String(b.branch_id ?? ""), allowed = await visibleBranchIds(authz);
+    if (!UUID.test(br) || (allowed !== null && !allowed.includes(br))) return reply({ error: "สาขาไม่ถูกต้อง" }, 403);
+    const title = String(b.title ?? "").trim().slice(0, 200), desc = String(b.description ?? "").trim().slice(0, 4000);
+    if (title.length < 3) return reply({ error: "ระบุหัวข้องาน" }, 400);
+    const priority = ["low", "normal", "high", "urgent"].includes(String(b.priority)) ? String(b.priority) : "normal";
+    const due = new Date(Date.now() + ({ urgent: 2, high: 8, normal: 24, low: 72 } as Record<string, number>)[priority] * 3600_000).toISOString();
+    const r = await supabaseAdmin().from("pos_work_items").insert({ branch_id: br, created_by: authz.employee_id, assigned_to: authz.employee_id, title, description: desc || title, priority, due_at: due, source_kind: "manual" }).select("id").single();
+    if (r.error) return reply({ error: "สร้างงานไม่สำเร็จ: " + r.error.message }, 409);
+    return reply({ ok: true, id: r.data.id });
+  } catch (e) { return reply({ error: e instanceof Error ? e.message : "สร้างงานไม่สำเร็จ" }, 503); }
 }

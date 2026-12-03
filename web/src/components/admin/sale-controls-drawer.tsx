@@ -67,6 +67,7 @@ export function SaleControlsDrawer({ products, branches, can, initialTab = "bloc
           <Ban size={18} />
           <div className="min-w-0 mr-auto"><p className="text-[15px] font-semibold">{L("ควบคุมการขาย", "Sales controls", "销售控制")}</p>
             <p className="text-[11.5px] text-white/75">{products.length ? L(`สินค้าที่เลือก ${formatInt(products.length)} รายการ`, `${formatInt(products.length)} product(s) selected`, `已选 ${formatInt(products.length)} 个商品`) : L("ดูรายการทั้งหมด", "All entries", "全部记录")}</p></div>
+          {dw.maxButton}
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>
         <div className="px-5 pt-3 flex gap-1 border-b border-line bg-surface">

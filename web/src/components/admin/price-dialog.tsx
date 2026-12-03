@@ -289,6 +289,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
             <button onClick={() => setView("set")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 ${view === "set" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}><Tag size={13} />{L("ตั้งราคา", "Set price", "定价")}</button>
             <button onClick={() => setView("history")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 ${view === "history" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}><History size={13} />{L("ประวัติ & เทมเพลต", "History & templates", "历史与模板")}</button>
           </div>
+          {dw.maxButton}
           <button onClick={onClose} disabled={busy} className="h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2"><X size={18} /></button>
         </div>
 

@@ -1,6 +1,7 @@
 "use client";
 // แผงด้านขวาที่ลากขอบซ้ายเพื่อขยาย/หดได้ตามใจ — จำความกว้างต่อแผงไว้ในเครื่อง (ดับเบิลคลิกขอบ = คืนค่าเริ่มต้น)
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { tr } from "@/lib/i18n/tr";
 
 export function useDrawerWidth(key: string, def: number, min = 420) {
@@ -21,5 +22,13 @@ export function useDrawerWidth(key: string, def: number, min = 420) {
       <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-12 w-1 rounded-full bg-line group-hover:bg-coral group-hover:h-20 transition-all" />
     </div>
   );
-  return { width: w, style: { width: `min(${w}px, 100vw)` } as React.CSSProperties, handle };
+  // ขยายเต็มจอ / กลับขนาดเดิม (จำต่อแผง)
+  const [max, setMax] = useState(false);
+  useEffect(() => { try { setMax(localStorage.getItem(`drawer.max.${key}`) === "1"); } catch { /* ไม่มีที่เก็บ */ } }, [key]);
+  const toggleMax = useCallback(() => setMax((m) => { try { localStorage.setItem(`drawer.max.${key}`, m ? "0" : "1"); } catch { /* ไม่มีที่เก็บ */ } return !m; }), [key]);
+  const maxButton = (
+    <button type="button" onClick={toggleMax} title={max ? tr("ย่อกลับขนาดเดิม", "Restore size", "还原") : tr("ขยายเต็มจอ", "Full screen", "全屏")}
+      className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15 hover:bg-black/5 shrink-0">{max ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+  );
+  return { width: max ? 0 : w, max, toggleMax, maxButton, style: { width: max ? "100vw" : `min(${w}px, 100vw)` } as React.CSSProperties, handle: max ? null : handle };
 }

@@ -205,6 +205,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
           <div className="min-w-0 mr-auto"><p className="text-[15px] font-semibold">{!kind ? L("สร้างโปร", "New promotion", "新建促销") : `${ini.id ? L("แก้", "Edit ", "编辑") : L("สร้าง", "New ", "新建")}${kindName(kind)}`}</p>
             <p className="text-[11.5px] text-white/75">{!kind ? L("เลือกแบบโปรที่ต้องการ แล้วตั้งค่าทีละขั้น", "Pick a promotion type, then set it up step by step", "选择类型后逐步设置") : kindHow(kind)}</p></div>
           {kind && !ini.id ? <button onClick={() => setKind(null)} className="h-8 px-2 rounded-lg hover:bg-white/15 text-[12px] inline-flex items-center gap-1"><ArrowLeft size={14} />{L("เปลี่ยนแบบ", "Change type", "更改类型")}</button> : null}
+          {dw.maxButton}
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>
 

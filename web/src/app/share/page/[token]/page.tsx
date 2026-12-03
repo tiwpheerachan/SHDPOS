@@ -8,6 +8,7 @@ import { Loader2, ShieldCheck, Link2Off } from "lucide-react";
 import { DashboardView, type DashShared, type DashState } from "@/components/admin/dashboard-view";
 import { CustomersShared, type CustomersSnapshot } from "@/components/admin/customers-shared";
 import { CatalogShared } from "@/components/admin/catalog-shared";
+import { StockShared } from "@/components/admin/stock-shared";
 import { expandLegacy, type LegacyCompact } from "@/lib/legacy-expand";
 import { useL } from "@/lib/i18n/provider";
 import type { Branch, Brand, Employee, Order } from "@/lib/types";
@@ -51,6 +52,7 @@ export default function SharedPage({ params }: { params: { token: string } }) {
   }, [p]);
 
   if (err) return <div className="min-h-screen grid place-items-center p-6 bg-bg"><div className="card p-8 text-center max-w-sm"><Link2Off size={28} className="mx-auto text-muted" /><p className="mt-3 font-semibold">{err}</p><p className="text-xs text-muted mt-1">{L("ขอลิงก์ใหม่จากผู้แชร์", "Ask the sharer for a new link", "请向分享者索取新链接")}</p></div></div>;
+  if (p?.report === "stock") { const x = p as unknown as { overview?: never; branches?: never; snapshot?: { overview?: never; branches?: never } }; return <StockShared name={p.name} mode={p.mode} at={p.snapshot_at} overview={x.overview ?? x.snapshot?.overview ?? null} branches={x.branches ?? x.snapshot?.branches ?? null} onRefresh={() => void load()} busy={busy} />; }
   if (p?.report === "catalog_sheet") { const x = p as unknown as { rows: never[]; total: number; hidden_fields?: string[]; state?: Record<string, unknown> }; return <CatalogShared name={p.name} state={x.state ?? {}} rows={x.rows ?? []} total={x.total ?? 0} hiddenFields={x.hidden_fields ?? []} onRefresh={() => void load()} busy={busy} />; }
   if (p?.report === "customers") return <CustomersShared token={params.token} name={p.name} mode={p.mode} at={p.snapshot_at} state={p.state as never} snapshot={p.snapshot as unknown as CustomersSnapshot} />;
   if (!p || !shared) return <div className="min-h-screen grid place-items-center bg-bg"><Loader2 className="animate-spin text-muted" /></div>;

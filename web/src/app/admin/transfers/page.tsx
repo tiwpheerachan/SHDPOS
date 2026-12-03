@@ -5,7 +5,7 @@ import { isLiveMode } from "@/lib/supabase/client";
 import { IntegrationNotice } from "@/components/pos/integration-notice";
 
 // หน้า admin — ติดตาม/อนุมัติใบโอนย้ายทุกสาขา (ใช้ engine + ดีไซน์เดียวกับ /pos/transfers)
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { nanoid } from "nanoid";
@@ -181,10 +181,18 @@ export default function AdminTransfersPage() {
       .sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9) || b.avail - a.avail);
   }, [reqProductId, reqDest, branches, stockMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function openRequest(destId?: string, productId?: string) {
+  function openRequest(destId?: string, productId?: string, sourceId?: string, qty?: number) {
     const dest = destId || sessionBranchId || employee?.home_branch_id || allowed[0] || branches[0]?.id || "";
-    setReqDest(dest); setReqProductId(productId || ""); setReqQ(""); setReqSource(""); setReqQty(1); setReqOpen(true);
+    setReqDest(dest); setReqProductId(productId || ""); setReqQ(""); setReqSource(sourceId || ""); setReqQty(qty && qty > 0 ? Math.floor(qty) : 1); setReqOpen(true);
   }
+  // เปิดฟอร์มขอโอนพร้อมค่า จากหน้าสต๊อก (คำแนะนำเติมของ/โอนของค้าง): ?request=1&to=&from=&product=&qty=
+  const reqAsked = useRef(false);
+  useEffect(() => {
+    if (reqAsked.current || sp.get("request") !== "1" || !employee || !branches.length) return;
+    reqAsked.current = true;
+    openRequest(sp.get("to") ?? undefined, sp.get("product") ?? undefined, sp.get("from") ?? undefined, Number(sp.get("qty")) || 1);
+    router.replace(pathname, { scroll: false });
+  }, [sp, employee, branches.length]); // eslint-disable-line react-hooks/exhaustive-deps
   async function submitRequest() {
     if (!employee || !reqProduct || !reqSource || !reqDest || reqSource === reqDest || reqQty < 1) return;
     const srcB = branches.find((b) => b.id === reqSource);
