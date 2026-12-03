@@ -37,7 +37,8 @@ const monthEnd = (ymd: string) => { const [y, m] = ymd.split("-").map(Number); r
 const n = (x: number | null | undefined) => Number(x) || 0;
 const MIN_GP = 5; // % — ต่ำกว่านี้เตือน
 
-export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branches, perms, onClose, onSaved }: {
+export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branches, perms, onClose, onSaved, offSale, onActivate }: {
+  /** สินค้ายังปิดขาย → แสดงแถบเตือน + ปุ่มเปิดขาย */ offSale?: boolean; onActivate?: () => void;
   itemKey?: string | null; title: string; initialPosIds?: string[];
   posProducts: PosP[]; branches: Branch[]; perms: { list: boolean; period: boolean; cost: boolean }; onClose: () => void; onSaved: () => void;
 }) {
@@ -291,6 +292,13 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
           <button onClick={onClose} disabled={busy} className="h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2"><X size={18} /></button>
         </div>
 
+        {offSale ? (
+          <div className="mx-5 mt-3 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 flex flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-semibold text-warn">⚠ {L("สินค้านี้ยังปิดขายอยู่", "This product is not on sale yet", "该商品尚未上架")}</span>
+            <span className="text-muted">{L("ตั้งราคาแล้วหน้าร้านก็ยังขายไม่ได้ จนกว่าจะกดเปิดขาย", "Stores can't sell it even with a price until it's enabled", "即使已定价，门店也无法销售，需先上架")}</span>
+            {onActivate ? <button onClick={onActivate} className="ml-auto h-8 px-3 rounded-lg bg-brand text-white text-[12.5px] font-semibold">{L("เปิดขายสินค้านี้ →", "Enable for sale →", "上架此商品 →")}</button>
+              : <span className="ml-auto text-[11.5px] text-muted">{L("ต้องเปิดโหมดแก้ไข และมีสิทธิ์ 'ตรวจและเปิดขาย'", "Needs edit mode and the 'Review & enable' permission", "需要编辑模式与上架权限")}</span>}
+          </div>) : null}
         {view === "set" && step === "form" ? (
           <div className="flex-1 min-h-0 overflow-auto">
             {/* แบบราคา */}

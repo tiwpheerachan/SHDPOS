@@ -262,7 +262,7 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
       {view === "table" ? (
         <CatalogGrid tabs={viewTabs} cols={gcols} rows={rows} busy={busy} offset={page * pageSize} total={total} gridRef={gridRef} textOf={textOf} typeOf={typeOf} valuesFor={valuesFor}
           colFilters={colFilters} setFilter={setFilter} colSort={colSort} setColSort={(x) => { setColSort(x); setPage(0); }} posPrice={posPrice} brandLabel={brandLabel} dateFmt={dateFmt}
-          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onActivateSelected={perms.bulk ? () => void openActivate(selRows) : undefined} onControlSelected={perms.block || perms.hold ? (tab: "block" | "hold") => openCtl(selRows, tab) : undefined}
+          onOpen={(r) => setOpen({ key: r.key, title: r.name })} onImage={(r) => setBox({ sku: r.sku, title: r.name, src: r.image_url })} onSheet={(r) => r.pos_id && onSheet([r.pos_id])} hidden={gHidden} setHidden={setGHidden} widths={gWidths} setWidths={setGWidths} onActivateSelected={perms.bulk ? () => void openActivate(selRows) : undefined} onActivateRow={perms.bulk ? (r: Row) => void openActivate([r]) : undefined} onControlSelected={perms.block || perms.hold ? (tab: "block" | "hold") => openCtl(selRows, tab) : undefined}
           onGiftSelected={perms.gift ? () => { const list = selRows.filter((r) => r.pos_id).slice(0, 50).map((r) => ({ product_id: r.pos_id!, sku: r.sku, name: r.name, is_active: !!r.is_active, brand_id: r.brand_id })); if (list.length) window.location.href = `/admin/campaigns?gift_for=${encodeURIComponent(JSON.stringify(list))}`; } : undefined} onSelectRows={setSelRows} onBulkSelected={() => { setScope("selected"); setBulkErr(""); setBulk("menu"); }} />
       ) : (
         <>{viewTabs}
@@ -309,7 +309,8 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
         "Source: every SKU in the Dataverse (MDM) catalog + products imported to POS · reference price = Dataverse estimate from historical sales · sales = POS + legacy (Lark) · items not yet in POS can't be sold until imported from the central warehouse",
         "来源：Dataverse (MDM) 全部 SKU + 已导入 POS 的商品 · 参考价 = Dataverse 根据历史销售的估算 · 销售 = POS + 旧系统 (Lark) · 未导入 POS 的商品需先从中央仓库导入才能销售")}</p>
 
-      {open ? <PriceDialog itemKey={open.key} title={open.title} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setOpen(null)} onSaved={onSaved} /> : null}
+      {open ? <PriceDialog itemKey={open.key} title={open.title} offSale={(() => { const r = all.find((x) => x.key === open.key); return !!r?.pos_id && !r.is_active; })()}
+        onActivate={perms.bulk ? () => { const r = all.find((x) => x.key === open.key); setOpen(null); if (r) void openActivate([r]); } : undefined} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setOpen(null)} onSaved={onSaved} /> : null}
       {bulk && typeof bulk === "object" ? <PriceDialog title={L(`ตั้งราคา ${bulk.ids.length} รายการตามตัวกรอง`, `Pricing ${bulk.ids.length} filtered items`, `为筛选的 ${bulk.ids.length} 项定价`)} initialPosIds={bulk.ids} posProducts={posProducts} branches={branches} perms={perms} onClose={() => setBulk(null)} onSaved={onSaved} /> : null}
       {bulk === "menu" ? <BulkPricingModal base={scopeRows()} selectedCount={selRows.length} scope={scope} setScope={setScope} posPrice={(r) => posPrice(r as Row)}
         hideStock={noCols.has("stock")} hideSales={noCols.has("sold")}
@@ -426,14 +427,14 @@ const colLetter = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i
 const GHIDE = "catalog.grid.hidden.v1", GWIDTH = "catalog.grid.widths.v1", DEFAULT_HIDDEN = ["name_en", "sku_code"];
 const ls = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? (JSON.parse(v) as T) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } } };
 
-function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected, onActivateSelected, onControlSelected, onGiftSelected, hidden, setHidden, widths, setWidths}: {
+function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, textOf, typeOf, valuesFor, colFilters, setFilter, colSort, setColSort, posPrice, brandLabel, dateFmt, onOpen, onImage, onSheet, onSelectRows, onBulkSelected, onActivateSelected, onControlSelected, onGiftSelected, onActivateRow, hidden, setHidden, widths, setWidths}: {
   /** แถบมุมมอง — วางติดหัวตาราง */ tabs?: React.ReactNode;
   cols: GCol[]; rows: Row[]; busy: boolean; offset: number; total: number; gridRef: React.RefObject<HTMLDivElement>;
   textOf: (r: Row, k: string) => string; typeOf: (k: string) => ColType; valuesFor: (k: string) => string[];
   colFilters: ColFilters; setFilter: (k: string, f: ColFilter | null) => void; colSort: { key: string; dir: 1 | -1 } | null; setColSort: (x: { key: string; dir: 1 | -1 } | null) => void;
   posPrice: (r: Row) => PosPrice; brandLabel: (r: Row) => string; dateFmt: (s: string | null) => string;
   /** คอลัมน์ที่ซ่อน/ความกว้าง — อยู่ที่ตารางแม่เพื่อบันทึกไปกับมุมมอง */ hidden: string[]; setHidden: React.Dispatch<React.SetStateAction<string[]>>; widths: Record<string, number>; setWidths: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void; onActivateSelected?: () => void; onControlSelected?: (tab: "block" | "hold") => void; onGiftSelected?: () => void;
+  onOpen: (r: Row) => void; onImage: (r: Row) => void; onSheet: (r: Row) => void; onSelectRows?: (rows: Row[]) => void; onBulkSelected?: () => void; onActivateSelected?: () => void; onControlSelected?: (tab: "block" | "hold") => void; onGiftSelected?: () => void; onActivateRow?: (r: Row) => void;
 }) {
   const { L } = useI18n();
 
@@ -528,7 +529,9 @@ function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, text
       case "brand_src": return <span className={r.brand_origin === "dataverse_auto" ? "text-warn" : ""}>{t}</span>;
       case "cond": return <span className={`text-[10.5px] px-1.5 py-px rounded-md ${condTone(r.cond)}`}>{t}</span>;
       case "sn": return t ? <ScanLine size={13} className="mx-auto text-muted" /> : "";
-      case "pos": return <span className={`text-[10.5px] px-1.5 py-px rounded-full ${r.pos_id ? (r.is_active ? "bg-ok/12 text-ok" : "bg-surface2 text-muted") : "border border-dashed border-line text-muted"}`}>{t}</span>;
+      case "pos": return r.pos_id && !r.is_active && onActivateRow
+        ? <button onClick={(e) => { e.stopPropagation(); onActivateRow(r); }} title={L("กดเพื่อตรวจและเปิดขาย", "Click to review & enable", "点击上架")} className="text-[10.5px] px-1.5 py-px rounded-full bg-warn/15 text-warn hover:bg-brand hover:text-white inline-flex items-center gap-1">{t} · {L("เปิดขาย", "Enable", "上架")} →</button>
+        : <span className={`text-[10.5px] px-1.5 py-px rounded-full ${r.pos_id ? (r.is_active ? "bg-ok/12 text-ok" : "bg-warn/15 text-warn") : "border border-dashed border-line text-muted"}`}>{t}</span>;
       case "now": { const sp = pp?.rule_id && pp.current_price !== pp.price; return r.pos_id && !t ? <span className="text-[10.5px] text-warn">{L("ยังไม่มีราคา", "No price", "无价格")}</span> : <span className="font-semibold text-ink">{money(t)}{sp ? <span className="ml-1 text-[9.5px] px-1 rounded bg-danger text-white align-middle">{L("โปร", "promo", "促销")}</span> : null}</span>; }
       case "diff": return t === "" ? "" : <span className={Number(t) < -3 ? "text-warn" : "text-muted"}>{Number(t) >= 0 ? "+" : ""}{Math.round(Number(t))}%</span>;
       case "promo_end": case "last": return t ? dateFmt(t) : "";
