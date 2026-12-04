@@ -170,7 +170,7 @@ export default function AdminOneWarehousePage() {
             <p className="text-[11px] text-muted">{L("สินค้าของเรา ↔ สต๊อก/ราคาสดจาก JST (จับคู่ด้วย SKU)", "Our catalog ↔ live JST stock/price", "商品↔JST实时")}</p>
           </div>
         </div>
-        <nav className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
+        <nav data-guide="sys-ow-tabs" className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
           {([
             ["match", L("จับคู่สินค้า", "Matching", "匹配")],
             ["sales", L("ส่งบิลขาย", "Sales to OW", "销售推送")],
@@ -189,11 +189,11 @@ export default function AdminOneWarehousePage() {
           ))}
         </nav>
         <div className="flex items-center gap-2 ml-auto">
-          <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 h-7 rounded-full ${connected ? "bg-emerald-500/10 text-emerald-600" : "bg-surface2 text-muted"}`}>
+          <span data-guide="sys-ow-status" className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 h-7 rounded-full ${connected ? "bg-emerald-500/10 text-emerald-600" : "bg-surface2 text-muted"}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-muted/40"}`} />
             {connected ? L("เชื่อมต่อแล้ว (สด)", "Connected (live)", "已连接") : L("ยังไม่เชื่อม", "Not connected", "未连接")}
           </span>
-          <Link href="/admin/catalog-sync" className="h-9 px-3 rounded-xl bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90">
+          <Link data-guide="sys-ow-catalog-link" href="/admin/catalog-sync" className="h-9 px-3 rounded-xl bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90">
             <CloudDownload size={14} />{L("นำเข้าแคตตาล็อก", "Catalog import", "目录导入")}
           </Link>
         </div>
@@ -206,14 +206,14 @@ export default function AdminOneWarehousePage() {
       {tab === "match" ? (
         <>
           {/* สรุป + เครื่องมือ (แถวเดียว) */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div data-guide="sys-ow-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <KpiTile label={L("สินค้าของเรา", "Our products", "商品数")} value={formatInt(products.length)} icon={<Boxes size={16} />} />
             <KpiTile label={L("จับคู่ใน OW", "Matched in OW", "匹配")} value={formatInt(matchedN)} tone={matchedN ? "ok" : undefined} icon={<CheckCircle2 size={16} />} />
             <KpiTile label={L("ยังไม่พบใน OW", "Not in OW", "未匹配")} value={formatInt(missingN)} tone={missingN ? "warn" : undefined} icon={<AlertTriangle size={16} />} />
             <KpiTile label={L("ยอดไม่ตรง", "Qty differs", "数量不符")} value={formatInt(diffN)} tone={diffN ? "warn" : undefined} icon={<RefreshCw size={16} />} />
           </div>
           <section className="rounded-2xl border border-line/70 bg-surface overflow-hidden">
-            <div className="p-3 flex flex-wrap items-center gap-2 border-b border-line">
+            <div data-guide="sys-ow-toolbar" className="p-3 flex flex-wrap items-center gap-2 border-b border-line">
               <div className="relative flex-1 min-w-[200px]">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ/SKU", "Search name/SKU", "搜索")} className="pl-9 h-9" />
@@ -226,14 +226,14 @@ export default function AdminOneWarehousePage() {
               <Select value={wh} onChange={(e) => setWh(e.target.value)} className="!w-32 h-9">
                 {whOptions.map((id) => <option key={id} value={id}>{L("คลัง", "WH", "仓")} {id}</option>)}
               </Select>
-              <Button variant="soft" loading={syncing || loading} disabled={!connected} onClick={() => void syncFromOw()}><RefreshCw size={14} />{L("ซิงค์", "Sync", "同步")}</Button>
+              <Button data-guide="sys-ow-sync" variant="soft" loading={syncing || loading} disabled={!connected} onClick={() => void syncFromOw()}><RefreshCw size={14} />{L("ซิงค์", "Sync", "同步")}</Button>
               <span className="text-[11px] text-muted w-full sm:w-auto">
                 {syncing && checkedN > 0 ? `${L("ตรวจ", "Checking", "检查")} ${checkedN}/${Math.min(products.length, 120)} · ` : ""}
                 {L("รอตรวจ", "Unchecked", "待检查")} {rows.filter((r) => r.lookup === "unchecked").length} · {L("อ่านไม่สำเร็จ", "Failed", "失败")} {rows.filter((r) => r.lookup === "error").length}
                 {!mappedBranch ? <span className="text-warn"> · {L("คลังนี้ยังไม่ผูกสาขา (เทียบยอดเราไม่ได้)", "Warehouse not mapped to a branch", "未映射")}</span> : null}
               </span>
             </div>
-            <div className="overflow-auto max-h-[calc(100vh-330px)] min-h-[320px]">
+            <div data-guide="sys-ow-table" className="overflow-auto max-h-[calc(100vh-330px)] min-h-[320px]">
               <Table>
                 <thead className="sticky top-0 z-10">
                   <tr>
@@ -279,7 +279,7 @@ export default function AdminOneWarehousePage() {
         </>
       ) : tab === "sku" ? (
         <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-          <Card className="p-4 space-y-3 self-start">
+          <Card data-guide="sys-ow-sku" className="p-4 space-y-3 self-start">
             <p className="text-sm font-semibold inline-flex items-center gap-1.5"><Cloud size={15} className="text-brand" />{L("ดึงจาก JST ตาม SKU", "Pull from JST by SKU", "按SKU拉取")}</p>
             <p className="text-[11.5px] text-muted leading-relaxed">{L("ใส่ SKU ได้หลายตัว คั่นด้วยเว้นวรรค/คอมมา/ขึ้นบรรทัด · ตรวจ exact SKU ทีละรายการ ส่วนการอ่านทั้งหมดใช้หน้านำเข้าแคตตาล็อก", "Multiple SKUs, separated by space/comma/newline", "多个SKU")}</p>
             <textarea value={jstSkus} onChange={(e) => setJstSkus(e.target.value)} rows={6} placeholder="MOVA-Z200, ..." className="w-full rounded-xl bg-surface2 border border-line px-3 py-2 text-sm font-mono outline-none focus:ring-2 focus:ring-brand/30 resize-y" />

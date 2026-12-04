@@ -22,5 +22,22 @@ for (const f of fs.readdirSync(path.join(src, "lib/guide/topics"))) {
     t.steps.forEach((s, i) => { steps++; chk3(s.title, `ขั้น ${i + 1} title`); chk3(s.body, `ขั้น ${i + 1} body`); if (s.tip) chk3(s.tip, `ขั้น ${i + 1} tip`); if (s.path) pg(s.path); if (s.target && !anchors.has(s.target)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบ data-guide="${s.target}" ในโค้ด`); });
   }
 }
+// ── ข้อสอบมาตรฐาน (src/lib/guide/quiz/*.ts ยกเว้น types/index) ──
+let qn = 0; const qTopics = new Set();
+for (const f of fs.readdirSync(path.join(src, "lib/guide/quiz")).filter((f) => !/^(types|index)\.ts$/.test(f))) {
+  const code = ts.transpile(fs.readFileSync(path.join(src, "lib/guide/quiz", f), "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
+  const m = { exports: {} }; new Function("module", "exports", "require", code)(m, m.exports, () => ({}));
+  for (const [tid, qs] of Object.entries(m.exports.BANK ?? {})) {
+    const at = `quiz/${f}:${tid}`; if (!ids.has(tid)) problems.push(`${at} ไม่มีหัวข้อคู่มือ id นี้`); qTopics.add(tid);
+    qs.forEach((q, i) => {
+      qn++; const w = `${at} ข้อ ${i + 1}`;
+      const c3 = (x, k) => { if (!Array.isArray(x) || x.length !== 3 || x.some((s) => typeof s !== "string" || !s.trim())) problems.push(`${w} ${k} ต้องมี 3 ภาษาครบ`); else if (/[\u0E01-\u0E3A\u0E40-\u0E5B]/.test(x[1]) || /[\u0E01-\u0E3A\u0E40-\u0E5B]/.test(x[2])) problems.push(`${w} ${k} ช่อง en/zh ยังเป็นไทย`); };
+      c3(q.q, "คำถาม"); c3(q.explain, "เฉลย");
+      if (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 5) problems.push(`${w} ตัวเลือกต้อง 2–5 ข้อ`); else q.choices.forEach((c, j) => c3(c, `ตัวเลือก ${j + 1}`));
+      if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= (q.choices?.length ?? 0)) problems.push(`${w} answer ไม่ถูกต้อง`);
+    });
+  }
+}
+console.log(`ข้อสอบ: ${qn} ข้อ · ครอบคลุม ${qTopics.size}/${ids.size} เรื่อง`);
 console.log(`คู่มือ: ${topics} เรื่อง · ${steps} ขั้นตอน · จุดชี้ในโค้ด ${anchors.size} จุด`);
 if (problems.length) { console.log(problems.map((p) => "  ✗ " + p).join("\n")); process.exit(1); } else console.log("✓ ผ่าน");

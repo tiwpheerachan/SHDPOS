@@ -103,11 +103,11 @@ export default function AdminDisplayPage() {
           <p className="text-sm text-muted mt-0.5">{L("รูป/วิดีโอที่เลื่อนวนบนจอลูกค้าตอนว่าง — ตั้งแยกรายแบรนด์", "Images/videos rotating on the idle customer display — per brand", "空闲时轮播")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Select value={brandId} onChange={(e) => setBrandId(e.target.value)} className="h-10">
+          <Select data-guide="sys-display-brand" value={brandId} onChange={(e) => setBrandId(e.target.value)} className="h-10">
             {brands.map((b) => <option key={b.id} value={b.id}>{locale === "th" ? b.name_th ?? b.name : b.name}</option>)}
           </Select>
           <input ref={fileRef} type="file" accept="image/*,video/mp4,video/webm" hidden onChange={(e) => void onUpload(e.target.files?.[0])} />
-          <Button variant="primary" className="h-10" disabled={uploading || !brandId} onClick={() => fileRef.current?.click()}>
+          <Button data-guide="sys-display-upload" variant="primary" className="h-10" disabled={uploading || !brandId} onClick={() => fileRef.current?.click()}>
             {uploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />} {L("อัปโหลด", "Upload", "上传")}
           </Button>
         </div>
@@ -122,7 +122,7 @@ export default function AdminDisplayPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {banners.map((b, i) => (
-            <Card key={b.id} className={`p-3.5 ${b.active ? "" : "opacity-60"}`}>
+            <Card key={b.id} data-guide="sys-display-card" className={`p-3.5 ${b.active ? "" : "opacity-60"}`}>
               {/* พรีวิวกรอบจอ 16:9 */}
               <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-neutral-900 border border-line">
                 {b.media_type === "video" ? (
@@ -138,16 +138,16 @@ export default function AdminDisplayPage() {
               {/* คอนโทรล */}
               <div className="mt-3 space-y-2.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex rounded-lg border border-line overflow-hidden text-xs">
+                  <div data-guide="sys-display-fit" className="inline-flex rounded-lg border border-line overflow-hidden text-xs">
                     {(["cover", "contain"] as const).map((f) => (
                       <button key={f} onClick={() => void patch(b, { fit: f })} className={`px-2.5 h-8 font-medium ${b.fit === f ? "bg-brand text-brandInk" : "text-muted hover:bg-surface2"}`}>{f === "cover" ? L("เต็มกรอบ", "Fill", "填满") : L("พอดี", "Fit", "适应")}</button>
                     ))}
                   </div>
-                  <label className="text-xs text-muted inline-flex items-center gap-1.5">{L("เลื่อนทุก", "Every", "每")}
+                  <label data-guide="sys-display-duration" className="text-xs text-muted inline-flex items-center gap-1.5">{L("เลื่อนทุก", "Every", "每")}
                     <Input type="number" min={2} max={60} value={b.duration_sec} onChange={(e) => void patch(b, { duration_sec: Math.min(60, Math.max(2, Number(e.target.value) || 6)) })} className="h-8 w-16 text-center" /> {L("วิ", "s", "秒")}
                   </label>
                   {b.media_type === "video" ? <span className="text-[10px] text-muted">({L("วิดีโอเล่นจนจบคลิป", "video plays full clip", "视频完整播放")})</span> : null}
-                  <div className="ml-auto flex items-center gap-1">
+                  <div data-guide="sys-display-actions" className="ml-auto flex items-center gap-1">
                     <button onClick={() => void move(b, -1)} disabled={i === 0} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:bg-surface2 disabled:opacity-30"><ArrowUp size={14} /></button>
                     <button onClick={() => void move(b, 1)} disabled={i === banners.length - 1} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:bg-surface2 disabled:opacity-30"><ArrowDown size={14} /></button>
                     <button onClick={() => void patch(b, { active: !b.active })} title={b.active ? L("ปิด", "Off", "停") : L("เปิด", "On", "开")} className={`h-8 w-8 grid place-items-center rounded-lg border ${b.active ? "border-brand/30 text-brand bg-brand/8" : "border-line text-muted"}`}><Power size={14} /></button>
@@ -157,7 +157,7 @@ export default function AdminDisplayPage() {
 
                 {/* จัดตำแหน่ง (เฉพาะเต็มกรอบ) */}
                 {b.fit === "cover" ? (
-                  <div className="grid grid-cols-2 gap-3 pt-0.5">
+                  <div data-guide="sys-display-position" className="grid grid-cols-2 gap-3 pt-0.5">
                     <label className="text-[11px] text-muted">{L("แนวนอน", "Horizontal", "水平")} {b.pos_x}%
                       <input type="range" min={0} max={100} value={b.pos_x} onChange={(e) => setBanners((l) => l.map((x) => x.id === b.id ? { ...x, pos_x: Number(e.target.value) } : x))} onMouseUp={(e) => void patch(b, { pos_x: Number((e.target as HTMLInputElement).value) })} onTouchEnd={(e) => void patch(b, { pos_x: Number((e.target as HTMLInputElement).value) })} className="w-full accent-brand" />
                     </label>

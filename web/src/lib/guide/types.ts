@@ -24,7 +24,7 @@ export type GuideStep = {
 export type GuideTopic = {
   id: string;
   /** หมวดในศูนย์คู่มือ */
-  group: "pos" | "sales" | "product" | "stock" | "transfer" | "promo" | "customer" | "report" | "team" | "basic";
+  group: "pos" | "sales" | "product" | "stock" | "transfer" | "promo" | "customer" | "report" | "team" | "basic" | "finance" | "system";
   title: T3;
   /** คำอธิบายสั้นว่าเรื่องนี้ทำอะไรได้ */
   summary: T3;
@@ -50,4 +50,6 @@ export const GROUP_LABEL: Record<GuideTopic["group"], T3> = {
   customer: ["ลูกค้า & แต้ม", "Customers & points", "客户与积分"],
   report: ["รายงาน & แชร์", "Reports & sharing", "报表与分享"],
   team: ["ทีม & สิทธิ์", "Team & permissions", "团队与权限"],
+  finance: ["เอกสาร การเงิน & ภาษี", "Documents, finance & tax", "单据、财务与税务"],
+  system: ["ตั้งค่า & เชื่อมระบบ", "Settings & integrations", "设置与系统集成"],
 };

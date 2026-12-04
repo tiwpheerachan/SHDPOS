@@ -135,12 +135,12 @@ export default function PosDashboard() {
       icon={<TrendingUp size={18} />}
       actions={
         <>
-          <Segmented size="sm" value={range} onChange={setRange} options={[
+          <span data-guide="posx-dash-range" className="inline-flex"><Segmented size="sm" value={range} onChange={setRange} options={[
             { value: "today" as Range, label: t.common.today },
             { value: "yesterday" as Range, label: t.common.yesterday },
             { value: "7d" as Range, label: "7D" },
             { value: "mtd" as Range, label: "MTD" },
-          ]} />
+          ]} /></span>
           {shift ? <Badge tone="ok"><LiveDot /> {t.shift.title}</Badge> : <Link href="/pos/shift"><Badge tone="warn">{t.shift.noShift}</Badge></Link>}
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => void reload()}>
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> {t.common.refresh}
@@ -156,7 +156,7 @@ export default function PosDashboard() {
             {new Date().toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-US", { weekday: "long", day: "numeric", month: "long" })}
             {updated ? <span className="ml-2 text-[11px]"><LiveDot /> {L("อัปเดต", "Updated", "更新")} {updated.toLocaleTimeString(locale === "th" ? "th-TH" : "en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span> : null}
           </p>
-          <div className="flex items-center gap-2">
+          <div data-guide="posx-dash-quick" className="flex items-center gap-2">
             {quickActions.map((a) => {
               const Icon = a.icon;
               return (
@@ -175,7 +175,7 @@ export default function PosDashboard() {
             {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[118px] rounded-[22px]" />)}
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger">
+          <div data-guide="posx-dash-kpi" className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger">
             <KpiTile label={t.pos.sell} value={`฿${formatCompact(cur.gross)}`} variant="ink" icon={<TrendingUp size={15} />}
               delta={delta(cur.gross, prev.gross)} spark={<Sparkline values={sparkVals} color="#FF725E" fill />} />
             <KpiTile label={t.admin.orderCount} value={formatInt(cur.orders)} accent="lavender" icon={<ShoppingBag size={15} />}
@@ -189,7 +189,7 @@ export default function PosDashboard() {
 
         {/* secondary stats */}
         {!loading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div data-guide="posx-dash-stats" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatChip label={t.admin.unitsSold} value={formatInt(cur.units)} accent="lavender" icon={<Layers size={16} />} />
             <StatChip label="UPT" value={upt.toFixed(2)} accent="peach" icon={<ShoppingBag size={16} />} />
             <StatChip label={t.returns.title} value={`${formatInt(rangeReturns.length)} · ฿${formatCompact(returnAmt)}`} accent={rangeReturns.length ? "coral" : "mint"} icon={<RotateCcw size={16} />} />
@@ -199,7 +199,7 @@ export default function PosDashboard() {
 
         <div className="grid grid-cols-12 gap-3">
           {/* hourly */}
-          <Card className="col-span-12 lg:col-span-8 p-5">
+          <Card data-guide="posx-dash-hourly" className="col-span-12 lg:col-span-8 p-5">
             <SectionTitle right={<Link href="/pos/orders" className="text-[11px] text-muted hover:text-ink flex items-center gap-1">{t.orders.title} <ArrowRight size={11} /></Link>}>
               {t.admin.hourly}
             </SectionTitle>
@@ -211,7 +211,7 @@ export default function PosDashboard() {
           </Card>
 
           {/* comparison gauge */}
-          <Card className="col-span-12 lg:col-span-4 p-5 flex flex-col">
+          <Card data-guide="posx-dash-compare" className="col-span-12 lg:col-span-4 p-5 flex flex-col">
             <SectionTitle>{t.admin.compareLast}</SectionTitle>
             <div className="flex-1 grid place-items-center py-2">
               {loading ? <Skeleton className="w-[150px] h-[150px] rounded-full" /> : (
@@ -232,7 +232,7 @@ export default function PosDashboard() {
           </Card>
 
           {/* payment breakdown */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-4 p-5">
+          <Card data-guide="posx-dash-paymix" className="col-span-12 md:col-span-6 lg:col-span-4 p-5">
             <SectionTitle>{t.admin.paymentMix}</SectionTitle>
             <div className="mt-4">
               {loading ? <Skeleton className="h-[150px]" /> : pay.length ? (
@@ -246,7 +246,7 @@ export default function PosDashboard() {
           </Card>
 
           {/* top products */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-4 p-5">
+          <Card data-guide="posx-dash-top" className="col-span-12 md:col-span-6 lg:col-span-4 p-5">
             <SectionTitle right={<Link href="/pos/stock" className="text-[11px] text-muted hover:text-ink flex items-center gap-1">{t.inventory.title} <ArrowRight size={11} /></Link>}>
               {t.admin.topProducts}
             </SectionTitle>
@@ -269,7 +269,7 @@ export default function PosDashboard() {
           </Card>
 
           {/* low stock */}
-          <Card className="col-span-12 md:col-span-6 lg:col-span-4 p-5">
+          <Card data-guide="posx-dash-lowstock" className="col-span-12 md:col-span-6 lg:col-span-4 p-5">
             <SectionTitle right={low.length ? <Badge tone="warn">{low.length}</Badge> : <Badge tone="ok">OK</Badge>}>
               {t.inventory.lowStock}
             </SectionTitle>
@@ -289,7 +289,7 @@ export default function PosDashboard() {
           </Card>
 
           {/* recent bills */}
-          <Card className="col-span-12 lg:col-span-8 p-0">
+          <Card data-guide="posx-dash-feed" className="col-span-12 lg:col-span-8 p-0">
             <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-line">
               <SectionTitle right={<Badge tone="ok"><Radio size={10} /> live</Badge>}>{t.admin.liveFeed}</SectionTitle>
             </div>
@@ -316,7 +316,7 @@ export default function PosDashboard() {
           </Card>
 
           {/* shift / staff */}
-          <Card className="col-span-12 lg:col-span-4 p-5">
+          <Card data-guide="posx-dash-shift" className="col-span-12 lg:col-span-4 p-5">
             <SectionTitle right={<Link href="/pos/shift" className="text-[11px] text-muted hover:text-ink flex items-center gap-1">{t.shift.title} <ArrowRight size={11} /></Link>}>
               {t.shift.title}
             </SectionTitle>

@@ -65,7 +65,7 @@ export function OwSalesmenPanel() {
 
   const mappedCount = data ? data.employees.filter((e) => current(e.id)).length : 0;
   return (
-    <section className="rounded-2xl border border-line/70 bg-surface overflow-hidden">
+    <section data-guide="sys-ow-salesmen" className="rounded-2xl border border-line/70 bg-surface overflow-hidden">
       <div className="p-3 border-b border-line flex flex-wrap items-center gap-2">
         <UserRound size={15} className="text-brand" />
         <p className="text-sm font-semibold mr-2">{L("พนักงานขาย JST", "JST salespeople", "JST 销售员")}</p>

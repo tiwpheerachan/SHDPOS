@@ -306,7 +306,7 @@ export default function CatalogSyncPage() {
             <CloudDownload size={20} className="text-brand" />{L("นำเข้าแคตตาล็อก OneWarehouse", "OneWarehouse catalog import", "OneWarehouse 目录导入")}
           </h1>
         </div>
-        <nav className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
+        <nav data-guide="sys-cs-steps" className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
           {([
             ["run", "1", L("อ่าน & เติมรายละเอียด", "Read & fill details", "读取并补充详情")],
             ["review", "2", L("ตรวจ & นำเข้า", "Review & import", "审核并导入")],
@@ -337,7 +337,7 @@ export default function CatalogSyncPage() {
       ) : null}
 
       {/* ── แถบสถานะรอบ (เห็นทุกแท็บ, สูงคงที่) ── */}
-      <section className="rounded-2xl border border-line/70 bg-surface p-3 sm:p-4 grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center">
+      <section data-guide="sys-cs-progress" className="rounded-2xl border border-line/70 bg-surface p-3 sm:p-4 grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center">
         <div className="flex items-center gap-2 min-w-0">
           {["enumerating", "hydrating", "review", "completed"].map((ph, i) => (
             <div key={ph} className="flex items-center gap-2 flex-1 min-w-0">
@@ -366,7 +366,7 @@ export default function CatalogSyncPage() {
 
       {tab === "run" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <Card className="p-4 sm:p-5 space-y-4">
+          <Card data-guide="sys-cs-new" className="p-4 sm:p-5 space-y-4">
             <h2 className="text-sm font-semibold">{L("เริ่มรอบใหม่ หรือทำต่อจากรอบเดิม", "Start a new run or resume a previous one", "开始新一轮或继续之前的轮次")}</h2>
             <label className="block text-xs text-muted space-y-1.5">
               <span>{L("คลังที่ใช้ตรวจยอด (บันทึกกับรอบนี้ ไม่เปลี่ยนกลางทาง)", "Warehouse for stock check (saved with this run, can't change midway)", "用于核对库存的仓库（随本轮保存，中途不可更改）")}</span>
@@ -393,7 +393,7 @@ export default function CatalogSyncPage() {
             </div>
           </Card>
 
-          <Card className="p-4 sm:p-5 space-y-4">
+          <Card data-guide="sys-cs-run" className="p-4 sm:p-5 space-y-4">
             <h2 className="text-sm font-semibold">{L("รอบปัจจุบัน", "Current run", "当前轮次")}</h2>
             {run ? (
               <>
@@ -426,7 +426,7 @@ export default function CatalogSyncPage() {
           </Card>
         </div>
       ) : tab === "map" ? (
-        <Card className="p-4 sm:p-5 space-y-4">
+        <Card data-guide="sys-cs-map" className="p-4 sm:p-5 space-y-4">
           <div>
             <h2 className="text-sm font-semibold flex items-center gap-1.5"><Link2 size={15} />{L("ผูกคลัง OneWarehouse กับสาขา POS", "Map OneWarehouse warehouse to POS branch", "将 OneWarehouse 仓库关联到 POS 门店")}</h2>
             <p className="text-xs text-muted mt-1">{L("ใช้เทียบยอดคลังกับสต๊อกสาขา · ผูกแล้วหน้าคลังกลางจะเทียบยอดให้อัตโนมัติ", "Used to compare warehouse qty with branch stock · once mapped, the central warehouse page reconciles automatically", "用于对比仓库数量与门店库存 · 关联后中央仓库页面将自动对账")}</p>
@@ -461,7 +461,7 @@ export default function CatalogSyncPage() {
           </div>
         </Card>
       ) : (
-        <Card className="overflow-hidden">
+        <Card data-guide="sys-cs-review" className="overflow-hidden">
           <div className="p-3 sm:p-4 flex flex-wrap gap-2 items-center border-b border-line">
             <div className="relative flex-1 min-w-[200px]">
               <Search size={14} className="absolute top-1/2 -translate-y-1/2 left-3 text-muted" />
@@ -472,10 +472,10 @@ export default function CatalogSyncPage() {
                 <button key={k} onClick={() => setFilter(k)} className={`h-8 px-2.5 rounded-lg text-xs whitespace-nowrap ${filter === k ? "bg-surface text-ink shadow-sm font-medium" : "text-muted"}`}>{l}</button>
               ))}
             </div>
-            <Button disabled={demo || busy} onClick={() => setSelected(visible.filter(canSelect).slice(0, 50).map((i) => i.sku_key))}>
+            <Button data-guide="sys-cs-select" disabled={demo || busy} onClick={() => setSelected(visible.filter(canSelect).slice(0, 50).map((i) => i.sku_key))}>
               <CheckCheck size={14} />{L("เลือกที่พร้อม (สูงสุด 50)", "Select ready (max 50)", "选择就绪项（最多 50）")}
             </Button>
-            <Button variant="primary" disabled={demo || busy || !selected.length || !run || !["review", "completed"].includes(run.phase)}
+            <Button data-guide="sys-cs-import" variant="primary" disabled={demo || busy || !selected.length || !run || !["review", "completed"].includes(run.phase)}
               onClick={() => { setPriceUpdate(false); setConfirm(true); }}>
               {L(`ตรวจและนำเข้า ${selected.length} รายการ`, `Review & import ${selected.length} items`, `审核并导入 ${selected.length} 项`)}
             </Button>

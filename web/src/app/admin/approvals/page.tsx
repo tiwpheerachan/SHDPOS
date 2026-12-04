@@ -61,7 +61,7 @@ export default function AdminApprovalsPage() {
             "超权限折扣 · 作废订单 · 退货 · 库存调整 · 调拨"
           )}
           right={
-            <Segmented
+            <span data-guide="ops-appr-view" className="inline-flex"><Segmented
               size="sm"
               value={view}
               onChange={setView}
@@ -69,7 +69,7 @@ export default function AdminApprovalsPage() {
                 { value: "all" as const, label: t.common.all },
                 { value: "pending" as const, label: t.approval.pending },
               ]}
-            />
+            /></span>
           }
         />
         {visible.length ? (
@@ -90,7 +90,7 @@ export default function AdminApprovalsPage() {
               {visible.map((r) => {
                 const b = branches.find((x) => x.id === r.branch_id);
                 return (
-                  <tr key={r.id} className="hover:bg-surface2/60">
+                  <tr data-guide="ops-appr-row" key={r.id} className="hover:bg-surface2/60">
                     <Td className="text-xs text-muted">
                       {new Date(r.created_at).toLocaleString("th-TH", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
                     </Td>
@@ -109,7 +109,7 @@ export default function AdminApprovalsPage() {
                     </Td>
                     <Td align="right">
                       {r.status === "pending" ? (
-                        <div className="flex gap-1 justify-end">
+                        <div data-guide="ops-appr-actions" className="flex gap-1 justify-end">
                           <button onClick={() => void decide(r.id, true)} className="p-1.5 rounded-lg hover:bg-ok/10 text-ok">
                             <Check size={14} />
                           </button>

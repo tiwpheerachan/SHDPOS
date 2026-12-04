@@ -112,25 +112,25 @@ export default function DocumentCenterPage() {
     <div className="p-4 sm:p-6 space-y-4 w-full">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold flex items-center gap-2"><FileText size={18} className="text-muted" /> {t.cmd.documentCenter}</h1>
-        <Segmented size="sm" value={type} onChange={setType} options={[
+        <span data-guide="ops-doc-types" className="inline-flex"><Segmented size="sm" value={type} onChange={setType} options={[
           { value: "all", label: `${t.cmd.allTypes} (${counts.all ?? 0})` },
           { value: "receipt", label: `${L("ใบเสร็จ", "Receipt", "小票")} (${counts.receipt ?? 0})` },
           { value: "credit", label: `${L("ลดหนี้", "Credit", "贷记")} (${counts.credit ?? 0})` },
           { value: "quotation", label: `${L("เสนอราคา", "Quote", "报价")} (${counts.quotation ?? 0})` },
           { value: "transfer", label: `${L("โอนย้าย", "Transfer", "调拨")} (${counts.transfer ?? 0})` },
-        ]} />
-        <div className="relative flex-1 min-w-[180px] max-w-xs">
+        ]} /></span>
+        <div data-guide="ops-doc-search" className="relative flex-1 min-w-[180px] max-w-xs">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นเลขเอกสาร / ลูกค้า", "Search doc no / party", "搜索单号/客户")} className="pl-9 h-9" />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div data-guide="ops-doc-export" className="ml-auto flex items-center gap-2">
           <ColumnMenu columns={COLS} hidden={hidden} onToggle={toggleCol} label={L("คอลัมน์", "Columns", "列")} />
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!filtered.length}><Download size={14} /> CSV</Button>
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onPdf} disabled={!filtered.length}><FileIcon size={14} /> PDF</Button>
         </div>
       </div>
 
-      <Card className="overflow-hidden [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:bg-surface [&_thead_th]:z-10">
+      <Card data-guide="ops-doc-table" className="overflow-hidden [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:bg-surface [&_thead_th]:z-10">
         {loading ? <SkeletonTable rows={10} cols={6} /> : filtered.length ? (
           <Table>
             <thead>

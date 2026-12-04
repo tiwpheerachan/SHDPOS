@@ -53,20 +53,20 @@ export function DvCatalogPanel({ L }: { L: L3 }) {
   return (
     <div className="space-y-4">
       {/* ดึง + สถานะ */}
-      <Card className="p-4 flex flex-wrap items-center gap-3">
+      <Card data-guide="sys-dvc-head" className="p-4 flex flex-wrap items-center gap-3">
         <div className="mr-auto min-w-0">
           <p className="font-semibold text-[14px]">{L("แคตตาล็อกสินค้าจาก Dataverse", "Product catalog from Dataverse", "来自 Dataverse 的商品目录")}</p>
           <p className="text-[12px] text-muted">{L(`${formatInt(d.total)} SKU · ผูกด้วย sku_id (ไม่เปลี่ยน) · ดึงอัตโนมัติทุก 6 ชั่วโมง`, `${formatInt(d.total)} SKUs · keyed by sku_id (never changes) · auto-sync every 6 hours`, `${formatInt(d.total)} 个 SKU · 以 sku_id 关联（不变）· 每 6 小时自动同步`)}
             {last ? ` · ${L("ล่าสุด", "last", "最近")} ${new Date(last.finished_at ?? last.started_at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} ${last.status === "ok" ? "✓" : last.status === "error" ? "✗" : "…"}` : ""}</p>
           {last?.status === "error" ? <p className="text-[12px] text-danger mt-0.5">{last.error}</p> : null}
         </div>
-        <button disabled={!!busy || !d.ready} onClick={() => void post({ action: "sync" }, "sync", L("ดึงแคตตาล็อกใหม่แล้ว", "Catalog re-synced", "目录已重新同步"))}
+        <button data-guide="sys-dvc-sync" disabled={!!busy || !d.ready} onClick={() => void post({ action: "sync" }, "sync", L("ดึงแคตตาล็อกใหม่แล้ว", "Catalog re-synced", "目录已重新同步"))}
           className="h-9 px-4 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50">
           {busy === "sync" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{L("ดึงใหม่ทั้งหมด", "Full re-sync", "全量重新同步")}</button>
       </Card>
 
       {/* สภาพสินค้า */}
-      <Card className="p-4">
+      <Card data-guide="sys-dvc-condition" className="p-4">
         <p className="font-semibold text-[14px] flex items-center gap-1.5"><Boxes size={15} className="text-muted" />{L("สภาพสินค้า", "Unit condition", "商品状态")}</p>
         <p className="text-[12px] text-muted mb-3">{L("ใช้ค่าจาก MDM ตรง ๆ — ขายเป็นของใหม่ได้เฉพาะ “ปกติ” · “ยังไม่ตรวจ” ห้ามถือเป็นของใหม่ (หน้าขายติดป้ายรอตรวจ) · คำใบ้จากรหัสแสดงไว้ให้รู้เท่านั้น ทีม Dataverse ตรวจและแมปใน MDM ให้",
           "Uses MDM values as-is — only “normal” is sold as new · “unreviewed” is never treated as new (POS shows a pending badge) · hints from SKU codes are informational; Dataverse reviews and maps them in MDM",
@@ -88,7 +88,7 @@ export function DvCatalogPanel({ L }: { L: L3 }) {
       </Card>
 
       {/* แบรนด์ */}
-      <Card className="overflow-hidden">
+      <Card data-guide="sys-dvc-brands" className="overflow-hidden">
         <div className="p-4 pb-2 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
             <p className="font-semibold text-[14px] flex items-center gap-1.5"><Tags size={15} className="text-muted" />{L("แบรนด์ & การจับคู่", "Brands & mapping", "品牌与映射")}</p>
@@ -134,7 +134,7 @@ export function DvCatalogPanel({ L }: { L: L3 }) {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* ต้องแก้ต้นทาง */}
-        <Card className="p-4">
+        <Card data-guide="sys-dvc-fix" className="p-4">
           <p className="font-semibold text-[14px] flex items-center gap-1.5"><AlertTriangle size={15} className="text-warn" />{L("ต้องแก้ที่ต้นทาง (Dataverse / JST)", "Fix at source (Dataverse / JST)", "需在源头修正（Dataverse / JST）")}</p>
           <p className="text-[12px] text-muted mb-3">{L("คัดลอกรายการส่งทีมที่ดูแลได้เลย", "Copy and send to the owning team", "复制后发送给负责团队")}</p>
           <div className="space-y-2">
@@ -161,7 +161,7 @@ export function DvCatalogPanel({ L }: { L: L3 }) {
         </Card>
 
         {/* สถานะ publish */}
-        <Card className="p-4">
+        <Card data-guide="sys-dvc-publish" className="p-4">
           <p className="font-semibold text-[14px] flex items-center gap-1.5"><Layers size={15} className="text-muted" />{L("รอ Dataverse publish (กลุ่มสินค้า · หมวดหมู่)", "Awaiting Dataverse publish (groups · categories)", "等待 Dataverse 发布（分组 · 分类）")}</p>
           <p className="text-[12px] text-muted mb-3">{L("เมื่อทีม Dataverse แจ้งว่า publish ครั้งแรกเสร็จ → กด “ดึงใหม่ทั้งหมด” 1 ครั้ง", "When Dataverse announces the first publish → press “Full re-sync” once", "Dataverse 通知首次发布后 → 点一次“全量重新同步”")}</p>
           <div className="grid grid-cols-2 gap-2.5">

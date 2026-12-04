@@ -94,7 +94,7 @@ export default function PeriodsPage() {
           <span className="h-10 w-10 rounded-xl bg-brand/10 text-brand grid place-items-center"><CalendarCheck size={19} /></span>
           <div><h1 className="text-lg font-semibold">{L("ปิดงวดบัญชี", "Period close", "会计期间结账")}</h1><p className="text-xs text-muted">{L("ปิดแล้วบันทึกย้อนหลังเข้างวดไม่ได้ · รายการคืน/ลดหนี้วันนี้ลงงวดปัจจุบัน · ทุกครั้งที่ปิดเก็บรายงานเป็น version", "Once closed, no backdated entries · today’s returns/credit notes go to the current period · each close saves a report version", "结账后不能补录 · 今日退货/贷项单计入当前期间 · 每次结账保存一个报告 version")}</p></div>
         </div>
-        <div className="ml-auto w-full sm:w-72">
+        <div data-guide="ops-period-branch" className="ml-auto w-full sm:w-72">
           <Select value={branch} onChange={(e) => void load(e.target.value, period)}>
             {data.branches.map((b) => <option key={b.id} value={b.id} translate="no">{b.code} · {b.name_th ?? b.name}</option>)}
           </Select>
@@ -103,7 +103,7 @@ export default function PeriodsPage() {
 
       <div className="grid lg:grid-cols-[260px_1fr] gap-5 items-start">
         {/* รายการงวด */}
-        <div className="card p-2 space-y-1">
+        <div data-guide="ops-period-list" className="card p-2 space-y-1">
           {data.periods.map((p) => (
             <button key={p.period} onClick={() => void load(branch, p.period)} className={`w-full text-left rounded-xl px-3 py-2.5 flex items-center gap-2.5 transition ${p.period === period ? "bg-brand/8 ring-1 ring-brand/30" : "hover:bg-surface2"}`}>
               <span className={`h-8 w-8 rounded-lg grid place-items-center shrink-0 ${p.status === "closed" ? "bg-ok/12 text-ok" : p.ended ? "bg-warn/12 text-warn" : "bg-surface2 text-muted"}`}>{p.status === "closed" ? <Lock size={14} /> : p.ended ? <LockOpen size={14} /> : <CalendarCheck size={14} />}</span>
@@ -117,7 +117,7 @@ export default function PeriodsPage() {
 
         <div className="space-y-4 min-w-0">
           {/* หัวงวด */}
-          <div className="card p-4 flex flex-wrap items-center gap-3">
+          <div data-guide="ops-period-head" className="card p-4 flex flex-wrap items-center gap-3">
             <div className="min-w-0">
               <p className="text-base font-semibold flex items-center gap-2">{monthLabel(period)}
                 {cur?.status === "closed" ? <Badge tone="ok"><Lock size={11} /> {L("ปิดแล้ว", "Closed", "已结账")} v{cur.version}</Badge> : curEnded ? <Badge tone="warn">{L("ยังไม่ปิด", "Not closed", "未结账")}</Badge> : <Badge tone="neutral">{L("งวดปัจจุบัน", "Current period", "当前期间")}</Badge>}</p>
@@ -126,9 +126,9 @@ export default function PeriodsPage() {
               </p>
             </div>
             <div className="ml-auto flex flex-wrap gap-2">
-              <Button variant="ghost" onClick={exportXls}><FileDown size={15} /> Excel</Button>
-              {cur?.status !== "closed" && data.can_close ? <Button variant="primary" disabled={!curEnded} title={!curEnded ? L("ปิดได้หลังสิ้นเดือน", "Can close after month end", "月末后才能结账") : undefined} onClick={() => { setText(""); setCloseOpen(true); }}><Lock size={15} /> {L("ปิดงวด", "Close period", "结账")}</Button> : null}
-              {cur?.status === "closed" && data.can_reopen ? <Button variant="soft" onClick={() => { setText(""); setReopenOpen(true); }}><LockOpen size={15} /> {L("เปิดงวดใหม่", "Reopen period", "重新开启")}</Button> : null}
+              <Button data-guide="ops-period-excel" variant="ghost" onClick={exportXls}><FileDown size={15} /> Excel</Button>
+              {cur?.status !== "closed" && data.can_close ? <Button data-guide="ops-period-close-btn" variant="primary" disabled={!curEnded} title={!curEnded ? L("ปิดได้หลังสิ้นเดือน", "Can close after month end", "月末后才能结账") : undefined} onClick={() => { setText(""); setCloseOpen(true); }}><Lock size={15} /> {L("ปิดงวด", "Close period", "结账")}</Button> : null}
+              {cur?.status === "closed" && data.can_reopen ? <Button data-guide="ops-period-reopen-btn" variant="soft" onClick={() => { setText(""); setReopenOpen(true); }}><LockOpen size={15} /> {L("เปิดงวดใหม่", "Reopen period", "重新开启")}</Button> : null}
             </div>
           </div>
 
@@ -136,14 +136,14 @@ export default function PeriodsPage() {
           {viewV ? <div className="rounded-xl border border-info/30 bg-info/5 px-4 py-2.5 text-[13px] flex items-center gap-2"><History size={15} />{L(`กำลังดูรายงานที่ปิดไว้ version ${viewV} (ภาพ ณ ตอนปิด)`, `Viewing closed report version ${viewV} (snapshot at close)`, `正在查看已结账报告 version ${viewV}（结账时快照）`)} <button className="ml-auto underline text-xs" onClick={() => setViewV(null)}>{L("กลับไปดูยอดสด", "Back to live figures", "返回实时数据")}</button></div> : null}
 
           {/* ยอดขายสุทธิ */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+          <div data-guide="ops-period-net" className="grid grid-cols-2 xl:grid-cols-4 gap-3">
             <Tile icon={<Wallet size={16} />} label={L(`ยอดขาย · ${qty(shown.sales.bills)} บิล`, `Sales · ${qty(shown.sales.bills)} bills`, `销售 · ${qty(shown.sales.bills)} 单`)} value={baht(shown.sales.gross)} />
             <Tile icon={<RotateCcw size={16} />} label={L(`หัก คืนเงิน · ${qty(shown.returns.count)} ใบ`, `Less refunds · ${qty(shown.returns.count)} docs`, `减 退款 · ${qty(shown.returns.count)} 张`)} value={Number(shown.returns.amount) ? `−${baht(shown.returns.amount)}` : baht(0)} tone={Number(shown.returns.amount) ? "danger" : undefined} />
             <Tile icon={<FileMinus size={16} />} label={L(`หัก ใบลดหนี้ส่วนลด · ${qty(shown.credit_notes.discount_count)} ใบ`, `Less discount credit notes · ${qty(shown.credit_notes.discount_count)}`, `减 折扣贷项单 · ${qty(shown.credit_notes.discount_count)} 张`)} value={Number(shown.credit_notes.discount_amount) ? `−${baht(shown.credit_notes.discount_amount)}` : baht(0)} tone={Number(shown.credit_notes.discount_amount) ? "danger" : undefined} />
             <Tile icon={<CheckCircle2 size={16} />} label={L("ยอดขายสุทธิ", "Net sales", "销售净额")} value={baht(shown.net_sales)} strong sub={`${L("ภาษีขายสุทธิ", "Net output VAT", "销项税净额")} ${baht(shown.net_vat)}`} />
           </div>
           <div className="grid md:grid-cols-2 gap-3">
-            <div className="card p-4 space-y-2 text-sm">
+            <div data-guide="ops-period-detail" className="card p-4 space-y-2 text-sm">
               <p className="font-semibold">{L("รายละเอียดที่ไม่ถูกหักซ้ำ", "Not deducted twice", "不重复扣减的明细")}</p>
               <Row k={<span className="inline-flex items-center gap-1.5"><Ban size={13} />{L("บิลยกเลิก (ไม่นับในยอดขาย)", "Voided bills (not in sales)", "作废单据（不计入销售）")}</span>} v={`${qty(shown.voids.bills)} ${L("บิล", "bills", "单")} · ${baht(shown.voids.amount)}`} />
               <Row k={L("ใบลดหนี้จากการรับคืน (อ้างอิง เงินคืนอยู่ในใบรับคืนแล้ว)", "Return credit notes (reference; refund already in the return doc)", "退货贷项单（参考，退款已含在退货单中）")} v={`${qty(shown.credit_notes.return_linked_count)} ${L("ใบ", "docs", "张")} · ${baht(shown.credit_notes.return_linked_amount)}`} />
@@ -151,7 +151,7 @@ export default function PeriodsPage() {
               {Object.keys(shown.payments).length ? Object.entries(shown.payments).map(([m, v]) => <Row key={m} k={METHODL[m] ?? m} v={baht(v)} />) : <p className="text-xs text-muted">{L("ไม่มี", "None", "无")}</p>}
               {Object.keys(shown.cash_movements).length ? <><p className="font-semibold pt-2">{L("เงินเข้า-ออกลิ้นชัก", "Drawer cash in/out", "钱箱进出")}</p>{Object.entries(shown.cash_movements).map(([m, v]) => <Row key={m} k={CASHL[m] ?? m} v={baht(v)} />)}</> : null}
             </div>
-            <div className="card p-4 space-y-2 text-sm">
+            <div data-guide="ops-period-stock" className="card p-4 space-y-2 text-sm">
               <p className="font-semibold flex items-center gap-1.5"><Boxes size={15} /> {L("สมการสต๊อก (ชิ้น)", "Stock equation (units)", "库存等式（件）")}</p>
               <Row k={L("ยกมาต้นงวด", "Opening", "期初")} v={qty(shown.stock.opening)} />
               {Object.entries(shown.stock.by_type).map(([t, v]) => <Row key={t} k={`${Number(v) >= 0 ? "+" : "−"} ${MOVEL[t] ?? t}`} v={qty(Math.abs(Number(v)))} muted />)}
@@ -165,7 +165,7 @@ export default function PeriodsPage() {
 
           {/* รายการค้างก่อนปิด */}
           {cur?.status !== "closed" && curEnded ? (
-            <div className={`card p-4 text-sm ${openCount ? "border-warn/40" : ""}`}>
+            <div data-guide="ops-period-checks" className={`card p-4 text-sm ${openCount ? "border-warn/40" : ""}`}>
               <p className="font-semibold mb-2">{L("ตรวจก่อนปิดงวด", "Pre-close checks", "结账前检查")}</p>
               <div className="grid sm:grid-cols-2 gap-1.5">
                 {Object.entries(shown.open_items).map(([k, v]) => (
@@ -177,7 +177,7 @@ export default function PeriodsPage() {
           ) : null}
 
           {/* ประวัติ version */}
-          <div className="card p-4">
+          <div data-guide="ops-period-versions" className="card p-4">
             <p className="font-semibold text-sm flex items-center gap-1.5 mb-2"><History size={15} /> {L("รายงานที่ปิดไว้ (version)", "Closed reports (version)", "已结账报告（version）")}</p>
             {data.versions.length ? (
               <div className="divide-y divide-line">

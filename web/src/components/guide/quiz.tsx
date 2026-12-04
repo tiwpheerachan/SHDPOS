@@ -1,0 +1,152 @@
+"use client";
+// แบบทดสอบท้ายบท: เริ่ม → ตอบทีละข้อ → ส่ง (ตรวจที่เซิร์ฟเวอร์) → คะแนน ผ่าน/ไม่ผ่าน + เฉลยรายข้อ · ทำใหม่ · แชร์คะแนน · แชร์ข้อสอบ
+import { useCallback, useEffect, useState } from "react";
+import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen } from "lucide-react";
+import { useI18n } from "@/lib/i18n/provider";
+import { topicById } from "@/lib/guide/registry";
+import { useGuide } from "@/lib/guide/store";
+import { useLearning } from "@/lib/guide/learning";
+import type { T3 } from "@/lib/guide/types";
+
+type Q = { id: string; q: T3; choices: T3[] };
+type Review = { id: string; q: T3; choices: T3[]; answer: number; picked: number; correct: boolean; explain: T3 };
+type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; passed: boolean; review: Review[] };
+
+export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () => void }) {
+  const { L, locale } = useI18n();
+  const tx = useCallback((t: T3 | undefined | null) => (!t ? "" : locale === "en" ? t[1] || t[0] : locale === "zh" ? t[2] || t[1] || t[0] : t[0]), [locale]);
+  const topic = topicById(topicId)!;
+  const { start } = useGuide();
+  const lr = useLearning();
+  const [stage, setStage] = useState<"intro" | "q" | "result">("intro");
+  const [qs, setQs] = useState<Q[] | null>(null), [pass, setPass] = useState(80), [err, setErr] = useState("");
+  const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number>>({}), [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<Result | null>(null), [copied, setCopied] = useState("");
+
+  const load = useCallback(async () => {
+    setQs(null); setErr(""); setAns({}); setI(0); setRes(null);
+    try {
+      const r = await fetch(`/api/guide?kind=quiz&topic=${encodeURIComponent(topicId)}`, { cache: "no-store" });
+      const j = await r.json();
+      if (r.status === 401) throw Error(L("ต้องเข้าสู่ระบบก่อนจึงจะทำแบบทดสอบได้", "Please sign in to take the quiz", "请先登录再测验"));
+      if (!r.ok) throw Error(j.error);
+      setQs(j.questions); setPass(j.pass_pct);
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  }, [topicId, L]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+
+  const submit = async () => {
+    if (!qs) return;
+    const unanswered = qs.filter((q) => ans[q.id] == null).length;
+    if (unanswered && !window.confirm(L(`ยังไม่ได้ตอบ ${unanswered} ข้อ — ส่งเลยไหม? (ข้อที่ไม่ตอบนับเป็นผิด)`, `${unanswered} unanswered — submit anyway? (counted wrong)`, `还有 ${unanswered} 题未答 — 仍要提交？（按错误计）`))) return;
+    setBusy(true); setErr("");
+    try {
+      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", topic_id: topicId, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? -1])) }) });
+      const j = await r.json(); if (!r.ok) throw Error(j.error);
+      setRes(j); setStage("result"); void lr.load();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 2500); } catch { window.prompt(L("คัดลอกลิงก์", "Copy link", "复制链接"), text); } };
+  const shareScore = async () => {
+    if (!res) return;
+    try { const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "share", attempt_id: res.attempt_id }) }); const j = await r.json(); if (!r.ok) throw Error(j.error); await copy(`${window.location.origin}${j.path}`, "score"); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  const shareQuiz = () => copy(`${window.location.origin}${topic.start.split("?")[0]}?quiz=${encodeURIComponent(topicId)}`, "quiz");
+
+  const q = qs?.[i];
+  return (
+    <div className="fixed inset-0 z-[96] grid place-items-center p-3 sm:p-6" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-slate-900/50" onClick={onClose} />
+      <div className="relative w-full max-w-[620px] max-h-[92vh] flex flex-col rounded-[24px] bg-surface border border-line shadow-2xl overflow-hidden">
+        <div className="px-5 py-4 bg-gradient-to-br from-brand to-[#9B7BEA] text-white flex items-start gap-3">
+          <span className="h-10 w-10 rounded-2xl bg-white/15 grid place-items-center shrink-0"><ClipboardCheck size={20} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] text-white/80">{L("แบบทดสอบท้ายบท", "Chapter quiz", "章节测验")}</p>
+            <p className="text-[16px] font-bold leading-snug">{tx(topic.title)}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/15" aria-label="close"><X size={18} /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5">
+          {err ? <p className="mb-3 rounded-xl bg-danger/8 text-danger text-[13px] px-3 py-2">{err}</p> : null}
+          {!qs && !err ? <div className="py-12 grid place-items-center text-muted"><Loader2 className="animate-spin" /></div> : null}
+
+          {qs && stage === "intro" ? (
+            <div className="text-center py-3">
+              <p className="text-[15px] font-semibold">{L("พร้อมทดสอบความเข้าใจไหม?", "Ready to check what you learned?", "准备好检验所学了吗？")}</p>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                {[[L("จำนวนข้อ", "Questions", "题数"), qs.length], [L("เกณฑ์ผ่าน", "Pass mark", "及格线"), `${pass}%`], [L("ผลดีสุด", "Best", "最佳"), lr.best[topicId] ? `${Math.round(lr.best[topicId].pct)}%` : "—"]].map(([k, v]) => (
+                  <div key={String(k)} className="rounded-2xl bg-surface2/70 py-3"><p className="text-[11px] text-muted">{k}</p><p className="text-[20px] font-bold tnum">{v}</p></div>))}
+              </div>
+              <p className="mt-4 text-[12.5px] text-muted">{L("ตอบทีละข้อ ย้อนกลับแก้ได้ก่อนส่ง · ทำซ้ำได้ไม่จำกัด ระบบเก็บคะแนนดีที่สุด", "Answer one by one, go back before submitting · retake anytime — your best score counts", "逐题作答，提交前可返回修改 · 可无限重做，取最高分")}</p>
+              <div className="mt-5 flex justify-center gap-2">
+                <button onClick={() => { onClose(); start(topicId, 0); }} className="h-10 px-4 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><BookOpen size={14} />{L("ทบทวนบทนี้ก่อน", "Review chapter first", "先复习本章")}</button>
+                <button onClick={() => setStage("q")} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold">{L("เริ่มทำแบบทดสอบ", "Start quiz", "开始测验")}</button>
+              </div>
+            </div>
+          ) : null}
+
+          {qs && q && stage === "q" ? (
+            <div>
+              <div className="flex items-center gap-2 text-[12px] text-muted">
+                <span className="font-semibold text-brand tnum">{L(`ข้อ ${i + 1} / ${qs.length}`, `Question ${i + 1} of ${qs.length}`, `第 ${i + 1} / ${qs.length} 题`)}</span>
+                <span className="flex-1" /><span className="tnum">{L(`ตอบแล้ว ${Object.keys(ans).length}`, `${Object.keys(ans).length} answered`, `已答 ${Object.keys(ans).length}`)}</span>
+              </div>
+              <div className="mt-2 flex gap-1">{qs.map((x, k) => <button key={x.id} onClick={() => setI(k)} className={`h-1.5 flex-1 rounded-full ${k === i ? "bg-brand" : ans[x.id] != null ? "bg-brand/40" : "bg-surface2"}`} aria-label={`${k + 1}`} />)}</div>
+              <p className="mt-4 text-[16px] font-semibold leading-snug">{tx(q.q)}</p>
+              <div className="mt-3 space-y-2">
+                {q.choices.map((c, k) => {
+                  const on = ans[q.id] === k;
+                  return (
+                    <button key={k} onClick={() => setAns((a) => ({ ...a, [q.id]: k }))} className={`w-full text-left rounded-2xl border px-4 py-3 flex items-start gap-3 transition-colors ${on ? "border-brand bg-brand/[0.07]" : "border-line hover:border-brand/40"}`}>
+                      <span className={`h-6 w-6 shrink-0 rounded-full border grid place-items-center text-[12px] font-semibold ${on ? "bg-brand border-brand text-white" : "border-line text-muted"}`}>{"ABCDE"[k]}</span>
+                      <span className="text-[13.5px] leading-relaxed">{tx(c)}</span>
+                    </button>);
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {res && stage === "result" ? (
+            <div>
+              <div className={`rounded-2xl p-5 text-center ${res.passed ? "bg-ok/10" : "bg-warn/10"}`}>
+                {res.passed ? <Award size={34} className="mx-auto text-ok" /> : <RotateCcw size={30} className="mx-auto text-warn" />}
+                <p className="mt-2 text-[44px] font-black leading-none tnum">{Math.round(res.pct)}%</p>
+                <p className="mt-1 text-[13px] tnum">{L(`ถูก ${res.score} จาก ${res.total} ข้อ`, `${res.score} of ${res.total} correct`, `答对 ${res.score}/${res.total} 题`)}</p>
+                <p className={`mt-2 text-[14px] font-semibold ${res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}% 🎉`, `Passed (${res.pass_pct}% required) 🎉`, `已通过（及格线 ${res.pass_pct}%）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}% ลองทบทวนแล้วทำใหม่`, `Not yet — ${res.pass_pct}% needed. Review and retry`, `未通过 — 需 ${res.pass_pct}%，复习后再试`)}</p>
+              </div>
+              <p className="mt-5 mb-2 text-[12.5px] font-semibold text-muted">{L("เฉลยรายข้อ", "Answer review", "逐题解析")}</p>
+              <div className="space-y-2.5">
+                {res.review.map((r, k) => (
+                  <div key={r.id} className={`rounded-2xl border p-3.5 ${r.correct ? "border-ok/30" : "border-danger/30"}`}>
+                    <p className="text-[13.5px] font-semibold flex gap-2">{r.correct ? <Check size={16} className="text-ok shrink-0 mt-0.5" /> : <XCircle size={16} className="text-danger shrink-0 mt-0.5" />}<span>{k + 1}. {tx(r.q)}</span></p>
+                    {!r.correct ? <p className="mt-1.5 text-[12.5px] text-danger">{L("คุณตอบ", "Your answer", "你的答案")}: {r.picked >= 0 ? tx(r.choices[r.picked]) : L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p> : null}
+                    <p className="mt-1 text-[12.5px] text-ok">{L("คำตอบที่ถูก", "Correct answer", "正确答案")}: {tx(r.choices[r.answer])}</p>
+                    {tx(r.explain) ? <p className="mt-1.5 text-[12px] text-muted leading-relaxed">💡 {tx(r.explain)}</p> : null}
+                  </div>))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="px-5 py-3 border-t border-line flex flex-wrap items-center gap-2">
+          {stage === "q" && qs ? <>
+            <button onClick={() => setI((x) => Math.max(0, x - 1))} disabled={i === 0} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1 disabled:opacity-40"><ChevronLeft size={15} />{L("ก่อนหน้า", "Previous", "上一题")}</button>
+            <span className="flex-1" />
+            {i < qs.length - 1 ? <button onClick={() => setI((x) => x + 1)} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1">{L("ข้อถัดไป", "Next", "下一题")}<ChevronRight size={15} /></button>
+              : <button onClick={() => void submit()} disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}{L("ส่งคำตอบ", "Submit", "提交")}</button>}
+          </> : null}
+          {stage === "result" ? <>
+            <button onClick={() => { void load(); setStage("intro"); }} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><RotateCcw size={14} />{L("ทำใหม่", "Retake", "重做")}</button>
+            <button onClick={() => void shareScore()} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><Share2 size={14} />{copied === "score" ? L("คัดลอกลิงก์คะแนนแล้ว ✓", "Score link copied ✓", "已复制成绩链接 ✓") : L("แชร์คะแนน", "Share score", "分享成绩")}</button>
+            <span className="flex-1" />
+            <button onClick={onClose} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold">{L("เสร็จสิ้น", "Done", "完成")}</button>
+          </> : null}
+          {stage !== "q" ? <button onClick={() => void shareQuiz()} className="h-10 px-3 rounded-xl text-[12.5px] text-muted hover:text-brand inline-flex items-center gap-1.5 order-last sm:order-none"><Link2 size={13} />{copied === "quiz" ? L("คัดลอกลิงก์ข้อสอบแล้ว ✓", "Quiz link copied ✓", "已复制测验链接 ✓") : L("แชร์ข้อสอบนี้", "Share this quiz", "分享此测验")}</button> : null}
+        </div>
+      </div>
+    </div>
+  );
+}

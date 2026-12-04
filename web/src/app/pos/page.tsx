@@ -284,10 +284,11 @@ export default function PosLoginPage() {
                   <p className="text-[11px] text-muted">{L("เข้าสู่ระบบอยู่", "Signed in", "已登录")}</p>
                 </div>
               </div>
-              <Button variant="primary" className="w-full" onClick={() => router.push(afterLoginDest())}>
+              <Button data-guide="posx-login-continue" variant="primary" className="w-full" onClick={() => router.push(afterLoginDest())}>
                 {L("เข้าใช้งานต่อ", "Continue", "继续使用")} <ArrowRight size={16} />
               </Button>
               <button
+                data-guide="posx-login-logout"
                 onClick={() => {
                   session.logout();
                   window.location.href = "/sso/logout";
@@ -301,7 +302,7 @@ export default function PosLoginPage() {
             <div className="space-y-4">
               {/* ── วิธีหลัก: บัญชีกลาง (SSO) ── */}
               {central.authenticated && central.profile ? (
-                <div className="rounded-2xl border border-brand/30 bg-brand/5 p-3.5">
+                <div data-guide="posx-login-sso" className="rounded-2xl border border-brand/30 bg-brand/5 p-3.5">
                   <div className="flex items-center gap-3">
                     {central.profile.avatar_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -337,6 +338,7 @@ export default function PosLoginPage() {
                 </div>
               ) : (
                 <a
+                  data-guide="posx-login-sso"
                   href="/sso/login?next=/pos"
                   className="flex items-center justify-center gap-2 rounded-2xl bg-brand text-brandInk hover:opacity-90 px-4 py-3.5 text-sm font-semibold transition-opacity"
                 >
@@ -351,6 +353,7 @@ export default function PosLoginPage() {
 
               {/* ── วิธีสำรอง: PIN พนักงาน ── */}
               <button
+                data-guide="posx-login-pin"
                 onClick={() => setShowPin(true)}
                 className="w-full flex items-center justify-center gap-2 rounded-2xl border border-line bg-surface hover:bg-surface2 px-4 py-3 text-sm font-medium transition-colors"
               >

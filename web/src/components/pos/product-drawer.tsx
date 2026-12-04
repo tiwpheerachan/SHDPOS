@@ -147,7 +147,7 @@ export function ProductDrawer({
       subtitle={<span className="font-mono">{product.sku}</span>}
       badge={stockBadge}>
       <DrawerTabs value={tab} options={tabs} onChange={setTab} />
-      <div className="p-5">
+      <div data-guide="posx-stock-drawer" className="p-5">
         {loading ? (
           <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
         ) : tab === "overview" ? (

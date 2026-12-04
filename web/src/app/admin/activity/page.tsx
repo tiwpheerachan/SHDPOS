@@ -73,7 +73,7 @@ export default function AdminActivityPage() {
         <h1 className="text-lg font-semibold flex items-center gap-2"><History size={18} className="text-muted" /> {L("บันทึกการแก้ไข", "Activity log", "操作日志")}</h1>
         <PageViews<{ q: string; fActor: string; fEntity: string; fOp: string }> report="activity" state={{ q, fActor, fEntity, fOp }} onApply={(v) => { setQ(v.q ?? ""); setFActor(v.fActor ?? ""); setFEntity(v.fEntity ?? ""); setFOp(v.fOp ?? ""); }} />
         <span className="text-[11px] text-muted">{seeAll ? L("หลังบ้าน — ทุกคน", "Backend — everyone", "后台 — 全部") : L("เฉพาะของคุณ", "Your own", "仅你")} · {visible.length} {L("รายการ", "records", "条")}</span>
-        <div className="ml-auto">
+        <div data-guide="ops-act-export" className="ml-auto">
           <ExportShareBar<Row> filename="activity-log" title={L("บันทึกการแก้ไข", "Activity log", "操作日志")} rows={visible} size="sm"
             columns={[
               { key: "at", label: L("เวลา", "Time", "时间"), map: (r) => fmtDT(r.at) },
@@ -87,7 +87,7 @@ export default function AdminActivityPage() {
       </div>
 
       {/* ตัวกรอง — แถวเดียว มาตรฐานเดียวกับหน้าอื่น */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-guide="ops-act-filters" className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[180px] max-w-xs">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา ชื่อ/ฟิลด์/ค่า…", "Search user/field/value…", "搜索…")} className="pl-9 h-9" />
@@ -107,7 +107,7 @@ export default function AdminActivityPage() {
                 const om = opMeta(r.op); const open = expanded.has(r.id); const hasChanges = r.changes.length > 0;
                 return (
                   <div key={r.id} className="p-3.5">
-                    <button onClick={() => setExpanded((s) => { const n = new Set(s); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })} className="w-full flex items-center gap-3 text-left">
+                    <button data-guide="ops-act-row" onClick={() => setExpanded((s) => { const n = new Set(s); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })} className="w-full flex items-center gap-3 text-left">
                       <span className="w-8 h-8 rounded-lg bg-surface2 grid place-items-center shrink-0 text-muted"><User size={15} /></span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -121,7 +121,7 @@ export default function AdminActivityPage() {
                       {hasChanges ? <ChevronRight size={16} className={`text-muted shrink-0 transition-transform ${open ? "rotate-90" : ""}`} /> : null}
                     </button>
                     {open && hasChanges && (
-                      <div className="mt-2.5 ml-11 space-y-1.5">
+                      <div data-guide="ops-act-diff" className="mt-2.5 ml-11 space-y-1.5">
                         {r.changes.map((c, i) => (
                           <div key={i} className="flex items-center gap-2 text-xs flex-wrap">
                             <span className="text-muted min-w-[90px]">{c.label ?? c.field}</span>

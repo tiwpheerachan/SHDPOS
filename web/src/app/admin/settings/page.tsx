@@ -43,14 +43,14 @@ export default function AdminSettingsPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-4xl">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-guide="sys-settings-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiTile label={t.common.branch} value={String(branches.length)} icon={<Building2 size={15} />} />
         <KpiTile label={t.common.brand} value={String(brands.length)} />
         <KpiTile label={t.offline.pending} value={String(pending)} tone={pending ? "warn" : "neutral"} />
         <KpiTile label={t.offline.failed} value={String(failed)} tone={failed ? "danger" : "neutral"} />
       </div>
 
-      <Card>
+      <Card data-guide="sys-settings-datamode">
         <CardHeader
           title={t.settings.dataMode}
           subtitle={isLiveMode() ? L("เชื่อมต่อ Supabase แล้ว", "Connected to Supabase", "已连接 Supabase") : L("โหมดสาธิต — ข้อมูลอยู่ใน IndexedDB ของเครื่องนี้", "Demo mode — data is in this device's IndexedDB", "演示模式——数据存储在本机 IndexedDB 中")}
@@ -74,7 +74,7 @@ export default function AdminSettingsPage() {
         </div>
       </Card>
 
-      <Card>
+      <Card data-guide="sys-settings-company">
         <CardHeader title={L("ข้อมูลบริษัท (หัวใบเสร็จ / ใบกำกับภาษี)", "Company info (receipt / tax invoice header)", "公司信息（收据/发票抬头）")} subtitle={L("แก้ที่นี่แล้วจะใช้กับสลิปทุกสาขา", "Edit here to apply to receipts at all branches", "在此修改后将应用于所有门店的小票")} />
         <div className="p-5 grid sm:grid-cols-2 gap-3">
           <Field label={L("ชื่อบริษัท", "Company name", "公司名称")}>
@@ -104,7 +104,7 @@ export default function AdminSettingsPage() {
         </div>
       </Card>
 
-      <Card>
+      <Card data-guide="sys-settings-tax">
         <CardHeader title={L("ภาษี / e-Tax Invoice", "Tax / e-Tax Invoice", "税务 / e-Tax Invoice")} subtitle={L("VAT 7% แบบราคารวมภาษี (inclusive)", "VAT 7%, tax-inclusive pricing (inclusive)", "增值税 7%，含税价（inclusive）")} />
         <div className="p-5 space-y-3 text-sm">
           <div className="flex items-center gap-2">
@@ -121,7 +121,7 @@ export default function AdminSettingsPage() {
         </div>
       </Card>
 
-      <Card>
+      <Card data-guide="sys-settings-branches">
         <CardHeader title={t.common.branch} subtitle={L(`${branches.length} สาขา`, `${branches.length} branches`, `${branches.length} 门店`)} />
         <Table>
           <thead>

@@ -85,7 +85,7 @@ export function PricingFlowMap({ d, onReload, defaultOpen }: { d: Overview | nul
   ];
   const bad = nodes.filter((x) => x.tone === "bad").length, warn = nodes.filter((x) => x.tone === "warn").length + sides.filter((x) => x.tone === "warn").length;
   return (
-    <div className="card overflow-hidden">
+    <div data-guide="sys-status-flow" className="card overflow-hidden">
       <button onClick={toggle} className="w-full flex items-center gap-2 px-4 py-2.5 text-left hover:bg-surface2/50">
         {open ? <ChevronDown size={15} className="text-muted" /> : <ChevronRight size={15} className="text-muted" />}
         <span className="text-[13px] font-semibold">{L("ระบบราคาเชื่อมไปไหนบ้าง · ทำงานไหม", "Where prices flow · is it working", "价格流向 · 运行状态")}</span>

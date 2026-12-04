@@ -97,7 +97,7 @@ export default function AdminStoresPage() {
           <h1 className="text-xl font-bold flex items-center gap-2"><Store size={22} /> {L("ร้าน", "Stores", "店铺")}</h1>
           <p className="text-sm text-muted mt-0.5">{L("จัดกลุ่มสาขาเป็นร้าน — บริษัท → แบรนด์ → ร้าน → สาขา", "Group branches into stores — Company → Brand → Store → Branch", "将门店归组为店铺 — 公司 → 品牌 → 店铺 → 门店")}</p>
         </div>
-        <button onClick={openNew} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
+        <button data-guide="sys-stores-create" onClick={openNew} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
           <Plus size={16} /> {L("สร้างร้าน", "Create store", "创建店铺")}
         </button>
       </div>
@@ -107,7 +107,7 @@ export default function AdminStoresPage() {
       ) : stores.length === 0 ? (
         <EmptyState icon={<Store size={26} />} title={L("ยังไม่มีร้าน", "No stores yet", "暂无店铺")} body={L("กด “สร้างร้าน” เพื่อจัดกลุ่มสาขา", "Tap “Create store” to group branches", "点击“创建店铺”以归组门店")} />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div data-guide="sys-stores-list" className="grid gap-3 lg:grid-cols-2">
           {stores.map((s) => (
             <div key={s.id} className={`p-4 rounded-2xl border bg-surface ${s.is_active ? "border-line" : "border-line opacity-60"}`}>
               <div className="flex items-start gap-3">
@@ -128,7 +128,7 @@ export default function AdminStoresPage() {
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button onClick={() => openEdit(s)} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><Pencil size={15} /></button>
+                  <button data-guide="sys-stores-edit" onClick={() => openEdit(s)} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><Pencil size={15} /></button>
                   <button onClick={() => void remove(s)} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-danger hover:bg-surface2"><Trash2 size={15} /></button>
                 </div>
               </div>
@@ -155,7 +155,7 @@ export default function AdminStoresPage() {
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <label className="text-xs text-muted block">{L("รหัสร้าน", "Store code", "店铺编号")}<input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className={`${inp} font-mono`} placeholder="ST-01" /></label>
-            <label className="text-xs text-muted block">{L("ประเภทร้าน", "Store type", "店铺类型")}
+            <label data-guide="sys-stores-type" className="text-xs text-muted block">{L("ประเภทร้าน", "Store type", "店铺类型")}
               <select value={form.store_type} onChange={(e) => setForm({ ...form, store_type: e.target.value })} className={inp}>
                 {TYPE_OPTS.map((o) => <option key={o.v} value={o.v}>{typeLabel(o.v)}</option>)}
               </select>
@@ -167,7 +167,7 @@ export default function AdminStoresPage() {
               {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
-          <div>
+          <div data-guide="sys-stores-branches">
             <div className="text-xs text-muted mb-1.5">{L("สาขาในร้านนี้", "Branches in this store", "本店铺的门店")}</div>
             <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
               {selectableBranches.length === 0 ? <span className="text-xs text-muted">{L("ไม่มีสาขาว่างให้ผูก", "No available branches to link", "没有可关联的门店")}</span> : selectableBranches.map((b) => {

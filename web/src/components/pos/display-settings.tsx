@@ -141,7 +141,7 @@ export function DisplaySettings({ L, branch, sunmi }: { L: Pick3; branch: Branch
   return (
     <div className="h-full grid xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)] min-h-0">
       {/* ตัวอย่างจอ */}
-      <div className="p-6 flex flex-col gap-4 min-h-0">
+      <div data-guide="posx-display-preview" className="p-6 flex flex-col gap-4 min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Segmented size="sm" value={scene} onChange={setScene} options={[
             { value: "idle" as Scene, label: L("ตอนว่าง (แบนเนอร์)", "Idle (banners)", "空闲（横幅）") },
@@ -168,7 +168,7 @@ export function DisplaySettings({ L, branch, sunmi }: { L: Pick3; branch: Branch
       </div>
 
       {/* รูป/วิดีโอบนจอ */}
-      <aside className="border-t xl:border-t-0 xl:border-l border-line/70 bg-surface2/50 flex flex-col min-h-0">
+      <aside data-guide="posx-display-media" className="border-t xl:border-t-0 xl:border-l border-line/70 bg-surface2/50 flex flex-col min-h-0">
         <div className="px-5 pt-5 pb-3 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>

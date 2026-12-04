@@ -83,27 +83,27 @@ export function AdjustLive() {
 
   return (
     <PosPage title={L("ปรับสต๊อก", "Stock adjustment", "库存调整")} icon={<SlidersHorizontal size={18} />}
-      actions={<Segmented value={tab} onChange={setTab} options={[{ value: "new", label: L("ขอปรับ", "Request", "申请调整") }, { value: "list", label: <span>{L("ใบขอปรับ", "Requests", "调整申请单")}{pendingCount ? <span className="ml-1 text-[10px] px-1.5 rounded-full bg-warn/20 text-warn">{pendingCount}</span> : null}</span> }]} />}>
+      actions={<span data-guide="posx-adjust-tabs" className="inline-flex"><Segmented value={tab} onChange={setTab} options={[{ value: "new", label: L("ขอปรับ", "Request", "申请调整") }, { value: "list", label: <span>{L("ใบขอปรับ", "Requests", "调整申请单")}{pendingCount ? <span className="ml-1 text-[10px] px-1.5 rounded-full bg-warn/20 text-warn">{pendingCount}</span> : null}</span> }]} /></span>}>
       <div className="p-4 sm:p-6 space-y-4">
         {owLinked ? <p className="rounded-xl border border-info/30 bg-info/5 px-4 py-3 text-[12.5px]">{L("สาขานี้ใช้สต๊อกจากคลังกลาง OneWarehouse — ปรับยอดที่ OneWarehouse (POS ไม่แก้ยอดเอง)", "This branch uses OneWarehouse central stock — adjust in OneWarehouse (POS does not change it)", "本门店使用 OneWarehouse 中央仓库存 — 请在 OneWarehouse 调整（POS 不自行修改）")}</p> : null}
         {tab === "new" ? (
           !canReq ? <p className="text-sm text-muted">{L("ไม่มีสิทธิ์ขอปรับสต๊อก", "No permission to request stock adjustment", "无权申请库存调整")}</p> : (
             <div className="grid lg:grid-cols-[320px_1fr] gap-4 items-start">
               <div className="card p-4 space-y-3">
-                <Field label={L("เหตุผล *", "Reason *", "原因 *")}><Select value={reason} onChange={(e) => setReason(e.target.value as Reason)}>{REASONS().map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</Select></Field>
+                <Field label={L("เหตุผล *", "Reason *", "原因 *")}><Select data-guide="posx-adjust-reason" value={reason} onChange={(e) => setReason(e.target.value as Reason)}>{REASONS().map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</Select></Field>
                 <p className="text-[11px] text-muted">{r.hint}</p>
-                <Field label={reason === "correction" || reason === "internal_use" ? L("หมายเหตุ *", "Note *", "备注 *") : L("หมายเหตุ", "Note", "备注")}><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("เช่น ตกแตกระหว่างจัดเรียง", "e.g. dropped while shelving", "例如：上架时摔坏")} /></Field>
+                <Field label={reason === "correction" || reason === "internal_use" ? L("หมายเหตุ *", "Note *", "备注 *") : L("หมายเหตุ", "Note", "备注")}><Input data-guide="posx-adjust-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("เช่น ตกแตกระหว่างจัดเรียง", "e.g. dropped while shelving", "例如：上架时摔坏")} /></Field>
                 <div className="rounded-xl bg-surface2 px-3 py-2 text-sm flex justify-between"><span className="text-muted">{L("มูลค่าที่ปรับ (ต้นทุน)", "Adjusted value (cost)", "调整金额（成本）")}</span><b className={`tnum ${total < 0 ? "text-danger" : total > 0 ? "text-ok" : ""}`}>{total > 0 ? "+" : ""}{formatTHB(total)}</b></div>
-                <Button variant="primary" className="w-full" loading={busy} disabled={!lines.length || lines.some((l) => !delta(l))} onClick={() => void submit()}><Send size={15} /> {L("ส่งขออนุมัติ", "Submit for approval", "提交审批")}</Button>
+                <Button data-guide="posx-adjust-submit" variant="primary" className="w-full" loading={busy} disabled={!lines.length || lines.some((l) => !delta(l))} onClick={() => void submit()}><Send size={15} /> {L("ส่งขออนุมัติ", "Submit for approval", "提交审批")}</Button>
                 <p className="text-[11px] text-muted">{L("สต๊อกยังไม่เปลี่ยนจนกว่าหัวหน้า/ผู้มีสิทธิ์ (ไม่ใช่ผู้ขอ) จะอนุมัติ · ระบบกันสต๊อกติดลบทั้งตอนขอและตอนอนุมัติ", "Stock does not change until a supervisor/approver (not the requester) approves · Negative stock is blocked at request and approval", "在主管/有权限者（非申请人）批准前库存不变 · 申请和审批时均防止负库存")}</p>
               </div>
               <div className="space-y-3 min-w-0">
-                <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อสินค้า เพื่อเพิ่มรายการ", "Search SKU / product name to add", "搜索 SKU / 商品名称以添加")} className="pl-9" /></div>
+                <div data-guide="posx-adjust-search" className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อสินค้า เพื่อเพิ่มรายการ", "Search SKU / product name to add", "搜索 SKU / 商品名称以添加")} className="pl-9" /></div>
                 {picks.length ? <div className="card divide-y divide-line">{picks.map((p) => (
                   <button key={p.id} disabled={lines.some((l) => l.product.id === p.id)} onClick={() => { setLines([...lines, { product: p, qty: "", serials: "" }]); setQ(""); }} className="w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-surface2 disabled:opacity-40">
                     <Plus size={14} /><span className="font-mono text-xs text-muted" translate="no">{p.sku}</span><span className="truncate" translate="no">{p.name_th}</span>{p.track_serial ? <Badge tone="neutral">SN</Badge> : null}<span className="ml-auto text-xs text-muted">{L("คงเหลือ", "On hand", "库存")} {stock.get(p.id)?.qty_on_hand ?? 0}</span>
                   </button>))}</div> : null}
-                <TablePanel>
+                <div data-guide="posx-adjust-lines"><TablePanel>
                   {lines.length ? (
                     <Table>
                       <thead><tr><Th>{L("สินค้า", "Product", "商品")}</Th><Th align="right">{L("คงเหลือ", "On hand", "库存")}</Th><Th align="center">{r.dir === -1 ? L("จำนวนที่ลด", "Qty to deduct", "扣减数量") : r.dir === 1 ? L("จำนวนที่เพิ่ม", "Qty to add", "增加数量") : L("+เพิ่ม / −ลด", "+add / −deduct", "+增加 / −扣减")}</Th><Th align="right">{L("หลังปรับ", "After", "调整后")}</Th><Th align="right">{L("มูลค่า", "Value", "金额")}</Th><Th /></tr></thead>
@@ -123,14 +123,14 @@ export function AdjustLive() {
                       })}</tbody>
                     </Table>
                   ) : <EmptyState icon={<FileText size={24} />} title={L("ยังไม่มีรายการ", "No items yet", "暂无项目")} body={L("ค้นหาสินค้าด้านบนเพื่อเพิ่มรายการที่จะขอปรับ", "Search products above to add items to adjust", "在上方搜索商品以添加调整项目")} />}
-                </TablePanel>
+                </TablePanel></div>
               </div>
             </div>
           )
         ) : (
           <>
-            <Segmented size="sm" value={filter} onChange={setFilter} options={[{ value: "pending", label: L("รออนุมัติ", "Pending", "待审批") }, { value: "all", label: L("ทั้งหมด", "All", "全部") }]} />
-            <TablePanel>
+            <span data-guide="posx-adjust-filter" className="inline-flex"><Segmented size="sm" value={filter} onChange={setFilter} options={[{ value: "pending", label: L("รออนุมัติ", "Pending", "待审批") }, { value: "all", label: L("ทั้งหมด", "All", "全部") }]} /></span>
+            <div data-guide="posx-adjust-list"><TablePanel>
               {list === null ? null : list.length ? (
                 <Table>
                   <thead><tr><Th>{L("เลขที่", "No.", "编号")}</Th><Th>{L("เหตุผล", "Reason", "原因")}</Th><Th>{L("รายการ", "Items", "项目")}</Th><Th align="right">{L("มูลค่า", "Value", "金额")}</Th><Th>{L("ผู้ขอ", "Requester", "申请人")}</Th><Th align="center">{L("สถานะ", "Status", "状态")}</Th><Th /></tr></thead>
@@ -144,7 +144,7 @@ export function AdjustLive() {
                       <Td align="center"><Badge tone={STATUS()[a.status].tone}>{STATUS()[a.status].label}</Badge></Td>
                       <Td className="whitespace-nowrap">
                         {a.status === "pending" && canApprove && a.requested_by !== me ? <span className="inline-flex gap-1">
-                          <Button size="sm" variant="ok" onClick={() => { setDecide({ a, approve: true }); setDecideNote(""); }}><CheckCircle2 size={14} /> {L("อนุมัติ", "Approve", "批准")}</Button>
+                          <Button data-guide="posx-adjust-approve" size="sm" variant="ok" onClick={() => { setDecide({ a, approve: true }); setDecideNote(""); }}><CheckCircle2 size={14} /> {L("อนุมัติ", "Approve", "批准")}</Button>
                           <Button size="sm" variant="ghost" onClick={() => { setDecide({ a, approve: false }); setDecideNote(""); }}><XCircle size={14} /></Button></span> : null}
                         {a.status === "pending" && a.requested_by === me ? <Button size="sm" variant="ghost" loading={busy} onClick={() => void act("cancel", a)}>{L("ยกเลิก", "Cancel", "取消")}</Button> : null}
                         {a.status === "pending" && a.requested_by === me && canApprove ? <span className="block text-[10px] text-muted">{L("ให้คนอื่นอนุมัติ", "Needs another approver", "需由他人审批")}</span> : null}
@@ -153,14 +153,14 @@ export function AdjustLive() {
                   ))}</tbody>
                 </Table>
               ) : <EmptyState icon={<FileText size={24} />} title={filter === "pending" ? L("ไม่มีใบรออนุมัติ", "No pending requests", "没有待审批申请") : L("ยังไม่มีใบขอปรับ", "No adjustment requests yet", "暂无调整申请")} body="" />}
-            </TablePanel>
+            </TablePanel></div>
           </>
         )}
       </div>
       <Modal open={!!decide} onClose={() => setDecide(null)} title={decide?.approve ? L(`อนุมัติ ${decide.a.adj_no}`, `Approve ${decide.a.adj_no}`, `批准 ${decide.a.adj_no}`) : L(`ไม่อนุมัติ ${decide?.a.adj_no ?? ""}`, `Reject ${decide?.a.adj_no ?? ""}`, `不批准 ${decide?.a.adj_no ?? ""}`)} size="sm"
         footer={<><Button variant="ghost" onClick={() => setDecide(null)}>{L("ปิด", "Close", "关闭")}</Button>
           <Button variant={decide?.approve ? "ok" : "danger"} loading={busy} disabled={!decide?.approve && decideNote.trim().length < 3} onClick={() => decide && void act(decide.approve ? "approve" : "reject", decide.a, decideNote)}>{decide?.approve ? L("ยืนยันอนุมัติ + ปรับสต๊อก", "Confirm approve + adjust stock", "确认批准并调整库存") : L("ยืนยันไม่อนุมัติ", "Confirm reject", "确认不批准")}</Button></>}>
-        {decide ? <div className="space-y-3 text-sm">
+        {decide ? <div data-guide="posx-adjust-decide" className="space-y-3 text-sm">
           <p>{reasonLabel(decide.a.reason_code)} · {decide.a.lines.map((l) => `${l.sku} ${l.delta > 0 ? "+" : ""}${l.delta}`).join(", ")}</p>
           <p className="rounded-xl bg-surface2 px-3 py-2">{L("มูลค่า", "Value", "金额")} <b className="tnum">{formatTHB(Number(decide.a.total_value))}</b> · {L("ขอโดย", "Requested by", "申请人")} {names[decide.a.requested_by] ?? "—"}</p>
           <Field label={decide.approve ? L("หมายเหตุ (ไม่บังคับ)", "Note (optional)", "备注（可选）") : L("เหตุผลที่ไม่อนุมัติ *", "Rejection reason *", "不批准原因 *")}><Input autoFocus value={decideNote} onChange={(e) => setDecideNote(e.target.value)} /></Field>

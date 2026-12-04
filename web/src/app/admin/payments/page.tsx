@@ -216,14 +216,14 @@ export default function AdminPaymentsPage() {
                 { key: "status", label: L("สถานะ", "Status", "状态"), map: (t) => L(TXN_STATUS[t.status].th, TXN_STATUS[t.status].en, TXN_STATUS[t.status].zh) },
                 { key: "approval_code", label: L("รหัสอนุมัติ", "Approval", "批准码"), map: (t) => t.approval_code ?? "-" }, { key: "ref_no", label: "Ref", map: (t) => t.ref_no ?? "-" },
               ]} />
-            <button onClick={() => { setNf2({ terminal_id: "", method: "card", amount: "", order_no: "", months: "", op_key: `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` }); setNewOpen(true); }} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2 shrink-0"><Plus size={16} /> {L("เริ่มรายการชำระ", "New charge", "新收款")}</button>
+            <button data-guide="ops-pay-new" onClick={() => { setNf2({ terminal_id: "", method: "card", amount: "", order_no: "", months: "", op_key: `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` }); setNewOpen(true); }} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2 shrink-0"><Plus size={16} /> {L("เริ่มรายการชำระ", "New charge", "新收款")}</button>
         </div> : null}
       </div>
 
-      <Segmented value={view} onChange={(v) => setView(v as typeof view)} options={[{ value: "devices", label: L("ทะเบียนเครื่อง", "Terminals", "设备") }, { value: "mdr", label: L("อัตรา MDR", "MDR rates", "手续费率") }, { value: "txns", label: `${L("รายการชำระ", "Transactions", "交易")}${txnKpi.recover ? ` · ${txnKpi.recover}⚠` : ""}` }, { value: "recon", label: L("สรุปรายวัน", "Daily close", "日结") }]} />
+      <span data-guide="ops-pay-tabs" className="inline-flex"><Segmented value={view} onChange={(v) => setView(v as typeof view)} options={[{ value: "devices", label: L("ทะเบียนเครื่อง", "Terminals", "设备") }, { value: "mdr", label: L("อัตรา MDR", "MDR rates", "手续费率") }, { value: "txns", label: `${L("รายการชำระ", "Transactions", "交易")}${txnKpi.recover ? ` · ${txnKpi.recover}⚠` : ""}` }, { value: "recon", label: L("สรุปรายวัน", "Daily close", "日结") }]} /></span>
 
       {/* ผู้รับชำระ (ข้อมูลตัวอย่างของรายการชำระ/สรุปรายวัน) */}
-      {view === "txns" || view === "recon" ? <Card className="p-3.5">
+      {view === "txns" || view === "recon" ? <Card data-guide="ops-pay-acquirers" className="p-3.5">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-muted mr-1">{L("ผู้รับชำระ", "Acquirers", "收单行")}:</span>
           {acquirers.map((a) => (
@@ -247,7 +247,7 @@ export default function AdminPaymentsPage() {
 ) : view === "txns" ? (
       /* ───────── รายการชำระ EDC (ledger) ───────── */
       <>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div data-guide="ops-pay-txn-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiTile label={L("อนุมัติ", "Approved", "已批准")} value={String(txnKpi.approved)} sub={`฿${nf(txnKpi.approvedSum)}`} icon={<ListChecks size={16} />} accent="mint" />
           <KpiTile label={L("รอผล / ต้องกู้คืน", "Pending / recover", "待处理")} value={String(txnKpi.recover)} sub={L("pending + ต้องตรวจสอบ", "pending + error", "待+错误")} icon={<Clock size={16} />} accent={txnKpi.recover ? "coral" : "neutral"} />
           <KpiTile label={L("ปฏิเสธ", "Declined", "拒绝")} value={String(txnKpi.declined)} icon={<Ban size={16} />} accent="peach" />
@@ -259,7 +259,7 @@ export default function AdminPaymentsPage() {
             <p className="text-xs text-amber-700 flex-1">{L(`มี ${txnKpi.recover} รายการค้าง (รอผล/ต้องตรวจสอบ) — ตรวจสลิปแล้วกด "บันทึกผล" เพื่อปิดรายการ`, `${txnKpi.recover} items pending — check slip and record result`, "有待处理")}</p>
           </Card>
         ) : null}
-        <Card className="overflow-x-auto">
+        <Card data-guide="ops-pay-txn-table" className="overflow-x-auto">
           <Table>
             <thead><tr><Th>{L("เวลา", "Time", "时间")}</Th><Th>{L("บิล", "Bill", "单号")}</Th><Th>{L("เครื่อง", "Terminal", "设备")}</Th><Th>{L("วิธี", "Method", "方式")}</Th><Th align="right">{L("ยอด", "Amount", "金额")}</Th><Th>{L("สถานะ", "Status", "状态")}</Th><Th>{L("รหัสอนุมัติ / Ref", "Approval / Ref", "批准/Ref")}</Th><Th></Th></tr></thead>
             <tbody>{txns.map((t) => { const sm = TXN_STATUS[t.status]; const canResolve = t.status === "pending" || t.status === "error"; return (
@@ -272,7 +272,7 @@ export default function AdminPaymentsPage() {
                 <Td><Badge tone={sm.tone}>{L(sm.th, sm.en, sm.zh)}</Badge></Td>
                 <Td className="text-xs text-muted">{t.approval_code ? <span className="font-mono">{t.approval_code}</span> : "—"}{t.ref_no ? <span className="block text-[10px] font-mono">{t.ref_no}</span> : null}</Td>
                 <Td align="right">
-                  {canResolve ? <button onClick={() => { setResolveT(t); setRf({ status: "approved", approval_code: "", ref_no: "", note: "" }); }} className="h-7 px-2.5 rounded-lg bg-brand text-brandInk text-[11px] font-bold">{L("บันทึกผล", "Record", "记录")}</button>
+                  {canResolve ? <button data-guide="ops-pay-record" onClick={() => { setResolveT(t); setRf({ status: "approved", approval_code: "", ref_no: "", note: "" }); }} className="h-7 px-2.5 rounded-lg bg-brand text-brandInk text-[11px] font-bold">{L("บันทึกผล", "Record", "记录")}</button>
                     : t.status === "approved" ? <button onClick={() => void doVoid(t)} className="h-7 px-2.5 rounded-lg border border-line text-[11px] text-muted hover:text-danger hover:border-danger/40">{L("ยกเลิก", "Void", "作废")}</button>
                       : <span className="text-[10px] text-muted">{t.resolved_at ? new Date(t.resolved_at).toLocaleDateString("th-TH", { day: "2-digit", month: "short" }) : ""}</span>}
                 </Td>
@@ -286,7 +286,7 @@ export default function AdminPaymentsPage() {
       /* ───────── สรุปรายวันรายสาขา (กระทบยอด) ───────── */
       <>
         <input ref={fileRef} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onUploadCsv(f); e.target.value = ""; }} />
-        <Card className="p-3.5 flex items-center justify-between gap-3 flex-wrap">
+        <Card data-guide="ops-pay-stmt" className="p-3.5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 text-[11px] text-muted min-w-0"><ListChecks size={15} className="shrink-0" /> <span className="truncate">{stmtRows.length ? L(`นำเข้า statement ${stmtRows.length} แถว · จับคู่ได้ ${match.usedTxnIds.size} · ไม่ตรง ${match.unmatchedStmt.length + match.unmatchedTxn.length}`, `${stmtRows.length} rows · matched ${match.usedTxnIds.size} · unmatched ${match.unmatchedStmt.length + match.unmatchedTxn.length}`, `${stmtRows.length} 行 · 已匹配 ${match.usedTxnIds.size} · 未匹配 ${match.unmatchedStmt.length + match.unmatchedTxn.length}`) : L("ยังไม่นำเข้า statement — “เงินเข้าจริง” เทียบได้เมื่ออัปโหลดรายงานธนาคาร (CSV: วันที่, ยอด, รหัสอนุมัติ, อ้างอิง)", "No statement yet — upload bank CSV to compare actual", "暂无对账单 — 上传银行 CSV 以对比实际")}</span></div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
             <select value={uploadAcq} onChange={(e) => setUploadAcq(e.target.value)} className="h-9 px-2 rounded-xl border border-line bg-surface text-sm text-ink outline-none" title={L("เลือกธนาคารของไฟล์ (กันจับคู่ข้ามธนาคาร)", "File's acquirer", "文件的收单行")}><option value="">{L("ธนาคารของไฟล์…", "Acquirer…", "银行…")}</option>{acquirers.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}</select>
@@ -296,7 +296,7 @@ export default function AdminPaymentsPage() {
           </div>
         </Card>
         {!recon.length ? <EmptyState icon={<ListChecks size={26} />} title={L("ยังไม่มีข้อมูลสรุป", "No data", "无数据")} /> : (
-          <Card className="overflow-x-auto">
+          <Card data-guide="ops-pay-recon-table" className="overflow-x-auto">
             <Table>
               <thead><tr><Th>{L("วันที่", "Date", "日期")}</Th><Th>{L("สาขา", "Branch", "门店")}</Th><Th align="right">{L("ควรได้", "Expected", "应收")}</Th><Th align="right">{L("เงินเข้าจริง", "Actual", "实收")}</Th><Th align="right">{L("ส่วนต่าง", "Diff", "差额")}</Th><Th>{L("เครื่อง / กะ", "Terminal / staff", "设备/班次")}</Th><Th align="center">{L("กระทบยอด", "Reconcile", "对账")}</Th><Th></Th></tr></thead>
               <tbody>{recon.map((r) => {
@@ -319,7 +319,7 @@ export default function AdminPaymentsPage() {
           </Card>
         )}
         {stmtRows.length ? (
-          <div className="grid lg:grid-cols-2 gap-4">
+          <div data-guide="ops-pay-unmatched" className="grid lg:grid-cols-2 gap-4">
             <Card className="p-4">
               <div className="flex items-center gap-1.5 text-sm font-semibold mb-2"><Link2Off size={14} className="text-amber-500" /> {L("ในธนาคาร แต่ไม่พบใน POS", "In bank, not in POS", "银行有·POS无")} <Badge tone={match.unmatchedStmt.length ? "warn" : "neutral"}>{match.unmatchedStmt.length}</Badge></div>
               <div className="divide-y divide-line max-h-64 overflow-y-auto">{match.unmatchedStmt.length ? match.unmatchedStmt.map((s) => (
@@ -385,7 +385,7 @@ export default function AdminPaymentsPage() {
           <button onClick={() => setNewOpen(false)} className="h-10 px-4 rounded-xl bg-surface2 text-sm font-semibold text-muted">{L("ยกเลิก", "Cancel", "取消")}</button>
           <button onClick={() => void submitNew()} disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 inline-flex items-center gap-1.5">{busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} {L("สร้าง (รอผล)", "Create · pending", "创建")}</button>
         </>}>
-        <div className="space-y-3">
+        <div data-guide="ops-pay-new-form" className="space-y-3">
           <p className="text-[11px] text-muted bg-surface2 rounded-lg px-3 py-2">{L("สร้างรายการเป็น “รอผล” ก่อนเรียกเก็บ แล้วค่อยบันทึกผลจากเครื่อง · ระบบกันเรียกเก็บซ้ำด้วย op_key", "Create as pending before charging, then record the result · duplicate-safe via op_key", "先创建待处理")}</p>
           <label className="text-xs text-muted block">{L("เครื่อง EDC", "Terminal", "设备")}
             <select value={nf2.terminal_id} onChange={(e) => { const t = termOf(e.target.value); setNf2({ ...nf2, terminal_id: e.target.value, method: (t?.services[0] as EdcService) ?? "card" }); }} className={inp}>

@@ -73,19 +73,19 @@ export default function PickupsPage() {
   return (
     <PosPage title={L("รอลูกค้ารับของ", "Customer pickups", "待客户取货")} icon={<PackageCheck size={18} />}
       actions={<>
-        <div className="relative w-full sm:w-60"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("เลขบิล / ชื่อ / เบอร์", "Bill no. / name / phone", "单号 / 姓名 / 电话")} className="pl-9 h-9" /></div>
-        <Segmented size="sm" value={status} onChange={setStatus} options={[{ value: "open", label: L("ค้างรับ", "Open", "待取") }, { value: "done", label: L("ปิดแล้ว", "Closed", "已关闭") }, { value: "all", label: L("ทั้งหมด", "All", "全部") }]} />
-        <Button variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("ตั้งจากเลขบิล", "From bill no.", "按单号设置")}</Button>
+        <div data-guide="posx-pickup-search" className="relative w-full sm:w-60"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("เลขบิล / ชื่อ / เบอร์", "Bill no. / name / phone", "单号 / 姓名 / 电话")} className="pl-9 h-9" /></div>
+        <span data-guide="posx-pickup-filter" className="inline-flex"><Segmented size="sm" value={status} onChange={setStatus} options={[{ value: "open", label: L("ค้างรับ", "Open", "待取") }, { value: "done", label: L("ปิดแล้ว", "Closed", "已关闭") }, { value: "all", label: L("ทั้งหมด", "All", "全部") }]} /></span>
+        <Button data-guide="posx-pickup-create" variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("ตั้งจากเลขบิล", "From bill no.", "按单号设置")}</Button>
       </>}>
       <div className="p-4 sm:p-6 space-y-4">
-        <p className="text-[12.5px] text-muted">{L("นโยบายร้าน: ไม่รับมัดจำ — ลูกค้าจ่ายเต็มจำนวน ออกบิล แล้วค่อยมารับของ · ของที่รอรับเป็นของลูกค้าแล้ว (ตัดสต๊อกตอนขาย) ให้แยกเก็บ ไม่ขายซ้ำ และไม่ต้องนับในรอบตรวจนับ", "Store policy: no deposits — customer pays in full, bill is issued, goods picked up later · Goods awaiting pickup belong to the customer (stock deducted at sale): keep separate, do not resell, exclude from stock counts", "门店政策：不收定金 — 客户全额付款并出单后再来取货 · 待取商品已属于客户（销售时已扣库存），请单独存放，不得再售，盘点时不计入")}</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <p data-guide="posx-pickup-policy" className="text-[12.5px] text-muted">{L("นโยบายร้าน: ไม่รับมัดจำ — ลูกค้าจ่ายเต็มจำนวน ออกบิล แล้วค่อยมารับของ · ของที่รอรับเป็นของลูกค้าแล้ว (ตัดสต๊อกตอนขาย) ให้แยกเก็บ ไม่ขายซ้ำ และไม่ต้องนับในรอบตรวจนับ", "Store policy: no deposits — customer pays in full, bill is issued, goods picked up later · Goods awaiting pickup belong to the customer (stock deducted at sale): keep separate, do not resell, exclude from stock counts", "门店政策：不收定金 — 客户全额付款并出单后再来取货 · 待取商品已属于客户（销售时已扣库存），请单独存放，不得再售，盘点时不计入")}</p>
+        <div data-guide="posx-pickup-stats" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <StatChip label={L("บิลค้างรับ", "Open bills", "待取单据")} value={stats.open} accent="lavender" icon={<PackageCheck size={16} />} />
           <StatChip label={L("ชิ้นที่ยังอยู่ในร้าน", "Units still in store", "店内待取件数")} value={stats.units} accent="mint" icon={<Clock size={16} />} />
           <StatChip label={L("นัดรับวันนี้", "Due today", "今日取货")} value={stats.dueToday} accent="peach" icon={<CheckCircle2 size={16} />} />
           <StatChip label={L("เกินวันนัด", "Overdue", "已逾期")} value={stats.overdue} accent="coral" icon={<AlertTriangle size={16} />} />
         </div>
-        <TablePanel>
+        <div data-guide="posx-pickup-table"><TablePanel>
           {rows === null ? <div className="p-3 space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div> : rows.length ? (
             <Table>
               <thead><tr><Th>{L("บิล", "Bill", "单据")}</Th><Th>{L("ลูกค้า", "Customer", "客户")}</Th><Th>{L("รายการค้างรับ", "Items pending", "待取项目")}</Th><Th>{L("วันนัด", "Due", "约定日期")}</Th><Th align="center">{L("สถานะ", "Status", "状态")}</Th><Th align="right">{L("ยอดบิล", "Bill total", "单据金额")}</Th></tr></thead>
@@ -93,7 +93,7 @@ export default function PickupsPage() {
                 {rows.map((r) => {
                   const overdue = (r.status === "pending" || r.status === "partial") && r.due_date && r.due_date < today;
                   return (
-                    <tr key={r.order_id} className={`hover:bg-surface2/60 cursor-pointer ${overdue ? "bg-danger/4" : ""}`} onClick={() => setOpenId(r.order_id)}>
+                    <tr key={r.order_id} data-guide="posx-pickup-row" className={`hover:bg-surface2/60 cursor-pointer ${overdue ? "bg-danger/4" : ""}`} onClick={() => setOpenId(r.order_id)}>
                       <Td className="font-mono text-xs"><span translate="no">{r.orders.order_no}</span><span className="block text-[10px] text-muted font-sans">{L("ขาย", "Sold", "销售")} {day(r.orders.created_at)}</span></Td>
                       <Td className="text-xs">{r.contact_name ?? "—"}{r.contact_phone ? <span className="block text-[10px] text-muted">{r.contact_phone}</span> : null}</Td>
                       <Td className="text-xs" translate="no">{r.items.filter((i) => left(i) > 0).map((i) => `${i.sku} ×${left(i)}`).join(", ") || "—"}</Td>
@@ -106,12 +106,12 @@ export default function PickupsPage() {
               </tbody>
             </Table>
           ) : <EmptyState icon={<PackageCheck size={26} />} title={status === "open" ? L("ไม่มีของรอลูกค้ามารับ", "No goods awaiting pickup", "没有待客户取货的商品") : L("ไม่มีรายการ", "No items", "没有项目")} body={L("ตอนขาย ติ๊ก “ลูกค้ามารับของภายหลัง” ก่อนรับเงิน — หรือกด “ตั้งจากเลขบิล” สำหรับบิลที่ขายไปแล้ว", "When selling, tick “Customer picks up later” before payment — or use “From bill no.” for bills already sold", "销售时在收款前勾选“客户稍后取货” — 或对已售单据点击“按单号设置”")} />}
-        </TablePanel>
+        </TablePanel></div>
       </div>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title={L("ตั้งรอลูกค้ามารับ จากบิลที่ขายแล้ว", "Set pickup from a sold bill", "从已售单据设置待取货")} size="sm"
         footer={<><Button variant="ghost" onClick={() => setCreateOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!form.order_no.trim()} onClick={() => void create()}>{L("บันทึก", "Save", "保存")}</Button></>}>
-        <div className="space-y-3">
+        <div data-guide="posx-pickup-form" className="space-y-3">
           <Field label={L("เลขบิล *", "Bill no. *", "单号 *")}><Input autoFocus value={form.order_no} onChange={(e) => setForm({ ...form, order_no: e.target.value })} placeholder={L("เช่น UAT-33856-261125-0011", "e.g. UAT-33856-261125-0011", "例如 UAT-33856-261125-0011")} className="font-mono" /></Field>
           <Field label={L("วันนัดรับ (ไม่บังคับ)", "Pickup date (optional)", "取货日期（可选）")}><Input type="date" min={today} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></Field>
           <Field label={L("หมายเหตุ", "Note", "备注")}><Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={L("เช่น ลูกค้าโอนแล้ว มารับวันเสาร์", "e.g. paid by transfer, picking up Saturday", "例如：客户已转账，周六取货")} /></Field>
@@ -167,14 +167,14 @@ function Handover({ detail, canHand, onDone }: { detail: Detail; canHand: boolea
       {p.due_date ? <p className="text-xs text-muted flex items-center gap-1.5"><Clock size={13} /> {L("นัดรับ", "Pickup", "约定取货")} {day(p.due_date)}{p.note ? ` · ${p.note}` : ""}</p> : p.note ? <p className="text-xs text-muted">{p.note}</p> : null}
       {open && canHand && p.items.some((i) => i.serials.length && left(i) > 0) ? (
         <div>
-          <form onSubmit={(e) => { e.preventDefault(); addScan(); }} className="flex gap-2">
+          <form data-guide="posx-pickup-scan" onSubmit={(e) => { e.preventDefault(); addScan(); }} className="flex gap-2">
             <div className="relative flex-1"><ScanLine size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input ref={ref} value={scan} onChange={(e) => setScan(e.target.value)} placeholder={L("สแกน SN ของเครื่องที่ส่งมอบ", "Scan SN of unit being handed over", "扫描交付机器的 SN")} className="pl-9 font-mono" /></div>
             <Button type="submit" variant="soft">{L("เพิ่ม", "Add", "添加")}</Button>
           </form>
           {scanErr ? <p role="alert" className="text-xs text-danger mt-1.5 flex items-center gap-1"><AlertTriangle size={12} />{scanErr}</p> : null}
         </div>
       ) : null}
-      <div className="space-y-2">
+      <div data-guide="posx-pickup-items" className="space-y-2">
         {p.items.map((i) => {
           const rem = left(i), mine = sns[i.order_item_id] ?? [];
           return (
@@ -203,7 +203,7 @@ function Handover({ detail, canHand, onDone }: { detail: Detail; canHand: boolea
         })}
       </div>
       {open && canHand ? (
-        <div className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
+        <div data-guide="posx-pickup-handover" className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
           <div className="grid sm:grid-cols-2 gap-2">
             <Field label={L("ชื่อผู้มารับ *", "Receiver name *", "取货人姓名 *")}><Input value={receiver} onChange={(e) => setReceiver(e.target.value)} placeholder={L("ตรวจบัตร/ใบเสร็จก่อนส่งมอบ", "Check ID/receipt before handover", "交付前核对证件/收据")} /></Field>
             <Field label={L("หมายเหตุ", "Note", "备注")}><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
@@ -214,7 +214,7 @@ function Handover({ detail, canHand, onDone }: { detail: Detail; canHand: boolea
         </div>
       ) : open ? <p className="text-xs text-muted">{L("ไม่มีสิทธิ์ส่งมอบ (ต้องมีสิทธิ์ “ส่งมอบสินค้าที่ลูกค้ามารับภายหลัง”)", "No handover permission (requires “Hand over customer pickups”)", "无交付权限（需要“交付客户稍后取货商品”权限）")}</p> : null}
       <div>
-        <p className="text-sm font-semibold flex items-center gap-1.5 mb-2"><History size={14} /> {L("ประวัติ", "History", "历史")}</p>
+        <p data-guide="posx-pickup-history" className="text-sm font-semibold flex items-center gap-1.5 mb-2"><History size={14} /> {L("ประวัติ", "History", "历史")}</p>
         <ol className="space-y-2">
           {detail.events.map((e, k) => (
             <li key={k} className="text-xs flex gap-2">

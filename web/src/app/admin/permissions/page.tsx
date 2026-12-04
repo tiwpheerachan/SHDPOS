@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Users, Search, Pencil, Trash2, RotateCcw, ShieldCheck, UserPlus, Eye, EyeOff, Grid3x3, Network, X, KeyRound,
-  Mail, SlidersHorizontal, UserCheck, UserX, Filter,
+  Mail, SlidersHorizontal, UserCheck, UserX, Filter, GraduationCap,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -19,6 +19,7 @@ import { ROLE_LABEL, can, type PermissionKey } from "@/lib/permissions";
 import { PERM_GROUPS, PERM_LABEL, STATE_META, baseEffect, CYCLE, type FourState } from "@/lib/permissions-ui";
 import { BrandAccessEditor, type BrandAccess } from "@/components/admin/brand-access-editor";
 import { FieldAccessEditor } from "@/components/admin/field-access-editor";
+import { GuideAdmin } from "@/components/admin/guide-admin";
 import type { FieldAccess } from "@/lib/field-access";
 import { Button, Input, Field, Select, Drawer, EmptyState } from "@/components/ui";
 
@@ -63,7 +64,8 @@ export default function AdminUsersUnifiedPage() {
   const [brandList, setBrandList] = useState<{ id: string; name: string }[]>([]);
   const [brBrands, setBrBrands] = useState<{ id: string; name: string; brand_ids: string[] }[]>([]);
   const [reveal, setReveal] = useState(false);
-  const [view, setView] = useState<"list" | "matrix">("list");
+  const [view, setView] = useState<"list" | "matrix" | "learning">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "learning" ? "learning" : "list"));
+  const canGuide = can(me, "guide.manage");
 
   // เพิ่มคนจากระบบกลาง
   const [addOpen, setAddOpen] = useState(false);
@@ -262,9 +264,9 @@ export default function AdminUsersUnifiedPage() {
           <h1 className="text-xl font-semibold flex items-center gap-2"><Users size={18} className="text-muted" />{L("ผู้ใช้ & สิทธิ์", "Users & Permissions", "用户与权限")}</h1>
           <p className="text-xs text-muted mt-0.5">{L("บทบาท · สิทธิ์ละเอียด · PIN · สาขา ในที่เดียว · เข้าได้ทั้ง SSO และ PIN", "Role · permissions · PIN · branches · SSO or PIN login", "角色·权限·PIN·门店")}</p>
         </div>
-        {!forbidden ? (
+        {!forbidden || canGuide ? (
           <div data-guide="team-perm-views" className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5">
-            {([["list", Users, L("รายชื่อ", "List", "列表")], ["matrix", Grid3x3, L("ตารางสิทธิ์", "Matrix", "权限表")]] as const).map(([v, Icon, label]) => (
+            {([...(!forbidden ? [["list", Users, L("รายชื่อ", "List", "列表")], ["matrix", Grid3x3, L("ตารางสิทธิ์", "Matrix", "权限表")]] as const : []), ...(canGuide ? [["learning", GraduationCap, L("การเรียน & สอบ", "Training & quizzes", "培训与测验")]] as const : [])] as const).map(([v, Icon, label]) => (
               <button key={v} onClick={() => setView(v)} className={`h-8 px-3 rounded-xl text-xs inline-flex items-center gap-1.5 ${view === v ? "bg-brand text-brandInk shadow-sm" : "text-muted hover:bg-surface"}`}><Icon size={13} />{label}</button>
             ))}
           </div>
@@ -275,7 +277,7 @@ export default function AdminUsersUnifiedPage() {
         </div>
       </header>
 
-      {forbidden ? (
+      {view === "learning" && canGuide ? <span data-guide="team-learning"><GuideAdmin /></span> : forbidden ? (
         <div className="rounded-2xl border border-warn/30 bg-warn/8 p-4 text-sm text-warn flex items-center gap-2"><ShieldCheck size={16} /> {L("ต้องล็อกอินด้วยบัญชีกลาง (SSO) จึงจะจัดการผู้ใช้ได้", "Sign in with SSO to manage users", "需使用 SSO 登录")}</div>
       ) : (
         <>

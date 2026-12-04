@@ -31,6 +31,7 @@ export function DeferredWorkPage() {
           </p>
         </div>
         <select
+          data-guide="ops-def-branch"
           aria-label={L("สาขาของบิลรอปิด", "Pending bill branch", "待结单据门店")}
           className="work-field !w-52"
           value={branch}

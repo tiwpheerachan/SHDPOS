@@ -22,7 +22,7 @@ export const PERMISSION_KEYS = [
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
   "campaign.manage", "display.manage", "integration.manage", "integration.reconcile",
-  "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "guide.view",
+  "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "guide.view", "guide.manage",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -98,6 +98,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
   },
   manager: {
     "guide.view": { effect: "allow" },
+    "guide.manage": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "commission.view": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
@@ -153,6 +154,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
   },
   brand_admin: {
     "guide.view": { effect: "allow" },
+    "guide.manage": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "film.manage": { effect: "allow" },
     "price.list": { effect: "allow" },

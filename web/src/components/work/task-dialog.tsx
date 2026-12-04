@@ -171,7 +171,7 @@ export function WorkTaskDialog({
         {!form && !error ? <p className="work-caption">{L("กำลังโหลดงาน…", "Loading task…", "正在加载任务…")}</p> : null}
         {form ? (
           <>
-            <label className="block text-xs font-medium">
+            <label data-guide="ops-task-title" className="block text-xs font-medium">
               {L("ชื่องาน", "Title", "任务名称")}
               <input
                 className="work-field mt-1.5"
@@ -190,7 +190,7 @@ export function WorkTaskDialog({
                 placeholder={L("บริบท สิ่งที่ขาด และผลลัพธ์ที่ต้องการ", "Context, what is missing and the expected outcome", "背景、缺少的内容及期望结果")}
               />
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div data-guide="ops-task-assign" className="grid grid-cols-2 gap-3">
               <label className="text-xs">
                 {L("สาขา", "Branch", "门店")}
                 <select
@@ -234,7 +234,7 @@ export function WorkTaskDialog({
                 </select>
               </label>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div data-guide="ops-task-status" className="grid grid-cols-2 gap-3">
               <label className="text-xs">
                 {L("สถานะ", "Status", "状态")}
                 <select
@@ -271,7 +271,7 @@ export function WorkTaskDialog({
                 </select>
               </label>
             </div>
-            <label className="block text-xs">
+            <label data-guide="ops-task-due" className="block text-xs">
               {L("กำหนดเสร็จ", "Due", "截止时间")}
               <input
                 className="work-field mt-1.5"
@@ -281,7 +281,7 @@ export function WorkTaskDialog({
                 onInput={(e) => change("due_at", e.currentTarget.value)}
               />
             </label>
-            <label className="block text-xs">
+            <label data-guide="ops-task-note" className="block text-xs">
               {L("ข้อความอัปเดต / เหตุผลส่งต่อ", "Update note / hand-off reason", "更新说明 / 转派原因")}
               <textarea
                 className="work-field mt-1.5 !h-16 py-2"

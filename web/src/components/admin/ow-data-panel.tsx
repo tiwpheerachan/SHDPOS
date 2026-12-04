@@ -37,7 +37,7 @@ export function OwDataPanel() {
   const groups = snapshot?.resources.filter((r) => r.kind === kind) ?? [];
 
   return (
-    <div className="space-y-4">
+    <div data-guide="sys-ow-source" className="space-y-4">
       <Card className="p-4 flex flex-wrap items-center gap-3">
         <Database size={18} className="text-brand" />
         <div className="min-w-0 flex-1">

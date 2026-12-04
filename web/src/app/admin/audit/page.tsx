@@ -102,18 +102,18 @@ export default function AdminAuditPage() {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-semibold flex items-center gap-2"><ScrollText size={18} className="text-muted" /> {t.audit.title}</h1>
         <span className="text-[11px] text-muted hidden lg:inline">· {L("append-only แก้/ลบไม่ได้", "append-only, immutable", "只增不可改")}</span>
-        <Segmented size="sm" value={range} onChange={setRange} options={[
+        <span data-guide="ops-audit-range" className="inline-flex"><Segmented size="sm" value={range} onChange={setRange} options={[
           { value: "today", label: t.common.today }, { value: "7d", label: "7D" }, { value: "30d", label: "30D" }, { value: "all", label: t.common.all },
-        ]} />
-        <Select value={action} onChange={(e) => setAction(e.target.value)} className="h-9 w-44">
+        ]} /></span>
+        <Select data-guide="ops-audit-action" value={action} onChange={(e) => setAction(e.target.value)} className="h-9 w-44">
           <option value="all">{t.common.all}</option>
           {ACTIONS.map((a) => <option key={a} value={a}>{actionLabel(a)}</option>)}
         </Select>
-        <div className="relative flex-1 min-w-[180px] max-w-xs">
+        <div data-guide="ops-audit-search" className="relative flex-1 min-w-[180px] max-w-xs">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`${t.common.search} Ref / ${t.common.employee}`} className="pl-9 h-9" />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div data-guide="ops-audit-export" className="ml-auto flex items-center gap-2">
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!visible.length}><Download size={14} /> CSV</Button>
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onPdf} disabled={!visible.length}><FileText size={14} /> PDF</Button>
         </div>
@@ -130,7 +130,7 @@ export default function AdminAuditPage() {
             </thead>
             <tbody>
               {paged.map((r) => (
-                <tr key={r.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setDetail(r)}>
+                <tr data-guide="ops-audit-row" key={r.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setDetail(r)}>
                   <Td className="text-xs text-muted whitespace-nowrap">{new Date(r.occurred_at).toLocaleString(locale === "th" ? "th-TH" : "en-US", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</Td>
                   <Td><Badge tone={TONE[r.action] ?? "neutral"}>{actionLabel(r.action)}</Badge></Td>
                   <Td className="text-xs">{r.actor_name ?? "—"}</Td>
@@ -152,7 +152,7 @@ export default function AdminAuditPage() {
         subtitle={detail ? new Date(detail.occurred_at).toLocaleString(locale === "th" ? "th-TH" : "en-US") : ""}
         badge={detail ? <Badge tone={TONE[detail.action] ?? "neutral"}>{detail.action}</Badge> : null}>
         {detail ? (
-          <div className="p-5 space-y-4">
+          <div data-guide="ops-audit-detail" className="p-5 space-y-4">
             <div className="flex items-center gap-3">
               {detail.actor_name ? <Avatar name={detail.actor_name} size={40} /> : null}
               <div>

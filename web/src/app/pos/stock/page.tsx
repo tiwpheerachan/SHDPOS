@@ -97,7 +97,7 @@ export default function PosStockPage() {
       icon={<Boxes size={18} />}
       actions={
         <>
-          <Segmented
+          <span data-guide="posx-stock-view" className="inline-flex"><Segmented
             size="sm"
             value={view}
             onChange={setView}
@@ -106,14 +106,14 @@ export default function PosStockPage() {
               { value: "low", label: t.inventory.lowStock },
               { value: "out", label: t.pos.outOfStock },
             ]}
-          />
-          <Select value={catId} onChange={(e) => setCatId(e.target.value)} className="w-40 h-9">
+          /></span>
+          <Select data-guide="posx-stock-category" value={catId} onChange={(e) => setCatId(e.target.value)} className="w-40 h-9">
             <option value="">{t.common.all} · {t.admin.products}</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>{pick({ th: c.name_th, en: c.name_en, zh: c.name_zh })}</option>
             ))}
           </Select>
-          <div className="relative w-full sm:w-60">
+          <div data-guide="posx-stock-search" className="relative w-full sm:w-60">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-9 h-9" />
           </div>
@@ -121,12 +121,12 @@ export default function PosStockPage() {
       }
     >
       <div className="p-4 sm:p-6 space-y-4">
-      <div className="grid grid-cols-3 gap-3">
+      <div data-guide="posx-stock-stats" className="grid grid-cols-3 gap-3">
         <StatChip label="SKU" value={formatInt(counts.total)} accent="lavender" icon={<Boxes size={16} />} />
         <StatChip label={t.inventory.lowStock} value={formatInt(counts.low)} accent={counts.low ? "peach" : "mint"} icon={<AlertTriangle size={16} />} />
         <StatChip label={t.pos.outOfStock} value={formatInt(counts.out)} accent={counts.out ? "coral" : "mint"} icon={<XCircle size={16} />} />
       </div>
-      <TablePanel>
+      <div data-guide="posx-stock-table"><TablePanel>
         {loading ? (
           <SkeletonTable rows={8} cols={showCost ? 7 : 6} />
         ) : rows.length ? (
@@ -150,7 +150,7 @@ export default function PosStockPage() {
                 const out = s.qty_on_hand <= 0;
                 const low = !out && s.qty_on_hand <= rp;
                 return (
-                  <tr key={p.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setSelected(p)}>
+                  <tr key={p.id} data-guide="posx-stock-row" className="hover:bg-surface2/60 cursor-pointer" onClick={() => setSelected(p)}>
                     <Td className="font-mono text-[11px] text-muted">{p.sku}</Td>
                     <Td className="text-xs font-medium">{pick({ th: p.name_th, en: p.name_en, zh: p.name_zh })}</Td>
                     <Td align="right" className={`font-semibold ${out ? "text-danger" : low ? "text-warn" : ""}`}>
@@ -182,7 +182,7 @@ export default function PosStockPage() {
         ) : (
           <EmptyState icon={<Boxes size={26} />} title={t.common.empty} />
         )}
-      </TablePanel>
+      </TablePanel></div>
       </div>
 
       <ProductDrawer

@@ -179,7 +179,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     const over = isOverdue(t);
     return (
       <div key={t.id} className="group flex gap-3 items-center py-3 px-2 -mx-2 rounded-xl hover:bg-surface2/50 border-b border-line/40 last:border-0">
-        <button className="min-w-0 flex-1 text-left" onClick={() => setEdit({ id: t.id })}>
+        <button data-guide="ops-work-row" className="min-w-0 flex-1 text-left" onClick={() => setEdit({ id: t.id })}>
           <div className="flex gap-2 items-center">
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.priority === "urgent" ? "bg-danger" : t.status === "done" ? "bg-ok" : t.status === "blocked" ? "bg-warn" : "bg-brand/50"}`} />
             <p className={`text-[13px] font-medium truncate group-hover:text-brand ${t.status === "done" ? "text-muted line-through" : ""}`}>{t.title}</p>
@@ -224,7 +224,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
           {L("งานของฉัน", "My work", "我的工作")}<span className="text-muted/35 font-normal"> / </span>
           <span className="text-muted font-normal text-base sm:text-lg">{view === "sales" ? L("ยอดขายตามสิทธิ์ของคุณ", "Sales within your access", "您权限内的销售额") : L("โฟกัสสิ่งที่ต้องทำ", "Focus on what to do", "专注待办事项")}</span>
         </h1>
-        <div className="flex overflow-x-auto max-w-full rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 no-scrollbar">
+        <div data-guide="ops-work-tabs" className="flex overflow-x-auto max-w-full rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 no-scrollbar">
           {tabs.map(([v, Icon, label]) => (
             <button key={v} onClick={() => setView(v)}
               className={`h-8 px-3 flex items-center gap-1.5 rounded-xl text-xs whitespace-nowrap transition ${view === v ? "bg-brand text-brandInk shadow-sm" : "text-muted hover:bg-surface"}`}>
@@ -237,7 +237,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
         <div className="flex flex-wrap gap-2 items-center ml-auto">
           {view !== "sales" ? (
             <>
-              <div className="inline-flex rounded-xl bg-surface/70 border border-line p-0.5">
+              <div data-guide="ops-work-scope" className="inline-flex rounded-xl bg-surface/70 border border-line p-0.5">
                 {(["mine", "created", ...(data.can_team ? ["team"] : [])] as const).map((s) => (
                   <button key={s} onClick={() => setScope(s as "mine" | "created" | "team")}
                     className={`text-[11px] px-2.5 h-7 rounded-lg ${scope === s ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>
@@ -253,7 +253,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               <Button size="icon" onClick={() => void load()} aria-label={L("โหลดงานใหม่", "Reload tasks", "重新加载任务")}><RefreshCw size={13} /></Button>
             </>
           ) : null}
-          <Button size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button>
+          <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button>
         </div>
       </header>
 
@@ -265,7 +265,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
           {data.truncated ? <p className="work-caption text-warn">{L("ยังอ่านงานไม่ครบ กรุณาตรวจข้อมูลก่อนใช้ยอดรวม", "Not all tasks loaded — check data before using totals", "任务尚未全部读取，请核对后再使用合计")}</p> : null}
 
           {/* ── KPI งาน (คลิกได้) ── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div data-guide="ops-work-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {([
               [L("งานที่ยังเปิด", "Open tasks", "未完成任务"), open.length, L("รอทำ กำลังทำ และติดขัด", "To do, in progress and blocked", "待办、进行中和受阻"), ListTodo, () => { setView("list"); setStatus("open"); }],
               [L("เกินกำหนด", "Overdue", "已逾期"), overdue.length, L("ต้องตามก่อน", "Follow up first", "需优先跟进"), AlertTriangle, () => { setView("list"); setStatus("open"); }],
@@ -382,7 +382,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
           ) : view === "list" ? (
             <section className="work-card p-4 sm:p-5">
               {/* ตัวกรองรายการ */}
-              <div className="flex flex-wrap gap-2 mb-3 items-center">
+              <div data-guide="ops-work-filters" className="flex flex-wrap gap-2 mb-3 items-center">
                 <div className="relative flex-1 min-w-[180px]">
                   <Search size={13} className="absolute top-1/2 -translate-y-1/2 left-3 text-muted" />
                   <input className="work-field !pl-8 w-full" placeholder={L("ค้นหางานหรือผู้รับผิดชอบ", "Search tasks or assignees", "搜索任务或负责人")} value={q} onChange={(e) => setQ(e.target.value)} />
@@ -391,7 +391,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
                   <option value="all">{L("ทุกความสำคัญ", "All priorities", "全部优先级")}</option>
                   {Object.entries(workPriority).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
-                <div className="inline-flex rounded-xl bg-surface2/70 p-0.5">
+                <div data-guide="ops-work-layout" className="inline-flex rounded-xl bg-surface2/70 p-0.5">
                   {([["rows", Rows3, L("รายการ", "List", "列表")], ["board", Columns3, L("บอร์ด", "Board", "看板")]] as const).map(([k, Icon, l]) => (
                     <button key={k} onClick={() => setLayout(k)} className={`h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 ${layout === k ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>
                       <Icon size={13} />{l}
@@ -401,7 +401,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               </div>
               {layout === "rows" ? (
                 <>
-                  <div className="flex gap-1.5 overflow-x-auto pb-3 no-scrollbar">
+                  <div data-guide="ops-work-status" className="flex gap-1.5 overflow-x-auto pb-3 no-scrollbar">
                     {([["open", L("ยังเปิด", "Open", "未完成"), open.length], ...BOARD.map((s) => [s, workStatus[s], countBy(s)] as const), ["cancelled", workStatus.cancelled, countBy("cancelled")], ["all", L("ทั้งหมด", "All", "全部"), filtered.length]] as const).map(([k, l, n]) => (
                       <button key={k} onClick={() => setStatus(k as typeof status)}
                         className={`shrink-0 h-7 px-3 rounded-full text-[11px] flex items-center gap-1.5 transition ${status === k ? "bg-brand text-brandInk" : "bg-surface2/80 text-muted hover:text-ink"}`}>
@@ -465,7 +465,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
                     <Button size="icon" aria-label={L("เดือนถัดไป", "Next month", "下个月")} onClick={() => moveMonth(1)}><ChevronRight size={14} /></Button>
                   </div>
                 </div>
-                <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+                <div data-guide="ops-work-calendar" className="grid grid-cols-7 gap-1 sm:gap-1.5">
                   {(L("จ.|อ.|พ.|พฤ.|ศ.|ส.|อา.", "Mon|Tue|Wed|Thu|Fri|Sat|Sun", "一|二|三|四|五|六|日")).split("|").map((l) => <p key={l} className="text-center text-[10px] text-muted pb-2">{l}</p>)}
                   {cells.map((date, index) => {
                     if (!date) return <div key={"blank" + index} />;

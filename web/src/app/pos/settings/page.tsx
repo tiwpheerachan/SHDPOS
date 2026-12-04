@@ -152,7 +152,7 @@ export default function PosSettingsPage() {
             <p className="text-xs text-muted">{L("ตั้งค่าเฉพาะเครื่องนี้", "Settings for this device", "本机设置")}{branch ? <> · <span translate="no">{branch.name_th || branch.name}</span></> : null}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div data-guide="posx-settings-status" className="flex flex-wrap gap-2">
           <StatusPill icon={<Printer size={14} />} ok={printerState.ok} label={L("เครื่องพิมพ์", "Printer", "打印机")} value={printerState.ok ? L("พร้อม", "Ready", "就绪") : printerState.ok === null ? "…" : L("ยังไม่พร้อม", "Not ready", "未就绪")} />
           <StatusPill icon={sync.online ? <Wifi size={14} /> : <WifiOff size={14} />} ok={sync.online && !sync.failed} label={L("ข้อมูล", "Data", "数据")} value={sync.pending ? L(`รอซิงก์ ${sync.pending}`, `${sync.pending} pending`, `待同步 ${sync.pending}`) : sync.online ? L("ออนไลน์", "Online", "在线") : L("ออฟไลน์", "Offline", "离线")} />
         </div>
@@ -160,7 +160,7 @@ export default function PosSettingsPage() {
 
       <div className="flex-1 grid lg:grid-cols-[280px_minmax(0,1fr)] gap-4 min-h-0">
         {/* เมนูหมวด */}
-        <nav className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-hidden lg:min-h-0" aria-label={t.settings.title}>
+        <nav data-guide="posx-settings-menu" className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-hidden lg:min-h-0" aria-label={t.settings.title}>
           {sections.map((s) => {
             const on = s.id === section;
             return (
@@ -206,7 +206,7 @@ export default function PosSettingsPage() {
               <div className="grid xl:grid-cols-[minmax(0,1fr)_400px] h-full min-h-0">
                 <div className="p-5 space-y-4 min-w-0 min-h-0 lg:overflow-auto">
                   {/* 1) วิธีต่อ */}
-                  <section>
+                  <section data-guide="posx-printer-method">
                     <StepTitle n={1} text={L("วิธีต่อเครื่องพิมพ์", "How the printer connects", "打印机连接方式")} />
                     <div className="grid sm:grid-cols-2 2xl:grid-cols-4 gap-2.5">
                       {methods.map((m) => {
@@ -227,7 +227,7 @@ export default function PosSettingsPage() {
                   </section>
 
                   {/* 2) เชื่อมต่อ */}
-                  <section>
+                  <section data-guide="posx-printer-connect">
                     <StepTitle n={2} text={L("เชื่อมต่อ", "Connect", "连接")} />
                     <div className={`rounded-2xl border p-4 space-y-2.5 ${printerState.ok ? "border-ok/30 bg-ok/[0.04]" : printerState.ok === false ? "border-warn/30 bg-warn/[0.04]" : "border-line"}`}>
                       <div className="flex flex-wrap items-center gap-3 justify-between">
@@ -275,7 +275,7 @@ export default function PosSettingsPage() {
                   </section>
 
                   {/* 3) กระดาษ + ทดสอบ */}
-                  <section>
+                  <section data-guide="posx-printer-paper">
                     <StepTitle n={3} text={L("กระดาษและทดสอบพิมพ์", "Paper & test print", "纸张与测试打印")} />
                     <div className="rounded-2xl border border-line p-4 space-y-3">
                       <div className="flex flex-wrap items-end gap-3">
@@ -293,7 +293,7 @@ export default function PosSettingsPage() {
                         ) : null}
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Button variant="primary" className="flex-1 min-w-[240px] h-11 text-[14.5px]" loading={testing} onClick={() => void testPrint()}>
+                        <Button data-guide="posx-printer-test" variant="primary" className="flex-1 min-w-[240px] h-11 text-[14.5px]" loading={testing} onClick={() => void testPrint()}>
                           <Printer size={17} /> {L("ทดสอบพิมพ์ใบเสร็จ", "Print a test receipt", "打印测试小票")}
                         </Button>
                         {hasDrawer ? <Button variant="ghost" className="h-11" onClick={() => void testDrawer()}><Inbox size={16} /> {t.settings.testDrawer}</Button> : null}
@@ -310,7 +310,7 @@ export default function PosSettingsPage() {
                   </section>
 
                   {/* แก้ปัญหา */}
-                  <details className="group rounded-2xl border border-line">
+                  <details data-guide="posx-printer-help" className="group rounded-2xl border border-line">
                     <summary className="cursor-pointer list-none px-5 py-3.5 text-[13px] font-medium flex items-center justify-between">
                       {L("พิมพ์ไม่ออก? วิธีแก้", "Nothing prints? Troubleshooting", "无法打印？排查方法")}
                       <ChevronDown size={15} className="text-muted transition-transform group-open:rotate-180" />
@@ -326,7 +326,7 @@ export default function PosSettingsPage() {
                 </div>
 
                 {/* ตัวอย่างใบเสร็จ — สูงเต็มพื้นที่ */}
-                <aside className="border-t xl:border-t-0 xl:border-l border-line/70 bg-surface2/60 flex flex-col min-h-[420px] xl:min-h-0">
+                <aside data-guide="posx-printer-preview" className="border-t xl:border-t-0 xl:border-l border-line/70 bg-surface2/60 flex flex-col min-h-[420px] xl:min-h-0">
                   <div className="px-5 pt-4 pb-3 flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-semibold">{L("ตัวอย่างใบเสร็จ", "Receipt preview", "小票预览")}</h3>
@@ -348,7 +348,7 @@ export default function PosSettingsPage() {
 
             {section === "appearance" ? (
               <div className="p-6 space-y-8 max-w-4xl">
-                <section>
+                <section data-guide="posx-settings-theme">
                   <p className="text-[13px] font-semibold mb-3">{t.settings.theme}</p>
                   <div className="grid sm:grid-cols-3 gap-3">
                     {([["light", t.settings.light, "bg-white", "bg-slate-100"], ["dark", t.settings.dark, "bg-slate-900", "bg-slate-700"], ["system", t.settings.system, "bg-gradient-to-r from-white to-slate-900", "bg-slate-400"]] as const).map(([v, label, bg, bar]) => (
@@ -360,7 +360,7 @@ export default function PosSettingsPage() {
                     ))}
                   </div>
                 </section>
-                <section>
+                <section data-guide="posx-settings-language">
                   <p className="text-[13px] font-semibold mb-3">{t.settings.language}</p>
                   <div className="grid sm:grid-cols-3 gap-3">
                     {LOCALES.map((l) => (
@@ -377,12 +377,12 @@ export default function PosSettingsPage() {
 
             {section === "data" ? (
               <div className="p-6 space-y-6 max-w-4xl">
-                <div className="grid sm:grid-cols-3 gap-3">
+                <div data-guide="posx-settings-sync" className="grid sm:grid-cols-3 gap-3">
                   <BigStat label={t.offline.pending} value={sync.pending} tone={sync.pending ? "warn" : "ok"} />
                   <BigStat label={t.offline.failed} value={sync.failed} tone={sync.failed ? "danger" : "ok"} />
                   <BigStat label={t.common.status} value={sync.online ? t.offline.online : t.offline.offline} tone={sync.online ? "ok" : "warn"} />
                 </div>
-                <div className="rounded-2xl border border-line p-5 space-y-3">
+                <div data-guide="posx-settings-reset" className="rounded-2xl border border-line p-5 space-y-3">
                   <p className="text-sm font-semibold">{L("ล้างข้อมูลในเครื่อง", "Clear local data", "清除本地数据")}</p>
                   <p className="text-xs text-muted leading-relaxed">{L("ใช้เมื่อข้อมูลในเครื่องค้างหรือแสดงผลผิด — ระบบจะโหลดสินค้า ราคา และสต๊อกจากเซิร์ฟเวอร์ใหม่ทั้งหมด", "Use when local data is stale or wrong — products, prices and stock reload from the server", "本机数据异常时使用 — 将从服务器重新加载商品、价格与库存")}</p>
                   {confirmReset ? (

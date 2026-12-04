@@ -40,7 +40,7 @@ export function OwSalesPanel() {
   const shown = evs.filter((e) => filter === "all" || (filter === "problem" ? ["blocked", "dead", "retry"].includes(e.state) : e.state === filter));
 
   return (
-    <div className="space-y-4">
+    <div data-guide="sys-ow-sales" className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {([[L("ส่งสำเร็จ", "Delivered", "发送成功"), count("delivered"), CheckCircle2, "text-ok"], [L("รอส่ง", "Queued", "待发送"), count("queued") + count("processing"), Clock3, "text-sky-600"], [L("รอลองใหม่", "Retry pending", "待重试"), count("retry"), RotateCcw, "text-warn"], [L("ติด (ต้องแก้)", "Blocked (needs fix)", "受阻（需处理）"), count("blocked") + count("dead"), AlertTriangle, "text-danger"]] as const).map(([l, v, Icon, tone]) => (
           <div key={l} className="rounded-2xl border border-line/70 bg-surface p-4">
@@ -59,7 +59,7 @@ export function OwSalesPanel() {
           <span className="text-[11px] text-muted">{L("ส่งอัตโนมัติทุกรอบ worker · บิลจากสาขาที่ยังไม่ผูกสาขาขาย OW จะติดไว้จนผูก", "Sent automatically every worker run · bills from branches without a linked OW sales branch stay blocked until linked", "每轮 worker 自动发送 · 未绑定 OW 销售门店的门店单据将受阻直至绑定")}</span>
           <div className="ml-auto flex gap-2">
             <Button variant="soft" onClick={() => void load()}><RefreshCw size={14} />{L("โหลด", "Reload", "刷新")}</Button>
-            <Button variant="primary" loading={busy} onClick={() => void post({ action: "process" })}><Send size={14} />{L("ส่งคิวตอนนี้", "Send queue now", "立即发送队列")}</Button>
+            <Button data-guide="sys-ow-sales-send" variant="primary" loading={busy} onClick={() => void post({ action: "process" })}><Send size={14} />{L("ส่งคิวตอนนี้", "Send queue now", "立即发送队列")}</Button>
           </div>
         </div>
         {error ? <p role="alert" className="px-4 py-2 text-xs text-danger bg-danger/5">{error}</p> : null}

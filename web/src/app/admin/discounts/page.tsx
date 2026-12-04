@@ -50,13 +50,13 @@ export default function DiscountHistoryPage() {
           <h1 className="text-xl font-semibold tracking-tight">{L("ประวัติส่วนลด", "Discount history", "折扣记录")}</h1>
           <p className="text-[11px] text-muted">{L("รายบิล: ที่มาของส่วนลด · ใครให้ · ส่งไป JST เป็นส่วนลดรายสินค้า/ทั้งบิล · JST รับแล้วหรือยัง", "Per bill: discount source · who gave it · sent to JST as line/bill discount · whether JST received it", "按单据：折扣来源 · 谁给的 · 以单品/整单折扣发送到 JST · JST 是否已接收")}</p>
         </div>
-        <div className="ml-auto flex rounded-xl bg-surface2/70 p-0.5">
+        <div data-guide="ops-disc-range" className="ml-auto flex rounded-xl bg-surface2/70 p-0.5">
           {[1, 7, 30, 90].map((d) => <button key={d} onClick={() => setDays(d)} className={`h-8 px-3 rounded-lg text-xs ${days === d ? "bg-surface shadow-sm font-medium" : "text-muted"}`}>{d === 1 ? L("วันนี้", "Today", "今天") : `${d} ${L("วัน", "days", "天")}`}</button>)}
         </div>
       </header>
       {error ? <p role="alert" className="rounded-xl px-4 py-2 text-xs text-danger bg-danger/5">{error}</p> : null}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div data-guide="ops-disc-kpis" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {([[L("บิลที่มีส่วนลด", "Discounted bills", "有折扣的单据"), s ? String(s.bills) : "—"], [L("ส่วนลดรวม", "Total discount", "折扣总额"), s ? formatTHB(s.total) : "—"], [L("ส่วนลดรายการ", "Line discount", "单品折扣"), s ? formatTHB(s.line) : "—"], [L("ส่วนลดท้ายบิล", "Bill discount", "整单折扣"), s ? formatTHB(s.bill_manual) : "—"], [L("โปร/คูปอง + แต้ม", "Promo/coupon + points", "促销/优惠券 + 积分"), s ? formatTHB(s.coupon + (s.line_campaign ?? 0) + s.points) : "—"], [L("ของแถม (รายการ)", "Gifts (lines)", "赠品（行）"), s ? String(s.gifts) : "—"]] as const).map(([l, v]) => (
           <div key={l} className="rounded-2xl border border-line/70 bg-surface p-4"><p className="text-[11px] text-muted">{l}</p><p className="text-lg font-semibold tnum mt-1">{v}</p></div>
         ))}
@@ -64,11 +64,11 @@ export default function DiscountHistoryPage() {
 
       <section className="rounded-2xl border border-line/70 bg-surface overflow-hidden">
         <div className="p-3 flex flex-wrap items-center gap-2 border-b border-line">
-          <div className="relative">
+          <div data-guide="ops-disc-search" className="relative">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นเลขบิล / รหัสคูปอง", "Search bill no. / coupon code", "搜索单号 / 优惠码")} className="h-8 w-56 pl-8 pr-2 rounded-lg bg-surface2/70 border border-line text-xs outline-none" />
           </div>
-          <div className="flex flex-wrap rounded-xl bg-surface2/70 p-0.5">
+          <div data-guide="ops-disc-sources" className="flex flex-wrap rounded-xl bg-surface2/70 p-0.5">
             {SOURCES.map(([k, th, en, zh]) => <button key={k} onClick={() => setSrc(k)} className={`h-8 px-3 rounded-lg text-xs ${src === k ? "bg-surface shadow-sm font-medium" : "text-muted"}`}>{L(th, en, zh)}</button>)}
           </div>
           <span className="ml-auto text-[11px] text-muted">{rows.length} {L("บิล", "bills", "单")}</span>
@@ -83,7 +83,7 @@ export default function DiscountHistoryPage() {
                 const b = r.breakdown, isOpen = open === r.order_no;
                 return (
                   <Fragment key={r.order_no}>
-                    <tr className="hover:bg-surface2/40 cursor-pointer" onClick={() => setOpen(isOpen ? null : r.order_no)}>
+                    <tr data-guide="ops-disc-row" className="hover:bg-surface2/40 cursor-pointer" onClick={() => setOpen(isOpen ? null : r.order_no)}>
                       <td className="pl-3 w-6 text-muted">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
                       <td className="px-3 py-2 font-mono whitespace-nowrap" translate="no">{r.order_no}</td>
                       <td className="px-3 py-2 whitespace-nowrap text-muted">{fmt(r.sale_at)}</td>
@@ -99,7 +99,7 @@ export default function DiscountHistoryPage() {
                     {isOpen ? (
                       <tr><td colSpan={11} className="bg-surface2/40 px-4 py-3">
                         <div className="grid sm:grid-cols-2 gap-3 text-[11px]">
-                          <div className="rounded-xl bg-surface p-3 space-y-1">
+                          <div data-guide="ops-disc-detail" className="rounded-xl bg-surface p-3 space-y-1">
                             <p className="font-medium text-xs mb-1">{L("ที่มาของส่วนลด (ระบบเรา)", "Discount sources (our system)", "折扣来源（本系统）")}</p>
                             <p>{L("ยอดก่อนลด", "Before discount", "折前金额")}: <span className="tnum">{formatTHB(b.gross)}</span></p>
                             {b.lines.map((l, i) => <p key={i}>{L("ส่วนลดรายการ", "Line discount", "单品折扣")} <span translate="no">{l.sku}</span>: <span className="tnum text-danger">-{formatTHB(l.amount)}</span> <span className="text-muted">({L("พนักงาน", "staff", "员工")})</span></p>)}
@@ -110,7 +110,7 @@ export default function DiscountHistoryPage() {
                             {b.gifts.map((g, i) => <p key={i}>{L("ของแถม", "Gift", "赠品")} <span translate="no">{g.sku}</span>×{g.qty}{g.campaign ? ` · ${g.campaign}` : ""} ({L("ราคา 0", "price 0", "价格 0")})</p>)}
                             <p className="font-medium pt-1 border-t border-line/60">{L("ยอดสุทธิ", "Net total", "净额")}: <span className="tnum">{formatTHB(r.grand_total)}</span></p>
                           </div>
-                          <div className="rounded-xl bg-surface p-3 space-y-1">
+                          <div data-guide="ops-disc-jst" className="rounded-xl bg-surface p-3 space-y-1">
                             <p className="font-medium text-xs mb-1 flex items-center gap-1.5">{L("ที่ส่งไป JST", "Sent to JST", "已发送到 JST")} {r.jst?.consistent === true ? <CheckCircle2 size={13} className="text-ok" /> : r.jst?.consistent === false ? <AlertTriangle size={13} className="text-danger" /> : null}</p>
                             {r.jst ? <>
                               <p>{L("ส่วนลดรายสินค้า", "Line discount", "单品折扣")} (lineDiscount): <span className="tnum">{r.jst.sent_line_discount != null ? formatTHB(r.jst.sent_line_discount) : "—"}</span> <span className="text-muted">{L("ควรเป็น", "expected", "应为")} {formatTHB(b.jst.lineDiscount)}</span></p>

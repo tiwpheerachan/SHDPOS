@@ -153,20 +153,20 @@ export default function QuotationsPage() {
       actions={
         <>
           <Segmentedish value={statusF} onChange={setStatusF} L={L} statusMeta={statusMeta} />
-          <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!filtered.length}><Download size={14} /> {t.common.export}</Button>
-          <Button variant="primary" onClick={() => setOpen(true)}><Plus size={16} /> {t.common.add}</Button>
+          <Button data-guide="posx-quote-export" variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!filtered.length}><Download size={14} /> {t.common.export}</Button>
+          <Button data-guide="posx-quote-add" variant="primary" onClick={() => setOpen(true)}><Plus size={16} /> {t.common.add}</Button>
         </>
       }
     >
       <div className="p-4 sm:p-6 space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div data-guide="posx-quote-stats" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <StatChip label={t.quotation.title} value={formatInt(summary.count)} accent="lavender" icon={<FileText size={16} />} />
           <StatChip label={t.common.total} value={`฿${formatCompact(summary.value)}`} accent="coral" icon={<Percent size={16} />} />
           <StatChip label={statusMeta.converted.label} value={formatInt(summary.converted)} accent="mint" icon={<CheckCircle2 size={16} />} />
           <StatChip label={L("อัตราปิดการขาย", "Conversion Rate", "成交率")} value={`${summary.rate.toFixed(0)}%`} accent="lime" icon={<ArrowRightLeft size={16} />} />
         </div>
 
-        <TablePanel>
+        <div data-guide="posx-quote-table"><TablePanel>
           {filtered.length ? (
             <Table>
               <thead>
@@ -179,7 +179,7 @@ export default function QuotationsPage() {
                 {filtered.map((q) => {
                   const e = eff(q);
                   return (
-                    <tr key={q.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setDetail(q)}>
+                    <tr key={q.id} data-guide="posx-quote-row" className="hover:bg-surface2/60 cursor-pointer" onClick={() => setDetail(q)}>
                       <Td className="font-mono text-xs">{q.quotation_no}</Td>
                       <Td className="text-xs">{q.customer_name ?? "—"}</Td>
                       <Td className="text-xs text-muted">{q.valid_until}</Td>
@@ -187,7 +187,7 @@ export default function QuotationsPage() {
                       <Td align="center"><Badge tone={statusMeta[e].tone}>{statusMeta[e].label}</Badge></Td>
                       <Td align="right">
                         {e !== "converted" && e !== "cancelled" ? (
-                          <button onClick={(ev) => { ev.stopPropagation(); void convert(q); }} className="p-1.5 rounded-lg hover:bg-surface2 text-muted" title={t.quotation.convert}>
+                          <button data-guide="posx-quote-row-convert" onClick={(ev) => { ev.stopPropagation(); void convert(q); }} className="p-1.5 rounded-lg hover:bg-surface2 text-muted" title={t.quotation.convert}>
                             <ArrowRightLeft size={14} />
                           </button>
                         ) : null}
@@ -198,7 +198,7 @@ export default function QuotationsPage() {
               </tbody>
             </Table>
           ) : <EmptyState icon={<FileText size={26} />} title={t.common.empty} body={L("ออกใบเสนอราคาสำหรับสินค้ามูลค่าสูง แล้วแปลงเป็นบิลขายภายหลัง", "Create a quote and convert it to a sale later", "创建报价后可转为销售")} />}
-        </TablePanel>
+        </TablePanel></div>
       </div>
 
       {/* ===== Detail Drawer ===== */}
@@ -208,16 +208,16 @@ export default function QuotationsPage() {
         badge={detail ? <Badge tone={statusMeta[eff(detail)].tone}>{statusMeta[eff(detail)].label}</Badge> : null}
         footer={detail ? (
           <>
-            {eff(detail) === "sent" ? <Button variant="soft" onClick={() => void setStatus(detail, "accepted")}><CheckCircle2 size={15} /> {statusMeta.accepted.label}</Button> : null}
-            <Button variant="soft" onClick={() => void duplicate(detail)}><Copy size={15} /> {L("ทำสำเนา", "Duplicate", "复制")}</Button>
-            {eff(detail) !== "converted" && eff(detail) !== "cancelled" ? <Button variant="ghost" onClick={() => void setStatus(detail, "cancelled")}><XCircle size={15} /> {L("ยกเลิก", "Cancel", "取消")}</Button> : null}
-            {eff(detail) !== "converted" && eff(detail) !== "cancelled" ? <Button variant="primary" className="ml-auto" onClick={() => void convert(detail)}><ArrowRightLeft size={15} /> {t.quotation.convert}</Button> : null}
+            {eff(detail) === "sent" ? <Button data-guide="posx-quote-accept" variant="soft" onClick={() => void setStatus(detail, "accepted")}><CheckCircle2 size={15} /> {statusMeta.accepted.label}</Button> : null}
+            <Button data-guide="posx-quote-duplicate" variant="soft" onClick={() => void duplicate(detail)}><Copy size={15} /> {L("ทำสำเนา", "Duplicate", "复制")}</Button>
+            {eff(detail) !== "converted" && eff(detail) !== "cancelled" ? <Button data-guide="posx-quote-cancel" variant="ghost" onClick={() => void setStatus(detail, "cancelled")}><XCircle size={15} /> {L("ยกเลิก", "Cancel", "取消")}</Button> : null}
+            {eff(detail) !== "converted" && eff(detail) !== "cancelled" ? <Button data-guide="posx-quote-convert" variant="primary" className="ml-auto" onClick={() => void convert(detail)}><ArrowRightLeft size={15} /> {t.quotation.convert}</Button> : null}
           </>
         ) : null}>
         {detail ? (
           <div className="p-5 space-y-4">
             {/* pipeline stepper */}
-            <div className="flex items-center gap-1">
+            <div data-guide="posx-quote-pipeline" className="flex items-center gap-1">
               {PIPELINE.map((st, i) => {
                 const idx = PIPELINE.indexOf(detail.status === "converted" ? "converted" : detail.status as Quotation["status"]);
                 const done = i <= (idx < 0 ? -1 : idx) && eff(detail) !== "expired" && eff(detail) !== "cancelled";
@@ -263,21 +263,21 @@ export default function QuotationsPage() {
 
       {/* create modal (เดิม) */}
       <Modal open={open} onClose={() => setOpen(false)} title={t.quotation.title} size="lg"
-        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button><Button variant="primary" disabled={!lines.length} onClick={() => void save()}>{t.common.save} · {formatTHB(total)}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button><Button data-guide="posx-quote-save" variant="primary" disabled={!lines.length} onClick={() => void save()}>{t.common.save} · {formatTHB(total)}</Button></>}>
         <div className="space-y-4">
-          <div className="grid sm:grid-cols-3 gap-3">
+          <div data-guide="posx-quote-customer" className="grid sm:grid-cols-3 gap-3">
             <Field label={t.common.customer}><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
             <Field label={L("โทรศัพท์", "Phone", "电话")}><Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
             <Field label={`${t.quotation.validUntil} (${L("วัน", "days", "天")})`}><Input value={validDays} inputMode="numeric" onChange={(e) => setValidDays(e.target.value.replace(/\D/g, ""))} /></Field>
           </div>
-          <div className="flex gap-2">
+          <div data-guide="posx-quote-pick" className="flex gap-2">
             <Select value={pickId} onChange={(e) => setPickId(e.target.value)} className="flex-1">
               <option value="">{t.common.add}...</option>
               {products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {pick({ th: p.name_th, en: p.name_en, zh: p.name_zh })}</option>)}
             </Select>
             <Button variant="soft" onClick={addLine} disabled={!pickId}><Plus size={16} /></Button>
           </div>
-          <Table>
+          <div data-guide="posx-quote-lines"><Table>
             <thead><tr><Th>{t.admin.products}</Th><Th align="center">{t.common.qty}</Th><Th align="right">{t.common.price}</Th><Th align="right">{t.common.total}</Th><Th /></tr></thead>
             <tbody>
               {lines.map((l) => (
@@ -290,7 +290,7 @@ export default function QuotationsPage() {
                 </tr>
               ))}
             </tbody>
-          </Table>
+          </Table></div>
         </div>
       </Modal>
     </PosPage>
@@ -304,7 +304,7 @@ function Segmentedish({ value, onChange, L, statusMeta }: {
   statusMeta: Record<EffStatus, { label: string; tone: string }>;
 }) {
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value as EffStatus | "all")} className="w-36 h-9">
+    <Select data-guide="posx-quote-status" value={value} onChange={(e) => onChange(e.target.value as EffStatus | "all")} className="w-36 h-9">
       <option value="all">{L("ทุกสถานะ", "All status", "全部状态")}</option>
       {(["draft", "sent", "accepted", "converted", "expired", "cancelled"] as EffStatus[]).map((s) => (
         <option key={s} value={s}>{statusMeta[s].label}</option>

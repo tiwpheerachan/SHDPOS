@@ -72,14 +72,14 @@ export function EdcRegistry({ data, reload }: { data: Data; reload: () => Promis
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-guide="ops-edc-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiTile label={L("เครื่องที่ใช้อยู่", "Active terminals", "使用中终端")} value={String(live.filter((t) => t.status === "active").length)} sub={L(`ทั้งหมด ${data.terminals.length} · เลิกใช้ ${data.terminals.length - live.length}`, `Total ${data.terminals.length} · retired ${data.terminals.length - live.length}`, `共 ${data.terminals.length} · 已停用 ${data.terminals.length - live.length}`)} icon={<Cpu size={16} />} accent="lavender" />
         <KpiTile label={L("สาขาที่มีเครื่อง", "Branches with terminals", "有终端的门店")} value={String(new Set(live.map((t) => t.branch_id).filter(Boolean)).size)} sub={noBranch ? L(`ยังไม่ผูกสาขา ${noBranch} เครื่อง`, `${noBranch} not linked to a branch`, `${noBranch} 台未绑定门店`) : L("ผูกสาขาครบ", "All linked", "已全部绑定")} icon={<Store size={16} />} accent={noBranch ? "peach" : "mint"} />
         <KpiTile label={L("ยืนยันแล้ว", "Verified", "已确认")} value={`${live.filter((t) => t.verified).length}/${live.length}`} sub={L("ตรวจกับเอกสารธนาคารแล้ว", "Checked against bank documents", "已与银行文件核对")} icon={<ShieldCheck size={16} />} accent="lime" />
         <KpiTile label={L("บริการที่ยังไม่มีอัตรา MDR", "Services without MDR rate", "未设 MDR 费率的服务")} value={String(missingRate.length)} sub={missingRate.length ? L("ค่าธรรมเนียมจะเป็น 0 จนกว่าจะตั้ง", "Fees record as 0 until set", "设置前手续费记为 0") : L("ครบทุกบริการ", "All services covered", "所有服务已设置")} icon={<Percent size={16} />} accent={missingRate.length ? "peach" : "mint"} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-guide="ops-edc-filters" className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[180px] max-w-xs"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา สาขา / TID / MID", "Search branch / TID / MID", "搜索 门店 / TID / MID")} className="pl-9 h-9" /></div>
         <Select value={fAcq} onChange={(e) => setFAcq(e.target.value)} className="h-9 w-32"><option value="">{L("ทุกธนาคาร", "All banks", "所有银行")}</option>{Object.entries(ACQL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>
         <Select value={fBranch} onChange={(e) => setFBranch(e.target.value)} className="h-9 w-48"><option value="">{L("ทุกสาขา", "All branches", "所有门店")}</option><option value="_none">{L("ยังไม่ผูกสาขา / เครื่องกลาง", "Unlinked / shared terminals", "未绑定 / 公用终端")}</option>{data.branches.filter((b) => b.is_active).map((b) => <option key={b.id} value={b.id}>{b.name_th ?? b.name}</option>)}</Select>
@@ -87,8 +87,8 @@ export function EdcRegistry({ data, reload }: { data: Data; reload: () => Promis
         <div className="ml-auto flex items-center gap-2">
           {data.full ? <button onClick={() => setReveal(!reveal)} className="h-9 px-3 rounded-xl border border-line text-xs inline-flex items-center gap-1.5 hover:bg-surface2">{reveal ? <EyeOff size={14} /> : <Eye size={14} />}{reveal ? L("ซ่อนเลขเต็ม", "Hide full numbers", "隐藏完整号码") : L("แสดงเลขเต็ม", "Show full numbers", "显示完整号码")}</button> : <span className="text-[11px] text-muted">{L("เลขถูกมาสก์ (ต้องมีสิทธิ์จัดการ EDC)", "Numbers masked (requires EDC manage permission)", "号码已遮蔽（需要 EDC 管理权限）")}</span>}
           {data.canManage ? <>
-            <Button variant="ghost" className="h-9" onClick={() => setImportOpen(true)}><Upload size={15} /> {L("นำเข้าไฟล์ธนาคาร", "Import bank file", "导入银行文件")}</Button>
-            <Button variant="primary" className="h-9" onClick={() => setEdit({ id: "", acquirer: "KBANK", branch_id: null, label: "", tid: "", status: "active", replaced_by: null, shared_note: null, sim_no: null, sim_monthly_fee: null, note: null, verified: false, source: "manual", updated_at: "", mids: [{ service: "card", installment_months: 0, mid: "", tid: null }] })}><Plus size={15} /> {L("เพิ่มเครื่อง", "Add terminal", "添加终端")}</Button>
+            <Button data-guide="ops-edc-import" variant="ghost" className="h-9" onClick={() => setImportOpen(true)}><Upload size={15} /> {L("นำเข้าไฟล์ธนาคาร", "Import bank file", "导入银行文件")}</Button>
+            <Button data-guide="ops-edc-add" variant="primary" className="h-9" onClick={() => setEdit({ id: "", acquirer: "KBANK", branch_id: null, label: "", tid: "", status: "active", replaced_by: null, shared_note: null, sim_no: null, sim_monthly_fee: null, note: null, verified: false, source: "manual", updated_at: "", mids: [{ service: "card", installment_months: 0, mid: "", tid: null }] })}><Plus size={15} /> {L("เพิ่มเครื่อง", "Add terminal", "添加终端")}</Button>
           </> : null}
         </div>
       </div>
@@ -96,7 +96,7 @@ export function EdcRegistry({ data, reload }: { data: Data; reload: () => Promis
       {!data.terminals.length ? (
         <EmptyState icon={<CreditCard size={26} />} title={L("ยังไม่มีเครื่อง EDC ในทะเบียน", "No EDC terminals registered yet", "尚未登记 EDC 终端")} body={data.canManage ? L("กด “นำเข้าไฟล์ธนาคาร” เพื่ออ่านไฟล์ MID/TID (.xlsx) หรือเพิ่มทีละเครื่อง", "Click “Import bank file” to read a MID/TID file (.xlsx), or add terminals one by one", "点击“导入银行文件”读取 MID/TID 文件（.xlsx），或逐台添加") : L("ให้ผู้มีสิทธิ์จัดการ EDC นำเข้าข้อมูล", "Ask someone with EDC manage permission to import data", "请有 EDC 管理权限的人员导入数据")} />
       ) : !list.length ? <EmptyState icon={<Search size={22} />} title={L("ไม่พบเครื่องตามตัวกรอง", "No terminals match the filters", "没有符合筛选条件的终端")} /> : (
-        <div className="space-y-3">
+        <div data-guide="ops-edc-list" className="space-y-3">
           {groups.map(([bid, ts]) => (
             <div key={bid} className="card overflow-hidden">
               <div className="px-4 py-2.5 border-b border-line bg-surface2/40 flex items-center gap-2">
@@ -124,7 +124,7 @@ export function EdcRegistry({ data, reload }: { data: Data; reload: () => Promis
                           </span>)) : <span className="text-warn inline-flex items-center gap-1"><AlertTriangle size={11} />{L("ยังไม่มี MID", "No MID yet", "尚无 MID")}</span>}</div></td>
                         <td className="px-2 py-2.5 font-mono text-muted">{t.sim_no ? mask(t.sim_no) : "—"}</td>
                         <td className="px-2 py-2.5 text-center"><Badge tone={st[1]}>{st[0]}</Badge></td>
-                        <td className="px-2 py-2.5 text-center">{data.canManage ? <button onClick={() => void verify(t)} title={t.verified ? L("ยืนยันแล้ว — กดเพื่อยกเลิก", "Verified — click to undo", "已确认 — 点击取消") : L("กดเมื่อตรวจกับเอกสารธนาคารแล้ว", "Click once checked against bank documents", "与银行文件核对后点击")}>{t.verified ? <ShieldCheck size={16} className="text-ok" /> : <ShieldAlert size={16} className="text-warn" />}</button> : t.verified ? <ShieldCheck size={16} className="text-ok inline" /> : <ShieldAlert size={16} className="text-warn inline" />}</td>
+                        <td data-guide="ops-edc-verify" className="px-2 py-2.5 text-center">{data.canManage ? <button onClick={() => void verify(t)} title={t.verified ? L("ยืนยันแล้ว — กดเพื่อยกเลิก", "Verified — click to undo", "已确认 — 点击取消") : L("กดเมื่อตรวจกับเอกสารธนาคารแล้ว", "Click once checked against bank documents", "与银行文件核对后点击")}>{t.verified ? <ShieldCheck size={16} className="text-ok" /> : <ShieldAlert size={16} className="text-warn" />}</button> : t.verified ? <ShieldCheck size={16} className="text-ok inline" /> : <ShieldAlert size={16} className="text-warn inline" />}</td>
                         <td className="pr-3 py-2.5">{data.canManage ? <button onClick={() => setEdit(t)} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><Pencil size={14} /></button> : null}</td>
                       </tr>
                     );
@@ -218,7 +218,7 @@ function ImportModal({ branches, onClose, onDone }: { branches: Branch[]; onClos
       <div className="space-y-3 text-sm">
         <p className="text-[12.5px] text-muted">{L("อ่านไฟล์ในเครื่องนี้ (ไม่แก้ไฟล์ต้นฉบับ) · เครื่องที่มีอยู่แล้ว (ธนาคาร+TID เดียวกัน) จะอัปเดตและเพิ่ม MID ที่ขาด · จับคู่ชื่อในไฟล์กับสาขาในระบบด้านล่างก่อนยืนยัน", "File is read on this device (original untouched) · existing terminals (same bank+TID) are updated and missing MIDs added · match file names to branches below before confirming", "在本机读取文件（不修改原文件）· 已有终端（同银行+TID）将更新并补充缺少的 MID · 确认前请在下方将文件名称与系统门店匹配")}</p>
         <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ""; }} />
-        <button onClick={() => fileRef.current?.click()} className="w-full rounded-2xl border-2 border-dashed border-line hover:border-brand/50 px-4 py-5 text-center">
+        <button data-guide="ops-edc-import-file" onClick={() => fileRef.current?.click()} className="w-full rounded-2xl border-2 border-dashed border-line hover:border-brand/50 px-4 py-5 text-center">
           <FileSpreadsheet size={22} className="mx-auto text-brand" /><p className="mt-1.5 font-medium">{file || L("เลือกไฟล์ .xlsx", "Choose .xlsx file", "选择 .xlsx 文件")}</p><p className="text-[11px] text-muted">{L("ชีทแยกธนาคาร", "One sheet per bank", "按银行分表")} (SCB / KBANK / UOB / krungsri / card x scb)</p>
         </button>
         {sheets.length ? <div className="flex flex-wrap gap-1.5">{sheets.map((s) => <span key={s.name} className={`text-[11px] px-2 py-1 rounded-lg border ${s.skipped ? "border-warn/40 text-warn" : "border-line"}`}>{s.name} → {s.acquirer ?? "?"} · {s.skipped ?? `${s.rows} ${L("เครื่อง", "terminals", "台")}`}</span>)}</div> : null}
@@ -269,18 +269,18 @@ export function MdrRates({ data, reload }: { data: Data; reload: () => Promise<v
   return (
     <div className="space-y-4">
       {needs.length ? (
-        <div className="card p-4">
+        <div data-guide="ops-mdr-needs" className="card p-4">
           <p className="text-sm font-semibold inline-flex items-center gap-1.5"><AlertTriangle size={14} className="text-warn" />{L("บริการที่เครื่องใช้อยู่แต่ยังไม่มีอัตรา", "Services in use without a rate", "使用中但未设费率的服务")} ({needs.length})</p>
           <p className="text-[11px] text-muted mt-0.5">{L("ระหว่างนี้ค่าธรรมเนียมของบิลจะบันทึกเป็น 0", "Meanwhile bill fees are recorded as 0", "在此期间单据手续费记为 0")} · {data.canMdr ? L("กดเพื่อกรอกอัตรา", "click to enter a rate", "点击填写费率") : L("ให้เจ้าของ/ฝ่ายบัญชี (สิทธิ์ตั้งอัตรา MDR) กรอก", "ask the owner/accounting (MDR rate permission) to enter it", "请店主/财务（有 MDR 费率权限）填写")}</p>
           <div className="flex flex-wrap gap-1.5 mt-2.5">{needs.map((n) => (
             <button key={`${n.acquirer}${n.service}${n.months}`} disabled={!data.canMdr} onClick={() => open({ acquirer: n.acquirer, service: n.service, installment_months: n.months })}
               className="text-[11.5px] px-2.5 py-1 rounded-lg border border-line hover:border-brand/50 hover:bg-brand/5 disabled:hover:bg-transparent disabled:cursor-default">{ACQL[n.acquirer] ?? n.acquirer} · {svcLabel({ service: n.service, installment_months: n.months })} <span className="text-muted">({n.terms} {L("เครื่อง", "terminals", "台")})</span></button>))}</div>
         </div>) : null}
-      <div className="card overflow-hidden">
+      <div data-guide="ops-mdr-table" className="card overflow-hidden">
         <div className="px-4 py-3 border-b border-line flex items-center gap-2 flex-wrap">
           <Percent size={14} className="text-brand" /><p className="text-sm font-semibold">{L("อัตราค่าธรรมเนียมบัตร (MDR)", "Card fee rates (MDR)", "刷卡手续费率（MDR）")}</p>
           <label className="text-[11px] text-muted inline-flex items-center gap-1 ml-2"><input type="checkbox" checked={showOld} onChange={(e) => setShowOld(e.target.checked)} />{L("แสดงอัตราที่สิ้นสุดแล้ว", "Show ended rates", "显示已结束费率")}</label>
-          {data.canMdr ? <Button variant="primary" className="h-8 ml-auto" onClick={() => open()}><Plus size={14} /> {L("เพิ่มอัตรา", "Add rate", "添加费率")}</Button> : <span className="ml-auto text-[11px] text-muted">{L("ดูได้อย่างเดียว (ต้องมีสิทธิ์ตั้งอัตรา MDR)", "View only (requires MDR rate permission)", "仅可查看（需要 MDR 费率权限）")}</span>}
+          {data.canMdr ? <Button data-guide="ops-mdr-add" variant="primary" className="h-8 ml-auto" onClick={() => open()}><Plus size={14} /> {L("เพิ่มอัตรา", "Add rate", "添加费率")}</Button> : <span className="ml-auto text-[11px] text-muted">{L("ดูได้อย่างเดียว (ต้องมีสิทธิ์ตั้งอัตรา MDR)", "View only (requires MDR rate permission)", "仅可查看（需要 MDR 费率权限）")}</span>}
         </div>
         {!rates.length ? <p className="text-sm text-muted text-center py-10">{L("ยังไม่มีอัตรา — ให้เจ้าของ/ฝ่ายบัญชีกรอกตามสัญญากับธนาคาร", "No rates yet — owner/accounting should enter them per the bank contract", "暂无费率 — 请店主/财务按银行合同填写")}</p> : (
           <div className="overflow-x-auto"><table className="w-full text-xs">
@@ -300,7 +300,7 @@ export function MdrRates({ data, reload }: { data: Data; reload: () => Promise<v
       </div>
       <Modal open={!!form} onClose={() => setForm(null)} title={L("เพิ่มอัตรา MDR", "Add MDR rate", "添加 MDR 费率")} size="sm"
         footer={<><Button variant="ghost" onClick={() => setForm(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!form || form.rate_pct === ""} onClick={() => void save()}>{L("บันทึก", "Save", "保存")}</Button></>}>
-        {form ? <div className="space-y-3">
+        {form ? <div data-guide="ops-mdr-form" className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label={L("ธนาคาร", "Bank", "银行")}><Select value={form.acquirer} onChange={(e) => setForm({ ...form, acquirer: e.target.value })}>{Object.entries(ACQL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
             <Field label={L("บริการ", "Service", "服务")}><Select value={form.service} onChange={(e) => setForm({ ...form, service: e.target.value, installment_months: e.target.value === "installment" ? form.installment_months || 3 : 0 })}>{Object.entries(SVCL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>

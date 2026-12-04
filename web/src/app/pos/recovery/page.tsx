@@ -124,12 +124,12 @@ export default function RecoveryPage() {
             {L("รายการของคุณในสาขาปัจจุบัน · ตรวจสถานะเดิมก่อนรับเงินซ้ำ", "Your checkouts in this branch · Check existing results before collecting again", "您在当前门店的项目 · 重复收款前请核查原状态")}
           </p>
         </div>
-        <Button onClick={() => void load()} loading={busy}>
+        <Button data-guide="posx-recovery-refresh" onClick={() => void load()} loading={busy}>
           <RefreshCw size={15} />
           {L("ตรวจสอบล่าสุด", "Refresh", "刷新")}
         </Button>
       </div>
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div data-guide="posx-recovery-kpi" className="grid sm:grid-cols-3 gap-3">
         <KpiTile
           label={L("รอตรวจสอบ / กำลังรับชำระ", "Active / needs review", "待核查 / 收款中")}
           value={String(rows.filter((r) => r.status === "active").length)}
@@ -149,7 +149,7 @@ export default function RecoveryPage() {
           tone="brand"
         />
       </div>
-      <Card className="p-4 border-amber-500/25 bg-amber-500/5">
+      <Card data-guide="posx-recovery-warning" className="p-4 border-amber-500/25 bg-amber-500/5">
         <div className="flex gap-3">
           <AlertTriangle size={20} className="shrink-0 text-amber-600" />
           <p className="text-xs leading-relaxed text-muted">
@@ -158,7 +158,7 @@ export default function RecoveryPage() {
         </div>
       </Card>
       {error ? <Card className="p-4 text-danger text-sm">{error}</Card> : null}
-      <div className="space-y-3">
+      <div data-guide="posx-recovery-list" className="space-y-3">
         {rows.map((row) => (
           <Card key={row.id} className="p-4 sm:p-5">
             <div className="flex flex-wrap justify-between gap-3">
@@ -208,11 +208,11 @@ export default function RecoveryPage() {
                 </p>
                 <div className="mt-3">
                   {row.status === "active" ? (
-                    <Button disabled={busy} onClick={() => void release(row)}>
+                    <Button data-guide="posx-recovery-release" disabled={busy} onClick={() => void release(row)}>
                       {L("ยืนยันว่าไม่ได้รับเงิน / ปลดจอง", "Confirm unpaid / release", "确认未收款 / 解除预留")}
                     </Button>
                   ) : row.status === "committed" ? (
-                    <Button onClick={() => acknowledge(row)}>
+                    <Button data-guide="posx-recovery-ack" onClick={() => acknowledge(row)}>
                       {L("รับทราบผลบันทึกบิล", "Acknowledge recorded sale", "确认已记录单据")}
                     </Button>
                   ) : null}

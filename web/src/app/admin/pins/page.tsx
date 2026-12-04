@@ -115,7 +115,7 @@ export default function AdminPinsPage() {
         </Card>
       ) : (
         <>
-          <Card className="p-4 flex flex-wrap items-center gap-3">
+          <Card data-guide="sys-pins-filter" className="p-4 flex flex-wrap items-center gap-3">
             <div className="relative">
               <Building2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <Select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="pl-9 w-56">
@@ -126,6 +126,7 @@ export default function AdminPinsPage() {
               </Select>
             </div>
             <button
+              data-guide="sys-pins-reveal"
               onClick={() => setReveal((v) => !v)}
               className="flex items-center gap-1.5 h-10 px-3 rounded-xl border border-line text-sm text-muted hover:text-ink hover:bg-surface2 transition-colors"
             >
@@ -134,7 +135,7 @@ export default function AdminPinsPage() {
             <span className="text-xs text-muted ml-auto">{shown.length} {L("คน", "people", "人")}</span>
           </Card>
 
-          <Card className="p-0 overflow-hidden">
+          <Card data-guide="sys-pins-table" className="p-0 overflow-hidden">
             {loading ? (
               <p className="text-sm text-muted p-6 text-center">{L("กำลังโหลด…", "Loading…", "加载中…")}</p>
             ) : shown.length ? (
@@ -170,6 +171,7 @@ export default function AdminPinsPage() {
                       </Td>
                       <Td align="right">
                         <button
+                          data-guide="sys-pins-set"
                           onClick={() => { setEdit(e); setNewPin(""); }}
                           className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-line text-muted hover:text-ink hover:bg-surface2 transition-colors"
                         >
@@ -202,7 +204,7 @@ export default function AdminPinsPage() {
         }
       >
         {edit ? (
-          <div className="space-y-3">
+          <div data-guide="sys-pins-modal" className="space-y-3">
             <Field label={L("PIN ใหม่ (ตัวเลข 4-6 หลัก)", "New PIN (4-6 digits)", "新 PIN（4-6 位数字）")}>
               <Input
                 autoFocus

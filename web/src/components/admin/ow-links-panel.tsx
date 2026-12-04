@@ -44,7 +44,7 @@ export function OwLinksPanel({ warehouses }: { warehouses: { warehouse_id: strin
   const whName = (id: string) => { const w = warehouses.find((x) => x.warehouse_id === id); return w ? `${id} · ${w.name_th || w.name_en || ""}` : id; };
 
   return (
-    <section className="rounded-2xl border border-line/70 bg-surface overflow-hidden">
+    <section data-guide="sys-ow-links" className="rounded-2xl border border-line/70 bg-surface overflow-hidden">
       <div className="p-3 border-b border-line flex flex-wrap items-center gap-2">
         <Link2 size={15} className="text-brand" />
         <p className="text-sm font-semibold mr-2">{L("ผูกสาขากับ OneWarehouse", "Link branches to OneWarehouse", "门店绑定 OneWarehouse")}</p>

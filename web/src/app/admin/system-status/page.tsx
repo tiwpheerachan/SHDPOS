@@ -42,7 +42,7 @@ export default function SystemStatusPage() {
           {icon}<p className="text-[13px] font-semibold mr-auto">{title}</p>
           {last ? <span className={`text-[11px] px-2 py-0.5 rounded-full ${ok ? "bg-ok/90" : last.status === "error" ? "bg-danger/90" : "bg-white/20"}`}>{ok ? L("ล่าสุดสำเร็จ", "Last run OK", "最近成功") : last.status === "error" ? L("ล่าสุดล้มเหลว", "Last run failed", "最近失败") : last.status}</span> : null}
           {fails ? <span className="text-[11px] text-white/80">{L(`ล้มเหลว ${fails} จาก ${rows.length} รอบล่าสุด`, `${fails} of last ${rows.length} failed`, `最近 ${rows.length} 次失败 ${fails}`)}</span> : null}
-          {kind === "catalog" ? <button onClick={() => void syncNow()} disabled={busy} className="h-8 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-[12px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{L("ดึงใหม่ตอนนี้", "Sync now", "立即同步")}</button> : null}
+          {kind === "catalog" ? <button data-guide="sys-status-sync" onClick={() => void syncNow()} disabled={busy} className="h-8 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-[12px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}{L("ดึงใหม่ตอนนี้", "Sync now", "立即同步")}</button> : null}
         </div>
         <div className="divide-y divide-line/70">
           {rows.map((r) => (
@@ -70,7 +70,7 @@ export default function SystemStatusPage() {
       </div>
       {err ? <p className="text-sm text-danger">{err}</p> : null}
       <PricingFlowMap d={d} onReload={() => setTick((x) => x + 1)} defaultOpen />
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <div data-guide="sys-status-runs" className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <RunTable title={L("ดึงแคตตาล็อกคลังกลาง (Dataverse) · ทุก 6 ชม.", "Central catalog sync (Dataverse) · every 6 h", "中央目录同步 · 每 6 小时")} icon={<Database size={15} />} rows={runs?.catalog ?? []} kind="catalog" />
         <RunTable title={L("ดึงยอดขายระบบเดิม (Lark) · ทุก 15 นาที", "Legacy sales sync (Lark) · every 15 min", "旧系统销售同步 · 每 15 分钟")} icon={<ReceiptText size={15} />} rows={runs?.legacy ?? []} kind="legacy" />
       </div>

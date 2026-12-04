@@ -139,6 +139,7 @@ export default function AdminUsersPage() {
   return (
     <div className="p-4 sm:p-6 space-y-4">
       <div className="flex items-center gap-3">
+        <span data-guide="sys-users-tabs" className="inline-flex">
         <Segmented
           size="sm"
           value={tab}
@@ -148,6 +149,7 @@ export default function AdminUsersPage() {
             { value: "matrix" as const, label: t.admin.permissions },
           ]}
         />
+        </span>
         {canManage && tab === "people" ? (
           <Button variant="primary" className="ml-auto h-9" onClick={() => setEdit(blank())}>
             <Plus size={15} /> {t.admin.addEmployee}
@@ -156,7 +158,7 @@ export default function AdminUsersPage() {
       </div>
 
       {tab === "people" ? (
-        <Card>
+        <Card data-guide="sys-users-people">
           <CardHeader title={t.admin.users} subtitle={L("กำหนดตำแหน่ง ขอบเขตข้อมูล สาขา และแบรนด์ที่เห็นได้", "Set role, data scope, branches, and visible brands", "设置角色、数据范围、门店和可见品牌")} />
           {rows.length ? (
             <Table>
@@ -202,7 +204,7 @@ export default function AdminUsersPage() {
           )}
         </Card>
       ) : (
-        <Card>
+        <Card data-guide="sys-users-matrix">
           <CardHeader
             title={t.admin.permissions}
             subtitle={L("✓ = ทำได้ · A = ต้องขออนุมัติ · — = ไม่มีสิทธิ์ (บังคับจริงที่ Supabase RLS)", "✓ = allowed · A = needs approval · — = no permission (enforced by Supabase RLS)", "✓ = 可操作 · A = 需审批 · — = 无权限（由 Supabase RLS 强制执行）")}

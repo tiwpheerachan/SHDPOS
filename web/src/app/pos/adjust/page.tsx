@@ -96,14 +96,14 @@ function LocalAdjustPage() {
       actions={
         <>
           {changed.length ? <Badge tone="warn">{changed.length} {L("รายการ", "items", "项")}</Badge> : null}
-          <Select value={reason} onChange={(e) => setReason(e.target.value)} className="w-40 h-9">
+          <Select data-guide="posx-adjust-reason" value={reason} onChange={(e) => setReason(e.target.value)} className="w-40 h-9">
             {REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
           </Select>
-          <div className="relative w-full sm:w-56">
+          <div data-guide="posx-adjust-search" className="relative w-full sm:w-56">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-9 h-9" />
           </div>
-          <Button variant="primary" loading={busy} disabled={!changed.length || owLink !== "unlinked"} onClick={() => void submit()}>
+          <Button data-guide="posx-adjust-submit" variant="primary" loading={busy} disabled={!changed.length || owLink !== "unlinked"} onClick={() => void submit()}>
             <Save size={15} /> {t.common.save}
           </Button>
         </>
@@ -112,9 +112,9 @@ function LocalAdjustPage() {
       <IntegrationNotice kind="stock" />
       <div className="p-4 sm:p-6 space-y-3">
         <div className="flex items-center gap-2">
-          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("หมายเหตุ (แนบทุกบรรทัดที่ปรับ)", "Note (attached to this adjustment)", "备注")} className="h-9 max-w-md" />
+          <Input data-guide="posx-adjust-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("หมายเหตุ (แนบทุกบรรทัดที่ปรับ)", "Note (attached to this adjustment)", "备注")} className="h-9 max-w-md" />
         </div>
-        <TablePanel>
+        <div data-guide="posx-adjust-lines"><TablePanel>
           {rows.length ? (
             <Table>
               <thead>
@@ -149,7 +149,7 @@ function LocalAdjustPage() {
               </tbody>
             </Table>
           ) : <EmptyState icon={<SlidersHorizontal size={26} />} title={t.common.empty} />}
-        </TablePanel>
+        </TablePanel></div>
       </div>
     </PosPage>
   );

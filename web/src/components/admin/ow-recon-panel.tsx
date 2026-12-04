@@ -53,7 +53,7 @@ export function OwReconPanel() {
   const shown = useMemo(() => rows.filter((r) => (kind === "all" || r.kind === kind) && (only === "all" || r.status === "mismatch" || r.status === "pending")), [rows, kind, only]);
 
   return (
-    <div className="space-y-4">
+    <div data-guide="sys-ow-recon" className="space-y-4">
       <section className="rounded-2xl border border-line/70 bg-surface p-4 flex flex-wrap items-center gap-3">
         <ShieldCheck size={18} className="text-brand" />
         <div className="min-w-0">
@@ -66,7 +66,7 @@ export function OwReconPanel() {
               {data.runs.map((r) => <option key={r.run_id} value={r.run_id}>{L("รอบ", "Run", "轮次")} {fmt(r.checked_at)}</option>)}
             </select>
           ) : null}
-          <Button variant="primary" loading={busy} onClick={() => void run()}><RefreshCw size={14} />{L("ตรวจตอนนี้", "Check now", "立即核对")}</Button>
+          <Button data-guide="sys-ow-recon-run" variant="primary" loading={busy} onClick={() => void run()}><RefreshCw size={14} />{L("ตรวจตอนนี้", "Check now", "立即核对")}</Button>
         </div>
       </section>
       {error ? <p role="alert" className="rounded-xl px-4 py-2 text-xs text-danger bg-danger/5">{error}</p> : null}

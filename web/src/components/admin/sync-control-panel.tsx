@@ -36,7 +36,7 @@ export function SyncControlPanel() {
   const runs: any[] = data?.runs ?? [], events: any[] = data?.events ?? [];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
+    <div data-guide="sys-ow-auto" className="grid gap-4 lg:grid-cols-[380px_minmax(0,1fr)]">
       <Card className="p-4 sm:p-5 space-y-4 self-start">
         <div className="flex items-start justify-between gap-3">
           <div>

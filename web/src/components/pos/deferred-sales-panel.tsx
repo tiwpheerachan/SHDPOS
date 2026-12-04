@@ -226,7 +226,7 @@ export function DeferredSalesPanel({
   }
   return (
     <div className="space-y-4">
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div data-guide="ops-def-kpis" className="grid sm:grid-cols-3 gap-3">
         {[
           [L("รอปิดบิล", "Awaiting close", "待结单"), String(pending.length)],
           [L("รับเงินแล้ว รอลงบิล", "Paid, not yet billed", "已收款 待入单"), formatTHB(received)],
@@ -241,7 +241,7 @@ export function DeferredSalesPanel({
           </Card>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2 items-center">
+      <div data-guide="ops-def-tools" className="flex flex-wrap gap-2 items-center">
         <Input
           className="flex-1 min-w-[180px] !h-9 !text-xs"
           value={search}
@@ -284,7 +284,7 @@ export function DeferredSalesPanel({
               key={d.id}
               className="work-card !shadow-none p-4 h-full hover:border-brand/30 transition-colors"
             >
-              <button onClick={() => open(d)} className="w-full text-left">
+              <button data-guide="ops-def-card" onClick={() => open(d)} className="w-full text-left">
                 <div className="flex justify-between gap-2">
                   <p className="font-mono text-xs text-muted">
                     PEND-{d.id.slice(0, 8).toUpperCase()}
@@ -370,6 +370,7 @@ export function DeferredSalesPanel({
               </Button>
               <Button
                 size="sm"
+                data-guide="ops-def-close"
                 variant="primary"
                 loading={busy}
                 disabled={
@@ -406,7 +407,7 @@ export function DeferredSalesPanel({
                 {error}
               </p>
             ) : null}
-            <div className="rounded-2xl bg-surface2/65 p-3.5 space-y-1.5 text-[11px] leading-relaxed">
+            <div data-guide="ops-def-summary" className="rounded-2xl bg-surface2/65 p-3.5 space-y-1.5 text-[11px] leading-relaxed">
               <p>
                 {L("ขายจริง", "Sold", "实际销售")}:{" "}
                 {new Date(selected.occurred_at).toLocaleString("th-TH")}
@@ -425,7 +426,7 @@ export function DeferredSalesPanel({
                 {formatTHB(paidTotal(selected))}
               </p>
             </div>
-            <div className="rounded-xl border border-line/60 p-2.5">
+            <div data-guide="ops-def-task" className="rounded-xl border border-line/60 p-2.5">
               {taskActions(selected) || (
                 <p className="work-caption">
                   {L("รายการนี้ยังไม่มีงานที่คุณมีสิทธิ์จัดการ", "No task here that you can manage", "此项目暂无您有权处理的任务")}
@@ -440,7 +441,7 @@ export function DeferredSalesPanel({
               ))}
             </div>
             {selected.draft.items.map((i: any, index: number) => (
-              <div key={index} className="rounded-xl border border-line p-3">
+              <div data-guide="ops-def-items" key={index} className="rounded-xl border border-line p-3">
                 <p className="text-sm font-medium" translate="no">{i.name}</p>
                 <p className="text-xs text-muted">
                   <span translate="no">{i.sku}</span> · {i.qty} {L("ชิ้น", "pcs", "件")} × {formatTHB(i.unit_price)}
@@ -476,7 +477,7 @@ export function DeferredSalesPanel({
             ) : null}
             {selected.state === "pending" ? (
               <>
-                <label className="flex gap-2 text-sm">
+                <label data-guide="ops-def-delivered" className="flex gap-2 text-sm">
                   <input
                     type="checkbox"
                     checked={delivered}
@@ -485,7 +486,7 @@ export function DeferredSalesPanel({
                   />
                   {L("ยืนยันว่าส่งมอบสินค้าแล้ว", "Confirm goods delivered", "确认已交付商品")}
                 </label>
-                <div className="flex flex-wrap gap-2">
+                <div data-guide="ops-def-pay" className="flex flex-wrap gap-2">
                   {paidTotal(selected) < Number(selected.agreed_total) ? (
                     <Button
                       size="sm"

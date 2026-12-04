@@ -79,23 +79,23 @@ export default function StockMovementPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold flex items-center gap-2"><ArrowLeftRight size={18} className="text-muted" /> {t.cmd.stockMovement}</h1>
         <PageViews<{ q: string; range: RangeK; scope: "stock" | "all" }> report="movement" state={{ q, range, scope }} onApply={(v) => { setQ(v.q ?? ""); setRange(v.range ?? "7d"); setScope(v.scope ?? "stock"); }} />
-        <Segmented size="sm" value={scope} onChange={setScope} options={[
+        <span data-guide="sys-move-scope" className="inline-flex"><Segmented size="sm" value={scope} onChange={setScope} options={[
           { value: "stock", label: L("สต๊อก", "Stock", "库存") }, { value: "all", label: t.common.all },
-        ]} />
-        <Segmented size="sm" value={range} onChange={setRange} options={[
+        ]} /></span>
+        <span data-guide="sys-move-range" className="inline-flex"><Segmented size="sm" value={range} onChange={setRange} options={[
           { value: "today", label: t.common.today }, { value: "7d", label: "7D" }, { value: "30d", label: "30D" }, { value: "all", label: t.common.all },
-        ]} />
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
+        ]} /></span>
+        <div data-guide="sys-move-search" className="relative flex-1 min-w-[200px] max-w-sm">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นเลขเอกสาร / พนักงาน / Serial", "Search ref / staff / serial", "搜索单号/员工")} className="pl-9 h-9" />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div data-guide="sys-move-export" className="ml-auto flex items-center gap-2">
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!filtered.length}><Download size={14} /> CSV</Button>
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onPdf} disabled={!filtered.length}><FileText size={14} /> PDF</Button>
         </div>
       </div>
 
-      <Card className="overflow-hidden [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:bg-surface [&_thead_th]:z-10">
+      <Card data-guide="sys-move-table" className="overflow-hidden [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:bg-surface [&_thead_th]:z-10">
         {loading ? <SkeletonTable rows={10} cols={6} /> : filtered.length ? (
           <Table>
             <thead>

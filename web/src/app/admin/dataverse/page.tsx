@@ -75,12 +75,12 @@ export default function DataversePage() {
           <h1 className="text-xl font-semibold flex items-center gap-2"><Database size={20} />{L("ยอดขายระบบเดิม", "Legacy sales", "旧系统销售")} <SourceTag source="lark" /></h1>
           <p className="text-xs text-muted mt-0.5">{L("ยอดขายหน้าร้านและอีเวนต์จากระบบเดิม (Lark) ผ่าน Dataverse — อ่านอย่างเดียว · อัปเดตอัตโนมัติ เดือนนี้ทุก 15 นาที · เดือนก่อนทุกชั่วโมง · หน้ายอดขายแสดงคู่กับ POS พร้อมป้ายแหล่งข้อมูล", "Store and event sales from the legacy system (Lark) via Dataverse — read only · this month refreshed every 15 min, last month hourly · shown alongside POS in Sales with a source tag", "来自旧系统 (Lark) 的门店与活动销售 — 只读 · 本月每 15 分钟更新，上月每小时· 在销售页与 POS 一起显示并标注来源")}</p>
         </div>
-        <span className={`inline-flex items-center gap-1.5 text-xs px-2.5 h-8 rounded-lg border ${d.ready ? "border-line text-ink" : "border-danger/40 text-danger"}`}>
+        <span data-guide="sys-dv-status" className={`inline-flex items-center gap-1.5 text-xs px-2.5 h-8 rounded-lg border ${d.ready ? "border-line text-ink" : "border-danger/40 text-danger"}`}>
           {d.ready ? <CheckCircle2 size={14} className="text-ok" /> : <AlertCircle size={14} />}{d.ready ? L("เชื่อมต่อ Dataverse แล้ว", "Dataverse connected", "已连接 Dataverse") : L("ยังไม่ได้ตั้งค่า DATAVERSE_API_KEY บนเซิร์ฟเวอร์", "DATAVERSE_API_KEY not set on the server", "服务器未设置 DATAVERSE_API_KEY")}
         </span>
       </div>
 
-      <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5 text-[12.5px]">
+      <div data-guide="sys-dv-tabs" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5 text-[12.5px]">
         {([["sales", L("ยอดขาย (Lark)", "Sales (Lark)", "销售 (Lark)")], ["catalog", L("แคตตาล็อก & แบรนด์", "Catalog & brands", "目录与品牌")]] as const).map(([v, lb]) => (
           <button key={v} onClick={() => { setTab(v); const u = new URL(window.location.href); if (v === "catalog") u.searchParams.set("tab", "catalog"); else u.searchParams.delete("tab"); window.history.replaceState(null, "", u.toString()); }}
             className={`h-9 px-4 rounded-[10px] ${tab === v ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{lb}</button>
@@ -88,14 +88,14 @@ export default function DataversePage() {
       </div>
 
       {tab === "catalog" ? <DvCatalogPanel L={L} /> : <>
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div data-guide="sys-dv-totals" className="grid sm:grid-cols-3 gap-3">
         <Card className="p-4"><p className="text-xs text-muted">{L("ยอดขายที่ดึงมา", "Sales imported", "已导入销售额")}</p><p className="text-2xl font-semibold tnum">{formatTHB(totals.amount)}</p></Card>
         <Card className="p-4"><p className="text-xs text-muted">{L("บิล", "Bills", "单据")}</p><p className="text-2xl font-semibold tnum">{formatInt(totals.bills)}</p></Card>
         <Card className="p-4"><p className="text-xs text-muted">{L("บรรทัดสินค้า · เดือน", "Lines · months", "行 · 月份")}</p><p className="text-2xl font-semibold tnum">{formatInt(totals.lines)} <span className="text-sm text-muted">· {d.months.length}</span></p></Card>
       </div>
 
       {/* ดึงข้อมูล */}
-      <Card className="p-4 space-y-3">
+      <Card data-guide="sys-dv-backfill" className="p-4 space-y-3">
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-xs text-muted">{L("ตั้งแต่เดือน", "From", "从")}<Input type="month" value={from} min={FIRST} max={thisMonth()} onChange={(e) => setFrom(e.target.value)} className="mt-1 !h-9 w-40" /></label>
           <label className="text-xs text-muted">{L("ถึงเดือน", "To", "到")}<Input type="month" value={to} min={FIRST} max={thisMonth()} onChange={(e) => setTo(e.target.value)} className="mt-1 !h-9 w-40" /></label>
@@ -111,7 +111,7 @@ export default function DataversePage() {
       </Card>
 
       {/* รายเดือน */}
-      <Card className="overflow-auto">
+      <Card data-guide="sys-dv-months" className="overflow-auto">
         <div className="px-4 py-3 border-b border-line text-sm font-semibold">{L("ข้อมูลรายเดือน", "By month", "按月")}</div>
         <table className="w-full text-sm">
           <thead className="text-[11px] text-muted"><tr className="border-b border-line">
@@ -134,7 +134,7 @@ export default function DataversePage() {
       </Card>
 
       {/* จับคู่ร้าน */}
-      <Card className="overflow-auto">
+      <Card data-guide="sys-dv-places" className="overflow-auto">
         <div className="px-4 py-3 border-b border-line">
           <p className="text-sm font-semibold">{L("ร้าน/อีเวนต์ในระบบเดิม → สาขาในระบบเรา", "Legacy stores/events → our branches", "旧系统门店/活动 → 本系统门店")}</p>
           <p className="text-xs text-muted">{L("จับคู่อัตโนมัติจากชื่อร้าน · แก้เองได้ (ระบบจะไม่ทับ) · ร้านที่ไม่จับคู่ยังแสดงในหน้ายอดขายด้วยชื่อเดิม (เห็นเฉพาะผู้ดูทั้งบริษัท)", "Auto-matched by name · editable (won't be overwritten) · unmatched ones still show in Sales by their legacy name (company-wide viewers only)", "按名称自动匹配 · 可手动修改 · 未匹配的仍以原名显示")}</p>
@@ -177,7 +177,7 @@ export default function DataversePage() {
       }} />
 
       {/* วันเริ่มใช้ POS */}
-      <Card className="overflow-auto">
+      <Card data-guide="sys-dv-golive" className="overflow-auto">
         <div className="px-4 py-3 border-b border-line">
           <p className="text-sm font-semibold">{L("วันเริ่มใช้ POS (กันยอดซ้ำ)", "POS go-live date (no double counting)", "POS 上线日期（防重复计算）")}</p>
           <p className="text-xs text-muted">{L("ระหว่างที่ใช้สองระบบคู่กัน ตั้งวันเริ่มใช้ POS ของสาขา — ตั้งแต่วันนั้นหน้ายอดขายนับยอดจาก POS และไม่นับยอด Lark ของสาขานั้น (ข้อมูล Lark ยังเก็บไว้ครบ) · ว่าง = ยังนับ Lark", "While both systems run, set each branch's POS go-live — from that day Sales counts POS and skips that branch's Lark sales (Lark data is kept) · blank = still count Lark", "两系统并行期间，设置门店 POS 上线日 — 当天起销售页按 POS 计算，不计该门店 Lark 数据（数据仍保留）· 留空 = 仍计 Lark")}</p>
@@ -203,7 +203,7 @@ export default function DataversePage() {
       </Card>
 
       {/* ประวัติการดึง */}
-      <Card className="overflow-auto">
+      <Card data-guide="sys-dv-runs" className="overflow-auto">
         <div className="px-4 py-3 border-b border-line text-sm font-semibold">{L("ประวัติการดึงข้อมูล", "Sync log", "同步记录")}</div>
         <table className="w-full text-sm">
           <thead className="text-[11px] text-muted"><tr className="border-b border-line">
@@ -234,7 +234,7 @@ function PeopleMap({ d, busy, onMap }: { d: Data; busy: string | null; onMap: (p
   const list = d.people.filter((p) => (only === "none" ? !p.employee_id : true) && (!q || p.sample_name.toLowerCase().includes(q.toLowerCase())));
   const matched = d.people.filter((p) => p.employee_id).length;
   return (
-    <Card className="overflow-auto">
+    <Card data-guide="sys-dv-people" className="overflow-auto">
       <div className="px-4 py-3 border-b border-line flex flex-wrap items-center gap-2">
         <div className="flex-1 min-w-[240px]">
           <p className="text-sm font-semibold">{L("พนักงานขายใน Lark → พนักงานในระบบ", "Lark salespeople → our staff", "Lark 销售员 → 本系统员工")}</p>

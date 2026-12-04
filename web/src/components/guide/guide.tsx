@@ -9,13 +9,15 @@
 // =====================================================================
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap } from "lucide-react";
+import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can, type PermissionKey } from "@/lib/permissions";
 import { useGuide } from "@/lib/guide/store";
 import { GUIDE_TOPICS, topicById, topicsForPage } from "@/lib/guide/registry";
 import { GROUP_LABEL, type GuideTopic, type T3 } from "@/lib/guide/types";
+import { useLearning, reportProgress, topicStatus } from "@/lib/guide/learning";
+import { QuizModal } from "@/components/guide/quiz";
 
 function useT3() {
   const { locale } = useI18n();
@@ -33,16 +35,19 @@ export function GuideButton({ compact, className = "" }: { compact?: boolean; cl
   const { employee } = useSession();
   const pathname = usePathname() ?? "/";
   const { setPicker, seenPages } = useGuide();
+  const lr = useLearning();
   const vis = useVisibleTopics();
   const here = useMemo(() => topicsForPage(pathname, vis), [pathname, vis]);
   const fresh = here.length > 0 && !seenPages[pageKey(pathname)];
+  // บทที่ถูกกำหนดให้เรียน/สอบ แต่ยังไม่ครบ
+  const pending = useMemo(() => [...new Set(lr.required.flatMap((r) => r.topics))].filter((id) => !topicStatus(id, lr).done).length, [lr]);
   if (!can(employee, "guide.view")) return null;
   return (
     <button onClick={() => setPicker(true)} data-guide="guide-button" title={L("คู่มือการใช้งาน — เลือกเรื่องที่อยากเรียน", "How-to guides — pick what to learn", "使用指南")}
       className={`relative inline-flex items-center gap-1.5 h-9 rounded-xl px-2.5 text-[12.5px] font-medium hover:bg-surface2 text-muted hover:text-ink ${className}`}>
       <GraduationCap size={17} />{compact ? null : <span className="hidden md:inline">{L("คู่มือ", "Guide", "指南")}</span>}
-      {fresh ? <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand animate-ping" /> : null}
-      {fresh ? <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand" /> : null}
+      {pending ? <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-danger text-white text-[10px] font-bold grid place-items-center tnum" title={L(`ต้องเรียน/สอบอีก ${pending} บท`, `${pending} required chapters left`, `还需学习/测验 ${pending} 章`)}>{pending}</span>
+        : fresh ? <><span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand animate-ping" /><span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-brand" /></> : null}
     </button>
   );
 }
@@ -52,14 +57,19 @@ export function GuideHost() {
   const { topicId, pickerOpen } = useGuide();
   const pathname = usePathname();
   const { start } = useGuide();
-  // ลิงก์ ?guide=<id> → เริ่มสอนเรื่องนั้น
+  const { employee } = useSession();
+  const { load, quizTopic, openQuiz } = useLearning();
+  // โหลดประวัติการเรียน/งานที่ต้องเรียนของฉัน (ล็อกอินแล้ว)
+  useEffect(() => { if (employee) void load(); }, [employee?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ลิงก์ ?guide=<id> → เริ่มสอนเรื่องนั้น · ?quiz=<id> → เปิดข้อสอบบทนั้น (ลิงก์แชร์ข้อสอบ)
   useEffect(() => {
     try {
-      const u = new URL(window.location.href); const id = u.searchParams.get("guide");
+      const u = new URL(window.location.href); const id = u.searchParams.get("guide"), qz = u.searchParams.get("quiz");
       if (id && topicById(id)) { start(id, 0); u.searchParams.delete("guide"); window.history.replaceState(null, "", u.toString()); }
+      if (qz && topicById(qz)) { openQuiz(qz); u.searchParams.delete("quiz"); window.history.replaceState(null, "", u.toString()); }
     } catch { /* ไม่มี URL */ }
-  }, [pathname, start]);
-  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}</>;
+  }, [pathname, start, openQuiz]);
+  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}</>;
 }
 
 // ── แผงเลือกเรื่อง ─────────────────────────────────────────────────
@@ -83,25 +93,37 @@ function GuidePicker() {
     start(t.id, 0);
     if (pageKey(pathname) !== pageKey(t.start) || (t.start.includes("?") && !window.location.search.includes(t.start.split("?")[1]))) router.push(t.start);
   };
-  const doneN = vis.filter((t) => done[t.id]).length;
-  const card = (t: GuideTopic) => (
+  const lr = useLearning();
+  const isDone = (id: string) => !!done[id] || lr.progress[id]?.status === "completed";
+  const doneN = vis.filter((t) => isDone(t.id)).length;
+  const reqIds = [...new Set(lr.required.flatMap((r) => r.topics))].filter((id) => vis.some((t) => t.id === id));
+  const reqDone = reqIds.filter((id) => topicStatus(id, lr).done).length;
+  const quizBtn = (t: GuideTopic) => (lr.qcount[t.id] ?? 0) > 0 ? (
+    <button onClick={() => { setPicker(false); lr.openQuiz(t.id); }} className="shrink-0 h-8 px-2.5 rounded-xl border border-line text-[12px] inline-flex items-center gap-1 hover:border-brand/50 hover:text-brand"><ClipboardCheck size={13} />{L("แบบทดสอบ", "Quiz", "测验")}</button>) : null;
+  const card = (t: GuideTopic) => {
+    const st = topicStatus(t.id, lr);
+    return (
     <div key={t.id} className="rounded-2xl border border-line bg-surface p-3.5 hover:border-brand/40 transition-colors">
       <div className="flex items-start gap-3">
-        <span className={`h-9 w-9 shrink-0 rounded-xl grid place-items-center ${done[t.id] ? "bg-ok/12 text-ok" : "bg-brand/10 text-brand"}`}>{done[t.id] ? <Check size={17} /> : <BookOpen size={16} />}</span>
+        <span className={`h-9 w-9 shrink-0 rounded-xl grid place-items-center ${isDone(t.id) ? "bg-ok/12 text-ok" : "bg-brand/10 text-brand"}`}>{isDone(t.id) ? <Check size={17} /> : <BookOpen size={16} />}</span>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold leading-snug">{tx(t.title)}</p>
           <p className="text-[12px] text-muted mt-0.5 leading-relaxed">{tx(t.summary)}</p>
           <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
             <span className="inline-flex items-center gap-1"><ListChecks size={12} />{L(`${t.steps.length} ขั้นตอน`, `${t.steps.length} steps`, `${t.steps.length} 步`)}</span>
             {t.minutes ? <span className="inline-flex items-center gap-1"><Clock size={12} />{L(`~${t.minutes} นาที`, `~${t.minutes} min`, `约 ${t.minutes} 分钟`)}</span> : null}
-            {done[t.id] ? <span className="text-ok">{L("เรียนแล้ว", "Completed", "已完成")}</span> : null}
+            {isDone(t.id) ? <span className="text-ok">{L("เรียนแล้ว", "Completed", "已完成")}</span> : null}
+            {st.best ? <span className={st.passed ? "text-ok font-semibold" : "text-warn font-semibold"}>{L(`สอบ ${Math.round(st.best.pct)}%`, `Quiz ${Math.round(st.best.pct)}%`, `测验 ${Math.round(st.best.pct)}%`)}{st.passed ? " ✓" : ""}</span> : null}
+            {st.required ? <span className="px-1.5 rounded-full bg-danger/10 text-danger font-semibold">{L("ต้องเรียน", "Required", "必修")}{st.pass ? ` · ${L("ผ่าน", "pass", "及格")} ${st.pass}%` : ""}{st.due ? ` · ${L("ภายใน", "by", "截止")} ${new Date(st.due).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</span> : null}
           </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">{quizBtn(t)}</div>
         </div>
-        <button onClick={() => begin(t)} className={`shrink-0 h-9 px-3 rounded-xl text-[12.5px] font-medium inline-flex items-center gap-1.5 ${done[t.id] ? "border border-line" : "bg-brand text-white"}`}>
-          {done[t.id] ? <RotateCcw size={13} /> : <PlayCircle size={14} />}{done[t.id] ? L("เรียนอีกครั้ง", "Again", "再学一次") : L("เริ่ม", "Start", "开始")}
+        <button onClick={() => begin(t)} className={`shrink-0 h-9 px-3 rounded-xl text-[12.5px] font-medium inline-flex items-center gap-1.5 ${isDone(t.id) ? "border border-line" : "bg-brand text-white"}`}>
+          {isDone(t.id) ? <RotateCcw size={13} /> : <PlayCircle size={14} />}{isDone(t.id) ? L("เรียนอีกครั้ง", "Again", "再学一次") : L("เริ่ม", "Start", "开始")}
         </button>
       </div>
     </div>);
+  };
   return (
     <div className="fixed inset-0 z-[90] flex justify-end" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/30" onClick={() => setPicker(false)} />
@@ -121,6 +143,16 @@ function GuidePicker() {
           </div>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {reqIds.length && !q ? (
+            <section className="rounded-2xl border border-danger/25 bg-danger/[0.04] p-3">
+              <div className="flex items-center gap-2 mb-2">
+                <p className="text-[12.5px] font-semibold text-danger flex-1">{L("บทที่ต้องเรียนและสอบ", "Required chapters", "必修章节")}</p>
+                <span className="text-[11.5px] tnum text-muted">{L(`ครบ ${reqDone}/${reqIds.length}`, `${reqDone}/${reqIds.length} done`, `完成 ${reqDone}/${reqIds.length}`)}</span>
+              </div>
+              <p className="text-[11.5px] text-muted mb-2">{L("ผู้ดูแลกำหนดให้เรียนบทเหล่านี้ เรียนจนจบแล้วทำแบบทดสอบให้ผ่านเกณฑ์", "An admin assigned these. Finish each chapter, then pass its quiz.", "管理员指定的章节：学完后通过测验")}</p>
+              <div className="space-y-2">{reqIds.map((id) => vis.find((t) => t.id === id)!).map(card)}</div>
+            </section>
+          ) : null}
           {here.length && !q ? (
             <section>
               <p className="text-[12px] font-semibold text-brand mb-2">{L("สำหรับหน้านี้", "For this page", "本页相关")}</p>
@@ -200,16 +232,21 @@ function GuideTour() {
     return () => { alive = false; clearInterval(iv); };
   }, [s, pathname]);
 
+  const finish = useCallback(() => {
+    reportProgress(topic.id, step, { completed: true }); stop(true);
+    if ((useLearning.getState().qcount[topic.id] ?? 0) > 0) useLearning.getState().openQuiz(topic.id); // จบบท → แบบทดสอบท้ายบท
+  }, [topic.id, step, stop]);
   // ขั้นแบบ "กดจริง" → กดจุดนั้นแล้วไปต่อ
   useEffect(() => {
     if (s.action !== "click" || !rect) return;
     const el = elRef.current; if (!el) return;
-    const h = () => setTimeout(() => (last ? stop(true) : go(step + 1)), 250);
+    const h = () => setTimeout(() => (last ? finish() : go(step + 1)), 250);
     el.addEventListener("click", h, { once: true });
     return () => el.removeEventListener("click", h);
-  }, [s, rect, step, last, go, stop]);
+  }, [s, rect, step, last, go, finish]);
 
-  const next = useCallback(() => (last ? stop(true) : go(step + 1)), [last, step, go, stop]);
+  const next = useCallback(() => (last ? finish() : go(step + 1)), [last, step, go, finish]);
+  useEffect(() => { reportProgress(topic.id, step, step === 0 ? { start: true } : {}); }, [topic.id, step]);
   const back = useCallback(() => step > 0 && go(step - 1), [step, go]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
