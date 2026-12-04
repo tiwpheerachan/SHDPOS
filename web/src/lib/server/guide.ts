@@ -16,7 +16,8 @@ import type { T3 } from "@/lib/guide/types";
 
 type SB = SupabaseClient;
 export const DEFAULT_PASS = 80;
-export const DEFAULT_COUNT = 10;
+/** จำนวนข้อต่อครั้ง: null = ทุกข้อในบท */
+export const DEFAULT_COUNT: number | null = null;
 export const todayTH = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
 export function personOf(profile: SsoSessionProfile): { key: string; name: string } | null {
@@ -29,7 +30,7 @@ export type Member = { group_id: string; person_key: string; role: "leader" | "m
 export type Assignment = {
   id: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[];
   pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean;
-  question_count: number; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice: boolean;
+  question_count: number | null; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice: boolean;
   /** เกณฑ์รายบท (ทับเกณฑ์ภาพรวม) */
   topic_rules?: Record<string, { pass_pct?: number | null; min_correct?: number | null }> | null;
   created_by: string | null; created_at: string; updated_at: string;
@@ -82,7 +83,8 @@ export function settingsFor(assigns: Assignment[], topicId: string) {
     assigned: a.length > 0,
     pass_pct: a.length ? Math.max(...a.map((x) => x.topic_rules?.[topicId]?.pass_pct ?? x.pass_pct)) : DEFAULT_PASS,
     min_correct: (() => { const v = a.map((x) => x.topic_rules?.[topicId]?.min_correct).filter((n): n is number => typeof n === "number" && n > 0); return v.length ? Math.max(...v) : null; })(),
-    question_count: a.length ? Math.max(...a.map((x) => x.question_count || DEFAULT_COUNT)) : DEFAULT_COUNT,
+    // งานใดงานหนึ่งให้สอบทุกข้อ (null) → ทุกข้อ · ไม่งั้นใช้จำนวนมากที่สุดที่ตั้งไว้
+    question_count: !a.length || a.some((x) => x.question_count == null) ? null : Math.max(...a.map((x) => x.question_count as number)),
     shuffle_questions: a.length ? a.some((x) => x.shuffle_questions) : true,
     shuffle_choices: a.length ? a.some((x) => x.shuffle_choices) : true,
     time_limit_min: nn(a.map((x) => x.time_limit_min)),
@@ -138,7 +140,7 @@ export async function quizGate(sb: SB, key: string, topicId: string, st: ReturnT
 export async function startSession(sb: SB, key: string, topicId: string, groupIds: string[], st: ReturnType<typeof settingsFor>) {
   const pool = await questionPool(sb, topicId, groupIds);
   if (!pool.length) return null;
-  const picked = (st.shuffle_questions ? shuffle(pool) : pool).slice(0, Math.max(1, st.question_count));
+  const picked = (st.shuffle_questions ? shuffle(pool) : pool).slice(0, st.question_count == null ? pool.length : Math.max(1, st.question_count));
   // ข้อเรียงลำดับ: สลับเสมอ (ไม่ให้ออกมาเรียงถูกอยู่แล้ว)
   const scramble = (n: number) => { let o = shuffle([...Array(n).keys()]); for (let k = 0; k < 5 && o.every((v, i) => v === i); k++) o = shuffle(o); return o; };
   const qs = picked.map((q) => ({ q, order: q.type === "order" ? scramble(q.choices.length) : st.shuffle_choices ? shuffle(q.choices.map((_, i) => i)) : q.choices.map((_, i) => i) }));

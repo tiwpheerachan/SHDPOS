@@ -278,7 +278,7 @@ export async function POST(req: NextRequest) {
       if ((tt === "role" || tt === "person") && !targets.length) return reply({ error: "เลือกตำแหน่งหรือรายชื่อผู้ต้องเรียนอย่างน้อย 1" }, 400);
       const d = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
       const row = { title: a.title.trim().slice(0, 120), group_id: gid, target_type: tt, targets, topics, pass_pct: int(a.pass_pct, 1, 100) ?? 80, require_quiz: a.require_quiz !== false,
-        start_date: d(a.start_date), due_date: d(a.due_date), active: a.active !== false, question_count: int(a.question_count, 1, 50) ?? 10,
+        start_date: d(a.start_date), due_date: d(a.due_date), active: a.active !== false, question_count: a.question_count == null || (a.question_count as unknown) === "" ? null : int(a.question_count, 1, 100),
         shuffle_questions: a.shuffle_questions !== false, shuffle_choices: a.shuffle_choices !== false, time_limit_min: a.time_limit_min ? int(a.time_limit_min, 1, 240) : null,
         max_attempts: a.max_attempts ? int(a.max_attempts, 1, 50) : null, relearn_on_fail: a.relearn_on_fail !== false, require_practice: !!a.require_practice,
         // เกณฑ์รายบท: เฉพาะบทที่เลือก · % 1–100 · ข้อถูกขั้นต่ำ 1–50 (ว่าง = ใช้เกณฑ์ภาพรวม)

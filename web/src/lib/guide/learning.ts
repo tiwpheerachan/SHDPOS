@@ -10,7 +10,7 @@ type S = {
   loaded: boolean; online: boolean; manage: boolean; canAdmin: boolean;
   groups: { id: string; name: string; role: "leader" | "member" }[]; upcoming: { id: string; title: string; start_date: string | null; topics: number }[];
   progress: Record<string, Progress>; best: Record<string, Best>; required: Required[]; qcount: Record<string, number>;
-  rules: Record<string, { pass_pct: number; min_correct: number | null; question_count: number }>;
+  rules: Record<string, { pass_pct: number; min_correct: number | null; question_count: number | null }>;
   quizTopic: string | null; practiceId: string | null;
   openPractice: (id: string | null) => void;
   load: () => Promise<void>;
