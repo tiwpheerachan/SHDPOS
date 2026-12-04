@@ -9,7 +9,7 @@
 // =====================================================================
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX } from "lucide-react";
+import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX, Gauge, ChevronDown } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can, type PermissionKey } from "@/lib/permissions";
@@ -18,7 +18,8 @@ import { GUIDE_TOPICS, topicById, topicsForPage } from "@/lib/guide/registry";
 import { GROUP_LABEL, type GuideTopic, type T3 } from "@/lib/guide/types";
 import { useLearning, reportProgress, topicStatus } from "@/lib/guide/learning";
 import { QuizModal } from "@/components/guide/quiz";
-import { speak, stopVoice, voiceFor, onVoicesReady } from "@/lib/guide/voice";
+import { DEMOS } from "@/components/guide/demos";
+import { speakGuideStep, stopVoice, voiceFor, onVoicesReady, useVoiceState } from "@/lib/guide/voice";
 import { PracticeModal } from "@/components/guide/practice/shell";
 import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
 
@@ -256,6 +257,11 @@ function GuideTour() {
   }, [topic.id, step, stop]);
   // ขั้นฝึกพิมพ์: ช่อง input/textarea ในจุดที่ชี้ — ตรวจตาม expect ทุกครั้งที่พิมพ์
   const [typed, setTyped] = useState<{ value: string; ok: boolean } | null>(null);
+  // ตัวอย่างหน้าจอ: แสดงเองเมื่อขั้นไม่มีจุดชี้ หรือหาจุดไม่เจอ (ยังไม่มีข้อมูล) · มีจุดแล้วกดดูได้
+  const [demoOpen, setDemoOpen] = useState(false);
+  useEffect(() => setDemoOpen(false), [step]);
+  const Demo = s.demo ? DEMOS[s.demo] : undefined;
+  const showDemo = !!Demo && (!s.target || missing || demoOpen);
   const fieldOf = useCallback((): HTMLInputElement | HTMLTextAreaElement | null => { const el = elRef.current; if (!el) return null; return (el.matches("input,textarea") ? el : el.querySelector("input:not([type=checkbox]):not([type=radio]),textarea")) as HTMLInputElement | HTMLTextAreaElement | null; }, []);
   const checkVal = useCallback((v: string) => {
     const e = s.expect ?? {}; let ok = v.trim().length >= (e.minLength ?? 1);
@@ -289,7 +295,10 @@ function GuideTour() {
 
   const next = useCallback(() => (last ? finish() : go(step + 1)), [last, step, go, finish]);
   // โหมดลำโพง: อ่านหัวข้อ + คำอธิบาย + เคล็ดลับของขั้นนี้ ด้วยเสียงของเครื่อง (ฟรี ไม่เรียก AI)
-  const readStep = useCallback(() => { setHasVoice(speak([tx(s.title), tx(s.body), s.tip ? `${L("เคล็ดลับ", "Tip", "提示")}: ${tx(s.tip)}` : ""].filter(Boolean).join(". "), locale as "th" | "en" | "zh", { rate })); }, [s, tx, L, locale, rate]);
+  const readStep = useCallback(() => {
+    const text = [tx(s.title), tx(s.body), s.tip ? `${L("เคล็ดลับ", "Tip", "提示")}: ${tx(s.tip)}` : ""].filter(Boolean).join(". ");
+    void speakGuideStep({ topic: topic.id, step }, text, locale as "th" | "en" | "zh", rate).then((src) => setHasVoice(src !== "none"));
+  }, [s, tx, L, locale, rate, topic.id, step]);
   useEffect(() => { if (voice) readStep(); return () => stopVoice(); }, [voice, step, topic.id, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onVoicesReady(() => setHasVoice(!!voiceFor(locale as "th" | "en" | "zh"))), [locale]);
   useEffect(() => { reportProgress(topic.id, step, step === 0 ? { start: true } : {}); }, [topic.id, step]);
@@ -329,12 +338,12 @@ function GuideTour() {
           <div className="absolute inset-0 rounded-xl ring-4 ring-brand/60 animate-pulse" />
         </div>
       ) : <div className="absolute inset-0 bg-slate-900/45" />}
-      <div ref={boxRef} className={`absolute pointer-events-auto ${mobile ? "" : "w-[360px]"} rounded-2xl bg-surface border border-line shadow-2xl transition-[left,top] duration-300`} style={pos} role="dialog" aria-label={tx(s.title)}>
+      <div ref={boxRef} className={`absolute pointer-events-auto ${mobile ? "" : showDemo ? "w-[440px]" : "w-[360px]"} rounded-2xl bg-surface border border-line shadow-2xl transition-[left,top] duration-300`} style={pos} role="dialog" aria-label={tx(s.title)}>
         <div className="px-4 pt-3.5 flex items-center gap-2">
           <span className="text-[11px] font-semibold text-brand tnum">{L(`ขั้นที่ ${step + 1} / ${topic.steps.length}`, `Step ${step + 1} of ${topic.steps.length}`, `第 ${step + 1} / ${topic.steps.length} 步`)}</span>
           <span className="text-[11px] text-muted truncate flex-1">· {tx(topic.title)}</span>
-          <button onClick={() => { if (voice) { setVoice(false); stopVoice(); } else { setVoice(true); } }} data-guide="guide-voice" title={voice ? L("ปิดเสียงอ่าน", "Turn off read-aloud", "关闭朗读") : L("เปิดโหมดลำโพง — อ่านทุกขั้นให้ฟัง", "Read each step aloud", "开启朗读")} className={`p-1 rounded-lg ${voice ? "bg-brand/10 text-brand" : "text-muted hover:bg-surface2"}`}>{voice ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
-          {voice ? <button onClick={() => { const r = rate >= 1.25 ? 0.85 : rate >= 1 ? 1.25 : 1; setRate(r); }} title={L("ความเร็วเสียง", "Speed", "语速")} className="h-6 px-1.5 rounded-md text-[10.5px] text-brand border border-brand/30 tnum">{rate}x</button> : null}
+          <VoiceToggle on={voice} onToggle={() => { if (voice) { setVoice(false); stopVoice(); } else { setVoice(true); } }} />
+
           <button onClick={() => stop()} className="p-1 -mr-1 rounded-lg hover:bg-surface2 text-muted" title={L("ออกจากคู่มือ (Esc)", "Exit guide (Esc)", "退出指南 (Esc)")}><X size={15} /></button>
         </div>
         <div className="px-4 mt-1.5 flex gap-1">{topic.steps.map((_, i) => <button key={i} onClick={() => go(i)} className={`h-1.5 flex-1 rounded-full transition-colors ${i < step ? "bg-brand/50" : i === step ? "bg-brand" : "bg-surface2"}`} aria-label={`${i + 1}`} />)}</div>
@@ -350,8 +359,13 @@ function GuideTour() {
               {typed && !typed.ok && typed.value ? <p className="mt-1 text-warn">{L("ยังไม่ครบตามที่บอก ลองดูตัวอย่างอีกครั้ง", "Not quite — check the example", "还不完整，请参考示例")}</p> : null}
             </div>) : null}
           {voice && !hasVoice ? <p className="mt-2 text-[11.5px] text-warn">{L("เครื่องนี้ยังไม่มีเสียงอ่านภาษานี้ — ใช้ Chrome หรือเพิ่มเสียงภาษาในตั้งค่าเครื่อง (iPhone: การตั้งค่า › การช่วยการเข้าถึง › เนื้อหาที่พูด)", "No voice for this language on this device — use Chrome or add a voice in system settings", "本设备暂无此语言语音 — 请用 Chrome 或在系统设置中添加语音")}</p> : null}
-          {voice ? <button onClick={readStep} className="mt-2 text-[11.5px] text-brand underline">{L("🔁 อ่านขั้นนี้อีกครั้ง", "🔁 Read this step again", "🔁 再读一遍")}</button> : null}
-          {missing ? <p className="mt-2 text-[11.5px] text-muted">{L("ยังไม่เห็นจุดนี้บนหน้าจอ (อาจต้องมีข้อมูล/สิทธิ์ หรืออยู่ในเมนูที่ยังไม่เปิด) — อ่านคำอธิบายแล้วกดถัดไปได้", "This spot isn't on screen yet (may need data/permission or an open menu) — read and continue", "此处暂未显示（可能需要数据/权限或先打开菜单）— 阅读后可继续")}</p> : null}
+          {voice ? <VoiceBar rate={rate} onRate={(r) => { setRate(r); }} onReplay={readStep} /> : null}
+          {showDemo && Demo ? (
+            <div className="mt-2.5">
+              <p className="text-[10.5px] font-semibold text-brand mb-1">🖼 {L("ตัวอย่างหน้าจอเมื่อมีข้อมูลจริง (ข้อมูลสมมติ)", "What it looks like with real data (sample)", "有真实数据时的界面示例（模拟数据）")}</p>
+              <div className="max-h-[260px] overflow-y-auto"><Demo /></div>
+            </div>) : s.demo && Demo && rect ? <button onClick={() => setDemoOpen(true)} className="mt-2 text-[11.5px] text-brand underline">🖼 {L("ดูตัวอย่างหน้าจอ", "Show a sample screen", "查看示例界面")}</button> : null}
+          {missing && !showDemo ? <p className="mt-2 text-[11.5px] text-muted">{L("ยังไม่เห็นจุดนี้บนหน้าจอ (อาจต้องมีข้อมูล/สิทธิ์ หรืออยู่ในเมนูที่ยังไม่เปิด) — อ่านคำอธิบายแล้วกดถัดไปได้", "This spot isn't on screen yet (may need data/permission or an open menu) — read and continue", "此处暂未显示（可能需要数据/权限或先打开菜单）— 阅读后可继续")}</p> : null}
         </div>
         <div className="px-4 py-3 flex items-center gap-2">
           <button onClick={() => { stop(); setPicker(true); }} className="text-[11.5px] text-muted hover:text-brand">{L("เลือกเรื่องอื่น", "Other topics", "其他主题")}</button>
@@ -364,4 +378,59 @@ function GuideTour() {
       </div>
     </div>
   );
+}
+
+
+// ── ปุ่มลำโพง (เปิด = เปลี่ยนสีไล่เฉด + คลื่นเสียงขยับขณะพูด) ─────────────────
+const EQ_CSS = `@keyframes gv-eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}@keyframes gv-pop{0%{transform:scale(.85)}60%{transform:scale(1.12)}100%{transform:scale(1)}}@keyframes gv-ring{0%{box-shadow:0 0 0 0 rgba(121,80,216,.45)}100%{box-shadow:0 0 0 10px rgba(121,80,216,0)}}`;
+function Eq({ n = 4, className = "" }: { n?: number; className?: string }) {
+  return <span className={`inline-flex items-end gap-[2px] h-3 ${className}`}>{Array.from({ length: n }, (_, i) => <i key={i} className="w-[2.5px] h-full rounded-full bg-current origin-bottom" style={{ animation: `gv-eq ${0.7 + i * 0.13}s ease-in-out ${i * 0.09}s infinite` }} />)}</span>;
+}
+function VoiceToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const { L } = useI18n();
+  const speaking = useVoiceState((v) => v.speaking);
+  const [pop, setPop] = useState(0);
+  return (
+    <>
+      <style>{EQ_CSS}</style>
+      <button key={pop} onClick={() => { setPop((x) => x + 1); onToggle(); }} data-guide="guide-voice" aria-pressed={on}
+        title={on ? L("ปิดโหมดลำโพง", "Turn off speaker mode", "关闭朗读") : L("เปิดโหมดลำโพง — อ่านทุกขั้นให้ฟัง", "Speaker mode — read each step aloud", "开启朗读模式")}
+        style={{ animation: `gv-pop .35s ease-out${on && speaking ? ", gv-ring 1.4s ease-out infinite" : ""}` }}
+        className={`h-7 rounded-full inline-flex items-center gap-1.5 transition-all duration-300 ${on ? "px-2.5 bg-gradient-to-r from-brand to-[#9B7BEA] text-white shadow-md shadow-brand/30" : "w-7 justify-center text-muted hover:bg-surface2 hover:text-brand"}`}>
+        {on ? <Volume2 size={14} /> : <VolumeX size={14} />}
+        {on ? (speaking ? <Eq /> : <span className="text-[10.5px] font-semibold">{L("เปิด", "On", "开")}</span>) : null}
+      </button>
+    </>);
+}
+const RATES = [0.75, 0.85, 1, 1.15, 1.25, 1.5];
+/** แถบควบคุมเสียง: ฟังอีกครั้ง · สถานะกำลังพูด · ความเร็ว (dropdown) */
+function VoiceBar({ rate, onRate, onReplay }: { rate: number; onRate: (r: number) => void; onReplay: () => void }) {
+  const { L } = useI18n();
+  const { speaking, source } = useVoiceState();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; document.addEventListener("mousedown", h); return () => document.removeEventListener("mousedown", h); }, [open]);
+  const label = (r: number) => (r === 1 ? L("ปกติ", "Normal", "正常") : r < 1 ? L("ช้า", "Slow", "慢") : L("เร็ว", "Fast", "快"));
+  return (
+    <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-brand/20 bg-gradient-to-r from-brand/[0.06] to-transparent px-2 py-1.5" data-guide="guide-voice-bar">
+      <button onClick={onReplay} className="h-7 px-2.5 rounded-lg bg-surface border border-line text-[11.5px] font-medium inline-flex items-center gap-1.5 hover:border-brand/50 hover:text-brand transition-colors">
+        <RotateCcw size={12} />{L("ฟังอีกครั้ง", "Play again", "再听一遍")}
+      </button>
+      <span className="flex-1 min-w-0 text-[11px] text-muted inline-flex items-center gap-1.5 truncate">
+        {speaking ? <><Eq n={5} className="text-brand" /><span className="text-brand font-medium">{L("กำลังอ่าน…", "Reading…", "朗读中…")}</span>{source === "ai" ? <span className="px-1.5 rounded-full bg-brand/10 text-brand text-[10px]">AI</span> : null}</> : L("พร้อม", "Ready", "就绪")}
+      </span>
+      <div ref={ref} className="relative">
+        <button onClick={() => setOpen((v) => !v)} className="h-7 pl-2 pr-1.5 rounded-lg bg-surface border border-line text-[11.5px] font-semibold inline-flex items-center gap-1 tnum hover:border-brand/50">
+          <Gauge size={12} className="text-brand" />{rate}x<ChevronDown size={12} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+        {open ? (
+          <div className="absolute right-0 bottom-full mb-1.5 w-40 rounded-xl border border-line bg-surface shadow-xl p-1 z-10">
+            <p className="px-2 pt-1 pb-1.5 text-[10.5px] font-semibold text-muted">{L("ความเร็วเสียง", "Speech speed", "语速")}</p>
+            {RATES.map((r) => (
+              <button key={r} onClick={() => { onRate(r); setOpen(false); }} className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[12px] ${r === rate ? "bg-brand/10 text-brand font-semibold" : "hover:bg-surface2"}`}>
+                <span className="w-10 tnum">{r}x</span><span className="flex-1 text-left text-muted text-[11px]">{label(r)}</span>{r === rate ? <Check size={13} /> : null}
+              </button>))}
+          </div>) : null}
+      </div>
+    </div>);
 }

@@ -8,6 +8,12 @@ for (const f of files) for (const m of fs.readFileSync(f, "utf8").matchAll(/data
 const pages = new Set(); const pw = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) pw(path.join(d, e.name), `${rel}/${e.name}`); else if (e.name === "page.tsx") pages.add(rel || "/"); } }; pw(path.join(src, "app"), "");
 const ts = require("typescript");
 const problems = []; let topics = 0, steps = 0; const ids = new Set();
+// คีย์ demo ที่ลงทะเบียนไว้ (components/guide/demos/*.tsx — คีย์ใน object *_DEMOS)
+const demoKeys = new Set();
+for (const f of fs.readdirSync(path.join(src, "components/guide/demos")).filter((f) => /\.tsx$/.test(f) && !/^(index|kit)\.tsx$/.test(f))) {
+  const t = fs.readFileSync(path.join(src, "components/guide/demos", f), "utf8"); const m = t.match(/_DEMOS[^=]*=\s*\{([\s\S]*?)\n\};/);
+  if (m) for (const k of m[1].matchAll(/^\s*"?([a-z0-9-]+)"?\s*:/gm)) demoKeys.add(k[1]);
+}
 for (const f of fs.readdirSync(path.join(src, "lib/guide/topics"))) {
   const code = ts.transpile(fs.readFileSync(path.join(src, "lib/guide/topics", f), "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
   const m = { exports: {} }; new Function("module", "exports", "require", code)(m, m.exports, () => ({}));
@@ -19,7 +25,7 @@ for (const f of fs.readdirSync(path.join(src, "lib/guide/topics"))) {
     const pg = (p) => { const b = p.split("?")[0].replace(/\/$/, "") || "/"; if (!pages.has(b)) problems.push(`${at} หน้า ${p} ไม่มีจริง`); };
     pg(t.start); t.pages.forEach(pg);
     if (!t.steps?.length) problems.push(`${at} ไม่มีขั้นตอน`);
-    t.steps.forEach((s, i) => { steps++; chk3(s.title, `ขั้น ${i + 1} title`); chk3(s.body, `ขั้น ${i + 1} body`); if (s.tip) chk3(s.tip, `ขั้น ${i + 1} tip`); if (s.path) pg(s.path); if (s.target && !anchors.has(s.target)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบ data-guide="${s.target}" ในโค้ด`); });
+    t.steps.forEach((s, i) => { steps++; chk3(s.title, `ขั้น ${i + 1} title`); chk3(s.body, `ขั้น ${i + 1} body`); if (s.tip) chk3(s.tip, `ขั้น ${i + 1} tip`); if (s.path) pg(s.path); if (s.target && !anchors.has(s.target)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบ data-guide="${s.target}" ในโค้ด`); if (s.demo && !demoKeys.has(s.demo)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบตัวอย่างหน้าจอ demo "${s.demo}"`); });
   }
 }
 // ── ข้อสอบมาตรฐาน (src/lib/guide/quiz/*.ts ยกเว้น types/index) ──
