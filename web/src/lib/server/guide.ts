@@ -187,21 +187,23 @@ export async function submitSession(sb: SB, key: string, name: string, sessionId
 /** รายชื่อคนในระบบ (พนักงาน + บัญชีที่ได้รับสิทธิ์) → person_key */
 export async function listPeople(sb: SB) {
   const [emps, grants, brs] = await Promise.all([
-    sb.from("employees").select("id,email,first_name,last_name,nickname,role,home_branch_id,status").limit(5000),
-    sb.from("app_user_grants").select("email,display_name,role,is_active").limit(5000),
+    sb.from("employees").select("id,email,first_name,last_name,nickname,role,home_branch_id,status,photo_url,job_title").limit(5000),
+    sb.from("app_user_grants").select("email,display_name,role,is_active,avatar_url").limit(5000),
     sb.from("branches").select("id,code"),
   ]);
   const code = new Map((brs.data ?? []).map((b) => [b.id as string, b.code as string]));
-  const out = new Map<string, { key: string; name: string; role: string; branch: string; active: boolean }>();
+  const out = new Map<string, { key: string; name: string; role: string; branch: string; active: boolean; avatar: string | null; title: string | null }>();
   for (const e of emps.data ?? []) {
     const key = e.email ? String(e.email).toLowerCase() : `emp:${e.id}`;
     const full = [e.first_name, e.last_name].filter(Boolean).join(" "), nick = String(e.nickname ?? "").trim();
     const name = (nick && full && nick !== full && !full.includes(nick) ? `${nick} · ${full}` : nick || full) || key;
-    out.set(key, { key, name, role: String(e.role ?? "staff"), branch: e.home_branch_id ? code.get(e.home_branch_id as string) ?? "" : "", active: e.status !== "inactive" && e.status !== "terminated" });
+    out.set(key, { key, name, role: String(e.role ?? "staff"), branch: e.home_branch_id ? code.get(e.home_branch_id as string) ?? "" : "", active: e.status !== "inactive" && e.status !== "terminated", avatar: (e.photo_url as string | null) ?? null, title: (e.job_title as string | null) ?? null });
   }
   for (const g of grants.data ?? []) {
     const key = String(g.email).toLowerCase();
-    if (!out.has(key)) out.set(key, { key, name: (g.display_name as string) || key, role: String(g.role ?? "staff"), branch: "", active: g.is_active !== false });
+    const cur = out.get(key);
+    if (!cur) out.set(key, { key, name: (g.display_name as string) || key, role: String(g.role ?? "staff"), branch: "", active: g.is_active !== false, avatar: (g.avatar_url as string | null) ?? null, title: null });
+    else if (!cur.avatar && g.avatar_url) cur.avatar = g.avatar_url as string;
   }
   return [...out.values()];
 }

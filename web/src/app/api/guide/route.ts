@@ -24,6 +24,7 @@ import { isSameOrigin } from "@/lib/server/same-origin";
 import { allAssignments, appliesTo, groupReport, listPeople, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
+import { searchDirectory } from "@/lib/sso/central";
 import { exerciseById, pxKey } from "@/lib/guide/practice/registry";
 
 export const dynamic = "force-dynamic";
@@ -111,6 +112,23 @@ export async function GET(req: NextRequest) {
         manageAll: scope.manageAll, owner: scope.owner, brandScope: scope.brandScope,
         qcount: Object.fromEntries(GUIDE_TOPICS.map((t) => [t.id, { builtin: builtinQuestions(t.id).length, custom: counts[t.id] ?? 0 }])),
       });
+    }
+    if (kind === "people_search") {
+      // ค้นหาคนด้วยชื่อ/อีเมล/ตำแหน่ง/สาขา: คนในระบบ + ระบบกลาง (SSO/Lark) — มีรูปโปรไฟล์และตำแหน่ง (หัวหน้ากลุ่มใช้ได้ ไม่ต้องเป็นแอดมิน)
+      const q = (sp.get("q") ?? "").trim().slice(0, 80);
+      if (q.length < 2) return reply({ items: [] });
+      const t = q.toLowerCase();
+      const [people, dir] = await Promise.all([listPeople(sb), searchDirectory(q, 20).catch(() => [])]);
+      const items = new Map<string, { key: string; name: string; email: string | null; avatar: string | null; title: string | null; dept: string | null; branch: string; role: string; in_app: boolean }>();
+      for (const p of people) if (p.active && `${p.name} ${p.key} ${p.branch} ${p.title ?? ""}`.toLowerCase().includes(t))
+        items.set(p.key, { key: p.key, name: p.name, email: p.key.includes("@") ? p.key : null, avatar: p.avatar, title: p.title, dept: null, branch: p.branch, role: p.role, in_app: true });
+      for (const d of dir) {
+        if (!d.email) continue; const key = d.email.toLowerCase(); const cur = items.get(key);
+        const dept = d.departments?.[0] ?? null;
+        if (cur) { cur.avatar ||= d.avatar_url ?? null; cur.title ||= d.job_title ?? null; cur.dept ||= dept; }
+        else items.set(key, { key, name: d.name || key, email: d.email, avatar: d.avatar_url ?? null, title: d.job_title ?? null, dept, branch: "", role: "", in_app: people.some((p) => p.key === key) });
+      }
+      return reply({ items: [...items.values()].slice(0, 40) });
     }
     if (kind === "attempts") {
       const person = (sp.get("person") ?? "").toLowerCase();

@@ -18,7 +18,51 @@ import { useLearning, topicStatus } from "@/lib/guide/learning";
 import { LearningReport, type Report, type ReportRow } from "@/components/guide/learning-report";
 import type { EmployeeRole } from "@/lib/types";
 
-type Person = { key: string; name: string; role: string; branch: string; active: boolean };
+type Person = { key: string; name: string; role: string; branch: string; active: boolean; avatar?: string | null; title?: string | null };
+type Found = { key: string; name: string; email: string | null; avatar: string | null; title: string | null; dept: string | null; branch: string; role: string; in_app: boolean };
+
+/** รูปโปรไฟล์ (ไม่มีรูป = ตัวอักษรแรกของชื่อ) */
+function Face({ src, name, size = 34 }: { src?: string | null; name: string; size?: number }) {
+  const [bad, setBad] = useState(false);
+  const init = (name.replace(/^(คุณ|นาย|นาง|น\.ส\.)\s*/, "").trim()[0] ?? "?").toUpperCase();
+  // eslint-disable-next-line @next/next/no-img-element
+  return src && !bad ? <img src={src} alt="" onError={() => setBad(true)} style={{ width: size, height: size }} className="rounded-full object-cover ring-1 ring-line shrink-0" />
+    : <span style={{ width: size, height: size }} className="rounded-full bg-brand/12 text-brand grid place-items-center text-[13px] font-semibold shrink-0">{init}</span>;
+}
+
+/** ค้นหาคนด้วยชื่อ/อีเมล/ตำแหน่ง/สาขา — คนในระบบ + ระบบกลาง (SSO/Lark) พร้อมรูปและตำแหน่ง (แบบเดียวกับ "เพิ่มผู้ใช้") */
+function PersonSearch({ actions, exclude, roleL, autoFocus }: { actions: (p: Found) => React.ReactNode; exclude?: Set<string>; roleL: (r: string) => string; autoFocus?: boolean }) {
+  const { L } = useI18n();
+  const [q, setQ] = useState(""), [res, setRes] = useState<Found[]>([]), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const t = q.trim(); if (t.length < 2) { setRes([]); return; }
+    setBusy(true);
+    const h = setTimeout(() => { void fetch(`/api/guide?kind=people_search&q=${encodeURIComponent(t)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setRes(j.items ?? [])).catch(() => setRes([])).finally(() => setBusy(false)); }, 300);
+    return () => clearTimeout(h);
+  }, [q]);
+  const list = res.filter((p) => !exclude?.has(p.key));
+  return (
+    <div className="rounded-xl border border-line" data-guide="learn-person-search">
+      <div className="p-2 border-b border-line flex items-center gap-2"><Search size={14} className="text-muted" />
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+        <input autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("พิมพ์ชื่อ อีเมล ตำแหน่ง หรือสาขา เช่น Tiw", "Type a name, email, job title or branch, e.g. Tiw", "输入姓名、邮箱、职位或门店，如 Tiw")} className="flex-1 bg-transparent text-[13px] outline-none" />
+        {busy ? <Loader2 size={13} className="animate-spin text-muted" /> : null}</div>
+      <div className="max-h-72 overflow-y-auto">
+        {q.trim().length < 2 ? <p className="p-3 text-[12px] text-muted">{L("พิมพ์อย่างน้อย 2 ตัวอักษร — ค้นทั้งคนในระบบและระบบกลาง (SSO/Lark)", "Type at least 2 characters — searches this app and the central directory", "至少输入 2 个字符 — 同时搜索本系统与中央目录")}</p> : null}
+        {list.map((p) => (
+          <div key={p.key} className="flex items-center gap-2.5 px-3 py-2 hover:bg-surface2 border-b border-line/50 last:border-0">
+            <Face src={p.avatar} name={p.name} />
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium truncate">{p.name}{!p.in_app ? <span className="ml-1.5 text-[10.5px] px-1.5 rounded-full bg-surface2 text-muted font-normal">{L("ยังไม่มีบัญชีในแอป", "not in app yet", "尚无账号")}</span> : null}</p>
+              <p className="text-[11.5px] text-muted truncate">{[p.title, p.dept, p.branch, p.role ? roleL(p.role) : ""].filter(Boolean).join(" · ") || "—"}</p>
+              {p.email ? <p className="text-[11px] text-muted truncate">{p.email}</p> : null}
+            </div>
+            <span className="flex gap-1 shrink-0">{actions(p)}</span>
+          </div>))}
+        {!busy && q.trim().length >= 2 && !list.length ? <p className="p-4 text-center text-[12.5px] text-muted">{L("ไม่พบ (หรือเพิ่มไปแล้ว)", "No match (or already added)", "未找到（或已添加）")}</p> : null}
+      </div>
+    </div>);
+}
 type Member = { group_id: string; person_key: string; role: "leader" | "member" };
 type Group = { id: string; name: string; description: string | null; brand_id: string | null; active: boolean; members: Member[]; canEdit: boolean; isLeader: boolean };
 type Assignment = { id?: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean; question_count: number; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice?: boolean };
@@ -284,7 +328,22 @@ function AssignDrawer({ a, d, roleL, onClose, onSaved }: { a: Assignment; d: Adm
   const P = new Map(d.people.map((p) => [p.key, p]));
   const members = f.group_id ? (d.groups.find((g) => g.id === f.group_id)?.members ?? []).filter((m) => m.role === "member") : [];
   const groups = [...new Set(GUIDE_TOPICS.map((t) => t.group))];
-  const save = async () => { setBusy(true); setErr(""); try { await post({ action: "assignment_save", assignment: f }); onSaved(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
+  // คนที่ค้นเจอ (เก็บรูป/ตำแหน่งไว้แสดงในรายการที่เลือก)
+  const [known, setKnown] = useState<Record<string, Found>>({});
+  const info = (k: string) => known[k] ?? (P.get(k) ? { key: k, name: P.get(k)!.name, email: k.includes("@") ? k : null, avatar: P.get(k)!.avatar ?? null, title: P.get(k)!.title ?? null, dept: null, branch: P.get(k)!.branch, role: P.get(k)!.role, in_app: true } as Found : { key: k, name: k, email: null, avatar: null, title: null, dept: null, branch: "", role: "", in_app: false } as Found);
+  const memberKeys = new Set(members.map((m) => m.person_key));
+  const outsiders = f.group_id && f.target_type === "person" ? f.targets.filter((k) => !memberKeys.has(k)) : [];
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      // กำหนดรายคนในกลุ่ม: คนที่ยังไม่อยู่ในกลุ่ม → เพิ่มเป็นสมาชิกก่อน
+      if (f.group_id && outsiders.length) {
+        const g = d.groups.find((x) => x.id === f.group_id)!;
+        await post({ action: "members_save", group_id: f.group_id, members: [...g.members.map((m) => ({ person_key: m.person_key, role: m.role })), ...outsiders.map((k) => ({ person_key: k, role: "member" }))] });
+      }
+      await post({ action: "assignment_save", assignment: f }); onSaved();
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
   const lbl = "text-[12px] font-semibold text-muted";
   const num = (v: number | null, on: (n: number | null) => void, ph: string, min = 1, max = 240) => <input type="number" min={min} max={max} value={v ?? ""} placeholder={ph} onChange={(e) => on(e.target.value === "" ? null : Number(e.target.value))} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" />;
   const tog = (on: boolean, set1: (v: boolean) => void, t: string, sub: string, icon: React.ReactNode) => (
@@ -305,7 +364,18 @@ function AssignDrawer({ a, d, roleL, onClose, onSaved }: { a: Assignment; d: Adm
           </div>
           {f.target_type === "role" ? <div className="mt-2 flex flex-wrap gap-1.5">{ROLES.map((r) => <button key={r} onClick={() => set({ targets: toggle(f.targets, r) })} className={`h-8 px-3 rounded-full text-[12px] border ${f.targets.includes(r) ? "bg-brand text-white border-brand" : "border-line"}`}>{roleL(r)}</button>)}</div> : null}
           {f.target_type === "person" ? (
-            <PeoplePicker people={f.group_id ? members.map((m) => P.get(m.person_key) ?? { key: m.person_key, name: m.person_key, role: "", branch: "", active: true }) : d.people.filter((p) => p.active)} picked={f.targets} onChange={(t) => set({ targets: t })} roleL={roleL} />) : null}
+            <div className="mt-2 space-y-2">
+              {f.targets.length ? <div className="rounded-xl border border-line divide-y divide-line/60">{f.targets.map((k) => { const p = info(k); return (
+                <div key={k} className="flex items-center gap-2.5 px-3 py-2">
+                  <Face src={p.avatar} name={p.name} size={30} />
+                  <div className="min-w-0 flex-1"><p className="text-[13px] font-medium truncate">{p.name}</p><p className="text-[11px] text-muted truncate">{[p.title, p.dept, p.branch, p.role ? roleL(p.role) : "", p.email].filter(Boolean).join(" · ")}</p></div>
+                  {f.group_id && !memberKeys.has(k) ? <span className="text-[10.5px] px-1.5 rounded-full bg-brand/10 text-brand shrink-0">{L("จะเพิ่มเข้ากลุ่ม", "will join group", "将加入小组")}</span> : null}
+                  <button onClick={() => set({ targets: f.targets.filter((x) => x !== k) })} className="p-1 rounded-md text-muted hover:text-danger" title={L("เอาออก", "Remove", "移除")}><X size={14} /></button>
+                </div>); })}</div> : null}
+              {f.group_id && members.length ? <div className="flex flex-wrap gap-1.5"><span className="text-[11.5px] text-muted self-center">{L("สมาชิกในกลุ่ม:", "Group members:", "组内成员：")}</span>{members.filter((m) => !f.targets.includes(m.person_key)).slice(0, 12).map((m) => { const p = info(m.person_key); return <button key={m.person_key} onClick={() => set({ targets: [...f.targets, m.person_key] })} className="h-8 pl-1 pr-2.5 rounded-full border border-line text-[12px] inline-flex items-center gap-1.5 hover:border-brand/50"><Face src={p.avatar} name={p.name} size={24} />{p.name}</button>; })}</div> : null}
+              <PersonSearch roleL={roleL} exclude={new Set(f.targets)} actions={(p) => <button onClick={() => { setKnown((x) => ({ ...x, [p.key]: p })); set({ targets: [...f.targets, p.key] }); }} className="h-8 px-2.5 rounded-lg bg-brand text-white text-[12px] inline-flex items-center gap-1"><Plus size={12} />{L("เพิ่ม", "Add", "添加")}</button>} />
+              {outsiders.length ? <p className="text-[11.5px] text-muted">{L(`${outsiders.length} คนยังไม่อยู่ในกลุ่ม — กดบันทึกแล้วระบบเพิ่มเป็นสมาชิกกลุ่มให้อัตโนมัติ`, `${outsiders.length} not in the group yet — they'll be added as members when you save`, `${outsiders.length} 人尚不在组内 — 保存时自动加为成员`)}</p> : null}
+            </div>) : null}
           {f.group_id && f.target_type === "group" ? <p className="mt-2 text-[12px] text-muted">{L(`สมาชิกในกลุ่มตอนนี้ ${members.length} คน (เพิ่มสมาชิกทีหลังก็ต้องเรียนด้วยอัตโนมัติ)`, `${members.length} members now (people added later are included automatically)`, `当前 ${members.length} 名成员（之后加入的成员自动包含）`)}</p> : null}
         </div>
         <div data-guide="learn-assign-topics">
@@ -339,17 +409,6 @@ function AssignDrawer({ a, d, roleL, onClose, onSaved }: { a: Assignment; d: Adm
       </div>
     </Drawer>
   );
-}
-
-function PeoplePicker({ people, picked, onChange, roleL }: { people: Person[]; picked: string[]; onChange: (v: string[]) => void; roleL: (r: string) => string }) {
-  const { L } = useI18n();
-  const [q, setQ] = useState("");
-  const list = people.filter((p) => !q.trim() || `${p.name} ${p.key} ${p.branch}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 150);
-  return (
-    <div className="mt-2 rounded-xl border border-line">
-      <div className="p-2 border-b border-line flex items-center gap-2"><Search size={13} className="text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / อีเมล / สาขา", "Search name / email / branch", "搜索")} className="flex-1 bg-transparent text-[12.5px] outline-none" /><span className="text-[11.5px] text-brand tnum">{L(`เลือก ${picked.length}`, `${picked.length} picked`, `已选 ${picked.length}`)}</span></div>
-      <div className="max-h-56 overflow-y-auto">{list.map((p) => <label key={p.key} className="flex items-center gap-2 px-3 py-1.5 hover:bg-surface2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={picked.includes(p.key)} onChange={() => onChange(picked.includes(p.key) ? picked.filter((x) => x !== p.key) : [...picked, p.key])} /><span className="flex-1 truncate">{p.name}</span><span className="text-[11px] text-muted">{roleL(p.role)}{p.branch ? ` · ${p.branch}` : ""}</span></label>)}</div>
-    </div>);
 }
 
 // ── ข้อสอบ (ของกลุ่ม / ของบริษัท) ─────────────────────────────────
@@ -467,13 +526,13 @@ function Groups({ d, roleL, onSaved }: { d: Admin; roleL: (r: string) => string;
 function GroupDrawer({ g, d, brands, roleL, onClose, onSaved }: { g: Group; d: Admin; brands: { id: string; name: string }[]; roleL: (r: string) => string; onClose: () => void; onSaved: () => void }) {
   const { L } = useI18n();
   const [f, setF] = useState({ name: g.name, description: g.description ?? "", brand_id: g.brand_id ?? "", active: g.active });
-  const [mem, setMem] = useState<Member[]>(g.members), [q, setQ] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [mem, setMem] = useState<Member[]>(g.members), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const P = new Map(d.people.map((p) => [p.key, p]));
   const isNew = !g.id;
   const canLeaders = d.manageAll;
   const roleOf = (k: string) => mem.find((m) => m.person_key === k)?.role;
   const setRole = (k: string, role: "leader" | "member" | null) => setMem((xs) => (role ? [...xs.filter((x) => x.person_key !== k), { group_id: g.id, person_key: k, role }] : xs.filter((x) => x.person_key !== k)));
-  const found = useMemo(() => d.people.filter((p) => p.active && !roleOf(p.key) && (!q.trim() || `${p.name} ${p.key} ${p.branch}`.toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 60), [q, mem, d.people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [known, setKnown] = useState<Record<string, Found>>({});
   const save = async () => {
     setBusy(true); setErr("");
     try {
@@ -484,10 +543,12 @@ function GroupDrawer({ g, d, brands, roleL, onClose, onSaved }: { g: Group; d: A
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const del = async () => { if (window.confirm(L(`ลบกลุ่ม "${g.name}"? งานที่กำหนดและข้อสอบของกลุ่มจะถูกลบด้วย (ประวัติการเรียน/คะแนนรายคนยังอยู่)`, `Delete group "${g.name}"? Its assignments and questions are removed (personal history is kept)`, `删除小组「${g.name}」？其分配与试题将删除（个人记录保留）`))) { await post({ action: "group_delete", id: g.id }).catch(() => {}); onSaved(); } };
-  const row = (k: string) => { const p = P.get(k); const r = roleOf(k)!; return (
-    <div key={k} className="flex items-center gap-2 px-3 py-1.5 text-[12.5px] border-b border-line/50 last:border-0">
-      {r === "leader" ? <Crown size={13} className="text-warn shrink-0" /> : <Users size={13} className="text-muted shrink-0" />}
-      <span className="flex-1 truncate">{p?.name ?? k}<span className="text-[11px] text-muted"> · {p ? roleL(p.role) : ""}{p?.branch ? ` · ${p.branch}` : ""}</span></span>
+  const row = (k: string) => { const p = P.get(k), f2 = known[k]; const r = roleOf(k)!; const name = p?.name ?? f2?.name ?? k;
+    const sub = [p?.title ?? f2?.title, f2?.dept, p?.branch || f2?.branch, p ? roleL(p.role) : ""].filter(Boolean).join(" · ");
+    return (
+    <div key={k} className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] border-b border-line/50 last:border-0">
+      <span className="relative"><Face src={p?.avatar ?? f2?.avatar} name={name} size={30} />{r === "leader" ? <Crown size={12} className="absolute -top-1 -right-1 text-warn bg-surface rounded-full" /> : null}</span>
+      <span className="flex-1 min-w-0"><span className="block truncate font-medium">{name}{r === "leader" ? <span className="ml-1.5 text-[10.5px] text-warn">{L("หัวหน้า", "Leader", "组长")}</span> : null}</span><span className="block text-[11px] text-muted truncate">{sub || (k.includes("@") ? k : "")}</span></span>
       {canLeaders ? <button onClick={() => setRole(k, r === "leader" ? "member" : "leader")} className="h-7 px-2 rounded-lg border border-line text-[11px]">{r === "leader" ? L("เป็นสมาชิก", "Make member", "设为成员") : L("ตั้งเป็นหัวหน้า", "Make leader", "设为组长")}</button> : null}
       {canLeaders || r === "member" ? <button onClick={() => setRole(k, null)} className="p-1 rounded-md text-muted hover:text-danger" title={L("เอาออก", "Remove", "移除")}><UserMinus size={13} /></button> : null}
     </div>); };
@@ -509,15 +570,10 @@ function GroupDrawer({ g, d, brands, roleL, onClose, onSaved }: { g: Group; d: A
         </div>
         <div>
           <p className="text-[12px] font-semibold text-muted mb-1.5">{L("เพิ่มคน", "Add people", "添加人员")}</p>
-          <div className="rounded-xl border border-line">
-            <div className="p-2 border-b border-line flex items-center gap-2"><Search size={13} className="text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / อีเมล / สาขา", "Search name / email / branch", "搜索")} className="flex-1 bg-transparent text-[12.5px] outline-none" /></div>
-            <div className="max-h-56 overflow-y-auto">{found.map((p) => (
-              <div key={p.key} className="flex items-center gap-2 px-3 py-1.5 hover:bg-surface2 text-[12.5px]">
-                <span className="flex-1 truncate">{p.name}<span className="text-[11px] text-muted"> · {roleL(p.role)}{p.branch ? ` · ${p.branch}` : ""}</span></span>
-                <button onClick={() => setRole(p.key, "member")} className="h-7 px-2 rounded-lg border border-line text-[11px]">+ {L("สมาชิก", "Member", "成员")}</button>
-                {canLeaders ? <button onClick={() => setRole(p.key, "leader")} className="h-7 px-2 rounded-lg border border-line text-[11px]"><Crown size={10} className="inline mr-0.5 text-warn" />{L("หัวหน้า", "Leader", "组长")}</button> : null}
-              </div>))}</div>
-          </div>
+          <PersonSearch roleL={roleL} exclude={new Set(mem.map((m) => m.person_key))} actions={(p) => <>
+            <button onClick={() => { setKnown((x) => ({ ...x, [p.key]: p })); setRole(p.key, "member"); }} className="h-8 px-2.5 rounded-lg bg-brand text-white text-[12px]">+ {L("สมาชิก", "Member", "成员")}</button>
+            {canLeaders ? <button onClick={() => { setKnown((x) => ({ ...x, [p.key]: p })); setRole(p.key, "leader"); }} className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Crown size={11} className="text-warn" />{L("หัวหน้า", "Leader", "组长")}</button> : null}
+          </>} />
         </div>
       </div>
     </Drawer>
