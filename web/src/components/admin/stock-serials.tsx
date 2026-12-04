@@ -1,11 +1,12 @@
 "use client";
 // =====================================================================
-// สต๊อก › ทะเบียน SN (นับรายตัว) — สาขานี้มีสินค้าอะไร SN ไหนบ้าง
-//   กลุ่ม = สินค้า × สาขา: จำนวน SN ในคลัง เทียบยอดคงเหลือ (เตือนเมื่อไม่เท่า) · SN ทุกตัว + สถานะ/วันรับ/อายุ (ขายแล้ว = บิล)
-//   ใช้นับสต๊อกราย SN: พิมพ์ใบนับ (ช่องติ๊ก "พบ") · Excel · สร้างใบนับในระบบ (เลือกสาขา) · กด SN = เส้นทางรายชิ้น
+// สต๊อก › ทะเบียน SN — ตาราง 2 ชั้น เชื่อมกัน
+//   ชั้น 1 รายสินค้า: SN ทั้งหมด · ในคลัง · จอง · ชำรุด · ขายแล้ว · โอนออก · รับคืน · อยู่ที่สาขา · ยอดในระบบ · ต่าง (SN ≠ ยอด)
+//   ชั้น 2 รายการ SN ของสินค้านั้น: SN · สถานะ · อยู่/ขายจากสาขา · รับเข้า · อายุ · ขายเมื่อ · เลขบิล · เคลื่อนไหวล่าสุด · หมายเหตุ
+//   ทั้งสองชั้น: ค้นหา · กรองสถานะ/สาขา · เรียงตามหัวคอลัมน์ · Excel · ชั้น 2 พิมพ์ใบนับ/สร้างใบนับ · กด SN = เส้นทางรายชิ้น
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Search, Download, Printer, ClipboardList, ChevronDown, ChevronRight, AlertTriangle } from "lucide-react";
+import { Loader2, Search, Download, Printer, ClipboardList, ArrowLeft, AlertTriangle, ArrowUpDown } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -13,96 +14,173 @@ import { SkuImage } from "@/components/sku-image";
 import { DocLink } from "@/components/admin/doc-link";
 import type { TraceTarget } from "@/components/admin/stock-trace-drawer";
 
-type Sn = { serial_no: string; status: string; received_at: string | null; age_days: number | null; sold_at: string | null; order_no: string | null };
-type Group = { product_id: string; branch_id: string | null; branch_code: string; sku: string; name: string; image_url: string | null; on_hand: number; in_stock: number; serials: Sn[] };
-const ACTIVE = "in_stock,reserved,defective";
+type PRow = { product_id: string; sku: string; name: string; image_url: string | null; brand: string; total: number; in_stock: number; reserved: number; defective: number; sold: number; transferred: number; returned: number; here: number; on_hand: number; diff: number; branches: string[]; last_move: string | null };
+type Sn = { serial_no: string; status: string; received_at: string | null; age_days: number | null; sold_at: string | null; order_no: string | null; updated_at: string; note: string | null };
+type SRow = Sn & { branch_id: string | null; branch_code: string };
+
+function useSort<T>(rows: T[], init: keyof T, dir: 1 | -1 = 1) {
+  const [s, setS] = useState<{ k: keyof T; d: 1 | -1 }>({ k: init, d: dir });
+  const sorted = useMemo(() => [...rows].sort((a, b) => { const x = a[s.k] as unknown, y = b[s.k] as unknown; const r = typeof x === "number" && typeof y === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? "")); return r * s.d; }), [rows, s]);
+  const th = (k: keyof T, label: string, right = false) => (
+    <th onClick={() => setS((p) => ({ k, d: p.k === k ? (p.d === 1 ? -1 : 1) : 1 }))} className={`px-3 py-2 text-[11.5px] font-semibold whitespace-nowrap cursor-pointer select-none ${right ? "text-right" : "text-left"}`}>
+      <span className="inline-flex items-center gap-1">{label}{s.k === k ? (s.d === 1 ? " ↑" : " ↓") : <ArrowUpDown size={10} className="opacity-40" />}</span></th>);
+  return { sorted, th };
+}
 
 export function StockSerials({ branch, tick, onTrace }: { branch: string; tick: number; onTrace: (t: TraceTarget) => void }) {
+  const [prod, setProd] = useState<PRow | null>(null);
+  return prod ? <SnTable p={prod} branch={branch} tick={tick} onTrace={onTrace} onBack={() => setProd(null)} /> : <ProductTable branch={branch} tick={tick} onOpen={setProd} />;
+}
+
+function ProductTable({ branch, tick, onOpen }: { branch: string; tick: number; onOpen: (p: PRow) => void }) {
   const { L, locale } = useI18n();
-  const [status, setStatus] = useState(ACTIVE), [q, setQ] = useState(""), [qd, setQd] = useState("");
-  const [d, setD] = useState<Group[] | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<Set<string>>(new Set()), [onlyGap, setOnlyGap] = useState(false), [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null), [working, setWorking] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setQd(q.trim()), 350); return () => clearTimeout(t); }, [q]);
+  const [d, setD] = useState<PRow[] | null>(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState<"all" | "gap" | "here" | "sold">("all");
   useEffect(() => {
-    let alive = true; setBusy(true); setErr("");
-    void fetch(`/api/admin/stock-report?kind=serials&status=${status}${branch ? `&branch=${branch}` : ""}${qd ? `&q=${encodeURIComponent(qd)}` : ""}`, { cache: "no-store" })
-      .then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) setD(j.groups); }).catch((e) => alive && setErr(String(e instanceof Error ? e.message : e))).finally(() => alive && setBusy(false));
+    let alive = true; setD(null); setErr("");
+    void fetch(`/api/admin/stock-report?kind=sn_products${branch ? `&branch=${branch}` : ""}`, { cache: "no-store" }).then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) setD(j.rows); }).catch((e) => alive && setErr(String(e instanceof Error ? e.message : e)));
     return () => { alive = false; };
-  }, [branch, status, qd, tick]);
-  const groups = useMemo(() => (d ?? []).filter((g) => !onlyGap || g.in_stock !== g.on_hand), [d, onlyGap]);
-  const total = groups.reduce((s, g) => s + g.serials.length, 0), gaps = (d ?? []).filter((g) => g.in_stock !== g.on_hand).length;
-  const key = (g: Group) => `${g.product_id}|${g.branch_id}`;
-  const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "—");
-  const stLabel = (s: string) => ({ in_stock: L("ในคลัง", "In stock", "在库"), reserved: L("จองแล้ว", "Reserved", "预留"), defective: L("ชำรุด/พักตรวจ", "Defective", "损坏"), sold: L("ขายแล้ว", "Sold", "已售"), transferred: L("โอนออก", "Transferred", "调出"), returned: L("รับคืน", "Returned", "退回") }[s] ?? s);
-  const stTone = (s: string) => ({ in_stock: "bg-ok/12 text-ok", reserved: "bg-lavender text-[#4B3A8C]", defective: "bg-danger/12 text-danger", sold: "bg-surface2 text-muted", transferred: "bg-sky-100 text-sky-800", returned: "bg-warn/15 text-warn" }[s] ?? "bg-surface2");
-
-  const flat = () => groups.flatMap((g) => g.serials.map((s) => ({ ...s, branch: g.branch_code, sku: g.sku, name: g.name })));
-  const exportXls = () => downloadExcel(stampFilename("serial-register"), [{ key: "branch", label: L("สาขา", "Branch", "门店") }, { key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "serial_no", label: "SN" },
-    { key: "status", label: L("สถานะ", "Status", "状态"), map: (r: Sn) => stLabel(r.status) }, { key: "received_at", label: L("รับเข้า", "Received", "入库"), map: (r: Sn) => fmt(r.received_at) }, { key: "age_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "order_no", label: L("บิล", "Bill", "单号") }], flat());
-  // ใบนับราย SN สำหรับพิมพ์ (ช่องติ๊ก พบ/ไม่พบ + เขียน SN ที่เจอเกิน)
-  const printSheet = () => {
-    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
-    const body = groups.map((g) => `<h3>${esc(g.branch_code)} · ${esc(g.sku)} — ${esc(g.name)}</h3><p class="m">${L(`ยอดในระบบ ${g.on_hand} ชิ้น · SN ในคลัง ${g.in_stock} ตัว`, `System on-hand ${g.on_hand} · serials ${g.in_stock}`, `System on-hand ${g.on_hand} · serials ${g.in_stock}`)}</p>
-      <table><tr><th>#</th><th>SN</th><th>${L("สถานะในระบบ", "System status", "系统状态")}</th><th>${L("รับเข้า", "Received", "入库")}</th><th>${L("พบ", "Found", "找到")}</th><th>${L("ไม่พบ", "Missing", "未找到")}</th><th>${L("หมายเหตุ", "Note", "备注")}</th></tr>
-      ${g.serials.map((s, i) => `<tr><td>${i + 1}</td><td class="sn">${esc(s.serial_no)}</td><td>${esc(stLabel(s.status))}</td><td>${esc(fmt(s.received_at))}</td><td class="c">☐</td><td class="c">☐</td><td></td></tr>`).join("")}
-      ${Array.from({ length: 3 }, () => `<tr><td></td><td class="sn">${L("SN ที่เจอเพิ่ม:", "Extra SN found:", "额外SN:")} ______________</td><td></td><td></td><td></td><td></td><td></td></tr>`).join("")}</table>`).join("");
-    const w = window.open("", "_blank"); if (!w) return;
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${L("ใบนับสต๊อกราย SN", "Serial count sheet", "SN盘点单")}</title><style>body{font-family:system-ui,sans-serif;font-size:12px;margin:24px}h1{font-size:18px}h3{font-size:14px;margin:18px 0 2px}.m{color:#666;margin:0 0 6px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#132436;color:#fff}.sn{font-family:monospace;font-size:12.5px}.c{text-align:center;font-size:15px}@media print{h3{page-break-after:avoid}table{page-break-inside:auto}}</style></head><body>
-      <h1>${L("ใบนับสต๊อกราย SN", "Serial count sheet", "SN盘点单")}</h1><p>${L("พิมพ์เมื่อ", "Printed", "打印")} ${new Date().toLocaleString(locale === "th" ? "th-TH" : "en-GB")} · ${L(`${groups.length} รายการสินค้า · ${total} SN`, `${groups.length} products · ${total} serials`, `${groups.length} products · ${total} serials`)} · ${L("ผู้นับ", "Counted by", "盘点人")} ____________ ${L("ผู้ตรวจ", "Checked by", "复核人")} ____________</p>${body}<script>window.print()</script></body></html>`);
-    w.document.close();
-  };
-  const openCount = async () => {
-    if (!branch) return; setWorking(true); setMsg(null);
-    try {
-      const ids = [...new Set(groups.filter((g) => g.branch_id === branch).map((g) => g.product_id))];
-      const r = await fetch("/api/pos/count", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", branch_id: branch, scope_type: "products", scope: { product_ids: ids }, mode: "cutoff", blind: true, note: L("นับราย SN จากทะเบียน SN", "Serial count from register", "SN盘点") }) });
-      const j = await r.json(); if (!r.ok) throw Error(j.error);
-      setMsg({ ok: true, t: L(`สร้างใบนับ ${j.count_no ?? ""} (${ids.length} สินค้า) — นับที่หน้าร้าน › นับสต๊อก สแกน SN ทีละตัว`, `Count ${j.count_no ?? ""} created — scan serials in POS › Stock count`, `已创建盘点单`) });
-    } catch (e) { setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) }); } finally { setWorking(false); }
-  };
-  const chip = (v: string, t: string) => <button onClick={() => setStatus(v)} className={`h-8 px-3 rounded-[10px] text-[12px] ${status === v ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{t}</button>;
-
+  }, [branch, tick]);
+  const rows = useMemo(() => (d ?? []).filter((r) => {
+    const t = q.trim().toLowerCase(); if (t && !`${r.sku} ${r.name} ${r.brand}`.toLowerCase().includes(t)) return false;
+    return f === "all" ? true : f === "gap" ? r.diff !== 0 : f === "here" ? r.here > 0 : r.sold > 0;
+  }), [d, q, f]);
+  const { sorted, th } = useSort<PRow>(rows, "sku");
+  const chip = (v: typeof f, t: string, n: number) => <button onClick={() => setF(v)} className={`h-8 px-3 rounded-[10px] text-[12px] ${f === v ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{t} <span className="tnum">{n}</span></button>;
+  const all = d ?? [];
+  const xls = () => downloadExcel(stampFilename("serials-by-product"), [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "brand", label: L("แบรนด์", "Brand", "品牌") }, { key: "total", label: L("SN ทั้งหมด", "All serials", "全部SN") },
+    { key: "in_stock", label: L("ในคลัง", "In stock", "在库") }, { key: "reserved", label: L("จอง", "Reserved", "预留") }, { key: "defective", label: L("ชำรุด", "Defective", "损坏") }, { key: "sold", label: L("ขายแล้ว", "Sold", "已售") }, { key: "transferred", label: L("โอนออก", "Transferred", "调出") }, { key: "returned", label: L("รับคืน", "Returned", "退回") },
+    { key: "branches", label: L("อยู่ที่สาขา", "At branches", "所在门店"), map: (r: PRow) => r.branches.join(", ") }, { key: "on_hand", label: L("ยอดในระบบ", "On hand", "系统库存") }, { key: "diff", label: L("ต่าง (ยอด − SN)", "Diff (on hand − serials)", "差异") }], sorted);
+  const n = (v: number, tone = "") => <span className={`tnum ${v ? tone : "text-muted/50"}`}>{formatInt(v)}</span>;
+  if (err) return <p className="text-sm text-danger">{err}</p>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SN / SKU / ชื่อสินค้า", "Search SN / SKU / product", "搜索SN/SKU")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
-        <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{chip(ACTIVE, L("อยู่ในสาขา", "At branch", "在店"))}{chip("in_stock", L("พร้อมขาย", "Sellable", "可售"))}{chip("defective", L("ชำรุด", "Defective", "损坏"))}{chip("sold", L("ขายแล้ว", "Sold", "已售"))}{chip("all", L("ทั้งหมด", "All", "全部"))}</div>
-        <label className="text-[12px] text-muted inline-flex items-center gap-1.5"><input type="checkbox" checked={onlyGap} onChange={(e) => setOnlyGap(e.target.checked)} className="accent-[#132436]" />{L(`เฉพาะที่ SN ไม่เท่ายอด (${gaps})`, `Only mismatches (${gaps})`, `仅不符 (${gaps})`)}</label>
-        {busy ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
+        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสินค้า / SKU / แบรนด์", "Search product / SKU / brand", "搜索")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
+        <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}{chip("here", L("มีในคลัง", "In stock", "有库存"), all.filter((r) => r.here > 0).length)}{chip("sold", L("มีขายแล้ว", "Has sold", "有售出"), all.filter((r) => r.sold > 0).length)}{chip("gap", L("SN ไม่เท่ายอด", "Mismatch", "不符"), all.filter((r) => r.diff !== 0).length)}</div>
+        {!d ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
+        <button onClick={xls} disabled={!sorted.length} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+      </div>
+      <p className="text-[12px] text-muted">{L("กดที่สินค้าเพื่อดู SN ทุกตัว ว่าอยู่สาขาไหน สถานะอะไร ขายเมื่อไร", "Click a product to see every serial — where it is, its status, when it sold", "点击商品查看每个SN")}</p>
+      <div className="rounded-2xl border border-line bg-surface overflow-auto max-h-[68vh]">
+        <table className="w-full min-w-[1100px] text-[12.5px] border-separate border-spacing-0">
+          <thead className="sticky top-0 z-10 bg-brand text-white"><tr>
+            {th("sku", L("สินค้า", "Product", "商品"))}{th("brand", L("แบรนด์", "Brand", "品牌"))}{th("total", L("SN ทั้งหมด", "All", "全部"), true)}
+            <th className="px-3 py-2 text-[11.5px] font-semibold text-right bg-[#2FA27B]">{L("ในคลัง", "In stock", "在库")}</th>{th("reserved", L("จอง", "Reserved", "预留"), true)}{th("defective", L("ชำรุด", "Defective", "损坏"), true)}
+            <th className="px-3 py-2 text-[11.5px] font-semibold text-right bg-[#E26D5A]">{L("ขายแล้ว", "Sold", "已售")}</th>{th("transferred", L("โอนออก", "Transferred", "调出"), true)}{th("returned", L("รับคืน", "Returned", "退回"), true)}
+            <th className="px-3 py-2 text-[11.5px] font-semibold text-left">{L("อยู่ที่สาขา", "At branches", "所在门店")}</th>{th("on_hand", L("ยอดในระบบ", "On hand", "系统库存"), true)}{th("diff", L("ต่าง", "Diff", "差异"), true)}{th("last_move", L("เคลื่อนไหวล่าสุด", "Last change", "最近变动"))}
+          </tr></thead>
+          <tbody>{sorted.map((r) => (
+            <tr key={r.product_id} onClick={() => onOpen(r)} className="cursor-pointer hover:bg-surface2/60">
+              <td className="px-3 py-2 border-b border-line/60"><span className="flex items-center gap-2 min-w-0"><span className="h-9 w-9 rounded-md overflow-hidden bg-surface2 shrink-0"><SkuImage sku={r.sku} src={r.image_url} className="h-full w-full" iconSize={13} /></span>
+                <span className="min-w-0"><span className="block truncate max-w-[260px] font-medium" translate="no">{r.name}</span><span className="block text-[10.5px] font-mono text-muted">{r.sku}</span></span></span></td>
+              <td className="px-3 py-2 border-b border-line/60 text-brand font-semibold">{r.brand || "—"}</td>
+              <td className="px-3 py-2 border-b border-line/60 text-right font-semibold">{n(r.total)}</td>
+              <td className="px-3 py-2 border-b border-line/60 text-right bg-ok/5 font-semibold">{n(r.in_stock, "text-ok")}</td><td className="px-3 py-2 border-b border-line/60 text-right">{n(r.reserved)}</td><td className="px-3 py-2 border-b border-line/60 text-right">{n(r.defective, "text-danger")}</td>
+              <td className="px-3 py-2 border-b border-line/60 text-right bg-danger/5 font-semibold">{n(r.sold, "text-[#C2410C]")}</td><td className="px-3 py-2 border-b border-line/60 text-right">{n(r.transferred)}</td><td className="px-3 py-2 border-b border-line/60 text-right">{n(r.returned)}</td>
+              <td className="px-3 py-2 border-b border-line/60"><span className="flex flex-wrap gap-1">{r.branches.length ? r.branches.map((b) => <span key={b} className="px-1.5 rounded-full border border-line text-[11px]">{b}</span>) : <span className="text-muted">—</span>}</span></td>
+              <td className="px-3 py-2 border-b border-line/60 text-right tnum">{formatInt(r.on_hand)}</td>
+              <td className="px-3 py-2 border-b border-line/60 text-right">{r.diff ? <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-warn/15 text-warn tnum inline-flex items-center gap-1"><AlertTriangle size={10} />{r.diff > 0 ? "+" : ""}{formatInt(r.diff)}</span> : <span className="text-ok text-[11px]">✓</span>}</td>
+              <td className="px-3 py-2 border-b border-line/60 text-muted whitespace-nowrap">{r.last_move ? new Date(r.last_move).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</td>
+            </tr>))}</tbody>
+        </table>
+        {d && !sorted.length ? <p className="py-10 text-center text-sm text-muted">{L("ไม่มีสินค้าที่มี SN ตามเงื่อนไข", "No serialized products match", "无匹配")}</p> : null}
+      </div>
+      <p className="text-[11.5px] text-muted">{L("ต่าง = ยอดในระบบ − SN ที่อยู่ในสาขา (ในคลัง+จอง+ชำรุด) · ไม่ใช่ 0 แปลว่าควรนับ/สแกน SN ให้ครบ", "Diff = on hand − serials at branch · non-zero means a count is needed", "差异≠0需盘点")}</p>
+    </div>
+  );
+}
+
+function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string; tick: number; onTrace: (t: TraceTarget) => void; onBack: () => void }) {
+  const { L, locale } = useI18n();
+  const [rows, setRows] = useState<SRow[] | null>(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [st, setSt] = useState("all"), [br, setBr] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null), [working, setWorking] = useState(false);
+  useEffect(() => {
+    let alive = true; setRows(null); setErr("");
+    void fetch(`/api/admin/stock-report?kind=serials&status=all&product=${p.product_id}${branch ? `&branch=${branch}` : ""}`, { cache: "no-store" })
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) setRows((j.groups as { branch_id: string | null; branch_code: string; serials: Sn[] }[]).flatMap((g) => g.serials.map((s) => ({ ...s, branch_id: g.branch_id, branch_code: g.branch_code })))); })
+      .catch((e) => alive && setErr(String(e instanceof Error ? e.message : e)));
+    return () => { alive = false; };
+  }, [p.product_id, branch, tick]);
+  const stLabel = (s: string) => ({ in_stock: L("ในคลัง (พร้อมขาย)", "In stock", "在库"), reserved: L("จองแล้ว", "Reserved", "预留"), defective: L("ชำรุด / พักตรวจ", "Defective", "损坏"), sold: L("ขายแล้ว", "Sold", "已售"), transferred: L("โอนออก / ระหว่างทาง", "Transferred", "调出"), returned: L("รับคืน", "Returned", "退回") }[s] ?? s);
+  const stTone = (s: string) => ({ in_stock: "bg-ok/12 text-ok", reserved: "bg-lavender text-[#4B3A8C]", defective: "bg-danger/12 text-danger", sold: "bg-[#FDE8E3] text-[#C2410C]", transferred: "bg-sky-100 text-sky-800", returned: "bg-warn/15 text-warn" }[s] ?? "bg-surface2");
+  const where = (r: SRow) => r.status === "sold" ? L(`ขายจากสาขา ${r.branch_code}`, `Sold at ${r.branch_code}`, `售自 ${r.branch_code}`) : r.status === "transferred" ? L(`โอนออกจาก ${r.branch_code}`, `Sent from ${r.branch_code}`, `调出自 ${r.branch_code}`) : r.branch_code ? L(`อยู่ที่ ${r.branch_code}`, `At ${r.branch_code}`, `在 ${r.branch_code}`) : L("ไม่ผูกสาขา", "No branch", "无门店");
+  const fmt = (iso: string | null, time = false) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) }) : "—");
+  const list = useMemo(() => (rows ?? []).filter((r) => (st === "all" || (st === "here" ? ["in_stock", "reserved", "defective"].includes(r.status) : r.status === st)) && (!br || r.branch_code === br) && (!q.trim() || r.serial_no.toLowerCase().includes(q.trim().toLowerCase()) || (r.order_no ?? "").toLowerCase().includes(q.trim().toLowerCase()))), [rows, st, br, q]);
+  const { sorted, th } = useSort<SRow>(list, "serial_no");
+  const count = (s: string) => (rows ?? []).filter((r) => (s === "here" ? ["in_stock", "reserved", "defective"].includes(r.status) : r.status === s)).length;
+  const codes = [...new Set((rows ?? []).map((r) => r.branch_code).filter(Boolean))].sort();
+  const chip = (v: string, t: string, nn: number) => <button onClick={() => setSt(v)} className={`h-8 px-3 rounded-[10px] text-[12px] ${st === v ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{t} <span className="tnum">{nn}</span></button>;
+  const xls = () => downloadExcel(stampFilename(`serials-${p.sku}`), [{ key: "serial_no", label: "SN" }, { key: "status", label: L("สถานะ", "Status", "状态"), map: (r: SRow) => stLabel(r.status) }, { key: "where", label: L("อยู่ที่ / ขายจาก", "Location", "位置"), map: (r: SRow) => where(r) }, { key: "branch_code", label: L("สาขา", "Branch", "门店") },
+    { key: "received_at", label: L("รับเข้า", "Received", "入库"), map: (r: SRow) => fmt(r.received_at, true) }, { key: "age_days", label: L("อายุในคลัง (วัน)", "Age (days)", "库龄") }, { key: "sold_at", label: L("ขายเมื่อ", "Sold at", "售出"), map: (r: SRow) => fmt(r.sold_at, true) }, { key: "order_no", label: L("เลขบิล", "Bill", "单号") },
+    { key: "updated_at", label: L("เคลื่อนไหวล่าสุด", "Last change", "最近变动"), map: (r: SRow) => fmt(r.updated_at, true) }, { key: "note", label: L("หมายเหตุ", "Note", "备注"), map: (r: SRow) => (/^reconcile/i.test(r.note ?? "") ? "ปรับตาม JST" : r.note ?? "") }], sorted);
+  const printSheet = () => {
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    const here = sorted.filter((r) => ["in_stock", "reserved", "defective"].includes(r.status));
+    const w = window.open("", "_blank"); if (!w) return;
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(p.sku)}</title><style>body{font-family:system-ui,sans-serif;font-size:12px;margin:24px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#132436;color:#fff}.sn{font-family:monospace;font-size:12.5px}.c{text-align:center;font-size:15px}</style></head><body>
+      <h2>${L("ใบนับสต๊อกราย SN", "Serial count sheet", "SN盘点单")} · ${esc(p.sku)} — ${esc(p.name)}</h2><p>${L("พิมพ์เมื่อ", "Printed", "打印")} ${new Date().toLocaleString("th-TH")} · ${L(`SN ที่ควรอยู่ในสาขา ${here.length} ตัว`, `${here.length} serials expected`, `${here.length} 个`)} · ${L("ผู้นับ", "Counted by", "盘点人")} __________ ${L("ผู้ตรวจ", "Checked by", "复核")} __________</p>
+      <table><tr><th>#</th><th>SN</th><th>${L("สาขา", "Branch", "门店")}</th><th>${L("สถานะในระบบ", "System status", "状态")}</th><th>${L("พบ", "Found", "有")}</th><th>${L("ไม่พบ", "Missing", "无")}</th><th>${L("หมายเหตุ", "Note", "备注")}</th></tr>
+      ${here.map((r, i) => `<tr><td>${i + 1}</td><td class="sn">${esc(r.serial_no)}</td><td>${esc(r.branch_code)}</td><td>${esc(stLabel(r.status))}</td><td class="c">☐</td><td class="c">☐</td><td></td></tr>`).join("")}
+      ${Array.from({ length: 5 }, () => `<tr><td></td><td class="sn">${L("SN ที่เจอเพิ่ม", "Extra SN", "额外SN")}: ____________</td><td></td><td></td><td></td><td></td><td></td></tr>`).join("")}</table><script>window.print()</script></body></html>`);
+    w.document.close();
+  };
+  const openCount = async () => {
+    const b = branch || (rows ?? []).find((r) => r.branch_code === br)?.branch_id; if (!b) return;
+    setWorking(true); setMsg(null);
+    try { const r = await fetch("/api/pos/count", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "open", branch_id: b, scope_type: "products", scope: { product_ids: [p.product_id] }, mode: "cutoff", blind: true, note: L(`นับราย SN: ${p.sku}`, `Serial count: ${p.sku}`, `SN盘点: ${p.sku}`) }) });
+      const j = await r.json(); if (!r.ok) throw Error(j.error); setMsg({ ok: true, t: L(`สร้างใบนับ ${j.count_no ?? ""} แล้ว — สแกน SN ทีละกล่องที่หน้าร้าน › นับสต๊อก`, `Count ${j.count_no ?? ""} created`, `已创建`) });
+    } catch (e) { setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) }); } finally { setWorking(false); }
+  };
+  const canCount = !!branch || !!br;
+  // หมายเหตุจากระบบ → ภาษาคน
+  const noteText = (n: string | null) => !n ? "" : /^reconcile/i.test(n) ? L("ยืนยัน/ปรับตามคลังกลาง (JST)", "Synced with JST", "与JST同步") : /^TF-/i.test(n) ? L(`โอนย้าย ${n.split(" ")[0]}`, `Transfer ${n.split(" ")[0]}`, `调拨 ${n.split(" ")[0]}`) : n;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <button onClick={onBack} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><ArrowLeft size={14} />{L("กลับรายสินค้า", "Back to products", "返回")}</button>
+        <span className="h-11 w-11 rounded-xl overflow-hidden bg-surface2"><SkuImage sku={p.sku} src={p.image_url} className="h-full w-full" iconSize={16} /></span>
+        <div className="min-w-0"><p className="text-[15px] font-semibold truncate" translate="no">{p.name}</p><p className="text-[11.5px] font-mono text-muted">{p.sku} · <span className="font-sans text-brand font-semibold">{p.brand}</span></p></div>
+        <div className="ml-auto flex flex-wrap gap-1.5 text-[12px]">
+          <span className="px-2.5 py-1 rounded-lg bg-ok/10 text-ok">{L("อยู่ในสาขา", "At branch", "在店")} <b>{formatInt(count("here"))}</b></span>
+          <span className="px-2.5 py-1 rounded-lg bg-[#FDE8E3] text-[#C2410C]">{L("ขายแล้ว", "Sold", "已售")} <b>{formatInt(count("sold"))}</b></span>
+          <span className="px-2.5 py-1 rounded-lg bg-surface2">{L("ยอดในระบบ", "On hand", "系统库存")} <b>{formatInt(p.on_hand)}</b></span>
+          {p.diff ? <span className="px-2.5 py-1 rounded-lg bg-warn/15 text-warn inline-flex items-center gap-1"><AlertTriangle size={12} />{L(`ต่าง ${p.diff}`, `diff ${p.diff}`, `差 ${p.diff}`)}</span> : null}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-64"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SN / เลขบิล", "Search SN / bill", "搜索SN/单号")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
+        <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">{chip("all", L("ทั้งหมด", "All", "全部"), (rows ?? []).length)}{chip("here", L("อยู่ในสาขา", "At branch", "在店"), count("here"))}{chip("in_stock", L("พร้อมขาย", "Sellable", "可售"), count("in_stock"))}{chip("defective", L("ชำรุด", "Defective", "损坏"), count("defective"))}{chip("sold", L("ขายแล้ว", "Sold", "已售"), count("sold"))}{chip("transferred", L("โอนออก", "Transferred", "调出"), count("transferred"))}</div>
+        {!branch && codes.length > 1 ? <select value={br} onChange={(e) => setBr(e.target.value)} className="h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]"><option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>{codes.map((c) => <option key={c} value={c}>{c}</option>)}</select> : null}
+        {!rows ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
         <span className="ml-auto flex flex-wrap gap-1.5">
-          <button onClick={exportXls} disabled={!total} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
-          <button onClick={printSheet} disabled={!total} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Printer size={13} />{L("พิมพ์ใบนับ SN", "Print count sheet", "打印盘点单")}</button>
-          <button onClick={() => void openCount()} disabled={!branch || !groups.length || working} title={branch ? undefined : L("เลือกสาขาก่อน", "Pick a branch first", "先选门店")} className="h-9 px-3 rounded-xl bg-brand text-white text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40">{working ? <Loader2 size={13} className="animate-spin" /> : <ClipboardList size={13} />}{L("สร้างใบนับ SN ในระบบ", "Open serial count", "创建SN盘点")}</button>
+          <button onClick={xls} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+          <button onClick={printSheet} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Printer size={13} />{L("พิมพ์ใบนับ", "Print count sheet", "打印盘点单")}</button>
+          <button onClick={() => void openCount()} disabled={!canCount || working} title={canCount ? undefined : L("เลือกสาขาก่อน", "Pick a branch first", "先选门店")} className="h-9 px-3 rounded-xl bg-brand text-white text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40">{working ? <Loader2 size={13} className="animate-spin" /> : <ClipboardList size={13} />}{L("สร้างใบนับ SN", "Open serial count", "创建盘点")}</button>
         </span>
       </div>
-      {!branch ? <p className="text-[11.5px] text-muted">{L("เลือกสาขาด้านบนเพื่อสร้างใบนับในระบบ · ดูรวมทุกสาขาได้", "Pick a branch above to open a count · all branches can be viewed", "选择门店以创建盘点")}</p> : null}
       {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/8 text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
       {err ? <p className="text-sm text-danger">{err}</p> : null}
-      <p className="text-[12px] text-muted">{L(`${formatInt(groups.length)} รายการ (สินค้า × สาขา) · ${formatInt(total)} SN`, `${formatInt(groups.length)} product × branch · ${formatInt(total)} serials`, `${groups.length} 组 · ${total} SN`)}</p>
-      <div className="rounded-2xl border border-line bg-surface divide-y divide-line/70 overflow-hidden">
-        {groups.map((g) => { const k = key(g), isOpen = open.has(k) || groups.length <= 3, gap = g.in_stock !== g.on_hand; return (
-          <div key={k}>
-            <button onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} className="w-full flex flex-wrap items-center gap-3 px-3 py-2.5 text-left hover:bg-surface2/60">
-              {isOpen ? <ChevronDown size={14} className="text-muted" /> : <ChevronRight size={14} className="text-muted" />}
-              <span className="h-9 w-9 rounded-md overflow-hidden bg-surface2 shrink-0"><SkuImage sku={g.sku} src={g.image_url} className="h-full w-full" iconSize={13} /></span>
-              <span className="min-w-0 flex-1"><span className="block text-[13px] font-medium truncate" translate="no">{g.name}</span><span className="block text-[11px] font-mono text-muted truncate">{g.sku}</span></span>
-              <span className="px-2 py-0.5 rounded-full border border-line text-[12px] font-semibold">{g.branch_code || L("ไม่ผูกสาขา", "No branch", "无门店")}</span>
-              <span className="text-[12px] tnum">{L("SN ในคลัง", "Serials here", "在库SN")} <b>{formatInt(g.in_stock)}</b> · {L("ยอดในระบบ", "On hand", "系统库存")} <b>{formatInt(g.on_hand)}</b></span>
-              {gap ? <span className="px-2 py-0.5 rounded-full text-[11px] bg-warn/15 text-warn inline-flex items-center gap-1"><AlertTriangle size={11} />{L(`ต่าง ${formatInt(g.on_hand - g.in_stock)}`, `diff ${formatInt(g.on_hand - g.in_stock)}`, `差 ${g.on_hand - g.in_stock}`)}</span> : <span className="px-2 py-0.5 rounded-full text-[11px] bg-ok/12 text-ok">✓ {L("ตรงยอด", "matches", "一致")}</span>}
-            </button>
-            {isOpen ? (
-              <div className="px-4 pb-3 pt-1 bg-surface2/30">
-                <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))" }}>
-                  {g.serials.map((s) => (
-                    <div key={s.serial_no} role="button" tabIndex={0} onClick={() => onTrace({ kind: "serial", sn: s.serial_no })} className="cursor-pointer rounded-lg border border-line bg-surface px-2.5 py-1.5 hover:border-brand">
-                      <div className="flex items-center gap-1.5"><span className="font-mono text-[12.5px] font-semibold truncate mr-auto">{s.serial_no}</span><span className={`px-1.5 rounded-full text-[10.5px] ${stTone(s.status)}`}>{stLabel(s.status)}</span></div>
-                      <div className="text-[11px] text-muted flex items-center gap-1.5">{L("รับ", "in", "入")} {fmt(s.received_at)}{s.age_days != null ? ` · ${L(`${s.age_days} วัน`, `${s.age_days} d`, `${s.age_days}天`)}` : ""}{s.order_no ? <> · <DocLink no={s.order_no} table="orders" /></> : null}</div>
-                    </div>))}
-                </div>
-                {gap ? <p className="mt-2 text-[11.5px] text-warn">{L(`ยอดในระบบ ${g.on_hand} แต่มี SN ในคลัง ${g.in_stock} — ตอนนับให้สแกน SN ทุกกล่อง SN ที่ไม่อยู่ในรายการนี้ให้จดเพิ่ม`, `On hand ${g.on_hand} vs ${g.in_stock} serials — scan every box when counting and note extras`, `清点时逐个扫描`)}</p> : null}
-              </div>) : null}
-          </div>); })}
-        {d && !groups.length ? <p className="py-10 text-center text-sm text-muted">{L("ไม่พบ SN ตามเงื่อนไข", "No serials found", "未找到SN")}</p> : null}
+      <div className="rounded-2xl border border-line bg-surface overflow-auto max-h-[64vh]">
+        <table className="w-full min-w-[1150px] text-[12.5px] border-separate border-spacing-0">
+          <thead className="sticky top-0 z-10 bg-brand text-white"><tr>
+            <th className="px-3 py-2 text-[11.5px] w-10">#</th>{th("serial_no", "SN")}{th("status", L("สถานะ", "Status", "状态"))}{th("branch_code", L("อยู่ที่ / ขายจาก", "Location", "位置"))}{th("received_at", L("รับเข้า", "Received", "入库"))}{th("age_days", L("อายุในคลัง", "Age", "库龄"), true)}
+            {th("sold_at", L("ขายเมื่อ", "Sold at", "售出"))}{th("order_no", L("เลขบิล", "Bill", "单号"))}{th("updated_at", L("เคลื่อนไหวล่าสุด", "Last change", "最近变动"))}<th className="px-3 py-2 text-[11.5px] text-left">{L("หมายเหตุ", "Note", "备注")}</th>
+          </tr></thead>
+          <tbody>{sorted.map((r, i) => (
+            <tr key={`${r.serial_no}${i}`} className="hover:bg-surface2/60">
+              <td className="px-3 py-1.5 border-b border-line/60 text-[10.5px] text-muted tnum">{i + 1}</td>
+              <td className="px-3 py-1.5 border-b border-line/60"><button onClick={() => onTrace({ kind: "serial", sn: r.serial_no })} className="font-mono font-semibold text-brand hover:underline" title={L("ดูเส้นทางของชิ้นนี้", "View this unit's journey", "查看轨迹")}>{r.serial_no}</button></td>
+              <td className="px-3 py-1.5 border-b border-line/60"><span className={`px-2 py-0.5 rounded-full text-[11px] whitespace-nowrap ${stTone(r.status)}`}>{stLabel(r.status)}</span></td>
+              <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap">{where(r)}</td>
+              <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap text-muted">{fmt(r.received_at, true)}</td>
+              <td className="px-3 py-1.5 border-b border-line/60 text-right tnum">{r.age_days != null ? L(`${r.age_days} วัน`, `${r.age_days} d`, `${r.age_days}天`) : "—"}</td>
+              <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap text-muted">{fmt(r.sold_at, true)}</td>
+              <td className="px-3 py-1.5 border-b border-line/60"><DocLink no={r.order_no} table="orders" /></td>
+              <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap text-muted">{fmt(r.updated_at, true)}</td>
+              <td className="px-3 py-1.5 border-b border-line/60 text-muted max-w-[220px] truncate" title={r.note ?? ""}>{noteText(r.note)}</td>
+            </tr>))}</tbody>
+        </table>
+        {rows && !sorted.length ? <p className="py-10 text-center text-sm text-muted">{L("ไม่มี SN ตามเงื่อนไข", "No serials match", "无匹配")}</p> : null}
       </div>
     </div>
   );

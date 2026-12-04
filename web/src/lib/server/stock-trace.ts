@@ -245,10 +245,10 @@ export async function stockReport(sb: SB, kind: "overview" | "branches", scope: 
 }
 
 /** ทะเบียน SN รายตัว (ใช้นับสต๊อกราย SN): สาขา × สินค้า × SN พร้อมสถานะ/วันรับ/อายุ + เทียบจำนวน SN กับยอดคงเหลือ */
-export type SerialGroup = { product_id: string; branch_id: string | null; branch_code: string; sku: string; name: string; image_url: string | null; on_hand: number; in_stock: number; serials: { serial_no: string; status: string; received_at: string | null; age_days: number | null; sold_at: string | null; order_no: string | null }[] };
+export type SerialGroup = { product_id: string; branch_id: string | null; branch_code: string; sku: string; name: string; image_url: string | null; on_hand: number; in_stock: number; serials: { serial_no: string; status: string; received_at: string | null; age_days: number | null; sold_at: string | null; order_no: string | null; updated_at: string; note: string | null }[] };
 export async function serialRegister(sb: SB, scope: string[] | null, opt: { statuses: string[] | null; q: string; product: string | null }): Promise<{ groups: SerialGroup[] }> {
-  const sers = await pageAll<{ serial_no: string; status: string; branch_id: string | null; product_id: string; received_at: string | null; sold_at: string | null; sold_order_id: string | null; updated_at: string }>((f, t) => {
-    let q = sb.from("serials").select("serial_no,status,branch_id,product_id,received_at,sold_at,sold_order_id,updated_at").order("product_id").order("serial_no").range(f, t);
+  const sers = await pageAll<{ serial_no: string; status: string; branch_id: string | null; product_id: string; received_at: string | null; sold_at: string | null; sold_order_id: string | null; updated_at: string; note: string | null }>((f, t) => {
+    let q = sb.from("serials").select("serial_no,status,branch_id,product_id,received_at,sold_at,sold_order_id,updated_at,note").order("product_id").order("serial_no").range(f, t);
     if (scope) q = q.in("branch_id", scope);
     if (opt.statuses?.length) q = q.in("status", opt.statuses);
     if (opt.product) q = q.eq("product_id", opt.product);
@@ -279,8 +279,38 @@ export async function serialRegister(sb: SB, scope: string[] | null, opt: { stat
     if (!g) { const p = P.get(s.product_id); g = { product_id: s.product_id, branch_id: s.branch_id, branch_code: s.branch_id ? code.get(s.branch_id) ?? "" : "", sku: p?.sku ?? "", name: p?.name_th ?? "", image_url: p?.image_url ?? null,
       on_hand: Number(levels.find((l) => l.product_id === s.product_id && l.branch_id === s.branch_id)?.qty_on_hand ?? 0), in_stock: 0, serials: [] }; groups.set(k, g); }
     if (["in_stock", "reserved", "defective"].includes(s.status)) g.in_stock++;
-    g.serials.push({ serial_no: s.serial_no, status: s.status, received_at: s.received_at, age_days: ["in_stock", "reserved", "defective"].includes(s.status) ? days(s.received_at) : null, sold_at: s.sold_at, order_no: s.sold_order_id ? ord.get(s.sold_order_id) ?? null : null });
+    g.serials.push({ serial_no: s.serial_no, status: s.status, received_at: s.received_at, age_days: ["in_stock", "reserved", "defective"].includes(s.status) ? days(s.received_at) : null, sold_at: s.sold_at, order_no: s.sold_order_id ? ord.get(s.sold_order_id) ?? null : null, updated_at: s.updated_at, note: s.note });
   }
   list = [];
   return { groups: [...groups.values()].sort((a, b) => a.branch_code.localeCompare(b.branch_code) || a.sku.localeCompare(b.sku)) };
+}
+
+/** ทะเบียน SN ชั้นที่ 1: สรุปรายสินค้า — จำนวน SN แยกสถานะ + สาขาที่มี SN อยู่ + เทียบยอดคงเหลือ */
+export async function snProducts(sb: SB, scope: string[] | null) {
+  const sers = await pageAll<{ product_id: string; status: string; branch_id: string | null; updated_at: string }>((f, t) => {
+    let q = sb.from("serials").select("product_id,status,branch_id,updated_at").order("product_id").order("serial_no").range(f, t);
+    if (scope) q = q.in("branch_id", scope);
+    return q;
+  });
+  const pids = [...new Set(sers.map((s) => s.product_id))];
+  const [prods, levels] = await Promise.all([
+    pids.length ? pageAll<{ id: string; sku: string; name_th: string; image_url: string | null; brand_id: string | null }>((f, t) => sb.from("products").select("id,sku,name_th,image_url,brand_id").in("id", pids.slice(0, 3000)).order("id").range(f, t)) : Promise.resolve([]),
+    pids.length ? pageAll<{ product_id: string; branch_id: string; qty_on_hand: number }>((f, t) => { let q = sb.from("stock_levels").select("product_id,branch_id,qty_on_hand").in("product_id", pids.slice(0, 3000)).order("product_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }) : Promise.resolve([]),
+  ]);
+  const brands = new Map(((await sb.from("brands").select("id,name")).data ?? []).map((b) => [b.id as string, b.name as string]));
+  const bids = [...new Set(sers.map((s) => s.branch_id).filter(Boolean) as string[])];
+  const code = new Map(((bids.length ? (await sb.from("branches").select("id,code").in("id", bids)).data : []) ?? []).map((b) => [b.id as string, b.code as string]));
+  const P = new Map(prods.map((p) => [p.id, p]));
+  const HERE = ["in_stock", "reserved", "defective"];
+  const rows = pids.map((pid) => {
+    const S = sers.filter((s) => s.product_id === pid), p = P.get(pid);
+    const cnt = (st: string) => S.filter((s) => s.status === st).length;
+    const here = S.filter((s) => HERE.includes(s.status));
+    const at = [...new Set(here.map((s) => (s.branch_id ? code.get(s.branch_id) ?? "" : "")).filter(Boolean))].sort();
+    const onHand = levels.filter((l) => l.product_id === pid).reduce((s, l) => s + Number(l.qty_on_hand), 0);
+    return { product_id: pid, sku: p?.sku ?? "", name: p?.name_th ?? "", image_url: p?.image_url ?? null, brand: p?.brand_id ? brands.get(p.brand_id) ?? "" : "",
+      total: S.length, in_stock: cnt("in_stock"), reserved: cnt("reserved"), defective: cnt("defective"), sold: cnt("sold"), transferred: cnt("transferred"), returned: cnt("returned"),
+      here: here.length, on_hand: onHand, diff: onHand - here.length, branches: at, last_move: S.reduce<string | null>((m, s) => (!m || s.updated_at > m ? s.updated_at : m), null) };
+  }).sort((a, b) => a.sku.localeCompare(b.sku));
+  return { rows };
 }
