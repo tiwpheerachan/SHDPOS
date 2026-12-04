@@ -104,7 +104,7 @@ export function ColumnMenu({ x, y, label, type, values, filter, sortDir, onSort,
   return createPortal(
     <>
       <div className="fixed inset-0 z-[120]" onMouseDown={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <div ref={ref} style={{ left: pos.left, top: pos.top }} className="fixed z-[121] w-[300px] rounded-xl border border-line bg-surface shadow-pop text-[12.5px] overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} data-guide="xgrid-column-menu" style={{ left: pos.left, top: pos.top }} className="fixed z-[121] w-[300px] rounded-xl border border-line bg-surface shadow-pop text-[12.5px] overflow-hidden" onMouseDown={(e) => e.stopPropagation()}>
         <p className="px-3 py-2 border-b border-line font-semibold truncate bg-surface2/60">{label}</p>
         <div className="p-1">
           {onSort ? <>

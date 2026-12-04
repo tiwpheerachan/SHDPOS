@@ -98,7 +98,7 @@ export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPOR
 
   const tabCls = (on: boolean) => `group relative h-9 px-3 inline-flex items-center gap-1.5 text-[12.5px] whitespace-nowrap border-b-2 transition-colors ${on ? "border-brand text-ink font-semibold" : "border-transparent text-muted hover:text-ink hover:bg-surface2/60"}`;
   return (
-    <div className="flex items-end gap-0.5 px-2 border-b border-line overflow-x-auto" onMouseEnter={() => force((x) => x + 1)}>
+    <div data-guide="sales-sheet-views" className="flex items-end gap-0.5 px-2 border-b border-line overflow-x-auto" onMouseEnter={() => force((x) => x + 1)}>
       <button onClick={() => open("")} className={tabCls(!active)}><Table2 size={13} />{tr("ตารางหลัก", "Main grid", "主表")}</button>
       {sorted.map((v) => (
         <div key={v.id} className={tabCls(active === v.id)} onDoubleClick={() => v.mine && setRenaming(v.id)}>
@@ -115,12 +115,12 @@ export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPOR
             </button>
           )}
           {active === v.id && renaming !== v.id ? (
-            <button aria-label={tr("ตัวเลือกมุมมอง", "View options", "视图选项")} onClick={(e) => setMenu({ id: v.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
+            <button data-guide="sales-sheet-view-menu" aria-label={tr("ตัวเลือกมุมมอง", "View options", "视图选项")} onClick={(e) => setMenu({ id: v.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
               className="h-6 w-6 -mr-1 grid place-items-center rounded-md hover:bg-surface2"><MoreHorizontal size={14} /></button>
           ) : null}
         </div>
       ))}
-      <button onClick={() => void create()} title={tr("บันทึกตัวกรอง/คอลัมน์ตอนนี้เป็นมุมมองใหม่", "Save the current filters/columns as a new view", "将当前筛选/列保存为新视图")} className="h-9 w-9 grid place-items-center text-muted hover:text-brand shrink-0"><Plus size={15} /></button>
+      <button data-guide="sales-sheet-newview" onClick={() => void create()} title={tr("บันทึกตัวกรอง/คอลัมน์ตอนนี้เป็นมุมมองใหม่", "Save the current filters/columns as a new view", "将当前筛选/列保存为新视图")} className="h-9 w-9 grid place-items-center text-muted hover:text-brand shrink-0"><Plus size={15} /></button>
       {dirty && cur ? (
         <button onClick={() => void update(cur, { state: capture() })} className="mb-1 h-7 px-2.5 rounded-lg bg-brand text-brandInk text-[11.5px] font-medium inline-flex items-center gap-1 shrink-0"><Save size={12} />{tr("บันทึกการเปลี่ยนแปลง", "Save changes", "保存更改")}</button>
       ) : null}
@@ -139,7 +139,7 @@ export function SheetViewTabs({ capture, apply, snapshot, report = DEFAULT_REPOR
             <Item icon={<Pencil size={13} />} label={tr("เปลี่ยนชื่อ", "Rename", "重命名")} onClick={() => { setMenu(null); setRenaming(v.id); }} />
             <Item icon={<Save size={13} />} label={tr("บันทึกตัวกรอง/คอลัมน์ตอนนี้ลงมุมมองนี้", "Save current setup to this view", "将当前设置保存到此视图")} onClick={() => { setMenu(null); void update(v, { state: capture() }); }} />
           </> : <p className="px-2.5 py-1.5 text-[11px] text-muted">{tr(`แชร์โดย ${v.owner} — แก้ไม่ได้ ทำสำเนาไปแก้ได้`, `Shared by ${v.owner} — duplicate to edit`, `由 ${v.owner} 共享 — 复制后可编辑`)}</p>}
-          {<Item icon={<Share2 size={13} />} label={v.mine ? tr("แชร์ · ใครเห็นได้บ้าง · ลิงก์", "Share · who can see · link", "共享 · 可见人员 · 链接") : tr("ใครเห็นมุมมองนี้ได้บ้าง", "Who can see this view", "谁能看到此视图")} onClick={() => { setMenu(null); setSharing(v.id); }} />}
+          {<div data-guide="sales-sheet-share"><Item icon={<Share2 size={13} />} label={v.mine ? tr("แชร์ · ใครเห็นได้บ้าง · ลิงก์", "Share · who can see · link", "共享 · 可见人员 · 链接") : tr("ใครเห็นมุมมองนี้ได้บ้าง", "Who can see this view", "谁能看到此视图")} onClick={() => { setMenu(null); setSharing(v.id); }} /></div>}
           {salesOnly ? <Item icon={<LayoutDashboard size={13} />} label={tr("สร้างแดชบอร์ดด้วย AI จากมุมมองนี้", "Build an AI dashboard from this view", "用 AI 基于此视图生成仪表盘")} onClick={() => { setMenu(null); router.push(`/admin/insights?view=${encodeURIComponent(v.id)}`); }} /> : null}
           <Item icon={<Copy size={13} />} label={tr("ทำสำเนา", "Duplicate", "复制")} onClick={() => { setMenu(null); void create(v); }} />
           {v.mine ? <Item danger icon={<Trash2 size={13} />} label={tr("ลบมุมมอง", "Delete view", "删除视图")} onClick={() => { setMenu(null); void remove(v); }} /> : null}

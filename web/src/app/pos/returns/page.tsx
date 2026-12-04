@@ -248,7 +248,7 @@ export default function ReturnsPage() {
       title={t.returns.title}
       icon={<RotateCcw size={18} />}
       actions={
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div data-guide="pos-return-search" className="flex items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:w-72">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={orderNo} onChange={(e) => setOrderNo(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void search()} placeholder={t.returns.findOrder} className="pl-9 font-mono h-9" />
@@ -298,7 +298,7 @@ export default function ReturnsPage() {
             <p className="text-[11px] text-muted px-4 py-2.5 border-t border-line">{L("สภาพ \"ขายต่อได้\" เท่านั้นที่คืนเข้าสต๊อก — อื่น ๆ เข้า bucket ชำรุด/บริการ", "Only \"sellable\" restocks — others go to damaged/service bucket", "仅\"可售\"回库")}</p>
           </Card>
 
-          <Card className="p-4 space-y-4 lg:sticky lg:top-4">
+          <Card data-guide="pos-return-form" className="p-4 space-y-4 lg:sticky lg:top-4">
             <div>
               <label className="label">{t.common.action}</label>
               <Segmented value={type} onChange={setType} options={[{ value: "refund", label: t.returns.refund }, { value: "exchange", label: t.returns.exchange }, { value: "claim", label: t.returns.claim }]} />
@@ -346,7 +346,7 @@ export default function ReturnsPage() {
             </div>
 
             {needsApproval(employee, "return.create") ? <p className="text-[11px] text-warn">{t.returns.needApproval}</p> : null}
-            <Button variant="primary" className="w-full" loading={busy} disabled={!Object.keys(selected).length || (type === "exchange" && !repl.length)} onClick={handleSubmit}>
+            <Button data-guide="pos-return-submit" variant="primary" className="w-full" loading={busy} disabled={!Object.keys(selected).length || (type === "exchange" && !repl.length)} onClick={handleSubmit}>
               {type === "exchange" && diff > 0 ? `${t.returns.exchange} · ${L("เก็บเพิ่ม", "collect", "补收")} ${formatTHB(diff, false)}` : t.common.confirm}
             </Button>
           </Card>
@@ -356,7 +356,7 @@ export default function ReturnsPage() {
         <div className="p-4 sm:p-6 space-y-4">
           {live && srv ? (
             <TablePanel>
-              <div className="px-4 py-2.5 border-b border-line flex items-center gap-2">
+              <div data-guide="pos-return-requests" className="px-4 py-2.5 border-b border-line flex items-center gap-2">
                 <p className="text-sm font-semibold">{L("คำขอคืน/ยกเลิก (ระบบกลาง)", "Return / void requests", "退货/作废申请")}</p>
                 <span className="text-[11px] text-muted">{srv.items.filter((x) => x.status === "pending_approval").length} {L("รออนุมัติ", "pending", "待审批")} · {srv.items.filter((x) => x.jst_state === "pending").length} {L("รอทำใน JST", "awaiting JST", "待JST")}</span>
               </div>

@@ -41,9 +41,9 @@ export function ShareCenter({ kind, id, publicPath, snapshot, onClose, onChanged
   const activeLinks = d?.links.filter((l) => l.status === "active").length ?? 0;
 
   const TABS = [
-    { k: "people" as const, icon: Users, label: tr("ใครเห็นได้", "Who can see", "可见人员") },
-    { k: "links" as const, icon: Globe, label: tr(`ลิงก์สาธารณะ${activeLinks ? ` (${activeLinks})` : ""}`, `Public links${activeLinks ? ` (${activeLinks})` : ""}`, "公开链接") },
-    { k: "history" as const, icon: History, label: tr("ประวัติการแชร์", "Share history", "共享记录") },
+    { k: "people" as const, icon: Users, label: <span data-guide="share-tab-people">{tr("ใครเห็นได้", "Who can see", "可见人员")}</span> },
+    { k: "links" as const, icon: Globe, label: <span data-guide="share-tab-links">{tr(`ลิงก์สาธารณะ${activeLinks ? ` (${activeLinks})` : ""}`, `Public links${activeLinks ? ` (${activeLinks})` : ""}`, "公开链接")}</span> },
+    { k: "history" as const, icon: History, label: <span data-guide="share-tab-history">{tr("ประวัติการแชร์", "Share history", "共享记录")}</span> },
   ];
   return createPortal(
     <div className="fixed inset-0 z-[95] bg-black/30 grid place-items-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -55,7 +55,7 @@ export function ShareCenter({ kind, id, publicPath, snapshot, onClose, onChanged
           </div>
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
         </div>
-        <div className="flex gap-1 px-4 border-b border-line">
+        <div data-guide="share-tabs" className="flex gap-1 px-4 border-b border-line">
           {TABS.map(({ k, icon: I, label }) => (
             <button key={k} onClick={() => setTab(k)} className={`h-9 px-3 inline-flex items-center gap-1.5 text-[12.5px] border-b-2 ${tab === k ? "border-brand text-ink font-semibold" : "border-transparent text-muted hover:text-ink"}`}><I size={13} />{label}</button>
           ))}
@@ -79,7 +79,7 @@ function PeopleTab({ d, kind, id, act }: { d: Data; kind: ShareKind; id: string;
   const opts = useMemo(() => (people ?? []).filter((p) => !d.shared_with.some((x) => x.id === p.id) && (!q || p.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 8), [people, d.shared_with, q]);
   const save = async (shared: boolean, ids: string[]) => { setBusy(true); await act({ action: "people", kind, id, shared, shared_with: ids }); setBusy(false); };
   return (
-    <div className="space-y-4">
+    <div data-guide="share-people" className="space-y-4">
       <div className="rounded-xl border border-line divide-y divide-line/70">
         <Row left={<PersonChip name={d.owner?.name ?? "—"} photo={d.owner?.photo} />} right={<span className="inline-flex items-center gap-1 text-[11px] text-muted"><Crown size={11} />{tr("เจ้าของ", "Owner", "所有者")}</span>} />
         {d.shared ? <Row left={<span className="inline-flex items-center gap-2"><span className="h-[22px] w-[22px] rounded-full bg-brand/10 text-brand grid place-items-center"><Users size={12} /></span>{kind !== "ai_dashboard" ? tr("ทุกคนที่เปิดหน้านี้ได้", "Everyone with access to this page", "所有可访问此页者") : tr("ทุกคนที่ใช้ผู้ช่วย AI ได้", "Everyone with AI access", "所有有 AI 权限者")}</span>}
@@ -90,8 +90,8 @@ function PeopleTab({ d, kind, id, act }: { d: Data; kind: ShareKind; id: string;
       </div>
       {d.mine ? (
         <>
-          {!d.shared ? <button disabled={busy} onClick={() => void save(true, d.shared_with.map((p) => p.id))} className="w-full rounded-xl border border-line px-3 py-2.5 text-left hover:bg-surface2 inline-flex items-center gap-2"><Users size={14} className="text-brand" />{tr("แชร์ให้ทุกคนในทีมที่มีสิทธิ์เห็น", "Share with everyone who has access", "与所有有权限的人共享")}</button> : null}
-          <div className="relative">
+          {!d.shared ? <button disabled={busy} onClick={() => void save(true, d.shared_with.map((p) => p.id))} data-guide="share-team" className="w-full rounded-xl border border-line px-3 py-2.5 text-left hover:bg-surface2 inline-flex items-center gap-2"><Users size={14} className="text-brand" />{tr("แชร์ให้ทุกคนในทีมที่มีสิทธิ์เห็น", "Share with everyone who has access", "与所有有权限的人共享")}</button> : null}
+          <div data-guide="share-add-person" className="relative">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("เพิ่มคน — พิมพ์ชื่อ", "Add people — type a name", "添加人员")} className="w-full h-9 pl-8 pr-3 rounded-xl border border-line bg-surface" />
           </div>
@@ -121,11 +121,11 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
     <div className="space-y-4">
       {!publicPath ? <p className="text-xs text-muted rounded-xl bg-surface2 px-3 py-2.5">{tr("หน้านี้ยังไม่มีหน้าแสดงผลสาธารณะ — แชร์ให้คนในระบบได้ที่แท็บ “ใครเห็นได้” แล้วส่งลิงก์ภายใน (?view=)", "This page has no public renderer yet — share with people in the system instead", "此页暂无公开页面")}</p>
       : d.mine && d.can_link ? (
-        <div className="rounded-xl border border-line p-3 space-y-2.5">
+        <div data-guide="share-new-link" className="rounded-xl border border-line p-3 space-y-2.5">
           <p className="text-xs font-semibold text-muted flex items-center gap-1.5"><Plus size={13} />{tr("สร้างลิงก์ใหม่", "New link", "新建链接")}</p>
           <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} placeholder={tr("ลิงก์นี้ให้ใคร? เช่น ‘คุณเอ ผู้จัดการเขต’ ‘ทีมการตลาด’ (ช่วยจำว่าใครถือลิงก์)", "Who is this link for? e.g. ‘Area manager A’", "此链接给谁？")}
             className="w-full h-9 px-3 rounded-lg border border-line bg-surface" />
-          <div className="grid grid-cols-2 gap-2">
+          <div data-guide="share-live-snapshot" className="grid grid-cols-2 gap-2">
             <button onClick={() => setMode("live")} className={`rounded-lg border px-3 py-2 text-left ${mode === "live" ? "border-brand bg-brand/[0.06]" : "border-line hover:bg-surface2"}`}>
               <span className="flex items-center gap-1.5 text-[12.5px] font-medium"><Radio size={13} />{tr("ข้อมูลสด", "Live", "实时")}</span>
               <span className="block text-[11px] text-muted">{tr("อัปเดตตลอด + ตามที่แก้", "Always current", "始终最新")}</span>
@@ -137,17 +137,17 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted inline-flex items-center gap-1"><CalendarClock size={12} />{tr("หมดอายุ", "Expires", "到期")}</span>
-            <select value={exp} onChange={(e) => setExp(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs">
+            <select data-guide="share-expiry" value={exp} onChange={(e) => setExp(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs">
               {[["1", tr("1 วัน", "1 day", "1 天")], ["7", tr("7 วัน", "7 days", "7 天")], ["30", tr("30 วัน", "30 days", "30 天")], ["90", tr("90 วัน", "90 days", "90 天")], ["365", tr("1 ปี", "1 year", "1 年")], ["never", tr("ไม่หมดอายุ", "Never", "永不过期")]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
-            <button onClick={() => void create()} disabled={busy} className="ml-auto h-8 px-4 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-60">{busy ? <Loader2 size={12} className="animate-spin" /> : <Globe size={12} />}{tr("สร้างลิงก์", "Create link", "创建链接")}</button>
+            <button data-guide="share-create" onClick={() => void create()} disabled={busy} className="ml-auto h-8 px-4 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-60">{busy ? <Loader2 size={12} className="animate-spin" /> : <Globe size={12} />}{tr("สร้างลิงก์", "Create link", "创建链接")}</button>
           </div>
           <p className="text-[11px] text-muted">{tr("ผู้เปิดลิงก์ไม่ต้องล็อกอิน เห็นเฉพาะรายการนี้ ไม่มีเมนู/หน้าอื่น · ไม่มีต้นทุนและข้อมูลลูกค้า", "No login needed · this item only · no cost or customer data", "无需登录 · 仅此项 · 不含成本与顾客信息")}</p>
         </div>
       ) : d.mine ? <p className="text-xs text-warn">{tr("ต้องมีสิทธิ์ ‘แชร์รายงาน’ จึงสร้างลิงก์สาธารณะได้", "Requires the ‘share reports’ permission", "需要“共享报表”权限")}</p> : null}
 
       {d.links.length ? (
-        <ul className="space-y-2">
+        <ul data-guide="share-link-list" className="space-y-2">
           {d.links.map((l) => {
             const [st, cls] = STATUS[l.status];
             return (
@@ -201,7 +201,7 @@ const ACTION: Record<string, (d: Record<string, unknown>) => string> = {
 function HistoryTab({ events }: { events: Ev[] }) {
   if (!events.length) return <p className="text-xs text-muted text-center py-6">{tr("ยังไม่มีประวัติการแชร์", "No share history yet", "暂无共享记录")}</p>;
   return (
-    <ol className="relative border-l border-line ml-2 space-y-3">
+    <ol data-guide="share-history" className="relative border-l border-line ml-2 space-y-3">
       {events.map((e) => (
         <li key={e.id} className="ml-4">
           <span className="absolute -left-[5px] mt-1.5 w-2.5 h-2.5 rounded-full bg-brand/60 ring-2 ring-surface" />

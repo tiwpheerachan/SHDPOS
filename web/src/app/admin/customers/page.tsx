@@ -419,7 +419,7 @@ export default function AdminCustomersPage() {
           state={{ tab, q, seg, days, brandId: fBrand, branchId: fBranch }}
           onApply={(v) => { setTab(v.tab ?? "dashboard"); setQ(v.q ?? ""); setSeg(v.seg ?? "all"); setDays(v.days ?? 30); if (v.brandId !== undefined) setScopeBrand(v.brandId ?? null); if (v.branchId !== undefined) setScopeBranch(v.branchId ?? null); }}
           snapshot={() => ({ state: { tab, days, brandId: fBrand, branchId: fBranch }, overview: anonLists(ovRef.current), crm: anonLists(crmRef.current), at: new Date().toISOString() })} />
-        <div className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
+        <div data-guide="cust-tabs" className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 overflow-x-auto max-w-full">
           {([
             ["dashboard", TrendingUp, L("ภาพรวม", "Overview", "概览")],
             ["crm", Target, L("วิเคราะห์ CRM", "CRM insights", "CRM 分析")],
@@ -456,7 +456,7 @@ export default function AdminCustomersPage() {
             />
           ) : null}
           {tab !== "followup" ? (
-            <button onClick={() => setCreateOpen(true)} className="h-9 px-4 rounded-xl bg-brand text-brandInk text-sm font-semibold inline-flex items-center gap-2">
+            <button data-guide="cust-new" onClick={() => setCreateOpen(true)} className="h-9 px-4 rounded-xl bg-brand text-brandInk text-sm font-semibold inline-flex items-center gap-2">
               <UserPlus size={15} /> {L("ลูกค้าใหม่", "New customer", "新客户")}
             </button>
           ) : null}
@@ -479,7 +479,7 @@ export default function AdminCustomersPage() {
       {/* ── ตัวกรองรายชื่อ ── */}
       <section className="rounded-2xl border border-line/70 bg-surface p-3 space-y-2.5">
         <div className="flex flex-wrap gap-2">
-          <div className="relative flex-1 min-w-[220px]">
+          <div data-guide="cust-search" className="relative flex-1 min-w-[220px]">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
             <input
               value={q}
@@ -504,15 +504,15 @@ export default function AdminCustomersPage() {
             <option value="stale">{L("เกิน 180 วัน", "Over 180 days", "超过180天")}</option>
             <option value="never">{L("ยังไม่เคยซื้อ", "Never purchased", "未购买")}</option>
           </select>
-          <button onClick={() => void openDupes()} className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-surface2 text-xs font-medium inline-flex items-center gap-1.5">
+          <button data-guide="cust-dupes" onClick={() => void openDupes()} className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-surface2 text-xs font-medium inline-flex items-center gap-1.5">
             <Combine size={14} /> {L("ตรวจลูกค้าซ้ำ", "Check duplicates", "检查重复")}
           </button>
-          <button onClick={() => void runExpire()} disabled={expiring} title={L("หักแต้มที่หมดอายุทั้งระบบ", "Deduct expired points system-wide", "清理过期积分")}
+          <button data-guide="cust-expire" onClick={() => void runExpire()} disabled={expiring} title={L("หักแต้มที่หมดอายุทั้งระบบ", "Deduct expired points system-wide", "清理过期积分")}
             className="h-9 px-3 rounded-xl border border-line bg-surface hover:bg-surface2 text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50">
             {expiring ? <Loader2 size={14} className="animate-spin" /> : <Clock size={14} />} {L("ตัดแต้มหมดอายุ", "Expire points", "清理过期积分")}
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div data-guide="cust-segments" className="flex flex-wrap items-center gap-1.5">
           {FILTERS.map((f) => (
             <button key={f.v} onClick={() => setSeg(f.v)}
               className={`h-7 px-3 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${seg === f.v ? "bg-brand text-brandInk" : "bg-surface2/80 text-muted hover:text-ink"}`}>
@@ -555,7 +555,7 @@ export default function AdminCustomersPage() {
             </thead>
             <tbody>
               {filtered.map((c) => (
-                <tr key={c.id} onClick={() => setOpenId(c.id)} className="cursor-pointer hover:bg-surface2/50 transition-colors">
+                <tr data-guide="cust-row" key={c.id} onClick={() => setOpenId(c.id)} className="cursor-pointer hover:bg-surface2/50 transition-colors">
                   <Td>
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Avatar name={c.name} size={32} />
@@ -623,7 +623,7 @@ export default function AdminCustomersPage() {
             )}
 
             {/* กระเป๋าสิทธิ์แยกตามแบรนด์ */}
-            <div>
+            <div data-guide="cust-wallet">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-semibold flex items-center gap-2"><Wallet size={15} /> {L("กระเป๋าสิทธิ์ (แยกแบรนด์)", "Wallets (by brand)", "权益钱包（按品牌）")}</h3>
                 <button onClick={() => { setAdjustMode("points"); setAdjustAmt(""); setAdjustNote(""); setAdjustBrand(detail.brand_wallets?.[0]?.brand_id ?? detail.all_brands?.[0]?.id ?? ""); }}
@@ -678,7 +678,7 @@ export default function AdminCustomersPage() {
             )}
 
             {/* RFM */}
-            <div className="grid grid-cols-2 gap-2.5">
+            <div data-guide="cust-rfm" className="grid grid-cols-2 gap-2.5">
               <Rfm icon={<CalendarClock size={16} />} label={L("ซื้อล่าสุด", "Last purchase", "最近购买")} value={recencyLabel(detail.stat.recencyDays, L)} sub={detail.stat.last ? fmtDate(detail.stat.last) : undefined} />
               <Rfm icon={<ShoppingBag size={16} />} label={L("จำนวนครั้ง", "Visits", "购买次数")} value={L(`${detail.stat.count} บิล`, `${detail.stat.count} bills`, `${detail.stat.count} 单`)} sub={detail.stat.first ? L(`ตั้งแต่ ${fmtDate(detail.stat.first)}`, `since ${fmtDate(detail.stat.first)}`, `自 ${fmtDate(detail.stat.first)}`) : undefined} />
               <Rfm icon={<TrendingUp size={16} />} label={L("ยอดซื้อรวม", "Total spend", "累计消费")} value={formatTHB(detail.stat.spend, false)} />
@@ -723,7 +723,7 @@ export default function AdminCustomersPage() {
             )}
 
             {/* ประวัติการซื้อ */}
-            <div>
+            <div data-guide="cust-history">
               <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><Clock size={15} /> {L("ประวัติการซื้อ", "Purchase history", "购买记录")} ({detail.orders.length})</h3>
               {detail.orders.length === 0 ? (
                 <p className="text-sm text-muted py-6 text-center">{L("ยังไม่มีบิล", "No bills yet", "暂无单据")}</p>
@@ -761,7 +761,7 @@ export default function AdminCustomersPage() {
             </div>
 
             {/* ประวัติแต้ม/เครดิต (ledger) */}
-            <div>
+            <div data-guide="cust-ledger">
               <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><Star size={15} /> {L("ประวัติแต้ม & เครดิต", "Points & credit history", "积分和储值记录")} ({detail.ledger.length})</h3>
               {detail.ledger.length === 0 ? (
                 <p className="text-sm text-muted py-6 text-center">{L("ยังไม่มีการเคลื่อนไหว", "No movements yet", "暂无变动")}</p>
@@ -793,7 +793,7 @@ export default function AdminCustomersPage() {
             </div>
 
             {/* งานติดตาม / นัดหมาย */}
-            <div>
+            <div data-guide="cust-followup">
               <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><CalendarClock size={15} /> {L("งานติดตาม", "Follow-up tasks", "跟进任务")}</h3>
               <div className="space-y-2 mb-3">
                 <div>
@@ -847,7 +847,7 @@ export default function AdminCustomersPage() {
             </div>
 
             {/* วันเกิด + ระดับสมาชิก */}
-            <div>
+            <div data-guide="cust-birthday">
               <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><Cake size={15} /> {L("วันเกิดและระดับสมาชิก", "Birthday & tier", "生日与等级")}</h3>
               <div className="p-3.5 rounded-2xl border border-line bg-surface2/40 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center gap-2">

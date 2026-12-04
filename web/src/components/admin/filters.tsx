@@ -255,9 +255,9 @@ export function FilterBar({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <DateRangeButton label={rangeLabel} value={value} presets={DATE_PRESETS} L={L}
-          onPreset={setRange} onCustom={(from, to) => onChange({ ...value, range: "custom", from, to })} />
-        <button onClick={() => setOpen(true)} className={`h-9 px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 ${activeCount ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink/40"}`}>
+        <span data-guide="report-date-range" className="inline-flex"><DateRangeButton label={rangeLabel} value={value} presets={DATE_PRESETS} L={L}
+          onPreset={setRange} onCustom={(from, to) => onChange({ ...value, range: "custom", from, to })} /></span>
+        <button data-guide="report-filter" onClick={() => setOpen(true)} className={`h-9 px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 ${activeCount ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink/40"}`}>
           <Filter size={13} />{t.common.filter}{activeCount ? <span className="px-1.5 rounded-full bg-surface/20 text-[10px] tnum">{activeCount}</span> : null}
         </button>
         {viewsReport ? <PageViews<Record<string, unknown>> report={viewsReport} state={{ ...value, from: value.from.toISOString(), to: value.to.toISOString() }}

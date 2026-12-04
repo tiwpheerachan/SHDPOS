@@ -144,7 +144,7 @@ export default function AdminSerialsPage() {
 
         <Card>
           <div className="p-4">
-            <form onSubmit={(e) => { e.preventDefault(); void lookup(q); }} className="space-y-2">
+            <form data-guide="stock-serial-input" onSubmit={(e) => { e.preventDefault(); void lookup(q); }} className="space-y-2">
               <div className="relative">
                 <ScanLine size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand" />
                 {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
@@ -178,7 +178,7 @@ export default function AdminSerialsPage() {
         ) : recent.length ? (
           <Card>
             <div className="px-4 pt-3 pb-2 text-xs font-semibold inline-flex items-center gap-1.5"><Clock size={14} className="text-brand" /> {L("ล่าสุดในระบบ", "Recent in system", "系统最近")}</div>
-            <div className="px-4 pb-4 flex flex-wrap gap-1.5">
+            <div data-guide="stock-serial-recent" className="px-4 pb-4 flex flex-wrap gap-1.5">
               {recent.map((r) => (
                 <button key={r.serialNo} onClick={() => { setQ(r.serialNo); void lookup(r.serialNo); }} className="text-[11px] font-mono px-2 py-1 rounded-lg border border-line bg-surface hover:border-brand hover:text-brand transition-colors" title={r.name} translate="no">{r.serialNo}</button>
               ))}
@@ -221,7 +221,7 @@ export default function AdminSerialsPage() {
                   </div>
                   <h2 className="text-xl font-bold leading-tight mt-1.5">{info.product?.name || L("ไม่ทราบสินค้า", "Unknown", "未知")}</h2>
                   <p className="text-xs text-muted font-mono">{info.product?.sku}{info.product?.price ? ` · ${formatTHB(info.product.price)}` : ""}</p>
-                  <div className="flex items-center gap-2 mt-2.5">
+                  <div data-guide="stock-serial-actions" className="flex items-center gap-2 mt-2.5">
                     <code className="text-sm font-mono font-semibold bg-surface2 border border-line rounded-lg px-2.5 py-1" translate="no">{info.serialNo}</code>
                     <button onClick={() => copy(info.serialNo, "sn")} className="h-8 px-2.5 rounded-lg border border-line text-xs text-muted hover:text-brand hover:border-brand/40 inline-flex items-center gap-1">{copied === "sn" ? <Check size={13} className="text-ok" /> : <Copy size={13} />} {copied === "sn" ? L("คัดลอกแล้ว", "Copied", "已复制") : L("คัดลอก", "Copy", "复制")}</button>
                     <button onClick={shareLink} className="h-8 px-2.5 rounded-lg border border-line text-xs text-muted hover:text-brand hover:border-brand/40 inline-flex items-center gap-1">{copied === "link" ? <Check size={13} className="text-ok" /> : <Share2 size={13} />} {L("แชร์", "Share", "分享")}</button>
@@ -247,7 +247,7 @@ export default function AdminSerialsPage() {
             <div className="grid lg:grid-cols-5 gap-4">
               {/* TIMELINE */}
               <Card className="lg:col-span-3">
-                <div className="px-5 pt-4 pb-1 text-sm font-semibold inline-flex items-center gap-1.5"><Route size={15} className="text-brand" /> {L("เส้นทางของชิ้นนี้", "This item's journey", "此件流转")} <span className="text-muted font-normal">· {info.events.length} {L("เหตุการณ์", "events", "事件")}</span></div>
+                <div data-guide="stock-serial-journey" className="px-5 pt-4 pb-1 text-sm font-semibold inline-flex items-center gap-1.5"><Route size={15} className="text-brand" /> {L("เส้นทางของชิ้นนี้", "This item's journey", "此件流转")} <span className="text-muted font-normal">· {info.events.length} {L("เหตุการณ์", "events", "事件")}</span></div>
                 <div className="p-5 pt-3">
                   <ol className="relative border-l-2 border-line ml-2 space-y-5">
                     {info.events.map((ev, i) => {

@@ -79,7 +79,7 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
 
   return (
     <div ref={box} className="relative inline-flex items-center gap-1.5">
-      <button type="button" onClick={() => setOpen((v) => !v)} className={`h-9 pl-3 pr-2 rounded-xl border text-xs inline-flex items-center gap-1.5 ${cur ? "border-brand/50 bg-brand/[0.06]" : "border-line bg-surface hover:border-ink/40"}`}>
+      <button type="button" data-guide="views-menu" onClick={() => setOpen((v) => !v)} className={`h-9 pl-3 pr-2 rounded-xl border text-xs inline-flex items-center gap-1.5 ${cur ? "border-brand/50 bg-brand/[0.06]" : "border-line bg-surface hover:border-ink/40"}`}>
         <Bookmark size={13} className={cur ? "text-brand" : "text-muted"} />
         <span className="text-muted">{tr("มุมมอง", "View", "视图")}</span>
         <span className="font-medium max-w-[160px] truncate" translate="no">{cur?.name ?? defaultLabel ?? tr("ค่าเริ่มต้น", "Default", "默认")}</span>
@@ -88,7 +88,7 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
         <ChevronDown size={13} className="text-muted" />
       </button>
       {shareButton ? (
-        <button type="button" onClick={() => void startShare()} className={`h-9 px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 ${cur?.link?.active || cur?.shared || cur?.shared_with?.length ? "border-brand/50 bg-brand/[0.06] text-brand" : "border-line bg-surface hover:border-ink/40"}`}>
+        <button type="button" data-guide="share-button" onClick={() => void startShare()} className={`h-9 px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 ${cur?.link?.active || cur?.shared || cur?.shared_with?.length ? "border-brand/50 bg-brand/[0.06] text-brand" : "border-line bg-surface hover:border-ink/40"}`}>
           <Share2 size={13} />{tr("แชร์", "Share", "分享")}
         </button>
       ) : null}

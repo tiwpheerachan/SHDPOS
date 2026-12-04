@@ -42,19 +42,19 @@ export default function SharesPage() {
           <p className="text-xs text-muted mt-0.5">{d?.all ? L("ลิงก์สาธารณะของทุกคน", "Everyone's public links", "所有人的公开链接") : L("ลิงก์สาธารณะที่คุณสร้าง", "Public links you created", "您创建的公开链接")} · {L("ใครถือลิงก์ · หมดอายุเมื่อไร · เปิดกี่ครั้ง · ปิดได้ทันที", "Who holds it · expiry · opens · disable instantly", "持有者 · 到期 · 打开次数 · 可立即停用")}</p>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-guide="shares-status" className="flex flex-wrap items-center gap-2">
         {(["active", "expired", "disabled", "all"] as const).map((k) => (
           <button key={k} onClick={() => setSt(k)} className={`h-9 px-3 rounded-xl border text-xs ${st === k ? "bg-ink text-surface border-ink" : "border-line bg-surface hover:border-ink/40"}`}>
             {k === "all" ? L("ทั้งหมด", "All", "全部") : BADGE[k][0]} <span className="opacity-60 tnum">{k === "all" ? d?.links.length ?? 0 : count(k)}</span></button>
         ))}
-        <div className="relative ml-auto w-full sm:w-72">
+        <div data-guide="shares-search" className="relative ml-auto w-full sm:w-72">
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาผู้ถือลิงก์ / รายการ / ผู้สร้าง", "Search holder / item / creator", "搜索")} className="w-full h-9 pl-8 pr-3 rounded-xl border border-line bg-surface text-sm" />
         </div>
       </div>
 
       <div className="grid grid-cols-12 gap-3">
-        <Card className="col-span-12 xl:col-span-8 p-0 overflow-hidden">
+        <Card data-guide="shares-table" className="col-span-12 xl:col-span-8 p-0 overflow-hidden">
           {!d ? <div className="py-16 grid place-items-center text-muted"><Loader2 className="animate-spin" /></div> : !rows.length ? <EmptyState icon={<Globe size={22} />} title={L("ไม่มีลิงก์ตามเงื่อนไข", "No links", "无链接")} /> : (
             <div className="overflow-auto">
               <table className="w-full text-xs">
@@ -98,7 +98,7 @@ export default function SharesPage() {
             </div>
           )}
         </Card>
-        <Card className="col-span-12 xl:col-span-4 p-5">
+        <Card data-guide="shares-history" className="col-span-12 xl:col-span-4 p-5">
           <p className="text-sm font-semibold flex items-center gap-2 mb-3"><History size={15} />{L("ประวัติการแชร์ล่าสุด", "Recent share history", "最近共享记录")}</p>
           <ol className="relative border-l border-line ml-2 space-y-3 max-h-[560px] overflow-auto pr-1">
             {(d?.events ?? []).map((e) => (

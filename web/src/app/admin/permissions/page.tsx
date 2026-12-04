@@ -263,7 +263,7 @@ export default function AdminUsersUnifiedPage() {
           <p className="text-xs text-muted mt-0.5">{L("บทบาท · สิทธิ์ละเอียด · PIN · สาขา ในที่เดียว · เข้าได้ทั้ง SSO และ PIN", "Role · permissions · PIN · branches · SSO or PIN login", "角色·权限·PIN·门店")}</p>
         </div>
         {!forbidden ? (
-          <div className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5">
+          <div data-guide="team-perm-views" className="flex rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5">
             {([["list", Users, L("รายชื่อ", "List", "列表")], ["matrix", Grid3x3, L("ตารางสิทธิ์", "Matrix", "权限表")]] as const).map(([v, Icon, label]) => (
               <button key={v} onClick={() => setView(v)} className={`h-8 px-3 rounded-xl text-xs inline-flex items-center gap-1.5 ${view === v ? "bg-brand text-brandInk shadow-sm" : "text-muted hover:bg-surface"}`}><Icon size={13} />{label}</button>
             ))}
@@ -271,7 +271,7 @@ export default function AdminUsersUnifiedPage() {
         ) : null}
         <div className="flex items-center gap-2 ml-auto">
           <a href="/admin/org" className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-line text-xs text-muted hover:text-brand hover:bg-surface2 transition-colors"><Network size={14} />{L("ผังองค์กร", "Org chart", "组织架构")}</a>
-          {!forbidden ? <Button size="sm" variant="primary" onClick={() => setAddOpen(true)}><UserPlus size={14} />{L("เพิ่มคน", "Add person", "添加人员")}</Button> : null}
+          {!forbidden ? <Button data-guide="team-add-person" size="sm" variant="primary" onClick={() => setAddOpen(true)}><UserPlus size={14} />{L("เพิ่มคน", "Add person", "添加人员")}</Button> : null}
         </div>
       </header>
 
@@ -280,7 +280,7 @@ export default function AdminUsersUnifiedPage() {
       ) : (
         <>
           {/* ── สรุป (คลิกเพื่อกรอง) ── */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div data-guide="team-perm-stats" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {([
               [L("ใช้งานอยู่", "Active", "启用"), stats.active, UserCheck, () => { clearFilters(); }],
               [L("เข้าด้วย SSO", "SSO login", "SSO"), stats.sso, Mail, () => { clearFilters(); setFLogin("sso"); }],
@@ -296,7 +296,7 @@ export default function AdminUsersUnifiedPage() {
           </div>
 
           {/* ── ตัวกรอง ── */}
-          <section className="rounded-2xl border border-line/70 bg-surface p-3 space-y-2.5">
+          <section data-guide="team-perm-filters" className="rounded-2xl border border-line/70 bg-surface p-3 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[200px]">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -378,7 +378,7 @@ export default function AdminUsersUnifiedPage() {
                         const bs = (u.branch_ids?.length ? u.branch_ids : u.home_branch_id ? [u.home_branch_id] : []);
                         const n = customCount(u);
                         return (
-                          <tr key={u.id} onClick={() => u.status === "active" && openEdit(u)}
+                          <tr data-guide="team-user-row" key={u.id} onClick={() => u.status === "active" && openEdit(u)}
                             className={`border-b border-line/50 last:border-0 hover:bg-surface2/40 cursor-pointer ${u.status !== "active" ? "opacity-55" : ""}`}>
                             <td className="px-4 py-2.5">
                               <div className="flex items-center gap-2.5">
@@ -500,7 +500,7 @@ export default function AdminUsersUnifiedPage() {
       {/* ── เพิ่มคนจากระบบกลาง ── */}
       <Drawer open={addOpen} onClose={() => { setAddOpen(false); setQ(""); }} width="md" title={L("เพิ่มคน", "Add person", "添加人员")} subtitle={L("ค้นหาจากระบบกลาง (SSO / Lark)", "Search central directory", "从中央系统搜索")}>
         <div className="p-5 space-y-3">
-          <div className="relative">
+          <div data-guide="team-add-search" className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
             <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("เช่น Tiw หรือ name@shd-technology.co.th", "e.g. Tiw or name@…", "例如 Tiw")} className="pl-9" />
@@ -532,7 +532,7 @@ export default function AdminUsersUnifiedPage() {
           <>
             <label className="flex items-center gap-2 text-sm mr-auto"><input type="checkbox" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} /> {L("เปิดใช้งาน", "Active", "启用")}</label>
             <Button variant="ghost" onClick={() => setDraft(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button>
-            <Button variant="primary" disabled={saving} onClick={() => void save()}>{saving ? L("กำลังบันทึก…", "Saving…", "保存中…") : L("บันทึก", "Save", "保存")}</Button>
+            <Button data-guide="team-drawer-save" variant="primary" disabled={saving} onClick={() => void save()}>{saving ? L("กำลังบันทึก…", "Saving…", "保存中…") : L("บันทึก", "Save", "保存")}</Button>
           </>
         ) : undefined}
       >
@@ -544,7 +544,7 @@ export default function AdminUsersUnifiedPage() {
                 <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] text-muted hover:text-ink hover:border-ink/40">{l}</button>
               ))}
               <span className="flex-1" />
-              <select value="" onChange={(e) => { const src = users.find((x) => x.id === e.target.value); if (!src) return;
+              <select data-guide="team-copy-access" value="" onChange={(e) => { const src = users.find((x) => x.id === e.target.value); if (!src) return;
                   setDraft({ ...draft, role: src.role, data_scope: src.data_scope, branch_ids: [...src.branch_ids], max_discount_percent: src.max_discount_percent, permission_overrides: { ...(src.permission_overrides ?? {}) }, brand_access: JSON.parse(JSON.stringify(src.brand_access ?? {})), field_access: JSON.parse(JSON.stringify(src.field_access ?? {})) });
                   toast.push({ tone: "ok", title: L(`คัดลอกสิทธิ์จาก ${src.display_name} แล้ว — กดบันทึกเพื่อใช้`, `Copied from ${src.display_name} — save to apply`, `已复制 ${src.display_name}`) }); }}
                 className="h-7 max-w-[200px] rounded-full border border-line bg-surface px-2 text-[11.5px] text-muted">
@@ -552,7 +552,7 @@ export default function AdminUsersUnifiedPage() {
                 {users.filter((x) => x.id !== draft.id && x.status === "active").sort((a, b) => a.display_name.localeCompare(b.display_name)).map((x) => <option key={x.id} value={x.id}>{x.display_name} · {roleLabel(x.role)}</option>)}
               </select>
             </div>
-            <section id="sec-profile" className="space-y-3 scroll-mt-14">
+            <section data-guide="team-drawer-profile" id="sec-profile" className="space-y-3 scroll-mt-14">
               <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted">{L("ข้อมูลผู้ใช้", "Profile", "资料")}</h4>
               <div className="grid sm:grid-cols-2 gap-3">
                 <Field label={L("ชื่อที่แสดง", "Display name", "显示名称")}><Input value={draft.display_name} onChange={(e) => setDraft({ ...draft, display_name: e.target.value })} /></Field>
@@ -594,7 +594,7 @@ export default function AdminUsersUnifiedPage() {
 
             <div id="sec-perm" className="scroll-mt-14" />
 
-            <section className="space-y-3">
+            <section data-guide="team-drawer-perms" className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted mr-auto">
                   {L("สิทธิ์รายข้อ", "Permissions", "权限")} <span className="normal-case font-normal">· {L("ตั้งเอง", "custom", "自定义")} {Object.keys(draft.permission_overrides).length}</span>

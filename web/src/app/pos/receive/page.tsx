@@ -91,7 +91,7 @@ export default function GoodsReceivePage() {
       actions={
         <>
           {lines.length ? <Badge tone="ok">+{totalUnits} {L("ชิ้น", "units", "件")}</Badge> : null}
-          <Button variant="primary" loading={busy} disabled={!lines.length || owLink === "linked"} onClick={() => void submit()}><Save size={15} /> {L("รับเข้าสต๊อก", "Receive", "入库")}</Button>
+          <Button data-guide="pos-receive-submit" variant="primary" loading={busy} disabled={!lines.length || owLink === "linked"} onClick={() => void submit()}><Save size={15} /> {L("รับเข้าสต๊อก", "Receive", "入库")}</Button>
         </>
       }
     >
@@ -99,12 +99,12 @@ export default function GoodsReceivePage() {
       <div className="p-4 sm:p-6 grid lg:grid-cols-[1fr_360px] gap-4 items-start">
         {/* left: build receipt */}
         <div className="space-y-3">
-          <div className="grid sm:grid-cols-3 gap-3">
+          <div data-guide="pos-receive-header" className="grid sm:grid-cols-3 gap-3">
             <Field label={L("ผู้จัดจำหน่าย / Supplier", "Supplier", "供应商")}><Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder={L("เช่น Anker Thailand", "e.g. Anker Thailand", "供应商")} /></Field>
             <Field label={L("เลข PO / อ้างอิง", "PO / Reference", "采购单号")}><Input value={poRef} onChange={(e) => setPoRef(e.target.value)} /></Field>
             <Field label={t.common.note}><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           </div>
-          <div className="flex gap-2">
+          <div data-guide="pos-receive-pick" className="flex gap-2">
             <div className="relative flex-1">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-9 h-9" />
@@ -140,7 +140,7 @@ export default function GoodsReceivePage() {
         </div>
 
         {/* right: recent receipts */}
-        <div className="rounded-2xl border border-line bg-surface p-4">
+        <div data-guide="pos-receive-recent" className="rounded-2xl border border-line bg-surface p-4">
           <p className="eyebrow mb-2">{L("รับเข้าล่าสุด", "Recent receipts", "最近入库")}</p>
           {loading ? <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
             : recentDocs.length ? (

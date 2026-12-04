@@ -257,22 +257,22 @@ export default function AdminCampaignsPage() {
         </div>
         {tab === "manage" && (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
-              <button onClick={() => setV("product")} title={L("ตามสินค้า", "By product", "按商品")} className={`h-9 px-2.5 grid place-items-center rounded-[10px] text-[12px] ${view === "product" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L("ตามสินค้า", "By product", "按商品")}</button>
+            <div data-guide="promo-view-switch" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
+              <button data-guide="promo-view-product" onClick={() => setV("product")} title={L("ตามสินค้า", "By product", "按商品")} className={`h-9 px-2.5 grid place-items-center rounded-[10px] text-[12px] ${view === "product" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L("ตามสินค้า", "By product", "按商品")}</button>
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("cards")} title={L("การ์ด", "Cards", "卡片")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "cards" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
             </div>
-            <button onClick={() => setGift({})} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
+            <button data-guide="promo-create-btn" onClick={() => setGift({})} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2">
               <Plus size={16} /> {L("สร้างโปร", "New promotion", "新建促销")}
             </button>
           </div>
         )}
       </div>
 
-      <Segmented value={tab} onChange={(v) => setTab(v as "manage" | "usage")} options={[
+      <span data-guide="promo-tabs" className="inline-flex"><Segmented value={tab} onChange={(v) => setTab(v as "manage" | "usage")} options={[
         { value: "manage", label: L("จัดการแคมเปญ", "Manage", "管理") },
         { value: "usage", label: L("วิเคราะห์การใช้งาน", "Usage analytics", "使用分析") },
-      ]} />
+      ]} /></span>
 
       {tab === "usage" ? <CouponAnalytics initialCampaign={usageCampaign} /> : loading ? (
         <div className="py-20 text-center text-muted"><Loader2 className="inline animate-spin" size={20} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>

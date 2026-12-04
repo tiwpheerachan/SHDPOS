@@ -100,7 +100,7 @@ export function ApprovalRules({ brands, branches, employees, meId, L }: {
             <p className="text-xs text-muted mt-0.5 flex items-start gap-1.5"><Info size={13} className="mt-0.5 shrink-0" /> {L("ตั้งว่าใครกดอนุมัติใบโอนของสาขาต้นทางได้ · ตามแบรนด์ = ครอบทุกสาขาของแบรนด์ · ตามสาขา = เฉพาะสาขานั้น (ตั้งทับแบรนด์ได้) · ถ้าไม่ตั้ง ใช้สิทธิ์เดิม · เจ้าของกิจการ/ผู้ดูแลสูงสุด อนุมัติได้ทุกใบเสมอ", "Who can approve a transfer from the source branch. Brand = all branches; Branch = that branch (can override brand). If unset, permission-based. Owner/superadmin can always approve.", "设置谁可审批调出单。老板/超管始终可审批。")}</p>
           </div>
         </div>
-        <div className="mt-3 inline-flex rounded-xl border border-line p-1 bg-surface2">
+        <div data-guide="team-approval-mode" className="mt-3 inline-flex rounded-xl border border-line p-1 bg-surface2">
           {([["brand", L("ตามแบรนด์", "By brand", "按品牌"), Building2], ["branch", L("ตามสาขา", "By branch", "按门店"), Store]] as const).map(([v, label, Icon]) => (
             <button key={v} onClick={() => setMode(v)} className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm transition-colors ${mode === v ? "bg-brand text-white" : "text-muted hover:text-brand"}`}>
               <Icon size={14} /> {label}
@@ -122,7 +122,7 @@ export function ApprovalRules({ brands, branches, employees, meId, L }: {
                       <span className="w-8 h-8 rounded-lg grid place-items-center text-white text-xs font-bold shrink-0" style={{ background: g.color || "rgb(var(--c-brand))" }}>{g.label.slice(0, 2)}</span>
                       <div className="min-w-0"><p className="font-medium truncate">{g.label}</p><p className="text-[11px] text-muted">{g.branchCount} {L("สาขา", "branches", "门店")}</p></div>
                     </div>
-                    <Button variant="ghost" className="h-8" onClick={() => setEdit({ scope: "brand", ids: g.ids, name: g.label })}><Pencil size={14} /> {L("แก้ไข", "Edit", "编辑")}</Button>
+                    <Button data-guide="team-approval-edit" variant="ghost" className="h-8" onClick={() => setEdit({ scope: "brand", ids: g.ids, name: g.label })}><Pencil size={14} /> {L("แก้ไข", "Edit", "编辑")}</Button>
                   </div>
                   <div><p className="text-[11px] text-muted mb-1.5">{L("ผู้อนุมัติของแบรนด์นี้", "Brand approvers", "品牌审批人")}</p><Chips ids={r?.approver_ids ?? []} /></div>
                 </Card>

@@ -203,14 +203,14 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
           <span className="text-muted">{filtered.length} {L("รายการ", "records", "条")} · {fFrom} → {fTo}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" className="h-9" onClick={() => setFilterOpen(true)}><SlidersHorizontal size={15} /> {L("ตัวกรอง", "Filters", "筛选")}{activeFilters ? <span className="ml-1 min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-brand text-white text-[10px] font-bold">{activeFilters}</span> : null}</Button>
+          <Button data-guide="promo-usage-filter" variant="ghost" className="h-9" onClick={() => setFilterOpen(true)}><SlidersHorizontal size={15} /> {L("ตัวกรอง", "Filters", "筛选")}{activeFilters ? <span className="ml-1 min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-brand text-white text-[10px] font-bold">{activeFilters}</span> : null}</Button>
           {!lockCampaign && <Button variant="ghost" className="h-9" onClick={shareLink}>{copied ? <Check size={15} /> : <Share2 size={15} />} {L("แชร์", "Share", "分享")}</Button>}
-          <Button variant="primary" className="h-9" onClick={exportLog}><Download size={15} /> {L("ดาวน์โหลด Excel", "Export Excel", "导出")}</Button>
+          <Button data-guide="promo-usage-export" variant="primary" className="h-9" onClick={exportLog}><Download size={15} /> {L("ดาวน์โหลด Excel", "Export Excel", "导出")}</Button>
         </div>
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-guide="promo-usage-kpi" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiTile label={L("จำนวนการใช้", "Total uses", "使用次数")} value={kpi.uses.toLocaleString()} icon={<Ticket size={16} />} accent="lavender" />
         <KpiTile label={L("ส่วนลดรวม", "Total discount", "总折扣")} value={formatTHB(kpi.discount, false)} icon={<TrendingDown size={16} />} accent="peach" />
         <KpiTile label={L("ยอดขายที่เกิด", "Revenue driven", "带动销售")} value={formatTHB(kpi.bill, false)} icon={<Receipt size={16} />} accent="mint" />
@@ -221,7 +221,7 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
       <Card className="p-4">
         <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold inline-flex items-center gap-1.5 shrink-0"><BarChart3 size={15} /> {L("แยกตาม", "Breakdown", "按维度")}</span>
+            <span data-guide="promo-usage-breakdown" className="text-sm font-semibold inline-flex items-center gap-1.5 shrink-0"><BarChart3 size={15} /> {L("แยกตาม", "Breakdown", "按维度")}</span>
             <div className="relative">
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none">{dimIcon[dim]}</span>
               <Select value={dim} onChange={(e) => setDim(e.target.value as DimKey)} className="h-9 pl-8 pr-8 text-sm font-medium">

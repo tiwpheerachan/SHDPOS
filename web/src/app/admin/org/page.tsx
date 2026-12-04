@@ -343,13 +343,13 @@ export default function AdminOrgPage() {
               <Plus size={15} /> {L("เพิ่มสาขา", "Add branch", "新增门店")}
             </button>
           ) : null}
-          <button onClick={() => setView((v) => (v === "approvals" ? "folders" : "approvals"))} className={`inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border text-sm transition-colors ${view === "approvals" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted hover:text-brand hover:bg-surface2"}`}>
+          <button data-guide="team-org-approval" onClick={() => setView((v) => (v === "approvals" ? "folders" : "approvals"))} className={`inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border text-sm transition-colors ${view === "approvals" ? "border-brand bg-brand/10 text-brand" : "border-line text-muted hover:text-brand hover:bg-surface2"}`}>
             <ArrowLeftRight size={15} /> {L("สายอนุมัติ", "Approval line", "审批线")}
           </button>
-          <a href="/admin/permissions" className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-line text-sm text-muted hover:text-brand hover:bg-surface2 transition-colors">
+          <a data-guide="team-org-perm" href="/admin/permissions" className="inline-flex items-center gap-1.5 h-10 px-3 rounded-xl border border-line text-sm text-muted hover:text-brand hover:bg-surface2 transition-colors">
             <ShieldCheck size={15} /> {L("กำหนดสิทธิ์", "Permissions", "权限")}
           </a>
-          <Button variant="ghost" onClick={() => void syncSSO()} disabled={syncing}>
+          <Button data-guide="team-org-sync" variant="ghost" onClick={() => void syncSSO()} disabled={syncing}>
             <RefreshCw size={15} className={syncing ? "animate-spin" : ""} /> {L("ดึงข้อมูลจาก SSO", "Sync from SSO", "同步 SSO")}
           </Button>
           {canManage ? (
@@ -378,7 +378,7 @@ export default function AdminOrgPage() {
           const storeName = (() => { const cb = shopBranches.find((b) => b.id === branchId); return cb ? branchLabel(cb) : L("ทีมส่วนกลาง", "Central team", "中央团队"); })();
           // การ์ดรายชื่อ + ตั้งสิทธิ์ (สไตล์ Access Manager)
           const roster = (
-            <Card className="h-full">
+            <Card data-guide="team-roster" className="h-full">
               <div className="flex items-center justify-between gap-3 p-4 pb-3 border-b border-line/60">
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="w-10 h-10 rounded-xl bg-brand/12 grid place-items-center shrink-0"><ShieldCheck size={18} className="text-brand" /></span>
@@ -413,6 +413,7 @@ export default function AdminOrgPage() {
                         <motion.button
                           key={e.id}
                           type="button"
+                          data-guide="team-roster-person"
                           onClick={() => pickPerson(e.id)}
                           variants={{ hidden: { opacity: 0, x: 10, y: 15 }, visible: { opacity: 1, x: 0, y: 0 } }}
                           transition={{ type: "spring", stiffness: 400, damping: 35, mass: 0.5 }}

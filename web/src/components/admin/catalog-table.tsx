@@ -209,7 +209,7 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
   return (
     <div className="space-y-3">
       {/* สรุป */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+      <div data-guide="prod-catalog-kpi" className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Tile icon={<Package size={14} />} label={L("SKU ตามตัวกรอง", "SKUs (filtered)", "SKU（筛选后）")} value={formatInt(total)} sub={total !== all.length ? L(`จาก ${formatInt(all.length)}`, `of ${formatInt(all.length)}`, `共 ${formatInt(all.length)}`) : undefined} />
         <Tile icon={<Store size={14} />} label={L("อยู่ใน POS · เปิดขาย", "In POS · on sale", "已在 POS · 在售")} value={`${formatInt(counts.inPos)} · ${formatInt(counts.active)}`} sub={counts.notIn ? L(`ยังไม่อยู่ใน POS ${formatInt(counts.notIn)}`, `${formatInt(counts.notIn)} not in POS`, `未导入 ${formatInt(counts.notIn)}`) : undefined} />
         <Tile icon={<Tag size={14} />} label={L("อยู่ใน POS แต่ยังไม่มีราคา", "In POS, no price", "POS 无价格")} value={formatInt(counts.noprice)} warn={counts.noprice > 0} />
@@ -219,7 +219,7 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
       {/* ตัวกรอง */}
       <div className="card p-3 space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px] max-w-md"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <div data-guide="prod-catalog-search" className="relative flex-1 min-w-[220px] max-w-md"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / SKU / รหัส JST", "Search name / SKU / JST code", "搜索名称/SKU/JST 编码")} className="w-full h-9 pl-9 pr-3 rounded-xl border border-line bg-surface text-[13px] outline-none focus:border-brand/50" /></div>
           <select value={brand} onChange={(e) => setBrand(e.target.value)} className={sel}>
             <option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>
@@ -232,11 +232,11 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
             <option value="name">{L("เรียง: ชื่อ A–Z", "Sort: name A–Z", "排序：名称")}</option>
           </select>
           <div className="ml-auto flex items-center gap-1.5">
-            {perms.block || perms.hold ? <button onClick={() => openCtl(selRows.length > 1 ? selRows : [], perms.block ? "block" : "hold")} title={L("ระงับขายสินค้า (ทุกสาขา/บางสาขา) หรือกันสต๊อกไว้ไม่ให้ขาย — เลือกแถวก่อน หรือกดเพื่อดูรายการที่มีผลอยู่", "Block sales or hold stock — select rows first, or open to see active entries", "停售/锁定库存")}
+            {perms.block || perms.hold ? <button data-guide="prod-sale-controls-btn" onClick={() => openCtl(selRows.length > 1 ? selRows : [], perms.block ? "block" : "hold")} title={L("ระงับขายสินค้า (ทุกสาขา/บางสาขา) หรือกันสต๊อกไว้ไม่ให้ขาย — เลือกแถวก่อน หรือกดเพื่อดูรายการที่มีผลอยู่", "Block sales or hold stock — select rows first, or open to see active entries", "停售/锁定库存")}
               className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:border-ink/40"><Ban size={14} />{selRows.length > 1 ? L(`ระงับขาย/กันสต๊อก (${formatInt(selRows.length)})`, `Block/hold (${formatInt(selRows.length)})`, `停售/锁定 (${formatInt(selRows.length)})`) : L("ระงับขาย/กันสต๊อก", "Block / hold", "停售/锁定")}</button> : null}
-            {perms.bulk ? <button onClick={() => void openActivate(selRows.length > 1 ? selRows : sorted)} disabled={!total || actBusy} title={L("ตรวจราคา แบรนด์ หมวด SN แล้วเปิดขายพร้อมกันหลายรายการ (ใช้แถวที่เลือก ถ้าไม่ได้เลือก = ทุกแถวที่กรองอยู่)", "Review and enable many products at once (selected rows, or all filtered rows)", "批量审核上架")}
+            {perms.bulk ? <button data-guide="prod-bulk-activate-btn" onClick={() => void openActivate(selRows.length > 1 ? selRows : sorted)} disabled={!total || actBusy} title={L("ตรวจราคา แบรนด์ หมวด SN แล้วเปิดขายพร้อมกันหลายรายการ (ใช้แถวที่เลือก ถ้าไม่ได้เลือก = ทุกแถวที่กรองอยู่)", "Review and enable many products at once (selected rows, or all filtered rows)", "批量审核上架")}
               className="h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40">{actBusy ? <Loader2 size={14} className="animate-spin" /> : <Store size={14} />}{selRows.length > 1 ? L(`ตรวจและเปิดขาย (${formatInt(selRows.length)} ที่เลือก)`, `Review & enable (${formatInt(selRows.length)} selected)`, `审核上架 (${formatInt(selRows.length)})`) : L("ตรวจและเปิดขาย", "Review & enable", "审核上架")}</button> : null}
-            <button onClick={() => { setBulkErr(""); setScope("filtered"); setBulk("menu"); }} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
+            <button data-guide="prod-bulk-pricing-btn" onClick={() => { setBulkErr(""); setScope("filtered"); setBulk("menu"); }} disabled={!total} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-40"><Layers size={14} />{L("ตั้งราคาหลายรายการ", "Bulk pricing", "批量定价")}</button>
             <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("grid")} title={L("การ์ดรูป", "Cards", "卡片")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "grid" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
@@ -245,11 +245,11 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
+          <div data-guide="prod-pos-filter" className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
             {seg("all", pos, setPos, L("ทั้งหมด", "All", "全部"))}{seg("in", pos, setPos, L("อยู่ใน POS", "In POS", "已在 POS"))}{seg("active", pos, setPos, L("เปิดขาย", "On sale", "在售"))}
             {seg("noprice", pos, setPos, L("รอตั้งราคา", "No price", "待定价"))}{seg("not_in", pos, setPos, L("ยังไม่นำเข้า", "Not in POS", "未导入"))}
           </div>
-          <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
+          <div data-guide="prod-cond-filter" className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">
             {seg("normal", cond, setCond, L("ของใหม่", "New", "全新"))}{seg("not_normal", cond, setCond, L("ไม่ใช่ของใหม่", "Not new", "非全新"))}{seg("unreviewed", cond, setCond, L("ยังไม่ตรวจสภาพ", "Unreviewed", "未核查"))}{seg("", cond, setCond, L("ทุกสภาพ", "Any", "全部状态"))}
           </div>
           {busy ? <Loader2 size={15} className="animate-spin text-muted" /> : null}
@@ -550,7 +550,7 @@ function CatalogGrid({ tabs, cols: all, rows, busy, offset, total, gridRef, text
   const totalW = cols.reduce((s, c) => s + c.w, 0) + 40;
   const hcol = hmenu ? all.find((c) => c.key === hmenu.key) : null;
   return (
-    <div className="relative">
+    <div data-guide="prod-catalog-grid" className="relative">
       <div className="flex items-center justify-end mb-1.5 gap-2 text-[11.5px] text-muted">
         <span className="mr-auto">{selStats ? <span className="text-ink tnum">{L("จำนวน", "Count", "计数")} {formatInt(selStats.cnt)}{selStats.nums ? ` · ${L("ผลรวม", "Sum", "求和")} ${formatTHB(selStats.sum, false)} · ${L("เฉลี่ย", "Avg", "平均")} ${formatTHB(selStats.sum / selStats.nums, false)}` : ""}</span>
           : L("คลิกเลือกช่อง · ดับเบิลคลิก/Enter = ตั้งราคา · ▾ ที่หัวคอลัมน์ = เรียง/กรอง · คลิกขวา = เมนู (คัดลอก/กรองค่านี้…) · ⌘C คัดลอกไป Excel", "Click to select · double-click/Enter to price · ▾ on headers to sort/filter · right-click for menu · ⌘C copies to Excel", "单击选择 · 双击/Enter 定价 · 表头 ▾ 排序/筛选 · 右键菜单 · ⌘C 复制")}</span>

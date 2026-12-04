@@ -186,7 +186,7 @@ export default function PosOrdersPage() {
               { value: "voided", label: t.orders.voided },
             ]}
           />
-          <div className="relative w-full sm:w-64">
+          <div data-guide="pos-orders-search" className="relative w-full sm:w-64">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-9 h-9" />
           </div>
@@ -228,7 +228,7 @@ export default function PosOrdersPage() {
               {filtered.map((o) => (
                 <tr key={o.id} className="hover:bg-surface2/60">
                   <Td>
-                    <button onClick={() => setDetail(o)} className="font-mono text-xs text-brand hover:underline">
+                    <button data-guide="pos-order-row" onClick={() => setDetail(o)} className="font-mono text-xs text-brand hover:underline">
                       {o.order_no}
                     </button>
                   </Td>

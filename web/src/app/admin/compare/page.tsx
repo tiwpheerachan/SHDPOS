@@ -268,10 +268,10 @@ export default function ComparePage() {
       {/* ── ตั้งค่าการเปรียบเทียบ ── */}
       <Card className="p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented size="sm" value={mode} onChange={(v) => { setMode(v); setFocus([]); setItems([]); }} options={[{ value: "items" as Mode, label: L("เทียบรายการ", "Items", "项目") }, { value: "period" as Mode, label: L("เทียบช่วงเวลา", "Periods", "时段") }]} />
+          <span data-guide="compare-mode" className="inline-flex"><Segmented size="sm" value={mode} onChange={(v) => { setMode(v); setFocus([]); setItems([]); }} options={[{ value: "items" as Mode, label: L("เทียบรายการ", "Items", "项目") }, { value: "period" as Mode, label: L("เทียบช่วงเวลา", "Periods", "时段") }]} /></span>
           <span className="w-px h-5 bg-line" />
           <span className="text-xs text-muted">{mode === "items" ? L("เทียบ", "Compare", "对比") : L("ขอบเขต", "Scope", "范围")}</span>
-          <Segmented size="sm" value={dim} onChange={(v) => { setDim(v); setItems([]); setSecond(null); setFocus([]); }} options={(["brand", "product", "branch", "person", "channel"] as Dim[]).map((d) => ({ value: d, label: dimTh(d) }))} />
+          <span data-guide="compare-dim" className="inline-flex"><Segmented size="sm" value={dim} onChange={(v) => { setDim(v); setItems([]); setSecond(null); setFocus([]); }} options={(["brand", "product", "branch", "person", "channel"] as Dim[]).map((d) => ({ value: d, label: dimTh(d) }))} /></span>
           {mode === "period" ? (<>
             <span className="w-px h-5 bg-line" />
             <span className="text-xs text-muted inline-flex items-center gap-1"><CalendarRange size={13} />{L("เทียบกับ", "vs", "对比")}</span>
@@ -290,8 +290,8 @@ export default function ComparePage() {
             <span className="h-10 px-3 rounded-xl border border-line inline-flex items-center gap-2 text-[13px]">{sel[0] ? <>{nameOf(sel[0])}<button onClick={() => setItems([])} className="text-muted hover:text-danger"><X size={13} /></button></> : L(`ทุก${dimTh(dim)}`, `All`, "全部")}</span>
           )}
           {mode === "items" && sel.length === 2 ? <button onClick={() => setItems([sel[1], sel[0]])} title={L("สลับ A/B", "Swap", "交换")} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:text-ink"><ArrowLeftRight size={14} /></button> : null}
-          {mode === "period" || sel.length < 4 ? <DropdownFilter single label={mode === "items" ? L(`เพิ่ม${dimTh(dim)}`, "Add", "添加") : L(`เลือก${dimTh(dim)}`, "Pick", "选择")} icon={<Plus size={13} />} width={340}
-            selected={[]} onChange={(v) => v[0] && setItems(mode === "items" ? [...sel, v[0]].slice(0, 4) : [v[0]])} options={options.filter((o) => !sel.includes(o.value)).slice(0, 300)} /> : null}
+          {mode === "period" || sel.length < 4 ? <span data-guide="compare-add" className="inline-flex"><DropdownFilter single label={mode === "items" ? L(`เพิ่ม${dimTh(dim)}`, "Add", "添加") : L(`เลือก${dimTh(dim)}`, "Pick", "选择")} icon={<Plus size={13} />} width={340}
+            selected={[]} onChange={(v) => v[0] && setItems(mode === "items" ? [...sel, v[0]].slice(0, 4) : [v[0]])} options={options.filter((o) => !sel.includes(o.value)).slice(0, 300)} /></span> : null}
         </div>
         {focus.length ? (
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-line">
@@ -306,7 +306,7 @@ export default function ComparePage() {
         : S.length < 2 ? <Card className="p-10"><EmptyState icon={<GitCompareArrows size={24} />} title={L("เลือกอย่างน้อย 2 รายการเพื่อเปรียบเทียบ", "Pick at least 2 to compare", "至少选择 2 项")} /></Card> : (<>
 
         {/* ── นักวิเคราะห์ AI ── */}
-        <Card className="p-4 bg-gradient-to-br from-brand/[0.07] to-transparent">
+        <Card data-guide="compare-ai" className="p-4 bg-gradient-to-br from-brand/[0.07] to-transparent">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold flex items-center gap-2"><Wand2 size={15} className="text-brand" />{L("นักวิเคราะห์ AI", "AI analyst", "AI 分析师")}</p>
             <span className="text-[11px] text-muted">{L("อ่านตัวเลขในหน้านี้เท่านั้น ไม่เห็นข้อมูลรายบิล/ลูกค้า", "Reads only the numbers on this page", "仅读取本页数字")}</span>
@@ -338,7 +338,7 @@ export default function ComparePage() {
         </Card>
 
         {/* ── ตารางคะแนน ── */}
-        <Card className="p-0 overflow-hidden">
+        <Card data-guide="compare-scoreboard" className="p-0 overflow-hidden">
           <div className="overflow-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b border-line">
@@ -367,7 +367,7 @@ export default function ComparePage() {
 
         {/* ── ทำไมต่างกัน + สะพานยอด ── */}
         <div className="grid grid-cols-12 gap-3">
-          <Card className="col-span-12 xl:col-span-7 p-5">
+          <Card data-guide="compare-why" className="col-span-12 xl:col-span-7 p-5">
             <SectionTitle right={<span className="text-[11px] text-muted">{L("กดรายการเพื่อเจาะลงแล้ววิเคราะห์ซ้ำ", "Click to focus & re-analyze", "点击聚焦重新分析")}</span>}>
               <span className="inline-flex items-center gap-1.5"><Search size={14} />{L(`ทำไม ${S[0].s.letter} กับ ${S[1].s.letter} ต่างกัน ฿${formatCompact(Math.abs(S[0].cur.amt - S[1].cur.amt))}`, "Why they differ", "差异原因")}</span>
             </SectionTitle>

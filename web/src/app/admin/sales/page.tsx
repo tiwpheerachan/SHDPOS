@@ -186,15 +186,15 @@ function AdminSalesPage() {
     <div className="p-4 sm:p-6 space-y-4">
       {/* แถว 1: แท็บ + สถานะข้อมูล · แถว 2: ตัวกรองทั้งหมดในแถวเดียว (วันที่ · ตัวกรอง · แหล่ง · ค้นหา | มุมมอง · แชร์ · ดาวน์โหลด) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented<Tab> value={tab} onChange={setTab} options={[
+        <span data-guide="sales-tabs" className="inline-flex"><Segmented<Tab> value={tab} onChange={setTab} options={[
           { value: "bills", label: <span className="inline-flex items-center gap-1.5"><ReceiptText size={14} />{L("รายการบิล", "Bills", "账单")}</span> },
           { value: "overview", label: <span className="inline-flex items-center gap-1.5"><LayoutDashboard size={14} />{L("ภาพรวม", "Overview", "总览")}</span> },
           { value: "branch", label: <span className="inline-flex items-center gap-1.5"><Store size={14} />{L("รายสาขา", "Branches", "门店")}</span> },
           { value: "brand", label: <span className="inline-flex items-center gap-1.5"><Tag size={14} />{L("แบรนด์", "Brands", "品牌")}</span> },
           { value: "product", label: <span className="inline-flex items-center gap-1.5"><Package size={14} />{L("รายสินค้า", "Products", "商品")}</span> },
           ...(can(employee, "report.employee_perf") ? [{ value: "staff" as Tab, label: <span className="inline-flex items-center gap-1.5"><Users size={14} />{L("ผลงานพนักงาน", "Staff performance", "员工业绩")}</span> }] : []),
-        ]} />
-        <span className="text-[11px] text-muted inline-flex items-center gap-1.5">
+        ]} /></span>
+        <span data-guide="sales-data-status" className="text-[11px] text-muted inline-flex items-center gap-1.5">
           {data.loading ? <><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดข้อมูล…", "Loading…", "加载中…")}</> : computing ? <><Loader2 size={12} className="animate-spin" />{L("กำลังคำนวณ…", "Updating…", "计算中…")}</> : data.live
             ? <><Cloud size={12} />{L(`ข้อมูลจริงจากระบบกลาง · ${formatInt(filtered.length)} จาก ${formatInt(scoped.length)} บิลในช่วงวันที่`, `Central data · ${filtered.length}/${scoped.length} bills`, "中央数据")}</>
             : L("โหมดสาธิต · ข้อมูลในเครื่อง", "Demo · local data", "演示数据")}
@@ -203,7 +203,7 @@ function AdminSalesPage() {
       <FilterBar value={filter} onChange={setFilter} branches={branches} brands={brands} hideViews
         extra={<>
         {hasLark ? (
-          <div className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs h-9 items-center" role="group" aria-label={L("แหล่งข้อมูล", "Source", "数据来源")}>
+          <div data-guide="sales-source" className="inline-flex rounded-lg border border-line bg-surface p-0.5 text-xs h-9 items-center" role="group" aria-label={L("แหล่งข้อมูล", "Source", "数据来源")}>
             {([["all", L("ทุกแหล่ง", "All sources", "全部来源"), srcCount.pos + srcCount.lark], ["pos", "POS", srcCount.pos], ["lark", "Lark", srcCount.lark]] as const).map(([v, label, n]) => (
               <button key={v} type="button" onClick={() => setSrc(v)} aria-pressed={src === v}
                 className={`h-7 px-2.5 rounded-md inline-flex items-center gap-1.5 ${src === v ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>
@@ -212,15 +212,15 @@ function AdminSalesPage() {
             ))}
           </div>
         ) : null}
-          <div className="relative w-full sm:w-48">
+          <div data-guide="sales-search" className="relative w-full sm:w-48">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.common.search} className="pl-8 h-9 text-xs" />
           </div>
           <span className="sm:ml-auto flex items-center gap-1.5">
-        <ViewsMenu report="sales" current={currentState} onApply={applyState} />
-        <ShareMenu canPublic={can(employee, "report.share")} teamUrl={teamUrl} snapshot={() => ({ model: overview ?? buildOv(), meta: { range: rangeLabel, filters: filterSummary, generated_at: new Date().toISOString() } })} title={() => `${L("รายงานยอดขาย", "Sales report", "销售报表")} · ${rangeLabel}${filterSummary ? ` · ${filterSummary}` : ""}`} />
-        <DownloadMenu target={() => reportRef.current} filename={() => `sales-${tab}-${filter.from.toISOString().slice(0, 10)}_${filter.to.toISOString().slice(0, 10)}`}
-          excel={excelRows} extra={[{ title: L("CSV รายการบิล", "Bills CSV", "单据列表 CSV"), sub: L(`${rows.length} บิลตามตัวกรอง`, `${rows.length} filtered bills`, `筛选后 ${rows.length} 张单据`), onClick: exportCsv }]} />
+        <span data-guide="sales-views" className="inline-flex"><ViewsMenu report="sales" current={currentState} onApply={applyState} /></span>
+        <span data-guide="sales-share" className="inline-flex"><ShareMenu canPublic={can(employee, "report.share")} teamUrl={teamUrl} snapshot={() => ({ model: overview ?? buildOv(), meta: { range: rangeLabel, filters: filterSummary, generated_at: new Date().toISOString() } })} title={() => `${L("รายงานยอดขาย", "Sales report", "销售报表")} · ${rangeLabel}${filterSummary ? ` · ${filterSummary}` : ""}`} /></span>
+        <span data-guide="sales-download" className="inline-flex"><DownloadMenu target={() => reportRef.current} filename={() => `sales-${tab}-${filter.from.toISOString().slice(0, 10)}_${filter.to.toISOString().slice(0, 10)}`}
+          excel={excelRows} extra={[{ title: L("CSV รายการบิล", "Bills CSV", "单据列表 CSV"), sub: L(`${rows.length} บิลตามตัวกรอง`, `${rows.length} filtered bills`, `筛选后 ${rows.length} 张单据`), onClick: exportCsv }]} /></span>
           </span>
         </>} />
       {data.error ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5 flex items-center gap-2"><AlertTriangle size={15} />{data.error}</p> : null}
@@ -261,7 +261,7 @@ function BranchView({ orders, branches, brands, showCost, L, locale, onDrill }: 
   const max = Math.max(1, ...rows.map((r) => r.sales));
   if (!rows.length) return <EmptyState title={L("ไม่มีข้อมูลสาขาตามตัวกรอง", "No branch data", "无数据")} />;
   return (
-    <Card>
+    <Card data-guide="sales-branch-table">
       <CardHeader title={L("ยอดขายรายสาขา", "Sales by branch", "门店销售")} subtitle={L(`${rows.length} สาขา · กดแถวเพื่อดูภาพรวมของสาขานั้น`, `${rows.length} branches · click to drill in`, "点击查看")} />
       <Table>
         <thead><tr><Th>#</Th><Th>{L("สาขา", "Branch", "门店")}</Th><Th>{L("แบรนด์", "Brand", "品牌")}</Th><Th align="right">{L("ยอดขาย", "Sales", "销售额")}</Th><Th>{L("สัดส่วน", "Share", "占比")}</Th>

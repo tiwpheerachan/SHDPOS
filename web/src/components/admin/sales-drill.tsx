@@ -141,7 +141,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
   return createPortal(
     <div className="fixed inset-0 z-[90] flex justify-end bg-black/25" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-[720px] h-full bg-bg border-l border-line shadow-pop flex flex-col">
-        <div className="px-5 pt-4 pb-3 bg-surface border-b border-line">
+        <div data-guide="drill-panel" className="px-5 pt-4 pb-3 bg-surface border-b border-line">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] text-muted flex items-center gap-1"><Layers size={11} />{tr("ที่มาของตัวเลข · กดรายการเพื่อเจาะลงไปเรื่อย ๆ", "Where the number comes from · click a row to keep drilling down", "数字来源 · 点击行继续下钻")}</p>
@@ -179,7 +179,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
           ) : null}
 
           {dim ? (
-            <div className="rounded-2xl bg-surface border border-line p-4">
+            <div data-guide="drill-breakdown" className="rounded-2xl bg-surface border border-line p-4">
               <div className="flex items-center gap-1.5 flex-wrap mb-3">
                 <span className="text-xs text-muted mr-1">{tr("แยกตาม", "Break down by", "按")}</span>
                 {options.map((x) => <button key={x.d} onClick={() => setPick(x.d)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${x.d === dim ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/40"}`}>{dimLabel(x.d)} <span className="opacity-60">{x.m.size}</span></button>)}

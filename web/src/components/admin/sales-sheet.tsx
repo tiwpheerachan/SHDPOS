@@ -492,15 +492,15 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
       }} />}
       {/* แถบเครื่องมือ */}
       <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-line">
-        <Segmented<Mode> size="sm" value={mode} onChange={setMode} options={[
+        <span data-guide="sales-sheet-mode" className="inline-flex"><Segmented<Mode> size="sm" value={mode} onChange={setMode} options={[
           { value: "bill", label: <span className="inline-flex items-center gap-1.5"><ReceiptText size={13} />{tr("ต่อบิล", "Per bill", "按单据")}</span> },
           { value: "line", label: <span className="inline-flex items-center gap-1.5"><Rows3 size={13} />{tr("ต่อรายการสินค้า (แบบชีทสาขา)", "Per product line (branch sheet)", "按商品行（门店表格）")}</span> },
-        ]} />
+        ]} /></span>
         <span className="text-[11px] text-muted tnum">{formatInt(filtered.length)} {tr("แถว", "rows", "行")} · {formatInt(billCount)} {tr("บิล", "bills", "单")}{voidBills ? <span title={tr("บิลยกเลิก/คืนสินค้า แสดงในตารางแต่ไม่รวมในแถวยอดรวม", "Voided/returned bills are listed but excluded from the total row", "作废/退货单据列出但不计入合计")}> · {tr(`ยกเลิก ${formatInt(voidBills)} (ไม่รวมในยอด)`, `${formatInt(voidBills)} voided (not in total)`, `作废 ${formatInt(voidBills)}（不计入合计）`)}</span> : null}</span>
         <div className="ml-auto flex items-center gap-1.5">
           {activeFilters.length ? <button onClick={() => { setFilters({}); setPage(0); }} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1 text-muted hover:text-ink"><RotateCcw size={13} />{tr("ล้างตัวกรองคอลัมน์", "Clear column filters", "清除列筛选")}</button> : null}
           <div className="relative">
-            <button onClick={() => setColsOpen((v) => !v)} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1.5 hover:bg-surface2"><Columns3 size={13} />{tr("คอลัมน์", "Columns", "列")} <span className="text-muted">{visible.length}/{cols.length}</span></button>
+            <button data-guide="sales-sheet-columns" onClick={() => setColsOpen((v) => !v)} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1.5 hover:bg-surface2"><Columns3 size={13} />{tr("คอลัมน์", "Columns", "列")} <span className="text-muted">{visible.length}/{cols.length}</span></button>
             {colsOpen ? (
               <div className="absolute right-0 mt-1 w-64 max-h-[60vh] overflow-auto bg-surface border border-line rounded-xl shadow-pop p-2 z-40">
                 <div className="flex items-center justify-between px-1 pb-1.5">
@@ -538,7 +538,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
               </div>
             ) : null}
           </div>
-          <button onClick={exportXls} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1.5 hover:bg-surface2"><FileDown size={13} />Excel</button>
+          <button data-guide="sales-sheet-excel" onClick={exportXls} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1.5 hover:bg-surface2"><FileDown size={13} />Excel</button>
           {onExportCsv ? <button onClick={onExportCsv} className="h-8 px-2 text-xs text-muted hover:text-ink">CSV</button> : null}
         </div>
       </div>
@@ -576,7 +576,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
                       {c.custom ? (() => { const I = fieldIcon(c.custom.type); return <I size={11} className="opacity-60 shrink-0" />; })() : null}
                       {c.custom && cf.canEdit ? <button aria-label={tr("แก้ไขคอลัมน์", "Edit column", "编辑列")} title={tr("แก้ไขคอลัมน์", "Edit column", "编辑列")} onClick={(e) => setFieldEdit({ rect: (e.currentTarget as HTMLElement).getBoundingClientRect(), field: c.custom })}
                         className="h-5 w-5 grid place-items-center rounded opacity-60 hover:opacity-100 hover:bg-black/10"><Pencil size={10} /></button> : null}
-                      <button aria-label={tr("กรองคอลัมน์", "Filter column", "筛选列")} onClick={(e) => setMenu({ id: c.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
+                      <button data-guide="sales-col-filter" aria-label={tr("กรองคอลัมน์", "Filter column", "筛选列")} onClick={(e) => setMenu({ id: c.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })}
                         className={`h-5 w-5 grid place-items-center rounded ${on ? "bg-coral text-white" : "opacity-60 hover:opacity-100 hover:bg-black/10"}`}><Filter size={10.5} /></button>
                     </span>
                   </th>
@@ -615,7 +615,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
                   {/* ปุ่มเชื่อมโยง — แยกให้เห็นชัด (กดทั้งแถวยังเปิดได้เหมือนเดิม) · ลิงก์สาธารณะไม่มี */}
                   {readOnly ? null : <td className={`border-b border-l border-line/70 pr-3 pl-2 py-1.5 sticky right-0 ${active ? "bg-[rgb(var(--c-surface))]" : "bg-surface"}`} onClick={(e) => e.stopPropagation()}>
                     <span className="flex items-center justify-end gap-1">
-                      {canTrace ? <button onClick={() => setOpenBill(r.o)} title={tr("เปิดบิลและที่มาของบิล", "Open bill & trace", "打开单据与来源")} aria-label={tr("เปิดบิล", "Open bill", "打开单据")}
+                      {canTrace ? <button data-guide="sales-open-bill" onClick={() => setOpenBill(r.o)} title={tr("เปิดบิลและที่มาของบิล", "Open bill & trace", "打开单据与来源")} aria-label={tr("เปิดบิล", "Open bill", "打开单据")}
                         className="h-7 w-7 grid place-items-center rounded-lg border border-line text-muted hover:text-brand hover:border-brand/50 hover:bg-brand/5"><ExternalLink size={13} /></button> : null}
                       <button onClick={() => void copyLink(r.o)} title={tr("คัดลอกลิงก์บิลนี้", "Copy link to this bill", "复制单据链接")} aria-label={tr("คัดลอกลิงก์", "Copy link", "复制链接")}
                         className="h-7 w-7 grid place-items-center rounded-lg border border-line text-muted hover:text-brand hover:border-brand/50">{copied === r.o.id ? <Check size={13} className="text-ok" /> : <Link2 size={13} />}</button>

@@ -13,6 +13,7 @@ import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { startSyncWorker } from "@/lib/offline/sync";
 import { AiLoader } from "@/components/ui/ai-loader";
 import { CommandPalette } from "@/components/command-palette";
+import { GuideHost } from "@/components/guide/guide";
 import { useSession } from "@/lib/store/session";
 
 // แยกออกมาเป็นคอมโพเนนต์ลูกเพื่อให้เรียก useI18n ได้ (อยู่ภายใน I18nProvider แล้ว)
@@ -32,6 +33,7 @@ function BootGate({ ready, error, children }: { ready: boolean; error: string | 
         </div>
       ) : null}
       {ready ? <CommandPalette /> : null}
+      {ready ? <GuideHost /> : null}
     </>
   );
 }

@@ -41,7 +41,7 @@ export function StockTraceDrawer({ target, onClose, onLedger }: { target: TraceT
   const crumb = (t: TraceTarget) => t.kind === "serial" ? `SN ${t.sn}` : t.label ?? (t.kind === "branch" ? L("สาขา", "Branch", "门店") : L("สินค้า", "Product", "商品"));
   return (
     <div className="fixed inset-0 z-[75] flex justify-end bg-black/25" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="relative h-full bg-bg shadow-2xl flex flex-col" style={dw.style}>
+      <div data-guide="stock-trace-drawer" className="relative h-full bg-bg shadow-2xl flex flex-col" style={dw.style}>
         {dw.handle}
         <div className="px-5 py-3 bg-gradient-to-r from-brand to-[#2B3F7A] text-white flex items-center gap-2">
           {stack.length > 1 ? <button onClick={() => setStack((s) => s.slice(0, -1))} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15" title={L("ย้อนกลับ", "Back", "返回")}><ArrowLeft size={16} /></button> : null}

@@ -190,7 +190,7 @@ function LocalCountPage() {
     <PosPage
       title={t.inventory.count}
       icon={<ClipboardList size={18} />}
-      actions={<Button variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("สร้างรอบนับ", "New count", "新建盘点")}</Button>}
+      actions={<Button data-guide="pos-count-new" variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("สร้างรอบนับ", "New count", "新建盘点")}</Button>}
     >
       <IntegrationNotice kind="stock" />
       <div className="p-4 sm:p-6">

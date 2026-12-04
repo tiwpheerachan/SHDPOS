@@ -110,7 +110,7 @@ export function BulkActivateDrawer({ rows, brands, categories, canPrice, onClose
         </div>
 
         <div className="px-5 py-3 border-b border-line bg-surface space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <div data-guide="prod-activate-setall" className="flex flex-wrap items-center gap-2 text-[12px]">
             <span className="text-muted inline-flex items-center gap-1"><Wand2 size={13} />{L("ตั้งให้ทุกแถวที่ติ๊ก:", "Apply to ticked rows:", "应用于勾选行：")}</span>
             <select defaultValue="" onChange={(e) => { const v = e.target.value; if (v) setAll(() => ({ category_id: v })); e.target.value = ""; }} className={sel}>
               <option value="">{L("หมวดหมู่…", "Category…", "类别…")}</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -133,12 +133,12 @@ export function BulkActivateDrawer({ rows, brands, categories, canPrice, onClose
             </select> : <span className="text-[11px] text-warn">{L("ไม่มีสิทธิ์ตั้งราคา — เปิดได้เฉพาะตัวที่มีราคาแล้ว", "No pricing permission — only priced items can be enabled", "无定价权限")}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-lg border border-line bg-surface2/70 p-0.5">{chip("all", L("ทั้งหมด", "All", "全部"), counts.all)}{chip("ready", L("พร้อมเปิด", "Ready", "就绪"), counts.ready)}{chip("missing", L("ยังขาดข้อมูล", "Missing info", "缺信息"), counts.all - counts.ready)}</div>
+            <div data-guide="prod-activate-filter" className="inline-flex rounded-lg border border-line bg-surface2/70 p-0.5">{chip("all", L("ทั้งหมด", "All", "全部"), counts.all)}{chip("ready", L("พร้อมเปิด", "Ready", "就绪"), counts.ready)}{chip("missing", L("ยังขาดข้อมูล", "Missing info", "缺信息"), counts.all - counts.ready)}</div>
             <label className="text-[11.5px] text-muted inline-flex items-center gap-1 ml-1"><input type="checkbox" className="accent-[#132436]" checked={picked.length === rows.length} onChange={(e) => setEdits((x) => { const o = { ...x }; for (const r of rows) o[r.pos_id] = { ...o[r.pos_id], on: e.target.checked }; return o; })} />{L(`ติ๊กทั้งหมด (${formatInt(picked.length)} ติ๊กอยู่)`, `Tick all (${formatInt(picked.length)} ticked)`, `全选 (${formatInt(picked.length)})`)}</label>
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto">
+        <div data-guide="prod-activate-table" className="flex-1 overflow-auto">
           <table className="w-full text-[12px] border-separate border-spacing-0">
             <thead className="sticky top-0 z-10"><tr className="text-left text-[11px]">
               <th className="bg-brand text-white px-2 py-2 w-8" />
@@ -167,7 +167,7 @@ export function BulkActivateDrawer({ rows, brands, categories, canPrice, onClose
           {pages > 1 ? <div className="flex items-center justify-end gap-1 px-4 py-2 text-[11.5px] text-muted"><button disabled={!pg} onClick={() => setPage(pg - 1)} className="h-7 px-2 rounded-md border border-line disabled:opacity-40">‹</button><span className="tnum">{pg + 1} / {pages}</span><button disabled={pg + 1 >= pages} onClick={() => setPage(pg + 1)} className="h-7 px-2 rounded-md border border-line disabled:opacity-40">›</button></div> : null}
         </div>
 
-        <div className="border-t border-line bg-surface px-5 py-3 space-y-2">
+        <div data-guide="prod-activate-submit" className="border-t border-line bg-surface px-5 py-3 space-y-2">
           {result ? <div className={`rounded-xl px-3 py-2 text-[12.5px] ${result.failed.length ? "bg-warn/10" : "bg-ok/10"}`}>
             <p className="font-semibold">{L(`สำเร็จ ${formatInt(result.ok)} รายการ${result.prices ? ` · ตั้งราคา ${formatInt(result.prices)} รายการ (ย้อนกลับได้ที่ ประวัติราคา)` : ""}${result.failed.length ? ` · ไม่สำเร็จ ${formatInt(result.failed.length)}` : ""}`, `${formatInt(result.ok)} done${result.prices ? ` · ${formatInt(result.prices)} prices set` : ""}${result.failed.length ? ` · ${formatInt(result.failed.length)} failed` : ""}`, `成功 ${formatInt(result.ok)} 项${result.prices ? ` · 已设价 ${formatInt(result.prices)} 项` : ""}${result.failed.length ? ` · 失败 ${formatInt(result.failed.length)}` : ""}`)}</p>
             {result.failed.length ? <ul className="mt-1 max-h-28 overflow-auto text-[11.5px] text-muted">{result.failed.slice(0, 50).map((f, i) => <li key={i}><span className="font-mono">{f.sku}</span> — {f.error}</li>)}</ul> : null}

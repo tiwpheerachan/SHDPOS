@@ -64,11 +64,11 @@ export function ProductPromoView({ items, brands, brandName, onOpen, initialQ = 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+        <div data-guide="promo-product-search" className="relative w-72"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("พิมพ์ชื่อสินค้า / SKU เพื่อดูว่ามีโปรอะไร", "Type a product / SKU to see its promotions", "输入商品查看促销")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
         <div className="w-56"><SearchSelect allLabel={L("ทุกแบรนด์", "All brands", "全部品牌")} options={brands.map((b) => ({ v: b.id, label: b.name }))} selected={fBrands} onChange={setFBrands} /></div>
         <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{seg("now", when, (v) => setWhen(v as "now" | "all"), L("ใช้อยู่ + ตั้งเวลาไว้", "Live + scheduled", "进行中+已排期"))}{seg("all", when, (v) => setWhen(v as "now" | "all"), L("ทั้งหมด (รวมหมดอายุ/ปิด)", "All (incl. ended/off)", "全部"))}</div>
-        <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{seg("", type, setType, L("ทุกโปร", "Any", "全部"))}{seg("gift_buy", type, setType, `🎁 ${L("ซื้อแล้วแถม", "Buy & get", "买赠")} ${counts.buyGift}`)}{seg("line", type, setType, `🏷️ ${L("ลดราคา", "Discount", "折扣")} ${counts.line}`)}{seg("as_gift", type, setType, `🎀 ${L("เป็นของแถม", "Is a gift", "是赠品")} ${counts.asGift}`)}</div>
+        <div data-guide="promo-product-type" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{seg("", type, setType, L("ทุกโปร", "Any", "全部"))}{seg("gift_buy", type, setType, `🎁 ${L("ซื้อแล้วแถม", "Buy & get", "买赠")} ${counts.buyGift}`)}{seg("line", type, setType, `🏷️ ${L("ลดราคา", "Discount", "折扣")} ${counts.line}`)}{seg("as_gift", type, setType, `🎀 ${L("เป็นของแถม", "Is a gift", "是赠品")} ${counts.asGift}`)}</div>
       </div>
 
       {wide.length ? (
@@ -80,7 +80,7 @@ export function ProductPromoView({ items, brands, brandName, onOpen, initialQ = 
               {status(c) !== "live" ? <span className={`px-1.5 rounded-full text-[10px] ${tone[status(c)]}`}>{stLabel(status(c))}</span> : null}</button>))}</div>
         </div>) : null}
 
-      <div className="rounded-xl border border-line bg-surface overflow-hidden">
+      <div data-guide="promo-product-table" className="rounded-xl border border-line bg-surface overflow-hidden">
         <div className="grid grid-cols-[52px_minmax(180px,1.1fr)_110px_minmax(260px,2fr)] items-center gap-3 px-3 py-2 bg-brand text-white text-[11.5px] font-semibold">
           <span /><span>{L("สินค้า", "Product", "商品")}</span><span>{L("แบรนด์", "Brand", "品牌")}</span><span>{L("โปรที่สินค้านี้มีอยู่", "Promotions on this product", "此商品的促销")}</span>
         </div>

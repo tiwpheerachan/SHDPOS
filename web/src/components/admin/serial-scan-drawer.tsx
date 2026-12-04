@@ -53,7 +53,7 @@ export function SerialScanDrawer({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button>
-          <Button variant="primary" className="ml-auto" onClick={() => onSave(list)}>
+          <Button data-guide="tf-scan-save" variant="primary" className="ml-auto" onClick={() => onSave(list)}>
             <Check size={15} /> {L("บันทึก", "Save", "保存")} ({countLabel})
           </Button>
         </>
@@ -76,7 +76,7 @@ export function SerialScanDrawer({
         </div>
 
         {/* ช่องยิง */}
-        <div className="flex gap-2">
+        <div data-guide="tf-scan-input" className="flex gap-2">
           <div className="relative flex-1">
             <ScanLine size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand" />
             <input
@@ -93,7 +93,7 @@ export function SerialScanDrawer({
 
         {/* กระทบ SN (โหมดรับเข้า) — คาด/พบ/ตรง/ขาด/นอกใบโอน */}
         {mode === "in" && rec ? (
-          <div className="space-y-1.5">
+          <div data-guide="tf-scan-recon" className="space-y-1.5">
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               <Badge tone="neutral">{L("คาด", "Expected", "应收")} {shipped.length}</Badge>
               <Badge tone="info">{L("พบจริง", "Scanned", "实收")} {list.length}</Badge>
@@ -114,7 +114,7 @@ export function SerialScanDrawer({
         ) : null}
 
         {/* รายการที่สแกนแล้ว */}
-        <ul className="space-y-1.5 max-h-[46vh] overflow-y-auto">
+        <ul data-guide="tf-scan-list" className="space-y-1.5 max-h-[46vh] overflow-y-auto">
           {list.length ? list.map((s, i) => {
             const bad = mode === "in" && rec && (rec.extra.includes(s) || (rec.duplicates.includes(s)));
             return (

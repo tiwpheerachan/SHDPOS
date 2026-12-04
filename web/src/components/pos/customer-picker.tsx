@@ -207,7 +207,7 @@ export function CustomerPicker({
 
         {mode === "search" ? (
           <>
-            <div className="cxp-searchbar">
+            <div data-guide="pos-customer-search" className="cxp-searchbar">
               <Search size={18} className="cxp-search-ic" />
               <input
                 ref={searchRef}
@@ -222,7 +222,7 @@ export function CustomerPicker({
 
             <div className="cxp-list cxp-grow">
               {q.trim() && (
-                <button className="cxp-create" onClick={startCreate}>
+                <button data-guide="pos-customer-create" className="cxp-create" onClick={startCreate}>
                   <span className="cxp-ava" style={{ width: 34, height: 34, fontSize: 0, background: "rgba(19,36,54,.18)", boxShadow: "none", color: "#132436" }}>
                     <UserPlus size={17} />
                   </span>

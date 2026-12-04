@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui";
 import { Clock as LiveClock } from "@/components/clock";
 import { BrandReveal } from "@/components/brand-reveal";
 import { BranchSwitcher } from "@/components/pos/branch-switcher";
+import { GuideButton } from "@/components/guide/guide";
 import { openDisplayWindow } from "@/lib/customer-display";
 import { WorkNotifications } from "@/components/work/notifications";
 import { formatTHB } from "@/lib/money";
@@ -92,10 +93,10 @@ export function PosTopBar() {
             <BrandReveal className="w-8 h-8 rounded-lg" tileSize={64} />
             <p className="hidden md:block text-sm font-semibold">SHD POS</p>
           </Link>
-          <BranchSwitcher />
+          <span data-guide="pos-branch" className="inline-flex"><BranchSwitcher /></span>
         </div>
 
-        <div ref={navWrapRef} className="relative flex items-center gap-1 overflow-x-auto flex-1 min-w-0">
+        <div ref={navWrapRef} data-guide="pos-nav" className="relative flex items-center gap-1 overflow-x-auto flex-1 min-w-0">
           {/* กรอบแก้ว (liquid glass) เลื่อนครอบเมนูที่เลือก — เอาแค่ animation เปลี่ยนแท็บ */}
           <style>{`
             .shd-tab-glass{
@@ -190,6 +191,7 @@ export function PosTopBar() {
             <Monitor size={16} />
           </button>
 
+          <GuideButton compact />
           <LanguageMenu className="hidden lg:block" />
 
           <button

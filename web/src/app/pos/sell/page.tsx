@@ -995,6 +995,7 @@ export default function SellPage() {
           <div className="relative flex-1">
             {snBusy ? <Loader2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand animate-spin" /> : <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />}
             <Input
+              data-guide="pos-search"
               ref={searchRef}
               autoFocus
               value={query}
@@ -1012,7 +1013,7 @@ export default function SellPage() {
               <span className="hidden xl:inline text-[10.5px] font-medium px-1.5 py-0.5 rounded-md bg-white/20">Essential · Pro · Ultra</span>
             </button>
           ) : null}
-          <Button variant="ghost" onClick={() => setHoldOpen(true)} title={t.pos.holdList}>
+          <Button data-guide="pos-hold-list" variant="ghost" onClick={() => setHoldOpen(true)} title={t.pos.holdList}>
             <PauseCircle size={16} />
             {holds.length ? <span className="tnum text-xs">{holds.length}</span> : null}
           </Button>
@@ -1029,7 +1030,7 @@ export default function SellPage() {
             ))}
           </div>
         ) : null}
-        <div className="px-3 sm:px-4 py-2 flex gap-1.5 overflow-x-auto border-b border-line">
+        <div data-guide="pos-categories" className="px-3 sm:px-4 py-2 flex gap-1.5 overflow-x-auto border-b border-line">
           <button
             onClick={() => setCategoryId("all")}
             className={`chip shrink-0 ${categoryId === "all" ? "border-brand text-brand bg-brand/8" : ""}`}
@@ -1047,7 +1048,7 @@ export default function SellPage() {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+        <div data-guide="pos-products" className="flex-1 overflow-y-auto p-3 sm:p-4">
           {visible.length ? (
             <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5">
               {visible.map((p) => {
@@ -1116,7 +1117,7 @@ export default function SellPage() {
           </button>
         </div>
         <div className="px-4 py-2 border-b border-line space-y-2">
-          <div className="flex items-center gap-2">
+          <div data-guide="pos-salesperson" className="flex items-center gap-2">
             <UserRound size={15} className="text-muted shrink-0" />
             <Select
               value={cart.defaultSalespersonId ?? ""}
@@ -1132,7 +1133,7 @@ export default function SellPage() {
             </Select>
           </div>
           {cart.customerName ? (
-            <div className="flex items-center gap-2.5 rounded-xl border border-line bg-surface2/60 pl-2.5 pr-1.5 py-1.5">
+            <div data-guide="pos-customer" className="flex items-center gap-2.5 rounded-xl border border-line bg-surface2/60 pl-2.5 pr-1.5 py-1.5">
               <Avatar name={cart.customerName} size={32} />
               <button onClick={() => setCustomerOpen(true)} className="min-w-0 flex-1 text-left">
                 <span className="block text-sm font-semibold leading-tight truncate">{cart.customerName}</span>
@@ -1148,6 +1149,7 @@ export default function SellPage() {
             </div>
           ) : (
             <button
+              data-guide="pos-customer"
               onClick={() => setCustomerOpen(true)}
               className="flex items-center gap-2 w-full h-10 px-3 rounded-xl border border-dashed border-line text-muted hover:text-ink hover:border-ink/30 transition-colors text-xs"
             >
@@ -1215,7 +1217,7 @@ export default function SellPage() {
               <button onClick={() => cart.clearCoupon()} className="ml-auto text-white/60 hover:text-white"><X size={13} /></button>
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div data-guide="pos-promo" className="space-y-1.5">
               {/* แนะนำโปรที่คุ้มสุดของบิลนี้ — กดครั้งเดียวใช้ได้เลย */}
               {bestPromo ? (
                 <div className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/8 px-2.5 py-2">
@@ -1269,7 +1271,7 @@ export default function SellPage() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto">
+        <div data-guide="pos-cart" className="flex-1 overflow-y-auto">
           {cart.lines.length ? (
             <ul className="divide-y divide-line">
               {cart.lines.map((l) => {
@@ -1343,6 +1345,7 @@ export default function SellPage() {
 
                       {!l.is_gift && !isFilm && (
                         <button
+                          data-guide="pos-line-discount"
                           onClick={() => setLineDiscountId(l.lineId)}
                           className={`relative h-8 px-2 rounded-lg border text-[11px] font-medium ${
                             l.discount_percent || l.discount_amount || l.campaign ? "border-danger/40 text-danger bg-danger/8" : linePromos(l).length ? "border-brand/50 text-brand bg-brand/5" : "border-line text-muted"
@@ -1358,6 +1361,7 @@ export default function SellPage() {
 
                       {l.track_serial ? (
                         <button
+                          data-guide="pos-line-serial"
                           onClick={() => setSerialLineId(l.lineId)}
                           className={`h-8 px-2 rounded-lg border text-[11px] font-medium ${
                             serialMissing ? "border-warn/50 text-warn bg-warn/8" : "border-ok/40 text-ok bg-ok/8"
@@ -1400,7 +1404,7 @@ export default function SellPage() {
           )}
         </div>
 
-        <div className="border-t border-line px-4 py-3 space-y-1.5">
+        <div data-guide="pos-totals" className="border-t border-line px-4 py-3 space-y-1.5">
           <div className="flex justify-between text-xs">
             <span className="text-muted">{t.pos.subtotal}</span>
             <span className="tnum">{formatTHB(totals.subtotal)}</span>
@@ -1419,6 +1423,7 @@ export default function SellPage() {
             </div>
           )}
           <button
+            data-guide="pos-bill-discount"
             onClick={() => setBillDiscountOpen(true)}
             className="flex justify-between text-xs w-full hover:text-brand"
             disabled={!cart.lines.length}
@@ -1455,7 +1460,7 @@ export default function SellPage() {
             <span className="text-2xl font-semibold tnum">{formatTHB(totals.grandTotal)}</span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-1">
+          <div data-guide="pos-cart-actions" className="grid grid-cols-3 gap-2 pt-1">
             <Button variant="ghost" onClick={() => cart.clear()} disabled={!cart.lines.length}>
               <Trash2 size={15} />
             </Button>
@@ -1471,7 +1476,7 @@ export default function SellPage() {
             </Button>
           </div>
           {isLiveMode()?<label className={`flex gap-2 text-xs p-3 rounded-xl border ${deferredMode?'border-warn/40 bg-warn/10 text-ink':'border-line text-muted'}`}><input type="checkbox" checked={deferredMode} onChange={e=>{setDeferredMode(e.target.checked);if(e.target.checked)setReserveMode(false)}}/>{L("ขายก่อน · รอเติม SN / ข้อมูล แล้วปิดบิลภายหลัง", "Sell now · add SN / details and close the bill later", "先售 · 稍后补充 SN/资料再结单")}</label>:null}
-          <div className="flex items-center justify-between gap-2 px-0.5">
+          <div data-guide="pos-later-options" className="flex items-center justify-between gap-2 px-0.5">
             <label className="flex items-center gap-2 cursor-pointer text-xs select-none">
               {isLiveMode() ? (<>
                 <input type="checkbox" checked={pickupLater} disabled={deferredMode} onChange={(e) => setPickupLater(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />
@@ -1485,6 +1490,7 @@ export default function SellPage() {
             <button onClick={() => setResvOpen(true)} className="text-xs text-muted hover:text-brand inline-flex items-center gap-1">{L("ออเดอร์จอง", "Reserved", "预留单")}{resvOrders.length ? <span className="min-w-[16px] h-4 px-1 grid place-items-center rounded-full bg-brand/15 text-brand text-[10px] font-bold">{resvOrders.length}</span> : null}</button>
           </div>
           <Button
+            data-guide="pos-pay-button"
             variant="ok"
             className={`w-full h-14 text-base ${reserveMode ? "!bg-brand hover:!bg-brand-hover" : ""}`}
             disabled={!cart.lines.length || checkoutPreparing || busy}

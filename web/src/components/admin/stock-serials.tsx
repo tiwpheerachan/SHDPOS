@@ -58,13 +58,13 @@ function ProductTable({ branch, tick, onOpen }: { branch: string; tick: number; 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสินค้า / SKU / แบรนด์", "Search product / SKU / brand", "搜索")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
-        <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">{chip("has", L("มีของ", "In stock", "有货"), all.filter((r) => r.on_hand > 0).length)}{chip("sn", L("มี SN", "Serialized", "有SN"), all.filter((r) => r.track_serial).length)}{chip("gap", L("SN ไม่เท่ายอด", "Serial mismatch", "SN不符"), all.filter((r) => r.diff !== 0).length)}{chip("sold", L("มี SN ขายแล้ว", "Has sold serials", "有售出"), all.filter((r) => r.sold > 0).length)}{chip("q", L("มีพักตรวจ", "Quarantined", "暂扣"), all.filter((r) => r.quarantine > 0).length)}{chip("out", L("ไม่มีของ", "No stock", "无货"), all.filter((r) => r.on_hand <= 0).length)}{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}</div>
+        <div data-guide="stock-sn-search" className="relative w-72"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสินค้า / SKU / แบรนด์", "Search product / SKU / brand", "搜索")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
+        <div data-guide="stock-sn-chips" className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">{chip("has", L("มีของ", "In stock", "有货"), all.filter((r) => r.on_hand > 0).length)}{chip("sn", L("มี SN", "Serialized", "有SN"), all.filter((r) => r.track_serial).length)}{chip("gap", L("SN ไม่เท่ายอด", "Serial mismatch", "SN不符"), all.filter((r) => r.diff !== 0).length)}{chip("sold", L("มี SN ขายแล้ว", "Has sold serials", "有售出"), all.filter((r) => r.sold > 0).length)}{chip("q", L("มีพักตรวจ", "Quarantined", "暂扣"), all.filter((r) => r.quarantine > 0).length)}{chip("out", L("ไม่มีของ", "No stock", "无货"), all.filter((r) => r.on_hand <= 0).length)}{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}</div>
         {!d ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
         <button onClick={xls} disabled={!sorted.length} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
       </div>
       <p className="text-[12px] text-muted">{L("กดที่สินค้าเพื่อดูแยกรายสาขา และ SN ทุกตัว (อยู่ไหน · สถานะ · ขายเมื่อ · บิล)", "Click a product for its branch breakdown and every serial", "点击商品查看各店与全部SN")}</p>
-      <div className="rounded-2xl border border-line bg-surface overflow-auto max-h-[68vh]">
+      <div data-guide="stock-sn-products" className="rounded-2xl border border-line bg-surface overflow-auto max-h-[68vh]">
         <table className="w-full min-w-[1200px] text-[12.5px] border-separate border-spacing-0">
           <thead className="sticky top-0 z-10 bg-brand text-white"><tr>
             {th("sku", L("สินค้า", "Product", "商品"))}{th("brand", L("แบรนด์", "Brand", "品牌"))}{th("on_hand", L("คงเหลือ", "On hand", "在库"), true)}{th("available", L("พร้อมขาย", "Available", "可售"), true)}{th("quarantine", L("พักตรวจ", "Quarantine", "暂扣"), true)}
@@ -166,11 +166,11 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
         {!rows ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
         <span className="ml-auto flex flex-wrap gap-1.5">
           <button onClick={xls} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
-          <button onClick={printSheet} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Printer size={13} />{L("พิมพ์ใบนับ", "Print count sheet", "打印盘点单")}</button>
-          <button onClick={() => void openCount()} disabled={!canCount || working} title={canCount ? undefined : L("เลือกสาขาก่อน", "Pick a branch first", "先选门店")} className="h-9 px-3 rounded-xl bg-brand text-white text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40">{working ? <Loader2 size={13} className="animate-spin" /> : <ClipboardList size={13} />}{L("สร้างใบนับ SN", "Open serial count", "创建盘点")}</button>
+          <button data-guide="stock-sn-print" onClick={printSheet} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Printer size={13} />{L("พิมพ์ใบนับ", "Print count sheet", "打印盘点单")}</button>
+          <button data-guide="stock-sn-count" onClick={() => void openCount()} disabled={!canCount || working} title={canCount ? undefined : L("เลือกสาขาก่อน", "Pick a branch first", "先选门店")} className="h-9 px-3 rounded-xl bg-brand text-white text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40">{working ? <Loader2 size={13} className="animate-spin" /> : <ClipboardList size={13} />}{L("สร้างใบนับ SN", "Open serial count", "创建盘点")}</button>
         </span>
       </div>
-      <div className="rounded-2xl border border-line bg-surface overflow-auto">
+      <div data-guide="stock-sn-branches" className="rounded-2xl border border-line bg-surface overflow-auto">
         <table className="w-full min-w-[640px] text-[12.5px] border-separate border-spacing-0">
           <thead className="bg-surface2/80"><tr>{[L("สาขา", "Branch", "门店"), L("คงเหลือในระบบ", "On hand", "系统库存"), ...(p.track_serial ? [L("SN ในสาขา", "Serials here", "在店SN"), L("SN ขายจากสาขานี้", "Serials sold here", "本店售出"), L("ต่าง", "Diff", "差异")] : []), ""].map((h, i) => <th key={i} className={`px-3 py-2 text-[11.5px] font-semibold ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
           <tbody>{branchRows.map((b) => (
@@ -192,7 +192,7 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
       {!p.track_serial ? <p className="rounded-xl bg-surface2/70 px-3 py-2 text-[12.5px] text-muted">{L("สินค้านี้ไม่ติดตาม SN — นับเป็นจำนวน · ดูล็อตรับเข้า/อายุของได้ที่ปุ่ม \"ตามรอยสินค้า\"", "Not serialized — counted by quantity. Use \"Trace product\" for lots/age.", "非SN管理，可用追溯查看批次")} <button onClick={() => onTrace({ kind: "product", id: p.product_id, label: p.sku })} className="ml-1 text-brand hover:underline">{L("ตามรอยสินค้า", "Trace product", "追溯商品")}</button></p> : null}
       {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/8 text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
       {err ? <p className="text-sm text-danger">{err}</p> : null}
-      <div className="rounded-2xl border border-line bg-surface overflow-auto max-h-[64vh]">
+      <div data-guide="stock-sn-list" className="rounded-2xl border border-line bg-surface overflow-auto max-h-[64vh]">
         <table className="w-full min-w-[1150px] text-[12.5px] border-separate border-spacing-0">
           <thead className="sticky top-0 z-10 bg-brand text-white"><tr>
             <th className="px-3 py-2 text-[11.5px] w-10">#</th>{th("serial_no", "SN")}{th("status", L("สถานะ", "Status", "状态"))}{th("branch_code", L("อยู่ที่ / ขายจาก", "Location", "位置"))}{th("received_at", L("รับเข้า", "Received", "入库"))}{th("age_days", L("อายุในคลัง", "Age", "库龄"), true)}

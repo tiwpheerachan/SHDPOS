@@ -180,6 +180,7 @@ export function PaymentModal({
             {t.common.cancel}
           </Button>
           <Button
+            data-guide="pos-pay-confirm"
             variant="ok"
             className="min-w-[180px]"
             disabled={!canConfirm}
@@ -198,7 +199,7 @@ export function PaymentModal({
             <p className="font-semibold text-brand">{L("รับชำระแบบไม่ใช้เงินสด", "Cashless checkout", "无现金收款")}</p>
             <p className="text-muted mt-1">{L("ตรวจผลที่เครื่อง EDC หรือบัญชีรับเงินจริงก่อนบันทึก เลขอ้างอิงใช้ติดตามการกระทบยอด การบันทึกนี้ยังไม่ใช่ผลยืนยันอัตโนมัติจากธนาคาร", "Verify the terminal or receiving account before recording. This records a manual confirmation, not an automatic bank result.", "记录前请核实终端或收款账户，本操作非银行自动确认。")}</p>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div data-guide="pos-pay-methods" className="grid grid-cols-3 gap-2">
             {METHODS.map((m) => {
               const Icon = m.icon;
               const active = method === m.value;
@@ -301,11 +302,11 @@ export function PaymentModal({
             </div>
           ) : null}
 
-          <div className="mt-3 space-y-3 rounded-xl border border-line p-3">
+          <div data-guide="pos-pay-reference" className="mt-3 space-y-3 rounded-xl border border-line p-3">
             <Field label={L("เลขอ้างอิง / เลขรายการรับชำระ", "Payment reference", "收款参考号")}><Input value={reference} maxLength={150} onChange={e=>setReference(e.target.value)} placeholder={L("จากสลิปหรือรายงานธนาคาร", "From receipt or bank report", "凭证或银行报告")} /></Field>
             <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 accent-[rgb(var(--c-brand))]" />{L("ตรวจสอบแล้วว่ารายการรับชำระนี้สำเร็จ", "I verified this payment succeeded", "已核实收款成功")}</label>
           </div>
-          <div className="mt-3 flex gap-2 items-end">
+          <div data-guide="pos-pay-add" className="mt-3 flex gap-2 items-end">
             <div className="flex-1">
               <label className="label">{t.common.amount}</label>
               <Input
@@ -322,7 +323,7 @@ export function PaymentModal({
         </div>
 
         {/* ขวา: สรุป */}
-        <div className="rounded-xl border border-line bg-surface2 p-4 flex flex-col">
+        <div data-guide="pos-pay-summary" className="rounded-xl border border-line bg-surface2 p-4 flex flex-col">
           <div className="flex items-baseline justify-between">
             <span className="text-sm text-muted">{t.pos.grandTotal}</span>
             <span className="text-2xl font-semibold tnum">{formatTHB(grandTotal)}</span>

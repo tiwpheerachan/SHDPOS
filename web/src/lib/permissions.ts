@@ -22,7 +22,7 @@ export const PERMISSION_KEYS = [
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
   "campaign.manage", "display.manage", "integration.manage", "integration.reconcile",
-  "loyalty.manage", "sales.trace", "presence.view", "sales.annotate",
+  "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "guide.view",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -38,6 +38,7 @@ export const OWNER_ONLY: PermissionKey[] = ["finance.view"];
 
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
+    "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "work.view": { effect: "allow" },
     "sales.view": { effect: "allow" },
@@ -61,6 +62,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   supervisor: {
+    "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
     "work.view": { effect: "allow" },
@@ -95,6 +97,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   manager: {
+    "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "commission.view": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
@@ -149,6 +152,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.share": { effect: "allow" },
   },
   brand_admin: {
+    "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "film.manage": { effect: "allow" },
     "price.list": { effect: "allow" },
@@ -205,6 +209,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     PERMISSION_KEYS.map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   auditor: {
+    "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
     "sales.view": { effect: "allow" },

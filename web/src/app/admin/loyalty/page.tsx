@@ -115,7 +115,7 @@ export default function LoyaltyPage() {
           {ldrill ? <LoyaltyDrill kind={ldrill.kind} title={ldrill.title} brand={brand} onClose={() => setLdrill(null)} /> : null}
           <p className="text-xs text-muted">{L("ตั้งอัตราได้แต้ม ระดับสมาชิก และกฎพิเศษรายแบรนด์ — คำนวณอัตโนมัติทุกบิลที่มีลูกค้า", "Per-brand earning, tiers and rules — applied automatically to every bill with a customer", "按品牌设置积分规则、会员等级和特别规则 — 有客户的单据自动计算")}</p>
         </div>
-        <label className="text-xs text-muted flex items-center gap-2">{L("แบรนด์", "Brand", "品牌")}
+        <label data-guide="cust-loyalty-brand" className="text-xs text-muted flex items-center gap-2">{L("แบรนด์", "Brand", "品牌")}
           <select value={brand ?? ""} onChange={(e) => setBrand(e.target.value || null)} className="h-9 min-w-[200px] px-2.5 rounded-xl border border-line bg-surface text-sm text-ink">
             <option value="">{L("ค่าเริ่มต้น (ทุกแบรนด์)", "Default (all brands)", "默认（所有品牌）")}</option>
             {(data?.brands ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}{data?.programs.some((p) => p.brand_id === b.id) || data?.tiers.some((t) => t.brand_id === b.id) ? " •" : ""}</option>)}
@@ -124,20 +124,20 @@ export default function LoyaltyPage() {
       </header>
       {error ? <p role="alert" className="rounded-xl px-4 py-2 text-xs text-danger bg-danger/5">{error}</p> : null}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-guide="cust-loyalty-kpi" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <button type="button" className="text-left" onClick={() => setLdrill({ kind: "earn", title: L("แต้มที่ให้ลูกค้า · 30 วัน", "Issued · 30d", "已发放") })}><KpiTile label={L("แต้มที่ให้ลูกค้า · 30 วัน", "Issued · 30d", "已发放 · 30 天")} value={stats ? nf(stats.earned) : "—"} sub={stats ? `${nf(stats.earning_bills)} ${L("บิล", "bills", "单")}` : undefined} accent="lime" icon={<Coins size={14} />} /></button>
         <button type="button" className="text-left" onClick={() => setLdrill({ kind: "redeem", title: L("แต้มที่ลูกค้าใช้ · 30 วัน", "Redeemed · 30d", "已兑换") })}><KpiTile label={L("แต้มที่ลูกค้าใช้ · 30 วัน", "Redeemed · 30d", "已兑换 · 30 天")} value={stats ? nf(stats.redeemed) : "—"} sub={stats ? `≈ ${formatTHB(stats.redeemed, false)} ${L("ส่วนลด", "discount", "折扣")}` : undefined} accent="lavender" icon={<TrendingDown size={14} />} /></button>
         <button type="button" className="text-left" onClick={() => setLdrill({ kind: "expire", title: L("แต้มหมดอายุ · 30 วัน", "Expired · 30d", "已过期") })}><KpiTile label={L("แต้มหมดอายุ · 30 วัน", "Expired · 30d", "已过期 · 30 天")} value={stats ? nf(stats.expired) : "—"} accent="coral" icon={<Hourglass size={14} />} /></button>
         <KpiTile label={L("แต้มคงค้างในระบบ", "Outstanding", "未使用积分")} value={stats ? nf(stats.outstanding) : "—"} sub={stats ? `${nf(stats.members_active)} ${L("สมาชิกเคลื่อนไหว 30 วัน", "active members (30d)", "30 天活跃会员")}` : undefined} accent="peach" icon={<Users size={14} />} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div data-guide="cust-loyalty-tabs" className="flex flex-wrap items-center gap-3">
         <Segmented size="sm" value={tab} onChange={setTab} options={[
           { value: "earn", label: L("อัตราและระดับสมาชิก", "Earning & tiers", "积分比例与会员等级") },
           { value: "rules", label: <span className="inline-flex items-center gap-1.5">{L("กฎพิเศษ", "Rules", "特别规则")}{activeRules ? <span className="text-[10px] px-1.5 rounded-full bg-ok/15 text-ok">{activeRules}</span> : null}</span> },
           { value: "expiring", label: L("แต้มใกล้หมดอายุ", "Expiring", "即将过期") },
         ]} />
-        {tab === "rules" ? <Button size="sm" variant="primary" className="ml-auto" onClick={() => setEdit(emptyRule(brand))}><Plus size={13} />{L("เพิ่มกฎ", "Add rule", "添加规则")}</Button> : null}
+        {tab === "rules" ? <Button data-guide="cust-loyalty-add-rule" size="sm" variant="primary" className="ml-auto" onClick={() => setEdit(emptyRule(brand))}><Plus size={13} />{L("เพิ่มกฎ", "Add rule", "添加规则")}</Button> : null}
       </div>
 
       {tab === "expiring" ? <ExpiringReport brand={brand} /> : (
@@ -174,7 +174,7 @@ function ProgramCard({ data, brand, brandName, post, reload }: { data: Data | nu
     catch (e) { setMsg({ ok: false, t: e instanceof Error ? e.message : L("บันทึกไม่สำเร็จ", "Save failed", "保存失败") }); } finally { setSaving(false); }
   }
   return (
-    <section className="card p-5 space-y-4">
+    <section data-guide="cust-loyalty-program" className="card p-5 space-y-4">
       <div className="flex items-start gap-3">
         <div className="flex-1">
           <p className="text-sm font-semibold">{L("อัตราได้แต้มหลัก", "Base earning rate", "基础积分比例")}</p>
@@ -236,7 +236,7 @@ function TierCard({ data, brand, stats, post, reload }: { data: Data | null; bra
     catch (e) { setMsg({ ok: false, t: e instanceof Error ? e.message : L("บันทึกไม่สำเร็จ", "Save failed", "保存失败") }); } finally { setBusy(false); }
   }
   return (
-    <section className="card p-5 space-y-4">
+    <section data-guide="cust-loyalty-tiers" className="card p-5 space-y-4">
       <div className="flex flex-wrap items-start gap-3">
         <span className="h-9 w-9 grid place-items-center rounded-xl bg-amber-500/12 text-amber-600"><Crown size={16} /></span>
         <div className="flex-1 min-w-[200px]">
@@ -295,7 +295,7 @@ function RuleList({ rules, brandName, onEdit, onNew, post, reload }: { rules: Ru
   async function toggle(r: Rule) { await post({ action: "save_rule", rule: { ...r, active: !r.active } }); await reload(); }
   return (
     <div className="space-y-4">
-      <section className="card p-4">
+      <section data-guide="cust-loyalty-templates" className="card p-4">
         <p className="text-xs text-muted mb-2">{L("เริ่มจากแบบสำเร็จรูป", "Start from a template", "从模板开始")}</p>
         <div className="flex flex-wrap gap-2">
           {TEMPLATES().map((t) => <button key={t.label} onClick={() => onNew(t.rule)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-line text-xs hover:border-brand/50 hover:bg-brand/5"><t.icon size={13} className="text-amber-600" />{t.label}</button>)}
@@ -388,7 +388,7 @@ function RuleDrawer({ rule, data, onClose, onSaved, post }: { rule: Rule; data: 
     <Drawer open onClose={onClose} title={rule.id ? L("แก้ไขกฎแต้มสะสม", "Edit points rule", "编辑积分规则") : L("เพิ่มกฎแต้มสะสม", "Add points rule", "添加积分规则")} subtitle={L("ทำงานอัตโนมัติกับทุกบิลที่มีลูกค้า ตามเงื่อนไขที่ตั้ง", "Applies automatically to every bill with a customer that matches the conditions", "按设定条件自动应用于所有有客户的单据")}
       footer={<><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} onClick={() => void save()}>{L("บันทึก", "Save", "保存")}</Button></>}>
       <div className="p-5 space-y-4 text-xs">
-        <div className="grid grid-cols-3 gap-2">
+        <div data-guide="cust-loyalty-kind" className="grid grid-cols-3 gap-2">
           {(Object.keys(KINDS) as Rule["kind"][]).map((k) => {
             const K = KINDS[k];
             return (
@@ -500,7 +500,7 @@ function Simulator({ data, brand }: { data: Data | null; brand: string | null })
   }
   const reason: Record<string, string> = { no_program: L("ยังไม่ได้ตั้งค่าแต้ม", "Points not configured", "尚未设置积分"), redeemed_bill: L("บิลที่ใช้แต้มไม่ได้แต้ม (ตามการตั้งค่า)", "Bills that redeem points earn none (per settings)", "使用积分的单据不累积积分（按设置）"), below_min_spend: L("ยอดไม่ถึงขั้นต่ำ", "Below minimum spend", "未达最低消费") };
   return (
-    <aside className="card p-4 space-y-3 h-fit text-xs lg:sticky lg:top-4">
+    <aside data-guide="cust-loyalty-simulator" className="card p-4 space-y-3 h-fit text-xs lg:sticky lg:top-4">
       <p className="text-sm font-semibold flex items-center gap-1.5"><Calculator size={15} className="text-amber-600" />{L("ลองคำนวณแต้ม", "Points simulator", "积分试算")}</p>
       <select value={branch} onChange={(e) => setBranch(e.target.value)} className={inputCls}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
       <div className="grid grid-cols-2 gap-2">

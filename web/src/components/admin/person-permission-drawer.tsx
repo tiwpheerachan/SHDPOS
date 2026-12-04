@@ -79,7 +79,7 @@ export function PersonPermissionDrawer({
       footer={footer}
     >
       {person ? (
-        <div className="p-4 space-y-4">
+        <div data-guide="team-person-perm" className="p-4 space-y-4">
           <div className="flex items-center gap-3">
             <Avatar src={person.photo_url ?? undefined} name={fullName(person)} size={56} />
             <div className="min-w-0 flex-1">

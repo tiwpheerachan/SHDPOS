@@ -93,14 +93,14 @@ function ProductsLive() {
         <div className="flex items-center gap-2">
           <Button variant="ghost" onClick={() => void load()} title={L("รีเฟรช", "Refresh", "刷新")}><RefreshCw size={15} /></Button>
           {canEditAny ? (
-            <label className={`h-9 pl-2 pr-3 rounded-xl border inline-flex items-center gap-2 cursor-pointer text-xs font-medium select-none transition ${editMode ? "border-warn/60 bg-warn/10 text-warn" : "border-line text-muted hover:bg-surface2"}`}>
+            <label data-guide="prod-edit-mode" className={`h-9 pl-2 pr-3 rounded-xl border inline-flex items-center gap-2 cursor-pointer text-xs font-medium select-none transition ${editMode ? "border-warn/60 bg-warn/10 text-warn" : "border-line text-muted hover:bg-surface2"}`}>
               <input type="checkbox" checked={editMode} onChange={(e) => setEditMode(e.target.checked)} className="accent-[rgb(var(--c-warn))] w-4 h-4" />
               {editMode ? <Unlock size={14} /> : <Lock size={14} />}{L("เปิดโหมดแก้ไข", "Enable editing", "开启编辑")}
             </label>
           ) : null}
-          {data && tab === "pricing" ? <Button variant="ghost" onClick={() => setExportOpen(true)}><FileDown size={15} />{L("ดาวน์โหลดเทมเพลต", "Download template", "下载模板")}</Button> : null}
-          {perms && tab === "pricing" && (perms.period || perms.list) ? <Button variant="soft" onClick={() => setImportOpen(true)}><FileUp size={15} />{L("นำเข้าราคา", "Import prices", "导入价格")}</Button> : null}
-          {perms?.period && tab === "pricing" ? <Button variant="primary" onClick={() => setRuleDraft({ scope: "sku" })}><Layers size={15} />{L("ตั้งราคารายกลุ่มสินค้า", "Group pricing", "按商品组定价")}</Button> : null}
+          {data && tab === "pricing" ? <Button data-guide="prod-download-template" variant="ghost" onClick={() => setExportOpen(true)}><FileDown size={15} />{L("ดาวน์โหลดเทมเพลต", "Download template", "下载模板")}</Button> : null}
+          {perms && tab === "pricing" && (perms.period || perms.list) ? <Button data-guide="prod-import-prices" variant="soft" onClick={() => setImportOpen(true)}><FileUp size={15} />{L("นำเข้าราคา", "Import prices", "导入价格")}</Button> : null}
+          {perms?.period && tab === "pricing" ? <Button data-guide="prod-group-pricing" variant="primary" onClick={() => setRuleDraft({ scope: "sku" })}><Layers size={15} />{L("ตั้งราคารายกลุ่มสินค้า", "Group pricing", "按商品组定价")}</Button> : null}
         </div>
       </div>
 
@@ -112,7 +112,7 @@ function ProductsLive() {
       </div> : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-2xl border border-line bg-surface2/70 p-1">
+        <div data-guide="prod-main-tabs" className="inline-flex rounded-2xl border border-line bg-surface2/70 p-1">
           {([["products", <Package key="p" size={15} />, L("สินค้า", "Products", "商品")], ["pricing", <Tag key="t" size={15} />, L("ตั้งราคา", "Pricing", "定价")]] as const).map(([v, icon, label]) => (
             <button key={v} onClick={() => setTab(v)} className={`h-10 px-5 rounded-xl text-[13.5px] inline-flex items-center gap-2 transition ${tab === v ? "bg-surface shadow-sm font-semibold text-ink" : "text-muted hover:text-ink"}`}>{icon}{label}</button>
           ))}
@@ -224,7 +224,7 @@ function PeriodTab({ data, onEdit, onChanged }: { data: Data; onEdit: (r: Partia
         <div className="rounded-2xl border border-line bg-surface px-3 py-2"><p className="text-[11px] text-muted">{L("หมดใน 7 วัน", "Ending in 7 days", "7 天内结束")}</p><p className={`text-[18px] font-bold tnum ${endSoon ? "text-warn" : ""}`}>{formatInt(endSoon)}</p></div>
         <div className="rounded-2xl border border-line bg-surface px-3 py-2"><p className="text-[11px] text-muted">{L("สินค้าได้ราคาโปรตอนนี้", "Products on promo now", "促销中商品")}</p><p className="text-[18px] font-bold tnum text-danger">{formatInt(winning)}</p></div>
       </div>
-      <div className="card px-3 py-2.5 flex flex-wrap items-center gap-2">
+      <div data-guide="prod-period-bar" className="card px-3 py-2.5 flex flex-wrap items-center gap-2">
         <button onClick={() => shift(-1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronLeft size={15} /></button>
         <span className="text-sm font-semibold min-w-[130px] text-center">{monthLabel}</span>
         <button onClick={() => shift(1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronRight size={15} /></button>

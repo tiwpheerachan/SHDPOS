@@ -303,7 +303,7 @@ export default function AdminFinancePage() {
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2"><Landmark size={22} className="text-brand" />{L("การเงิน", "Finance", "财务")}</h1>
           <p className="text-xs text-muted mt-1">{L("เงินรับชำระตามบิล POS + Lark · แยกวิธีรับเงิน ธนาคาร สาขา ช่องทาง · เทียบช่วงก่อนหน้า", "Collections from POS + Lark bills · by method, bank, branch, channel · vs previous period", "POS + Lark 账单收款 · 按方式、银行、门店、渠道 · 对比上期")}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+        <div data-guide="fin-freshness" className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
           {fresh ? <>
             <span className="h-8 px-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5" title={L("บิล POS ล่าสุด", "Last POS bill", "最新 POS 单据")}><span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" />POS <span className="text-muted">{ago(fresh.pos.last_order_at)}</span></span>
             <span className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 border ${larkLag != null && larkLag > 2 ? "bg-warn/10 border-warn/30" : "bg-surface border-line"}`}
@@ -312,7 +312,7 @@ export default function AdminFinancePage() {
           </> : null}
           <button onClick={() => setNonce((n) => n + 1)} className="h-8 px-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5 hover:border-ink/40">
             <RefreshCw size={12} className={sales.loading || salesC.loading ? "animate-spin" : ""} />{sales.loading || salesC.loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("รีเฟรช", "Refresh", "刷新")}</button>
-          <details className="relative">
+          <details data-guide="fin-excel" className="relative">
             <summary className="list-none h-8 px-2.5 rounded-full bg-ink text-surface inline-flex items-center gap-1.5 cursor-pointer"><Download size={12} />Excel<ChevronDown size={12} /></summary>
             <div className="absolute right-0 mt-1 z-20 w-56 rounded-xl border border-line bg-surface shadow-card p-1 text-[12.5px]">
               <button onClick={exportBranches} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2">{L("สรุปรายสาขา", "By branch", "按门店")}</button>
@@ -342,7 +342,7 @@ export default function AdminFinancePage() {
       </div>
 
       {/* ===== KPI ===== */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div data-guide="fin-kpis" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {kpis.map((x, i) => (
           <button key={i} type="button" onClick={x.onClick} className="text-left rounded-[22px] hover:ring-2 hover:ring-brand/30 transition" title={L("กดเพื่อดูว่าตัวเลขมาจากไหน", "Click to see where this comes from", "点击查看来源")}>
             <KpiTile label={x.label} value={x.value} delta={x.invert && x.delta != null ? -x.delta : x.delta} sub={x.sub} accent={x.accent} variant={x.ink ? "ink" : "plain"} icon={x.icon} />
@@ -351,12 +351,12 @@ export default function AdminFinancePage() {
       </div>
 
       {/* ===== นักวิเคราะห์ AI ===== */}
-      <FinanceAI L={L} lang={locale} disabled={loading || !rows.length} sig={`${+filter.from}|${+filter.to}|${filter.branchIds.join()}|${filter.brandIds.join()}|${JSON.stringify(df)}|${JSON.stringify(cmp)}|${rows.length}|${prevRows.length}`} summary={aiSummary} />
+      <div data-guide="fin-ai"><FinanceAI L={L} lang={locale} disabled={loading || !rows.length} sig={`${+filter.from}|${+filter.to}|${filter.branchIds.join()}|${filter.brandIds.join()}|${JSON.stringify(df)}|${JSON.stringify(cmp)}|${rows.length}|${prevRows.length}`} summary={aiSummary} /></div>
 
       {/* ===== เทียบผลประกอบการ ===== */}
-      <FinanceCompare L={L} locale={locale} loading={loading || loadingC} mode={cmp} onMode={setCmp}
+      <div data-guide="fin-compare"><FinanceCompare L={L} locale={locale} loading={loading || loadingC} mode={cmp} onMode={setCmp}
         cur={{ k, rows, refunds, range: curRange }} cmp={{ k: kp, rows: prevRows, refunds: prevRefunds, range: cmpRange }}
-        bucketLabel={bucketLabel} branchName={(id) => branchName.get(id) ?? id} chanLabel={chanLabel} onDrill={(t, f) => openDrill(t, f)} />
+        bucketLabel={bucketLabel} branchName={(id) => branchName.get(id) ?? id} chanLabel={chanLabel} onDrill={(t, f) => openDrill(t, f)} /></div>
 
       {!loading && !rows.length && !sales.error ? (
         <Card className="p-8"><EmptyState icon={<Wallet size={22} />} title={L("ไม่มียอดรับชำระในช่วงนี้", "No collections in this period", "此期间无收款")} body={L("ลองขยายช่วงวันที่หรือล้างตัวกรอง", "Try a wider date range or clear filters", "请扩大日期范围或清除筛选")} /></Card>
@@ -364,7 +364,7 @@ export default function AdminFinancePage() {
 
       {/* ===== เงินมาทางไหน + แนวโน้ม ===== */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Card className="p-4">
+        <Card data-guide="fin-mix" className="p-4">
           <p className="font-semibold text-[14px]">{L("เงินมาทางไหน", "How money came in", "收款方式")}</p>
           <p className="text-[11.5px] text-muted mb-2">{L("สัดส่วนยอดรับชำระตามวิธีรับเงิน · กดเพื่อดูที่มา", "Share by payment method · click to drill", "按收款方式占比 · 点击查看")}</p>
           <div className="flex items-center gap-3">
@@ -453,7 +453,7 @@ export default function AdminFinancePage() {
       </div>
 
       {/* ===== รายสาขา ===== */}
-      <Card className="overflow-hidden">
+      <Card data-guide="fin-branches" className="overflow-hidden">
         <div className="px-4 pt-4 pb-2 flex flex-wrap items-center gap-2">
           <div className="mr-auto"><p className="font-semibold text-[14px] flex items-center gap-1.5"><Store size={15} className="text-muted" />{L("รายสาขา", "By branch", "按门店")}</p>
             <p className="text-[11.5px] text-muted">{L("กดหัวคอลัมน์เพื่อเรียง · กดแถวเพื่อเจาะดูที่มา", "Click headers to sort · click a row to drill", "点击表头排序 · 点击行下钻")}</p></div>
@@ -557,7 +557,7 @@ export default function AdminFinancePage() {
             </div>
           ) : null}
         </Card>
-        <Card className="p-4">
+        <Card data-guide="fin-review" className="p-4">
           <p className="font-semibold text-[14px] flex items-center gap-1.5"><AlertTriangle size={15} className="text-warn" />{L("ต้องตรวจสอบ", "Needs review", "待核查")}</p>
           <p className="text-[11.5px] text-muted mb-3">{L("ข้อมูลการชำระที่บันทึกไม่ครบ — ทำให้กระทบยอดกับธนาคารไม่ได้ · กดเพื่อดูบิล", "Incomplete payment records — can't reconcile with the bank · click to see bills", "付款记录不完整 — 无法与银行对账 · 点击查看单据")}</p>
           <div className="space-y-2">

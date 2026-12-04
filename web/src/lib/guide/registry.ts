@@ -1,0 +1,21 @@
+// รวมหัวข้อคู่มือทุกหมวด — เพิ่มหัวข้อใหม่: เขียนในไฟล์หมวด (topics/*.ts) แล้วเพิ่มในรายการนี้
+import type { GuideTopic } from "./types";
+import { BASIC } from "./topics/basic";
+import { POS } from "./topics/pos";
+import { SALES } from "./topics/sales";
+import { PRODUCT } from "./topics/product";
+import { STOCK } from "./topics/stock";
+import { TRANSFER } from "./topics/transfer";
+import { PROMO } from "./topics/promo";
+import { CUSTOMER } from "./topics/customer";
+import { TEAM } from "./topics/team";
+
+export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM];
+const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));
+export const topicById = (id: string) => BY_ID.get(id);
+
+/** หัวข้อของหน้านี้: ตรงหน้า หรือหน้าย่อย ("/admin" ตรงตัวเท่านั้น) */
+export function topicsForPage(pathname: string, list: GuideTopic[] = GUIDE_TOPICS) {
+  const p = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  return list.filter((t) => t.pages.some((x) => p === x || (x !== "/admin" && x !== "/pos" && p.startsWith(x + "/"))));
+}

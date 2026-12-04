@@ -59,7 +59,7 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
   const a = d.anomalies;
   return (
     <div className="space-y-4">
-      <div className={`${card} px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]`}>
+      <div data-guide="stock-advice-rules" className={`${card} px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]`}>
         <span className="font-semibold">{L("เกณฑ์", "Rules", "规则")}</span>
         <label className="inline-flex items-center gap-1.5">{L("แจ้งเติมเมื่อขายได้อีกไม่ถึง", "Restock when cover <", "补货阈值")} {num(cover, setCover, 1, 60)} {L("วัน", "days", "天")}</label>
         <label className="inline-flex items-center gap-1.5">{L("เติมให้พอขาย", "Refill to", "补至")} {num(target, setTarget, 7, 120)} {L("วัน", "days", "天")}</label>
@@ -70,7 +70,7 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
       {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/8 text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
 
       {/* ① เติมของ */}
-      <section className={`${card} overflow-hidden`}>
+      <section data-guide="stock-advice-restock" className={`${card} overflow-hidden`}>
         <div className="px-4 py-2.5 border-b border-line flex items-center gap-2"><PackagePlus size={16} className="text-brand" />
           <p className="text-[14px] font-semibold mr-auto">{L(`แนะนำเติมของ — ขายได้อีกไม่ถึง ${cover} วัน (${d.reorder.length})`, `Restock — under ${cover} days of cover (${d.reorder.length})`, `建议补货（${d.reorder.length}）`)}</p>
           <button disabled={!d.reorder.length} onClick={() => xls("stock-restock", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "to", label: L("สาขา", "Branch", "门店"), map: ((r: Reorder) => r.to.code) as never }, { key: "avail", label: L("พร้อมขาย", "Available", "可售") }, { key: "per_day", label: L("ขาย/วัน", "Per day", "日销") }, { key: "cover_days", label: L("พอขาย (วัน)", "Cover (days)", "可售天数") }, { key: "need", label: L("ควรเติม", "Need", "需补") }, { key: "from", label: L("ต้นทางแนะนำ", "Suggested source", "建议来源"), map: ((r: Reorder) => r.from?.code ?? "") as never }, { key: "qty", label: L("จำนวนแนะนำ", "Suggested qty", "建议数量") }], d.reorder)} className={`${btn} border border-line disabled:opacity-40`}><Download size={12} />Excel</button></div>
@@ -87,7 +87,7 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
       </section>
 
       {/* ② ของค้าง */}
-      <section className={`${card} overflow-hidden`}>
+      <section data-guide="stock-advice-aged" className={`${card} overflow-hidden`}>
         <div className="px-4 py-2.5 border-b border-line flex items-center gap-2"><Hourglass size={16} className="text-warn" />
           <p className="text-[14px] font-semibold mr-auto">{L(`ของค้าง — อยู่เกิน ${age} วันและขายช้า (${d.aged.length})`, `Aged stock — over ${age} days, slow (${d.aged.length})`, `滞留库存（${d.aged.length}）`)}</p>
           <button disabled={!d.aged.length} onClick={() => xls("stock-aged", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "from", label: L("สาขา", "Branch", "门店"), map: ((r: Aged) => r.from.code) as never }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "oldest_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "per_day_here", label: L("ขาย/วัน ที่นี่", "Per day here", "本店日销") }, { key: "to", label: L("แนะนำโอนไป", "Move to", "建议调往"), map: ((r: Aged) => r.to?.code ?? "") as never }, { key: "qty", label: L("จำนวน", "Qty", "数量") }], d.aged)} className={`${btn} border border-line disabled:opacity-40`}><Download size={12} />Excel</button></div>
@@ -103,7 +103,7 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
       </section>
 
       {/* ③ ความผิดปกติ */}
-      <section className={`${card} overflow-hidden`}>
+      <section data-guide="stock-advice-anomaly" className={`${card} overflow-hidden`}>
         <div className="px-4 py-2.5 border-b border-line flex items-center gap-2"><ShieldAlert size={16} className="text-danger" />
           <p className="text-[14px] font-semibold mr-auto">{L(`ความผิดปกติที่ต้องตรวจ (${a.sn_mismatch.length + a.negative.length + a.unknown.length})`, `Anomalies to check (${a.sn_mismatch.length + a.negative.length + a.unknown.length})`, `异常（${a.sn_mismatch.length + a.negative.length + a.unknown.length}）`)}</p></div>
         <div className="divide-y divide-line/60">

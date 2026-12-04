@@ -102,7 +102,7 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
           {dw.maxButton}
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>
-        <div className="px-5 pt-3 flex gap-1 border-b border-line bg-surface">
+        <div data-guide="stock-cost-tabs" className="px-5 pt-3 flex gap-1 border-b border-line bg-surface">
           {([["import", <Upload key="u" size={14} />, L("นำเข้า", "Import", "导入")], ["history", <History key="h" size={14} />, L("ประวัติ / ย้อนกลับ", "History / revert", "历史")]] as const).map(([k, icon, t]) =>
             <button key={k} onClick={() => setTab(k)} className={`h-9 px-3 text-[12.5px] border-b-2 inline-flex items-center gap-1.5 ${tab === k ? "border-brand font-semibold" : "border-transparent text-muted"}`}>{icon}{t}</button>)}
         </div>
@@ -110,7 +110,7 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
           {err ? <p className="rounded-xl bg-danger/8 text-danger text-[12.5px] px-3 py-2">{err}</p> : null}
           {msg ? <p className="rounded-xl bg-ok/10 text-ok text-[12.5px] px-3 py-2">✓ {msg}</p> : null}
           {tab === "import" ? <>
-            <section className="card p-4 space-y-2">
+            <section data-guide="stock-cost-template" className="card p-4 space-y-2">
               <p className="text-[13.5px] font-semibold">① {L("ดาวน์โหลดแม่แบบ แล้วกรอกคอลัมน์ \"ต้นทุนใหม่\"", "Download the template and fill \"New cost\"", "下载模板并填写新成本")}</p>
               <div className="flex flex-wrap gap-2">
                 <button disabled={!!busy} onClick={() => void template("stocked")} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5">{busy === "tpl" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{L("สินค้าที่มีสต๊อก/เปิดขาย", "Stocked / on-sale products", "有库存/在售")}</button>
@@ -120,7 +120,7 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
             </section>
             <section className="card p-4 space-y-2">
               <p className="text-[13.5px] font-semibold">② {L("อัปโหลดไฟล์ (.xlsx / .csv)", "Upload (.xlsx / .csv)", "上传文件")}</p>
-              <label className="h-24 rounded-xl border-2 border-dashed border-line hover:border-brand grid place-items-center cursor-pointer text-[12.5px] text-muted">
+              <label data-guide="stock-cost-upload" className="h-24 rounded-xl border-2 border-dashed border-line hover:border-brand grid place-items-center cursor-pointer text-[12.5px] text-muted">
                 <span className="inline-flex items-center gap-2">{busy === "read" || busy === "preview" ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}{file || L("เลือกไฟล์ หรือลากมาวาง", "Choose or drop a file", "选择文件")}</span>
                 <input type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
               </label>

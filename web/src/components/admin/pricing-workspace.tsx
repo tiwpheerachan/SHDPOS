@@ -24,7 +24,7 @@ export function PricingWorkspace({ sub, onSub, sheetView, periodView, historyVie
   );
   return (
     <div className="space-y-3">
-      <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
+      <div data-guide="prod-pricing-subtabs" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
         {subBtn("sheet", <Sheet size={14} />, L("ตั้งราคา (ตาราง Excel)", "Set prices (Excel sheet)", "定价（Excel 表格）"))}
         {subBtn("period", <TrendingDown size={14} />, L("ราคาช่วงเวลา / โปร", "Period prices / promos", "时段价/促销"))}
         {subBtn("history", <History size={14} />, L("ประวัติราคา", "Price history", "价格历史"))}

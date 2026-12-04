@@ -98,7 +98,7 @@ export default function ShiftPage() {
       </h1>
 
       {!shift ? (
-        <Card className="max-w-lg">
+        <Card data-guide="pos-shift-open" className="max-w-lg">
           <CardHeader title={t.shift.open} subtitle={t.shift.openFirst} />
           <div className="p-5 space-y-4">
             <Field label={t.shift.openingCash}>
@@ -139,7 +139,7 @@ export default function ShiftPage() {
               </p>
             </div>
 
-            <Button variant="primary" className="w-full" loading={busy} onClick={() => void doOpen()}>
+            <Button data-guide="pos-shift-open-button" variant="primary" className="w-full" loading={busy} onClick={() => void doOpen()}>
               {t.shift.open}
             </Button>
           </div>
@@ -152,7 +152,7 @@ export default function ShiftPage() {
               subtitle={`${t.shift.open}: ${new Date(shift.opened_at).toLocaleString(locale === "th" ? "th-TH" : "en-US")}`}
               right={<Badge tone="ok">{t.approval.approved}</Badge>}
             />
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-line">
+            <div data-guide="pos-shift-summary" className="grid grid-cols-2 sm:grid-cols-4 gap-px bg-line">
               {[
                 { label: t.shift.totalSales, value: formatTHB(shift.total_sales) },
                 { label: t.shift.totalOrders, value: String(shift.total_orders) },
@@ -219,7 +219,7 @@ export default function ShiftPage() {
               </Button>
             </Card>
 
-            <Button variant="danger" className="w-full" onClick={() => setCloseOpen(true)}>
+            <Button data-guide="pos-shift-close" variant="danger" className="w-full" onClick={() => setCloseOpen(true)}>
               {t.shift.close}
             </Button>
           </div>
@@ -259,6 +259,7 @@ export default function ShiftPage() {
           </div>
           <Field label={t.shift.countedCash}>
             <Input
+              data-guide="pos-shift-counted"
               autoFocus
               value={countedCash}
               inputMode="decimal"

@@ -75,7 +75,7 @@ export function OrderTraceDrawer({ clientUuid, orderNo, onClose }: { clientUuid?
         {data ? <>
           <AiBrief endpoint={`/api/pos/order-summary?${clientUuid ? `client_uuid=${clientUuid}` : `order_no=${encodeURIComponent(orderNo ?? "")}`}`} onJump={(k) => { setView("flow"); setSel(k); }} stages={data.stages} />
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-surface2 border border-line p-0.5 h-9">
+            <div data-guide="sales-trace-views" className="inline-flex rounded-xl bg-surface2 border border-line p-0.5 h-9">
               {([["flow", L("แผนภาพ", "Diagram", "流程图"), GitBranch], ["timeline", L("ไทม์ไลน์", "Timeline", "时间线"), Clock3], ["docs", L("เอกสาร", "Documents", "单据"), FileStack]] as const).map(([k, l, I]) => (
                 <button key={k} onClick={() => setView(k)} className={`px-3 rounded-[10px] text-xs font-medium inline-flex items-center gap-1.5 ${view === k ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"}`}><I size={13} />{l}</button>
               ))}
@@ -85,7 +85,7 @@ export function OrderTraceDrawer({ clientUuid, orderNo, onClose }: { clientUuid?
 
           {view === "flow" ? <>
             {/* แผนภาพลำดับขั้น — ทุกขั้นในแถวเดียว เส้นเชื่อมสีตามสถานะ */}
-            <div className="rounded-2xl border border-line bg-surface2/30 px-2 py-4">
+            <div data-guide="sales-trace-diagram" className="rounded-2xl border border-line bg-surface2/30 px-2 py-4">
               <div className="grid grid-cols-7">
                 {data.stages.map((s, i) => {
                   const T = TONE[s.status], I = ICON[s.key] ?? Store, on = s.key === stage?.key;

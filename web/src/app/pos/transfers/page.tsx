@@ -159,7 +159,7 @@ export default function PosTransfersPage() {
     >
       <IntegrationNotice kind="transfer" />
       <div className="p-4 sm:p-6 space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div data-guide="pos-transfer-stats" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <StatChip label={L("รอรับเข้า", "To receive", "待收货")} value={String(stats.incoming)} accent={stats.incoming ? "coral" : "mint"} icon={<ArrowDownLeft size={16} />} />
           <StatChip label={L("รอส่งออก", "To ship", "待发货")} value={String(stats.outgoing)} accent="lavender" icon={<ArrowUpRight size={16} />} />
           <StatChip label={L("ระหว่างทาง", "In transit", "运输中")} value={String(stats.inTransit)} accent="peach" icon={<Truck size={16} />} />
@@ -167,7 +167,7 @@ export default function PosTransfersPage() {
         </div>
 
         {/* bucket filter */}
-        <div className="flex gap-1.5">
+        <div data-guide="pos-transfer-buckets" className="flex gap-1.5">
           {(["active", "issue", "done", "all"] as const).map((b) => (
             <button key={b} onClick={() => setBucket(b)} className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${bucket === b ? "bg-brand text-white border-brand" : "border-line text-muted hover:text-brand"}`}>
               {b === "active" ? L("กำลังดำเนินการ", "Active", "进行中") : b === "issue" ? L("มีปัญหา", "Issues", "异常") : b === "done" ? L("เสร็จแล้ว", "Done", "完成") : t.common.all}
@@ -187,7 +187,7 @@ export default function PosTransfersPage() {
                     const snTotal = tr.items.filter((i) => i.isSerialized).reduce((s, i) => s + i.qty_requested, 0);
                     const snDone = tr.items.filter((i) => i.isSerialized).reduce((s, i) => s + ((d === "in" ? i.receivedSerials : i.shippedSerials)?.length ?? 0), 0);
                     return (
-                      <tr key={tr.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setDetail(tr)}>
+                      <tr data-guide="pos-transfer-row" key={tr.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setDetail(tr)}>
                         <Td className="font-mono text-xs">{tr.transfer_no}{tr.sync_state === "failed" ? <span className="ml-1 text-danger" title="sync failed">⚠</span> : null}</Td>
                         <Td><Badge tone={d === "in" ? "ok" : "info"}>{d === "in" ? <><ArrowDownLeft size={11} /> {L("เข้า", "In", "入")}</> : <><ArrowUpRight size={11} /> {L("ออก", "Out", "出")}</>}</Badge></Td>
                         <Td className="text-xs text-muted">{tr.from_kind === "warehouse" && d === "in" ? "" : ""}{bName.get(other) ?? other}</Td>
@@ -214,7 +214,7 @@ export default function PosTransfersPage() {
             {isLiveMode() ? <TransferDocsButton transferId={detail.id} /> : null}
             {canScanOut(detail) ? <Button variant="primary" className="ml-auto" loading={busy} disabled={!scanOutReady(detail) || hasBlocked(detail)} onClick={() => void scanOut(detail)}><ScanLine size={15} /> {L("ยืนยันสแกนออก", "Confirm scan-out", "确认扫出")}</Button> : null}
             {canDispatch(detail) ? <Button variant="primary" className="ml-auto" loading={busy} onClick={() => void dispatch(detail)}><Truck size={15} /> {t.transfer.ship}</Button> : null}
-            {canReceive(detail) ? <Button variant="ok" className="ml-auto" loading={busy} onClick={() => void receive(detail)}><PackageCheck size={15} /> {t.transfer.receive}</Button> : null}
+            {canReceive(detail) ? <Button data-guide="pos-transfer-receive" variant="ok" className="ml-auto" loading={busy} onClick={() => void receive(detail)}><PackageCheck size={15} /> {t.transfer.receive}</Button> : null}
           </div>
         ) : null}>
         {detail ? (
@@ -326,7 +326,7 @@ function LineCard({ it, incoming, locale, L, scanned, recvQty, canScanOut, canRe
       {/* actions / reconcile */}
       {it.isSerialized && (canScanOut || canReceive) ? (
         <div className="mt-2 flex items-center gap-2 flex-wrap">
-          <button onClick={onScan} className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border border-brand/30 text-brand hover:bg-brand/8"><ScanLine size={13} /> {incoming ? L("สแกนรับ", "Scan in", "扫入") : L("สแกนออก", "Scan out", "扫出")} ({scanned.length}/{target})</button>
+          <button data-guide="pos-transfer-scan" onClick={onScan} className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg border border-brand/30 text-brand hover:bg-brand/8"><ScanLine size={13} /> {incoming ? L("สแกนรับ", "Scan in", "扫入") : L("สแกนออก", "Scan out", "扫出")} ({scanned.length}/{target})</button>
           {rc ? (
             <span className="text-[11px] flex items-center gap-2 flex-wrap">
               {rc.ok && rc.matched.length === target ? <span className="text-ok inline-flex items-center gap-0.5"><Check size={12} /> {L("ครบ", "Complete", "齐全")}</span> : null}

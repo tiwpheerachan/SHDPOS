@@ -1,0 +1,56 @@
+import type { GuideTopic } from "../types";
+
+// เริ่มต้นใช้งาน — ตัวอย่างรูปแบบหัวข้อ (หมวดอื่นเขียนแบบเดียวกัน)
+export const BASIC: GuideTopic[] = [
+  {
+    id: "basic-tour",
+    group: "basic",
+    title: ["รู้จักหน้าหลังบ้าน", "Back-office tour", "认识后台"],
+    summary: ["เมนู การค้นหา ตัวกรองแบรนด์/สาขา ภาษา และคู่มือ — ใช้ได้ทุกหน้า", "Menu, search, brand/branch filter, language and guides — on every page", "菜单、搜索、品牌/门店筛选、语言和指南 — 每页通用"],
+    pages: ["/admin"],
+    start: "/admin",
+    minutes: 2,
+    steps: [
+      {
+        title: ["ยินดีต้อนรับสู่ SHD POS", "Welcome to SHD POS", "欢迎使用 SHD POS"],
+        body: ["คู่มือนี้จะพาดูส่วนสำคัญของหน้าหลังบ้านทีละจุด\nกด \"ถัดไป\" หรือปุ่มลูกศร → บนคีย์บอร์ดเพื่อไปต่อ กด Esc เพื่อออกได้ทุกเมื่อ", "This guide walks you through the key parts of the back office.\nPress \"Next\" or → to continue, Esc to exit anytime.", "本指南将逐一介绍后台的主要部分。\n点击「下一步」或按 → 继续，随时按 Esc 退出。"],
+      },
+      {
+        target: "nav-menu",
+        placement: "right",
+        title: ["เมนูหลัก", "Main menu", "主菜单"],
+        body: ["ทุกงานอยู่ในเมนูนี้ แบ่งเป็นกลุ่ม เช่น ยอดขาย สินค้าและราคา สต๊อก ลูกค้า\nเมนูที่เห็นขึ้นกับสิทธิ์ของแต่ละคน", "Every task lives in this menu, grouped e.g. Sales, Products & prices, Stock, Customers.\nWhat you see depends on your permissions.", "所有功能都在此菜单中，按组划分，如销售、商品与价格、库存、客户。\n可见菜单取决于你的权限。"],
+        tip: ["ไม่เห็นเมนูที่ต้องใช้? ขอสิทธิ์จากผู้ดูแลที่หน้า \"สิทธิ์การใช้งาน\"", "Missing a menu? Ask an admin for access on the Permissions page.", "缺少菜单？请管理员在「权限」页开通。"],
+      },
+      {
+        target: "hub-tabs",
+        title: ["แท็บย่อยของแต่ละเมนู", "Sub-tabs", "子标签"],
+        body: ["เมนูหนึ่งมีหลายหน้าย่อย กดสลับได้จากแถบนี้ เช่น ยอดขาย › เทียบผล › การเงิน", "Each menu has several sub-pages; switch between them here, e.g. Sales › Compare › Finance.", "每个菜单有多个子页面，可在此切换，如 销售 › 对比 › 财务。"],
+      },
+      {
+        target: "global-search",
+        title: ["ค้นหาทุกอย่าง", "Search everything", "全局搜索"],
+        body: ["พิมพ์ชื่อหน้า เลขบิล SKU หรือคำถาม แล้วระบบพาไปที่นั่น\nปุ่มลัด: Ctrl + K (Mac: ⌘ + K)", "Type a page name, bill number, SKU or a question and jump straight there.\nShortcut: Ctrl + K (Mac: ⌘ + K)", "输入页面名、单号、SKU 或问题，直接跳转。\n快捷键：Ctrl + K（Mac：⌘ + K）"],
+      },
+      {
+        target: "scope-filter",
+        title: ["เลือกแบรนด์ / สาขา", "Pick brand / branch", "选择品牌/门店"],
+        body: ["กรองข้อมูลทั้งหน้าให้เหลือเฉพาะแบรนด์หรือสาขาที่สนใจ ใช้ได้กับรายงานเกือบทุกหน้า", "Narrow every report on the page to the brands or branches you care about.", "将页面数据筛选为关注的品牌或门店，适用于大多数报表。"],
+      },
+      {
+        target: "guide-button",
+        title: ["ปุ่มคู่มือ", "Guide button", "指南按钮"],
+        body: ["กดปุ่มนี้เมื่อไหร่ก็ได้ เพื่อเลือกเรื่องที่อยากเรียน เช่น เพิ่มสินค้า แชร์รายงาน โอนสินค้า\nจุดสีม่วงกระพริบ = หน้านี้มีคู่มือที่ยังไม่เคยเปิด", "Press this anytime to pick something to learn — add a product, share a report, transfer stock…\nA blinking purple dot = this page has guides you haven't opened.", "随时点击，选择想学的内容 — 添加商品、分享报表、调拨…\n紫色闪烁点 = 本页有未查看的指南。"],
+      },
+      {
+        target: "language",
+        title: ["เปลี่ยนภาษา", "Change language", "切换语言"],
+        body: ["สลับ ไทย / English / 中文 ได้ทันที ทั้งเมนู ปุ่ม และข้อความแจ้งเตือน", "Switch Thai / English / Chinese instantly — menus, buttons and messages.", "即时切换 泰语/英语/中文 — 菜单、按钮和提示。"],
+      },
+      {
+        title: ["พร้อมแล้ว!", "You're ready!", "准备就绪！"],
+        body: ["ลองเปิดคู่มือของหน้าที่ใช้งานบ่อย เช่น \"ขายสินค้า\" หรือ \"ดูยอดขาย\" ได้จากปุ่มคู่มือ", "Next, open the guide for a page you use often — e.g. \"Make a sale\" or \"Read sales\".", "接下来可打开常用页面的指南，如「收银销售」或「查看销售」。"],
+      },
+    ],
+  },
+];

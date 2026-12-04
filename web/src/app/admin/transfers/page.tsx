@@ -556,8 +556,8 @@ export default function AdminTransfersPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <h2 className="text-sm font-semibold flex items-center gap-2"><ArrowLeftRight size={16} className="text-brand" /> {t.transfer.title}</h2>
         <PageViews<{ bucket: typeof bucket }> report="transfers" state={{ bucket }} onApply={(v) => setBucket(v.bucket ?? "active")} />
-        <div className="flex gap-1.5 ml-auto">
-          <button onClick={() => setBucket("mine")} className={`text-xs px-3 py-1.5 rounded-full border transition-colors inline-flex items-center gap-1.5 ${bucket === "mine" ? "bg-brand text-white border-brand" : mineCount ? "border-teal-400/60 text-teal-600 bg-teal-500/5 hover:bg-teal-500/10" : "border-line text-muted hover:text-brand"}`}>
+        <div data-guide="tf-buckets" className="flex gap-1.5 ml-auto">
+          <button data-guide="tf-mine" onClick={() => setBucket("mine")} className={`text-xs px-3 py-1.5 rounded-full border transition-colors inline-flex items-center gap-1.5 ${bucket === "mine" ? "bg-brand text-white border-brand" : mineCount ? "border-teal-400/60 text-teal-600 bg-teal-500/5 hover:bg-teal-500/10" : "border-line text-muted hover:text-brand"}`}>
             <Clock size={12} /> {L("รอฉันทำ", "My queue", "待我处理")}
             {mineCount ? <span className={`min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full text-[10px] font-bold ${bucket === "mine" ? "bg-white/25 text-white" : "bg-teal-600 text-white"}`}>{mineCount}</span> : null}
           </button>
@@ -575,11 +575,11 @@ export default function AdminTransfersPage() {
           ))}
         </div>
         {/* คำร้อง (ขอโอน/ขอสินค้าเข้า) — ใครก็สร้างได้ (แค่ล็อกอิน) · การเคลื่อนไหวจริงยังคุมด้วยสิทธิ์+สายอนุมัติ */}
-        {employee ? <Button variant="ghost" className="h-9" onClick={() => openRequest()}><Boxes size={15} /> {L("ขอสินค้าเข้า", "Request stock", "申请调入")}</Button> : null}
-        {employee ? <Button variant="primary" className="h-9" onClick={() => setOpen(true)}><Plus size={15} /> {t.transfer.request}</Button> : null}
+        {employee ? <Button data-guide="tf-request-stock" variant="ghost" className="h-9" onClick={() => openRequest()}><Boxes size={15} /> {L("ขอสินค้าเข้า", "Request stock", "申请调入")}</Button> : null}
+        {employee ? <Button data-guide="tf-new" variant="primary" className="h-9" onClick={() => setOpen(true)}><Plus size={15} /> {t.transfer.request}</Button> : null}
       </div>
 
-      <Card>
+      <Card data-guide="tf-list">
         {visible.length ? (
           <Table>
             <thead><tr>
@@ -591,7 +591,7 @@ export default function AdminTransfersPage() {
                 const snTotal = tr.items.filter((i) => i.isSerialized).reduce((s, i) => s + i.qty_requested, 0);
                 const snDone = tr.items.filter((i) => i.isSerialized).reduce((s, i) => s + (i.receivedSerials?.length || i.shippedSerials?.length || 0), 0);
                 return (
-                  <tr key={tr.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => openDoc(tr)}>
+                  <tr data-guide="tf-row" key={tr.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => openDoc(tr)}>
                     <Td className="font-mono text-xs text-brand">{tr.transfer_no}</Td>
                     <Td className="text-xs truncate max-w-[150px]">{tr.from_kind === "warehouse" ? "" : ""}{bName(tr.from_branch_id)}</Td>
                     <Td className="text-xs truncate max-w-[150px]">{bName(tr.to_branch_id)}</Td>
@@ -633,7 +633,7 @@ export default function AdminTransfersPage() {
                 </div>
               </> : null}
             </div>
-            <div className="ml-auto flex items-center gap-2 flex-wrap">
+            <div data-guide="tf-actions" className="ml-auto flex items-center gap-2 flex-wrap">
               {/* รออีกฝั่ง: บอกว่าใครต้องทำต่อ (ฝั่งนี้กดไม่ได้) */}
               {waitingSide(detail) === "dest" ? <span className="text-xs text-muted inline-flex items-center gap-1.5"><Clock size={13} /> {L("รอปลายทางรับเข้า", "Waiting for destination to receive", "等待目的地入库")} ({bName(detail.to_branch_id)})</span> : null}
               {waitingSide(detail) === "source" ? <span className="text-xs text-muted inline-flex items-center gap-1.5"><Clock size={13} /> {L("รอต้นทางสแกนออก/จัดส่ง", "Waiting for source to ship", "等待调出方发货")} ({bName(detail.from_branch_id)})</span> : null}
@@ -666,11 +666,11 @@ export default function AdminTransfersPage() {
         ) : null}>
         {detail ? (
           <>
-            <DrawerTabs<Tab> value={tab} onChange={setTab} options={[{ value: "overview", label: L("ภาพรวม", "Overview", "概览") }, { value: "timeline", label: <span className="inline-flex items-center gap-1"><Clock size={12} />Timeline</span> }]} />
+            <div data-guide="tf-detail-tabs"><DrawerTabs<Tab> value={tab} onChange={setTab} options={[{ value: "overview", label: L("ภาพรวม", "Overview", "概览") }, { value: "timeline", label: <span className="inline-flex items-center gap-1"><Clock size={12} />Timeline</span> }]} /></div>
             {isLiveMode() ? <div className="px-5 pt-4"><AiBrief key={detail.id + ":" + detail.status + ":" + (detail.version ?? 0)} endpoint={`/api/pos/transfer-summary?id=${encodeURIComponent(detail.id)}`} title={L("AI สรุปใบโอน", "AI transfer summary", "AI 调拨单摘要")} /></div> : null}
             {tab === "overview" ? (
               <div className="p-5 space-y-4">
-                <TransferStepper status={detail.status} locale={locale} L={L} />
+                <div data-guide="tf-stepper"><TransferStepper status={detail.status} locale={locale} L={L} /></div>
                 {/* สิ่งที่ต้องทำตอนนี้ — บอกเป็นขั้น ๆ ว่าใครทำอะไร กดปุ่มไหน */}
                 {(() => {
                   const S = detail.status;
@@ -684,7 +684,7 @@ export default function AdminTransfersPage() {
                   if (!hint) return null;
                   const c = { info: "border-sky-300 bg-sky-50 text-sky-900", teal: "border-teal-300 bg-teal-50 text-teal-900", ok: "border-emerald-300 bg-emerald-50 text-emerald-900", neutral: "border-line bg-surface2 text-ink" }[hint.tone] ?? "border-line bg-surface2 text-ink";
                   return (
-                    <div className={`rounded-2xl border p-3.5 flex items-start gap-3 ${c}`}>
+                    <div data-guide="tf-next-hint" className={`rounded-2xl border p-3.5 flex items-start gap-3 ${c}`}>
                       <span className="shrink-0 w-9 h-9 rounded-xl bg-white/70 grid place-items-center">{hint.icon}</span>
                       <div className="min-w-0"><p className="text-sm font-bold">{hint.title}</p><p className="text-[12.5px] leading-relaxed mt-0.5 opacity-90">{hint.text}</p></div>
                     </div>
@@ -740,7 +740,7 @@ export default function AdminTransfersPage() {
                     { label: L("รับเข้า (SN)", "Receive (SN)", "入库"), by: a.recv.by, at: a.recv.at, done: inset("received", "completed"), current: inset("in_transit", "partial_received"), resp: dst, kind: "dest" },
                   ];
                   return (
-                    <div className="rounded-2xl border border-line overflow-hidden">
+                    <div data-guide="tf-steps-owner" className="rounded-2xl border border-line overflow-hidden">
                       <p className="text-[11px] font-medium text-muted px-3.5 pt-3 pb-1">{L("ขั้นตอน & ผู้รับผิดชอบ", "Steps & ownership", "步骤与负责人")}</p>
                       <div className="divide-y divide-line/60">
                         {steps.map((st, i) => {
@@ -805,7 +805,7 @@ export default function AdminTransfersPage() {
                   );
                 })() : null}
                 <p className="text-[11px] text-muted flex items-center gap-1.5"><CircleAlert size={12} /> {L("สแกนออก/รับเข้าได้จากหน้านี้ (กดสแกน SN — ป๊อปอัปขวา) หรือที่ POS สาขา", "Scan-out/receive here (tap Scan SN — right popup) or at branch POS", "可在此扫描出入库（右侧弹窗）")}</p>
-                <div className="space-y-2">
+                <div data-guide="tf-items" className="space-y-2">
                   {detail.items.map((it) => (
                     <div key={it.product_id} className="rounded-2xl border border-line p-3">
                       <div className="flex items-start justify-between gap-2">
@@ -821,7 +821,7 @@ export default function AdminTransfersPage() {
                           </div>
                         </div>
                         {it.isSerialized && (canScanOut(detail) || canReceive(detail)) ? (
-                          <button
+                          <button data-guide="tf-scan-sn"
                             onClick={() => setScan({ pid: it.product_id, mode: scanModeOf(detail) })}
                             className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/10 transition-colors"
                           >
@@ -920,7 +920,7 @@ export default function AdminTransfersPage() {
                   };
                   const openCnt = discs.filter((d) => d.status !== "resolved").length;
                   return (
-                    <div className="rounded-2xl border border-teal-500/30 bg-teal-500/5 p-3 space-y-2.5">
+                    <div data-guide="tf-disc" className="rounded-2xl border border-teal-500/30 bg-teal-500/5 p-3 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-sm font-medium inline-flex items-center gap-1.5"><CircleAlert size={14} className="text-teal-600" /> {L("ผลต่างการรับ", "Receipt discrepancy", "收货差异")}</p>
                         {discs.length ? <Badge tone={openCnt ? "warn" : "ok"}>{openCnt ? L(`ยังไม่ปิด ${openCnt}`, `${openCnt} open`, `未结${openCnt}`) : L("ปิดครบแล้ว", "All resolved", "已全部处理")}</Badge> : null}
@@ -1014,7 +1014,7 @@ export default function AdminTransfersPage() {
                               </div>
                             </div>
                           ) : (
-                            <button onClick={() => setRepOpen(true)} className="w-full h-11 rounded-xl border-2 border-rose-300 bg-rose-50 text-rose-700 font-bold text-sm inline-flex items-center justify-center gap-2 hover:bg-rose-100 transition-colors"><CircleAlert size={16} /> {["in_transit", "partial_received"].includes(detail.status) ? L("แจ้งปัญหา: ไม่พบ/สูญหาย · ชำรุด · SN ไม่ตรง", "Report: missing / damaged / wrong SN", "报告：丢失/损坏/SN错") : L("แจ้งปัญหา: ของชำรุด / SN ไม่ตรง (พักไว้ ขายไม่ได้)", "Report: damaged / wrong SN", "报告：损坏/SN错")}</button>
+                            <button data-guide="tf-report-issue" onClick={() => setRepOpen(true)} className="w-full h-11 rounded-xl border-2 border-rose-300 bg-rose-50 text-rose-700 font-bold text-sm inline-flex items-center justify-center gap-2 hover:bg-rose-100 transition-colors"><CircleAlert size={16} /> {["in_transit", "partial_received"].includes(detail.status) ? L("แจ้งปัญหา: ไม่พบ/สูญหาย · ชำรุด · SN ไม่ตรง", "Report: missing / damaged / wrong SN", "报告：丢失/损坏/SN错") : L("แจ้งปัญหา: ของชำรุด / SN ไม่ตรง (พักไว้ ขายไม่ได้)", "Report: damaged / wrong SN", "报告：损坏/SN错")}</button>
                           )}
                         </div>
                       ) : null}
@@ -1038,7 +1038,7 @@ export default function AdminTransfersPage() {
                     received: { label: L("รับคืนครบ", "Received", "已收回"), tone: "ok" }, closed: { label: L("ปิดงาน", "Closed", "结案"), tone: "ok" }, cancelled: { label: L("ยกเลิก", "Cancelled", "已取消"), tone: "danger" },
                   };
                   return (
-                    <div className="space-y-2.5">
+                    <div data-guide="tf-returns" className="space-y-2.5">
                       {returns.map((r) => {
                         const total = (r.lines ?? []).reduce((s, l) => s + l.qty, 0); const recv = (r.lines ?? []).reduce((s, l) => s + (l.qty_received ?? 0), 0);
                         const si = STEP_OF[r.status] ?? 0; const st = RET_ST[r.status] ?? RET_ST.draft;
@@ -1220,15 +1220,15 @@ export default function AdminTransfersPage() {
       <Drawer open={reqOpen} onClose={() => setReqOpen(false)} title={L("ขอสินค้าเข้าสาขา", "Request stock in", "申请调入")} width="lg"
         subtitle={reqDest ? `${L("เข้าสาขา", "To", "调入")} ${bName(reqDest)}` : undefined}
         footer={<><Button variant="ghost" onClick={() => setReqOpen(false)}>{t.common.cancel}</Button>
-          <Button variant="primary" className="ml-auto" loading={busy} disabled={!reqSource || !reqProduct || reqQty < 1} onClick={() => void submitRequest()}>{L("ส่งคำขอ → รอต้นทางอนุมัติ", "Send request", "发送申请")}</Button></>}>
+          <Button data-guide="tf-req-send" variant="primary" className="ml-auto" loading={busy} disabled={!reqSource || !reqProduct || reqQty < 1} onClick={() => void submitRequest()}>{L("ส่งคำขอ → รอต้นทางอนุมัติ", "Send request", "发送申请")}</Button></>}>
         <div className="p-5 space-y-4">
-          <Field label={L("สาขาของฉัน (ปลายทางที่รับเข้า)", "My branch (destination)", "我的门店（收货）")}>
+          <div data-guide="tf-req-dest"><Field label={L("สาขาของฉัน (ปลายทางที่รับเข้า)", "My branch (destination)", "我的门店（收货）")}>
             <Select value={reqDest} onChange={(e) => { setReqDest(e.target.value); setReqSource(""); }}>{branches.filter((b) => b.is_active).map((b) => <option key={b.id} value={b.id}>{bName(b.id)}</option>)}</Select>
-          </Field>
+          </Field></div>
           {/* เลือกสินค้า */}
           {!reqProduct ? (
             <div>
-              <div className="relative mb-2"><Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+              <div data-guide="tf-req-product" className="relative mb-2"><Barcode size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                 <Input value={reqQ} onChange={(e) => setReqQ(e.target.value)} placeholder={L("ค้นหาสินค้าที่ต้องการ (ชื่อ/SKU)", "Search product (name/SKU)", "搜索商品")} className="pl-9 h-10" autoFocus /></div>
               <div className="max-h-72 overflow-auto rounded-xl border border-line divide-y divide-line/60">
                 {products.filter((p) => p.kind !== "service").filter((p) => { const q = reqQ.trim().toLowerCase(); return !q || p.name_th.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q); }).slice(0, 30).map((p) => (
@@ -1250,7 +1250,7 @@ export default function AdminTransfersPage() {
                 <button onClick={() => { setReqProductId(""); setReqSource(""); }} className="text-xs text-brand hover:underline">{L("เปลี่ยน", "Change", "更换")}</button>
               </div>
               {/* สาขาที่มีของ — เรียงใกล้สุด */}
-              <div>
+              <div data-guide="tf-req-sources">
                 <p className="text-[11px] text-muted mb-1.5">{L("เลือกสาขาต้นทาง — เรียงตามใกล้ที่สุดที่มีของ", "Pick source — nearest with stock first", "选择调出门店（最近且有货）")}</p>
                 {reqSources.length ? (
                   <div className="space-y-1.5 max-h-72 overflow-auto">
@@ -1284,15 +1284,15 @@ export default function AdminTransfersPage() {
       {/* create (slide-over ขวา) */}
       <Drawer open={open} onClose={() => setOpen(false)} title={t.transfer.request} width="lg"
         subtitle={from && to && from !== to ? `${bName(from)} → ${bName(to)}` : undefined}
-        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button><Button variant="primary" className="ml-auto" loading={busy} disabled={from === to || !lines.some((l) => { const p = products.find((x) => x.id === l.product_id); return p?.track_serial ? l.serials.length > 0 : l.qty > 0; })} onClick={() => void create()}>{L("ส่งคำขออนุมัติ", "Send for approval", "提交审批")}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setOpen(false)}>{t.common.cancel}</Button><Button data-guide="tf-new-submit" variant="primary" className="ml-auto" loading={busy} disabled={from === to || !lines.some((l) => { const p = products.find((x) => x.id === l.product_id); return p?.track_serial ? l.serials.length > 0 : l.qty > 0; })} onClick={() => void create()}>{L("ส่งคำขออนุมัติ", "Send for approval", "提交审批")}</Button></>}>
         <div className="p-5 space-y-4">
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div data-guide="tf-new-branches" className="grid sm:grid-cols-2 gap-3">
             <Field label={t.transfer.from}><Select value={from} onChange={(e) => setFrom(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{bName(b.id)}</option>)}</Select></Field>
             <Field label={t.transfer.to}><Select value={to} onChange={(e) => setTo(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{bName(b.id)}</option>)}</Select></Field>
           </div>
           {from === to ? <p className="text-xs text-danger">{L("ต้นทางและปลายทางต้องไม่ใช่สาขาเดียวกัน", "Source and destination must differ", "调出调入不能相同")}</p> : null}
           <div>
-            <form onSubmit={(e) => { e.preventDefault(); void addByCode(addQ); }} className="relative">
+            <form data-guide="tf-new-add" onSubmit={(e) => { e.preventDefault(); void addByCode(addQ); }} className="relative">
               <ScanLine size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand" />
               <Input value={addQ} onChange={(e) => setAddQ(e.target.value)} placeholder={L("พิมพ์ชื่อสินค้า / ยิงบาร์โค้ด / สแกน SN แล้ว Enter", "Type name / scan barcode / SN, then Enter", "输入名称/扫条码/SN 回车")} className="pl-9 pr-9 h-11" />
               {addQ ? <button type="button" onClick={() => setAddQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"><X size={15} /></button> : null}
@@ -1319,7 +1319,7 @@ export default function AdminTransfersPage() {
                     {p ? (() => { const av = availAt(from, p.id); const over = l.qty > av; return <span className={`block text-[10px] tnum ${over ? "text-danger font-semibold" : "text-muted"}`}>{L("พร้อมโอนที่ต้นทาง", "available at source", "源店可调")} {av}{over ? ` · ${L("ขอเกิน!", "exceeds!", "超量!")}` : ""}</span>; })() : null}</Td>
                   <Td align="center">
                     {p?.track_serial ? (
-                      <button onClick={() => setCreateScan(l.id)} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/10 transition-colors">
+                      <button data-guide="tf-new-scan" onClick={() => setCreateScan(l.id)} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-brand/40 text-brand text-xs font-medium hover:bg-brand/10 transition-colors">
                         <ScanLine size={14} /> {L("สแกน SN", "Scan SN", "扫码")} <span className="tnum">({l.serials.length})</span>
                       </button>
                     ) : (

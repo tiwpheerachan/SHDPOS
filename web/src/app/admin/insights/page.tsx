@@ -288,7 +288,7 @@ export default function AiAssistantPage() {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-bold flex items-center gap-2 mr-auto"><Wand2 size={19} className="text-brand" />{L("ผู้ช่วย AI · แดชบอร์ดอัจฉริยะ", "AI assistant · smart dashboards", "AI 助手 · 智能仪表盘")}</h1>
           {savedList.length ? (
-            <details className="relative">
+            <details data-guide="ai-saved" className="relative">
               <summary className="list-none cursor-pointer h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><LayoutGrid size={14} />{L("ที่บันทึกไว้", "Saved", "已保存")} ({savedList.length})</summary>
               <div className="absolute right-0 mt-1 w-80 max-h-[60vh] overflow-auto z-40 bg-surface border border-line rounded-xl shadow-pop p-1.5">
                 {savedList.map((d) => (
@@ -306,7 +306,7 @@ export default function AiAssistantPage() {
       </div>
 
       {/* ── แม่แบบ (แถวเดียว ประหยัดพื้นที่) ── */}
-      <div className="rounded-2xl border border-line bg-surface px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      <div data-guide="ai-templates" className="rounded-2xl border border-line bg-surface px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
         <span className="px-2 text-[11px] text-muted shrink-0 inline-flex items-center gap-1.5"><LayoutTemplate size={13} />{L("แม่แบบ", "Templates", "模板")}</span>
         {groupsT.map(({ g, label, items }) => (
           <span key={g} className="inline-flex items-center gap-1 shrink-0">
@@ -322,7 +322,7 @@ export default function AiAssistantPage() {
       </div>
 
       {/* ── ข้อมูลที่ใช้ (แถวเดียว) ── */}
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <div data-guide="ai-sources" className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="text-muted inline-flex items-center gap-1 mr-0.5"><Database size={13} />{L("ข้อมูล", "Data", "数据")}</span>
         {SRC.map(({ key, icon: I, label }) => {
           const on = keys.includes(key); const ds = byId.get(key);
@@ -355,7 +355,7 @@ export default function AiAssistantPage() {
       <div className="min-w-0 space-y-3">
       {datasets.length ? (
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12.5px]">
+          <div data-guide="ai-canvas" className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12.5px]">
             <button onClick={() => setCanvas("dash")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "dash" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><LayoutGrid size={13} />{L("แดชบอร์ด", "Dashboard", "仪表盘")}</button>
             <button onClick={() => setCanvas("grid")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "grid" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><Table2 size={13} />{L("ตารางข้อมูล (แบบ Excel)", "Data table (Excel-like)", "数据表")}</button>
           </div>
@@ -379,13 +379,13 @@ export default function AiAssistantPage() {
         <div className="space-y-3">
           <BizInsights ds={byId.get("sales_bills")} globals={globals} L={L} onFilter={(f) => addGlobals([f])} onAsk={(q) => void ask(q, false)} />
           {/* ชื่อ + เครื่องมือ */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-guide="ai-dash-tools" className="flex flex-wrap items-center gap-2">
             <input value={dashName} onChange={(e) => setDashName(e.target.value)} className="flex-1 min-w-[220px] h-10 px-3 rounded-xl border border-transparent hover:border-line focus:border-brand bg-transparent text-lg font-semibold" />
             <button onClick={undo} disabled={h.i <= 0} title={L("ย้อนกลับ", "Undo", "撤销")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Undo2 size={15} /></button>
             <button onClick={redo} disabled={h.i >= h.list.length - 1} title={L("ทำซ้ำ", "Redo", "重做")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Redo2 size={15} /></button>
             <button onClick={exportExcel} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><FileDown size={14} />Excel</button>
-            <button onClick={() => void openShare()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><Share2 size={14} />{L("แชร์", "Share", "共享")}</button>
-            <button onClick={() => void save()} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-sm inline-flex items-center gap-1.5"><Save size={14} />{savedId ? L("บันทึก", "Save", "保存") : L("บันทึกแดชบอร์ด", "Save dashboard", "保存仪表盘")}</button>
+            <button data-guide="ai-share" onClick={() => void openShare()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><Share2 size={14} />{L("แชร์", "Share", "共享")}</button>
+            <button data-guide="ai-save" onClick={() => void save()} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-sm inline-flex items-center gap-1.5"><Save size={14} />{savedId ? L("บันทึก", "Save", "保存") : L("บันทึกแดชบอร์ด", "Save dashboard", "保存仪表盘")}</button>
             {savedId ? <button onClick={() => void save(true)} className="h-9 px-3 rounded-xl border border-line text-sm">{L("บันทึกเป็นอันใหม่", "Save as new", "另存为")}</button> : null}
           </div>
 
@@ -448,7 +448,7 @@ export default function AiAssistantPage() {
       {/* ── แผงผู้ช่วย AI (แบบเครื่องมือเดิม) ── */}
       <aside className="lg:sticky lg:top-4 space-y-3">
         <BorderBeam radius={22} variant="colorful" active={askFocus || busy} full={busy} duration={busy ? 2.4 : 5}>
-        <div className="rounded-[22px] bg-surface p-3.5 space-y-2.5">
+        <div data-guide="ai-ask" className="rounded-[22px] bg-surface p-3.5 space-y-2.5">
           <div className="flex items-center gap-2">
             <span className="h-9 w-9 shrink-0"><VoicePoweredOrb active={busy || askFocus} /></span>
             <div className="min-w-0">

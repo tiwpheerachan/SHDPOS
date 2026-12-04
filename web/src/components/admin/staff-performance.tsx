@@ -169,7 +169,7 @@ export function StaffPerformance({ filtered, employees, branches, brands, initia
     <div className="space-y-4">
       {/* แถบสลับมุมมอง + ลิงก์ผังองค์กร */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented<View>
+        <span data-guide="staff-views" className="inline-flex"><Segmented<View>
           size="sm"
           value={baseView}
           onChange={setView}
@@ -178,7 +178,7 @@ export function StaffPerformance({ filtered, employees, branches, brands, initia
             { value: "table", label: <span className="inline-flex items-center gap-1.5"><TableIcon size={14} /> {L("ตาราง", "Table", "表格")}</span> },
             { value: "position", label: <span className="inline-flex items-center gap-1.5"><Briefcase size={14} /> {L("ตามตำแหน่ง", "By position", "按职位")}</span> },
           ]}
-        />
+        /></span>
         <Link href="/admin/org" className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-line bg-surface hover:bg-surface2 text-sm font-medium text-ink transition-colors">
           <Network size={15} className="text-brand" /> {L("ผังองค์กร", "Org chart", "组织架构")}
         </Link>
@@ -186,7 +186,7 @@ export function StaffPerformance({ filtered, employees, branches, brands, initia
 
       {/* KPI รวม — ภาพรวมทีม (ไม่แสดงในมุมมองรายบุคคล) */}
       {view !== "person" ? (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div data-guide="staff-kpis" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiTile label={t.admin.employees} value={formatInt(rows.length)} icon={<Users size={15} />} />
         <KpiTile label={t.admin.gmv} value={formatTHB(totals.gross)} tone="brand" />
         <KpiTile label={t.admin.avgBasket} value={formatTHB(totals.avgBasket)} />
@@ -225,12 +225,13 @@ export function StaffPerformance({ filtered, employees, branches, brands, initia
           </Card>
 
           <div className="grid lg:grid-cols-[1fr_360px] gap-4">
-            <Card>
+            <Card data-guide="staff-ranking">
               <CardHeader title={t.admin.topEmployees} subtitle={L("จัดอันดับตามยอดขาย", "Ranked by sales", "按销售额排名")} />
               <div className="p-3 space-y-1">
                 {rows.length ? rows.slice(0, 15).map((r, i) => (
                   <button
                     key={r.id}
+                    data-guide="staff-person"
                     onClick={() => openPerson(r.id)}
                     className="w-full flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-surface2 transition-colors text-left"
                   >
@@ -347,7 +348,7 @@ export function StaffPerformance({ filtered, employees, branches, brands, initia
                 </div>
               </div>
               {/* ── โปรไฟล์ (การ์ดพื้นหลังเคลื่อนไหว) + สถิติ (การ์ดเรียบ) — กะทัดรัด ── */}
-              <div className="grid lg:grid-cols-[300px_1fr] gap-3">
+              <div data-guide="staff-profile" className="grid lg:grid-cols-[300px_1fr] gap-3">
                 <div className="relative overflow-hidden rounded-2xl text-white shadow-card" style={{ background: FALLBACK_BG }}>
                   <AnimatedGradient config={GRAD} noise={{ opacity: 0.3 }} />
                   <div className="relative z-10 p-4 h-full flex flex-col gap-3">

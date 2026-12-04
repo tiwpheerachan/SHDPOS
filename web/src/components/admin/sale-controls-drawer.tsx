@@ -70,14 +70,14 @@ export function SaleControlsDrawer({ products, branches, can, initialTab = "bloc
           {dw.maxButton}
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>
-        <div className="px-5 pt-3 flex gap-1 border-b border-line bg-surface">
+        <div data-guide="prod-ctl-tabs" className="px-5 pt-3 flex gap-1 border-b border-line bg-surface">
           {can.block ? <button onClick={() => setTab("block")} className={`h-9 px-3 text-[12.5px] border-b-2 inline-flex items-center gap-1.5 ${tab === "block" ? "border-brand font-semibold" : "border-transparent text-muted"}`}><Ban size={14} />{L("ระงับขาย", "Block sales", "停售")}</button> : null}
           {can.hold ? <button onClick={() => setTab("hold")} className={`h-9 px-3 text-[12.5px] border-b-2 inline-flex items-center gap-1.5 ${tab === "hold" ? "border-brand font-semibold" : "border-transparent text-muted"}`}><PackageCheck size={14} />{L("กันสต๊อก", "Hold stock", "锁定库存")}</button> : null}
         </div>
 
         <div className="flex-1 overflow-auto p-5 space-y-4">
           {products.length ? (
-            <section className="card p-4 space-y-3">
+            <section data-guide="prod-ctl-form" className="card p-4 space-y-3">
               {tab === "block" ? <>
                 <p className="text-[12.5px] text-muted">{L("หน้าร้านจะใส่สินค้าเหล่านี้ลงตะกร้าไม่ได้ และเซิร์ฟเวอร์ปฏิเสธบิลที่มีสินค้านี้ (รวมของแถม — ระบบเปลี่ยนเป็นของแถมสำรองให้)", "Stores can't add these to a cart and the server rejects bills containing them (gifts switch to an alternative)", "门店无法加入购物车，服务器也会拒绝")}</p>
                 <div className="flex flex-wrap gap-1">{products.slice(0, 8).map((p) => <span key={p.id} className="text-[11px] px-2 py-0.5 rounded-full bg-surface2 font-mono" translate="no">{p.sku}</span>)}{products.length > 8 ? <span className="text-[11px] text-muted">+{formatInt(products.length - 8)}</span> : null}</div>
@@ -115,7 +115,7 @@ export function SaleControlsDrawer({ products, branches, can, initialTab = "bloc
           ) : <p className="text-[12px] text-muted">{L("เลือกสินค้าในตาราง (ลากคลุมแถว) แล้วเปิดแผงนี้เพื่อระงับขายหรือกันสต๊อก — ด้านล่างคือรายการที่มีผลอยู่", "Select products in the grid, then open this panel to block or hold — active entries are listed below", "先在表格中选择商品")}</p>}
           {err ? <p className="text-[12px] text-danger">{err}</p> : null}
 
-          <section className="card overflow-hidden">
+          <section data-guide="prod-ctl-list" className="card overflow-hidden">
             <div className="flex items-center gap-2 px-4 py-2.5 border-b border-line">
               <p className="text-[13px] font-semibold mr-auto">{tab === "block" ? L("รายการระงับขาย", "Sales blocks", "停售记录") : L("รายการกันสต๊อก", "Stock holds", "锁定记录")}</p>
               {loading ? <Loader2 size={13} className="animate-spin text-muted" /> : null}

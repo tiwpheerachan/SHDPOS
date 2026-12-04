@@ -80,7 +80,7 @@ export default function HeldOrdersPage() {
                     <span className="text-sm font-semibold tnum">{formatTHB(totals.grandTotal, false)}</span>
                   </div>
                   <div className="mt-3 flex gap-2">
-                    <Button variant="primary" className="flex-1" onClick={() => void resume(b)}>
+                    <Button data-guide="pos-hold-resume" variant="primary" className="flex-1" onClick={() => void resume(b)}>
                       <Play size={15} /> {t.cmd.resumeBill}
                     </Button>
                     <Button variant="ghost" onClick={() => void drop(b.id)} aria-label="delete">

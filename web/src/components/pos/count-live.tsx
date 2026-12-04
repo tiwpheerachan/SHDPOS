@@ -132,7 +132,7 @@ export function CountLive() {
     <PosPage title={L("ตรวจนับสต๊อก", "Stock count", "盘点")} icon={<ClipboardList size={18} />}
       actions={<>
         <Button variant="ghost" onClick={() => void loadList()} title={L("รีเฟรช", "Refresh", "刷新")}><RefreshCw size={15} /></Button>
-        <Button variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("เปิดรอบนับ", "New count", "新建盘点")}</Button>
+        <Button data-guide="pos-count-new" variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("เปิดรอบนับ", "New count", "新建盘点")}</Button>
       </>}>
       <div className="p-4 sm:p-6 space-y-4">
         {meta?.ow_linked ? (
@@ -165,7 +165,7 @@ export function CountLive() {
                 {rows.map((r) => {
                   const p = progress[r.id]; const res = r.result;
                   return (
-                    <tr key={r.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setOpenId(r.id)}>
+                    <tr data-guide="pos-count-row" key={r.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setOpenId(r.id)}>
                       <Td className="font-mono text-xs">{r.count_no}</Td>
                       <Td className="text-xs">{SCOPE[r.scope_type] ?? r.scope_type}{r.zone ? <span className="text-muted"> · {r.zone}</span> : null}{r.blind ? <span className="ml-1 text-[10px] text-muted">· Blind</span> : null}</Td>
                       <Td className="text-xs">{r.mode === "freeze" ? <span className="inline-flex items-center gap-1"><Lock size={11} /> Freeze</span> : "Cut-off"}</Td>
@@ -406,8 +406,8 @@ function SessionView({ data, edits, setEdits, busy, setBusy, q, setQ, onlyTodo, 
         {reviewing ? <Button variant="ghost" onClick={exportXls}><FileDown size={15} /> Excel</Button> : null}
         {editable ? <span className="text-[11px] text-muted hidden sm:inline">{dirty ? L("กำลังบันทึกอัตโนมัติ…", "Autosaving…", "自动保存中…") : savedAt ? L(`บันทึกแล้ว ${savedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`, "Saved", "已保存") : ""}</span> : null}
         {editable ? <Button variant="soft" loading={busy === "save"} disabled={!dirty} onClick={() => void save()}><Save size={15} /> {L("บันทึก", "Save", "保存")}{dirty ? ` (${dirty})` : ""}</Button> : null}
-        {editable ? <Button variant="primary" loading={busy === "submit"} disabled={myRecountBlocked && !dirty} onClick={() => void submit()}><Send size={15} /> {L("ส่งตรวจ", "Submit", "提交")}</Button> : null}
-        {s.status === "review" && canApprove ? <Button variant="ok" onClick={() => setApproveOpen(true)}><CheckCircle2 size={15} /> {L("อนุมัติ", "Approve", "批准")}</Button> : null}
+        {editable ? <Button data-guide="pos-count-submit" variant="primary" loading={busy === "submit"} disabled={myRecountBlocked && !dirty} onClick={() => void submit()}><Send size={15} /> {L("ส่งตรวจ", "Submit", "提交")}</Button> : null}
+        {s.status === "review" && canApprove ? <Button data-guide="pos-count-approve" variant="ok" onClick={() => setApproveOpen(true)}><CheckCircle2 size={15} /> {L("อนุมัติ", "Approve", "批准")}</Button> : null}
         {editable || s.status === "review" ? <Button variant="ghost" onClick={() => setCancelOpen(true)} title={L("ยกเลิกรอบนับ", "Cancel count", "取消")}><XCircle size={15} /></Button> : null}
       </>}
     >
@@ -515,10 +515,10 @@ function SessionView({ data, edits, setEdits, busy, setBusy, q, setQ, onlyTodo, 
                     <Td align="center">
                       {canEdit ? (
                         l.track_serial ? (
-                          <button onClick={() => setSnFor(l)} className={`h-8 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1.5 ${snCount !== undefined && snCount !== null ? "border-brand/40 text-brand" : "border-dashed border-line text-muted"}`}><ScanLine size={13} />{snCount !== undefined && snCount !== null ? `${snCount} SN` : L("สแกน SN", "Scan SN", "扫SN")}</button>
+                          <button data-guide="pos-count-sn" onClick={() => setSnFor(l)} className={`h-8 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1.5 ${snCount !== undefined && snCount !== null ? "border-brand/40 text-brand" : "border-dashed border-line text-muted"}`}><ScanLine size={13} />{snCount !== undefined && snCount !== null ? `${snCount} SN` : L("สแกน SN", "Scan SN", "扫SN")}</button>
                         ) : (
                           <div className="inline-flex items-center gap-1">
-                            <Input value={e?.qty ?? (e?.skip !== undefined ? "" : curQty(l) ?? "")} inputMode="decimal" placeholder={L("ยังไม่นับ", "blank", "未盘")}
+                            <Input data-guide="pos-count-qty" value={e?.qty ?? (e?.skip !== undefined ? "" : curQty(l) ?? "")} inputMode="decimal" placeholder={L("ยังไม่นับ", "blank", "未盘")}
                               onChange={(ev) => { const val = ev.target.value.replace(/[^\d.]/g, ""); setEdits((x) => ({ ...x, [l.product_id]: { qty: val } })); }}
                               className={`h-8 w-24 text-center tnum ${(e?.qty ?? curQty(l)) === undefined || (e?.qty ?? curQty(l)) === null || e?.qty === "" ? "border-dashed" : ""}`} />
                           </div>

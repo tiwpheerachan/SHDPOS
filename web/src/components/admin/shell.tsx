@@ -25,6 +25,7 @@ import { Clock } from "@/components/clock";
 import { ScopeTopbar } from "@/components/admin/scope-topbar";
 import { OnlinePresence } from "@/components/admin/online-presence";
 import { WorkspaceTabs } from "@/components/admin/workspace-tabs";
+import { GuideButton } from "@/components/guide/guide";
 import { WorkNotifications } from "@/components/work/notifications";
 import { BrandReveal } from "@/components/brand-reveal";
 
@@ -307,7 +308,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <nav
+        <nav data-guide="nav-menu"
           className={clsx("flex-1 overflow-y-auto px-3 pb-3 space-y-4", collapsed && "lg:cursor-e-resize")}
           onClick={(e) => { if (collapsed && !(e.target as HTMLElement).closest("a,button")) { setCollapsed(false); try { localStorage.setItem(COLLAPSE_KEY, "0"); } catch { /* ignore */ } } }}
           title={collapsed ? L("คลิกที่ว่างเพื่อกางเมนู", "Click to expand menu", "点击展开") : undefined}
@@ -422,7 +423,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* global search */}
-            <button onClick={() => window.dispatchEvent(new Event("shd:command"))} className="ml-3 hidden md:flex items-center gap-2 h-9 px-3 rounded-xl bg-surface2 border border-line/60 text-muted text-xs hover:text-ink transition-colors w-56 lg:w-72">
+            <button data-guide="global-search" onClick={() => window.dispatchEvent(new Event("shd:command"))} className="ml-3 hidden md:flex items-center gap-2 h-9 px-3 rounded-xl bg-surface2 border border-line/60 text-muted text-xs hover:text-ink transition-colors w-56 lg:w-72">
               <Search size={14} />
               <span className="flex-1 text-left">{t.common.search}…</span>
               <kbd className="flex items-center gap-0.5 text-[10px] bg-surface border border-line rounded px-1 py-0.5"><Command size={9} />K</kbd>
@@ -430,7 +431,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
             <div className="ml-auto flex items-center gap-1">
               {/* ตัวกรองแบรนด์/สาขา (ใช้งานจริง) */}
-              <ScopeTopbar />
+              <span data-guide="scope-filter" className="inline-flex items-center"><ScopeTopbar /></span>
 
               <OnlinePresence pageLabel={label[currentKey] ?? t.admin.dashboard} />
 
@@ -487,7 +488,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   </>
                 ) : null}
               </div>
-              <LanguageMenu showLabel className="hidden sm:block" />
+              <GuideButton />
+              <span data-guide="language" className="hidden sm:block"><LanguageMenu showLabel /></span>
               <button onClick={() => setMode(mode === "light" ? "dark" : "light")} className="p-2 rounded-xl hover:bg-surface2 text-muted" aria-label="theme">
                 {mode === "dark" ? <Moon size={17} /> : <Sun size={17} />}
               </button>
@@ -521,7 +523,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {currentHub ? (
-          <nav aria-label={hubLabel[currentHub.hub]} className="px-3 sm:px-5 pt-3">
+          <nav aria-label={hubLabel[currentHub.hub]} data-guide="hub-tabs" className="px-3 sm:px-5 pt-3">
             <div className="flex items-center gap-1 overflow-x-auto rounded-2xl border border-line/70 bg-surface/80 p-1 backdrop-blur w-fit max-w-full">
               {currentHub.children.map((c) => {
                 const on = c.href === pathname, CI = c.icon, b = badges[c.key] ?? 0;

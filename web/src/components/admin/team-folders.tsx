@@ -120,7 +120,7 @@ export function TeamFolders({
       {/* ── ฟิลเตอร์ ── */}
       <div className="space-y-3 mb-5">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
+          <div data-guide="team-folder-search" className="relative flex-1 min-w-[220px] max-w-md">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={q}
@@ -136,7 +136,7 @@ export function TeamFolders({
         </div>
 
         {/* ชิปแบรนด์ */}
-        <div className="flex gap-1.5 flex-wrap">
+        <div data-guide="team-folder-brands" className="flex gap-1.5 flex-wrap">
           <button
             onClick={() => setBrandFilter("all")}
             className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] font-medium border transition-colors ${brandFilter === "all" ? "bg-brand text-brandInk border-brand" : "bg-surface border-line text-muted hover:text-ink hover:bg-surface2"}`}
@@ -197,7 +197,7 @@ export function TeamFolders({
                     const label = g.branch ? branchLabel(g.branch) : L("ทีมส่วนกลาง", "Central team", "中央团队");
                     const nameHits = term && g.emps.filter((e) => empMatches(e, term)).length;
                     return (
-                      <div key={`${g.branch?.id ?? "central"}:${g.emps.length}`} className="relative" style={{ width: FOLDER_W }} title={label}>
+                      <div key={`${g.branch?.id ?? "central"}:${g.emps.length}`} data-guide="team-folder" className="relative" style={{ width: FOLDER_W }} title={label}>
                         <GlassFolder
                           label=""
                           meta=""

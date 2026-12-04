@@ -213,7 +213,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
           {mixed ? <p className="rounded-xl bg-warn/10 border border-warn/30 px-3 py-2 text-[12px] text-warn">{L("แคมเปญนี้มีทั้งของแถมแน่นอนและแบบเลือก 1 — บันทึกจากหน้านี้จะใช้แบบเดียวกันทั้งหมด (ถ้าต้องการผสม ใช้ 'แก้ไขทั้งหมด')", "This campaign mixes fixed and pick-one gifts — saving here applies one mode to all (use 'Edit all fields' to mix)", "混合模式请用完整编辑")}</p> : null}
 
           {!kind ? (
-            <div className="space-y-3">
+            <div data-guide="promo-type-list" className="space-y-3">
               {([["gift", <Gift key="g" size={20} />, L("ซื้อแล้วแถมสินค้า", "Buy & get a free item", "买赠")], ["line", <Tag key="t" size={20} />, L("ลดราคาสินค้าที่เลือก", "Discount selected products", "指定商品减价")], ["coupon", <Ticket key="c" size={20} />, L("ลดท้ายบิล / คูปอง", "Bill discount / coupon", "整单折扣/优惠券")]] as const).map(([k, icon, t]) => (
                 <button key={k} onClick={() => setKind(k)} className="w-full text-left rounded-2xl border border-line bg-surface p-4 hover:border-brand hover:shadow-sm flex items-start gap-3">
                   <span className="h-11 w-11 rounded-xl bg-brand/10 text-brand grid place-items-center shrink-0">{icon}</span>
@@ -302,7 +302,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
           </Step>
           </>}
 
-          {kind ? <section className="card p-4 space-y-2">
+          {kind ? <section data-guide="promo-name-active" className="card p-4 space-y-2">
             <label className="text-[11px] text-muted block">{L("ชื่อแคมเปญ (ตั้งให้อัตโนมัติ แก้ได้)", "Campaign name (auto, editable)", "活动名称")}
               <input value={name} onChange={(e) => { setName(e.target.value); setNameTouched(true); }} className="w-full h-9 rounded-xl border border-line bg-surface px-3 text-[13px]" /></label>
             <label className="flex items-center gap-2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="accent-[#132436]" />{L("เปิดใช้งานทันที", "Turn on now", "立即启用")}</label>
@@ -312,7 +312,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
         </div>
 
         {kind ? <div className="border-t border-line bg-surface px-5 py-3 space-y-2">
-          <div className="rounded-xl bg-brand/5 border border-brand/15 px-3 py-2 text-[12.5px]">
+          <div data-guide="promo-summary" className="rounded-xl bg-brand/5 border border-brand/15 px-3 py-2 text-[12.5px]">
             <p className="font-semibold flex items-center gap-1.5"><CheckCircle2 size={14} className="text-brand" />{summary.line1}</p>
             <p className="ml-5">{summary.line2}</p>
             <p className="ml-5 text-[11.5px] text-muted">{summary.line3}</p>
@@ -321,7 +321,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
           <div className="flex items-center gap-2">
             <span className="mr-auto" />
             <button onClick={onClose} className="h-10 px-4 rounded-xl bg-surface2 text-[13px] text-muted">{L("ยกเลิก", "Cancel", "取消")}</button>
-            <button disabled={!valid || busy} onClick={() => void save()} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : kind === "gift" ? <Gift size={14} /> : kind === "line" ? <Tag size={14} /> : <Ticket size={14} />}{kind === "gift" ? L("บันทึกของแถม", "Save gift", "保存赠品") : kind === "line" ? L("บันทึกส่วนลดสินค้า", "Save product discount", "保存商品折扣") : L("บันทึกคูปอง", "Save coupon", "保存优惠券")}</button>
+            <button data-guide="promo-save" disabled={!valid || busy} onClick={() => void save()} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : kind === "gift" ? <Gift size={14} /> : kind === "line" ? <Tag size={14} /> : <Ticket size={14} />}{kind === "gift" ? L("บันทึกของแถม", "Save gift", "保存赠品") : kind === "line" ? L("บันทึกส่วนลดสินค้า", "Save product discount", "保存商品折扣") : L("บันทึกคูปอง", "Save coupon", "保存优惠券")}</button>
           </div>
         </div> : null}
       </div>

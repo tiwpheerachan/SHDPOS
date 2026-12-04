@@ -32,11 +32,11 @@ export function ExportShareBar<T>({ filename, columns, rows, title, shareUrl, sh
   return (
     <div className={`flex items-center gap-2 ${className ?? ""}`}>
       {share ? (
-        <button onClick={doShare} className={`${h} px-3 rounded-xl border border-line bg-surface text-sm inline-flex items-center gap-1.5 hover:bg-surface2 transition-colors`}>
+        <button data-guide="share-copy-link" onClick={doShare} className={`${h} px-3 rounded-xl border border-line bg-surface text-sm inline-flex items-center gap-1.5 hover:bg-surface2 transition-colors`}>
           {copied ? <Check size={15} className="text-emerald-500" /> : <Share2 size={15} />} {copied ? L("คัดลอกแล้ว", "Copied", "已复制") : L("แชร์ลิงก์", "Share", "分享")}
         </button>
       ) : null}
-      <button onClick={() => downloadExcel(filename, columns, rows, title)} disabled={!rows.length} className={`${h} px-3 rounded-xl bg-ink text-white text-sm inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity`}>
+      <button data-guide="share-excel" onClick={() => downloadExcel(filename, columns, rows, title)} disabled={!rows.length} className={`${h} px-3 rounded-xl bg-ink text-white text-sm inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity`}>
         <Download size={15} /> {L("ดาวน์โหลด Excel", "Export Excel", "导出")}
       </button>
     </div>

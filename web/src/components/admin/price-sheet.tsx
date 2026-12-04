@@ -447,7 +447,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
       {/* แถบเครื่องมือแถวเดียว (ประหยัดพื้นที่): ไฟล์/ร่าง · ค้นหา · ตัวกรอง · เครื่องมือ · ดาวน์โหลด/แชร์/ประวัติ */}
       <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface px-1.5 py-1">
         <div className="relative">
-          <button onClick={() => { setMenu(menu === "open" ? null : "open"); void loadList(); }} title={L("เปิด/สร้างร่าง", "Open / new draft", "打开/新建草稿")} className="h-8 pl-2 pr-1.5 rounded-md hover:bg-surface2 inline-flex items-center gap-1.5 text-[12.5px] max-w-[240px]">
+          <button data-guide="prod-sheet-drafts" onClick={() => { setMenu(menu === "open" ? null : "open"); void loadList(); }} title={L("เปิด/สร้างร่าง", "Open / new draft", "打开/新建草稿")} className="h-8 pl-2 pr-1.5 rounded-md hover:bg-surface2 inline-flex items-center gap-1.5 text-[12.5px] max-w-[240px]">
             <FolderOpen size={15} className="text-brand shrink-0" /><span className="font-semibold truncate" translate="no">{draft?.name ?? L("ตารางใหม่", "New sheet", "新表格")}</span><ChevronDown size={13} className="text-muted shrink-0" />
           </button>
           {menu === "open" ? (
@@ -478,7 +478,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         <span className="w-px h-5 bg-line mx-0.5" />
         <div className="relative"><Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา", "Search", "搜索")} className="w-36 focus:w-52 transition-all h-8 pl-7 pr-2 rounded-md border border-line bg-surface text-[12px] outline-none focus:border-brand/50" /></div>
-        <button onClick={() => setScopeOpen(true)} title={L("เลือกแบรนด์/สินค้าที่จะตั้งราคา", "Choose brands/products to price", "选择要定价的品牌/商品")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${picked.length ? "bg-coral/15 text-[#4B3FB8] font-semibold" : "hover:bg-surface2 text-muted"}`}><ListChecks size={13} />{picked.length ? L(`${formatInt(picked.length)} สินค้า`, `${formatInt(picked.length)} products`, `${formatInt(picked.length)} 个商品`) : L("ทุกสินค้า", "All products", "全部商品")}</button>
+        <button data-guide="prod-sheet-scope" onClick={() => setScopeOpen(true)} title={L("เลือกแบรนด์/สินค้าที่จะตั้งราคา", "Choose brands/products to price", "选择要定价的品牌/商品")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${picked.length ? "bg-coral/15 text-[#4B3FB8] font-semibold" : "hover:bg-surface2 text-muted"}`}><ListChecks size={13} />{picked.length ? L(`${formatInt(picked.length)} สินค้า`, `${formatInt(picked.length)} products`, `${formatInt(picked.length)} 个商品`) : L("ทุกสินค้า", "All products", "全部商品")}</button>
         {(() => { const nf = [brand, cat, status !== "all", priceState !== "all", onlyChanged].filter(Boolean).length; return (
           <div className="relative">
             <button onClick={() => setMenu(menu === "filter" ? null : "filter")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${nf ? "bg-brand/10 text-brand font-semibold" : "hover:bg-surface2 text-muted"}`}><Filter size={13} />{L("ตัวกรอง", "Filter", "筛选")}{nf ? ` (${nf})` : ""}</button>
@@ -529,7 +529,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
               </div>
             ) : null}
           </div>
-          <button onClick={() => setPasteBox({ ...pasteBox, open: true })} title={L("วาง “SKU + ราคา” จาก Excel (จับคู่ตาม SKU)", "Paste “SKU + price” from Excel (matched by SKU)", "粘贴“SKU + 价格”")} className="h-8 w-8 grid place-items-center rounded-md hover:bg-surface2 text-muted hover:text-ink"><ClipboardPaste size={14} /></button>
+          <button data-guide="prod-sheet-paste" onClick={() => setPasteBox({ ...pasteBox, open: true })} title={L("วาง “SKU + ราคา” จาก Excel (จับคู่ตาม SKU)", "Paste “SKU + price” from Excel (matched by SKU)", "粘贴“SKU + 价格”")} className="h-8 w-8 grid place-items-center rounded-md hover:bg-surface2 text-muted hover:text-ink"><ClipboardPaste size={14} /></button>
           <button onClick={doUndo} title={L("ย้อน (⌘Z)", "Undo (⌘Z)", "撤销")} className="h-8 w-8 grid place-items-center rounded-md hover:bg-surface2 text-muted hover:text-ink"><Undo2 size={14} /></button>
           <button onClick={() => { if (confirm(L("ล้างทุกช่องที่กรอกในตาราง?", "Clear everything you've entered?", "清除所有已填内容？"))) commit(() => ({})); }} title={L("ล้างทั้งหมด", "Clear all", "全部清除")} className="h-8 w-8 grid place-items-center rounded-md hover:bg-surface2 text-muted hover:text-danger"><Eraser size={14} /></button>
           {pasteMsg ? <span className="text-[11px] text-ok px-1">{pasteMsg}</span> : null}
@@ -564,7 +564,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         apply={(st) => { const v = (st ?? {}) as Record<string, unknown>; setQ((v.q as string) ?? ""); setBrand((v.brand as string) ?? ""); setCat((v.cat as string) ?? ""); setStatus((v.status as typeof status) ?? "all"); setPriceState((v.priceState as typeof priceState) ?? "all"); setOnlyChanged(!!v.onlyChanged); setSort((v.sort as typeof sort) ?? null); setColFilters((v.colFilters as ColFilters) ?? {}); if (st) { if (Array.isArray(v.hidden)) setHidden(v.hidden as string[]); if (v.widths && typeof v.widths === "object") setWidths(v.widths as Record<string, number>); } }} /></div>
       {/* ตาราง */}
       <div className={`flex gap-3 ${scopeOpen ? "hidden" : ""}`}>
-        <div ref={box} tabIndex={0} onKeyDown={onKey} onPaste={(e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData("text/plain")); }}
+        <div data-guide="prod-sheet-grid" ref={box} tabIndex={0} onKeyDown={onKey} onPaste={(e) => { if (editing) return; e.preventDefault(); paste(e.clipboardData.getData("text/plain")); }}
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} onMouseUp={() => { dragging.current = false; }}
           style={{ height: `min(calc(100vh - 250px), ${Math.max(6, rows.length) * RH + HDR + 6}px)` }}
           className="relative flex-1 min-w-0 overflow-auto rounded-b-xl rounded-t-none border border-t-0 border-line bg-surface outline-none focus:ring-2 focus:ring-brand/20 select-none">
@@ -664,7 +664,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
           : <span className="hidden md:inline">{L("⌘C/V คัดลอก/วาง · ⌘D เติมลง · ⌘Z ย้อน · ⌘S บันทึก · Enter เปิด dropdown", "⌘C/V copy/paste · ⌘D fill down · ⌘Z undo · ⌘S save · Enter opens dropdowns", "⌘C/V 复制粘贴 · ⌘D 向下填充 · ⌘Z 撤销 · ⌘S 保存")}</span>}
         <span className="ml-auto flex items-center gap-1">
           <button onClick={() => void download("edited")} disabled={!changedRows.length} title={L("ดาวน์โหลดเฉพาะแถวที่แก้ (นำเข้ากลับได้)", "Download edited rows (re-importable)", "下载已编辑行")} className="h-7 w-7 grid place-items-center rounded-md hover:bg-white/15 disabled:opacity-40"><Download size={13} /></button>
-          <button disabled={!editable || !changedRows.length} onClick={submit} className="h-7 px-3 rounded-md bg-coral text-white text-[12px] font-semibold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-40"><ShieldCheck size={13} />{L(`ตรวจ (กฎ + AI) แล้วตั้งราคาจริง ${changedRows.length ? `(${changedRows.length})` : ""} →`, `Check (rules + AI) & apply ${changedRows.length ? `(${changedRows.length})` : ""} →`, `检查并应用 ${changedRows.length ? `(${changedRows.length})` : ""} →`)}</button>
+          <button data-guide="prod-sheet-submit" disabled={!editable || !changedRows.length} onClick={submit} className="h-7 px-3 rounded-md bg-coral text-white text-[12px] font-semibold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-40"><ShieldCheck size={13} />{L(`ตรวจ (กฎ + AI) แล้วตั้งราคาจริง ${changedRows.length ? `(${changedRows.length})` : ""} →`, `Check (rules + AI) & apply ${changedRows.length ? `(${changedRows.length})` : ""} →`, `检查并应用 ${changedRows.length ? `(${changedRows.length})` : ""} →`)}</button>
         </span>
       </div>
 

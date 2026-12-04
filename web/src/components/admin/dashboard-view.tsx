@@ -427,7 +427,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
             : L("ยอดขายจริง POS + Lark · เทียบช่วงก่อนหน้า", "Real sales POS + Lark · vs previous period", "POS + Lark 真实销售 · 对比上期")}</p>
         </div>
         {fresh ? (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          <div data-guide="dash-freshness" className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
             <span className="h-8 px-2.5 rounded-full bg-surface border border-line inline-flex items-center gap-1.5" title={L(`บิล POS ล่าสุด ${ago(fresh.pos.last_order_at)}`, "Last POS bill", "最新 POS 单据")}>
               <LiveDot />POS <span className="text-muted">{ago(fresh.pos.last_order_at)}</span></span>
             <span className={`h-8 px-2.5 rounded-full inline-flex items-center gap-1.5 border ${larkStale || fresh.lark.last_error ? "bg-[rgb(var(--chart-2))]/10 border-[rgb(var(--chart-2))]/30" : "bg-surface border-line"}`}
@@ -458,7 +458,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
 
       {/* ===== แท็บแบรนด์: ภาพรวม / แดชบอร์ดเฉพาะแบรนด์ ===== */}
       {brandTabs.length > 1 ? (
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 -mb-1">
+        <div data-guide="dash-brand-tabs" className="flex items-center gap-1 overflow-x-auto pb-0.5 -mb-1">
           <button onClick={() => setFilter({ ...filter, brandIds: [] })} className={`h-9 px-3.5 rounded-xl text-[12.5px] whitespace-nowrap border ${!filter.brandIds.length ? "bg-ink text-surface border-ink font-medium" : "border-line bg-surface hover:border-ink/40"}`}>{L("ภาพรวมทุกแบรนด์", "All brands", "全部品牌")}</button>
           {brandTabs.map((b) => {
             const on = oneBrand === b.id, tot = brandTabs.reduce((s2, x) => s2 + x.value, 0);
@@ -469,7 +469,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
       ) : null}
 
       {/* ===== KPI ===== */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div data-guide="dash-kpis" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         {kpis.map((k, i) => <button key={i} type="button" onClick={() => openDrill(k.label)} className="text-left rounded-[22px] hover:ring-2 hover:ring-brand/30 transition" title={L("กดเพื่อดูว่าตัวเลขมาจากไหน", "Click to see where this comes from", "点击查看来源")}>
           <KpiTile label={k.label} value={sales.loading && !current.length ? "…" : k.value} delta={k.invert && k.delta != null ? -k.delta : k.delta} sub={k.sub} accent={k.accent} variant={k.ink ? "ink" : "plain"} icon={k.icon} /></button>)}
       </div>
