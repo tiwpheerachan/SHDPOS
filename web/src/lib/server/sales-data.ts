@@ -27,6 +27,21 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   const legacyP = wantLegacy ? soft(legacyCompact(sb, from.toISOString(), to.toISOString(), allowed, acl)) : Promise.resolve(null);
   const legacyPrevP = wantLegacy ? soft(legacyDaily(sb, pFrom.toISOString(), pTo.toISOString(), allowed, acl)) : Promise.resolve(null);
 
+  // คำถามที่ไม่ขึ้นกับบิล — ยิงพร้อมกันตั้งแต่ต้น (เดิมรอทีละตัวหลังโหลดบิลเสร็จ)
+  let bq = sb.from("branches").select("id,code,name,name_th,brand_id,province,branch_type,is_active").eq("is_active", true).order("code");
+  if (allowed !== null) bq = bq.in("id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
+  let posQ = sb.from("org_positions").select("branch_id,employee_id,title").limit(5000);
+  if (allowed !== null) posQ = posQ.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
+  if (own) posQ = posQ.eq("employee_id", own);
+  const scopeIn = <T extends { in: (c: string, v: string[]) => T }>(q: T) => (allowed !== null ? q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]) : q);
+  const adjP = Promise.all([
+    scopeIn(sb.from("returns").select("branch_id,refund_amount,kind,completed_at").eq("status", "completed").gte("completed_at", from.toISOString()).lte("completed_at", to.toISOString()).limit(5000)),
+    scopeIn(sb.from("credit_notes").select("branch_id,amount_total,kind,issued_at").eq("kind", "discount").gte("issued_at", from.toISOString()).lte("issued_at", to.toISOString()).limit(5000)),
+  ]);
+  let pq = sb.from("orders").select(`branch_id,grand_total,status,channel,created_at,sale_occurred_at,cashier_id,salesperson_id${acl !== null ? ",order_items(line_total,products(brand_id))" : ""}`).gte("created_at", pFrom.toISOString()).lte("created_at", pTo.toISOString()).limit(20000);
+  if (allowed !== null) pq = pq.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
+  if (own) pq = pq.or(`cashier_id.eq.${own},salesperson_id.eq.${own}`);
+  const branchesP = Promise.resolve(bq), posP = Promise.resolve(posQ), prevP = Promise.resolve(pq);
   // บิลในช่วง (เวลาขายจริง = sale_occurred_at ถ้ามี) — ทีละหน้า
   const rows: Row[] = [];
   let truncated = false;
@@ -77,26 +92,17 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
 
   const legacy = await legacyP;
 
-  let bq = sb.from("branches").select("id,code,name,name_th,brand_id,province,branch_type,is_active").eq("is_active", true).order("code");
-  if (allowed !== null) bq = bq.in("id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
-  const branches = ((await bq).data ?? []).filter((b) => b.branch_type !== "warehouse");
+  const branches = ((await branchesP).data ?? []).filter((b) => b.branch_type !== "warehouse");
   // แบรนด์ = ของสาขา + ของสินค้าที่ขายจริง (สาขาคลัง/ร้านรวมหลายแบรนด์ไม่มี brand_id ที่สาขา)
   const brandOk = aclBrands(acl);
   const brandIds = [...new Set([...branches.map((b) => b.brand_id), ...orders.flatMap((o) => o.items.map((i: { brand_id: string | null }) => i.brand_id)), ...(legacy?.skus ?? []).map((k) => k[3])].filter(Boolean))].filter((b) => !brandOk || brandOk.includes(b as string)) as string[];
   const brands = brandIds.length ? ((await sb.from("brands").select("id,code,name,name_th,name_zh,logo_url").in("id", brandIds)).data ?? []) : [];
   // ตำแหน่งในผังองค์กร (ข้อมูลจริง ตามสาขาที่เห็นได้) — ใช้เทียบผลงานตามตำแหน่ง รวมคนที่ยังไม่มียอดขาย
-  let posQ = sb.from("org_positions").select("branch_id,employee_id,title").limit(5000);
-  if (allowed !== null) posQ = posQ.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
-  if (own) posQ = posQ.eq("employee_id", own);
-  const positions = ((await posQ).data ?? []).filter((r) => r.title && (acl === null || aclOk(acl, null, r.branch_id as string)));
+  const positions = ((await posP).data ?? []).filter((r) => r.title && (acl === null || aclOk(acl, null, r.branch_id as string)));
   const people = [...new Set([...orders.flatMap((o) => [o.cashier_id, o.salesperson_id, ...o.items.map((i: Row) => i.salesperson_id)]), ...positions.map((r) => r.employee_id), ...(legacy?.persons ?? []).map((p) => p[2])].filter(Boolean))] as string[];
   const employees = people.length ? ((await sb.from("employees").select("id,employee_code,first_name,last_name,nickname,role,home_branch_id,photo_url,status").in("id", people.slice(0, 1000))).data ?? []) : [];
   // ยอดหักออก (ลงตามวันที่เกิด): คืนเงินจากรับคืน · ยกเลิกบิล · ใบลดหนี้ส่วนลด → ยอดสุทธิ
-  const scopeIn = <T extends { in: (c: string, v: string[]) => T }>(q: T) => (allowed !== null ? q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]) : q);
-  const [rets, cns] = await Promise.all([
-    scopeIn(sb.from("returns").select("branch_id,refund_amount,kind,completed_at").eq("status", "completed").gte("completed_at", from.toISOString()).lte("completed_at", to.toISOString()).limit(5000)),
-    scopeIn(sb.from("credit_notes").select("branch_id,amount_total,kind,issued_at").eq("kind", "discount").gte("issued_at", from.toISOString()).lte("issued_at", to.toISOString()).limit(5000)),
-  ]);
+  const [rets, cns] = await adjP;
   const adjustmentsAll = [
     ...(rets.data ?? []).map((r) => ({ branch_id: r.branch_id, kind: r.kind === "void" ? "void" : "return", amount: +r.refund_amount, at: r.completed_at })),
     ...(cns.data ?? []).map((c) => ({ branch_id: c.branch_id, kind: "credit_note", amount: +c.amount_total, at: c.issued_at })),
@@ -104,10 +110,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   // ยอดคืน/ใบลดหนี้ระดับสาขา: ผู้ถูกจำกัดแบรนด์เห็นเฉพาะสาขาที่แบรนด์หลักอยู่ในสิทธิ์ (หรือร้านรวมที่สิทธิ์หลักอนุญาต)
   const adjustments = acl === null ? adjustmentsAll : adjustmentsAll.filter((a) => aclOk(acl, null, a.branch_id as string));
   // ช่วงก่อนหน้า (ยาวเท่ากัน) — แถวย่อสำหรับเทียบ % (หน้าเว็บกรองสาขา/แบรนด์/ช่องทางเหมือนช่วงปัจจุบัน)
-  let pq = sb.from("orders").select(`branch_id,grand_total,status,channel,created_at,sale_occurred_at,cashier_id,salesperson_id${acl !== null ? ",order_items(line_total,products(brand_id))" : ""}`).gte("created_at", pFrom.toISOString()).lte("created_at", pTo.toISOString()).limit(20000);
-  if (allowed !== null) pq = pq.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
-  if (own) pq = pq.or(`cashier_id.eq.${own},salesperson_id.eq.${own}`);
-  const prev = ((await pq).data ?? [] as Row[]).flatMap((o: Row) => {
+  const prev = ((await prevP).data ?? [] as Row[]).flatMap((o: Row) => {
     let gt = +o.grand_total;
     if (acl !== null) {
       const its = (o.order_items ?? []) as Row[];
