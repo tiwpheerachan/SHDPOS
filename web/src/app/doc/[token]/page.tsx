@@ -91,8 +91,8 @@ export default function DocPage() {
               <p className="text-[15px] font-bold">{doc.seller.name}</p>
               {doc.seller.name_en ? <p className="text-gray-600">{doc.seller.name_en}</p> : null}
               {doc.seller.address ? <p className="text-gray-600">{doc.seller.address}</p> : null}
-              <p className="text-gray-600">{[doc.seller.tax_id ? `เลขประจำตัวผู้เสียภาษี ${doc.seller.tax_id}` : null, doc.seller.branch_label].filter(Boolean).join(" · ")}</p>
-              {doc.seller.phone ? <p className="text-gray-600">โทร {doc.seller.phone}</p> : null}
+              <p className="text-gray-600">{[doc.seller.tax_id ? `${L("เลขประจำตัวผู้เสียภาษี", "Tax ID", "税号")} ${doc.seller.tax_id}` : null, doc.seller.branch_label].filter(Boolean).join(" · ")}</p>
+              {doc.seller.phone ? <p className="text-gray-600">{L("โทร", "Tel", "电话")} {doc.seller.phone}</p> : null}
             </div>
             <div className="text-right shrink-0">
               <p className="text-[18px] font-bold leading-tight">{doc.title}</p>
@@ -107,10 +107,10 @@ export default function DocPage() {
               {doc.party ? <>
                 <p className="text-[10.5px] text-gray-500">{doc.party.label}</p>
                 <p className="font-semibold">{doc.party.name}</p>
-                {doc.party.tax_id ? <p>เลขประจำตัวผู้เสียภาษี {doc.party.tax_id}{doc.party.branch_label ? ` · ${doc.party.branch_label}` : ""}</p> : null}
+                {doc.party.tax_id ? <p>{L("เลขประจำตัวผู้เสียภาษี", "Tax ID", "税号")} {doc.party.tax_id}{doc.party.branch_label ? ` · ${doc.party.branch_label}` : ""}</p> : null}
                 {doc.party.address ? <p className="text-gray-700">{doc.party.address}</p> : null}
-                {doc.party.phone ? <p className="text-gray-700">โทร {doc.party.phone}</p> : null}
-              </> : <p className="text-gray-400">ลูกค้าทั่วไป</p>}
+                {doc.party.phone ? <p className="text-gray-700">{L("โทร", "Tel", "电话")} {doc.party.phone}</p> : null}
+              </> : <p className="text-gray-400">{L("ลูกค้าทั่วไป", "Walk-in customer", "散客")}</p>}
             </div>
             <dl className="rounded-lg border border-gray-300 px-3 py-2 space-y-0.5">
               {doc.refs.map((r, i) => <div key={i} className="flex justify-between gap-2"><dt className="text-gray-500 shrink-0">{r.label}</dt><dd className="font-medium text-right break-all">{r.value}</dd></div>)}
@@ -141,7 +141,7 @@ export default function DocPage() {
                   <td className="px-2 py-1.5 text-gray-500">{i + 1}</td>
                   {r.cells.map((c, j) => <td key={j} className="px-2 py-1.5" style={{ textAlign: doc.table!.columns[j]?.align ?? "left" }}>{c}{j === 0 && r.sub ? <div className="text-[10px] text-gray-500 font-mono">{r.sub}</div> : null}</td>)}
                 </tr>))}
-                {!doc.table.rows.length ? <tr><td colSpan={doc.table.columns.length + 1} className="px-2 py-4 text-center text-gray-400">ไม่มีรายการ</td></tr> : null}
+                {!doc.table.rows.length ? <tr><td colSpan={doc.table.columns.length + 1} className="px-2 py-4 text-center text-gray-400">{L("ไม่มีรายการ", "No items", "无项目")}</td></tr> : null}
               </tbody>
             </table>
           ) : null}
@@ -149,7 +149,7 @@ export default function DocPage() {
           {/* ยอดเงิน + การชำระ */}
           {doc.totals?.length || doc.payments?.length ? (
             <section className="grid grid-cols-[1fr_260px] gap-4 avoid-break">
-              <div>{doc.payments?.length ? <div className="rounded-lg border border-gray-300 px-3 py-2"><p className="text-[10.5px] text-gray-500 mb-0.5">การชำระเงิน</p>{doc.payments.map((p, i) => <p key={i} className="flex justify-between gap-2"><span>{p.label}</span><span className="tabular-nums">{p.value}</span></p>)}</div> : null}</div>
+              <div>{doc.payments?.length ? <div className="rounded-lg border border-gray-300 px-3 py-2"><p className="text-[10.5px] text-gray-500 mb-0.5">{L("การชำระเงิน", "Payment", "付款")}</p>{doc.payments.map((p, i) => <p key={i} className="flex justify-between gap-2"><span>{p.label}</span><span className="tabular-nums">{p.value}</span></p>)}</div> : null}</div>
               <dl className="space-y-0.5">{(doc.totals ?? []).map((t, i) => <div key={i} className={`flex justify-between gap-2 px-2 ${t.strong ? "border-y-2 border-gray-900 py-1 text-[13px] font-bold" : ""}`}><dt>{t.label}</dt><dd className="tabular-nums">{t.value}</dd></div>)}</dl>
             </section>
           ) : null}
@@ -158,14 +158,14 @@ export default function DocPage() {
 
           {doc.signatures?.length ? (
             <section className="mt-10 grid gap-10 avoid-break" style={{ gridTemplateColumns: `repeat(${doc.signatures.length}, 1fr)` }}>
-              {doc.signatures.map((s, i) => <div key={i} className="text-center"><div className="border-b border-dotted border-gray-500 h-10" /><p className="mt-1">{s}</p><p className="text-gray-500 text-[10px]">วันที่ ......../......../........</p></div>)}
+              {doc.signatures.map((s, i) => <div key={i} className="text-center"><div className="border-b border-dotted border-gray-500 h-10" /><p className="mt-1">{s}</p><p className="text-gray-500 text-[10px]">{L("วันที่", "Date", "日期")} ......../......../........</p></div>)}
             </section>
           ) : null}
 
           <footer className="mt-8 pt-3 border-t border-gray-200 flex items-end gap-4 text-[10px] text-gray-500 avoid-break">
             <div className="flex-1">
-              <p>เลขที่เอกสาร {doc.doc_no} · {doc.date}{doc.issued_by ? ` · ออกโดย ${doc.issued_by}` : ""}</p>
-              <p>{doc.internal ? "เอกสารภายใน — เปิดได้เฉพาะพนักงานที่มีสิทธิ์ · สร้างจากระบบ SHD POS" : `เอกสารนี้สร้างจากระบบ SHD POS · สแกน QR เพื่อเปิดต้นฉบับออนไลน์${exp ? ` (ลิงก์ใช้ได้ถึง ${new Date(exp).toLocaleDateString("th-TH", { dateStyle: "medium" })})` : ""}`}</p>
+              <p>{L("เลขที่เอกสาร", "Document no.", "单据编号")} {doc.doc_no} · {doc.date}{doc.issued_by ? ` · ${L("ออกโดย", "Issued by", "开具人")} ${doc.issued_by}` : ""}</p>
+              <p>{doc.internal ? L("เอกสารภายใน — เปิดได้เฉพาะพนักงานที่มีสิทธิ์ · สร้างจากระบบ SHD POS", "Internal document — authorized staff only · Generated by SHD POS", "内部单据 — 仅限有权限的员工查看 · 由 SHD POS 生成") : `${L("เอกสารนี้สร้างจากระบบ SHD POS · สแกน QR เพื่อเปิดต้นฉบับออนไลน์", "Generated by SHD POS · Scan the QR to open the original online", "本单据由 SHD POS 生成 · 扫描二维码查看在线原件")}${exp ? ` (${L("ลิงก์ใช้ได้ถึง", "link valid until", "链接有效期至")} ${new Date(exp).toLocaleDateString("th-TH", { dateStyle: "medium" })})` : ""}`}</p>
             </div>
             {!doc.internal && url ? <QRCodeSVG value={url} size={64} level="M" /> : null}
           </footer>

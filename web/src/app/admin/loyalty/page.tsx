@@ -42,11 +42,11 @@ const TIER_PRESET: Omit<Tier, "brand_id">[] = [
 ];
 const emptyRule = (brand: string | null): Rule => ({ brand_id: brand, name: "", kind: "multiplier", active: true, starts_at: null, ends_at: null, days_of_week: [], time_from: null, time_to: null, branch_ids: [], channels: [], target_segment: "all", customer_condition: "none", product_ids: [], category_ids: [], multiplier: 2, points_per_unit: 10, bonus_points: 100, min_spend: 0, min_qty: 1, priority: 0 });
 const TEMPLATES = (): { label: string; icon: typeof Star; rule: Partial<Rule> }[] => [
-  { label: tr("วันเกิดรับ 200 แต้ม", "Birthday +200 points", "生日送 200 积分"), icon: Cake, rule: { name: "ของขวัญวันเกิด +200 แต้ม", kind: "bonus", bonus_points: 200, customer_condition: "birthday_day" } },
-  { label: tr("เดือนเกิดแต้ม ×2", "Birthday month ×2", "生日月积分 ×2"), icon: Cake, rule: { name: "เดือนเกิด แต้ม ×2", kind: "multiplier", multiplier: 2, customer_condition: "birthday_month" } },
-  { label: tr("ลูกค้าใหม่ +100", "New customer +100", "新客户 +100"), icon: Users, rule: { name: "ต้อนรับลูกค้าใหม่ +100 แต้ม", kind: "bonus", bonus_points: 100, customer_condition: "first_purchase" } },
-  { label: tr("เสาร์-อาทิตย์ ×2", "Weekend ×2", "周末 ×2"), icon: Sparkles, rule: { name: "สุดสัปดาห์ แต้ม ×2", kind: "multiplier", multiplier: 2, days_of_week: [0, 6] } },
-  { label: tr("Happy hour 17–20 น.", "Happy hour 17–20", "欢乐时光 17–20 点"), icon: Clock3, rule: { name: "Happy hour แต้ม ×1.5", kind: "multiplier", multiplier: 1.5, time_from: "17:00", time_to: "20:00" } },
+  { label: tr("วันเกิดรับ 200 แต้ม", "Birthday +200 points", "生日送 200 积分"), icon: Cake, rule: { name: tr("ของขวัญวันเกิด +200 แต้ม", "Birthday gift +200 points", "生日礼 +200 积分"), kind: "bonus", bonus_points: 200, customer_condition: "birthday_day" } },
+  { label: tr("เดือนเกิดแต้ม ×2", "Birthday month ×2", "生日月积分 ×2"), icon: Cake, rule: { name: tr("เดือนเกิด แต้ม ×2", "Birthday month points ×2", "生日月积分 ×2"), kind: "multiplier", multiplier: 2, customer_condition: "birthday_month" } },
+  { label: tr("ลูกค้าใหม่ +100", "New customer +100", "新客户 +100"), icon: Users, rule: { name: tr("ต้อนรับลูกค้าใหม่ +100 แต้ม", "Welcome new customer +100 points", "新客户欢迎 +100 积分"), kind: "bonus", bonus_points: 100, customer_condition: "first_purchase" } },
+  { label: tr("เสาร์-อาทิตย์ ×2", "Weekend ×2", "周末 ×2"), icon: Sparkles, rule: { name: tr("สุดสัปดาห์ แต้ม ×2", "Weekend points ×2", "周末积分 ×2"), kind: "multiplier", multiplier: 2, days_of_week: [0, 6] } },
+  { label: tr("Happy hour 17–20 น.", "Happy hour 17–20", "欢乐时光 17–20 点"), icon: Clock3, rule: { name: tr("Happy hour แต้ม ×1.5", "Happy hour points ×1.5", "欢乐时光积分 ×1.5"), kind: "multiplier", multiplier: 1.5, time_from: "17:00", time_to: "20:00" } },
 ];
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 16) : "");
 const fromLocal = (v: string) => (v ? new Date(`${v}:00+07:00`).toISOString() : null);

@@ -52,8 +52,8 @@ const PAGES: { title: string; href: string; kw: string }[] = [
   { get title() { return tr("หน้าร้าน · คืน / เปลี่ยนสินค้า", "Store · Returns / exchanges", "门店 · 退换货"); }, href: "/pos/returns", kw: "return คืน เปลี่ยน refund" },
 ];
 // ภาษาไทยไม่เว้นวรรค → จับคำบ่งชี้คำถาม/การวิเคราะห์ในประโยค
-const QUESTION = /(เท่าไร|เท่าไหร่|กี่|ทำไม|ยังไง|อย่างไร|ขายดี|ขายไม่ดี|เทียบ|แนวโน้ม|สรุป|วิเคราะห์|ไหน|ใคร|ดีสุด|มากสุด|น้อยสุด|สูงสุด|ต่ำสุด|ตกลง|เพิ่มขึ้น|ลดลง|อันดับ|\?|how|what|why|which|who|compare|trend|top|best|worst)/i;
-const SUGGEST = ["ยอดขายวันนี้เทียบเมื่อวาน", "สินค้าขายดี 7 วัน", "สาขาไหนยอดตกลง"];
+const QUESTION = /(เท่าไร|เท่าไหร่|กี่|ทำไม|ยังไง|อย่างไร|ขายดี|ขายไม่ดี|เทียบ|แนวโน้ม|สรุป|วิเคราะห์|ไหน|ใคร|ดีสุด|มากสุด|น้อยสุด|สูงสุด|ต่ำสุด|ตกลง|เพิ่มขึ้น|ลดลง|อันดับ|\?|？|how|what|why|which|who|compare|trend|top|best|worst)/i;
+const SUGGEST = () => [tr("ยอดขายวันนี้เทียบเมื่อวาน", "Compare today's sales with yesterday", "今天销售额对比昨天？"), tr("สินค้าขายดี 7 วัน", "Top products, last 7 days", "近7天畅销商品？"), tr("สาขาไหนยอดตกลง", "Which branches have falling sales?", "哪些门店销售下滑？")];
 const ICON: Record<string, typeof Search> = { order: ReceiptText, serial: ScanLine, product: Package, customer: User, transfer: ArrowLeftRight, doc: FileText, stockdoc: ClipboardList, employee: Users, branch: Store, page: Compass, ai: Search };
 const RECENT_KEY = "shdpos.search.recent";
 
@@ -170,7 +170,7 @@ export function CommandPalette() {
               {recent.length ? <div><p className="text-[11px] font-semibold text-muted mb-1.5 flex items-center gap-1"><Clock size={11} /> {L("ค้นหาล่าสุด", "Recent", "最近")}</p>
                 <div className="flex flex-wrap gap-1.5">{recent.map((r) => <button key={r} onClick={() => setQ(r)} className="h-7 px-2.5 rounded-full bg-surface2 border border-line text-xs hover:border-brand/40">{r}</button>)}</div></div> : null}
               <div><p className="text-[11px] font-semibold text-muted mb-1.5">{L("ลองถาม", "Try asking", "试试")}</p>
-                <div className="flex flex-wrap gap-1.5">{SUGGEST.map((s) => <button key={s} onClick={() => setQ(s)} className="h-7 px-2.5 rounded-full bg-brand/8 text-brand text-xs hover:bg-brand/15">{s}</button>)}</div></div>
+                <div className="flex flex-wrap gap-1.5">{SUGGEST().map((s) => <button key={s} onClick={() => setQ(s)} className="h-7 px-2.5 rounded-full bg-brand/8 text-brand text-xs hover:bg-brand/15">{s}</button>)}</div></div>
               <p className="text-[11px] text-muted leading-relaxed">{L("พิมพ์เลขบิล, เบอร์ลูกค้า, SN, SKU, เลขใบโอน/ใบกำกับ/ใบลดหนี้, ชื่อพนักงานหรือสาขา — Enter = เปิดรายละเอียด · Shift+Enter = เปิดเอกสาร", "Enter = open details · Shift+Enter = open document", "回车打开 · Shift+回车查看单据")}</p>
             </div>
           ) : flat.length ? flat.map((it, i) => {

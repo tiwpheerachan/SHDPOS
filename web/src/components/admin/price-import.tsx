@@ -12,6 +12,7 @@ import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
 import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, ruleValue, toBkkYmd, type PriceMode, type PriceType, type Rounding } from "@/lib/pricing/rules";
 import { detectHeader, parseBranches, parseDateCell, parsePriceType, parsePriceValue, parseRounding, shortLabel, templateHeads, type ColKey } from "@/lib/pricing/import-parse";
+import { tr } from "@/lib/i18n/tr";
 
 type Ref = { id: string; name: string };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null; brand_ids?: string[] };
@@ -198,7 +199,9 @@ type PreviewRow = { line: number; sku: string; product?: PProd; status: "ok" | "
 
 type MapRole = ColKey | "cost" | "ref" | "ignore";
 type ColMap = { index: number; head: string; samples: string[]; role: MapRole; meaning: string };
+// MAP_HEAD = หัวคอลัมน์ไทยของเทมเพลต (ใช้จับหัวตาราง/ส่งออก — คงไทย) · แสดงผลใช้ mapHeadL
 export const MAP_HEAD: Record<ColKey, string> = { sku: "SKU", name: "ชื่อสินค้า", new_list: "ราคาหลักใหม่", special: "ราคาพิเศษ / ส่วนลด", start: "เริ่ม", end: "ถึง", branches: "สาขา", type: "ประเภทราคา", promo: "ชื่อโปร", rounding: "ปัดเศษ" };
+const mapHeadL = (k: ColKey): string => ({ sku: "SKU", name: tr("ชื่อสินค้า", "Product name", "商品名称"), new_list: tr("ราคาหลักใหม่", "New list price", "新标价"), special: tr("ราคาพิเศษ / ส่วนลด", "Special price / discount", "特价 / 折扣"), start: tr("เริ่ม", "Start", "开始"), end: tr("ถึง", "End", "结束"), branches: tr("สาขา", "Branches", "门店"), type: tr("ประเภทราคา", "Price type", "价格类型"), promo: tr("ชื่อโปร", "Promo name", "促销名称"), rounding: tr("ปัดเศษ", "Rounding", "取整") } as Record<ColKey, string>)[k] ?? MAP_HEAD[k];
 /** แปลงไฟล์ที่หัวตารางไม่ตรง → ตารางรูปแบบเทมเพลต ตามการจับคอลัมน์ (AI หรือผู้ใช้) */
 function remapGrid(grid: unknown[][], headerRow: number, cols: ColMap[], percent: boolean): unknown[][] {
   const use = cols.filter((c) => c.role in MAP_HEAD) as (ColMap & { role: ColKey })[];
@@ -421,7 +424,7 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
             <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setMapping(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" disabled={mapping.state === "loading"} onClick={applyMapping}><Check size={14} />{L("ใช้การจับคอลัมน์นี้ → ตรวจราคา", "Use this mapping → review", "使用此映射 → 检查")}</Button></div>
           </div>
         ) : null}
-        {raw && lastGrid && !mapping ? <p className="text-[11.5px] text-muted">{L("จับคอลัมน์ได้: ", "Detected: ", "识别到：")}{Object.keys(raw.hdr.map).map((k) => MAP_HEAD[k as ColKey]).join(" · ")} · <button type="button" className="text-brand underline" onClick={() => void openMapper(lastGrid, raw.grid === lastGrid ? raw.hdr : undefined)}>{L("ไม่ถูก? ให้ AI อ่านใหม่ / จับเอง", "Wrong? Let AI re-read / map manually", "不对？让 AI 重读 / 手动映射")}</button></p> : null}
+        {raw && lastGrid && !mapping ? <p className="text-[11.5px] text-muted">{L("จับคอลัมน์ได้: ", "Detected: ", "识别到：")}{Object.keys(raw.hdr.map).map((k) => mapHeadL(k as ColKey)).join(" · ")} · <button type="button" className="text-brand underline" onClick={() => void openMapper(lastGrid, raw.grid === lastGrid ? raw.hdr : undefined)}>{L("ไม่ถูก? ให้ AI อ่านใหม่ / จับเอง", "Wrong? Let AI re-read / map manually", "不对？让 AI 重读 / 手动映射")}</button></p> : null}
         {rows ? (
           <>
             <div className="grid sm:grid-cols-3 gap-2">

@@ -842,7 +842,7 @@ export default function SellPage() {
         if (!checkoutId.current) throw new Error(L("ไม่พบการจองกลาง กรุณาตรวจรายการก่อนรับเงินซ้ำ", "Central reservation not found — check before collecting again", "未找到中央预留，请核查后再重复收款"));
         const committed = await checkoutRequest("commit", operationId, branchId, {payments, ...(pickupLater ? { pickup: { due: pickupDue || null } } : {})});
         if (pickupLater) {
-          if (committed?.pickup?.ok) toast.push({ tone: "ok", title: L("บันทึกเป็น “รอลูกค้ามารับ” แล้ว", "Saved as awaiting pickup", "已登记待取货"), body: pickupDue ? L(`นัดรับ ${new Date(pickupDue).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`, `Pickup by ${pickupDue}`, pickupDue) : undefined });
+          if (committed?.pickup?.ok) toast.push({ tone: "ok", title: L("บันทึกเป็น “รอลูกค้ามารับ” แล้ว", "Saved as awaiting pickup", "已登记待取货"), body: pickupDue ? L(`นัดรับ ${new Date(pickupDue).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`, `Pickup on ${new Date(pickupDue).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`, `预约取货 ${new Date(pickupDue).toLocaleDateString("zh-CN", { month: "short", day: "numeric" })}`) : undefined });
           else toast.push({ tone: "warn", title: L("ขายสำเร็จ แต่ยังไม่ได้ตั้งรอรับของ", "Sold, but pickup not recorded", "已售但未登记取货"), body: L("ไปที่เมนู “รอรับของ” แล้วกดตั้งจากเลขบิล", "Open Pickups and add it from the bill number", "请在取货页补登") });
           setPickupLater(false); setPickupDue("");
         }

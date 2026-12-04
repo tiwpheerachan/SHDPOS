@@ -12,6 +12,7 @@ import {
   ShieldCheck, Database, AlertTriangle, Store, X, Users, CalendarDays, Clock3, Sparkles,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { tr } from "@/lib/i18n/tr";
 import { useSession } from "@/lib/store/session";
 import { listProducts, stockAll, listApprovals } from "@/lib/data/repo";
 import type { Branch, Brand, Employee, Order, Product, StockLevel } from "@/lib/types";
@@ -42,14 +43,17 @@ type Fresh = { lark: { last_sale_date: string | null; upstream_updated_at: strin
 /** ตัวกรองเพิ่มเติมจากค่าที่มีจริงในข้อมูล */
 type DF = { source: "all" | "pos" | "lark"; channel: string[]; orderSource: string[]; saleType: string[]; payment: string[]; person: string[] };
 const DF0: DF = { source: "all", channel: [], orderSource: [], saleType: [], payment: [], person: [] };
-const NONE = "(ไม่ระบุ)";
+const NONE = "(ไม่ระบุ)"; // ค่าข้อมูล/คีย์กลุ่ม — แปลตอนแสดงผลเท่านั้น
+const noneL = () => tr("(ไม่ระบุ)", "(Unspecified)", "(未指定)");
+/** แปลค่าข้อมูลภาษาไทยที่ระบบเติมเอง (ไม่แตะค่าที่มาจากผู้ใช้) */
+const valL = (v: string) => (v === NONE ? noneL() : v === "ขายปกติ" ? tr("ขายปกติ", "Normal sale", "正常销售") : v === "ขายสินค้า" ? tr("ขายสินค้า", "Product sale", "商品销售") : v);
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null);
 const ago = (iso: string | null, now = Date.now()) => {
   if (!iso) return "—";
   const m = Math.round((now - +new Date(iso)) / 60_000);
-  return m < 1 ? "เมื่อสักครู่" : m < 60 ? `${m} นาทีที่แล้ว` : m < 48 * 60 ? `${Math.round(m / 60)} ชม.ที่แล้ว` : `${Math.round(m / 1440)} วันที่แล้ว`;
+  return m < 1 ? tr("เมื่อสักครู่", "just now", "刚刚") : m < 60 ? tr(`${m} นาทีที่แล้ว`, `${m} min ago`, `${m} 分钟前`) : m < 48 * 60 ? tr(`${Math.round(m / 60)} ชม.ที่แล้ว`, `${Math.round(m / 60)} h ago`, `${Math.round(m / 60)} 小时前`) : tr(`${Math.round(m / 1440)} วันที่แล้ว`, `${Math.round(m / 1440)} d ago`, `${Math.round(m / 1440)} 天前`);
 };
-const thDate = (s: string | null, time = false) => (s ? new Date(s.length === 10 ? `${s}T12:00:00+07:00` : s).toLocaleString("th-TH", time ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", year: "2-digit" }) : "—");
+const thDate = (s: string | null, time = false) => (s ? new Date(s.length === 10 ? `${s}T12:00:00+07:00` : s).toLocaleString(tr("th-TH", "en-GB", "zh-CN"), time ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", year: "2-digit" }) : "—");
 
 /** สถานะของหน้าที่บันทึกเป็น "มุมมอง" (มาตรฐาน PageViews) */
 export type DashState = { filter: Record<string, unknown>; df: DF; metric: Metric; gran: Gran; mapView: "region" | "geo"; mapMetric: MapMetric };
@@ -157,7 +161,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
   const payLabel = (m: string) => ({ online_payment: L("ชำระออนไลน์", "Online payment", "在线支付"), unspecified: L("ไม่ระบุ", "Unspecified", "未指定") } as Record<string, string>)[m] ?? (t.payment as Record<string, string>)[m] ?? m;
   const chanLabel = (c: string) => ({ offline: L("หน้าร้าน", "In-store", "门店"), online: L("ออนไลน์", "Online", "线上"), event: L("อีเว้นท์", "Event", "活动"), delivery: L("เดลิเวอรี", "Delivery", "外卖"),
     online_shopee: "Shopee", online_lazada: "Lazada", online_tiktok: "TikTok Shop", online_website: L("เว็บไซต์", "Website", "官网"), online_line: "LINE" } as Record<string, string>)[c] ?? c;
-  const label = (k: keyof DF, v: string) => (k === "payment" ? payLabel(v) : k === "channel" ? chanLabel(v) : k === "person" ? empName.get(v) ?? (v === NONE ? NONE : L("ไม่ทราบชื่อ", "Unknown", "未知")) : v);
+  const label = (k: keyof DF, v: string) => (k === "payment" ? payLabel(v) : k === "channel" ? chanLabel(v) : k === "person" ? empName.get(v) ?? (v === NONE ? noneL() : L("ไม่ทราบชื่อ", "Unknown", "未知")) : valL(v));
   const dfCount = (df.source !== "all" ? 1 : 0) + df.channel.length + df.orderSource.length + df.saleType.length + df.payment.length + df.person.length;
 
   const now = summarize(current), prev = summarize(previous);
@@ -180,7 +184,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
     else keys = [...cur.keys()].sort();
     for (const k of [...pv.keys()].sort()) prevKeys.push(k);
     const pk = gran === "daily" ? dailySeries([], fPrev.from, fPrev.to).map((d) => d.date) : prevKeys;
-    const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+    const TH_M = L("ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.", "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec", "1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月").split("|");
     const lab = (k: string) => (k.length === 7 ? `${TH_M[+k.slice(5) - 1]} ${k.slice(2, 4)}` : `${+k.slice(8)} ${TH_M[+k.slice(5, 7) - 1]}`);
     const vals = keys.map((k) => ({ label: lab(k), value: cur.get(k) ?? 0 }));
     const points: HeroPoint[] = vals.map((d, i, arr) => {
@@ -188,7 +192,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
       return { label: d.label, value: d.value, line: win.reduce((s, x) => s + x.value, 0) / win.length, compare: pk[i] != null ? pv.get(pk[i]) ?? 0 : undefined };
     });
     return { points, keys, pk, keyOf };
-  }, [current, previous, metric, gran, filter.from, filter.to, fPrev]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, previous, metric, gran, filter.from, filter.to, fPrev, L]); // eslint-disable-line react-hooks/exhaustive-deps
   const heroData = hero.points;
   const heroFmt = (n: number) => (metric === "revenue" || metric === "profit" ? formatTHB(n, false) : formatInt(n));
 
@@ -231,7 +235,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
   const openDrill = (title: string, start: DrillFilter[] = [], orders?: Order[], prev?: Order[]) => setDrill({ title, start, orders, prev });
   const branchBrandMap = useMemo(() => new Map(branches.map((b) => [b.id, b.brand_id ?? null])), [branches]);
   const drillCtx: DrillCtx = useMemo(() => ({
-    branchName: (id) => branchName.get(id) ?? id, brandName: (id) => brandNames.get(id) ?? (id === "(ไม่ระบุ)" ? id : L("แบรนด์อื่น", "Other brand", "其他品牌")),
+    branchName: (id) => branchName.get(id) ?? id, brandName: (id) => brandNames.get(id) ?? (id === NONE ? noneL() : L("แบรนด์อื่น", "Other brand", "其他品牌")),
     personName: (id) => label("person", id), payLabel, chanLabel, branchBrand: (id) => branchBrandMap.get(id) ?? null,
   }), [branchName, brandNames, branchBrandMap, empName]); // eslint-disable-line react-hooks/exhaustive-deps
   const applyDrill = (path: DrillFilter[]) => {
@@ -673,8 +677,8 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
           <SectionTitle>{L("ส่วนผสมการขาย", "Sales mix", "销售构成")}</SectionTitle>
           <div className="mt-3 space-y-2.5">
             {mix.rows.slice(0, 7).map((r, i) => (
-              <div key={r.k} role="button" onClick={() => openDrill(r.k, [{ dim: "saleType", value: r.k, label: r.k }])} className="cursor-pointer rounded-lg -mx-1.5 px-1.5 py-0.5 hover:bg-surface2">
-                <div className="flex justify-between text-xs mb-1"><span>{r.k}</span><span className="tnum font-semibold">฿{formatCompact(r.v)} <span className="text-muted font-normal">{((r.v / Math.max(1, mix.rows.reduce((s2, x) => s2 + x.v, 0))) * 100).toFixed(0)}%</span></span></div>
+              <div key={r.k} role="button" onClick={() => openDrill(valL(r.k), [{ dim: "saleType", value: r.k, label: valL(r.k) }])} className="cursor-pointer rounded-lg -mx-1.5 px-1.5 py-0.5 hover:bg-surface2">
+                <div className="flex justify-between text-xs mb-1"><span>{valL(r.k)}</span><span className="tnum font-semibold">฿{formatCompact(r.v)} <span className="text-muted font-normal">{((r.v / Math.max(1, mix.rows.reduce((s2, x) => s2 + x.v, 0))) * 100).toFixed(0)}%</span></span></div>
                 <div className="h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(r.v / (mix.rows[0]?.v || 1)) * 100}%`, background: SERIES_COLORS[i % SERIES_COLORS.length] }} /></div>
               </div>
             ))}
@@ -687,7 +691,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
             <SectionTitle><span className="inline-flex items-center gap-1.5"><CalendarDays size={14} />{L("ยอดขายตามวันในสัปดาห์", "Sales by weekday", "按星期")}</span></SectionTitle>
             <div className="mt-3 flex items-end gap-2 h-28">
               {weekday.map((d, wi) => { const mx = Math.max(1, ...weekday.map((x) => x.tot)); return (
-                <div key={d.n} role="button" onClick={() => openDrill(`วัน${d.n}`, [{ dim: "weekday", value: String((wi + 1) % 7), label: `วัน${d.n}` }])} className="flex-1 flex flex-col items-center gap-1 cursor-pointer hover:opacity-80" title={`POS ฿${formatCompact(d.pos)} · Lark ฿${formatCompact(d.lark)}`}>
+                <div key={d.n} role="button" onClick={() => openDrill(L(`วัน${d.n}`, d.n, `星期${d.n}`), [{ dim: "weekday", value: String((wi + 1) % 7), label: L(`วัน${d.n}`, d.n, `星期${d.n}`) }])} className="flex-1 flex flex-col items-center gap-1 cursor-pointer hover:opacity-80" title={`POS ฿${formatCompact(d.pos)} · Lark ฿${formatCompact(d.lark)}`}>
                   <span className="text-[9.5px] tnum text-muted">{formatCompact(d.tot)}</span>
                   <div className="w-full flex flex-col justify-end rounded-md overflow-hidden" style={{ height: `${Math.max(3, (d.tot / mx) * 80)}px` }}>
                     <div style={{ height: `${d.tot ? (d.lark / d.tot) * 100 : 0}%`, background: SERIES_COLORS[1] }} /><div className="flex-1" style={{ background: SERIES_COLORS[0] }} />

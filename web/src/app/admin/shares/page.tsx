@@ -8,15 +8,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Share2, Search, Copy, Check, Power, Trash2, CalendarClock, Infinity as InfinityIcon, Radio, Camera, History, ExternalLink, Loader2, Globe } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
 import { Card, EmptyState } from "@/components/ui";
 
 type LinkRow = { id: string; kind: string; item: string; page: string; href: string | null; label: string | null; mode: "live" | "snapshot"; expires_at: string | null; created_at: string;
   views: number; last_opened_at: string | null; created_by_name: string; can_edit: boolean; url: string | null; status: "active" | "disabled" | "expired" };
 type Ev = { id: number; action: string; detail: Record<string, unknown> | null; actor: string; at: string; item: string };
-const fmt = (s?: string | null, time = true) => (s ? new Date(s).toLocaleString("th-TH", time ? { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", year: "2-digit" }) : "—");
+const fmt = (s?: string | null, time = true) => (s ? new Date(s).toLocaleString(tr("th-TH", "en-GB", "zh-CN"), time ? { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", year: "2-digit" }) : "—");
 const dateInput = (s?: string | null) => (s ? new Date(new Date(s).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : "");
-const ACT: Record<string, string> = { link_created: "สร้างลิงก์", link_disabled: "ปิดใช้ลิงก์", link_enabled: "เปิดใช้ลิงก์อีกครั้ง", link_expiry_changed: "เปลี่ยนวันหมดอายุ", link_renamed: "เปลี่ยนชื่อผู้ถือลิงก์", link_deleted: "ลบลิงก์", shared_team_on: "แชร์ให้ทีม", shared_team_off: "เลิกแชร์ทีม", people_added: "แชร์ให้", people_removed: "เลิกแชร์" };
+const actLabel = (a: string): string | undefined => ({ link_created: tr("สร้างลิงก์", "created link", "创建链接"), link_disabled: tr("ปิดใช้ลิงก์", "disabled link", "停用链接"), link_enabled: tr("เปิดใช้ลิงก์อีกครั้ง", "re-enabled link", "重新启用链接"), link_expiry_changed: tr("เปลี่ยนวันหมดอายุ", "changed expiry", "更改到期"), link_renamed: tr("เปลี่ยนชื่อผู้ถือลิงก์", "renamed link holder", "重命名链接持有者"), link_deleted: tr("ลบลิงก์", "deleted link", "删除链接"), shared_team_on: tr("แชร์ให้ทีม", "shared with team", "共享给团队"), shared_team_off: tr("เลิกแชร์ทีม", "stopped team sharing", "取消团队共享"), people_added: tr("แชร์ให้", "shared with", "共享给"), people_removed: tr("เลิกแชร์", "unshared", "取消共享") } as Record<string, string>)[a];
 
 export default function SharesPage() {
   const { L } = useI18n();
@@ -27,11 +28,11 @@ export default function SharesPage() {
   useEffect(() => { void load(); }, [load]);
   const act = async (body: unknown) => {
     const r = await fetch("/api/admin/share-links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) toast.push({ tone: "danger", title: j.error ?? "ไม่สำเร็จ" }); await load();
+    const j = await r.json().catch(() => ({})); if (!r.ok) toast.push({ tone: "danger", title: j.error ?? tr("ไม่สำเร็จ", "Failed", "失败") }); await load();
   };
   const rows = useMemo(() => (d?.links ?? []).filter((l) => (st === "all" || l.status === st) && (!q || `${l.label ?? ""} ${l.item} ${l.page} ${l.created_by_name}`.toLowerCase().includes(q.toLowerCase()))), [d, st, q]);
   const count = (s: LinkRow["status"]) => (d?.links ?? []).filter((l) => l.status === s).length;
-  const BADGE = { active: ["ใช้งานอยู่", "bg-ok/12 text-ok"], disabled: ["ปิดใช้แล้ว", "bg-surface2 text-muted"], expired: ["หมดอายุ", "bg-warn/15 text-warn"] } as const;
+  const BADGE = { active: [L("ใช้งานอยู่", "Active", "使用中"), "bg-ok/12 text-ok"], disabled: [L("ปิดใช้แล้ว", "Disabled", "已停用"), "bg-surface2 text-muted"], expired: [L("หมดอายุ", "Expired", "已过期"), "bg-warn/15 text-warn"] } as const;
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
@@ -103,7 +104,7 @@ export default function SharesPage() {
             {(d?.events ?? []).map((e) => (
               <li key={e.id} className="ml-4">
                 <span className="absolute -left-[5px] mt-1.5 w-2.5 h-2.5 rounded-full bg-brand/60 ring-2 ring-surface" />
-                <p className="text-[12.5px]"><b className="font-medium">{e.actor || "—"}</b> {ACT[e.action] ?? e.action}{e.detail?.label ? ` “${e.detail.label}”` : ""}{Array.isArray(e.detail?.names) ? ` ${(e.detail!.names as string[]).join(", ")}` : ""}</p>
+                <p className="text-[12.5px]"><b className="font-medium">{e.actor || "—"}</b> {actLabel(e.action) ?? e.action}{e.detail?.label ? ` “${e.detail.label}”` : ""}{Array.isArray(e.detail?.names) ? ` ${(e.detail!.names as string[]).join(", ")}` : ""}</p>
                 <p className="text-[10.5px] text-muted"><span translate="no">{e.item}</span> · {fmt(e.at)}</p>
               </li>
             ))}

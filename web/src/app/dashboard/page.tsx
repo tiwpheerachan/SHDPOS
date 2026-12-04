@@ -138,7 +138,7 @@ export default function SharedDashboardPage() {
           {L(
             `ขอบเขต ${facts.scope.branchesInScope} สาขา (มีขาย ${facts.scope.branchesWithSales}) · ล่าสุด ${facts.scope.latestOrder ? new Date(facts.scope.latestOrder).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) : "—"} · เฉพาะข้อมูลที่ซิงก์ในเครื่อง`,
             `Scope ${facts.scope.branchesInScope} branches (${facts.scope.branchesWithSales} selling) · latest ${facts.scope.latestOrder ? new Date(facts.scope.latestOrder).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—"} · local synced data only`,
-            `范围 ${facts.scope.branchesInScope} 门店 · 仅本地同步数据`,
+            `范围 ${facts.scope.branchesInScope} 家门店（有销售 ${facts.scope.branchesWithSales}）· 最新 ${facts.scope.latestOrder ? new Date(facts.scope.latestOrder).toLocaleString("zh-CN", { dateStyle: "short", timeStyle: "short" }) : "—"} · 仅本地同步数据`,
           )}
         </p>
 

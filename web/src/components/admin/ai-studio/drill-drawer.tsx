@@ -31,7 +31,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
 
   const kpis = useMemo(() => {
     try {
-      const ms: Measure[] = [...meas.map((m) => ({ as: m.key, agg: (m.unit === "days" ? "median" : "sum") as Measure["agg"], field: m.key, label: m.label, unit: m.unit })), ...(idf ? [{ as: "__n", agg: "count_distinct" as const, field: idf.key, label: `จำนวน${idf.label}`, unit: "count" as const }] : [{ as: "__n", agg: "count" as const, label: "จำนวนแถว", unit: "count" as const }])];
+      const ms: Measure[] = [...meas.map((m) => ({ as: m.key, agg: (m.unit === "days" ? "median" : "sum") as Measure["agg"], field: m.key, label: m.label, unit: m.unit })), ...(idf ? [{ as: "__n", agg: "count_distinct" as const, field: idf.key, label: tr(`จำนวน${idf.label}`, `Count of ${tx(idf.label)}`, `${tx(idf.label)}数量`), unit: "count" as const }] : [{ as: "__n", agg: "count" as const, label: tr("จำนวนแถว", "Row count", "行数"), unit: "count" as const }])];
       const r = runQuery(ds, { dataset: ds.id, filters: [...filters, ...saleF], measures: ms });
       const all = runQuery(ds, { dataset: ds.id, filters: saleF, measures: ms });
       return ms.map((m) => ({ label: m.label ?? m.as, v: Number(r.rows[0]?.[m.as] ?? 0), share: Number(all.rows[0]?.[m.as]) ? (Number(r.rows[0]?.[m.as] ?? 0) / Number(all.rows[0]?.[m.as])) * 100 : null, unit: m.unit }));
@@ -92,7 +92,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
               <div key={k.label} className="rounded-xl border border-line p-3">
                 <p className="text-[11px] text-muted truncate">{tx(k.label)}</p>
                 <p className="text-lg font-semibold tnum">{fmtVal(k.v, k.unit, true)}</p>
-                {k.share != null && k.share < 99.95 ? <p className="text-[10.5px] text-muted tnum">{k.share.toFixed(1)}% ของทั้งหมด</p> : null}
+                {k.share != null && k.share < 99.95 ? <p className="text-[10.5px] text-muted tnum">{tr(`${k.share.toFixed(1)}% ของทั้งหมด`, `${k.share.toFixed(1)}% of total`, `占总数 ${k.share.toFixed(1)}%`)}</p> : null}
               </div>
             ))}
           </div>
@@ -125,7 +125,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
             </div>
           ) : null}
           <div>
-            <p className="text-xs font-semibold mb-1.5">{tr("รายการจริง", "Actual rows", "明细")} <span className="font-normal text-muted">({rows.total.toLocaleString()} รายการ{rows.total > 100 ? " · แสดง 100 อันดับแรก" : ""})</span></p>
+            <p className="text-xs font-semibold mb-1.5">{tr("รายการจริง", "Actual rows", "明细")} <span className="font-normal text-muted">({rows.total.toLocaleString()} {tr("รายการ", "rows", "条")}{rows.total > 100 ? tr(" · แสดง 100 อันดับแรก", " · showing first 100", " · 显示前 100 条") : ""})</span></p>
             <div className="overflow-auto rounded-xl border border-line max-h-[420px]">
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-surface2"><tr>{rows.cols.map((c) => <th key={c.key} className={`px-2 py-1.5 font-medium text-muted whitespace-nowrap ${c.role === "measure" ? "text-right" : "text-left"}`}>{c.label}</th>)}</tr></thead>

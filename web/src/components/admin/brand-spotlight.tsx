@@ -80,18 +80,18 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
   // ข้อสังเกตเฉพาะแบรนด์ (เลือกเฉพาะที่ข้อมูลบอกอะไรจริง)
   const notes: { tone: "up" | "down" | "info"; text: string }[] = [];
   const g = pct(d.S, d.P), yg = pct(d.S, d.Y);
-  if (g != null) notes.push({ tone: g >= 0 ? "up" : "down", text: `${brandName} ${g >= 0 ? "โต" : "ลดลง"} ${Math.abs(g).toFixed(1)}% เทียบช่วงก่อน${yg != null ? ` · เทียบปีก่อน ${yg >= 0 ? "+" : ""}${yg.toFixed(0)}%` : ""}` });
-  if (d.top5Share > 60) notes.push({ tone: "info", text: `สินค้า 5 อันดับแรกคิดเป็น ${d.top5Share.toFixed(0)}% ของยอดแบรนด์ — พึ่งพาสินค้าหลักสูง ควรดูแลสต๊อกรุ่นเหล่านี้เป็นพิเศษ` });
-  if (d.aovB && d.aovT) { const r = (d.aovB / d.aovT - 1) * 100; if (Math.abs(r) > 15) notes.push({ tone: "info", text: `บิลเฉลี่ย ฿${formatCompact(d.aovB)} ${r > 0 ? "สูง" : "ต่ำ"}กว่าค่าเฉลี่ยบริษัท ${Math.abs(r).toFixed(0)}%` }); }
-  if (d.dB > d.dT * 1.3 && d.dB > 3) notes.push({ tone: "down", text: `ให้ส่วนลด ${d.dB.toFixed(1)}% สูงกว่าบริษัท (${d.dT.toFixed(1)}%) — ตรวจโปรโมชั่น/การกดราคา` });
+  if (g != null) notes.push({ tone: g >= 0 ? "up" : "down", text: tr(`${brandName} ${g >= 0 ? "โต" : "ลดลง"} ${Math.abs(g).toFixed(1)}% เทียบช่วงก่อน${yg != null ? ` · เทียบปีก่อน ${yg >= 0 ? "+" : ""}${yg.toFixed(0)}%` : ""}`, `${brandName} ${g >= 0 ? "up" : "down"} ${Math.abs(g).toFixed(1)}% vs previous period${yg != null ? ` · vs last year ${yg >= 0 ? "+" : ""}${yg.toFixed(0)}%` : ""}`, `${brandName} 较上期${g >= 0 ? "增长" : "下降"} ${Math.abs(g).toFixed(1)}%${yg != null ? ` · 同比 ${yg >= 0 ? "+" : ""}${yg.toFixed(0)}%` : ""}`) });
+  if (d.top5Share > 60) notes.push({ tone: "info", text: tr(`สินค้า 5 อันดับแรกคิดเป็น ${d.top5Share.toFixed(0)}% ของยอดแบรนด์ — พึ่งพาสินค้าหลักสูง ควรดูแลสต๊อกรุ่นเหล่านี้เป็นพิเศษ`, `Top 5 products make up ${d.top5Share.toFixed(0)}% of brand sales — heavy reliance on key items; watch their stock closely`, `前 5 名商品占品牌销售额 ${d.top5Share.toFixed(0)}% — 高度依赖主力商品，需重点关注这些型号的库存`) });
+  if (d.aovB && d.aovT) { const r = (d.aovB / d.aovT - 1) * 100; if (Math.abs(r) > 15) notes.push({ tone: "info", text: tr(`บิลเฉลี่ย ฿${formatCompact(d.aovB)} ${r > 0 ? "สูง" : "ต่ำ"}กว่าค่าเฉลี่ยบริษัท ${Math.abs(r).toFixed(0)}%`, `Avg bill ฿${formatCompact(d.aovB)}, ${Math.abs(r).toFixed(0)}% ${r > 0 ? "above" : "below"} company average`, `客单价 ฿${formatCompact(d.aovB)}，${r > 0 ? "高于" : "低于"}公司平均 ${Math.abs(r).toFixed(0)}%`) }); }
+  if (d.dB > d.dT * 1.3 && d.dB > 3) notes.push({ tone: "down", text: tr(`ให้ส่วนลด ${d.dB.toFixed(1)}% สูงกว่าบริษัท (${d.dT.toFixed(1)}%) — ตรวจโปรโมชั่น/การกดราคา`, `Discount ${d.dB.toFixed(1)}% is above company (${d.dT.toFixed(1)}%) — check promotions/price cuts`, `折扣 ${d.dB.toFixed(1)}% 高于公司 (${d.dT.toFixed(1)}%) — 检查促销/压价`) });
   const onl = d.S ? (d.where.online / d.S) * 100 : 0, ev = d.S ? (d.where.event / d.S) * 100 : 0, multi = d.S ? (d.where.multi / d.S) * 100 : 0;
-  if (ev > 10) notes.push({ tone: "info", text: `อีเว้นท์สร้างยอด ${ev.toFixed(0)}% ของแบรนด์ — ช่องทางสำคัญ` });
-  if (onl > 3) notes.push({ tone: "info", text: `ออนไลน์ ${onl.toFixed(0)}% ของแบรนด์` });
-  if (multi > 15) notes.push({ tone: "info", text: `ขายผ่านร้านรวมแบรนด์/สาขาอื่น ${multi.toFixed(0)}%` });
-  if (d.rising && d.rising.d > 0) notes.push({ tone: "up", text: `ดาวรุ่ง: ${d.rising.name} +฿${formatCompact(d.rising.d)} จากช่วงก่อน` });
-  if (d.falling && d.falling.d < 0) notes.push({ tone: "down", text: `ขาลง: ${d.falling.name} −฿${formatCompact(-d.falling.d)} จากช่วงก่อน` });
+  if (ev > 10) notes.push({ tone: "info", text: tr(`อีเว้นท์สร้างยอด ${ev.toFixed(0)}% ของแบรนด์ — ช่องทางสำคัญ`, `Events drive ${ev.toFixed(0)}% of brand sales — a key channel`, `活动贡献品牌销售额 ${ev.toFixed(0)}% — 重要渠道`) });
+  if (onl > 3) notes.push({ tone: "info", text: tr(`ออนไลน์ ${onl.toFixed(0)}% ของแบรนด์`, `Online is ${onl.toFixed(0)}% of brand sales`, `线上占品牌 ${onl.toFixed(0)}%`) });
+  if (multi > 15) notes.push({ tone: "info", text: tr(`ขายผ่านร้านรวมแบรนด์/สาขาอื่น ${multi.toFixed(0)}%`, `Sold via multi-brand stores/other branches: ${multi.toFixed(0)}%`, `通过多品牌店/其他门店销售 ${multi.toFixed(0)}%`) });
+  if (d.rising && d.rising.d > 0) notes.push({ tone: "up", text: tr(`ดาวรุ่ง: ${d.rising.name} +฿${formatCompact(d.rising.d)} จากช่วงก่อน`, `Rising: ${d.rising.name} +฿${formatCompact(d.rising.d)} vs previous`, `上升：${d.rising.name} 较上期 +฿${formatCompact(d.rising.d)}`) });
+  if (d.falling && d.falling.d < 0) notes.push({ tone: "down", text: tr(`ขาลง: ${d.falling.name} −฿${formatCompact(-d.falling.d)} จากช่วงก่อน`, `Falling: ${d.falling.name} −฿${formatCompact(-d.falling.d)} vs previous`, `下降：${d.falling.name} 较上期 −฿${formatCompact(-d.falling.d)}`) });
 
-  const W = [["ร้านของแบรนด์", d.where.own, "#132436"], ["ร้านรวมแบรนด์/สาขาอื่น", d.where.multi, "#9C90FC"], ["อีเว้นท์", d.where.event, "#E0894F"], ["ออนไลน์", d.where.online, "#3BB98C"]] as const;
+  const W = [[tr("ร้านของแบรนด์", "Brand stores", "品牌门店"), d.where.own, "#132436"], [tr("ร้านรวมแบรนด์/สาขาอื่น", "Multi-brand/other branches", "多品牌店/其他门店"), d.where.multi, "#9C90FC"], [tr("อีเว้นท์", "Events", "活动"), d.where.event, "#E0894F"], [tr("ออนไลน์", "Online", "线上"), d.where.online, "#3BB98C"]] as const;
   const bmax = Math.max(1, ...d.bands.map((b) => b.amt));
   const drillP = (k: string, name: string) => onDrill(name, [{ dim: "brand", value: brandId, label: brandName }, { dim: "product", value: k, label: name }]);
 
@@ -100,7 +100,7 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
       <Card className="p-5 bg-gradient-to-br from-brand/[0.08] to-transparent">
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div><p className="text-[11px] text-muted flex items-center gap-1"><Crown size={12} />{tr("แดชบอร์ดแบรนด์", "Brand dashboard", "品牌仪表盘")}</p><p className="text-2xl font-extrabold tracking-tight">{brandName}</p></div>
-          {[["ยอดขายแบรนด์", `฿${formatCompact(d.S)}`, g], ["สัดส่วนในบริษัท", `${d.T ? ((d.S / d.T) * 100).toFixed(1) : 0}%`, null], ["อันดับ", `${d.rank || "-"} / ${d.brands}`, null], ["เทียบปีก่อน", d.Y ? `฿${formatCompact(d.Y)}` : "—", yg], ["บิลเฉลี่ย", `฿${formatCompact(d.aovB)}`, null], ["% ส่วนลด", `${d.dB.toFixed(1)}%`, null]].map(([l, v, dd]) => (
+          {[[tr("ยอดขายแบรนด์", "Brand sales", "品牌销售额"), `฿${formatCompact(d.S)}`, g], [tr("สัดส่วนในบริษัท", "Share of company", "占公司比例"), `${d.T ? ((d.S / d.T) * 100).toFixed(1) : 0}%`, null], [tr("อันดับ", "Rank", "排名"), `${d.rank || "-"} / ${d.brands}`, null], [tr("เทียบปีก่อน", "Last year", "去年同期"), d.Y ? `฿${formatCompact(d.Y)}` : "—", yg], [tr("บิลเฉลี่ย", "Avg bill", "客单价"), `฿${formatCompact(d.aovB)}`, null], [tr("% ส่วนลด", "% discount", "折扣率"), `${d.dB.toFixed(1)}%`, null]].map(([l, v, dd]) => (
             <div key={l as string}><p className="text-[11px] text-muted">{l as string}</p><p className="text-lg font-semibold tnum">{v as string}{dd != null ? <span className={`ml-1.5 text-xs ${(dd as number) >= 0 ? "text-ok" : "text-danger"}`}>{(dd as number) >= 0 ? "+" : ""}{(dd as number).toFixed(1)}%</span> : null}</p></div>
           ))}
         </div>
@@ -113,14 +113,14 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
 
       <div className="grid grid-cols-12 gap-3">
         <Card className="col-span-12 xl:col-span-6 p-5">
-          <SectionTitle>{`พอร์ตสินค้า ${brandName}`}</SectionTitle>
+          <SectionTitle>{tr(`พอร์ตสินค้า ${brandName}`, `${brandName} product portfolio`, `${brandName} 商品组合`)}</SectionTitle>
           <table className="w-full text-xs mt-3">
             <thead><tr className="text-muted border-b border-line"><th className="text-left font-medium py-1.5">{tr("สินค้า", "Product", "商品")}</th><th className="text-right font-medium py-1.5 px-2">{tr("ชิ้น", "Units", "件")}</th><th className="text-right font-medium py-1.5 px-2">{tr("ราคาเฉลี่ย", "Avg price", "均价")}</th><th className="text-right font-medium py-1.5 px-2">{tr("ยอด", "Sales", "销售额")}</th><th className="text-right font-medium py-1.5 px-2">{tr("เทียบช่วงก่อน", "vs previous", "对比上期")}</th></tr></thead>
             <tbody>{d.top.map((p) => { const dd = pct(p.amt, p.prev); return (
               <tr key={p.k} onClick={() => drillP(p.k, p.name)} className="border-b border-line/50 cursor-pointer hover:bg-surface2">
                 <td className="py-1.5 max-w-[220px] truncate font-medium" title={p.name}>{p.name}</td><td className="py-1.5 px-2 text-right tnum">{formatInt(p.qty)}</td>
                 <td className="py-1.5 px-2 text-right tnum">฿{formatCompact(p.qty ? p.amt / p.qty : 0)}</td><td className="py-1.5 px-2 text-right tnum font-semibold">฿{formatCompact(p.amt)}</td>
-                <td className={`py-1.5 px-2 text-right tnum ${dd == null ? "text-muted" : dd >= 0 ? "text-ok" : "text-danger"}`}>{dd == null ? "ใหม่" : `${dd >= 0 ? "+" : ""}${dd.toFixed(0)}%`}</td>
+                <td className={`py-1.5 px-2 text-right tnum ${dd == null ? "text-muted" : dd >= 0 ? "text-ok" : "text-danger"}`}>{dd == null ? tr("ใหม่", "New", "新") : `${dd >= 0 ? "+" : ""}${dd.toFixed(0)}%`}</td>
               </tr>); })}</tbody>
           </table>
         </Card>
@@ -129,7 +129,7 @@ export function BrandSpotlight({ brandId, brandName, cur, prev, yoy, company, ct
           <div className="mt-3 space-y-2.5">
             {d.bands.map((b) => (
               <div key={b.l}>
-                <div className="flex justify-between text-xs mb-1"><span>{b.l}</span><span className="tnum"><b>฿{formatCompact(b.amt)}</b> <span className="text-muted">{formatInt(b.qty)} ชิ้น</span></span></div>
+                <div className="flex justify-between text-xs mb-1"><span>{b.l}</span><span className="tnum"><b>฿{formatCompact(b.amt)}</b> <span className="text-muted">{formatInt(b.qty)} {tr("ชิ้น", "units", "件")}</span></span></div>
                 <div className="h-2 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-[rgb(var(--chart-1))]" style={{ width: `${(b.amt / bmax) * 100}%` }} /></div>
               </div>
             ))}

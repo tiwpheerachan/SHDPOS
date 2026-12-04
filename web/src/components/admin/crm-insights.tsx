@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast-host";
 import { useCountUp, useArmed } from "@/components/admin/motion";
 import { tip, HowToRead, Legend, type TipContent } from "@/components/admin/chart-tip";
 import { adminSrc, type DrillStart, type CustSrc } from "@/components/admin/customer-drill";
+import { tr } from "@/lib/i18n/tr";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Person = { id: string; name: string; phone: string | null; spend: number; bills: number; rec: number; corp?: boolean };
@@ -30,18 +31,20 @@ type Crm = {
 };
 type SegKey = "champions" | "new_recent" | "need_care" | "big_once" | "dormant" | "cant_lose" | "lost";
 
-const SEGS: Record<SegKey, { icon: typeof Crown; tone: string; th: string; desc: string; act: string; task: string; due: number }> = {
-  champions: { icon: Crown, tone: "#7950D8", th: "ลูกค้าชั้นดี", desc: "ซื้อซ้ำ และเพิ่งซื้อใน 90 วัน", act: "ให้สิทธิ์พิเศษ ชวนรีวิว/แนะนำเพื่อน แจ้งสินค้าใหม่ก่อนใคร", task: "ขอบคุณลูกค้าชั้นดี + แจ้งสิทธิ์พิเศษ", due: 7 },
-  new_recent: { icon: UserPlus, tone: "#2EA88A", th: "ลูกค้าใหม่ล่าสุด", desc: "ซื้อครั้งแรกใน 90 วัน", act: "ขอบคุณ สอนใช้งาน แนะนำอุปกรณ์เสริม/บริการ ชวนซื้อครั้งที่ 2", task: "โทรติดตามการใช้งาน + แนะนำอุปกรณ์เสริม", due: 7 },
-  need_care: { icon: HeartPulse, tone: "#E0894F", th: "ต้องดูแล", desc: "เคยซื้อซ้ำ แต่ห่างไป 3–12 เดือน", act: "โทรถามการใช้งาน เสนอโปรเฉพาะคน ก่อนหายไป", task: "โทรดูแลลูกค้าประจำที่ห่างหาย", due: 5 },
-  big_once: { icon: Gem, tone: "#2F80ED", th: "ซื้อครั้งเดียวยอดสูง", desc: "ซื้อ ≥ ฿20,000 ครั้งเดียว ไม่กลับมา >90 วัน", act: "ดูแลหลังการขาย บริการ/ประกัน อุปกรณ์เสริมที่เข้ากับของที่ซื้อ", task: "ดูแลหลังการขาย + เสนออุปกรณ์เสริม", due: 7 },
-  dormant: { icon: Moon, tone: "#8F959E", th: "กำลังห่างหาย", desc: "ซื้อครั้งเดียว 3–12 เดือนก่อน", act: "แคมเปญดึงกลับ (คูปอง/ของแถม) ผ่าน LINE/SMS", task: "ส่งข้อเสนอดึงกลับ", due: 14 },
-  cant_lose: { icon: AlertOctagon, tone: "#D6454A", th: "ห้ามเสีย", desc: "เคยซื้อซ้ำ แต่หายไปเกิน 1 ปี", act: "โทรหาด้วยตัวเอง ถามเหตุผล ข้อเสนอพิเศษ", task: "โทรหาลูกค้าประจำที่หายไป + ข้อเสนอพิเศษ", due: 3 },
-  lost: { icon: Ghost, tone: "#B0B5BC", th: "หายไปแล้ว", desc: "ซื้อครั้งเดียว เกิน 1 ปี", act: "แคมเปญวงกว้างต้นทุนต่ำ ไม่ต้องโทรรายคน", task: "แคมเปญวงกว้าง", due: 30 },
-};
+// ชื่อ/คำอธิบายแปลตามภาษา ณ เวลาเรียก · task = ชื่องานที่บันทึกลงระบบ (คงภาษาไทย)
+const segs = (): Record<SegKey, { icon: typeof Crown; tone: string; th: string; desc: string; act: string; task: string; due: number }> => ({
+  champions: { icon: Crown, tone: "#7950D8", th: tr("ลูกค้าชั้นดี", "Champions", "优质客户"), desc: tr("ซื้อซ้ำ และเพิ่งซื้อใน 90 วัน", "Repeat buyers, bought within 90 days", "复购且90天内有购买"), act: tr("ให้สิทธิ์พิเศษ ชวนรีวิว/แนะนำเพื่อน แจ้งสินค้าใหม่ก่อนใคร", "Give perks, ask for reviews/referrals, early access to new products", "给予专属权益，邀请评价/推荐好友，新品优先通知"), task: "ขอบคุณลูกค้าชั้นดี + แจ้งสิทธิ์พิเศษ", due: 7 },
+  new_recent: { icon: UserPlus, tone: "#2EA88A", th: tr("ลูกค้าใหม่ล่าสุด", "New customers", "新客户"), desc: tr("ซื้อครั้งแรกใน 90 วัน", "First purchase within 90 days", "90天内首次购买"), act: tr("ขอบคุณ สอนใช้งาน แนะนำอุปกรณ์เสริม/บริการ ชวนซื้อครั้งที่ 2", "Thank them, onboard, suggest accessories/services, nudge a 2nd purchase", "致谢、指导使用、推荐配件/服务，促成第二次购买"), task: "โทรติดตามการใช้งาน + แนะนำอุปกรณ์เสริม", due: 7 },
+  need_care: { icon: HeartPulse, tone: "#E0894F", th: tr("ต้องดูแล", "Need attention", "需关怀"), desc: tr("เคยซื้อซ้ำ แต่ห่างไป 3–12 เดือน", "Repeat buyers, inactive 3–12 months", "曾复购，但已3–12个月未购买"), act: tr("โทรถามการใช้งาน เสนอโปรเฉพาะคน ก่อนหายไป", "Call to check in, offer a personal deal before they leave", "电话回访，提供专属优惠，防止流失"), task: "โทรดูแลลูกค้าประจำที่ห่างหาย", due: 5 },
+  big_once: { icon: Gem, tone: "#2F80ED", th: tr("ซื้อครั้งเดียวยอดสูง", "Big one-time buyers", "单次高额客户"), desc: tr("ซื้อ ≥ ฿20,000 ครั้งเดียว ไม่กลับมา >90 วัน", "One purchase ≥ ฿20,000, no return >90 days", "单次购买 ≥ ฿20,000，超过90天未回购"), act: tr("ดูแลหลังการขาย บริการ/ประกัน อุปกรณ์เสริมที่เข้ากับของที่ซื้อ", "After-sales care, service/warranty, matching accessories", "售后关怀、服务/保修、搭配配件"), task: "ดูแลหลังการขาย + เสนออุปกรณ์เสริม", due: 7 },
+  dormant: { icon: Moon, tone: "#8F959E", th: tr("กำลังห่างหาย", "Drifting away", "渐流失"), desc: tr("ซื้อครั้งเดียว 3–12 เดือนก่อน", "One purchase 3–12 months ago", "3–12个月前仅购买一次"), act: tr("แคมเปญดึงกลับ (คูปอง/ของแถม) ผ่าน LINE/SMS", "Win-back campaign (coupon/gift) via LINE/SMS", "通过 LINE/短信发送挽回活动（优惠券/赠品）"), task: "ส่งข้อเสนอดึงกลับ", due: 14 },
+  cant_lose: { icon: AlertOctagon, tone: "#D6454A", th: tr("ห้ามเสีย", "Can't lose", "不能流失"), desc: tr("เคยซื้อซ้ำ แต่หายไปเกิน 1 ปี", "Repeat buyers, gone over 1 year", "曾复购，但已超过1年未购买"), act: tr("โทรหาด้วยตัวเอง ถามเหตุผล ข้อเสนอพิเศษ", "Call personally, ask why, make a special offer", "亲自致电询问原因并提供特别优惠"), task: "โทรหาลูกค้าประจำที่หายไป + ข้อเสนอพิเศษ", due: 3 },
+  lost: { icon: Ghost, tone: "#B0B5BC", th: tr("หายไปแล้ว", "Lost", "已流失"), desc: tr("ซื้อครั้งเดียว เกิน 1 ปี", "One purchase, over 1 year ago", "仅购买一次，已超过1年"), act: tr("แคมเปญวงกว้างต้นทุนต่ำ ไม่ต้องโทรรายคน", "Low-cost broad campaign, no individual calls", "低成本大范围活动，无需逐个致电"), task: "แคมเปญวงกว้าง", due: 30 },
+});
 const ORDER: SegKey[] = ["champions", "new_recent", "need_care", "big_once", "cant_lose", "dormant", "lost"];
 const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const mLabel = (m: string) => `${TH_M[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
+const EN_M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const mLabel = (m: string) => { const i = +m.slice(5) - 1; return `${tr(TH_M[i], EN_M[i], `${i + 1}月`)} ${m.slice(2, 4)}`; };
 const due = (days: number) => new Date(Date.now() + 7 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
 
 export function CrmInsights({ L, brandId, branchId, onOpen, onDrill, src, preset, publicView, onData }: { L: L3; brandId?: string | null; branchId?: string | null; onOpen?: (id: string) => void; onDrill: (s: DrillStart) => void; src?: CustSrc; preset?: Crm | null; publicView?: boolean; onData?: (d: Crm) => void }) {
@@ -51,7 +54,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen, onDrill, src, preset
   useEffect(() => {
     if (preset) { setD(preset); return; }
     let alive = true; setD(null); setErr("");
-    void fetch((src ?? adminSrc(brandId, branchId))("crm", {})).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) { setD(j.crm); onData?.(j.crm); } else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => alive && setErr("โหลดไม่สำเร็จ"));
+    void fetch((src ?? adminSrc(brandId, branchId))("crm", {})).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) { setD(j.crm); onData?.(j.crm); } else setErr(j.error ?? L("โหลดไม่สำเร็จ", "Failed to load", "加载失败")); }).catch(() => alive && setErr(L("โหลดไม่สำเร็จ", "Failed to load", "加载失败")));
     return () => { alive = false; };
   }, [brandId, branchId, preset, src]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,12 +94,12 @@ export function CrmInsights({ L, brandId, branchId, onOpen, onDrill, src, preset
 
       {/* 2) กลุ่มลูกค้า RFM */}
       <Card className="p-5">
-        <SectionTitle right={<span className="text-[11px] text-muted">{L("กดการ์ดเพื่อดูรายชื่อ / สร้างงานติดตามทั้งกลุ่ม", "Click a card to see members / create tasks", "点击查看名单/批量建任务")}</span>}>{L("กลุ่มลูกค้า และสิ่งที่ควรทำ", "Segments & next actions", "客户分群与行动")} <HowToRead id="rfm" title={L("กลุ่ม RFM — สีหมายถึง", "RFM groups — colours", "RFM 分组")} note={L("แบ่งจาก ซื้อล่าสุดเมื่อไร (R) · ซื้อกี่บิล (F) · ยอดเท่าไร (M) · ลูกค้า 1 คนอยู่กลุ่มเดียว · วงกลมบนการ์ด = % ของลูกค้าทั้งหมด", "Based on recency, frequency, monetary", "按最近购买 (R) · 频次 (F) · 金额 (M) 分组 · 每位客户只属一组 · 卡片圆环 = 占全部客户比例")} legend={ORDER.map((k) => ({ color: SEGS[k].tone, label: SEGS[k].th, meaning: SEGS[k].desc }))} /></SectionTitle>
-        <ShareBar parts={ORDER.flatMap((s) => { const x = d.rfm.find((r) => r.segment === s); return x ? [{ key: s, label: SEGS[s].th, n: x.n, tone: SEGS[s].tone, desc: SEGS[s].desc }] : []; })} total={segTotal} L={L} />
+        <SectionTitle right={<span className="text-[11px] text-muted">{L("กดการ์ดเพื่อดูรายชื่อ / สร้างงานติดตามทั้งกลุ่ม", "Click a card to see members / create tasks", "点击查看名单/批量建任务")}</span>}>{L("กลุ่มลูกค้า และสิ่งที่ควรทำ", "Segments & next actions", "客户分群与行动")} <HowToRead id="rfm" title={L("กลุ่ม RFM — สีหมายถึง", "RFM groups — colours", "RFM 分组")} note={L("แบ่งจาก ซื้อล่าสุดเมื่อไร (R) · ซื้อกี่บิล (F) · ยอดเท่าไร (M) · ลูกค้า 1 คนอยู่กลุ่มเดียว · วงกลมบนการ์ด = % ของลูกค้าทั้งหมด", "Based on recency, frequency, monetary", "按最近购买 (R) · 频次 (F) · 金额 (M) 分组 · 每位客户只属一组 · 卡片圆环 = 占全部客户比例")} legend={ORDER.map((k) => ({ color: segs()[k].tone, label: segs()[k].th, meaning: segs()[k].desc }))} /></SectionTitle>
+        <ShareBar parts={ORDER.flatMap((s) => { const x = d.rfm.find((r) => r.segment === s); return x ? [{ key: s, label: segs()[s].th, n: x.n, tone: segs()[s].tone, desc: segs()[s].desc }] : []; })} total={segTotal} L={L} />
         <div className="stagger grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4">
           {ORDER.map((s, i) => {
             const x = d.rfm.find((r) => r.segment === s); if (!x) return null;
-            return <SegmentCard key={s} seg={s} x={x} share={x.n / segTotal} spendShare={Number(x.spend) / spendTotal} delay={i * 70} L={L} onClick={() => onDrill({ title: SEGS[s].th, f: { rfm: s }, by: "brand", task: SEGS[s].task })} />;
+            return <SegmentCard key={s} seg={s} x={x} share={x.n / segTotal} spendShare={Number(x.spend) / spendTotal} delay={i * 70} L={L} onClick={() => onDrill({ title: segs()[s].th, f: { rfm: s }, by: "brand", task: segs()[s].task })} />;
           })}
         </div>
       </Card>
@@ -104,7 +107,7 @@ export function CrmInsights({ L, brandId, branchId, onOpen, onDrill, src, preset
       <div className="grid grid-cols-12 gap-3">
         {/* 3) cohort */}
         <Card className="col-span-12 xl:col-span-7 p-5">
-          <SectionTitle>{L("ลูกค้ากลับมาซื้อซ้ำ (ตามเดือนที่ซื้อครั้งแรก)", "Return rate by first-purchase month", "按首购月复购率")} <HowToRead id="cohort" title={L("วิธีอ่านตารางนี้", "How to read", "如何阅读")} note={L("แต่ละแถว = ลูกค้าที่ซื้อครั้งแรกในเดือนนั้น · ช่อง \"เดือน N\" = % ที่กลับมาซื้ออีกครั้งในเดือนที่ N หลังซื้อครั้งแรก · สีม่วงเข้ม = กลับมาซื้อมาก · จุด · = ยังไม่ถึงเดือนนั้น", "Rows = first-purchase month; cells = % returning in month N", "")} legend={[{ color: "rgb(var(--c-brand) / .12)", label: L("อ่อน", "Light", "浅"), meaning: L("กลับมาน้อย", "Few return", "回购少") }, { color: "rgb(var(--c-brand) / .55)", label: L("เข้ม", "Dark", "深"), meaning: L("กลับมามาก", "Many return", "回购多") }]} /></SectionTitle>
+          <SectionTitle>{L("ลูกค้ากลับมาซื้อซ้ำ (ตามเดือนที่ซื้อครั้งแรก)", "Return rate by first-purchase month", "按首购月复购率")} <HowToRead id="cohort" title={L("วิธีอ่านตารางนี้", "How to read", "如何阅读")} note={L("แต่ละแถว = ลูกค้าที่ซื้อครั้งแรกในเดือนนั้น · ช่อง \"เดือน N\" = % ที่กลับมาซื้ออีกครั้งในเดือนที่ N หลังซื้อครั้งแรก · สีม่วงเข้ม = กลับมาซื้อมาก · จุด · = ยังไม่ถึงเดือนนั้น", "Rows = first-purchase month; cells = % returning in month N", "每行 = 当月首次购买的客户 · \"第N月\" = 首购后第N月回购的比例 · 深紫 = 回购多 · 圆点 · = 尚未到该月")} legend={[{ color: "rgb(var(--c-brand) / .12)", label: L("อ่อน", "Light", "浅"), meaning: L("กลับมาน้อย", "Few return", "回购少") }, { color: "rgb(var(--c-brand) / .55)", label: L("เข้ม", "Dark", "深"), meaning: L("กลับมามาก", "Many return", "回购多") }]} /></SectionTitle>
           <div className="overflow-auto mt-3">
             <table className="w-full text-xs">
               <thead><tr className="text-muted"><th className="text-left font-medium py-1.5">{L("ซื้อครั้งแรก", "First buy", "首购")}</th><th className="text-right font-medium px-2">{L("ลูกค้า", "Customers", "客户")}</th>
@@ -241,7 +244,7 @@ function Ring({ pct, tone, delay, t }: { pct: number; tone: string; delay: numbe
 function SegmentCard({ seg, x, share, spendShare, delay, L, onClick }: {
   seg: SegKey; x: Crm["rfm"][number]; share: number; spendShare: number; delay: number; L: L3; onClick: () => void;
 }) {
-  const M = SEGS[seg]; const I = M.icon;
+  const M = segs()[seg]; const I = M.icon;
   const n = useCountUp(x.n, delay);
   return (
     <button onClick={onClick}

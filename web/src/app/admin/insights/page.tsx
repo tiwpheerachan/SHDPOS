@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Wand2, Loader2, Send, Save, Trash2, Database, Table2, Boxes, Users, ReceiptText, Rows3, Sparkles, CheckCircle2, AlertTriangle, Search, FlaskConical, ShieldCheck, Lightbulb, LayoutGrid, Share2, X, Undo2, Redo2, FileDown, ListPlus, ChevronDown, ChevronUp, Filter as FilterIcon, LayoutTemplate, Wrench, MessageSquarePlus, Briefcase, Store, ShoppingBag, UserRound, Tag, CreditCard, Clock, Award, TrendingUp, Ban } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { tr } from "@/lib/i18n/tr";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
 import { useToast } from "@/components/toast-host";
@@ -38,8 +39,8 @@ import type { StockLevel } from "@/lib/types";
 type Saved = { id: string; name: string; mine: boolean; owner: string; shared: boolean; updated_at: string };
 type Sources = { keys: SrcKey[]; range: RangeKey; viewId?: string | null; grid?: GridState };
 const VIZ_LABEL: Record<Viz, string> = { kpi: "ตัวเลข KPI", kpi_top: "KPI หมวดเด่น", line: "เส้น", area: "พื้นที่", bar: "แท่ง", hbar: "แท่งนอน", stacked_bar: "แท่งซ้อน", bar100: "แท่ง 100%", donut: "วงกลม", table: "ตาราง", pivot: "ตารางไขว้", heatmap: "แผนที่ความร้อน", scatter: "กระจาย" };
-const RANGES: [RangeKey, string][] = [["7d", "7 วัน"], ["30d", "30 วัน"], ["mtd", "เดือนนี้"], ["ytd", "ปีนี้"], ["all", "ทั้งหมด"]];
-const filterText = (f: Filter) => (f.op === "is_null" ? "(ไม่ระบุ)" : dimLabel(f.value));
+const RANGES = (): [RangeKey, string][] => [["7d", tr("7 วัน", "7 days", "7天")], ["30d", tr("30 วัน", "30 days", "30天")], ["mtd", tr("เดือนนี้", "This month", "本月")], ["ytd", tr("ปีนี้", "This year", "今年")], ["all", tr("ทั้งหมด", "All", "全部")]];
+const filterText = (f: Filter) => (f.op === "is_null" ? tr("(ไม่ระบุ)", "(Unspecified)", "(未指定)") : dimLabel(f.value));
 
 export default function AiAssistantPage() {
   const { locale, L } = useI18n();
@@ -218,9 +219,9 @@ export default function AiAssistantPage() {
       const c = computeWidget(w, byId.get(w.query.dataset), globals);
       if ("error" in c) continue;
       const dims = c.cur.columns.filter((x) => x.kind === "dim"), ms = c.cur.columns.filter((x) => x.kind === "measure");
-      for (const r of c.cur.rows) for (const m of ms) rows.push({ card: w.title, group: dims.map((d) => dimLabel(r[d.key])).join(" · ") || "รวม", measure: m.label, value: String(r[m.key] ?? "") });
+      for (const r of c.cur.rows) for (const m of ms) rows.push({ card: w.title, group: dims.map((d) => dimLabel(r[d.key])).join(" · ") || L("รวม", "Total", "合计"), measure: m.label, value: String(r[m.key] ?? "") });
     }
-    downloadExcel(`${(dashName || "dashboard").replace(/[\\/:*?"<>|]/g, "-")}.xls`, [{ key: "card", label: "การ์ด" }, { key: "group", label: "กลุ่ม" }, { key: "measure", label: "ตัวชี้วัด" }, { key: "value", label: "ค่า" }], rows, dashName);
+    downloadExcel(`${(dashName || "dashboard").replace(/[\\/:*?"<>|]/g, "-")}.xls`, [{ key: "card", label: L("การ์ด", "Card", "卡片") }, { key: "group", label: L("กลุ่ม", "Group", "分组") }, { key: "measure", label: L("ตัวชี้วัด", "Measure", "指标") }, { key: "value", label: L("ค่า", "Value", "数值") }], rows, dashName);
   }
   // ภาพนิ่งสำหรับลิงก์สาธารณะ: ผลรวมของทุกการ์ด (ไม่มีข้อมูลรายแถว)
   const snapshot = () => (dash ? { name: dashName || dash.title, spec: dash, results: Object.fromEntries(dash.widgets.map((w) => [w.id, computeWidget(w, byId.get(w.query.dataset), globals)])) } : null);
@@ -342,7 +343,7 @@ export default function AiAssistantPage() {
             </select>
             {!view ? (
               <span className="inline-flex rounded-full border border-line bg-surface p-0.5">
-                {RANGES.map(([k, l]) => <button key={k} onClick={() => setRange(k)} className={`h-7 px-2.5 rounded-full ${range === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>)}
+                {RANGES().map(([k, l]) => <button key={k} onClick={() => setRange(k)} className={`h-7 px-2.5 rounded-full ${range === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>)}
               </span>
             ) : <span className="inline-flex items-center gap-1 text-muted"><Table2 size={12} />{L("ช่วงวันที่/ตัวกรองตามมุมมอง", "Using the view's dates/filters", "使用视图")}</span>}
             {sales.loading ? <span className="inline-flex items-center gap-1 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดยอดขาย…", "Loading sales…", "加载销售…")}</span> : null}
@@ -531,7 +532,7 @@ export default function AiAssistantPage() {
         <CardEditor w={w} ds={byId.get(w.query.dataset)} anchor={editing.rect} L={L} onClose={() => setEditing(null)}
           onPatch={(pt) => patchWidget(w.id, pt)}
           onAsk={(t) => { setEditing(null); void ask(L(`ปรับการ์ด “${w.title}”: ${t}`, `Adjust card “${w.title}”: ${t}`, `调整卡片“${w.title}”：${t}`), false); }}
-          onDuplicate={() => { const c = { ...w, id: `c${Date.now()}`, title: `${w.title} (สำเนา)` }; const idx = dash.widgets.findIndex((x) => x.id === w.id); const ws = [...dash.widgets]; ws.splice(idx + 1, 0, c); setDash(lintDashboard({ ...dash, widgets: ws }, datasets).dashboard); setEditing(null); }}
+          onDuplicate={() => { const c = { ...w, id: `c${Date.now()}`, title: `${w.title} ${L("(สำเนา)", "(copy)", "(副本)")}` }; const idx = dash.widgets.findIndex((x) => x.id === w.id); const ws = [...dash.widgets]; ws.splice(idx + 1, 0, c); setDash(lintDashboard({ ...dash, widgets: ws }, datasets).dashboard); setEditing(null); }}
           onRemove={() => { setDash({ ...dash, widgets: dash.widgets.filter((x) => x.id !== w.id) }); setEditing(null); }} />); })() : null}
       {drill ? <DrillDrawer ds={drill.ds} base={[...drill.base, ...drill.own]} crumbs={drill.crumbs} onClose={() => setDrill(null)}
         onApplyGlobal={(fs) => addGlobals(fs.filter((f) => !drill.base.includes(f)))} /> : null}

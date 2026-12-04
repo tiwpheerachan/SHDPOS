@@ -78,7 +78,7 @@ function ValuePicker({ datasets, field, label, rect, value, L, onApply, onClose 
         <div className="flex gap-1.5 mt-2">
           <button onClick={() => onApply([])} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px]">{L("ไม่กรอง", "All", "全部")}</button>
           <span className="flex-1" />
-          <button onClick={() => onApply([...sel])} className="h-8 px-3.5 rounded-lg bg-brand text-brandInk text-[11.5px]">{L(sel.size ? `ใช้ (${sel.size})` : "ใช้", "Apply", "应用")}</button>
+          <button onClick={() => onApply([...sel])} className="h-8 px-3.5 rounded-lg bg-brand text-brandInk text-[11.5px]">{L(sel.size ? `ใช้ (${sel.size})` : "ใช้", sel.size ? `Apply (${sel.size})` : "Apply", sel.size ? `应用 (${sel.size})` : "应用")}</button>
         </div>
       </div>
     </div>,

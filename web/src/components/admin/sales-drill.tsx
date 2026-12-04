@@ -23,8 +23,9 @@ export type DrillCtx = {
 };
 export type Line = { o: Order; amt: number; qty: number; brand: string; product: string; productLabel: string; saleType: string };
 
-const DIM_LABEL: Record<DrillDim, string> = { brand: "แบรนด์", branch: "สาขา", product: "สินค้า", person: "พนักงานขาย", channel: "ช่องทางขาย", payment: "วิธีชำระ", day: "วันที่", weekday: "วันในสัปดาห์", saleType: "ประเภทการขาย", source: "แหล่งข้อมูล" };
+const dimLabel = (d: DrillDim): string => ({ brand: tr("แบรนด์", "Brand", "品牌"), branch: tr("สาขา", "Branch", "门店"), product: tr("สินค้า", "Product", "商品"), person: tr("พนักงานขาย", "Salesperson", "销售员"), channel: tr("ช่องทางขาย", "Channel", "渠道"), payment: tr("วิธีชำระ", "Payment", "支付方式"), day: tr("วันที่", "Date", "日期"), weekday: tr("วันในสัปดาห์", "Weekday", "星期"), saleType: tr("ประเภทการขาย", "Sale type", "销售类型"), source: tr("แหล่งข้อมูล", "Source", "数据来源") } as Record<DrillDim, string>)[d];
 const WD = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+const WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], WD_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const NONE = "(ไม่ระบุ)";
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null);
 
@@ -84,12 +85,13 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
   const tc = totals(cur), tp = totals(prev), tAll = totals(allCur);
   const used = new Set(path.map((f) => f.dim));
   const labelOf = (d: DrillDim, k: string, raw?: string) => {
-    if (k === NONE) return NONE;
+    if (k === NONE) return tr(NONE, "(Unspecified)", "(未指定)");
     switch (d) {
       case "brand": return ctx.brandName(k); case "branch": return ctx.branchName(k); case "product": return raw ?? k;
       case "person": return ctx.personName(k); case "channel": return ctx.chanLabel(k); case "payment": return ctx.payLabel(k);
-      case "day": return new Date(`${k}T12:00:00+07:00`).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" });
-      case "weekday": return `วัน${WD[+k]}`; case "source": return k === "lark" ? "Lark (ระบบเดิม)" : "POS"; default: return k;
+      case "day": return new Date(`${k}T12:00:00+07:00`).toLocaleDateString(tr("th-TH", "en-GB", "zh-CN"), { weekday: "short", day: "numeric", month: "short" });
+      case "weekday": return tr(`วัน${WD[+k]}`, WD_EN[+k], WD_ZH[+k]); case "source": return k === "lark" ? tr("Lark (ระบบเดิม)", "Lark (legacy)", "Lark（旧系统）") : "POS";
+      case "saleType": return k === "ขายสินค้า" ? tr("ขายสินค้า", "Product sale", "商品销售") : k; default: return k;
     }
   };
 
@@ -111,17 +113,17 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
     if (!rows.length || !dim) return out;
     const byAmt = [...rows].sort((a, b) => b.amt - a.amt);
     const top = byAmt[0], share = tc.amt ? (top.amt / tc.amt) * 100 : 0;
-    out.push({ tone: "info", text: `มาจาก${DIM_LABEL[dim]} “${top.label}” มากที่สุด ${share.toFixed(0)}% (฿${formatCompact(top.amt)})` });
+    out.push({ tone: "info", text: tr(`มาจาก${dimLabel(dim)} “${top.label}” มากที่สุด ${share.toFixed(0)}% (฿${formatCompact(top.amt)})`, `Most from ${dimLabel(dim)} “${top.label}”: ${share.toFixed(0)}% (฿${formatCompact(top.amt)})`, `主要来自${dimLabel(dim)}“${top.label}”：${share.toFixed(0)}% (฿${formatCompact(top.amt)})`) });
     const top3 = byAmt.slice(0, 3).reduce((s, x) => s + x.amt, 0);
-    if (byAmt.length > 4) out.push({ tone: "info", text: `${DIM_LABEL[dim]} 3 อันดับแรกรวมกัน ${tc.amt ? ((top3 / tc.amt) * 100).toFixed(0) : 0}% จาก ${byAmt.length} รายการ${top3 / Math.max(1, tc.amt) > 0.8 ? " — กระจุกตัวสูง" : ""}` });
+    if (byAmt.length > 4) out.push({ tone: "info", text: (() => { const p3 = tc.amt ? ((top3 / tc.amt) * 100).toFixed(0) : 0, hi = top3 / Math.max(1, tc.amt) > 0.8; return tr(`${dimLabel(dim)} 3 อันดับแรกรวมกัน ${p3}% จาก ${byAmt.length} รายการ${hi ? " — กระจุกตัวสูง" : ""}`, `Top 3 ${dimLabel(dim)}: ${p3}% of ${byAmt.length} items${hi ? " — highly concentrated" : ""}`, `前 3 名${dimLabel(dim)}合计 ${p3}%（共 ${byAmt.length} 项）${hi ? " — 高度集中" : ""}`); })() });
     const diff = tc.amt - tp.amt;
     if (tp.amt > 0 && dim !== "day") {
       const ch = rows.map((r) => ({ ...r, d: r.amt - r.prev })).sort((a, b) => (diff >= 0 ? b.d - a.d : a.d - b.d));
       const drv = ch[0];
-      if (drv && Math.abs(drv.d) > Math.abs(diff) * 0.2) out.push({ tone: diff >= 0 ? "up" : "down", text: `ยอด${diff >= 0 ? "เพิ่ม" : "ลด"} ฿${formatCompact(Math.abs(diff))} เทียบช่วงก่อน — มาจาก “${drv.label}” มากสุด (${drv.d >= 0 ? "+" : "−"}฿${formatCompact(Math.abs(drv.d))})` });
+      if (drv && Math.abs(drv.d) > Math.abs(diff) * 0.2) out.push({ tone: diff >= 0 ? "up" : "down", text: tr(`ยอด${diff >= 0 ? "เพิ่ม" : "ลด"} ฿${formatCompact(Math.abs(diff))} เทียบช่วงก่อน — มาจาก “${drv.label}” มากสุด (${drv.d >= 0 ? "+" : "−"}฿${formatCompact(Math.abs(drv.d))})`, `Sales ${diff >= 0 ? "up" : "down"} ฿${formatCompact(Math.abs(diff))} vs previous period — mostly from “${drv.label}” (${drv.d >= 0 ? "+" : "−"}฿${formatCompact(Math.abs(drv.d))})`, `销售额较上期${diff >= 0 ? "增加" : "减少"} ฿${formatCompact(Math.abs(diff))} — 主要来自“${drv.label}” (${drv.d >= 0 ? "+" : "−"}฿${formatCompact(Math.abs(drv.d))})`) });
     }
     const aovP = pct(tc.aov, tp.aov), billP = pct(tc.bills, tp.bills);
-    if (aovP != null && billP != null && Math.abs(aovP - billP) > 10) out.push({ tone: "info", text: billP < aovP ? `บิลเฉลี่ย ${aovP >= 0 ? "+" : ""}${aovP.toFixed(0)}% แต่จำนวนบิล ${billP >= 0 ? "+" : ""}${billP.toFixed(0)}% — ลูกค้าน้อยลงแต่ซื้อต่อบิลมากขึ้น` : `จำนวนบิล ${billP >= 0 ? "+" : ""}${billP.toFixed(0)}% แต่บิลเฉลี่ย ${aovP >= 0 ? "+" : ""}${aovP.toFixed(0)}% — ขายได้บ่อยขึ้นแต่บิลเล็กลง` });
+    if (aovP != null && billP != null && Math.abs(aovP - billP) > 10) out.push({ tone: "info", text: (() => { const a = `${aovP >= 0 ? "+" : ""}${aovP.toFixed(0)}%`, b = `${billP >= 0 ? "+" : ""}${billP.toFixed(0)}%`; return billP < aovP ? tr(`บิลเฉลี่ย ${a} แต่จำนวนบิล ${b} — ลูกค้าน้อยลงแต่ซื้อต่อบิลมากขึ้น`, `Avg bill ${a} but bill count ${b} — fewer customers, bigger baskets`, `客单价 ${a}，但单数 ${b} — 顾客减少但每单购买更多`) : tr(`จำนวนบิล ${b} แต่บิลเฉลี่ย ${a} — ขายได้บ่อยขึ้นแต่บิลเล็กลง`, `Bill count ${b} but avg bill ${a} — more frequent sales, smaller bills`, `单数 ${b}，但客单价 ${a} — 成交更频繁但单额变小`); })() });
     return out;
   }, [rows, dim, tc, tp]);
 
@@ -154,8 +156,8 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
             <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
           </div>
           <div className="grid grid-cols-4 gap-2 mt-3">
-            {[["ยอดขาย", `฿${formatCompact(tc.amt)}`, d, tAll.amt ? `${((tc.amt / tAll.amt) * 100).toFixed(1)}% ของทั้งหมด` : ""], ["บิล", formatInt(tc.bills), pct(tc.bills, tp.bills), ""],
-              ["บิลเฉลี่ย", `฿${formatCompact(tc.aov)}`, pct(tc.aov, tp.aov), ""], ["ชิ้น", formatInt(tc.qty), pct(tc.qty, tp.qty), ""]].map(([l, v, dd, sub]) => (
+            {[[tr("ยอดขาย", "Sales", "销售额"), `฿${formatCompact(tc.amt)}`, d, tAll.amt ? tr(`${((tc.amt / tAll.amt) * 100).toFixed(1)}% ของทั้งหมด`, `${((tc.amt / tAll.amt) * 100).toFixed(1)}% of total`, `占总额 ${((tc.amt / tAll.amt) * 100).toFixed(1)}%`) : ""], [tr("บิล", "Bills", "单数"), formatInt(tc.bills), pct(tc.bills, tp.bills), ""],
+              [tr("บิลเฉลี่ย", "Avg bill", "客单价"), `฿${formatCompact(tc.aov)}`, pct(tc.aov, tp.aov), ""], [tr("ชิ้น", "Units", "件数"), formatInt(tc.qty), pct(tc.qty, tp.qty), ""]].map(([l, v, dd, sub]) => (
               <div key={l as string} className="rounded-xl bg-surface2/70 px-3 py-2">
                 <p className="text-[10.5px] text-muted">{l as string}</p><p className="text-[17px] font-semibold tnum leading-tight">{v as string}</p>
                 <p className="text-[10.5px] tnum">{dd == null ? <span className="text-muted">{tr("ไม่มีช่วงก่อน", "No previous period", "无上期")}</span> : <span className={(dd as number) >= 0 ? "text-ok" : "text-danger"}>{(dd as number) >= 0 ? "+" : ""}{(dd as number).toFixed(1)}%</span>} {sub ? <span className="text-muted">· {sub as string}</span> : null}</p>
@@ -180,7 +182,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
             <div className="rounded-2xl bg-surface border border-line p-4">
               <div className="flex items-center gap-1.5 flex-wrap mb-3">
                 <span className="text-xs text-muted mr-1">{tr("แยกตาม", "Break down by", "按")}</span>
-                {options.map((x) => <button key={x.d} onClick={() => setPick(x.d)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${x.d === dim ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/40"}`}>{DIM_LABEL[x.d]} <span className="opacity-60">{x.m.size}</span></button>)}
+                {options.map((x) => <button key={x.d} onClick={() => setPick(x.d)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${x.d === dim ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/40"}`}>{dimLabel(x.d)} <span className="opacity-60">{x.m.size}</span></button>)}
               </div>
               <ul className="space-y-1">
                 {rows.slice(0, 40).map((r) => {
@@ -191,10 +193,10 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
                         <span className="flex items-center gap-2 text-xs">
                           {dim === "product" && r.k !== "(ไม่ระบุ)" && !r.k.startsWith("name:") ? <span className="w-7 h-7 rounded-md overflow-hidden border border-line shrink-0"><SkuImage sku={r.k} iconSize={12} className="w-full h-full" /></span> : null}
                           <span className="flex-1 min-w-0 truncate font-medium group-hover:text-brand" title={r.label}>{r.label}</span>
-                          <span className="tnum text-muted w-14 text-right">{formatInt(r.bills)} บิล</span>
+                          <span className="tnum text-muted w-14 text-right">{formatInt(r.bills)} {tr("บิล", "bills", "单")}</span>
                           <span className="tnum font-semibold w-16 text-right">฿{formatCompact(r.amt)}</span>
                           <span className="tnum w-11 text-right text-muted">{tc.amt ? ((r.amt / tc.amt) * 100).toFixed(0) : 0}%</span>
-                          <span className={`tnum w-14 text-right ${dd == null ? "text-muted" : dd >= 0 ? "text-ok" : "text-danger"}`}>{dd == null ? "ใหม่" : `${dd >= 0 ? "+" : ""}${dd.toFixed(0)}%`}</span>
+                          <span className={`tnum w-14 text-right ${dd == null ? "text-muted" : dd >= 0 ? "text-ok" : "text-danger"}`}>{dd == null ? tr("ใหม่", "New", "新") : `${dd >= 0 ? "+" : ""}${dd.toFixed(0)}%`}</span>
                           <ChevronRight size={13} className="text-muted opacity-0 group-hover:opacity-100" />
                         </span>
                         <span className="block h-1.5 mt-1 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-[rgb(var(--chart-1))]/70" style={{ width: `${(r.amt / max) * 100}%` }} /></span>
@@ -203,17 +205,17 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
                   );
                 })}
               </ul>
-              {rows.length > 40 ? <p className="text-[11px] text-muted mt-2">แสดง 40 จาก {rows.length} รายการ</p> : null}
+              {rows.length > 40 ? <p className="text-[11px] text-muted mt-2">{tr(`แสดง 40 จาก ${rows.length} รายการ`, `Showing 40 of ${rows.length}`, `显示 40 / ${rows.length} 项`)}</p> : null}
             </div>
           ) : <p className="text-xs text-muted text-center py-2">{tr("เจาะลงถึงระดับละเอียดสุดแล้ว — ดูบิลด้านล่าง", "Deepest level reached — see bills below", "已到最细层级 — 见下方单据")}</p>}
 
           <div className="rounded-2xl bg-surface border border-line p-4">
-            <p className="text-xs font-semibold mb-2">{tr("บิลที่ประกอบเป็นตัวเลขนี้", "Bills behind this number", "构成此数字的单据")} <span className="font-normal text-muted">({formatInt(tc.bills)} บิล{tc.bills > 40 ? " · แสดง 40 บิลยอดสูงสุด" : ""})</span></p>
+            <p className="text-xs font-semibold mb-2">{tr("บิลที่ประกอบเป็นตัวเลขนี้", "Bills behind this number", "构成此数字的单据")} <span className="font-normal text-muted">({formatInt(tc.bills)} {tr("บิล", "bills", "单")}{tc.bills > 40 ? tr(" · แสดง 40 บิลยอดสูงสุด", " · showing top 40 bills", " · 显示金额最高的 40 单") : ""})</span></p>
             <table className="w-full text-xs">
               <thead><tr className="text-muted border-b border-line"><th className="text-left font-medium py-1.5">{tr("วันที่", "Date", "日期")}</th><th className="text-left font-medium py-1.5">{tr("เลขบิล", "Bill no.", "单号")}</th><th className="text-left font-medium py-1.5">{tr("สาขา", "Branch", "门店")}</th><th className="text-left font-medium py-1.5">{tr("พนักงาน", "Staff", "员工")}</th><th className="text-right font-medium py-1.5">{tr("ยอดส่วนนี้", "This portion", "此部分金额")}</th></tr></thead>
               <tbody>{bills.map(({ o, amt }) => (
                 <tr key={o.id} className="border-b border-line/50">
-                  <td className="py-1.5 whitespace-nowrap">{new Date(`${bkkDay(saleAt(o))}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</td>
+                  <td className="py-1.5 whitespace-nowrap">{new Date(`${bkkDay(saleAt(o))}T12:00:00+07:00`).toLocaleDateString(tr("th-TH", "en-GB", "zh-CN"), { day: "numeric", month: "short" })}</td>
                   <td className="py-1.5">{noLinks ? <span className="font-mono">{o.order_no}</span> : o.source === "lark" ? <button onClick={() => setLarkBill(o)} className="font-mono text-brand hover:underline">{o.order_no}</button> : <a href={`/admin/sales?tab=bills&bill=${encodeURIComponent(o.order_no)}`} target="_blank" rel="noreferrer" className="font-mono text-brand hover:underline inline-flex items-center gap-1">{o.order_no}<ExternalLink size={10} /></a>} <span className="text-[10px] text-muted">{o.source === "lark" ? "Lark" : "POS"}</span></td>
                   <td className="py-1.5 max-w-[160px] truncate">{ctx.branchName(o.branch_id)}</td>
                   <td className="py-1.5 max-w-[110px] truncate">{ctx.personName(keyOf({ o } as Line, "person"))}</td>

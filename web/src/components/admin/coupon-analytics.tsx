@@ -357,7 +357,7 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
             <Input value={fProduct} onChange={(e) => setFProduct(e.target.value)} placeholder={L("เช่น A510, เมมโมรี่", "e.g. A510", "如 A510")} className="h-10 w-full" />
           </div>
           <div>
-            <p className="text-xs font-medium text-muted mb-1.5">{L("ส่วนลดขั้นต่ำ (บาท)", "Min discount (฿)", "最低折扣")}</p>
+            <p className="text-xs font-medium text-muted mb-1.5">{L("ส่วนลดขั้นต่ำ (บาท)", "Min discount (฿)", "最低折扣（฿）")}</p>
             <Input type="number" min={0} value={fMinDiscount} onChange={(e) => setFMinDiscount(e.target.value)} placeholder="0" className="h-10 w-40" />
           </div>
           <div className="flex gap-2 pt-1">

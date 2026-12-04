@@ -169,7 +169,7 @@ export function BulkActivateDrawer({ rows, brands, categories, canPrice, onClose
 
         <div className="border-t border-line bg-surface px-5 py-3 space-y-2">
           {result ? <div className={`rounded-xl px-3 py-2 text-[12.5px] ${result.failed.length ? "bg-warn/10" : "bg-ok/10"}`}>
-            <p className="font-semibold">{L(`สำเร็จ ${formatInt(result.ok)} รายการ${result.prices ? ` · ตั้งราคา ${formatInt(result.prices)} รายการ (ย้อนกลับได้ที่ ประวัติราคา)` : ""}${result.failed.length ? ` · ไม่สำเร็จ ${formatInt(result.failed.length)}` : ""}`, `${formatInt(result.ok)} done${result.prices ? ` · ${formatInt(result.prices)} prices set` : ""}${result.failed.length ? ` · ${formatInt(result.failed.length)} failed` : ""}`, `成功 ${formatInt(result.ok)}`)}</p>
+            <p className="font-semibold">{L(`สำเร็จ ${formatInt(result.ok)} รายการ${result.prices ? ` · ตั้งราคา ${formatInt(result.prices)} รายการ (ย้อนกลับได้ที่ ประวัติราคา)` : ""}${result.failed.length ? ` · ไม่สำเร็จ ${formatInt(result.failed.length)}` : ""}`, `${formatInt(result.ok)} done${result.prices ? ` · ${formatInt(result.prices)} prices set` : ""}${result.failed.length ? ` · ${formatInt(result.failed.length)} failed` : ""}`, `成功 ${formatInt(result.ok)} 项${result.prices ? ` · 已设价 ${formatInt(result.prices)} 项` : ""}${result.failed.length ? ` · 失败 ${formatInt(result.failed.length)}` : ""}`)}</p>
             {result.failed.length ? <ul className="mt-1 max-h-28 overflow-auto text-[11.5px] text-muted">{result.failed.slice(0, 50).map((f, i) => <li key={i}><span className="font-mono">{f.sku}</span> — {f.error}</li>)}</ul> : null}
           </div> : null}
           {err ? <p className="text-[12px] text-danger">{err}</p> : null}

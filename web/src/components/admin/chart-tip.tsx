@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Info } from "lucide-react";
+import { tr } from "@/lib/i18n/tr";
 
 export type TipContent = {
   title: string;
@@ -84,8 +85,8 @@ export function TipLayer() {
       {c.note ? <p className="mt-2 pt-2 border-t border-line/70 text-[11.5px] text-muted leading-relaxed">{c.note}</p> : null}
       {s.run ? (
         s.touch
-          ? <button onClick={() => { const run = s.run; set(null); run?.(); }} className="mt-2.5 w-full h-8 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center justify-center gap-1">{c.action ?? "ดูรายละเอียด"}<ArrowRight size={12} /></button>
-          : <p className="mt-2 text-[11px] text-muted flex items-center gap-1"><ArrowRight size={11} />{c.action ?? "คลิกเพื่อดูรายละเอียด"}</p>
+          ? <button onClick={() => { const run = s.run; set(null); run?.(); }} className="mt-2.5 w-full h-8 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center justify-center gap-1">{c.action ?? tr("ดูรายละเอียด", "View details", "查看详情")}<ArrowRight size={12} /></button>
+          : <p className="mt-2 text-[11px] text-muted flex items-center gap-1"><ArrowRight size={11} />{c.action ?? tr("คลิกเพื่อดูรายละเอียด", "Click for details", "点击查看详情")}</p>
       ) : null}
     </div>,
     document.body,

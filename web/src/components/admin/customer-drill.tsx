@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Loader2, ChevronRight, FileDown, ListPlus, Check, Phone, ArrowLeft } from "lucide-react";
 import { formatCompact, formatInt } from "@/lib/money";
+import { tr } from "@/lib/i18n/tr";
 import { downloadExcel } from "@/lib/export";
 import { useToast } from "@/components/toast-host";
 import { CountUp, useArmed, EASE } from "@/components/admin/motion";
@@ -23,7 +24,12 @@ type Person = { id: string; name: string; phone: string | null; spend: number; b
 type Res = { all: number; n: number; spend: number; bills: number; repeat: number; corp: number; avg_rec: number | null; active90: number; groups: Group[]; people: Person[] };
 
 const TH_M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const mLabel = (m: string) => (/^\d{4}-\d{2}$/.test(m) ? `${TH_M[+m.slice(5) - 1]} ${String(+m.slice(0, 4) + 543).slice(2)}` : m);
+const EN_M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const mLabel = (m: string) => {
+  if (!/^\d{4}-\d{2}$/.test(m)) return m;
+  const mi = +m.slice(5) - 1, y = +m.slice(0, 4);
+  return tr(`${TH_M[mi]} ${String(y + 543).slice(2)}`, `${EN_M[mi]} ${String(y).slice(2)}`, `${y}年${mi + 1}月`);
+};
 const DIM_ORDER: DrillDim[] = ["rfm", "seg4", "brand", "branch", "rec_band", "spend_band", "bills_band", "staff", "month", "cohort", "corp", "source"];
 
 export function dimName(L: L3, d: DrillDim) {

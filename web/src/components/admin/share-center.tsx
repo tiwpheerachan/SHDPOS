@@ -116,7 +116,7 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
     await act({ action: "create", kind, id, label, mode, days: exp === "never" ? null : Number(exp), snapshot: snap });
     setLabel(""); setBusy(false);
   };
-  const STATUS = { active: ["ใช้งานอยู่", "bg-ok/12 text-ok"], disabled: ["ปิดใช้แล้ว", "bg-surface2 text-muted"], expired: ["หมดอายุ", "bg-warn/15 text-warn"] } as const;
+  const STATUS = { active: [tr("ใช้งานอยู่", "Active", "使用中"), "bg-ok/12 text-ok"], disabled: [tr("ปิดใช้แล้ว", "Disabled", "已停用"), "bg-surface2 text-muted"], expired: [tr("หมดอายุ", "Expired", "已过期"), "bg-warn/15 text-warn"] } as const;
   return (
     <div className="space-y-4">
       {!publicPath ? <p className="text-xs text-muted rounded-xl bg-surface2 px-3 py-2.5">{tr("หน้านี้ยังไม่มีหน้าแสดงผลสาธารณะ — แชร์ให้คนในระบบได้ที่แท็บ “ใครเห็นได้” แล้วส่งลิงก์ภายใน (?view=)", "This page has no public renderer yet — share with people in the system instead", "此页暂无公开页面")}</p>
@@ -138,7 +138,7 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-muted inline-flex items-center gap-1"><CalendarClock size={12} />{tr("หมดอายุ", "Expires", "到期")}</span>
             <select value={exp} onChange={(e) => setExp(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs">
-              {[["1", "1 วัน"], ["7", "7 วัน"], ["30", "30 วัน"], ["90", "90 วัน"], ["365", "1 ปี"], ["never", "ไม่หมดอายุ"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {[["1", tr("1 วัน", "1 day", "1 天")], ["7", tr("7 วัน", "7 days", "7 天")], ["30", tr("30 วัน", "30 days", "30 天")], ["90", tr("90 วัน", "90 days", "90 天")], ["365", tr("1 ปี", "1 year", "1 年")], ["never", tr("ไม่หมดอายุ", "Never", "永不过期")]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             <button onClick={() => void create()} disabled={busy} className="ml-auto h-8 px-4 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-60">{busy ? <Loader2 size={12} className="animate-spin" /> : <Globe size={12} />}{tr("สร้างลิงก์", "Create link", "创建链接")}</button>
           </div>
@@ -187,12 +187,12 @@ function LinksTab({ d, kind, id, publicPath, snapshot, act }: { d: Data; kind: S
 }
 
 const ACTION: Record<string, (d: Record<string, unknown>) => string> = {
-  link_created: (d) => tr(`สร้างลิงก์${d.label ? ` “${d.label}”` : ""} (${d.mode === "snapshot" ? "ภาพนิ่ง" : "ข้อมูลสด"} · ${d.expires_at ? `หมดอายุ ${fmt(String(d.expires_at), false)}` : "ไม่หมดอายุ"})`, `Created link${d.label ? ` “${d.label}”` : ""}`, "创建链接"),
-  link_disabled: (d) => tr(`ปิดใช้ลิงก์${d.label ? ` “${d.label}”` : ""}`, "Disabled a link", "停用链接"),
-  link_enabled: (d) => tr(`เปิดใช้ลิงก์${d.label ? ` “${d.label}”` : ""} อีกครั้ง`, "Re-enabled a link", "重新启用链接"),
-  link_expiry_changed: (d) => tr(`เปลี่ยนวันหมดอายุ${d.label ? ` “${d.label}”` : ""} → ${d.expires_at ? fmt(String(d.expires_at), false) : "ไม่หมดอายุ"}`, "Changed expiry", "更改到期"),
-  link_renamed: (d) => tr(`เปลี่ยนชื่อผู้ถือลิงก์ “${d.from ?? "-"}” → “${d.to ?? "-"}”`, "Renamed link holder", "重命名持有者"),
-  link_deleted: (d) => tr(`ลบลิงก์${d.label ? ` “${d.label}”` : ""}`, "Deleted a link", "删除链接"),
+  link_created: (d) => tr(`สร้างลิงก์${d.label ? ` “${d.label}”` : ""} (${d.mode === "snapshot" ? "ภาพนิ่ง" : "ข้อมูลสด"} · ${d.expires_at ? `หมดอายุ ${fmt(String(d.expires_at), false)}` : "ไม่หมดอายุ"})`, `Created link${d.label ? ` “${d.label}”` : ""} (${d.mode === "snapshot" ? "snapshot" : "live data"} · ${d.expires_at ? `expires ${fmt(String(d.expires_at), false)}` : "no expiry"})`, `创建链接${d.label ? `“${d.label}”` : ""}（${d.mode === "snapshot" ? "快照" : "实时数据"} · ${d.expires_at ? `到期 ${fmt(String(d.expires_at), false)}` : "永不过期"}）`),
+  link_disabled: (d) => tr(`ปิดใช้ลิงก์${d.label ? ` “${d.label}”` : ""}`, `Disabled link${d.label ? ` “${d.label}”` : ""}`, `停用链接${d.label ? `“${d.label}”` : ""}`),
+  link_enabled: (d) => tr(`เปิดใช้ลิงก์${d.label ? ` “${d.label}”` : ""} อีกครั้ง`, `Re-enabled link${d.label ? ` “${d.label}”` : ""}`, `重新启用链接${d.label ? `“${d.label}”` : ""}`),
+  link_expiry_changed: (d) => tr(`เปลี่ยนวันหมดอายุ${d.label ? ` “${d.label}”` : ""} → ${d.expires_at ? fmt(String(d.expires_at), false) : "ไม่หมดอายุ"}`, `Changed expiry${d.label ? ` “${d.label}”` : ""} → ${d.expires_at ? fmt(String(d.expires_at), false) : "never"}`, `更改到期${d.label ? `“${d.label}”` : ""} → ${d.expires_at ? fmt(String(d.expires_at), false) : "永不过期"}`),
+  link_renamed: (d) => tr(`เปลี่ยนชื่อผู้ถือลิงก์ “${d.from ?? "-"}” → “${d.to ?? "-"}”`, `Renamed link holder “${d.from ?? "-"}” → “${d.to ?? "-"}”`, `重命名链接持有者“${d.from ?? "-"}” → “${d.to ?? "-"}”`),
+  link_deleted: (d) => tr(`ลบลิงก์${d.label ? ` “${d.label}”` : ""}`, `Deleted link${d.label ? ` “${d.label}”` : ""}`, `删除链接${d.label ? `“${d.label}”` : ""}`),
   shared_team_on: () => tr("แชร์ให้ทีม", "Shared with team", "共享给团队"),
   shared_team_off: () => tr("เลิกแชร์ให้ทีม", "Stopped team sharing", "取消团队共享"),
   people_added: (d) => tr(`แชร์ให้ ${(d.names as string[] | undefined)?.join(", ") ?? ""}`, `Shared with ${(d.names as string[] | undefined)?.join(", ") ?? ""}`, "共享给"),

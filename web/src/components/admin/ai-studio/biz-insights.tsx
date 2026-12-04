@@ -56,7 +56,7 @@ export function BizInsights({ ds, globals, L, onFilter, onAsk }: { ds: Dataset |
       if (moves.length < 2) continue;
       const up = [...moves].sort((a, b) => b.d - a.d)[0], dn = [...moves].sort((a, b) => a.d - b.d)[0];
       if (up.d > 0) out.push({ icon: TrendingUp, tone: "good", title: L(`${label}ที่ดึงยอดขึ้นมากสุด: ${up.name}`, `Top gaining ${label}: ${up.name}`, `增长最多的${label}：${up.name}`),
-        body: L(`+${fmt(up.d)} (${sgn(pct(up.c, up.p))})${total > 0 ? (up.d > total ? ` — มากกว่ายอดเพิ่มสุทธิทั้งหมด (${fmt(total)}) เพราะมี${label}อื่นที่ลดลง` : ` = ${Math.round((up.d / total) * 100)}% ของยอดที่เพิ่มทั้งหมด`) : total < 0 ? " — ช่วยพยุงยอดรวมที่ลดลง" : ""}`, `+${fmt(up.d)} (${sgn(pct(up.c, up.p))})`, `+${fmt(up.d)}ï¼${sgn(pct(up.c, up.p))}ï¼`), filter: { field: k, op: "eq", value: up.name } });
+        body: L(`+${fmt(up.d)} (${sgn(pct(up.c, up.p))})${total > 0 ? (up.d > total ? ` — มากกว่ายอดเพิ่มสุทธิทั้งหมด (${fmt(total)}) เพราะมี${label}อื่นที่ลดลง` : ` = ${Math.round((up.d / total) * 100)}% ของยอดที่เพิ่มทั้งหมด`) : total < 0 ? " — ช่วยพยุงยอดรวมที่ลดลง" : ""}`, `+${fmt(up.d)} (${sgn(pct(up.c, up.p))})${total > 0 ? (up.d > total ? ` — more than the total net gain (${fmt(total)}) because other ${label.toLowerCase()}s declined` : ` = ${Math.round((up.d / total) * 100)}% of the total gain`) : total < 0 ? " — cushioned the overall decline" : ""}`, `+${fmt(up.d)}（${sgn(pct(up.c, up.p))}）${total > 0 ? (up.d > total ? ` — 超过全部净增长（${fmt(total)}），因为其他${label}下滑` : ` = 占全部增长的 ${Math.round((up.d / total) * 100)}%`) : total < 0 ? " — 缓解了整体下滑" : ""}`), filter: { field: k, op: "eq", value: up.name } });
       if (dn.d < 0) out.push({ icon: TrendingDown, tone: "warn", title: L(`${label}ที่ยอดหายมากสุด: ${dn.name}`, `Biggest drop ${label}: ${dn.name}`, `下滑最多的${label}：${dn.name}`),
         body: L(`−${fmt(-dn.d)} (${sgn(pct(dn.c, dn.p))}) — ควรดูสาเหตุ`, `−${fmt(-dn.d)} (${sgn(pct(dn.c, dn.p))})`, `−${fmt(-dn.d)}（${sgn(pct(dn.c, dn.p))}）— 需查原因`), filter: { field: k, op: "eq", value: dn.name },
         ask: L(`ทำไม${label} ${dn.name} ยอดลด ${sgn(pct(dn.c, dn.p))} เทียบช่วงก่อน`, `Why did ${dn.name} drop?`, `为什么 ${dn.name} 下滑？`) });
@@ -72,7 +72,7 @@ export function BizInsights({ ds, globals, L, onFilter, onAsk }: { ds: Dataset |
     const br = [...by.branch.entries()].map(([n, [c]]) => ({ n, c })).filter((x) => x.c > 0).sort((a, b) => b.c - a.c);
     if (br.length >= 5) { const top3 = br.slice(0, 3).reduce((s, x) => s + x.c, 0) / cur.net * 100;
       out.push({ icon: PieChart, tone: top3 >= 50 ? "warn" : "info", title: L(`3 สาขาแรกทำยอด ${top3.toFixed(0)}%`, `Top 3 branches = ${top3.toFixed(0)}%`, `前 3 家门店占 ${top3.toFixed(0)}%`),
-        body: L(`${br.slice(0, 3).map((x) => x.n).join(", ")}${top3 >= 50 ? " — ยอดพึ่งพาไม่กี่สาขา" : ""}`, br.slice(0, 3).map((x) => x.n).join(", "), br.slice(0, 3).map((x) => x.n).join("ã")) }); }
+        body: L(`${br.slice(0, 3).map((x) => x.n).join(", ")}${top3 >= 50 ? " — ยอดพึ่งพาไม่กี่สาขา" : ""}`, `${br.slice(0, 3).map((x) => x.n).join(", ")}${top3 >= 50 ? " — sales rely on a few branches" : ""}`, `${br.slice(0, 3).map((x) => x.n).join("、")}${top3 >= 50 ? " — 销售依赖少数门店" : ""}`) }); }
     // 5) วันในสัปดาห์ (เฉลี่ยต่อวัน)
     const wds = [...wd.entries()].map(([w, [n, days]]) => ({ w, avg: n / Math.max(1, days.size) })).filter((x) => x.w);
     if (wds.length >= 5) { const s = [...wds].sort((a, b) => b.avg - a.avg); const best = s[0], worst = s[s.length - 1];

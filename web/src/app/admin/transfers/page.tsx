@@ -246,12 +246,12 @@ export default function AdminTransfersPage() {
       const p = products.find((x) => x.id === info.product!.id) || products.find((x) => x.sku === info.product!.sku);
       if (p) {
         // ── จอง SN กลาง: กันเครื่องเดียวถูกโอน/ขายซ้ำ ──
-        if (info.status === "sold") { setAddQ(""); return void toast.push({ tone: "danger", title: L(`SN นี้ขายออกไปแล้ว${info.soldInfo?.orderNo ? ` · ${info.soldInfo.orderNo}` : ""}`, "This SN is already sold", "该SN已售出") }); }
+        if (info.status === "sold") { setAddQ(""); return void toast.push({ tone: "danger", title: L(`SN นี้ขายออกไปแล้ว${info.soldInfo?.orderNo ? ` · ${info.soldInfo.orderNo}` : ""}`, `This SN is already sold${info.soldInfo?.orderNo ? ` · ${info.soldInfo.orderNo}` : ""}`, `该SN已售出${info.soldInfo?.orderNo ? ` · ${info.soldInfo.orderNo}` : ""}`) }); }
         if (info.status === "in_transit") { setAddQ(""); return void toast.push({ tone: "danger", title: L("SN นี้กำลังอยู่ระหว่างโอนในใบอื่นแล้ว", "This SN is already in transit", "该SN已在途") }); }
         if (p.track_serial && lines.find((x) => x.product_id === p.id)?.serials.includes(up)) { setAddQ(""); return void toast.push({ tone: "warn", title: L("SN นี้อยู่ในบิลนี้แล้ว", "SN already in this bill", "已在单中") }); }
-        if (p.track_serial && info.status === "in_stock" && info.currentBranchId && info.currentBranchId !== from) { toast.push({ tone: "warn", title: L(`⚠ SN นี้อยู่ที่ ${bName(info.currentBranchId)} ไม่ใช่ต้นทาง — ตรวจสอบ`, `SN is at ${bName(info.currentBranchId)}, not source`, "不在源店") }); }
+        if (p.track_serial && info.status === "in_stock" && info.currentBranchId && info.currentBranchId !== from) { toast.push({ tone: "warn", title: L(`⚠ SN นี้อยู่ที่ ${bName(info.currentBranchId)} ไม่ใช่ต้นทาง — ตรวจสอบ`, `⚠ SN is at ${bName(info.currentBranchId)}, not the source — please check`, `⚠ 该SN位于 ${bName(info.currentBranchId)}，不在调出门店 — 请核查`) }); }
         addLine(p.id, p.track_serial ? code : undefined);
-        setAddQ(""); toast.push({ tone: "ok", title: L(`เพิ่ม ${p.name_th}${p.track_serial ? ` · SN ${up}` : ""}`, `Added ${p.name_th}`, "已添加") }); return;
+        setAddQ(""); toast.push({ tone: "ok", title: L(`เพิ่ม ${p.name_th}${p.track_serial ? ` · SN ${up}` : ""}`, `Added ${p.name_th}${p.track_serial ? ` · SN ${up}` : ""}`, `已添加 ${p.name_th}${p.track_serial ? ` · SN ${up}` : ""}`) }); return;
       }
     }
     toast.push({ tone: "warn", title: L("ไม่พบสินค้าจากรหัส/SN นี้", "No product for this code/SN", "未找到") });
@@ -1277,7 +1277,7 @@ export default function AdminTransfersPage() {
               ) : null}
             </>
           )}
-          <p className="text-[11px] text-muted flex items-center gap-1.5"><CircleAlert size={12} /> {L("ส่งคำขอแล้ว สาขาต้นทางจะเห็นใน \"รอฉันทำ\" และกดอนุมัติเพื่อเริ่มโอน", "Source branch sees it in \"My queue\" and approves to start the transfer", "源店将在\"待我处理\"中审批")}</p>
+          <p className="text-[11px] text-muted flex items-center gap-1.5"><CircleAlert size={12} /> {L("ส่งคำขอแล้ว สาขาต้นทางจะเห็นใน \"รอฉันทำ\" และกดอนุมัติเพื่อเริ่มโอน", "Request sent. The source branch will see it in \"My queue\" and approve to start the transfer", "已提交申请，调出门店将在\"待我处理\"中看到并审批后开始调拨")}</p>
         </div>
       </Drawer>
 

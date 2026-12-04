@@ -1,4 +1,5 @@
 "use client";
+import { tr } from "@/lib/i18n/tr";
 import { tx } from "@/lib/ai/studio/i18n";
 // =====================================================================
 // ตารางข้อมูลแบบ Excel (แท็บ "ตารางข้อมูล" ในหน้าผู้ช่วย AI) — ดูข้อมูลจริงที่อยู่หลังแดชบอร์ด
@@ -20,7 +21,7 @@ const PER = 100;
 const show = (v: unknown, f: Field) => {
   if (v === null || v === undefined || v === "") return "—";
   if (f.type === "number") { const n = Number(v); return f.unit === "thb" ? `฿${n.toLocaleString("th-TH", { maximumFractionDigits: 2 })}` : n.toLocaleString("th-TH", { maximumFractionDigits: 2 }); }
-  if (f.type === "boolean") return v ? "ใช่" : "ไม่";
+  if (f.type === "boolean") return v ? tr("ใช่", "Yes", "是") : tr("ไม่", "No", "否");
   return String(v).replace(/^\d-(?=\D)/, "");
 };
 
@@ -111,7 +112,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
                 {fields.filter((f) => !colQ || f.label.toLowerCase().includes(colQ.toLowerCase()) || f.key.includes(colQ.toLowerCase())).map((f) => { const on = !hidden.has(f.key); return (
                   <button key={f.key} onClick={() => setHidden((h) => { const n = new Set(h); if (on) n.add(f.key); else n.delete(f.key); return n; })} className="w-full px-2 py-1.5 rounded-lg hover:bg-surface2 text-[12px] flex items-center gap-2 text-left">
                     <span className={`h-3.5 w-3.5 rounded border grid place-items-center ${on ? "bg-brand border-brand text-brandInk" : "border-line"}`}>{on ? <Check size={10} /> : null}</span>
-                    <span className="flex-1 truncate">{tx(f.label)}</span><span className="text-[10px] text-muted">{f.type === "number" ? "123" : f.type === "date" ? "วันที่" : "abc"}</span>
+                    <span className="flex-1 truncate">{tx(f.label)}</span><span className="text-[10px] text-muted">{f.type === "number" ? "123" : f.type === "date" ? L("วันที่", "date", "日期") : "abc"}</span>
                   </button>); })}
               </div>
               <div className="flex gap-1 mt-1.5 pt-1.5 border-t border-line"><button onClick={() => setHidden(new Set())} className="flex-1 h-7 rounded-md text-[11px] hover:bg-surface2">{L("แสดงทั้งหมด", "Show all", "全部显示")}</button><button onClick={() => setColsOpen(false)} className="flex-1 h-7 rounded-md text-[11px] bg-surface2">{L("เสร็จ", "Done", "完成")}</button></div>
@@ -211,8 +212,8 @@ function ColMenu({ field, rect, rows, value, L, onSort, onApply, onHide, onClose
       <div ref={box} onMouseDown={(e) => e.stopPropagation()} style={{ left: Math.max(8, left), top: Math.max(8, top) }} className="fixed w-[288px] rounded-xl border border-line bg-surface shadow-pop p-2.5 text-[12px] animate-pop">
         <p className="font-semibold mb-2 px-0.5">{tx(field.label)}</p>
         <div className="grid grid-cols-2 gap-1.5 mb-2">
-          <button onClick={() => onSort(1)} className="h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowUp size={12} />{isNum ? L("น้อย→มาก", "Low→high", "升序") : "ก→ฮ"}</button>
-          <button onClick={() => onSort(-1)} className="h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowDown size={12} />{isNum ? L("มาก→น้อย", "High→low", "降序") : "ฮ→ก"}</button>
+          <button onClick={() => onSort(1)} className="h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowUp size={12} />{isNum ? L("น้อย→มาก", "Low→high", "升序") : L("ก→ฮ", "A→Z", "A→Z")}</button>
+          <button onClick={() => onSort(-1)} className="h-8 rounded-lg border border-line inline-flex items-center justify-center gap-1 hover:bg-surface2"><ArrowDown size={12} />{isNum ? L("มาก→น้อย", "High→low", "降序") : L("ฮ→ก", "Z→A", "Z→A")}</button>
         </div>
         {isNum ? (
           <div className="flex items-center gap-1.5 mb-2">

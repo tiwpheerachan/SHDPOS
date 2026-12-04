@@ -476,7 +476,7 @@ export default function AdminCampaignsPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="text-xs text-muted">{L("เลือกสินค้าของแถม (จะถูกเพิ่มในบิลราคา ฿0 แต่ตัดสต๊อก + คิดต้นทุน)", "Select gift products (added to the bill at ฿0 but deducts stock + counts cost)", "选择赠品（以￥0加入单据但扣减库存并计入成本）")}</div>
+                <div className="text-xs text-muted">{L("เลือกสินค้าของแถม (จะถูกเพิ่มในบิลราคา ฿0 แต่ตัดสต๊อก + คิดต้นทุน)", "Select gift products (added to the bill at ฿0 but deducts stock + counts cost)", "选择赠品（以 ฿0 加入单据，但扣减库存并计入成本）")}</div>
                 <div className="text-[11px] text-muted">{L("ของแถมเลือกได้จากทุกแบรนด์ (เช่น ซื้อกล้อง 70mai แถมอุปกรณ์ Mova) และหลายแบรนด์ในแคมเปญเดียว — สาขาต้องมีสต๊อกของแถมนั้น", "Gifts can come from any brand (e.g. buy a 70mai camera, get a Mova accessory), including several brands in one campaign. The branch must stock the gift.", "赠品可来自任意品牌（如购买70mai摄像头赠送Mova配件），同一活动可含多个品牌；门店需有该赠品库存")}</div>
                 <ProductPicker brandName={brandName} onPick={(p) => addProd("gifts", p)} />
                 <ProdList list={form.gifts} brandName={brandName} gift onRemove={(sku) => rmProd("gifts", sku)} onQty={(sku, q) => setForm((f) => ({ ...f, gifts: f.gifts.map((x) => x.sku === sku ? { ...x, gift_qty: q } : x) }))}

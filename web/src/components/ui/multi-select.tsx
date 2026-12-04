@@ -39,7 +39,7 @@ export function MultiSelect({ options, value, onChange, placeholder, label, clas
         <div className="absolute z-50 mt-1 w-full min-w-[240px] bg-surface border border-line rounded-xl shadow-pop p-1.5">
           <div className="relative mb-1"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา", "Search", "搜索")} className="w-full h-8 pl-8 pr-2 rounded-lg border border-line bg-surface text-xs" /></div>
           <div className="flex justify-between px-1.5 py-1 text-[11px]">
-            <button type="button" className="text-brand" onClick={() => onChange([...new Set([...value, ...list.map((o) => o.value)])])}>{L(s ? "เลือกทั้งหมดที่ค้นเจอ" : "เลือกทั้งหมด", s ? "Select found" : "Select all", "全选")}</button>
+            <button type="button" className="text-brand" onClick={() => onChange([...new Set([...value, ...list.map((o) => o.value)])])}>{L(s ? "เลือกทั้งหมดที่ค้นเจอ" : "เลือกทั้งหมด", s ? "Select found" : "Select all", s ? "全选搜索结果" : "全选")}</button>
             <button type="button" className="text-muted hover:text-ink" onClick={() => onChange(s ? value.filter((v) => !list.some((o) => o.value === v)) : [])}>{L("ล้าง", "Clear", "清除")}</button>
           </div>
           <div className="max-h-60 overflow-auto" translate={noTranslate ? "no" : undefined}>

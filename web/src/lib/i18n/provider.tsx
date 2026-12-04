@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DICTS, LOCALES, type Dict, type Locale } from "./dict";
 import { setCurrentLocale } from "./tr";
+import { installServerMsgTranslation } from "./server-msg";
 
 const STORAGE_KEY = "shdpos.locale";
 
@@ -22,6 +23,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("th");
 
   useEffect(() => {
+    installServerMsgTranslation(); // ข้อความ error/message จาก API (ไทย) → แปลตามภาษาที่เลือก
     try {
       const saved = localStorage.getItem(STORAGE_KEY) as Locale | null;
       if (saved && LOCALES.includes(saved)) setLocaleState(saved);

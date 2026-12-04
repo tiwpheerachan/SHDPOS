@@ -67,7 +67,7 @@ export function PricingFlowMap({ d, onReload, defaultOpen }: { d: Overview | nul
     { k: "rules", icon: <Percent size={15} />, title: L("ราคาโปร / ช่วงเวลา", "Promos / period prices", "促销价"),
       tone: d.rules.live ? (h.promo_now ? "ok" : "warn") : d.rules.upcoming ? "ok" : "idle",
       main: L(`กำลังใช้ ${d.rules.live} · รอเริ่ม ${d.rules.upcoming}`, `${d.rules.live} live · ${d.rules.upcoming} upcoming`, `生效 ${d.rules.live} · 待开始 ${d.rules.upcoming}`),
-      sub: d.rules.live && !h.promo_now ? L("⚠ มีกฎกำลังใช้แต่ไม่มีสินค้าได้ราคาโปร", "⚠ Live rules but no product gets them", "⚠ 规则生效但无商品适用") : L(`สินค้าได้ราคาโปรตอนนี้ ${formatInt(h.promo_now)}${d.rules.paused ? ` · หยุด ${d.rules.paused}` : ""}`, `${formatInt(h.promo_now)} products on promo now`, `促销中 ${formatInt(h.promo_now)}`),
+      sub: d.rules.live && !h.promo_now ? L("⚠ มีกฎกำลังใช้แต่ไม่มีสินค้าได้ราคาโปร", "⚠ Live rules but no product gets them", "⚠ 规则生效但无商品适用") : L(`สินค้าได้ราคาโปรตอนนี้ ${formatInt(h.promo_now)}${d.rules.paused ? ` · หยุด ${d.rules.paused}` : ""}`, `${formatInt(h.promo_now)} products on promo now${d.rules.paused ? ` · ${d.rules.paused} paused` : ""}`, `促销中 ${formatInt(h.promo_now)}${d.rules.paused ? ` · 暂停 ${d.rules.paused}` : ""}`),
       hint: L("pos_price_rules — ทับราคาหลักตามวัน/สาขา · SKU > หมวด > แบรนด์ · เริ่มทีหลังชนะ", "Override list price by date/branch · SKU > category > brand", "按日期/门店覆盖标价") },
     { k: "engine", icon: <Cpu size={15} />, title: L("ตัวคิดราคากลาง", "Price engine", "价格引擎"), tone: "ok",
       main: L("ทำงาน", "Running", "运行中"), sub: L("ใช้ตัวเดียวกันทั้งหน้าร้านและเซิร์ฟเวอร์", "Same engine for POS and server", "门店与服务器共用"),

@@ -69,7 +69,7 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
   for (const k of ["branch", "brand", "salesperson", "channel", "payment", "category", "segment", "status"]) {
     const f = dims.find((x) => x.key === k); if (!f || used.has(k)) continue;
     if (g.length === 0) tips.push({ label: L(`แยกตาม${f.label}`, `By ${tx(f.label)}`, `按${tx(f.label)}`), run: () => setGroup(0, k) });
-    else if (g.length === 1) tips.push({ label: L(`ซ้อนด้วย${f.label}`, `Stack by ${tx(f.label)}`, `叠加${f.label}`), run: () => setGroup(1, k) });
+    else if (g.length === 1) tips.push({ label: L(`ซ้อนด้วย${f.label}`, `Stack by ${tx(f.label)}`, `叠加${tx(f.label)}`), run: () => setGroup(1, k) });
     if (tips.length >= 3) break;
   }
   const timeF = dims.find((f) => f.role === "time");
@@ -100,7 +100,7 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
           <Sec t={L("ชนิดกราฟ", "Chart type", "图表类型")}>
             <div className="grid grid-cols-5 gap-1.5">
               {VIZ.map(({ v, icon: I, th, need }) => { const ok = okViz(need), on = w.viz === v; return (
-                <button key={v} disabled={!ok} onClick={() => onPatch({ viz: v })} title={ok ? tx(th) : L(`${tx(th)} — ต้องมี${need === "two" ? "การแยก 2 มิติ" : need === "time" ? "มิติเวลา" : "การแยกตาม"}`, th, th)}
+                <button key={v} disabled={!ok} onClick={() => onPatch({ viz: v })} title={ok ? tx(th) : L(`${tx(th)} — ต้องมี${need === "two" ? "การแยก 2 มิติ" : need === "time" ? "มิติเวลา" : "การแยกตาม"}`, `${tx(th)} — needs ${need === "two" ? "2 group-by dimensions" : need === "time" ? "a time dimension" : "a group-by"}`, `${tx(th)} — 需要${need === "two" ? "2 个分组维度" : need === "time" ? "时间维度" : "分组"}`)}
                   className={`h-14 rounded-xl border flex flex-col items-center justify-center gap-1 text-[10px] transition disabled:opacity-25 ${on ? "border-brand bg-brand/[0.08] text-brand" : "border-line hover:border-ink/40"}`}><I size={16} />{tx(th)}</button>); })}
             </div>
           </Sec>

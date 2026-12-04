@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, LineChart, Line as RLine, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { GitCompareArrows, Plus, X, Crown, ArrowLeftRight, Sparkles, Wand2, Loader2, Send, Search, Filter as FilterIcon, CalendarRange, Layers } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
+import { tr } from "@/lib/i18n/tr";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
 import { FilterBar, useDefaultFilter, useAdminScope, rangeToDates, EMPTY_FILTER, type AdminFilter, type RangeKey } from "@/components/admin/filters";
@@ -32,10 +33,12 @@ type Series = { id: string; name: string; color: string; letter: string; lines: 
 const COLORS = ["#7950D8", "#E0894F", "#2EA88A", "#2F80ED"];
 const LETTER = ["A", "B", "C", "D"];
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null);
-const DIM_TH: Record<string, string> = { brand: "แบรนด์", product: "สินค้า", branch: "สาขา", person: "พนักงานขาย", channel: "ช่องทางขาย", saleType: "ประเภทการขาย", weekday: "วันในสัปดาห์", payment: "วิธีชำระ", source: "แหล่งข้อมูล" };
+const dimTh = (d: string): string => ({ brand: tr("แบรนด์", "Brand", "品牌"), product: tr("สินค้า", "Product", "商品"), branch: tr("สาขา", "Branch", "门店"), person: tr("พนักงานขาย", "Salesperson", "销售员"), channel: tr("ช่องทางขาย", "Sales channel", "销售渠道"), saleType: tr("ประเภทการขาย", "Sale type", "销售类型"), weekday: tr("วันในสัปดาห์", "Weekday", "星期"), payment: tr("วิธีชำระ", "Payment method", "支付方式"), source: tr("แหล่งข้อมูล", "Data source", "数据来源") } as Record<string, string>)[d] ?? d;
 const SECOND: Record<Dim, DrillDim[]> = { brand: ["branch", "product", "channel", "person"], product: ["branch", "channel", "person"], branch: ["brand", "product", "person", "channel"], person: ["brand", "product", "branch"], channel: ["brand", "branch", "product"] };
 const DRIVER_DIMS: DrillDim[] = ["branch", "brand", "product", "person", "channel", "saleType", "weekday", "payment"];
-const WD = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+const WD_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+const wd = (i: number) => tr(WD_TH[i], ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i], ["日", "一", "二", "三", "四", "五", "六"][i]);
+const wdFull = (i: number) => tr(`วัน${WD_TH[i]}`, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i], `周${["日", "一", "二", "三", "四", "五", "六"][i]}`);
 const thd = (d: Date) => d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
 
 function stats(ls: Line[], days: number) {
@@ -78,12 +81,12 @@ export default function ComparePage() {
   const brName = useMemo(() => new Map([...sales.brands, ...yoyD.brands].map((b) => [b.id, b.name])), [sales.brands, yoyD.brands]);
   const eName = useMemo(() => new Map([...sales.employees, ...yoyD.employees, ...custD.employees].map((e) => [e.id, e.nickname || e.first_name || e.id])), [sales.employees, yoyD.employees, custD.employees]);
   const brandOf = useMemo(() => new Map(branches.map((b) => [b.id, b.brand_id ?? null])), [branches]);
-  const chan = (c: string) => ({ offline: "หน้าร้าน", event: "อีเว้นท์", online_shopee: "Shopee", online_lazada: "Lazada", online_website: "เว็บไซต์", online_tiktok: "TikTok Shop" } as Record<string, string>)[c] ?? c;
+  const chan = (c: string) => ({ offline: L("หน้าร้าน", "In-store", "门店"), event: L("อีเว้นท์", "Event", "活动"), online_shopee: "Shopee", online_lazada: "Lazada", online_website: L("เว็บไซต์", "Website", "官网"), online_tiktok: "TikTok Shop" } as Record<string, string>)[c] ?? c;
   const ctx: DrillCtx = useMemo(() => ({
     branchName: (id) => bName.get(id) ?? id, brandName: (id) => brName.get(id) ?? id, personName: (id) => eName.get(id) ?? (id.startsWith("larkp:") ? id.slice(6) : id),
     payLabel: (m) => (t.payment as Record<string, string>)[m] ?? m, chanLabel: chan, branchBrand: (id) => brandOf.get(id) ?? null,
   }), [bName, brName, eName, brandOf, t]); // eslint-disable-line react-hooks/exhaustive-deps
-  const label = (d: DrillDim, k: string, raw?: string) => (k === "(ไม่ระบุ)" ? k : d === "brand" ? ctx.brandName(k) : d === "branch" ? ctx.branchName(k) : d === "person" ? ctx.personName(k) : d === "channel" ? chan(k) : d === "payment" ? ctx.payLabel(k) : d === "weekday" ? `วัน${WD[+k]}` : raw ?? k);
+  const label = (d: DrillDim, k: string, raw?: string) => (k === "(ไม่ระบุ)" ? tr("(ไม่ระบุ)", "(Unspecified)", "(未指定)") : d === "brand" ? ctx.brandName(k) : d === "branch" ? ctx.branchName(k) : d === "person" ? ctx.personName(k) : d === "channel" ? chan(k) : d === "payment" ? ctx.payLabel(k) : d === "weekday" ? wdFull(+k) : raw ?? k);
 
   // ในโหมดเทียบแบรนด์ ไม่กรองแบรนด์ระดับหน้า (ให้เทียบข้ามแบรนด์ได้)
   const fx = (f: AdminFilter) => (mode === "items" && dim === "brand" ? { ...f, brandIds: [] } : f);
@@ -159,7 +162,7 @@ export default function ComparePage() {
     const both = a.qty > 0 && b.qty > 0;
     const upbEff = both ? a.bills * (a.upb - b.upb) * b.unit : a.bills * (a.aov - b.aov);
     const priceEff = both ? a.bills * a.upb * (a.unit - b.unit) : 0;
-    return { start: b.amt, end: a.amt, steps: [{ k: "bills", label: "จำนวนบิล", v: volume }, { k: "upb", label: "ชิ้นต่อบิล", v: upbEff }, { k: "price", label: "ราคาต่อชิ้น", v: priceEff }] };
+    return { start: b.amt, end: a.amt, steps: [{ k: "bills", label: L("จำนวนบิล", "Bills", "单数"), v: volume }, { k: "upb", label: L("ชิ้นต่อบิล", "Units/bill", "每单件数"), v: upbEff }, { k: "price", label: L("ราคาต่อชิ้น", "Price/unit", "单价"), v: priceEff }] };
   }, [S]);
 
   // ── แนวโน้ม ──
@@ -191,16 +194,16 @@ export default function ComparePage() {
   // ── ตารางคะแนน + จุดเด่น ──
   type RowK = keyof St | "share" | "growth";
   const ROWS: { k: RowK; label: string; fmt: (n: number) => string; low?: boolean; pts?: boolean }[] = [
-    { k: "amt", label: "ยอดขาย", fmt: (n) => `฿${formatCompact(n)}` },
-    ...(mode === "items" ? [{ k: "share" as const, label: "สัดส่วนในยอดรวม", fmt: (n: number) => `${n.toFixed(1)}%`, pts: true }, { k: "growth" as const, label: "เทียบช่วงก่อน", fmt: (n: number) => (n === -999 ? "ใหม่" : `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`), pts: true }] : []),
-    { k: "bills", label: "จำนวนบิล", fmt: (n) => formatInt(n) },
-    { k: "qty", label: "ชิ้นที่ขาย", fmt: (n) => formatInt(n) },
-    { k: "aov", label: "บิลเฉลี่ย", fmt: (n) => `฿${formatCompact(n)}` },
-    { k: "unit", label: "ราคาเฉลี่ย/ชิ้น", fmt: (n) => `฿${formatCompact(n)}` },
-    { k: "upb", label: "ชิ้นต่อบิล", fmt: (n) => n.toFixed(2) },
-    { k: "disc", label: "% ส่วนลด", fmt: (n) => `${n.toFixed(1)}%`, low: true, pts: true },
-    { k: "perDay", label: "ยอดต่อวัน", fmt: (n) => `฿${formatCompact(n)}` },
-    ...(mode === "period" || dim !== "branch" ? [{ k: "branches" as const, label: "จำนวนสาขาที่ขาย", fmt: (n: number) => formatInt(n) }] : []),
+    { k: "amt", label: L("ยอดขาย", "Sales", "销售额"), fmt: (n) => `฿${formatCompact(n)}` },
+    ...(mode === "items" ? [{ k: "share" as const, label: L("สัดส่วนในยอดรวม", "Share of total", "占总额比例"), fmt: (n: number) => `${n.toFixed(1)}%`, pts: true }, { k: "growth" as const, label: L("เทียบช่วงก่อน", "vs. prior period", "对比上期"), fmt: (n: number) => (n === -999 ? L("ใหม่", "New", "新") : `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`), pts: true }] : []),
+    { k: "bills", label: L("จำนวนบิล", "Bills", "单数"), fmt: (n) => formatInt(n) },
+    { k: "qty", label: L("ชิ้นที่ขาย", "Units sold", "售出件数"), fmt: (n) => formatInt(n) },
+    { k: "aov", label: L("บิลเฉลี่ย", "Avg bill", "平均客单"), fmt: (n) => `฿${formatCompact(n)}` },
+    { k: "unit", label: L("ราคาเฉลี่ย/ชิ้น", "Avg price/unit", "平均单价"), fmt: (n) => `฿${formatCompact(n)}` },
+    { k: "upb", label: L("ชิ้นต่อบิล", "Units/bill", "每单件数"), fmt: (n) => n.toFixed(2) },
+    { k: "disc", label: L("% ส่วนลด", "% discount", "折扣%"), fmt: (n) => `${n.toFixed(1)}%`, low: true, pts: true },
+    { k: "perDay", label: L("ยอดต่อวัน", "Sales/day", "日均销售"), fmt: (n) => `฿${formatCompact(n)}` },
+    ...(mode === "period" || dim !== "branch" ? [{ k: "branches" as const, label: L("จำนวนสาขาที่ขาย", "Selling branches", "有销售门店数"), fmt: (n: number) => formatInt(n) }] : []),
   ];
   const valOf = (x: (typeof S)[number], k: RowK) => (k === "share" ? (total ? (x.cur.amt / total) * 100 : 0) : k === "growth" ? (x.prev ? pct(x.cur.amt, x.prev.amt) ?? -999 : -999) : (x.cur[k] as number));
   const strengths = useMemo(() => S.map((x, i) => ROWS.filter((r) => r.k !== "growth" && r.k !== "share" && r.k !== "branches").flatMap((r) => {
@@ -215,12 +218,12 @@ export default function ComparePage() {
   const [aiBusy, setAiBusy] = useState(false), [aiErr, setAiErr] = useState("");
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]), [q, setQ] = useState("");
   const summary = () => ({
-    mode, compare_by: mode === "items" ? DIM_TH[dim] : cmp, period: `${thd(filter.from)}–${thd(filter.to)}`, focus: focus.map((f) => `${DIM_TH[f.dim]}=${f.label}`),
+    mode, compare_by: mode === "items" ? dimTh(dim) : cmp, period: `${thd(filter.from)}–${thd(filter.to)}`, focus: focus.map((f) => `${dimTh(f.dim)}=${f.label}`),
     series: S.map((x) => ({ name: x.s.name, sales: Math.round(x.cur.amt), bills: x.cur.bills, units: Math.round(x.cur.qty), avg_bill: Math.round(x.cur.aov), avg_unit_price: Math.round(x.cur.unit), units_per_bill: +x.cur.upb.toFixed(2), discount_pct: +x.cur.disc.toFixed(1), sales_per_day: Math.round(x.cur.perDay), branches_selling: x.cur.branches, growth_vs_prev_pct: x.prev ? +(pct(x.cur.amt, x.prev.amt) ?? 0).toFixed(1) : null, share_of_total_pct: mode === "items" && total ? +((x.cur.amt / total) * 100).toFixed(1) : null })),
     gap_A_minus_B: S.length > 1 ? Math.round(S[0].cur.amt - S[1].cur.amt) : null,
     bridge_B_to_A: bridge ? Object.fromEntries(bridge.steps.map((s) => [s.label, Math.round(s.v)])) : null,
-    drivers: drivers?.slice(0, 3).map((x) => ({ by: DIM_TH[x.d], top: x.rows.slice(0, 6).map((r) => ({ name: r.label, A: Math.round(r.a), B: Math.round(r.b), diff: Math.round(r.diff) })) })),
-    breakdown: { by: DIM_TH[sec], rows: breakdown.slice(0, 8).map((r) => ({ name: r.label, ...Object.fromEntries(series.map((s, i) => [s.letter, Math.round(r.v[i])])) })) },
+    drivers: drivers?.slice(0, 3).map((x) => ({ by: dimTh(x.d), top: x.rows.slice(0, 6).map((r) => ({ name: r.label, A: Math.round(r.a), B: Math.round(r.b), diff: Math.round(r.diff) })) })),
+    breakdown: { by: dimTh(sec), rows: breakdown.slice(0, 8).map((r) => ({ name: r.label, ...Object.fromEntries(series.map((s, i) => [s.letter, Math.round(r.v[i])])) })) },
     channel_mix: series.map((s, i) => ({ name: s.name, mix: chanMix[i].slice(0, 4).map((p) => `${chan(p.x)} ${p.p.toFixed(0)}%`) })),
     caveats: ["Legacy (Lark) data may lag a few days behind POS", "Lark lines without SKU are excluded from product comparisons", "Sales are allocated to line items proportionally from real bill totals"],
   });
@@ -268,7 +271,7 @@ export default function ComparePage() {
           <Segmented size="sm" value={mode} onChange={(v) => { setMode(v); setFocus([]); setItems([]); }} options={[{ value: "items" as Mode, label: L("เทียบรายการ", "Items", "项目") }, { value: "period" as Mode, label: L("เทียบช่วงเวลา", "Periods", "时段") }]} />
           <span className="w-px h-5 bg-line" />
           <span className="text-xs text-muted">{mode === "items" ? L("เทียบ", "Compare", "对比") : L("ขอบเขต", "Scope", "范围")}</span>
-          <Segmented size="sm" value={dim} onChange={(v) => { setDim(v); setItems([]); setSecond(null); setFocus([]); }} options={(["brand", "product", "branch", "person", "channel"] as Dim[]).map((d) => ({ value: d, label: DIM_TH[d] }))} />
+          <Segmented size="sm" value={dim} onChange={(v) => { setDim(v); setItems([]); setSecond(null); setFocus([]); }} options={(["brand", "product", "branch", "person", "channel"] as Dim[]).map((d) => ({ value: d, label: dimTh(d) }))} />
           {mode === "period" ? (<>
             <span className="w-px h-5 bg-line" />
             <span className="text-xs text-muted inline-flex items-center gap-1"><CalendarRange size={13} />{L("เทียบกับ", "vs", "对比")}</span>
@@ -284,16 +287,16 @@ export default function ComparePage() {
               <button onClick={() => setItems(sel.filter((x) => x !== k))} className="h-6 w-6 grid place-items-center rounded-md text-muted hover:text-danger"><X size={13} /></button>
             </span>
           )) : (
-            <span className="h-10 px-3 rounded-xl border border-line inline-flex items-center gap-2 text-[13px]">{sel[0] ? <>{nameOf(sel[0])}<button onClick={() => setItems([])} className="text-muted hover:text-danger"><X size={13} /></button></> : L(`ทุก${DIM_TH[dim]}`, `All`, "全部")}</span>
+            <span className="h-10 px-3 rounded-xl border border-line inline-flex items-center gap-2 text-[13px]">{sel[0] ? <>{nameOf(sel[0])}<button onClick={() => setItems([])} className="text-muted hover:text-danger"><X size={13} /></button></> : L(`ทุก${dimTh(dim)}`, `All`, "全部")}</span>
           )}
           {mode === "items" && sel.length === 2 ? <button onClick={() => setItems([sel[1], sel[0]])} title={L("สลับ A/B", "Swap", "交换")} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:text-ink"><ArrowLeftRight size={14} /></button> : null}
-          {mode === "period" || sel.length < 4 ? <DropdownFilter single label={mode === "items" ? L(`เพิ่ม${DIM_TH[dim]}`, "Add", "添加") : L(`เลือก${DIM_TH[dim]}`, "Pick", "选择")} icon={<Plus size={13} />} width={340}
+          {mode === "period" || sel.length < 4 ? <DropdownFilter single label={mode === "items" ? L(`เพิ่ม${dimTh(dim)}`, "Add", "添加") : L(`เลือก${dimTh(dim)}`, "Pick", "选择")} icon={<Plus size={13} />} width={340}
             selected={[]} onChange={(v) => v[0] && setItems(mode === "items" ? [...sel, v[0]].slice(0, 4) : [v[0]])} options={options.filter((o) => !sel.includes(o.value)).slice(0, 300)} /> : null}
         </div>
         {focus.length ? (
           <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-line">
             <span className="text-[11px] text-muted inline-flex items-center gap-1"><FilterIcon size={11} />{L("เจาะลงที่", "Focused on", "聚焦")}</span>
-            {focus.map((f, i) => <span key={i} className="h-7 pl-2.5 pr-1 rounded-full bg-brand/[0.08] text-[11.5px] inline-flex items-center gap-1">{DIM_TH[f.dim]}: {f.label}<button onClick={() => setFocus(focus.slice(0, i))} className="h-5 w-5 grid place-items-center rounded-full hover:bg-brand/15"><X size={11} /></button></span>)}
+            {focus.map((f, i) => <span key={i} className="h-7 pl-2.5 pr-1 rounded-full bg-brand/[0.08] text-[11.5px] inline-flex items-center gap-1">{dimTh(f.dim)}: {f.label}<button onClick={() => setFocus(focus.slice(0, i))} className="h-5 w-5 grid place-items-center rounded-full hover:bg-brand/15"><X size={11} /></button></span>)}
             <button onClick={() => setFocus([])} className="text-[11px] text-muted hover:text-ink">{L("ล้าง", "Clear", "清除")}</button>
           </div>
         ) : null}
@@ -353,7 +356,7 @@ export default function ComparePage() {
                   <tr key={r.label} className="border-b border-line/50">
                     <td className="px-4 py-2.5 text-xs text-muted">{r.label}</td>
                     {S.map((x, i) => <td key={x.s.id} onClick={() => open(x.s.name, seriesStart(x.s), seriesOrders(x.s))} className={`px-4 py-2.5 text-right tnum cursor-pointer hover:bg-surface2 ${vals[i] === best ? "font-semibold" : ""}`}>{vals[i] === best ? <Crown size={12} className="inline mr-1 -mt-0.5" style={{ color: x.s.color }} /> : null}{r.fmt(vals[i])}</td>)}
-                    {S.length === 2 ? <><td className={`px-4 py-2.5 text-right tnum text-xs ${good == null ? "" : good ? "text-ok" : "text-danger"}`}>{diff == null ? "—" : r.pts ? `${diff >= 0 ? "+" : ""}${diff.toFixed(1)} จุด` : `${diff >= 0 ? "+" : "−"}${r.fmt(Math.abs(diff))}`}</td>
+                    {S.length === 2 ? <><td className={`px-4 py-2.5 text-right tnum text-xs ${good == null ? "" : good ? "text-ok" : "text-danger"}`}>{diff == null ? "—" : r.pts ? `${diff >= 0 ? "+" : ""}${diff.toFixed(1)} ${L("จุด", "pts", "个点")}` : `${diff >= 0 ? "+" : "−"}${r.fmt(Math.abs(diff))}`}</td>
                       <td className={`px-4 py-2.5 text-right tnum text-xs ${dp == null ? "text-muted" : (r.low ? dp <= 0 : dp >= 0) ? "text-ok" : "text-danger"}`}>{dp == null ? "—" : `${dp >= 0 ? "+" : ""}${dp.toFixed(1)}%`}</td></> : null}
                   </tr>
                 );
@@ -370,7 +373,7 @@ export default function ComparePage() {
             </SectionTitle>
             {drivers?.length ? (<>
               <div className="flex flex-wrap gap-1.5 mt-3">
-                {drivers.slice(0, 6).map((x, i) => <button key={x.d} onClick={() => setDrvDim(x.d)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${drv?.d === x.d ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/40"}`}>{DIM_TH[x.d]}{i === 0 ? <span className="ml-1 opacity-70">★</span> : null}</button>)}
+                {drivers.slice(0, 6).map((x, i) => <button key={x.d} onClick={() => setDrvDim(x.d)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${drv?.d === x.d ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/40"}`}>{dimTh(x.d)}{i === 0 ? <span className="ml-1 opacity-70">★</span> : null}</button>)}
               </div>
               {drv ? (
                 <div className="mt-3 space-y-1.5">
@@ -449,8 +452,8 @@ export default function ComparePage() {
         <div className="grid grid-cols-12 gap-3">
           <Card className="col-span-12 xl:col-span-8 p-5">
             <div className="flex flex-wrap items-center gap-2 mb-3">
-              <SectionTitle>{L("เทียบแยกตาม", "Compare by", "按维度对比")} {DIM_TH[sec]}</SectionTitle>
-              <span className="ml-auto"><Segmented size="sm" value={sec} onChange={setSecond} options={secList.map((d) => ({ value: d, label: DIM_TH[d] }))} /></span>
+              <SectionTitle>{L("เทียบแยกตาม", "Compare by", "按维度对比")} {dimTh(sec)}</SectionTitle>
+              <span className="ml-auto"><Segmented size="sm" value={sec} onChange={setSecond} options={secList.map((d) => ({ value: d, label: dimTh(d) }))} /></span>
             </div>
             <div className="space-y-2.5">
               {breakdown.map((r) => { const mx = Math.max(1, ...breakdown.flatMap((x) => x.v)); return (
@@ -478,7 +481,7 @@ export default function ComparePage() {
               <SectionTitle>{L("รูปแบบตามวันในสัปดาห์ (% ของยอดตัวเอง)", "Weekday pattern", "星期分布")}</SectionTitle>
               <div className="mt-3 grid grid-cols-7 gap-1 text-center">{[1, 2, 3, 4, 5, 6, 0].map((d) => (
                 <div key={d}><div className="h-20 flex items-end justify-center gap-[2px]">{wdMix.map((v, i) => <div key={i} className="w-2 rounded-t" title={`${series[i].name} ${v[d].toFixed(0)}%`} style={{ height: `${Math.max(2, v[d] * 2.4)}px`, background: series[i].color }} />)}</div>
-                  <span className="text-[10.5px] text-muted">{WD[d]}</span></div>))}</div>
+                  <span className="text-[10.5px] text-muted">{wd(d)}</span></div>))}</div>
             </div>
           </Card>
         </div>

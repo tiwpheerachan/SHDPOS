@@ -9,7 +9,7 @@ import { formatCompact } from "@/lib/money";
 
 export type DdOpt = { value: string; label: string; amount?: number; count?: number; avatar?: React.ReactNode };
 
-export function DropdownFilter({ label, icon, options, selected, onChange, single, allLabel = "ทั้งหมด", width = 300 }: {
+export function DropdownFilter({ label, icon, options, selected, onChange, single, allLabel = tr("ทั้งหมด", "All", "全部"), width = 300 }: {
   label: string; icon?: React.ReactNode; options: DdOpt[]; selected: string[]; onChange: (v: string[]) => void;
   /** เลือกได้ค่าเดียว (เช่น แหล่งข้อมูล) */ single?: boolean; allLabel?: string; width?: number;
 }) {
@@ -66,7 +66,7 @@ export function DropdownFilter({ label, icon, options, selected, onChange, singl
             })}
             {!list.length ? <li className="px-3 py-3 text-xs text-muted text-center">{tr("ไม่พบ", "Not found", "未找到")}</li> : null}
           </ul>
-          {!single && selected.length ? <div className="border-t border-line pt-1.5 px-1 flex justify-between text-[11px]"><span className="text-muted">เลือก {selected.length}</span><button type="button" onClick={() => onChange([])} className="text-muted hover:text-ink">{tr("ล้าง", "Clear", "清除")}</button></div> : null}
+          {!single && selected.length ? <div className="border-t border-line pt-1.5 px-1 flex justify-between text-[11px]"><span className="text-muted">{tr(`เลือก ${selected.length}`, `${selected.length} selected`, `已选 ${selected.length}`)}</span><button type="button" onClick={() => onChange([])} className="text-muted hover:text-ink">{tr("ล้าง", "Clear", "清除")}</button></div> : null}
         </div>
       ) : null}
     </div>

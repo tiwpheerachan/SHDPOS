@@ -29,7 +29,7 @@ export type SheetCampaign = {
 type Edit = "text" | "number" | "date" | "time" | "active" | "open";
 type Col = { key: string; label: string; w: number; type: ColType; right?: boolean; tone: string; edit?: Edit; field?: string };
 type Br = { id: string; code: string; name: string; name_th: string | null };
-const DAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"], DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"], DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], DAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
 const LS = "campaign_sheet.hidden";
 
 export function CampaignSheet({ items, brands, branches, channels, brandName, onEdit, onGift, onDuplicate, onToggle, onArchive, onReport, onUsage, onSaveField, onNewGift, onNewAdvanced }: {
@@ -65,7 +65,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
   const statusLabel = (s: string) => ({ live: L("กำลังใช้", "Live", "进行中"), upcoming: L("ตั้งเวลาไว้", "Scheduled", "已排期"), ended: L("หมดอายุ", "Ended", "已结束"), off: L("ปิดอยู่", "Off", "已停用") }[s] ?? s);
   const kindOf = (c: SheetCampaign) => c.promo_type === "gift" ? "gift" : c.is_automatic ? "auto" : "coupon";
   const kindLabel = (k: string) => ({ gift: L("ของแถม", "Gift", "赠品"), auto: L("ส่วนลดอัตโนมัติ", "Auto discount", "自动折扣"), coupon: L("คูปอง", "Coupon", "优惠券") }[k] ?? k);
-  const days = (c: SheetCampaign) => (c.days_of_week?.length ? c.days_of_week.map((d) => (locale === "th" ? DAYS_TH : DAYS_EN)[d]).join(" ") : "");
+  const days = (c: SheetCampaign) => (c.days_of_week?.length ? c.days_of_week.map((d) => (locale === "th" ? DAYS_TH : locale === "zh" ? DAYS_ZH : DAYS_EN)[d]).join(" ") : "");
   const giftText = (c: SheetCampaign) => {
     const fixed = c.gift_products.filter((g) => !g.gift_group), pick = c.gift_products.filter((g) => g.gift_group);
     return [...fixed.map((g) => `${g.name ?? g.sku}×${g.gift_qty ?? 1}`), ...(pick.length ? [`${L("เลือก 1:", "pick 1:", "选1:")} ${pick.map((g) => g.name ?? g.sku).join(" / ")}`] : [])].join(" · ");

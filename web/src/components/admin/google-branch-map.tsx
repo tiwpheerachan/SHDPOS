@@ -106,7 +106,7 @@ export function GoogleBranchMap({
       <div className="min-h-[340px] grid place-items-center text-center px-6">
         <div className="text-xs text-muted space-y-1">
           <p className="font-semibold text-ink">{L("โหลด Google Maps ไม่สำเร็จ", "Google Maps failed to load", "Google 地图加载失败")}</p>
-          <p>{L("ตรวจคีย์: เปิดใช้ \"Maps JavaScript API\" + เปิด Billing + จำกัดโดเมนให้ครอบ localhost/โดเมนจริง", "Check key: enable Maps JavaScript API + Billing + allow this domain", "检查密钥")}</p>
+          <p>{L("ตรวจคีย์: เปิดใช้ \"Maps JavaScript API\" + เปิด Billing + จำกัดโดเมนให้ครอบ localhost/โดเมนจริง", "Check key: enable Maps JavaScript API + Billing + allow localhost/your real domain", "检查密钥：启用 Maps JavaScript API + 开通结算 + 将域名限制设为包含 localhost/正式域名")}</p>
         </div>
       </div>
     );

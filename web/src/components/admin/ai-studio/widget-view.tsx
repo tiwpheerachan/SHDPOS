@@ -18,7 +18,7 @@ export function fmtVal(v: unknown, unit?: ResultColumn["unit"], compact = false)
   const n = Number(v);
   if (v == null || v === "" || Number.isNaN(n)) return "—";
   if (unit === "pct") return `${nf(n, 1)}%`;
-  if (unit === "days") return `${nf(n, 1)} วัน`;
+  if (unit === "days") return tr(`${nf(n, 1)} วัน`, `${nf(n, 1)} days`, `${nf(n, 1)} 天`);
   if (compact && Math.abs(n) >= 1_000_000) return `${unit === "thb" ? "฿" : ""}${nf(n / 1_000_000, 2)}M`;
   if (compact && Math.abs(n) >= 10_000) return `${unit === "thb" ? "฿" : ""}${nf(n / 1000, 1)}K`;
   if (unit === "thb") return `฿${nf(n, Math.abs(n) < 100 ? 2 : 0)}`;
@@ -45,7 +45,7 @@ export type DrillSel = { filters: Filter[]; label: string };
 export type Computed = { cur: QueryResult; prev: QueryResult | null } | { error: string };
 
 export function computeWidget(w: StudioWidget, ds: Dataset | undefined, extra: Filter[] = []): Computed {
-  if (!ds) return { error: `ชุดข้อมูล ${w.query.dataset} ไม่มีในหน้านี้` };
+  if (!ds) return { error: tr(`ชุดข้อมูล ${w.query.dataset} ไม่มีในหน้านี้`, `Dataset ${w.query.dataset} is not on this page`, `本页没有数据集 ${w.query.dataset}`) };
   try {
     const fields = new Set(ds.fields.map((f) => f.key));
     const q = { ...w.query, filters: [...(w.query.filters ?? []), ...extra.filter((f) => fields.has(f.field))] };
@@ -100,8 +100,8 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
       return (
         <button type="button" disabled={!onDrill} onClick={() => drillOf(top)} className="text-left w-full py-1 disabled:cursor-default">
           <p className="text-[24px] font-semibold leading-tight truncate" title={label(top[dimCols[0].key])}>{label(top[dimCols[0].key])}</p>
-          <p className="text-xs text-muted mt-1">{fmtVal(top[y0], col(y0)?.unit)}{Number.isFinite(share) ? ` · ${nf(share, 1)}% ของทั้งหมด` : ""}{ptop ? ` · ช่วงก่อน ${fmtVal(ptop[y0], col(y0)?.unit, true)}` : ""}</p>
-          {r.rows[1] ? <p className="text-[11px] text-muted mt-0.5">อันดับ 2: {label(r.rows[1][dimCols[0].key])} ({fmtVal(r.rows[1][y0], col(y0)?.unit, true)})</p> : null}
+          <p className="text-xs text-muted mt-1">{fmtVal(top[y0], col(y0)?.unit)}{Number.isFinite(share) ? tr(` · ${nf(share, 1)}% ของทั้งหมด`, ` · ${nf(share, 1)}% of total`, ` · 占总数 ${nf(share, 1)}%`) : ""}{ptop ? tr(` · ช่วงก่อน ${fmtVal(ptop[y0], col(y0)?.unit, true)}`, ` · prev ${fmtVal(ptop[y0], col(y0)?.unit, true)}`, ` · 上期 ${fmtVal(ptop[y0], col(y0)?.unit, true)}`) : ""}</p>
+          {r.rows[1] ? <p className="text-[11px] text-muted mt-0.5">{tr("อันดับ 2", "#2", "第 2 名")}: {label(r.rows[1][dimCols[0].key])} ({fmtVal(r.rows[1][y0], col(y0)?.unit, true)})</p> : null}
         </button>
       );
     }
@@ -298,7 +298,7 @@ function Body({ w, r, prev, onDrill }: { w: StudioWidget; r: QueryResult; prev: 
                 ))}
                 {pv && m0 ? (() => { const p = Number(pOf(row)), c = Number(row[m0.key] ?? 0), d = p ? ((c - p) / Math.abs(p)) * 100 : null; return <>
                   <td className="py-1.5 px-2 text-right tnum text-muted">{fmtVal(p, m0.unit)}</td>
-                  <td className={`py-1.5 px-2 text-right tnum font-medium ${d === null ? "text-muted" : d >= 0 ? "text-ok" : "text-danger"}`}>{d === null ? (c ? "ใหม่" : "—") : `${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(1)}%`}</td>
+                  <td className={`py-1.5 px-2 text-right tnum font-medium ${d === null ? "text-muted" : d >= 0 ? "text-ok" : "text-danger"}`}>{d === null ? (c ? tr("ใหม่", "New", "新") : "—") : `${d >= 0 ? "▲" : "▼"} ${Math.abs(d).toFixed(1)}%`}</td>
                 </>; })() : null}
               </tr>
             ))}</tbody>
@@ -315,7 +315,7 @@ function Kpi({ value, delta, prevText }: { value: string; delta: number | null; 
       <p className="text-[26px] font-semibold tnum leading-tight">{value}</p>
       {delta != null && Number.isFinite(delta) ? (
         <p className={`text-xs mt-1 inline-flex items-center gap-1 ${delta > 0.5 ? "text-ok" : delta < -0.5 ? "text-danger" : "text-muted"}`}>
-          {delta > 0.5 ? <TrendingUp size={13} /> : delta < -0.5 ? <TrendingDown size={13} /> : <Minus size={13} />}{delta > 0 ? "+" : ""}{nf(delta, 1)}% <span className="text-muted">เทียบช่วงก่อน ({prevText})</span>
+          {delta > 0.5 ? <TrendingUp size={13} /> : delta < -0.5 ? <TrendingDown size={13} /> : <Minus size={13} />}{delta > 0 ? "+" : ""}{nf(delta, 1)}% <span className="text-muted">{tr(`เทียบช่วงก่อน (${prevText})`, `vs previous (${prevText})`, `对比上期 (${prevText})`)}</span>
         </p>
       ) : null}
     </div>

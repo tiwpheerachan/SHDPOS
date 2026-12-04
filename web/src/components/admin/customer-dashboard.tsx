@@ -12,6 +12,7 @@ import { adminSrc, type DrillStart, type CustSrc } from "@/components/admin/cust
 import { downloadExcel } from "@/lib/export";
 import { Avatar } from "@/components/ui";
 import { formatTHB, formatCompact } from "@/lib/money";
+import { tr } from "@/lib/i18n/tr";
 
 export type CustSegment = "new" | "returning" | "vip" | "lost";
 export interface CustRow {
@@ -50,7 +51,7 @@ export function CustomerDashboard({
   useEffect(() => {
     if (preset) { setSummary(preset); return; }
     let alive = true; setSummary(null); setErr("");
-    void fetch((src ?? adminSrc(brandId, branchId))("overview", { days: String(days) })).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) { setSummary(j.overview); onData?.(j.overview); } else setErr(j.error ?? "โหลดไม่สำเร็จ"); }).catch(() => alive && setErr("โหลดไม่สำเร็จ"));
+    void fetch((src ?? adminSrc(brandId, branchId))("overview", { days: String(days) })).then(async (r) => { const j = await r.json(); if (!alive) return; if (r.ok) { setSummary(j.overview); onData?.(j.overview); } else setErr(j.error ?? L("โหลดไม่สำเร็จ", "Failed to load", "加载失败")); }).catch(() => alive && setErr(L("โหลดไม่สำเร็จ", "Failed to load", "加载失败")));
     return () => { alive = false; };
   }, [brandId, branchId, days, preset, src]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tasks, setTasks] = useState<{ open: number; overdue: number; today: number } | null>(null);
@@ -95,8 +96,8 @@ export function CustomerDashboard({
   const thb0 = (n: number) => `฿${Math.round(n).toLocaleString("th-TH")}`;
   const SEG_DEF: Record<CustSegment, string> = {
     new: L("ซื้อ 1 บิล และยังซื้อภายใน 180 วัน", "1 bill, bought within 180 days", "1单且180天内"),
-    returning: L("ซื้อ 2–4 บิล ยอดสะสมต่ำกว่า ฿50k และยังซื้อภายใน 180 วัน", "2–4 bills, < ฿50k, active ≤180d", "2–4单"),
-    vip: L("ยอดสะสม ≥ ฿50,000 หรือ ≥ 5 บิล และยังซื้อภายใน 180 วัน", "≥ ฿50k or ≥ 5 bills, active ≤180d", "≥5万或≥5单"),
+    returning: L("ซื้อ 2–4 บิล ยอดสะสมต่ำกว่า ฿50k และยังซื้อภายใน 180 วัน", "2–4 bills, < ฿50k, active ≤180d", "2–4单，累计 < ฿50k，180天内有购买"),
+    vip: L("ยอดสะสม ≥ ฿50,000 หรือ ≥ 5 บิล และยังซื้อภายใน 180 วัน", "≥ ฿50k or ≥ 5 bills, active ≤180d", "累计 ≥ ฿50k 或 ≥ 5单，180天内有购买"),
     lost: L("ไม่ได้ซื้อเกิน 180 วัน (ไม่ว่าเคยซื้อเท่าไร)", "No purchase for 180+ days", "超过180天未购"),
   };
   const segTip = (k: string): TipContent => { const x = d.seg.find((z) => z.k === k)!; const M = SEG_META[k as CustSegment];
@@ -165,7 +166,7 @@ export function CustomerDashboard({
           <Metric onClick={() => onDrill({ title: L("ยอดซื้อของลูกค้า แยกแบรนด์", "Customer spend by brand", "按品牌"), f: {}, by: "brand" })} t={{ title: L("ยอดซื้อรวมของลูกค้า", "Total customer spend", "客户总消费"), rows: [{ label: L("รวม", "Total", "合计"), value: thb0(d.spend), strong: true }], note: L("ยอดบิลทั้งหมดของลูกค้าที่รู้ตัวตน ทุกช่องทาง POS + Lark (ไม่รวมบิลคืน) · กดดูแยกแบรนด์", "All identified-customer bills", "所有已识别客户的单据，POS + Lark 全渠道（不含退货）· 点击按品牌查看"), action: L("ดูแยกแบรนด์", "By brand", "按品牌") }} label={L("ยอดซื้อรวมของลูกค้า", "Total customer spend", "客户总消费")} value={d.spend} fmt={(n) => `฿${formatCompact(n)}`} delay={240}
             sub={d.points || d.credit ? L(`แต้มค้าง ${formatCompact(d.points)} · เครดิต ${formatTHB(d.credit)}`, `Points ${formatCompact(d.points)} · credit ${formatTHB(d.credit)}`, `积分 ${formatCompact(d.points)} · 储值 ${formatTHB(d.credit)}`) : L("ทุกช่องทาง POS + Lark", "All channels", "全渠道")} />
         </div>
-        <Concentration share={d.top20Share} L={L} onClick={() => onDrill({ title: L("ลูกค้ายอดสะสม ฿50k ขึ้นไป", "Customers ฿50k+", "累计5万以上"), f: { spend_band: "4" }, by: "brand" })} />
+        <Concentration share={d.top20Share} L={L} onClick={() => onDrill({ title: L("ลูกค้ายอดสะสม ฿50k ขึ้นไป", "Customers ฿50k+", "累计 ฿50k 以上客户"), f: { spend_band: "4" }, by: "brand" })} />
       </section>
 
       <div className="grid grid-cols-12 gap-4">
@@ -257,7 +258,7 @@ export function CustomerDashboard({
 
         {/* ── 6) ลูกค้ายอดซื้อสูงสุด ── */}
         <Panel className="col-span-12" title={L("ลูกค้ายอดซื้อสูงสุด", "Top customers", "高价值客户")} delay={340}
-          action={<button onClick={() => onDrill({ title: L("ลูกค้ายอดสะสม ฿50k ขึ้นไป", "Customers ฿50k+", "累计5万以上"), f: { spend_band: "4" }, by: "brand" })} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-0.5">{L("ดูทั้งหมด", "View all", "查看全部")}<ArrowRight size={12} /></button>}>
+          action={<button onClick={() => onDrill({ title: L("ลูกค้ายอดสะสม ฿50k ขึ้นไป", "Customers ฿50k+", "累计 ฿50k 以上客户"), f: { spend_band: "4" }, by: "brand" })} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-0.5">{L("ดูทั้งหมด", "View all", "查看全部")}<ArrowRight size={12} /></button>}>
           {d.top.length ? (
             <ol className="grid md:grid-cols-2 gap-x-8">
               {d.top.map((r, i) => (
@@ -312,7 +313,8 @@ function PeriodTile({ label, cur, prev, money, pct, delay = 0, onClick, L, def }
 function thDate(x: string | null) {
   if (!x) return "—";
   const d = new Date(`${x}T00:00:00+07:00`);
-  return `${d.getDate()} ${["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."][d.getMonth()]}`;
+  const m = d.getMonth();
+  return tr(`${d.getDate()} ${["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."][m]}`, `${d.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m]}`, `${m + 1}月${d.getDate()}日`);
 }
 
 function Concentration({ share, L, onClick }: { share: number; L: L3; onClick: () => void }) {
