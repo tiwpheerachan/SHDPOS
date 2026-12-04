@@ -10,19 +10,20 @@ type S = {
   loaded: boolean; online: boolean; manage: boolean; canAdmin: boolean;
   groups: { id: string; name: string; role: "leader" | "member" }[]; upcoming: { id: string; title: string; start_date: string | null; topics: number }[];
   progress: Record<string, Progress>; best: Record<string, Best>; required: Required[]; qcount: Record<string, number>;
+  rules: Record<string, { pass_pct: number; min_correct: number | null; question_count: number }>;
   quizTopic: string | null; practiceId: string | null;
   openPractice: (id: string | null) => void;
   load: () => Promise<void>;
   openQuiz: (topic: string | null) => void;
 };
 export const useLearning = create<S>((set) => ({
-  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceId: null,
+  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], rules: {}, progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceId: null,
   load: async () => {
     try {
       const r = await fetch("/api/guide?kind=me", { cache: "no-store" });
       if (!r.ok) { set({ loaded: true, online: false }); return; }
       const j = await r.json();
-      set({ loaded: true, online: true, manage: !!j.manage, canAdmin: !!j.canAdmin, groups: j.groups ?? [], upcoming: j.upcoming ?? [], required: j.required ?? [], best: j.best ?? {}, qcount: j.qcount ?? {},
+      set({ loaded: true, online: true, manage: !!j.manage, canAdmin: !!j.canAdmin, groups: j.groups ?? [], upcoming: j.upcoming ?? [], required: j.required ?? [], best: j.best ?? {}, qcount: j.qcount ?? {}, rules: j.rules ?? {},
         progress: Object.fromEntries((j.progress ?? []).map((p: Progress) => [p.topic_id, p])) });
     } catch { set({ loaded: true, online: false }); }
   },
@@ -41,14 +42,18 @@ export function reportProgress(topic_id: string, step: number, opts: { start?: b
 }
 
 /** สถานะของบทสำหรับฉัน: งานที่กำหนด (เกณฑ์สูงสุด) · เรียนแล้ว · สอบผ่าน */
-export function topicStatus(id: string, s: Pick<S, "required" | "progress" | "best">) {
+export function topicStatus(id: string, s: Pick<S, "required" | "progress" | "best"> & { rules?: S["rules"] }) {
   const req = s.required.filter((r) => r.topics.includes(id));
-  const pass = req.length ? Math.max(...req.map((r) => r.pass_pct)) : null;
+  const rule = s.rules?.[id];
+  const pass = req.length ? rule?.pass_pct ?? Math.max(...req.map((r) => r.pass_pct)) : null;
+  const minCorrect = req.length ? rule?.min_correct ?? null : null;
+  const pr = s.progress[id];
+  const stepPct = pr ? (pr.status === "completed" ? 100 : Math.round(((pr.last_step + 1) / Math.max(1, pr.steps)) * 100)) : 0;
   const needQuiz = req.some((r) => r.require_quiz);
   const due = req.map((r) => r.due_date).filter(Boolean).sort()[0] ?? null;
   const learned = s.progress[id]?.status === "completed";
   const b = s.best[id];
-  const passed = !!b && (pass == null ? b.passed : b.pct >= pass);
+  const passed = !!b && b.passed; // เซิร์ฟเวอร์ตัดสินตามเกณฑ์ปัจจุบัน (รายบท/ภาพรวม/ข้อถูกขั้นต่ำ)
   const done = learned && (!needQuiz || passed);
   // ไม่ผ่านครั้งล่าสุด + งานตั้ง "ต้องเรียนใหม่" + ยังไม่ได้เรียนจบหลังสอบครั้งนั้น
   const relearn = !!b && !passed && req.some((r) => r.relearn_on_fail) && (!s.progress[id]?.completed_at || s.progress[id]!.completed_at! < b.last_at);
@@ -59,5 +64,5 @@ export function topicStatus(id: string, s: Pick<S, "required" | "progress" | "be
   const practiced = !needPractice || (practice != null && practice >= Math.max(pass ?? 0, ...exs.map((e) => e.pass_pct)));
   const doneAll = done && practiced;
   const overdue = !doneAll && !!due && due < new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  return { required: req.length > 0, pass, needQuiz, due, learned, best: b, passed, done: doneAll, relearn, overdue, needPractice, practice, practiced, exercises: exs };
+  return { required: req.length > 0, pass, needQuiz, due, learned, best: b, passed, done: doneAll, relearn, overdue, needPractice, practice, practiced, exercises: exs, minCorrect, stepPct, started: !!pr };
 }

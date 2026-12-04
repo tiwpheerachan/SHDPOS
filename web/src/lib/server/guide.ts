@@ -30,6 +30,8 @@ export type Assignment = {
   id: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[];
   pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean;
   question_count: number; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice: boolean;
+  /** เกณฑ์รายบท (ทับเกณฑ์ภาพรวม) */
+  topic_rules?: Record<string, { pass_pct?: number | null; min_correct?: number | null }> | null;
   created_by: string | null; created_at: string; updated_at: string;
 };
 
@@ -78,7 +80,8 @@ export function settingsFor(assigns: Assignment[], topicId: string) {
   const nn = (v: (number | null)[]) => { const f = v.filter((x): x is number => x != null); return f.length ? Math.min(...f) : null; };
   return {
     assigned: a.length > 0,
-    pass_pct: a.length ? Math.max(...a.map((x) => x.pass_pct)) : DEFAULT_PASS,
+    pass_pct: a.length ? Math.max(...a.map((x) => x.topic_rules?.[topicId]?.pass_pct ?? x.pass_pct)) : DEFAULT_PASS,
+    min_correct: (() => { const v = a.map((x) => x.topic_rules?.[topicId]?.min_correct).filter((n): n is number => typeof n === "number" && n > 0); return v.length ? Math.max(...v) : null; })(),
     question_count: a.length ? Math.max(...a.map((x) => x.question_count || DEFAULT_COUNT)) : DEFAULT_COUNT,
     shuffle_questions: a.length ? a.some((x) => x.shuffle_questions) : true,
     shuffle_choices: a.length ? a.some((x) => x.shuffle_choices) : true,
@@ -87,6 +90,12 @@ export function settingsFor(assigns: Assignment[], topicId: string) {
     relearn_on_fail: a.some((x) => x.relearn_on_fail),
     due_date: a.map((x) => x.due_date).filter(Boolean).sort()[0] ?? null,
   };
+}
+
+/** ผ่านเกณฑ์ไหม: % ถึงเกณฑ์ และ (ถ้าตั้ง) ตอบถูกอย่างน้อย min_correct ข้อ (ไม่เกินจำนวนข้อที่สอบ) */
+export function meets(st: { pass_pct: number; min_correct?: number | null }, pct: number, score: number, total?: number) {
+  const need = st.min_correct ? Math.min(st.min_correct, total ?? st.min_correct) : 0;
+  return pct >= st.pass_pct && score >= need;
 }
 
 // ── ข้อสอบ ───────────────────────────────────────────────────────
@@ -110,15 +119,15 @@ export type QuizGate = { ok: true } | { ok: false; code: "relearn" | "max_attemp
 /** ตรวจก่อนเริ่มสอบ: ครบจำนวนครั้ง · ไม่ผ่านต้องเรียนใหม่ก่อน */
 export async function quizGate(sb: SB, key: string, topicId: string, st: ReturnType<typeof settingsFor>): Promise<QuizGate> {
   const [att, prog] = await Promise.all([
-    sb.from("guide_attempts").select("passed,pct,created_at").eq("person_key", key).eq("topic_id", topicId).eq("kind", "quiz").order("created_at", { ascending: false }).limit(200),
+    sb.from("guide_attempts").select("passed,pct,score,total,created_at").eq("person_key", key).eq("topic_id", topicId).eq("kind", "quiz").order("created_at", { ascending: false }).limit(200),
     sb.from("guide_progress").select("completed_at").eq("person_key", key).eq("topic_id", topicId).maybeSingle(),
   ]);
   const list = att.data ?? [];
-  const everPassed = list.some((a) => Number(a.pct) >= st.pass_pct);
+  const everPassed = list.some((a) => meets(st, Number(a.pct), Number(a.score), Number(a.total)));
   if (st.max_attempts != null && !everPassed && list.length >= st.max_attempts)
     return { ok: false, code: "max_attempts", message: `สอบครบ ${st.max_attempts} ครั้งแล้ว — ติดต่อหัวหน้าเพื่อเปิดสอบเพิ่ม` };
   const last = list[0];
-  if (st.relearn_on_fail && last && Number(last.pct) < st.pass_pct) {
+  if (st.relearn_on_fail && last && !meets(st, Number(last.pct), Number(last.score), Number(last.total))) {
     const done = prog.data?.completed_at as string | null | undefined;
     if (!done || done < (last.created_at as string)) return { ok: false, code: "relearn", message: "ครั้งก่อนยังไม่ผ่าน — กลับไปเรียนบทนี้ใหม่ให้จบก่อน แล้วจึงสอบอีกครั้ง" };
   }
@@ -133,7 +142,7 @@ export async function startSession(sb: SB, key: string, topicId: string, groupId
   // ข้อเรียงลำดับ: สลับเสมอ (ไม่ให้ออกมาเรียงถูกอยู่แล้ว)
   const scramble = (n: number) => { let o = shuffle([...Array(n).keys()]); for (let k = 0; k < 5 && o.every((v, i) => v === i); k++) o = shuffle(o); return o; };
   const qs = picked.map((q) => ({ q, order: q.type === "order" ? scramble(q.choices.length) : st.shuffle_choices ? shuffle(q.choices.map((_, i) => i)) : q.choices.map((_, i) => i) }));
-  const ins = await sb.from("guide_quiz_sessions").insert({ person_key: key, topic_id: topicId, questions: qs.map((x) => ({ id: x.q.id, order: x.order })), pass_pct: st.pass_pct, time_limit_min: st.time_limit_min }).select("id,started_at").single();
+  const ins = await sb.from("guide_quiz_sessions").insert({ person_key: key, topic_id: topicId, questions: qs.map((x) => ({ id: x.q.id, order: x.order })), pass_pct: st.pass_pct, time_limit_min: st.time_limit_min, min_correct: st.min_correct ? Math.min(st.min_correct, qs.length) : null }).select("id,started_at").single();
   if (ins.error) throw Error(ins.error.message);
   return { session_id: ins.data.id as string, started_at: ins.data.started_at as string, expires_at: null as string | null, questions: qs.map((x) => ({ id: x.q.id, type: x.q.type, q: x.q.q, choices: x.order.map((i) => x.q.choices[i]) })) };
 }
@@ -174,14 +183,15 @@ export async function submitSession(sb: SB, key: string, name: string, sessionId
   });
   if (!review.length) return { error: "ข้อสอบในรอบนี้ถูกลบไปแล้ว — เริ่มรอบใหม่", status: 409 } as const;
   const score = review.filter((x) => x.correct).length, total = review.length, pct = Math.round((score / total) * 1000) / 10;
-  const pass_pct = Number(s.data.pass_pct), passed = pct >= pass_pct;
+  const pass_pct = Number(s.data.pass_pct), min_correct = (s.data.min_correct as number | null) ?? null;
+  const passed = meets({ pass_pct, min_correct }, pct, score, total);
   const seconds = Math.round((Date.now() - Date.parse((s.data.begun_at ?? s.data.started_at) as string)) / 1000);
   const [ins] = await Promise.all([
-    sb.from("guide_attempts").insert({ person_key: key, person_name: name, topic_id: topic, score, total, pct, pass_pct, passed, answers: Object.fromEntries(review.map((x) => [x.id, x.type === "order" ? x.picked_order : x.picked])), session_id: sessionId, started_at: s.data.begun_at ?? s.data.started_at, seconds }).select("id").single(),
+    sb.from("guide_attempts").insert({ person_key: key, person_name: name, topic_id: topic, score, total, pct, pass_pct, min_correct, passed, answers: Object.fromEntries(review.map((x) => [x.id, x.type === "order" ? x.picked_order : x.picked])), session_id: sessionId, started_at: s.data.begun_at ?? s.data.started_at, seconds }).select("id").single(),
     sb.from("guide_quiz_sessions").update({ submitted_at: new Date().toISOString() }).eq("id", sessionId),
   ]);
   if (ins.error) throw Error(ins.error.message);
-  return { attempt_id: ins.data.id as string, topic_id: topic, score, total, pct, pass_pct, passed, seconds, review };
+  return { attempt_id: ins.data.id as string, topic_id: topic, score, total, pct, pass_pct, min_correct, passed, seconds, review };
 }
 
 /** รายชื่อคนในระบบ (พนักงาน + บัญชีที่ได้รับสิทธิ์) → person_key */
@@ -229,7 +239,7 @@ export async function groupReport(sb: SB, groupIds: string[], opts: { publicView
   const learners = [...learnerSet];
   const [prog, att] = await Promise.all([
     learners.length ? sb.from("guide_progress").select("person_key,topic_id,status,last_step,steps,completed_at,updated_at").in("person_key", learners) : Promise.resolve({ data: [] as never[] }),
-    learners.length ? sb.from("guide_attempts").select("person_key,topic_id,pct,passed,created_at,kind").in("person_key", learners).order("created_at", { ascending: false }).limit(20000) : Promise.resolve({ data: [] as never[] }),
+    learners.length ? sb.from("guide_attempts").select("person_key,topic_id,pct,score,total,passed,created_at,kind").in("person_key", learners).order("created_at", { ascending: false }).limit(20000) : Promise.resolve({ data: [] as never[] }),
   ]);
   const P = new Map(people.map((p) => [p.key, p]));
   const today = todayTH();
@@ -238,17 +248,17 @@ export async function groupReport(sb: SB, groupIds: string[], opts: { publicView
     const mine = assigns.filter((a) => appliesTo(a, key, role, members) && started(a, today) && (a.group_id ? groupIds.includes(a.group_id) : true));
     const topics = [...new Set(mine.flatMap((a) => a.topics))].filter((t) => topicById(t));
     const pr = new Map(((prog.data ?? []) as { person_key: string; topic_id: string; status: string; last_step: number; steps: number; completed_at: string | null; updated_at: string }[]).filter((x) => x.person_key === key).map((x) => [x.topic_id, x]));
-    const at = ((att.data ?? []) as { person_key: string; topic_id: string; pct: number; passed: boolean; created_at: string }[]).filter((x) => x.person_key === key);
+    const at = ((att.data ?? []) as { person_key: string; topic_id: string; pct: number; score: number; total: number; passed: boolean; created_at: string }[]).filter((x) => x.person_key === key);
     const chapters = topics.map((t) => {
       const st = settingsFor(mine, t); const tries = at.filter((x) => x.topic_id === t && (x as { kind?: string }).kind !== "practice");
       const best = tries.length ? Math.max(...tries.map((x) => Number(x.pct))) : null;
-      const learned = pr.get(t)?.status === "completed"; const passed = best != null && best >= st.pass_pct;
+      const learned = pr.get(t)?.status === "completed"; const passed = tries.some((x) => meets(st, Number(x.pct), Number(x.score), Number(x.total)));
       const exs = exercisesForTopic(t); const needPx = exs.length > 0 && mine.some((a) => a.topics.includes(t) && a.require_practice);
       const pxTries = at.filter((x) => exs.some((e) => x.topic_id === pxKey(e.id)));
       const practice = pxTries.length ? Math.max(...pxTries.map((x) => Number(x.pct))) : null;
       const practiced = !needPx || (practice != null && practice >= Math.max(st.pass_pct, ...exs.map((e) => e.pass_pct)));
       const done = learned && (!mine.some((a) => a.topics.includes(t) && a.require_quiz) || passed) && practiced;
-      return { topic_id: t, learned, practice, need_practice: needPx, practiced, step: pr.get(t) ? `${(pr.get(t)!.last_step ?? 0) + 1}/${pr.get(t)!.steps}` : null, best, attempts: tries.length, last_pct: tries[0] ? Number(tries[0].pct) : null, passed, pass_pct: st.pass_pct, due: st.due_date, done, overdue: !done && !!st.due_date && st.due_date < today };
+      return { topic_id: t, learned, practice, need_practice: needPx, practiced, step: pr.get(t) ? `${(pr.get(t)!.last_step ?? 0) + 1}/${pr.get(t)!.steps}` : null, best, attempts: tries.length, last_pct: tries[0] ? Number(tries[0].pct) : null, passed, pass_pct: st.pass_pct, min_correct: st.min_correct, due: st.due_date, done, overdue: !done && !!st.due_date && st.due_date < today };
     });
     const selfStudy = [...new Set([...pr.keys(), ...at.map((x) => x.topic_id)])].filter((t) => !topics.includes(t) && topicById(t)).map((t) => {
       const tries = at.filter((x) => x.topic_id === t); const best = tries.length ? Math.max(...tries.map((x) => Number(x.pct))) : null;

@@ -25,7 +25,8 @@ function useT3() {
   const { locale } = useI18n();
   return useCallback((t: T3 | undefined) => (!t ? "" : locale === "en" ? t[1] || t[0] : locale === "zh" ? t[2] || t[1] || t[0] : t[0]), [locale]);
 }
-function useVisibleTopics() {
+/** หัวข้อที่คนนี้ดูได้ (ตามสิทธิ์ของแต่ละหน้า) */
+export function useVisibleTopics() {
   const { employee } = useSession();
   return useMemo(() => GUIDE_TOPICS.filter((t) => !t.perm || can(employee, t.perm as PermissionKey)), [employee]);
 }
@@ -117,8 +118,9 @@ function GuidePicker() {
             {t.minutes ? <span className="inline-flex items-center gap-1"><Clock size={12} />{L(`~${t.minutes} นาที`, `~${t.minutes} min`, `约 ${t.minutes} 分钟`)}</span> : null}
             {isDone(t.id) ? <span className="text-ok">{L("เรียนแล้ว", "Completed", "已完成")}</span> : null}
             {st.best ? <span className={st.passed ? "text-ok font-semibold" : "text-warn font-semibold"}>{L(`สอบ ${Math.round(st.best.pct)}%`, `Quiz ${Math.round(st.best.pct)}%`, `测验 ${Math.round(st.best.pct)}%`)}{st.passed ? " ✓" : ""}</span> : null}
-            {st.required ? <span className="px-1.5 rounded-full bg-danger/10 text-danger font-semibold">{L("ต้องเรียน", "Required", "必修")}{st.pass ? ` · ${L("ผ่าน", "pass", "及格")} ${st.pass}%` : ""}{st.due ? ` · ${L("ภายใน", "by", "截止")} ${new Date(st.due).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</span> : null}
+            {st.required ? <span className="px-1.5 rounded-full bg-danger/10 text-danger font-semibold">{L("ต้องเรียน", "Required", "必修")}{st.pass ? ` · ${L("ผ่าน", "pass", "及格")} ${st.pass}%` : ""}{st.minCorrect ? ` · ${L(`ถูก ≥${st.minCorrect} ข้อ`, `≥${st.minCorrect} correct`, `答对≥${st.minCorrect}`)}` : ""}{st.due ? ` · ${L("ภายใน", "by", "截止")} ${new Date(st.due).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</span> : null}
           </p>
+          {st.started && !isDone(t.id) ? <div className="mt-1.5 flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${st.stepPct}%` }} /></div><span className="text-[10.5px] text-muted tnum">{st.stepPct}%</span></div> : null}
           <div className="mt-2 flex flex-wrap gap-1.5">{quizBtn(t)}{exercisesForTopic(t.id).slice(0, 2).map((e) => <button key={e.id} onClick={() => { setPicker(false); lr.openPractice(e.id); }} className="shrink-0 h-8 px-2.5 rounded-xl border border-line text-[12px] inline-flex items-center gap-1 hover:border-ok/50 hover:text-ok"><Dumbbell size={13} />{L("ฝึกทำ", "Practice", "练习")}{lr.best[`px:${e.id}`] ? ` ${Math.round(lr.best[`px:${e.id}`].pct)}%` : ""}</button>)}</div>
         </div>
         <button onClick={() => begin(t)} className={`shrink-0 h-9 px-3 rounded-xl text-[12.5px] font-medium inline-flex items-center gap-1.5 ${isDone(t.id) ? "border border-line" : "bg-brand text-white"}`}>

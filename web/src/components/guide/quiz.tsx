@@ -11,7 +11,7 @@ import type { T3 } from "@/lib/guide/types";
 
 type Q = { id: string; type?: "single" | "order"; q: T3; choices: T3[] };
 type Review = { id: string; type?: "single" | "order"; q: T3; choices: T3[]; answer: number; picked: number; picked_order?: number[]; correct: boolean; explain: T3 };
-type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; passed: boolean; review: Review[] };
+type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; min_correct?: number | null; passed: boolean; review: Review[] };
 
 export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () => void }) {
   const { L, locale } = useI18n();
@@ -21,7 +21,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
   const lr = useLearning();
   const [stage, setStage] = useState<"intro" | "q" | "result">("intro");
   const [qs, setQs] = useState<Q[] | null>(null), [pass, setPass] = useState(80), [err, setErr] = useState(""), [code, setCode] = useState("");
-  const [session, setSession] = useState<{ id: string; expires: string | null; limit: number | null; max: number | null; used: number; relearn: boolean } | null>(null), [left, setLeft] = useState<number | null>(null);
+  const [session, setSession] = useState<{ id: string; expires: string | null; limit: number | null; max: number | null; used: number; relearn: boolean; minCorrect: number | null } | null>(null), [left, setLeft] = useState<number | null>(null);
   const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number | number[]>>({}), [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null), [copied, setCopied] = useState("");
 
@@ -33,7 +33,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
       if (r.status === 401) throw Error(L("ต้องเข้าสู่ระบบก่อนจึงจะทำแบบทดสอบได้", "Please sign in to take the quiz", "请先登录再测验"));
       if (!r.ok) { setCode(j.code ?? ""); throw Error(j.error); }
       setQs(j.questions); setPass(j.pass_pct);
-      setSession({ id: j.session_id, expires: j.expires_at, limit: j.time_limit_min, max: j.max_attempts, used: j.attempts_used ?? 0, relearn: !!j.relearn_on_fail });
+      setSession({ id: j.session_id, expires: j.expires_at, limit: j.time_limit_min, max: j.max_attempts, used: j.attempts_used ?? 0, relearn: !!j.relearn_on_fail, minCorrect: j.min_correct ?? null });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, [topicId, L]);
   useEffect(() => { void load(); }, [load]);
@@ -91,6 +91,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
               <p className="text-[15px] font-semibold">{L("พร้อมทดสอบความเข้าใจไหม?", "Ready to check what you learned?", "准备好检验所学了吗？")}</p>
               <div className="mt-4 grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
                 {[[L("จำนวนข้อ", "Questions", "题数"), qs.length], [L("เกณฑ์ผ่าน", "Pass mark", "及格线"), `${pass}%`], [L("ผลดีสุด", "Best", "最佳"), lr.best[topicId] ? `${Math.round(lr.best[topicId].pct)}%` : "—"],
+                  ...(session?.minCorrect ? [[L("ต้องถูกอย่างน้อย", "Min correct", "至少答对"), L(`${session.minCorrect} ข้อ`, `${session.minCorrect}`, `${session.minCorrect} 题`)]] : []),
                   ...(session?.limit ? [[L("เวลา", "Time limit", "时限"), L(`${session.limit} นาที`, `${session.limit} min`, `${session.limit} 分钟`)]] : []),
                   ...(session?.max ? [[L("สอบได้อีก", "Attempts left", "剩余次数"), Math.max(0, session.max - session.used)]] : [])].map(([k, v]) => (
                   <div key={String(k)} className="rounded-2xl bg-surface2/70 py-3"><p className="text-[11px] text-muted">{k}</p><p className="text-[20px] font-bold tnum">{v}</p></div>))}
@@ -152,7 +153,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
                 <p className="mt-2 text-[44px] font-black leading-none tnum">{Math.round(res.pct)}%</p>
                 <p className="mt-1 text-[13px] tnum">{L(`ถูก ${res.score} จาก ${res.total} ข้อ`, `${res.score} of ${res.total} correct`, `答对 ${res.score}/${res.total} 题`)}</p>
                 {!res.passed && session?.relearn ? <button onClick={() => { onClose(); start(topicId, 0); }} className="mt-3 h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><BookOpen size={14} />{L("กลับไปเรียนบทนี้ใหม่ (ต้องเรียนก่อนสอบอีกครั้ง)", "Relearn the chapter (required before retrying)", "重新学习本章（重考前必须）")}</button> : null}
-                <p className={`mt-2 text-[14px] font-semibold ${res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}% 🎉`, `Passed (${res.pass_pct}% required) 🎉`, `已通过（及格线 ${res.pass_pct}%）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}% ลองทบทวนแล้วทำใหม่`, `Not yet — ${res.pass_pct}% needed. Review and retry`, `未通过 — 需 ${res.pass_pct}%，复习后再试`)}</p>
+                <p className={`mt-2 text-[14px] font-semibold ${res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}%${res.min_correct ? ` และถูก ≥${res.min_correct} ข้อ` : ""} 🎉`, `Passed (${res.pass_pct}%${res.min_correct ? `, ≥${res.min_correct} correct` : ""}) 🎉`, `已通过（${res.pass_pct}%${res.min_correct ? `，答对≥${res.min_correct}` : ""}）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}%${res.min_correct ? ` และถูกอย่างน้อย ${res.min_correct} ข้อ` : ""} ลองทบทวนแล้วทำใหม่`, `Not yet — need ${res.pass_pct}%${res.min_correct ? ` and ≥${res.min_correct} correct` : ""}. Review and retry`, `未通过 — 需 ${res.pass_pct}%${res.min_correct ? `且答对≥${res.min_correct}` : ""}，复习后再试`)}</p>
               </div>
               <p className="mt-5 mb-2 text-[12.5px] font-semibold text-muted">{L("เฉลยรายข้อ", "Answer review", "逐题解析")}</p>
               <div className="space-y-2.5">

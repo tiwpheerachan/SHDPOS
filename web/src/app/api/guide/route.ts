@@ -21,7 +21,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isSameOrigin } from "@/lib/server/same-origin";
-import { allAssignments, appliesTo, groupReport, listPeople, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
+import { allAssignments, appliesTo, groupReport, listPeople, meets, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
@@ -69,9 +69,13 @@ export async function GET(req: NextRequest) {
       const mine = mineAll.filter((a) => started(a));
       const counts = await customCounts(sb, myGroups);
       const qcount = Object.fromEntries(GUIDE_TOPICS.map((t) => [t.id, builtinQuestions(t.id).length + (counts[t.id] ?? 0)]));
+      // เกณฑ์ที่ใช้จริงต่อบท (ภาพรวม/รายบท · ข้อถูกขั้นต่ำ) และผ่านหรือยังตามเกณฑ์ปัจจุบัน
+      const reqTopics = [...new Set(mine.flatMap((a) => a.topics))];
+      const rules = Object.fromEntries(reqTopics.map((t) => { const st = settingsFor(mine, t); return [t, { pass_pct: st.pass_pct, min_correct: st.min_correct, question_count: st.question_count }]; }));
+      for (const t of reqTopics) { const st = settingsFor(mine, t); const b = best[t]; if (b) b.passed = (att.data ?? []).some((x) => x.topic_id === t && meets(st, Number(x.pct), Number(x.score), Number(x.total))); }
       const gname = new Map(scope.groups.map((g) => [g.id, g.name]));
       return reply({
-        person: me, progress: prog.data ?? [], best, qcount,
+        person: me, progress: prog.data ?? [], best, qcount, rules,
         required: mine.map((a) => ({ id: a.id, title: a.title, group: a.group_id ? gname.get(a.group_id) ?? null : null, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, require_practice: a.require_practice, start_date: a.start_date, due_date: a.due_date, time_limit_min: a.time_limit_min, max_attempts: a.max_attempts, relearn_on_fail: a.relearn_on_fail, question_count: a.question_count })),
         upcoming: mineAll.filter((a) => !started(a)).map((a) => ({ id: a.id, title: a.title, start_date: a.start_date, topics: a.topics.length })),
         groups: scope.groups.filter((g) => scope.memberOf.has(g.id)).map((g) => ({ id: g.id, name: g.name, role: scope.led.has(g.id) ? "leader" : "member" })),
@@ -89,7 +93,7 @@ export async function GET(req: NextRequest) {
       const s = await startSession(sb, me.key, topic, myGroups, st);
       if (!s) return reply({ error: "บทนี้ยังไม่มีข้อสอบ", code: "no_questions" }, 404);
       const used = await sb.from("guide_attempts").select("id", { count: "exact", head: true }).eq("person_key", me.key).eq("topic_id", topic);
-      return reply({ topic, ...s, pass_pct: st.pass_pct, time_limit_min: st.time_limit_min, max_attempts: st.max_attempts, attempts_used: used.count ?? 0, relearn_on_fail: st.relearn_on_fail, assigned: st.assigned });
+      return reply({ topic, ...s, pass_pct: st.pass_pct, min_correct: st.min_correct ? Math.min(st.min_correct, s.questions.length) : null, time_limit_min: st.time_limit_min, max_attempts: st.max_attempts, attempts_used: used.count ?? 0, relearn_on_fail: st.relearn_on_fail, assigned: st.assigned });
     }
 
     if (!scope.manageAll && !scope.led.size) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
@@ -276,7 +280,10 @@ export async function POST(req: NextRequest) {
       const row = { title: a.title.trim().slice(0, 120), group_id: gid, target_type: tt, targets, topics, pass_pct: int(a.pass_pct, 1, 100) ?? 80, require_quiz: a.require_quiz !== false,
         start_date: d(a.start_date), due_date: d(a.due_date), active: a.active !== false, question_count: int(a.question_count, 1, 50) ?? 10,
         shuffle_questions: a.shuffle_questions !== false, shuffle_choices: a.shuffle_choices !== false, time_limit_min: a.time_limit_min ? int(a.time_limit_min, 1, 240) : null,
-        max_attempts: a.max_attempts ? int(a.max_attempts, 1, 50) : null, relearn_on_fail: a.relearn_on_fail !== false, require_practice: !!a.require_practice, updated_at: new Date().toISOString() };
+        max_attempts: a.max_attempts ? int(a.max_attempts, 1, 50) : null, relearn_on_fail: a.relearn_on_fail !== false, require_practice: !!a.require_practice,
+        // เกณฑ์รายบท: เฉพาะบทที่เลือก · % 1–100 · ข้อถูกขั้นต่ำ 1–50 (ว่าง = ใช้เกณฑ์ภาพรวม)
+        topic_rules: Object.fromEntries(Object.entries((a.topic_rules ?? {}) as Record<string, { pass_pct?: unknown; min_correct?: unknown }>).filter(([t]) => topics.includes(t)).map(([t, r]) => [t, { pass_pct: r?.pass_pct != null && r.pass_pct !== "" ? int(r.pass_pct, 1, 100) : null, min_correct: r?.min_correct != null && r.min_correct !== "" ? int(r.min_correct, 1, 50) : null }]).filter(([, r]) => (r as { pass_pct: number | null; min_correct: number | null }).pass_pct != null || (r as { pass_pct: number | null; min_correct: number | null }).min_correct != null)),
+        updated_at: new Date().toISOString() };
       if (row.start_date && row.due_date && row.start_date > row.due_date) return reply({ error: "วันเริ่มต้องไม่เกินวันกำหนดส่ง" }, 400);
       const r = a.id ? await sb.from("guide_assignments").update(row).eq("id", a.id).select("id").single() : await sb.from("guide_assignments").insert({ ...row, created_by: by }).select("id").single();
       if (r.error) throw Error(r.error.message);
