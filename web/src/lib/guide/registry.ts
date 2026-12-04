@@ -12,8 +12,9 @@ import { TEAM } from "./topics/team";
 import { OPS } from "./topics/ops";
 import { POS_MORE } from "./topics/pos-more";
 import { SYSTEM } from "./topics/system";
+import { LEARNING } from "./topics/learning";
 
-export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM, ...OPS, ...POS_MORE, ...SYSTEM];
+export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM, ...OPS, ...POS_MORE, ...SYSTEM, ...LEARNING];
 const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));
 export const topicById = (id: string) => BY_ID.get(id);
 

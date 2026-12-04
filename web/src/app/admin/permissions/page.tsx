@@ -19,7 +19,6 @@ import { ROLE_LABEL, can, type PermissionKey } from "@/lib/permissions";
 import { PERM_GROUPS, PERM_LABEL, STATE_META, baseEffect, CYCLE, type FourState } from "@/lib/permissions-ui";
 import { BrandAccessEditor, type BrandAccess } from "@/components/admin/brand-access-editor";
 import { FieldAccessEditor } from "@/components/admin/field-access-editor";
-import { GuideAdmin } from "@/components/admin/guide-admin";
 import type { FieldAccess } from "@/lib/field-access";
 import { Button, Input, Field, Select, Drawer, EmptyState } from "@/components/ui";
 
@@ -277,7 +276,7 @@ export default function AdminUsersUnifiedPage() {
         </div>
       </header>
 
-      {view === "learning" && canGuide ? <span data-guide="team-learning"><GuideAdmin /></span> : forbidden ? (
+      {view === "learning" && canGuide ? <div data-guide="team-learning" className="rounded-2xl border border-line bg-surface p-6 text-center"><GraduationCap size={26} className="mx-auto text-brand" /><p className="mt-2 text-[14px] font-semibold">{L("ย้ายไปหน้า \"การเรียนรู้ & สอบ\" แล้ว", "Moved to \"Learning & quizzes\"", "已移至「学习与测验」")}</p><p className="text-[12.5px] text-muted mt-1">{L("จัดการกลุ่ม หัวหน้า สมาชิก การกำหนดบท ข้อสอบ และผลการเรียนได้ที่หน้าใหม่", "Groups, leaders, members, assignments, questions and results are managed there", "小组、组长、成员、分配、试题与成绩均在新页面管理")}</p><a href="/admin/learning?tab=team" className="mt-4 inline-flex h-10 px-4 items-center rounded-xl bg-brand text-white text-[13px] font-semibold">{L("ไปหน้าการเรียนรู้", "Open Learning", "打开学习页")}</a></div> : forbidden ? (
         <div className="rounded-2xl border border-warn/30 bg-warn/8 p-4 text-sm text-warn flex items-center gap-2"><ShieldCheck size={16} /> {L("ต้องล็อกอินด้วยบัญชีกลาง (SSO) จึงจะจัดการผู้ใช้ได้", "Sign in with SSO to manage users", "需使用 SSO 登录")}</div>
       ) : (
         <>

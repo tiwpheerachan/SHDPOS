@@ -1,7 +1,11 @@
 // =====================================================================
-// คู่มือในแอป — ฝั่งเซิร์ฟเวอร์: ประวัติการเรียน · ข้อสอบ (มาตรฐาน + ที่ผู้ดูแลเพิ่ม) · ตรวจคำตอบ · การกำหนดผู้ต้องเรียน
+// คู่มือ & การเรียนรู้ — ฝั่งเซิร์ฟเวอร์
 //   ผู้เรียน = person_key: อีเมลตัวเล็ก หรือ "emp:<employee_id>" (เข้าด้วย PIN)
-//   เฉลยไม่ถูกส่งไปเบราว์เซอร์จนกว่าจะส่งคำตอบ — ตรวจที่นี่
+//   กลุ่มการเรียน: หัวหน้าหลายคน × สมาชิกหลายคน · กลุ่มผูกแบรนด์ได้
+//   ขอบเขตการมองเห็น: เจ้าของกิจการ/ซูเปอร์แอดมิน = ทุกกลุ่ม · guide.manage = ทุกกลุ่มในแบรนด์ที่ตัวเองดูได้ · หัวหน้า = กลุ่มที่ตัวเองเป็นหัวหน้า
+//   งานที่กำหนด (assignment): ทั้งบริษัท (all/role/person — guide.manage) หรือของกลุ่ม (ทั้งกลุ่ม/บางคน — หัวหน้ากลุ่ม)
+//   ตั้งค่าสอบต่องาน: เกณฑ์ผ่าน · จำนวนข้อ · สลับข้อ/ตัวเลือก · จับเวลา · จำกัดครั้ง · ไม่ผ่านต้องเรียนใหม่ · ช่วงวันเริ่ม-สิ้นสุด
+//   รอบสอบ (session) เก็บลำดับข้อ/ตัวเลือกไว้ฝั่งเซิร์ฟเวอร์ — เบราว์เซอร์ไม่เห็นเฉลยจนส่ง
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SsoSessionProfile, AppAuthz } from "@/lib/sso/types";
@@ -11,54 +15,159 @@ import type { T3 } from "@/lib/guide/types";
 
 type SB = SupabaseClient;
 export const DEFAULT_PASS = 80;
-export const MAX_QUESTIONS = 10;
+export const DEFAULT_COUNT = 10;
+export const todayTH = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
 export function personOf(profile: SsoSessionProfile): { key: string; name: string } | null {
   const key = profile.email ? profile.email.trim().toLowerCase() : profile.pin_employee_id ? `emp:${profile.pin_employee_id}` : "";
   return key ? { key, name: profile.name || profile.email || key } : null;
 }
 
-export type Assignment = { id: string; title: string; target_type: "all" | "role" | "person"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; due_date: string | null; active: boolean; created_by: string | null; created_at: string; updated_at: string };
+export type Group = { id: string; name: string; description: string | null; brand_id: string | null; active: boolean; created_by: string | null; created_at: string };
+export type Member = { group_id: string; person_key: string; role: "leader" | "member"; added_by: string | null; added_at: string };
+export type Assignment = {
+  id: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[];
+  pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean;
+  question_count: number; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean;
+  created_by: string | null; created_at: string; updated_at: string;
+};
 
-export function appliesTo(a: Assignment, key: string, role: string) {
+// ── ขอบเขตของผู้ใช้ ──────────────────────────────────────────────
+export type Scope = {
+  manageAll: boolean; owner: boolean; brandScope: string[] | null;
+  groups: Group[]; members: Member[];
+  led: Set<string>; memberOf: Set<string>; visible: Set<string>;
+  canManageGroup: (gid: string | null) => boolean;
+};
+export async function scopeFor(sb: SB, key: string, authz: AppAuthz, manage: boolean): Promise<Scope> {
+  const [g, m] = await Promise.all([sb.from("guide_groups").select("*").order("name"), sb.from("guide_group_members").select("*")]);
+  if (g.error) throw Error(g.error.message);
+  const groups = (g.data ?? []) as Group[], members = (m.data ?? []) as Member[];
+  const owner = !!authz.isSuperadmin || authz.role === "owner";
+  const brandScope = owner || !authz.brand_ids?.length ? null : authz.brand_ids;
+  const led = new Set(members.filter((x) => x.person_key === key && x.role === "leader").map((x) => x.group_id));
+  const memberOf = new Set(members.filter((x) => x.person_key === key).map((x) => x.group_id));
+  const visible = new Set<string>(led);
+  if (manage) for (const gr of groups) if (!brandScope || (gr.brand_id && brandScope.includes(gr.brand_id))) visible.add(gr.id);
+  return { manageAll: manage, owner, brandScope, groups, members, led, memberOf, visible,
+    canManageGroup: (gid) => (gid ? visible.has(gid) : manage) };
+}
+
+// ── งานที่ใช้กับคนนี้ ────────────────────────────────────────────
+export function appliesTo(a: Assignment, key: string, role: string, members: Member[]) {
   if (!a.active) return false;
-  return a.target_type === "all" || (a.target_type === "role" && a.targets.includes(role)) || (a.target_type === "person" && a.targets.map((t) => t.toLowerCase()).includes(key));
+  if (a.group_id) {
+    const inGroup = members.some((m) => m.group_id === a.group_id && m.person_key === key && m.role === "member");
+    if (!inGroup) return false;
+    return a.target_type === "group" || (a.target_type === "person" && a.targets.includes(key));
+  }
+  return a.target_type === "all" || (a.target_type === "role" && a.targets.includes(role)) || (a.target_type === "person" && a.targets.includes(key));
 }
+export const started = (a: Assignment, today = todayTH()) => !a.start_date || a.start_date <= today;
 
-/** เกณฑ์ผ่านของบทนี้สำหรับคนนี้ = สูงสุดของงานที่กำหนดให้ (ไม่มี = 80%) */
-export function passFor(assigns: Assignment[], key: string, role: string, topicId: string) {
-  const m = assigns.filter((a) => appliesTo(a, key, role) && a.topics.includes(topicId)).map((a) => a.pass_pct);
-  return m.length ? Math.max(...m) : DEFAULT_PASS;
-}
-
-export async function activeAssignments(sb: SB): Promise<Assignment[]> {
-  const r = await sb.from("guide_assignments").select("*").eq("active", true).order("created_at");
+export async function allAssignments(sb: SB): Promise<Assignment[]> {
+  const r = await sb.from("guide_assignments").select("*").order("created_at", { ascending: false });
   if (r.error) throw Error(r.error.message);
   return (r.data ?? []) as Assignment[];
 }
 
-type DbQ = { id: string; topic_id: string; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
-/** ข้อสอบทั้งหมดของบท (มาตรฐาน + ที่เพิ่มเอง ที่เปิดใช้) — มีเฉลย ใช้ฝั่งเซิร์ฟเวอร์เท่านั้น */
-export async function questionsFor(sb: SB, topicId: string) {
-  const r = await sb.from("guide_questions").select("id,topic_id,q,choices,answer,explain,active").eq("topic_id", topicId).eq("active", true).order("created_at");
+/** ตั้งค่าสอบของบทนี้สำหรับคนนี้ = รวมงานที่กำหนดให้ (เข้มสุด) · ไม่มีงาน = ค่าเริ่มต้น (เรียนเอง) */
+export function settingsFor(assigns: Assignment[], topicId: string) {
+  const a = assigns.filter((x) => x.topics.includes(topicId) && started(x));
+  const nn = (v: (number | null)[]) => { const f = v.filter((x): x is number => x != null); return f.length ? Math.min(...f) : null; };
+  return {
+    assigned: a.length > 0,
+    pass_pct: a.length ? Math.max(...a.map((x) => x.pass_pct)) : DEFAULT_PASS,
+    question_count: a.length ? Math.max(...a.map((x) => x.question_count || DEFAULT_COUNT)) : DEFAULT_COUNT,
+    shuffle_questions: a.length ? a.some((x) => x.shuffle_questions) : true,
+    shuffle_choices: a.length ? a.some((x) => x.shuffle_choices) : true,
+    time_limit_min: nn(a.map((x) => x.time_limit_min)),
+    max_attempts: nn(a.map((x) => x.max_attempts)),
+    relearn_on_fail: a.some((x) => x.relearn_on_fail),
+    due_date: a.map((x) => x.due_date).filter(Boolean).sort()[0] ?? null,
+  };
+}
+
+// ── ข้อสอบ ───────────────────────────────────────────────────────
+type DbQ = { id: string; topic_id: string; group_id: string | null; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
+export type FullQ = { id: string; q: T3; choices: T3[]; answer: number; explain: T3; source: "builtin" | "custom"; group_id: string | null };
+/** ข้อสอบของบท: มาตรฐาน + ของบริษัท (ไม่มีกลุ่ม) + ของกลุ่มที่คนนี้อยู่ — มีเฉลย ใช้ฝั่งเซิร์ฟเวอร์เท่านั้น */
+export async function questionPool(sb: SB, topicId: string, groupIds: string[]): Promise<FullQ[]> {
+  const r = await sb.from("guide_questions").select("id,topic_id,group_id,q,choices,answer,explain,active").eq("topic_id", topicId).eq("active", true).order("created_at");
   if (r.error) throw Error(r.error.message);
-  return [...builtinQuestions(topicId).map((q) => ({ ...q, source: "builtin" as const })), ...((r.data ?? []) as DbQ[]).map((q) => ({ id: q.id, q: q.q, choices: q.choices, answer: q.answer, explain: q.explain ?? (["", "", ""] as unknown as T3), source: "custom" as const }))];
+  const custom = ((r.data ?? []) as DbQ[]).filter((q) => !q.group_id || groupIds.includes(q.group_id));
+  return [
+    ...builtinQuestions(topicId).map((q) => ({ ...q, source: "builtin" as const, group_id: null })),
+    ...custom.map((q) => ({ id: q.id, q: q.q, choices: q.choices, answer: q.answer, explain: q.explain ?? (["", "", ""] as unknown as T3), source: "custom" as const, group_id: q.group_id })),
+  ];
+}
+const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+
+export type QuizGate = { ok: true } | { ok: false; code: "relearn" | "max_attempts" | "no_questions"; message: string };
+/** ตรวจก่อนเริ่มสอบ: ครบจำนวนครั้ง · ไม่ผ่านต้องเรียนใหม่ก่อน */
+export async function quizGate(sb: SB, key: string, topicId: string, st: ReturnType<typeof settingsFor>): Promise<QuizGate> {
+  const [att, prog] = await Promise.all([
+    sb.from("guide_attempts").select("passed,pct,created_at").eq("person_key", key).eq("topic_id", topicId).order("created_at", { ascending: false }).limit(200),
+    sb.from("guide_progress").select("completed_at").eq("person_key", key).eq("topic_id", topicId).maybeSingle(),
+  ]);
+  const list = att.data ?? [];
+  const everPassed = list.some((a) => Number(a.pct) >= st.pass_pct);
+  if (st.max_attempts != null && !everPassed && list.length >= st.max_attempts)
+    return { ok: false, code: "max_attempts", message: `สอบครบ ${st.max_attempts} ครั้งแล้ว — ติดต่อหัวหน้าเพื่อเปิดสอบเพิ่ม` };
+  const last = list[0];
+  if (st.relearn_on_fail && last && Number(last.pct) < st.pass_pct) {
+    const done = prog.data?.completed_at as string | null | undefined;
+    if (!done || done < (last.created_at as string)) return { ok: false, code: "relearn", message: "ครั้งก่อนยังไม่ผ่าน — กลับไปเรียนบทนี้ใหม่ให้จบก่อน แล้วจึงสอบอีกครั้ง" };
+  }
+  return { ok: true };
 }
 
-/** สุ่มข้อสอบ (สูงสุด 10 ข้อ) — ไม่ส่งเฉลย */
-export async function drawQuiz(sb: SB, topicId: string) {
-  const all = await questionsFor(sb, topicId);
-  const pick = [...all].sort(() => Math.random() - 0.5).slice(0, MAX_QUESTIONS);
-  return pick.map((q) => ({ id: q.id, q: q.q, choices: q.choices }));
+/** เริ่มรอบสอบ: สุ่ม/สลับตามตั้งค่า เก็บลำดับไว้ฝั่งเซิร์ฟเวอร์ — คืนข้อสอบที่ไม่มีเฉลย */
+export async function startSession(sb: SB, key: string, topicId: string, groupIds: string[], st: ReturnType<typeof settingsFor>) {
+  const pool = await questionPool(sb, topicId, groupIds);
+  if (!pool.length) return null;
+  const picked = (st.shuffle_questions ? shuffle(pool) : pool).slice(0, Math.max(1, st.question_count));
+  const qs = picked.map((q) => ({ q, order: st.shuffle_choices ? shuffle(q.choices.map((_, i) => i)) : q.choices.map((_, i) => i) }));
+  const ins = await sb.from("guide_quiz_sessions").insert({ person_key: key, topic_id: topicId, questions: qs.map((x) => ({ id: x.q.id, order: x.order })), pass_pct: st.pass_pct, time_limit_min: st.time_limit_min }).select("id,started_at").single();
+  if (ins.error) throw Error(ins.error.message);
+  return { session_id: ins.data.id as string, started_at: ins.data.started_at as string, expires_at: null as string | null, questions: qs.map((x) => ({ id: x.q.id, q: x.q.q, choices: x.order.map((i) => x.q.choices[i]) })) };
 }
 
-export async function gradeQuiz(sb: SB, topicId: string, answers: Record<string, number>) {
-  const all = new Map((await questionsFor(sb, topicId)).map((q) => [q.id, q]));
-  const ids = Object.keys(answers).filter((id) => all.has(id)).slice(0, MAX_QUESTIONS);
-  if (!ids.length) throw Error("ไม่มีคำตอบของข้อสอบบทนี้");
-  const review = ids.map((id) => { const q = all.get(id)!; const pick = Number(answers[id]); return { id, q: q.q, choices: q.choices, answer: q.answer, picked: Number.isInteger(pick) ? pick : -1, correct: pick === q.answer, explain: q.explain }; });
-  const score = review.filter((x) => x.correct).length;
-  return { score, total: review.length, pct: Math.round((score / review.length) * 1000) / 10, review };
+/** กด "เริ่มทำ" → เริ่มจับเวลา (ครั้งเดียว) */
+export async function beginSession(sb: SB, key: string, sessionId: string) {
+  const s = await sb.from("guide_quiz_sessions").select("person_key,time_limit_min,begun_at,expires_at,submitted_at").eq("id", sessionId).maybeSingle();
+  if (!s.data || s.data.person_key !== key || s.data.submitted_at) return null;
+  if (s.data.begun_at) return { expires_at: s.data.expires_at as string | null };
+  const now = Date.now(); const lim = s.data.time_limit_min as number | null;
+  const expires_at = lim ? new Date(now + lim * 60_000).toISOString() : null;
+  await sb.from("guide_quiz_sessions").update({ begun_at: new Date(now).toISOString(), expires_at }).eq("id", sessionId);
+  return { expires_at };
+}
+
+/** ส่งคำตอบ (ตำแหน่งตามที่แสดง) → ตรวจ + บันทึก · เกินเวลา 60 วินาทีขึ้นไป = ไม่รับ */
+export async function submitSession(sb: SB, key: string, name: string, sessionId: string, answers: Record<string, number>, groupIds: string[]) {
+  const s = await sb.from("guide_quiz_sessions").select("*").eq("id", sessionId).maybeSingle();
+  if (!s.data || s.data.person_key !== key) return { error: "ไม่พบรอบสอบนี้", status: 404 } as const;
+  if (s.data.submitted_at) return { error: "รอบสอบนี้ส่งไปแล้ว", status: 409 } as const;
+  if (s.data.time_limit_min && !s.data.begun_at) return { error: "ยังไม่ได้เริ่มจับเวลา", status: 409 } as const;
+  if (s.data.expires_at && Date.now() > Date.parse(s.data.expires_at as string) + 60_000) return { error: "หมดเวลาสอบแล้ว — เริ่มรอบใหม่", status: 409 } as const;
+  const topic = s.data.topic_id as string;
+  const pool = new Map((await questionPool(sb, topic, groupIds)).map((q) => [q.id, q]));
+  const review = (s.data.questions as { id: string; order: number[] }[]).filter((x) => pool.has(x.id)).map((x) => {
+    const q = pool.get(x.id)!; const shown = Number(answers[x.id]); const picked = Number.isInteger(shown) && shown >= 0 && shown < x.order.length ? shown : -1;
+    const correctShown = x.order.indexOf(q.answer);
+    return { id: q.id, q: q.q, choices: x.order.map((i) => q.choices[i]), answer: correctShown, picked, correct: picked === correctShown, explain: q.explain };
+  });
+  if (!review.length) return { error: "ข้อสอบในรอบนี้ถูกลบไปแล้ว — เริ่มรอบใหม่", status: 409 } as const;
+  const score = review.filter((x) => x.correct).length, total = review.length, pct = Math.round((score / total) * 1000) / 10;
+  const pass_pct = Number(s.data.pass_pct), passed = pct >= pass_pct;
+  const seconds = Math.round((Date.now() - Date.parse((s.data.begun_at ?? s.data.started_at) as string)) / 1000);
+  const [ins] = await Promise.all([
+    sb.from("guide_attempts").insert({ person_key: key, person_name: name, topic_id: topic, score, total, pct, pass_pct, passed, answers: Object.fromEntries(review.map((x) => [x.id, x.picked])), session_id: sessionId, started_at: s.data.begun_at ?? s.data.started_at, seconds }).select("id").single(),
+    sb.from("guide_quiz_sessions").update({ submitted_at: new Date().toISOString() }).eq("id", sessionId),
+  ]);
+  if (ins.error) throw Error(ins.error.message);
+  return { attempt_id: ins.data.id as string, topic_id: topic, score, total, pct, pass_pct, passed, seconds, review };
 }
 
 /** รายชื่อคนในระบบ (พนักงาน + บัญชีที่ได้รับสิทธิ์) → person_key */
@@ -72,7 +181,8 @@ export async function listPeople(sb: SB) {
   const out = new Map<string, { key: string; name: string; role: string; branch: string; active: boolean }>();
   for (const e of emps.data ?? []) {
     const key = e.email ? String(e.email).toLowerCase() : `emp:${e.id}`;
-    const name = [e.nickname ? `${e.nickname}` : "", [e.first_name, e.last_name].filter(Boolean).join(" ")].filter(Boolean).join(" · ") || key;
+    const full = [e.first_name, e.last_name].filter(Boolean).join(" "), nick = String(e.nickname ?? "").trim();
+    const name = (nick && full && nick !== full && !full.includes(nick) ? `${nick} · ${full}` : nick || full) || key;
     out.set(key, { key, name, role: String(e.role ?? "staff"), branch: e.home_branch_id ? code.get(e.home_branch_id as string) ?? "" : "", active: e.status !== "inactive" && e.status !== "terminated" });
   }
   for (const g of grants.data ?? []) {
@@ -83,4 +193,54 @@ export async function listPeople(sb: SB) {
 }
 
 export const topicTitle = (id: string): T3 => topicById(id)?.title ?? [id, id, id];
+
+/** รายงานความคืบหน้าของกลุ่ม (ใช้ทั้งหน้าผู้ดูแลและลิงก์แชร์เว็บ) — ชื่อ + บท + สถานะ + คะแนน (ไม่มีอีเมลเมื่อ publicView) */
+export async function groupReport(sb: SB, groupIds: string[], opts: { publicView?: boolean; global?: boolean } = {}) {
+  if (!groupIds.length && !opts.global) return { groups: [], rows: [] };
+  const [g, m, assigns, people] = await Promise.all([
+    sb.from("guide_groups").select("id,name,brand_id").in("id", groupIds),
+    sb.from("guide_group_members").select("group_id,person_key,role").in("group_id", groupIds),
+    allAssignments(sb), listPeople(sb),
+  ]);
+  const members = (m.data ?? []) as Member[];
+  const learnerSet = new Set(members.filter((x) => x.role === "member").map((x) => x.person_key));
+  // ทั้งบริษัท (เจ้าของ/ผู้ดูแลทุกแบรนด์): รวมคนที่ถูกกำหนดด้วยงานระดับบริษัท + คนที่เคยเรียน/สอบ
+  if (opts.global) {
+    for (const a of assigns.filter((x) => !x.group_id && x.active)) for (const p of people) if (p.active && appliesTo(a, p.key, p.role, [])) learnerSet.add(p.key);
+    const [pp, aa] = await Promise.all([sb.from("guide_progress").select("person_key").limit(20000), sb.from("guide_attempts").select("person_key").limit(20000)]);
+    for (const r of [...(pp.data ?? []), ...(aa.data ?? [])]) learnerSet.add(r.person_key as string);
+  }
+  const learners = [...learnerSet];
+  const [prog, att] = await Promise.all([
+    learners.length ? sb.from("guide_progress").select("person_key,topic_id,status,last_step,steps,completed_at,updated_at").in("person_key", learners) : Promise.resolve({ data: [] as never[] }),
+    learners.length ? sb.from("guide_attempts").select("person_key,topic_id,pct,passed,created_at").in("person_key", learners).order("created_at", { ascending: false }).limit(20000) : Promise.resolve({ data: [] as never[] }),
+  ]);
+  const P = new Map(people.map((p) => [p.key, p]));
+  const today = todayTH();
+  const rows = learners.map((key) => {
+    const p = P.get(key); const role = p?.role ?? "staff";
+    const mine = assigns.filter((a) => appliesTo(a, key, role, members) && started(a, today) && (a.group_id ? groupIds.includes(a.group_id) : true));
+    const topics = [...new Set(mine.flatMap((a) => a.topics))].filter((t) => topicById(t));
+    const pr = new Map(((prog.data ?? []) as { person_key: string; topic_id: string; status: string; last_step: number; steps: number; completed_at: string | null; updated_at: string }[]).filter((x) => x.person_key === key).map((x) => [x.topic_id, x]));
+    const at = ((att.data ?? []) as { person_key: string; topic_id: string; pct: number; passed: boolean; created_at: string }[]).filter((x) => x.person_key === key);
+    const chapters = topics.map((t) => {
+      const st = settingsFor(mine, t); const tries = at.filter((x) => x.topic_id === t);
+      const best = tries.length ? Math.max(...tries.map((x) => Number(x.pct))) : null;
+      const learned = pr.get(t)?.status === "completed"; const passed = best != null && best >= st.pass_pct;
+      const done = learned && (!mine.some((a) => a.topics.includes(t) && a.require_quiz) || passed);
+      return { topic_id: t, learned, step: pr.get(t) ? `${(pr.get(t)!.last_step ?? 0) + 1}/${pr.get(t)!.steps}` : null, best, attempts: tries.length, last_pct: tries[0] ? Number(tries[0].pct) : null, passed, pass_pct: st.pass_pct, due: st.due_date, done, overdue: !done && !!st.due_date && st.due_date < today };
+    });
+    const selfStudy = [...new Set([...pr.keys(), ...at.map((x) => x.topic_id)])].filter((t) => !topics.includes(t) && topicById(t)).map((t) => {
+      const tries = at.filter((x) => x.topic_id === t); const best = tries.length ? Math.max(...tries.map((x) => Number(x.pct))) : null;
+      return { topic_id: t, learned: pr.get(t)?.status === "completed", best, attempts: tries.length };
+    });
+    const groupsOf = members.filter((x) => x.person_key === key && x.role === "member").map((x) => x.group_id);
+    return { key: opts.publicView ? undefined : key, name: p?.name ?? key.split("@")[0], role, branch: p?.branch ?? "", groups: groupsOf, chapters, selfStudy,
+      required: chapters.length, done: chapters.filter((c) => c.done).length, learned: chapters.filter((c) => c.learned).length, passed: chapters.filter((c) => c.passed).length,
+      overdue: chapters.filter((c) => c.overdue).length, avg: (() => { const s = chapters.map((c) => c.best).filter((x): x is number => x != null); return s.length ? Math.round((s.reduce((a, b) => a + b, 0) / s.length) * 10) / 10 : null; })(),
+      last: [...pr.values()].map((x) => x.updated_at).concat(at.map((x) => x.created_at)).sort().pop() ?? null };
+  }).sort((a, b) => b.overdue - a.overdue || (b.required - b.done) - (a.required - a.done) || a.name.localeCompare(b.name));
+  return { groups: (g.data ?? []) as { id: string; name: string; brand_id: string | null }[], rows };
+}
+
 export type { AppAuthz };

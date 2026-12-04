@@ -1,16 +1,18 @@
 // =====================================================================
-// คู่มือในแอป — ประวัติการเรียน · ข้อสอบ · ผลสอบ · การกำหนดผู้ต้องเรียน
-//   ผู้ใช้ (guide.view):
-//     GET  ?kind=me                         → ความคืบหน้าของฉัน + คะแนนดีสุด + งานที่ต้องเรียน
-//     GET  ?kind=quiz&topic=<id>            → ข้อสอบ (สุ่ม ≤10 ข้อ ไม่มีเฉลย) + เกณฑ์ผ่าน
-//     POST {action:"progress", topic_id, step, steps, completed}
-//     POST {action:"submit", topic_id, answers:{qid:index}} → คะแนน + เฉลย
-//     POST {action:"share", attempt_id}     → ลิงก์แชร์คะแนน /share/quiz/<token>
-//   ผู้ดูแล (guide.manage):
-//     GET  ?kind=admin                      → คน · ความคืบหน้า · คะแนน · งานที่กำหนด · ข้อสอบที่เพิ่มเอง
-//     GET  ?kind=attempts&person=<key>      → ประวัติสอบรายคน (มีคำตอบ)
-//     GET  ?kind=questions&topic=<id>       → ข้อสอบทั้งหมดของบท (มีเฉลย)
-//     POST assignment_save / assignment_delete / question_save / question_delete
+// คู่มือ & การเรียนรู้แบบกลุ่ม
+//   ผู้เรียน (guide.view):
+//     GET  ?kind=me                         → ความคืบหน้า · คะแนน · งานที่ต้องเรียน (พร้อมตั้งค่าสอบ) · กลุ่มของฉัน · สิทธิ์จัดการ
+//     GET  ?kind=quiz&topic=<id>            → เริ่มรอบสอบ (สุ่ม/สลับตามตั้งค่า · จับเวลา) — 409 relearn / max_attempts
+//     POST {action:"progress", topic_id, step, start?, completed?}
+//     POST {action:"submit", session_id, answers:{qid: ตำแหน่งที่แสดง}}
+//     POST {action:"share", attempt_id}     → ลิงก์ใบผลสอบ /share/quiz/<token>
+//   หัวหน้ากลุ่ม (กลุ่มที่ตัวเองนำ) / guide.manage (ทุกกลุ่มในแบรนด์ที่ดูได้ · เจ้าของ = ทั้งหมด):
+//     GET  ?kind=admin[&group=<id>]          → กลุ่ม · สมาชิก · รายงานความคืบหน้า · งานที่กำหนด · ข้อสอบที่เพิ่มเอง
+//     GET  ?kind=attempts&person=<key>      → ประวัติสอบรายคน (เฉพาะคนในกลุ่มที่เห็น)
+//     GET  ?kind=questions&topic=<id>[&group=] → ข้อสอบของบท (มีเฉลย)
+//     POST group_save / group_delete (guide.manage) · members_save (หัวหน้า: สมาชิก · guide.manage: หัวหน้า+สมาชิก)
+//     POST assignment_save / assignment_delete · question_save / question_delete
+//     POST report_share / report_unshare · GET ?kind=report_shares
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
@@ -19,7 +21,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isSameOrigin } from "@/lib/server/same-origin";
-import { activeAssignments, appliesTo, drawQuiz, gradeQuiz, listPeople, passFor, personOf, questionsFor, type Assignment } from "@/lib/server/guide";
+import { allAssignments, appliesTo, groupReport, listPeople, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 
@@ -27,6 +29,8 @@ export const dynamic = "force-dynamic";
 const reply = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store" } });
 const T3OK = (x: unknown): x is [string, string, string] => Array.isArray(x) && x.length === 3 && x.every((s) => typeof s === "string") && !!(x[0] as string).trim();
 const clip = (x: [string, string, string]) => x.map((s) => s.trim().slice(0, 600)) as [string, string, string];
+const UUID = /^[0-9a-f-]{36}$/i;
+const int = (v: unknown, lo: number, hi: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
 
 async function ctx(req: NextRequest) {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -35,92 +39,111 @@ async function ctx(req: NextRequest) {
   if (!authz.allowed || !hasPerm(profile.email, authz, "guide.view")) return { err: reply({ error: "ไม่มีสิทธิ์ใช้คู่มือ" }, 403) } as const;
   const me = personOf(profile);
   if (!me) return { err: reply({ error: "ไม่พบตัวตนผู้ใช้" }, 400) } as const;
-  return { profile, authz, me, manage: hasPerm(profile.email, authz, "guide.manage"), sb: supabaseAdmin() } as const;
+  const sb = supabaseAdmin();
+  const scope = await scopeFor(sb, me.key, authz, hasPerm(profile.email, authz, "guide.manage"));
+  return { profile, authz, me, sb, scope } as const;
 }
 
 export async function GET(req: NextRequest) {
   try {
     const c = await ctx(req); if ("err" in c) return c.err;
-    const { sb, me, authz, manage } = c;
+    const { sb, me, authz, scope } = c;
     const sp = req.nextUrl.searchParams, kind = sp.get("kind") ?? "me";
+    const myGroups = [...scope.memberOf];
 
     if (kind === "me") {
       const [prog, att, assigns] = await Promise.all([
         sb.from("guide_progress").select("topic_id,status,last_step,steps,views,started_at,completed_at,updated_at").eq("person_key", me.key),
-        sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at").eq("person_key", me.key).order("created_at", { ascending: false }).limit(500),
-        activeAssignments(sb),
+        sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds").eq("person_key", me.key).order("created_at", { ascending: false }).limit(500),
+        allAssignments(sb),
       ]);
-      const best: Record<string, { pct: number; passed: boolean; at: string; attempts: number; attempt_id: string }> = {};
+      const best: Record<string, { pct: number; passed: boolean; at: string; attempts: number; attempt_id: string; last_pct: number; last_at: string }> = {};
       for (const a of att.data ?? []) {
-        const b = best[a.topic_id as string];
-        if (!b) best[a.topic_id as string] = { pct: Number(a.pct), passed: !!a.passed, at: a.created_at as string, attempts: 1, attempt_id: a.id as string };
-        else { b.attempts++; if (Number(a.pct) > b.pct) Object.assign(b, { pct: Number(a.pct), passed: b.passed || !!a.passed, at: a.created_at, attempt_id: a.id }); else if (a.passed) b.passed = true; }
+        const t = a.topic_id as string, b = best[t], pct = Number(a.pct);
+        if (!b) best[t] = { pct, passed: !!a.passed, at: a.created_at as string, attempts: 1, attempt_id: a.id as string, last_pct: pct, last_at: a.created_at as string };
+        else { b.attempts++; b.passed ||= !!a.passed; if (pct > b.pct) Object.assign(b, { pct, at: a.created_at, attempt_id: a.id }); }
       }
-      const mine = assigns.filter((a) => appliesTo(a, me.key, authz.role)).map((a) => ({ id: a.id, title: a.title, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, due_date: a.due_date }));
-      const counts = await customCounts(sb);
+      const mineAll = assigns.filter((a) => appliesTo(a, me.key, authz.role, scope.members));
+      const mine = mineAll.filter((a) => started(a));
+      const counts = await customCounts(sb, myGroups);
       const qcount = Object.fromEntries(GUIDE_TOPICS.map((t) => [t.id, builtinQuestions(t.id).length + (counts[t.id] ?? 0)]));
-      return reply({ person: me, progress: prog.data ?? [], best, required: mine, qcount, manage });
+      const gname = new Map(scope.groups.map((g) => [g.id, g.name]));
+      return reply({
+        person: me, progress: prog.data ?? [], best, qcount,
+        required: mine.map((a) => ({ id: a.id, title: a.title, group: a.group_id ? gname.get(a.group_id) ?? null : null, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, start_date: a.start_date, due_date: a.due_date, time_limit_min: a.time_limit_min, max_attempts: a.max_attempts, relearn_on_fail: a.relearn_on_fail, question_count: a.question_count })),
+        upcoming: mineAll.filter((a) => !started(a)).map((a) => ({ id: a.id, title: a.title, start_date: a.start_date, topics: a.topics.length })),
+        groups: scope.groups.filter((g) => scope.memberOf.has(g.id)).map((g) => ({ id: g.id, name: g.name, role: scope.led.has(g.id) ? "leader" : "member" })),
+        manage: scope.manageAll, lead: scope.led.size > 0, canAdmin: scope.manageAll || scope.led.size > 0,
+      });
     }
 
     if (kind === "quiz") {
       const topic = sp.get("topic") ?? "";
       if (!topicById(topic)) return reply({ error: "ไม่พบบทนี้" }, 404);
-      const questions = await drawQuiz(sb, topic);
-      if (!questions.length) return reply({ error: "บทนี้ยังไม่มีข้อสอบ" }, 404);
-      return reply({ topic, questions, pass_pct: passFor(await activeAssignments(sb), me.key, authz.role, topic) });
+      const mine = (await allAssignments(sb)).filter((a) => appliesTo(a, me.key, authz.role, scope.members));
+      const st = settingsFor(mine, topic);
+      const gate = await quizGate(sb, me.key, topic, st);
+      if (!gate.ok) return reply({ error: gate.message, code: gate.code }, 409);
+      const s = await startSession(sb, me.key, topic, myGroups, st);
+      if (!s) return reply({ error: "บทนี้ยังไม่มีข้อสอบ", code: "no_questions" }, 404);
+      const used = await sb.from("guide_attempts").select("id", { count: "exact", head: true }).eq("person_key", me.key).eq("topic_id", topic);
+      return reply({ topic, ...s, pass_pct: st.pass_pct, time_limit_min: st.time_limit_min, max_attempts: st.max_attempts, attempts_used: used.count ?? 0, relearn_on_fail: st.relearn_on_fail, assigned: st.assigned });
     }
 
-    if (!manage) return reply({ error: "ไม่มีสิทธิ์จัดการคู่มือ/ข้อสอบ" }, 403);
+    if (!scope.manageAll && !scope.led.size) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
+    const gq = sp.get("group");
+    const groupIds = gq && gq !== "all" ? (scope.visible.has(gq) ? [gq] : []) : [...scope.visible];
 
     if (kind === "admin") {
-      const [people, prog, att, assigns, qs] = await Promise.all([
+      const [rep, assigns, qs, people, shares] = await Promise.all([
+        groupReport(sb, groupIds, { global: scope.manageAll && (!gq || gq === "all") && !scope.brandScope }), allAssignments(sb),
+        sb.from("guide_questions").select("id,topic_id,group_id,q,choices,answer,explain,active,created_by,created_at").order("created_at", { ascending: false }),
         listPeople(sb),
-        sb.from("guide_progress").select("person_key,person_name,topic_id,status,last_step,steps,views,completed_at,updated_at").limit(50000),
-        sb.from("guide_attempts").select("person_key,person_name,topic_id,pct,passed,created_at").order("created_at", { ascending: false }).limit(50000),
-        sb.from("guide_assignments").select("*").order("created_at", { ascending: false }),
-        sb.from("guide_questions").select("id,topic_id,q,choices,answer,explain,active,created_by,created_at").order("created_at", { ascending: false }),
+        sb.from("guide_report_shares").select("token,group_id,title,created_by,expires_at,revoked_at,created_at").is("revoked_at", null).order("created_at", { ascending: false }),
       ]);
-      // คนที่เคยเรียน/สอบแต่ไม่อยู่ในรายชื่อ (เช่น บัญชีที่ถูกลบ) — ยังแสดงผลได้
-      const known = new Set(people.map((p) => p.key));
-      for (const r of [...(prog.data ?? []), ...(att.data ?? [])]) if (!known.has(r.person_key as string)) { known.add(r.person_key as string); people.push({ key: r.person_key as string, name: (r.person_name as string) || (r.person_key as string), role: "", branch: "", active: true }); }
-      const best: Record<string, Record<string, { pct: number; passed: boolean; attempts: number; at: string }>> = {};
-      for (const a of att.data ?? []) {
-        const p = (best[a.person_key as string] ??= {}); const b = p[a.topic_id as string];
-        if (!b) p[a.topic_id as string] = { pct: Number(a.pct), passed: !!a.passed, attempts: 1, at: a.created_at as string };
-        else { b.attempts++; b.passed ||= !!a.passed; if (Number(a.pct) > b.pct) b.pct = Number(a.pct); }
-      }
-      const counts = await customCounts(sb);
-      return reply({ people, progress: prog.data ?? [], best, assignments: assigns.data ?? [], questions: qs.data ?? [],
-        qcount: Object.fromEntries(GUIDE_TOPICS.map((t) => [t.id, { builtin: builtinQuestions(t.id).length, custom: counts[t.id] ?? 0 }])) });
+      const vis = (gid: string | null) => (gid ? groupIds.includes(gid) : scope.manageAll && (!gq || gq === "all"));
+      const counts = await customCounts(sb, groupIds);
+      return reply({
+        groups: scope.groups.filter((g) => scope.visible.has(g.id)).map((g) => ({ ...g, members: scope.members.filter((m) => m.group_id === g.id), canEdit: scope.manageAll, isLeader: scope.led.has(g.id) })),
+        report: rep, assignments: assigns.filter((a) => vis(a.group_id)), questions: (qs.data ?? []).filter((q) => vis(q.group_id as string | null)),
+        people, shares: (shares.data ?? []).filter((s) => (s.group_id ? scope.visible.has(s.group_id as string) : scope.manageAll)),
+        manageAll: scope.manageAll, owner: scope.owner, brandScope: scope.brandScope,
+        qcount: Object.fromEntries(GUIDE_TOPICS.map((t) => [t.id, { builtin: builtinQuestions(t.id).length, custom: counts[t.id] ?? 0 }])),
+      });
     }
     if (kind === "attempts") {
       const person = (sp.get("person") ?? "").toLowerCase();
-      const r = await sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,answers,created_at,share_token").eq("person_key", person).order("created_at", { ascending: false }).limit(300);
+      const allowed = scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
+      if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูคนนี้" }, 403);
+      const r = await sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds,share_token").eq("person_key", person).order("created_at", { ascending: false }).limit(300);
       if (r.error) throw Error(r.error.message);
       return reply({ attempts: r.data ?? [] });
     }
     if (kind === "questions") {
       const topic = sp.get("topic") ?? "";
       if (!topicById(topic)) return reply({ error: "ไม่พบบทนี้" }, 404);
-      const r = await sb.from("guide_questions").select("id,topic_id,q,choices,answer,explain,active,created_by,created_at").eq("topic_id", topic).order("created_at");
-      return reply({ builtin: builtinQuestions(topic), custom: r.data ?? [] });
+      const r = await sb.from("guide_questions").select("id,topic_id,group_id,q,choices,answer,explain,active,created_by,created_at").eq("topic_id", topic).order("created_at");
+      return reply({ builtin: builtinQuestions(topic), custom: (r.data ?? []).filter((q) => (q.group_id ? scope.visible.has(q.group_id as string) : true)) });
     }
     return reply({ error: "kind ไม่ถูกต้อง" }, 400);
   } catch (e) { return reply({ error: e instanceof Error ? e.message : String(e) }, 500); }
 }
 
-async function customCounts(sb: ReturnType<typeof supabaseAdmin>) {
-  const r = await sb.from("guide_questions").select("topic_id").eq("active", true).limit(10000);
-  const m: Record<string, number> = {}; for (const x of r.data ?? []) m[x.topic_id as string] = (m[x.topic_id as string] ?? 0) + 1; return m;
+async function customCounts(sb: ReturnType<typeof supabaseAdmin>, groupIds: string[]) {
+  const r = await sb.from("guide_questions").select("topic_id,group_id").eq("active", true).limit(20000);
+  const m: Record<string, number> = {};
+  for (const x of r.data ?? []) if (!x.group_id || groupIds.includes(x.group_id as string)) m[x.topic_id as string] = (m[x.topic_id as string] ?? 0) + 1;
+  return m;
 }
 
 export async function POST(req: NextRequest) {
   try {
     if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
     const c = await ctx(req); if ("err" in c) return c.err;
-    const { sb, me, authz, manage, profile } = c;
+    const { sb, me, scope, profile } = c;
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? "");
+    const by = profile.email || me.key;
 
     if (action === "progress") {
       const topic = String(body.topic_id ?? ""); const t = topicById(topic);
@@ -129,71 +152,148 @@ export async function POST(req: NextRequest) {
       const cur = await sb.from("guide_progress").select("status,last_step,views,completed_at").eq("person_key", me.key).eq("topic_id", topic).maybeSingle();
       const was = cur.data;
       const row = { person_key: me.key, topic_id: topic, person_name: me.name, steps: t.steps.length, updated_at: new Date().toISOString(),
-        last_step: Math.max(step, was?.last_step ?? 0), status: completed || was?.status === "completed" ? "completed" : "started",
-        completed_at: completed ? new Date().toISOString() : was?.completed_at ?? null, views: (was?.views ?? 0) + (body.start ? 1 : 0) || 1 };
+        last_step: completed ? t.steps.length - 1 : Math.max(step, was?.last_step ?? 0), status: completed || was?.status === "completed" ? "completed" : "started",
+        completed_at: completed ? new Date().toISOString() : was?.completed_at ?? null, views: (was?.views ?? 0) + (body.start || !was ? 1 : 0) };
       const r = await sb.from("guide_progress").upsert(row, { onConflict: "person_key,topic_id" });
       if (r.error) throw Error(r.error.message);
       return reply({ ok: true });
     }
-
-    if (action === "submit") {
-      const topic = String(body.topic_id ?? "");
-      if (!topicById(topic)) return reply({ error: "ไม่พบบทนี้" }, 404);
-      const answers = body.answers && typeof body.answers === "object" ? (body.answers as Record<string, number>) : {};
-      const g = await gradeQuiz(sb, topic, answers);
-      const pass_pct = passFor(await activeAssignments(sb), me.key, authz.role, topic);
-      const passed = g.pct >= pass_pct;
-      const ins = await sb.from("guide_attempts").insert({ person_key: me.key, person_name: me.name, topic_id: topic, score: g.score, total: g.total, pct: g.pct, pass_pct, passed,
-        answers: Object.fromEntries(g.review.map((x) => [x.id, x.picked])) }).select("id").single();
-      if (ins.error) throw Error(ins.error.message);
-      return reply({ attempt_id: ins.data.id, score: g.score, total: g.total, pct: g.pct, pass_pct, passed, review: g.review });
+    if (action === "begin") {
+      const sid = String(body.session_id ?? "");
+      if (!UUID.test(sid)) return reply({ error: "รอบสอบไม่ถูกต้อง" }, 400);
+      const r = await beginSession(sb, me.key, sid);
+      if (!r) return reply({ error: "ไม่พบรอบสอบนี้" }, 404);
+      return reply(r);
     }
-
+    if (action === "submit") {
+      const sid = String(body.session_id ?? "");
+      if (!UUID.test(sid)) return reply({ error: "รอบสอบไม่ถูกต้อง" }, 400);
+      const answers = body.answers && typeof body.answers === "object" ? (body.answers as Record<string, number>) : {};
+      const r = await submitSession(sb, me.key, me.name, sid, answers, [...scope.memberOf]);
+      if ("error" in r) return reply({ error: r.error }, r.status);
+      return reply(r);
+    }
     if (action === "share") {
       const id = String(body.attempt_id ?? "");
       const a = await sb.from("guide_attempts").select("id,person_key,share_token").eq("id", id).maybeSingle();
-      if (!a.data || (a.data.person_key !== me.key && !manage)) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
+      const canOther = a.data && (scope.owner || scope.members.some((m) => m.person_key === a.data!.person_key && scope.visible.has(m.group_id)));
+      if (!a.data || (a.data.person_key !== me.key && !canOther)) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
       let token = a.data.share_token as string | null;
       if (!token) { token = crypto.randomBytes(12).toString("base64url"); const u = await sb.from("guide_attempts").update({ share_token: token }).eq("id", id); if (u.error) throw Error(u.error.message); }
       return reply({ token, path: `/share/quiz/${token}` });
     }
 
-    if (!manage) return reply({ error: "ไม่มีสิทธิ์จัดการคู่มือ/ข้อสอบ" }, 403);
-    const by = profile.email || me.key;
+    if (!scope.manageAll && !scope.led.size) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
 
+    // ── กลุ่ม & สมาชิก ──
+    if (action === "group_save") {
+      if (!scope.manageAll) return reply({ error: "สร้าง/แก้กลุ่มได้เฉพาะผู้มีสิทธิ์จัดการการเรียน" }, 403);
+      const g = body.group ?? {};
+      const name = String(g.name ?? "").trim().slice(0, 80);
+      if (!name) return reply({ error: "ตั้งชื่อกลุ่ม" }, 400);
+      const brand = g.brand_id && UUID.test(String(g.brand_id)) ? String(g.brand_id) : null;
+      if (scope.brandScope && (!brand || !scope.brandScope.includes(brand))) return reply({ error: "เลือกแบรนด์ที่อยู่ในสิทธิ์ของคุณ" }, 403);
+      if (g.id && !scope.visible.has(String(g.id))) return reply({ error: "ไม่มีสิทธิ์แก้กลุ่มนี้" }, 403);
+      const row = { name, description: String(g.description ?? "").slice(0, 300) || null, brand_id: brand, active: g.active !== false, updated_at: new Date().toISOString() };
+      const r = g.id ? await sb.from("guide_groups").update(row).eq("id", g.id).select("id").single() : await sb.from("guide_groups").insert({ ...row, created_by: by }).select("id").single();
+      if (r.error) throw Error(r.error.message);
+      if (!g.id) await sb.from("guide_group_members").upsert({ group_id: r.data.id, person_key: me.key, role: "leader", added_by: by }, { onConflict: "group_id,person_key" });
+      return reply({ ok: true, id: r.data.id });
+    }
+    if (action === "group_delete") {
+      const id = String(body.id ?? "");
+      if (!scope.manageAll || !scope.visible.has(id)) return reply({ error: "ไม่มีสิทธิ์ลบกลุ่มนี้" }, 403);
+      const r = await sb.from("guide_groups").delete().eq("id", id); if (r.error) throw Error(r.error.message);
+      return reply({ ok: true });
+    }
+    if (action === "members_save") {
+      // แทนที่รายชื่อของกลุ่ม: หัวหน้ากลุ่มแก้ได้เฉพาะ "สมาชิก" · guide.manage แก้ได้ทั้งหัวหน้าและสมาชิก
+      const gid = String(body.group_id ?? "");
+      if (!scope.visible.has(gid)) return reply({ error: "ไม่มีสิทธิ์จัดการกลุ่มนี้" }, 403);
+      const list = (Array.isArray(body.members) ? body.members : []).map((m: { person_key?: string; role?: string }) => ({ person_key: String(m.person_key ?? "").trim().toLowerCase(), role: m.role === "leader" ? "leader" : "member" }))
+        .filter((m: { person_key: string }) => m.person_key).slice(0, 2000) as { person_key: string; role: "leader" | "member" }[];
+      // อ่านหัวหน้าปัจจุบันจากฐานข้อมูล (กลุ่มที่เพิ่งสร้าง: ผู้สร้างเป็นหัวหน้าอัตโนมัติ)
+      const fresh = await sb.from("guide_group_members").select("person_key,role,added_by").eq("group_id", gid);
+      const curLeaders = (fresh.data ?? []).filter((m) => m.role === "leader").map((m) => ({ person_key: m.person_key as string, role: "leader" as const }));
+      let next = list;
+      if (!scope.manageAll) next = [...curLeaders, ...list.filter((m) => m.role === "member" && !curLeaders.some((c) => c.person_key === m.person_key))];
+      else if (!next.some((m) => m.role === "leader")) next = [...curLeaders.filter((c) => !next.some((m) => m.person_key === c.person_key)), ...next];
+      if (!next.some((m) => m.role === "leader")) return reply({ error: "กลุ่มต้องมีหัวหน้าอย่างน้อย 1 คน" }, 400);
+      const uniq = [...new Map(next.map((m) => [m.person_key, m])).values()];
+      const del = await sb.from("guide_group_members").delete().eq("group_id", gid); if (del.error) throw Error(del.error.message);
+      const ins = await sb.from("guide_group_members").insert(uniq.map((m) => ({ group_id: gid, person_key: m.person_key, role: m.role, added_by: ((fresh.data ?? []).find((c) => c.person_key === m.person_key)?.added_by as string | undefined) ?? by })));
+      if (ins.error) throw Error(ins.error.message);
+      return reply({ ok: true, count: uniq.length });
+    }
+
+    // ── งานที่กำหนด ──
     if (action === "assignment_save") {
       const a = body.assignment as Partial<Assignment>;
+      const gid = a?.group_id ? String(a.group_id) : null;
+      if (!scope.canManageGroup(gid)) return reply({ error: gid ? "ไม่มีสิทธิ์กำหนดการเรียนของกลุ่มนี้" : "งานระดับบริษัทกำหนดได้เฉพาะผู้มีสิทธิ์จัดการการเรียน" }, 403);
+      if (a?.id) { const old = await sb.from("guide_assignments").select("group_id").eq("id", a.id).maybeSingle(); if (!old.data || !scope.canManageGroup((old.data.group_id as string) ?? null)) return reply({ error: "ไม่มีสิทธิ์แก้งานนี้" }, 403); }
       const topics = (Array.isArray(a?.topics) ? a.topics : []).filter((t) => topicById(String(t))).map(String);
-      const tt = a?.target_type;
-      if (!a?.title?.trim() || !topics.length || !["all", "role", "person"].includes(String(tt))) return reply({ error: "กรอกชื่อ เลือกผู้เรียน และเลือกบทอย่างน้อย 1 บท" }, 400);
-      const targets = tt === "all" ? [] : (Array.isArray(a.targets) ? a.targets : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 1000);
-      if (tt !== "all" && !targets.length) return reply({ error: "เลือกตำแหน่งหรือรายชื่อผู้ต้องเรียนอย่างน้อย 1" }, 400);
-      const row = { title: a.title.trim().slice(0, 120), target_type: tt, targets, topics, pass_pct: Math.max(1, Math.min(100, Math.round(Number(a.pass_pct) || 80))),
-        require_quiz: a.require_quiz !== false, due_date: a.due_date && /^\d{4}-\d{2}-\d{2}$/.test(a.due_date) ? a.due_date : null, active: a.active !== false, updated_at: new Date().toISOString() };
+      const tt = String(a?.target_type ?? "");
+      if (!a?.title?.trim() || !topics.length) return reply({ error: "กรอกชื่อและเลือกบทอย่างน้อย 1 บท" }, 400);
+      if (gid ? !["group", "person"].includes(tt) : !["all", "role", "person"].includes(tt)) return reply({ error: "เลือกผู้ต้องเรียนไม่ถูกต้อง" }, 400);
+      let targets = tt === "all" || tt === "group" ? [] : (Array.isArray(a.targets) ? a.targets : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean).slice(0, 2000);
+      if (gid && tt === "person") { const mem = new Set(scope.members.filter((m) => m.group_id === gid && m.role === "member").map((m) => m.person_key)); targets = targets.filter((t) => mem.has(t)); }
+      if ((tt === "role" || tt === "person") && !targets.length) return reply({ error: "เลือกตำแหน่งหรือรายชื่อผู้ต้องเรียนอย่างน้อย 1" }, 400);
+      const d = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+      const row = { title: a.title.trim().slice(0, 120), group_id: gid, target_type: tt, targets, topics, pass_pct: int(a.pass_pct, 1, 100) ?? 80, require_quiz: a.require_quiz !== false,
+        start_date: d(a.start_date), due_date: d(a.due_date), active: a.active !== false, question_count: int(a.question_count, 1, 50) ?? 10,
+        shuffle_questions: a.shuffle_questions !== false, shuffle_choices: a.shuffle_choices !== false, time_limit_min: a.time_limit_min ? int(a.time_limit_min, 1, 240) : null,
+        max_attempts: a.max_attempts ? int(a.max_attempts, 1, 50) : null, relearn_on_fail: a.relearn_on_fail !== false, updated_at: new Date().toISOString() };
+      if (row.start_date && row.due_date && row.start_date > row.due_date) return reply({ error: "วันเริ่มต้องไม่เกินวันกำหนดส่ง" }, 400);
       const r = a.id ? await sb.from("guide_assignments").update(row).eq("id", a.id).select("id").single() : await sb.from("guide_assignments").insert({ ...row, created_by: by }).select("id").single();
       if (r.error) throw Error(r.error.message);
       return reply({ ok: true, id: r.data.id });
     }
     if (action === "assignment_delete") {
-      const r = await sb.from("guide_assignments").delete().eq("id", String(body.id ?? ""));
-      if (r.error) throw Error(r.error.message);
+      const old = await sb.from("guide_assignments").select("group_id").eq("id", String(body.id ?? "")).maybeSingle();
+      if (!old.data || !scope.canManageGroup((old.data.group_id as string) ?? null)) return reply({ error: "ไม่มีสิทธิ์ลบงานนี้" }, 403);
+      const r = await sb.from("guide_assignments").delete().eq("id", String(body.id)); if (r.error) throw Error(r.error.message);
       return reply({ ok: true });
     }
+
+    // ── ข้อสอบ (ของบริษัท = ไม่มีกลุ่ม · ของกลุ่ม = ใช้เฉพาะสมาชิกกลุ่มนั้น) ──
     if (action === "question_save") {
       const q = body.question ?? {};
+      const gid = q.group_id ? String(q.group_id) : null;
+      if (!scope.canManageGroup(gid)) return reply({ error: gid ? "ไม่มีสิทธิ์เพิ่มข้อสอบให้กลุ่มนี้" : "ข้อสอบระดับบริษัทเพิ่มได้เฉพาะผู้มีสิทธิ์จัดการการเรียน" }, 403);
+      if (q.id) { const old = await sb.from("guide_questions").select("group_id").eq("id", q.id).maybeSingle(); if (!old.data || !scope.canManageGroup((old.data.group_id as string) ?? null)) return reply({ error: "ไม่มีสิทธิ์แก้ข้อนี้" }, 403); }
       if (!topicById(String(q.topic_id ?? ""))) return reply({ error: "เลือกบท" }, 400);
       const choices = Array.isArray(q.choices) ? q.choices.filter(T3OK).map(clip) : [];
       if (!T3OK(q.q) || choices.length < 2 || choices.length > 5) return reply({ error: "กรอกคำถามและตัวเลือก 2–5 ข้อ (ภาษาไทยจำเป็น)" }, 400);
       const answer = Number(q.answer);
       if (!Number.isInteger(answer) || answer < 0 || answer >= choices.length) return reply({ error: "เลือกคำตอบที่ถูก" }, 400);
-      const row = { topic_id: String(q.topic_id), q: clip(q.q), choices, answer, explain: T3OK(q.explain) ? clip(q.explain) : null, active: q.active !== false, updated_at: new Date().toISOString() };
+      const row = { topic_id: String(q.topic_id), group_id: gid, q: clip(q.q), choices, answer, explain: T3OK(q.explain) ? clip(q.explain) : null, active: q.active !== false, updated_at: new Date().toISOString() };
       const r = q.id ? await sb.from("guide_questions").update(row).eq("id", q.id).select("id").single() : await sb.from("guide_questions").insert({ ...row, created_by: by }).select("id").single();
       if (r.error) throw Error(r.error.message);
       return reply({ ok: true, id: r.data.id });
     }
     if (action === "question_delete") {
-      const r = await sb.from("guide_questions").delete().eq("id", String(body.id ?? ""));
+      const old = await sb.from("guide_questions").select("group_id").eq("id", String(body.id ?? "")).maybeSingle();
+      if (!old.data || !scope.canManageGroup((old.data.group_id as string) ?? null)) return reply({ error: "ไม่มีสิทธิ์ลบข้อนี้" }, 403);
+      const r = await sb.from("guide_questions").delete().eq("id", String(body.id)); if (r.error) throw Error(r.error.message);
+      return reply({ ok: true });
+    }
+
+    // ── แชร์รายงานความคืบหน้าเป็นเว็บ ──
+    if (action === "report_share") {
+      const gid = body.group_id ? String(body.group_id) : null;
+      if (gid ? !scope.visible.has(gid) : !scope.manageAll) return reply({ error: "ไม่มีสิทธิ์แชร์รายงานนี้" }, 403);
+      const days = int(body.days, 1, 365);
+      const token = crypto.randomBytes(14).toString("base64url");
+      const groups = gid ? [gid] : [...scope.visible];
+      const r = await sb.from("guide_report_shares").insert({ token, group_id: gid, scope: { groups }, title: String(body.title ?? "").slice(0, 120) || null, created_by: by, expires_at: days ? new Date(Date.now() + days * 86400_000).toISOString() : null });
       if (r.error) throw Error(r.error.message);
+      return reply({ ok: true, token, path: `/share/learning/${token}` });
+    }
+    if (action === "report_unshare") {
+      const t = await sb.from("guide_report_shares").select("group_id").eq("token", String(body.token ?? "")).maybeSingle();
+      if (!t.data || (t.data.group_id ? !scope.visible.has(t.data.group_id as string) : !scope.manageAll)) return reply({ error: "ไม่พบลิงก์" }, 404);
+      const r = await sb.from("guide_report_shares").update({ revoked_at: new Date().toISOString() }).eq("token", String(body.token)); if (r.error) throw Error(r.error.message);
       return reply({ ok: true });
     }
     return reply({ error: "action ไม่ถูกต้อง" }, 400);

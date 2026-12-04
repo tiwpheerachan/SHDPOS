@@ -1,6 +1,6 @@
 "use client";
 // แบบทดสอบท้ายบท: เริ่ม → ตอบทีละข้อ → ส่ง (ตรวจที่เซิร์ฟเวอร์) → คะแนน ผ่าน/ไม่ผ่าน + เฉลยรายข้อ · ทำใหม่ · แชร์คะแนน · แชร์ข้อสอบ
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
@@ -19,34 +19,43 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
   const { start } = useGuide();
   const lr = useLearning();
   const [stage, setStage] = useState<"intro" | "q" | "result">("intro");
-  const [qs, setQs] = useState<Q[] | null>(null), [pass, setPass] = useState(80), [err, setErr] = useState("");
+  const [qs, setQs] = useState<Q[] | null>(null), [pass, setPass] = useState(80), [err, setErr] = useState(""), [code, setCode] = useState("");
+  const [session, setSession] = useState<{ id: string; expires: string | null; limit: number | null; max: number | null; used: number; relearn: boolean } | null>(null), [left, setLeft] = useState<number | null>(null);
   const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number>>({}), [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null), [copied, setCopied] = useState("");
 
   const load = useCallback(async () => {
-    setQs(null); setErr(""); setAns({}); setI(0); setRes(null);
+    setQs(null); setErr(""); setCode(""); setAns({}); setI(0); setRes(null); setSession(null); setLeft(null);
     try {
       const r = await fetch(`/api/guide?kind=quiz&topic=${encodeURIComponent(topicId)}`, { cache: "no-store" });
       const j = await r.json();
       if (r.status === 401) throw Error(L("ต้องเข้าสู่ระบบก่อนจึงจะทำแบบทดสอบได้", "Please sign in to take the quiz", "请先登录再测验"));
-      if (!r.ok) throw Error(j.error);
+      if (!r.ok) { setCode(j.code ?? ""); throw Error(j.error); }
       setQs(j.questions); setPass(j.pass_pct);
+      setSession({ id: j.session_id, expires: j.expires_at, limit: j.time_limit_min, max: j.max_attempts, used: j.attempts_used ?? 0, relearn: !!j.relearn_on_fail });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, [topicId, L]);
   useEffect(() => { void load(); }, [load]);
+  // จับเวลา: เริ่มนับเมื่อกด "เริ่มทำ" (เวลาหมด = ส่งอัตโนมัติ) — เวลาจริงนับจากตอนสร้างรอบสอบที่เซิร์ฟเวอร์
+  useEffect(() => {
+    if (stage !== "q" || !session?.expires) return;
+    const tick = () => { const s = Math.max(0, Math.round((Date.parse(session.expires!) - Date.now()) / 1000)); setLeft(s); if (s <= 0) void submitRef.current(true); };
+    tick(); const iv = setInterval(tick, 1000); return () => clearInterval(iv);
+  }, [stage, session?.expires]);
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
 
-  const submit = async () => {
-    if (!qs) return;
+  const submit = async (auto = false) => {
+    if (!qs || busy) return;
     const unanswered = qs.filter((q) => ans[q.id] == null).length;
-    if (unanswered && !window.confirm(L(`ยังไม่ได้ตอบ ${unanswered} ข้อ — ส่งเลยไหม? (ข้อที่ไม่ตอบนับเป็นผิด)`, `${unanswered} unanswered — submit anyway? (counted wrong)`, `还有 ${unanswered} 题未答 — 仍要提交？（按错误计）`))) return;
+    if (!auto && unanswered && !window.confirm(L(`ยังไม่ได้ตอบ ${unanswered} ข้อ — ส่งเลยไหม? (ข้อที่ไม่ตอบนับเป็นผิด)`, `${unanswered} unanswered — submit anyway? (counted wrong)`, `还有 ${unanswered} 题未答 — 仍要提交？（按错误计）`))) return;
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", topic_id: topicId, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? -1])) }) });
+      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", session_id: session?.id, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? -1])) }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       setRes(j); setStage("result"); void lr.load();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
+  const submitRef = useRef(submit); submitRef.current = submit;
   const copy = async (text: string, what: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 2500); } catch { window.prompt(L("คัดลอกลิงก์", "Copy link", "复制链接"), text); } };
   const shareScore = async () => {
     if (!res) return;
@@ -70,20 +79,28 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {err ? <p className="mb-3 rounded-xl bg-danger/8 text-danger text-[13px] px-3 py-2">{err}</p> : null}
+          {err ? <div className="mb-3 rounded-xl bg-danger/8 text-danger text-[13px] px-3 py-2.5">
+            <p>{err}</p>
+            {code === "relearn" ? <button onClick={() => { onClose(); start(topicId, 0); }} className="mt-2 h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><BookOpen size={14} />{L("เรียนบทนี้ใหม่", "Relearn this chapter", "重新学习本章")}</button> : null}
+          </div> : null}
           {!qs && !err ? <div className="py-12 grid place-items-center text-muted"><Loader2 className="animate-spin" /></div> : null}
 
           {qs && stage === "intro" ? (
             <div className="text-center py-3">
               <p className="text-[15px] font-semibold">{L("พร้อมทดสอบความเข้าใจไหม?", "Ready to check what you learned?", "准备好检验所学了吗？")}</p>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                {[[L("จำนวนข้อ", "Questions", "题数"), qs.length], [L("เกณฑ์ผ่าน", "Pass mark", "及格线"), `${pass}%`], [L("ผลดีสุด", "Best", "最佳"), lr.best[topicId] ? `${Math.round(lr.best[topicId].pct)}%` : "—"]].map(([k, v]) => (
+              <div className="mt-4 grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
+                {[[L("จำนวนข้อ", "Questions", "题数"), qs.length], [L("เกณฑ์ผ่าน", "Pass mark", "及格线"), `${pass}%`], [L("ผลดีสุด", "Best", "最佳"), lr.best[topicId] ? `${Math.round(lr.best[topicId].pct)}%` : "—"],
+                  ...(session?.limit ? [[L("เวลา", "Time limit", "时限"), L(`${session.limit} นาที`, `${session.limit} min`, `${session.limit} 分钟`)]] : []),
+                  ...(session?.max ? [[L("สอบได้อีก", "Attempts left", "剩余次数"), Math.max(0, session.max - session.used)]] : [])].map(([k, v]) => (
                   <div key={String(k)} className="rounded-2xl bg-surface2/70 py-3"><p className="text-[11px] text-muted">{k}</p><p className="text-[20px] font-bold tnum">{v}</p></div>))}
               </div>
-              <p className="mt-4 text-[12.5px] text-muted">{L("ตอบทีละข้อ ย้อนกลับแก้ได้ก่อนส่ง · ทำซ้ำได้ไม่จำกัด ระบบเก็บคะแนนดีที่สุด", "Answer one by one, go back before submitting · retake anytime — your best score counts", "逐题作答，提交前可返回修改 · 可无限重做，取最高分")}</p>
+              <p className="mt-4 text-[12.5px] text-muted">{L("ตอบทีละข้อ ย้อนกลับแก้ได้ก่อนส่ง · ลำดับข้อ/ตัวเลือกอาจสลับทุกครั้ง · ระบบเก็บคะแนนดีที่สุด", "Answer one by one, go back before submitting · question/choice order may be shuffled · best score counts", "逐题作答，提交前可修改 · 题目/选项顺序可能打乱 · 取最高分")}{session?.limit ? L(` · หมดเวลาแล้วระบบส่งให้อัตโนมัติ`, ` · auto-submits when time runs out`, ` · 时间到自动提交`) : ""}{session?.relearn ? L(" · ถ้าไม่ผ่าน ต้องกลับไปเรียนบทนี้ใหม่ก่อนสอบอีกครั้ง", " · if you fail, relearn the chapter before retrying", " · 未通过需先重学本章") : ""}</p>
               <div className="mt-5 flex justify-center gap-2">
                 <button onClick={() => { onClose(); start(topicId, 0); }} className="h-10 px-4 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><BookOpen size={14} />{L("ทบทวนบทนี้ก่อน", "Review chapter first", "先复习本章")}</button>
-                <button onClick={() => setStage("q")} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold">{L("เริ่มทำแบบทดสอบ", "Start quiz", "开始测验")}</button>
+                <button data-guide="quiz-start" onClick={() => void (async () => {
+                  if (session) { try { const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "begin", session_id: session.id }) }); const j = await r.json(); if (r.ok) setSession((x) => (x ? { ...x, expires: j.expires_at } : x)); } catch { /* เริ่มได้แม้เครือข่ายสะดุด */ } }
+                  setStage("q");
+                })()} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold">{L("เริ่มทำแบบทดสอบ", "Start quiz", "开始测验")}</button>
               </div>
             </div>
           ) : null}
@@ -92,7 +109,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
             <div>
               <div className="flex items-center gap-2 text-[12px] text-muted">
                 <span className="font-semibold text-brand tnum">{L(`ข้อ ${i + 1} / ${qs.length}`, `Question ${i + 1} of ${qs.length}`, `第 ${i + 1} / ${qs.length} 题`)}</span>
-                <span className="flex-1" /><span className="tnum">{L(`ตอบแล้ว ${Object.keys(ans).length}`, `${Object.keys(ans).length} answered`, `已答 ${Object.keys(ans).length}`)}</span>
+                <span className="flex-1" />{left != null ? <span className={`tnum font-semibold px-2 py-0.5 rounded-full ${left <= 60 ? "bg-danger/12 text-danger" : "bg-surface2"}`}>⏱ {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span> : null}<span className="tnum">{L(`ตอบแล้ว ${Object.keys(ans).length}`, `${Object.keys(ans).length} answered`, `已答 ${Object.keys(ans).length}`)}</span>
               </div>
               <div className="mt-2 flex gap-1">{qs.map((x, k) => <button key={x.id} onClick={() => setI(k)} className={`h-1.5 flex-1 rounded-full ${k === i ? "bg-brand" : ans[x.id] != null ? "bg-brand/40" : "bg-surface2"}`} aria-label={`${k + 1}`} />)}</div>
               <p className="mt-4 text-[16px] font-semibold leading-snug">{tx(q.q)}</p>
@@ -115,6 +132,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
                 {res.passed ? <Award size={34} className="mx-auto text-ok" /> : <RotateCcw size={30} className="mx-auto text-warn" />}
                 <p className="mt-2 text-[44px] font-black leading-none tnum">{Math.round(res.pct)}%</p>
                 <p className="mt-1 text-[13px] tnum">{L(`ถูก ${res.score} จาก ${res.total} ข้อ`, `${res.score} of ${res.total} correct`, `答对 ${res.score}/${res.total} 题`)}</p>
+                {!res.passed && session?.relearn ? <button onClick={() => { onClose(); start(topicId, 0); }} className="mt-3 h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><BookOpen size={14} />{L("กลับไปเรียนบทนี้ใหม่ (ต้องเรียนก่อนสอบอีกครั้ง)", "Relearn the chapter (required before retrying)", "重新学习本章（重考前必须）")}</button> : null}
                 <p className={`mt-2 text-[14px] font-semibold ${res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}% 🎉`, `Passed (${res.pass_pct}% required) 🎉`, `已通过（及格线 ${res.pass_pct}%）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}% ลองทบทวนแล้วทำใหม่`, `Not yet — ${res.pass_pct}% needed. Review and retry`, `未通过 — 需 ${res.pass_pct}%，复习后再试`)}</p>
               </div>
               <p className="mt-5 mb-2 text-[12.5px] font-semibold text-muted">{L("เฉลยรายข้อ", "Answer review", "逐题解析")}</p>
@@ -136,7 +154,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
             <button onClick={() => setI((x) => Math.max(0, x - 1))} disabled={i === 0} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1 disabled:opacity-40"><ChevronLeft size={15} />{L("ก่อนหน้า", "Previous", "上一题")}</button>
             <span className="flex-1" />
             {i < qs.length - 1 ? <button onClick={() => setI((x) => x + 1)} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1">{L("ข้อถัดไป", "Next", "下一题")}<ChevronRight size={15} /></button>
-              : <button onClick={() => void submit()} disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}{L("ส่งคำตอบ", "Submit", "提交")}</button>}
+              : <button onClick={() => void submit()} data-guide="quiz-submit" disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}{L("ส่งคำตอบ", "Submit", "提交")}</button>}
           </> : null}
           {stage === "result" ? <>
             <button onClick={() => { void load(); setStage("intro"); }} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><RotateCcw size={14} />{L("ทำใหม่", "Retake", "重做")}</button>

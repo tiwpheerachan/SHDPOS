@@ -5,8 +5,9 @@ import { BANK as COMMERCE } from "./commerce";
 import { BANK as OPS } from "./ops";
 import { BANK as POS_MORE } from "./pos-more";
 import { BANK as SYSTEM } from "./system";
+import { BANK as LEARNING } from "./learning";
 
 const merged: QuizBank = {};
-for (const b of [CORE, COMMERCE, OPS, POS_MORE, SYSTEM]) for (const [k, v] of Object.entries(b)) merged[k] = [...(merged[k] ?? []), ...v];
+for (const b of [CORE, COMMERCE, OPS, POS_MORE, SYSTEM, LEARNING]) for (const [k, v] of Object.entries(b)) merged[k] = [...(merged[k] ?? []), ...v];
 export const QUIZ_BANK = merged;
 export const builtinQuestions = (topicId: string): (QuizQuestion & { id: string })[] => (merged[topicId] ?? []).map((q, i) => ({ ...q, id: `b:${topicId}:${i}` }));
