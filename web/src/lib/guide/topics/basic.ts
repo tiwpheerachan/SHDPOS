@@ -43,6 +43,12 @@ export const BASIC: GuideTopic[] = [
         body: ["กดปุ่มนี้เมื่อไหร่ก็ได้ เพื่อเลือกเรื่องที่อยากเรียน เช่น เพิ่มสินค้า แชร์รายงาน โอนสินค้า\nจุดสีม่วงกระพริบ = หน้านี้มีคู่มือที่ยังไม่เคยเปิด", "Press this anytime to pick something to learn — add a product, share a report, transfer stock…\nA blinking purple dot = this page has guides you haven't opened.", "随时点击，选择想学的内容 — 添加商品、分享报表、调拨…\n紫色闪烁点 = 本页有未查看的指南。"],
       },
       {
+        target: "guide-voice",
+        title: ["โหมดลำโพง: ให้อ่านออกเสียง", "Speaker mode: read aloud", "朗读模式"],
+        body: ["กดรูปลำโพง 🔊 ที่มุมกล่องนี้ ระบบจะอ่านทุกขั้นให้ฟังตามภาษาที่เลือก (ไทย / English / 中文) ปรับความเร็วได้ 0.85x / 1x / 1.25x\nใช้เสียงอ่านของเครื่องเอง ไม่มีค่าใช้จ่าย และจำการตั้งค่าไว้ให้ครั้งถัดไป", "Tap the 🔊 icon in the corner of this box and every step is read aloud in your language (Thai / English / Chinese). Speed: 0.85x / 1x / 1.25x.\nIt uses your device's own voice — free — and remembers the setting.", "点击此框角落的 🔊，系统按所选语言（泰/英/中）朗读每一步，语速 0.85x/1x/1.25x。\n使用设备自带语音，免费，并记住设置。"],
+        tip: ["ไม่มีเสียง? ใช้ Chrome หรือเพิ่มเสียงภาษาไทย/จีนในตั้งค่าเครื่อง · ในแบบทดสอบกดปุ่ม 🔊 ข้างโจทย์เพื่อฟังโจทย์และตัวเลือก", "No sound? Use Chrome or add a Thai/Chinese voice in system settings · in quizzes, tap 🔊 next to a question to hear it.", "没有声音？请用 Chrome 或在系统设置添加泰语/中文语音 · 测验中点题目旁 🔊 收听。"],
+      },
+      {
         target: "language",
         title: ["เปลี่ยนภาษา", "Change language", "切换语言"],
         body: ["สลับ ไทย / English / 中文 ได้ทันที ทั้งเมนู ปุ่ม และข้อความแจ้งเตือน", "Switch Thai / English / Chinese instantly — menus, buttons and messages.", "即时切换 泰语/英语/中文 — 菜单、按钮和提示。"],

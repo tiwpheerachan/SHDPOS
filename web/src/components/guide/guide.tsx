@@ -9,7 +9,7 @@
 // =====================================================================
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell } from "lucide-react";
+import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can, type PermissionKey } from "@/lib/permissions";
@@ -18,6 +18,7 @@ import { GUIDE_TOPICS, topicById, topicsForPage } from "@/lib/guide/registry";
 import { GROUP_LABEL, type GuideTopic, type T3 } from "@/lib/guide/types";
 import { useLearning, reportProgress, topicStatus } from "@/lib/guide/learning";
 import { QuizModal } from "@/components/guide/quiz";
+import { speak, stopVoice, voiceFor, onVoicesReady } from "@/lib/guide/voice";
 import { PracticeModal } from "@/components/guide/practice/shell";
 import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
 
@@ -214,7 +215,9 @@ function GuideTour() {
   const tx = useT3();
   const router = useRouter();
   const pathname = usePathname();
-  const { topicId, step, go, stop, setPicker } = useGuide();
+  const { topicId, step, go, stop, setPicker, voice, setVoice, rate, setRate } = useGuide();
+  const { locale } = useI18n();
+  const [hasVoice, setHasVoice] = useState(true);
   const topic = topicById(topicId!)!;
   const s = topic.steps[Math.min(step, topic.steps.length - 1)];
   const last = step >= topic.steps.length - 1;
@@ -248,7 +251,7 @@ function GuideTour() {
   }, [s, pathname]);
 
   const finish = useCallback(() => {
-    reportProgress(topic.id, step, { completed: true }); stop(true);
+    stopVoice(); reportProgress(topic.id, step, { completed: true }); stop(true);
     if ((useLearning.getState().qcount[topic.id] ?? 0) > 0) useLearning.getState().openQuiz(topic.id); // จบบท → แบบทดสอบท้ายบท
   }, [topic.id, step, stop]);
   // ขั้นฝึกพิมพ์: ช่อง input/textarea ในจุดที่ชี้ — ตรวจตาม expect ทุกครั้งที่พิมพ์
@@ -285,6 +288,10 @@ function GuideTour() {
   }, [s, rect, step, last, go, finish]);
 
   const next = useCallback(() => (last ? finish() : go(step + 1)), [last, step, go, finish]);
+  // โหมดลำโพง: อ่านหัวข้อ + คำอธิบาย + เคล็ดลับของขั้นนี้ ด้วยเสียงของเครื่อง (ฟรี ไม่เรียก AI)
+  const readStep = useCallback(() => { setHasVoice(speak([tx(s.title), tx(s.body), s.tip ? `${L("เคล็ดลับ", "Tip", "提示")}: ${tx(s.tip)}` : ""].filter(Boolean).join(". "), locale as "th" | "en" | "zh", { rate })); }, [s, tx, L, locale, rate]);
+  useEffect(() => { if (voice) readStep(); return () => stopVoice(); }, [voice, step, topic.id, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onVoicesReady(() => setHasVoice(!!voiceFor(locale as "th" | "en" | "zh"))), [locale]);
   useEffect(() => { reportProgress(topic.id, step, step === 0 ? { start: true } : {}); }, [topic.id, step]);
   const back = useCallback(() => step > 0 && go(step - 1), [step, go]);
   useEffect(() => {
@@ -326,6 +333,8 @@ function GuideTour() {
         <div className="px-4 pt-3.5 flex items-center gap-2">
           <span className="text-[11px] font-semibold text-brand tnum">{L(`ขั้นที่ ${step + 1} / ${topic.steps.length}`, `Step ${step + 1} of ${topic.steps.length}`, `第 ${step + 1} / ${topic.steps.length} 步`)}</span>
           <span className="text-[11px] text-muted truncate flex-1">· {tx(topic.title)}</span>
+          <button onClick={() => { if (voice) { setVoice(false); stopVoice(); } else { setVoice(true); } }} data-guide="guide-voice" title={voice ? L("ปิดเสียงอ่าน", "Turn off read-aloud", "关闭朗读") : L("เปิดโหมดลำโพง — อ่านทุกขั้นให้ฟัง", "Read each step aloud", "开启朗读")} className={`p-1 rounded-lg ${voice ? "bg-brand/10 text-brand" : "text-muted hover:bg-surface2"}`}>{voice ? <Volume2 size={15} /> : <VolumeX size={15} />}</button>
+          {voice ? <button onClick={() => { const r = rate >= 1.25 ? 0.85 : rate >= 1 ? 1.25 : 1; setRate(r); }} title={L("ความเร็วเสียง", "Speed", "语速")} className="h-6 px-1.5 rounded-md text-[10.5px] text-brand border border-brand/30 tnum">{rate}x</button> : null}
           <button onClick={() => stop()} className="p-1 -mr-1 rounded-lg hover:bg-surface2 text-muted" title={L("ออกจากคู่มือ (Esc)", "Exit guide (Esc)", "退出指南 (Esc)")}><X size={15} /></button>
         </div>
         <div className="px-4 mt-1.5 flex gap-1">{topic.steps.map((_, i) => <button key={i} onClick={() => go(i)} className={`h-1.5 flex-1 rounded-full transition-colors ${i < step ? "bg-brand/50" : i === step ? "bg-brand" : "bg-surface2"}`} aria-label={`${i + 1}`} />)}</div>
@@ -340,6 +349,8 @@ function GuideTour() {
               {s.expect?.example && !typed?.ok ? <p className="mt-1 text-muted">{L("ตัวอย่าง", "Example", "示例")}: <span className="font-mono text-ink">{s.expect.example}</span> <button onClick={fillExample} className="ml-1 text-brand underline">{L("ใส่ตัวอย่างให้", "Fill it in", "填入示例")}</button></p> : null}
               {typed && !typed.ok && typed.value ? <p className="mt-1 text-warn">{L("ยังไม่ครบตามที่บอก ลองดูตัวอย่างอีกครั้ง", "Not quite — check the example", "还不完整，请参考示例")}</p> : null}
             </div>) : null}
+          {voice && !hasVoice ? <p className="mt-2 text-[11.5px] text-warn">{L("เครื่องนี้ยังไม่มีเสียงอ่านภาษานี้ — ใช้ Chrome หรือเพิ่มเสียงภาษาในตั้งค่าเครื่อง (iPhone: การตั้งค่า › การช่วยการเข้าถึง › เนื้อหาที่พูด)", "No voice for this language on this device — use Chrome or add a voice in system settings", "本设备暂无此语言语音 — 请用 Chrome 或在系统设置中添加语音")}</p> : null}
+          {voice ? <button onClick={readStep} className="mt-2 text-[11.5px] text-brand underline">{L("🔁 อ่านขั้นนี้อีกครั้ง", "🔁 Read this step again", "🔁 再读一遍")}</button> : null}
           {missing ? <p className="mt-2 text-[11.5px] text-muted">{L("ยังไม่เห็นจุดนี้บนหน้าจอ (อาจต้องมีข้อมูล/สิทธิ์ หรืออยู่ในเมนูที่ยังไม่เปิด) — อ่านคำอธิบายแล้วกดถัดไปได้", "This spot isn't on screen yet (may need data/permission or an open menu) — read and continue", "此处暂未显示（可能需要数据/权限或先打开菜单）— 阅读后可继续")}</p> : null}
         </div>
         <div className="px-4 py-3 flex items-center gap-2">

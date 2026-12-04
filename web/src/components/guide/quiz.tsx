@@ -1,10 +1,11 @@
 "use client";
 // แบบทดสอบท้ายบท: เริ่ม → ตอบทีละข้อ → ส่ง (ตรวจที่เซิร์ฟเวอร์) → คะแนน ผ่าน/ไม่ผ่าน + เฉลยรายข้อ · ทำใหม่ · แชร์คะแนน · แชร์ข้อสอบ
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen, Dumbbell } from "lucide-react";
+import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen, Dumbbell, Volume2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
 import { exercisesForTopic } from "@/lib/guide/practice/registry";
+import { speak, stopVoice } from "@/lib/guide/voice";
 import { useGuide } from "@/lib/guide/store";
 import { useLearning } from "@/lib/guide/learning";
 import type { T3 } from "@/lib/guide/types";
@@ -43,7 +44,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
     const tick = () => { const s = Math.max(0, Math.round((Date.parse(session.expires!) - Date.now()) / 1000)); setLeft(s); if (s <= 0) void submitRef.current(true); };
     tick(); const iv = setInterval(tick, 1000); return () => clearInterval(iv);
   }, [stage, session?.expires]);
-  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => { window.removeEventListener("keydown", k); stopVoice(); }; }, [onClose]);
 
   const submit = async (auto = false) => {
     if (!qs || busy) return;
@@ -114,7 +115,8 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
                 <span className="flex-1" />{left != null ? <span className={`tnum font-semibold px-2 py-0.5 rounded-full ${left <= 60 ? "bg-danger/12 text-danger" : "bg-surface2"}`}>⏱ {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span> : null}<span className="tnum">{L(`ตอบแล้ว ${Object.keys(ans).length}`, `${Object.keys(ans).length} answered`, `已答 ${Object.keys(ans).length}`)}</span>
               </div>
               <div className="mt-2 flex gap-1">{qs.map((x, k) => <button key={x.id} onClick={() => setI(k)} className={`h-1.5 flex-1 rounded-full ${k === i ? "bg-brand" : ans[x.id] != null ? "bg-brand/40" : "bg-surface2"}`} aria-label={`${k + 1}`} />)}</div>
-              <p className="mt-4 text-[16px] font-semibold leading-snug">{tx(q.q)}</p>
+              <p className="mt-4 text-[16px] font-semibold leading-snug flex items-start gap-2"><span className="flex-1">{tx(q.q)}</span>
+                <button onClick={() => speak([tx(q.q), ...(q.type === "written" ? [] : q.choices.map((c, k) => `${q.type === "order" ? "" : "ABCDE"[k] + ". "}${tx(c)}`))].join(". "), locale as "th" | "en" | "zh")} title={L("อ่านโจทย์ให้ฟัง", "Read aloud", "朗读题目")} className="shrink-0 p-1.5 rounded-lg hover:bg-surface2 text-muted hover:text-brand"><Volume2 size={16} /></button></p>
               {q.type === "written" ? (
                 <div className="mt-3">
                   <p className="text-[12px] text-muted mb-1.5">{L(`ข้อเขียน · ${q.points ?? 1} คะแนน — หัวหน้าจะตรวจและให้คะแนนภายหลัง`, `Written · ${q.points ?? 1} pts — your leader grades it later`, `问答 · ${q.points ?? 1} 分 — 组长稍后批改`)}</p>

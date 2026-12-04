@@ -7,6 +7,7 @@ const Q = (q: T3, choices: T3[], answer: number, explain: T3): QuizQuestion => (
 export const BANK: QuizBank = {
   // ───────────────────────── เริ่มต้นใช้งาน ─────────────────────────
   "basic-tour": [
+    { q: ["พนักงานใหม่อ่านภาษาไทยช้า อยากให้คู่มืออ่านให้ฟังระหว่างทำตาม ทำอย่างไร", "A new staff member reads slowly and wants the guide read aloud while following along. How?", "新员工阅读较慢，希望边做边听指南朗读，怎么办？"], choices: [["ขอให้หัวหน้าอ่านให้ฟัง", "Ask the leader to read it", "请组长朗读"], ["กดรูปลำโพง 🔊 ในกล่องคู่มือ ระบบอ่านทุกขั้นตามภาษาที่เลือก", "Tap 🔊 in the guide box — every step is read aloud in the chosen language", "点指南框中的 🔊，按所选语言朗读每步"], ["เปลี่ยนเป็นภาษาอังกฤษ", "Switch to English", "切换为英文"], ["ไม่มีวิธี", "There's no way", "没有办法"]], answer: 1, explain: ["โหมดลำโพงใช้เสียงของเครื่อง ฟรี ปรับความเร็วได้ และจำการตั้งค่าไว้", "Speaker mode uses the device voice — free, adjustable speed, remembered.", "朗读模式使用设备语音，免费、可调语速并记住设置。"] },
     Q(
       ["อยากไปหน้าบิลใบหนึ่งเร็ว ๆ โดยรู้แค่เลขบิล ควรทำอย่างไร", "You only know a bill number and want to jump to it fast. What do you do?", "只知道单号，想快速跳到该账单，应怎么做？"],
       [

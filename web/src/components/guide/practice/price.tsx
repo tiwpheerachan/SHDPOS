@@ -3,16 +3,17 @@
 import { useMemo, useState } from "react";
 import { Tag, AlertTriangle } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { Brief, pick, rng, type SimProps, type Task } from "./shell";
+import { Brief, pick, rng, useT, type SimProps, type Task } from "./shell";
+import type { T3 } from "@/lib/guide/types";
 
-type Sc = { sku: string; name: string; cost: number; old: number; price: number; promo: number | null; from: string | null; to: string | null; belowCost?: boolean; openSale: boolean };
+type Sc = { sku: string; name: T3; cost: number; old: number; price: number; promo: number | null; from: string | null; to: string | null; belowCost?: boolean; openSale: boolean };
 function scenario(seed: number): Sc {
   const r = rng(seed);
   return pick(r, [
-    { sku: "MOVA-K10", name: "เครื่องดูดฝุ่นไร้สาย K10", cost: 3900, old: 0, price: 5990, promo: 5490, from: "2026-12-10", to: "2026-12-31", openSale: true },
-    { sku: "PAD-2", name: "ผ้าถูพื้น (แพ็ค 2)", cost: 120, old: 290, price: 320, promo: null, from: null, to: null, openSale: true },
-    { sku: "MOVA-X1", name: "หุ่นยนต์ดูดฝุ่น X1", cost: 9800, old: 12990, price: 12990, promo: 9500, from: "2026-12-12", to: "2026-12-12", belowCost: true, openSale: true },
-    { sku: "FLT-1", name: "ฟิลเตอร์เปลี่ยน", cost: 80, old: 0, price: 190, promo: 159, from: "2026-12-05", to: "2026-12-20", openSale: true },
+    { sku: "MOVA-K10", name: ["เครื่องดูดฝุ่นไร้สาย K10", "K10 cordless vacuum", "K10 无线吸尘器"], cost: 3900, old: 0, price: 5990, promo: 5490, from: "2026-12-10", to: "2026-12-31", openSale: true },
+    { sku: "PAD-2", name: ["ผ้าถูพื้น (แพ็ค 2)", "Mop pads (2-pack)", "拖布（2片装）"], cost: 120, old: 290, price: 320, promo: null, from: null, to: null, openSale: true },
+    { sku: "MOVA-X1", name: ["หุ่นยนต์ดูดฝุ่น X1", "X1 robot vacuum", "X1 扫地机器人"], cost: 9800, old: 12990, price: 12990, promo: 9500, from: "2026-12-12", to: "2026-12-12", belowCost: true, openSale: true },
+    { sku: "FLT-1", name: ["ฟิลเตอร์เปลี่ยน", "Replacement filter", "替换滤网"], cost: 80, old: 0, price: 190, promo: 159, from: "2026-12-05", to: "2026-12-20", openSale: true },
   ] as Sc[]);
 }
 const n = (v: string) => Number(v.replace(/,/g, ""));
@@ -20,6 +21,7 @@ const n = (v: string) => Number(v.replace(/,/g, ""));
 export function PriceSim({ seed, onFinish }: SimProps) {
   const { L } = useI18n();
   const sc = useMemo(() => scenario(seed), [seed]);
+  const tx = useT();
   const [price, setPrice] = useState(sc.old ? String(sc.old) : ""), [promoOn, setPromoOn] = useState(false), [promo, setPromo] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
   const [sale, setSale] = useState(sc.old > 0), [note, setNote] = useState(""), [escalate, setEscalate] = useState(false);
   const margin = (p: number) => (p > 0 ? Math.round(((p - sc.cost) / p) * 1000) / 10 : null);
@@ -43,7 +45,7 @@ export function PriceSim({ seed, onFinish }: SimProps) {
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
       <div className="space-y-3">
         <Brief title={["โจทย์: หัวหน้าสั่งตั้งราคา", "Scenario: your manager's pricing instruction", "情景：主管的定价指示"]} lines={[
-          [`สินค้า ${sc.sku} — ${sc.name} (ต้นทุน ${sc.cost.toLocaleString()} บาท)`, `Product ${sc.sku} (cost ${sc.cost.toLocaleString()} THB)`, `商品 ${sc.sku}（成本 ${sc.cost.toLocaleString()} 泰铢）`],
+          [`สินค้า ${sc.sku} — ${sc.name[0]} (ต้นทุน ${sc.cost.toLocaleString()} บาท)`, `Product ${sc.sku} — ${sc.name[1]} (cost ${sc.cost.toLocaleString()} THB)`, `商品 ${sc.sku} — ${sc.name[2]}（成本 ${sc.cost.toLocaleString()} 泰铢）`],
           [`ราคาปกติ ${sc.price.toLocaleString()} บาท${sc.old && sc.old !== sc.price ? ` (เดิม ${sc.old.toLocaleString()})` : ""}`, `Regular price ${sc.price.toLocaleString()} THB${sc.old && sc.old !== sc.price ? ` (was ${sc.old})` : ""}`, `常规价 ${sc.price.toLocaleString()} 泰铢`],
           sc.promo ? [`ราคาโปร ${sc.promo.toLocaleString()} บาท ช่วง ${sc.from} ถึง ${sc.to}`, `Promo ${sc.promo.toLocaleString()} THB from ${sc.from} to ${sc.to}`, `促销价 ${sc.promo.toLocaleString()} 泰铢，${sc.from} 至 ${sc.to}`] : ["ยังไม่มีโปร", "No promotion", "暂无促销"],
           ["ให้สินค้าขายได้ที่หน้าร้าน และบันทึกที่มาของราคา", "Make it sellable and note where the price came from", "开启销售并记录价格来源"],
@@ -52,7 +54,7 @@ export function PriceSim({ seed, onFinish }: SimProps) {
       </div>
       <div className="space-y-3">
         <div className="rounded-2xl border border-line bg-surface p-3.5 space-y-3">
-          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Tag size={14} className="text-brand" />{sc.sku} · {sc.name}</p>
+          <p className="text-[13px] font-semibold flex items-center gap-1.5"><Tag size={14} className="text-brand" />{sc.sku} · {tx(sc.name)}</p>
           <label className="block text-[12px] text-muted">{L("ราคาปกติ (บาท)", "Regular price (THB)", "常规价（泰铢）")}<input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" className={`${inp} mt-1`} /></label>
           {pm != null ? <p className={`text-[11.5px] ${pm < 0 ? "text-danger" : "text-muted"}`}>{L(`กำไรขั้นต้น ${pm}%`, `Gross margin ${pm}%`, `毛利率 ${pm}%`)}</p> : null}
           <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={promoOn} onChange={(e) => setPromoOn(e.target.checked)} />{L("ตั้งราคาช่วงเวลา (โปร)", "Set a period (promo) price", "设置时段（促销）价")}</label>
