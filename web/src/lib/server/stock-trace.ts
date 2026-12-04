@@ -316,3 +316,31 @@ export async function snProducts(sb: SB, scope: string[] | null) {
   }).sort((a, b) => b.on_hand - a.on_hand || a.sku.localeCompare(b.sku));
   return { rows };
 }
+
+/** รายละเอียดบิล (กดจากเลขบิลในหน้าสต๊อก): หัวบิล · รายการ + SN · การชำระ · ยอด — เคารพขอบเขตสาขา, ทุน/กำไรเฉพาะผู้มีสิทธิ์ */
+export async function billDetail(sb: SB, no: string, scope: string[] | null, showCost: boolean) {
+  const o = (await sb.from("orders").select("id,order_no,branch_id,cashier_id,salesperson_id,customer_id,customer_name,customer_phone,status,channel,subtotal,discount_total,vat_amount,grand_total,paid_total,change_amount,cost_total,gross_profit,note,reference_no,created_at,sale_occurred_at,voided_at,void_reason,promo_snapshot").eq("order_no", no).maybeSingle()).data;
+  if (!o) return { error: "ไม่พบบิล" };
+  if (scope && !scope.includes(o.branch_id as string)) return { error: "ไม่มีสิทธิ์ดูบิลของสาขานี้" };
+  const [items, pays, sns, br, emps] = await Promise.all([
+    sb.from("order_items").select("id,product_id,sku,name,kind,qty,unit_price,discount_amount,line_total,cost_total,gross_profit,returned_qty,is_gift,gift_of_sku,sort_order").eq("order_id", o.id).order("sort_order"),
+    sb.from("order_payments").select("method,amount,card_brand,card_last4,acquirer_bank,installment_months,reference_no,received_at").eq("order_id", o.id),
+    sb.from("serials").select("serial_no,product_id,status").eq("sold_order_id", o.id),
+    sb.from("branches").select("code,name_th,name").eq("id", o.branch_id).maybeSingle(),
+    sb.from("employees").select("id,nickname,first_name").in("id", [o.cashier_id, o.salesperson_id].filter(Boolean) as string[]),
+  ]);
+  const E = new Map((emps.data ?? []).map((e) => [e.id as string, (e.nickname || e.first_name || "") as string]));
+  const phone = (o.customer_phone as string | null) ?? "";
+  const snBy = new Map<string, string[]>(); for (const s of sns.data ?? []) { const a = snBy.get(s.product_id as string) ?? []; a.push(s.serial_no as string); snBy.set(s.product_id as string, a); }
+  return {
+    order: { order_no: o.order_no, status: o.status, channel: o.channel, created_at: o.sale_occurred_at ?? o.created_at, branch: br.data ? `${br.data.code} · ${br.data.name_th || br.data.name}` : "", branch_id: o.branch_id,
+      cashier: o.cashier_id ? E.get(o.cashier_id) ?? "" : "", salesperson: o.salesperson_id ? E.get(o.salesperson_id) ?? "" : "",
+      customer: o.customer_name ?? "", customer_phone: phone ? phone.replace(/\d(?=\d{4})/g, "•") : "", customer_id: o.customer_id,
+      subtotal: Number(o.subtotal), discount: Number(o.discount_total), vat: Number(o.vat_amount), total: Number(o.grand_total), paid: Number(o.paid_total), change: Number(o.change_amount),
+      cost: showCost ? Number(o.cost_total) : null, profit: showCost ? Number(o.gross_profit) : null, note: o.note, reference_no: o.reference_no, voided_at: o.voided_at, void_reason: o.void_reason,
+      coupons: ((o.promo_snapshot as { coupons?: { code?: string }[] } | null)?.coupons ?? []).map((c) => c.code).filter(Boolean) },
+    items: (items.data ?? []).map((i) => ({ product_id: i.product_id, sku: i.sku, name: i.name, qty: Number(i.qty), unit_price: Number(i.unit_price), discount: Number(i.discount_amount), total: Number(i.line_total), returned: Number(i.returned_qty || 0), gift: !!i.is_gift, gift_of: i.gift_of_sku,
+      cost: showCost ? Number(i.cost_total) : null, profit: showCost ? Number(i.gross_profit) : null, serials: i.product_id ? snBy.get(i.product_id as string) ?? [] : [] })),
+    payments: (pays.data ?? []).map((p) => ({ method: p.method, amount: Number(p.amount), detail: [p.card_brand, p.card_last4 ? `••${p.card_last4}` : "", p.acquirer_bank, p.installment_months ? `ผ่อน ${p.installment_months} ด.` : "", p.reference_no].filter(Boolean).join(" · ") })),
+  };
+}

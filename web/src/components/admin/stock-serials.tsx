@@ -12,6 +12,7 @@ import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { SkuImage } from "@/components/sku-image";
 import { DocLink } from "@/components/admin/doc-link";
+import { BillDrawer } from "@/components/admin/bill-drawer";
 import type { TraceTarget } from "@/components/admin/stock-trace-drawer";
 
 type PRow = { product_id: string; sku: string; name: string; image_url: string | null; brand: string; track_serial: boolean; on_hand: number; available: number; quarantine: number; stock_branches: { id: string; code: string; qty: number }[]; total: number; in_stock: number; reserved: number; defective: number; sold: number; transferred: number; returned: number; here: number; diff: number; branches: string[]; last_move: string | null };
@@ -135,6 +136,7 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
     } catch (e) { setMsg({ ok: false, t: e instanceof Error ? e.message : String(e) }); } finally { setWorking(false); }
   };
   const canCount = !!branch || !!br;
+  const [bill, setBill] = useState<string | null>(null);
   // แยกรายสาขา: ยอดในระบบ + SN ในสาขา/ขายจากสาขา
   const branchRows = (() => {
     const m = new Map<string, { id: string | null; code: string; qty: number; here: number; sold: number }>();
@@ -197,21 +199,22 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
             {th("sold_at", L("ขายเมื่อ", "Sold at", "售出"))}{th("order_no", L("เลขบิล", "Bill", "单号"))}{th("updated_at", L("เคลื่อนไหวล่าสุด", "Last change", "最近变动"))}<th className="px-3 py-2 text-[11.5px] text-left">{L("หมายเหตุ", "Note", "备注")}</th>
           </tr></thead>
           <tbody>{sorted.map((r, i) => (
-            <tr key={`${r.serial_no}${i}`} className="hover:bg-surface2/60">
+            <tr key={`${r.serial_no}${i}`} onClick={() => (r.order_no ? setBill(r.order_no) : onTrace({ kind: "serial", sn: r.serial_no }))} className="hover:bg-surface2/60 cursor-pointer" title={r.order_no ? L("กดเพื่อดูบิลที่ขาย SN นี้", "Click to open the bill", "点击查看账单") : L("กดเพื่อดูเส้นทาง SN", "Click for the serial journey", "点击查看轨迹")}>
               <td className="px-3 py-1.5 border-b border-line/60 text-[10.5px] text-muted tnum">{i + 1}</td>
-              <td className="px-3 py-1.5 border-b border-line/60"><button onClick={() => onTrace({ kind: "serial", sn: r.serial_no })} className="font-mono font-semibold text-brand hover:underline" title={L("ดูเส้นทางของชิ้นนี้", "View this unit's journey", "查看轨迹")}>{r.serial_no}</button></td>
+              <td className="px-3 py-1.5 border-b border-line/60"><button onClick={(e) => { e.stopPropagation(); onTrace({ kind: "serial", sn: r.serial_no }); }} className="font-mono font-semibold text-brand hover:underline" title={L("ดูเส้นทางของชิ้นนี้", "View this unit's journey", "查看轨迹")}>{r.serial_no}</button></td>
               <td className="px-3 py-1.5 border-b border-line/60"><span className={`px-2 py-0.5 rounded-full text-[11px] whitespace-nowrap ${stTone(r.status)}`}>{stLabel(r.status)}</span></td>
               <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap">{where(r)}</td>
               <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap text-muted">{fmt(r.received_at, true)}</td>
               <td className="px-3 py-1.5 border-b border-line/60 text-right tnum">{r.age_days != null ? L(`${r.age_days} วัน`, `${r.age_days} d`, `${r.age_days}天`) : "—"}</td>
               <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap text-muted">{fmt(r.sold_at, true)}</td>
-              <td className="px-3 py-1.5 border-b border-line/60"><DocLink no={r.order_no} table="orders" /></td>
+              <td className="px-3 py-1.5 border-b border-line/60"><DocLink no={r.order_no} table="orders" onSerial={(sn) => onTrace({ kind: "serial", sn })} /></td>
               <td className="px-3 py-1.5 border-b border-line/60 whitespace-nowrap text-muted">{fmt(r.updated_at, true)}</td>
               <td className="px-3 py-1.5 border-b border-line/60 text-muted max-w-[220px] truncate" title={r.note ?? ""}>{noteText(r.note)}</td>
             </tr>))}</tbody>
         </table>
         {rows && !sorted.length ? <p className="py-10 text-center text-sm text-muted">{L("ไม่มี SN ตามเงื่อนไข", "No serials match", "无匹配")}</p> : null}
       </div>
+      {bill ? <BillDrawer orderNo={bill} onClose={() => setBill(null)} onSerial={(sn) => { setBill(null); onTrace({ kind: "serial", sn }); }} /> : null}
     </div>
   );
 }

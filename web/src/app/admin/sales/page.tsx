@@ -47,6 +47,8 @@ function AdminSalesPage() {
   const { orders, branches, brands, employees } = data;
   const [products] = useCatalogProducts();
   const [q, setQ] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") ?? "" : ""));
+  // ลิงก์จากเลขบิล (หน้าสต๊อก/ทะเบียน SN): ?q=เลขบิล&day=YYYY-MM-DD → ล็อกช่วงวันที่เป็นวันของบิล ให้เจอบิลเสมอ
+  useEffect(() => { const d = new URLSearchParams(window.location.search).get("day"); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) { const from = new Date(`${d}T00:00:00`), to = new Date(`${d}T23:59:59.999`); if (!isNaN(+from)) setFilter({ ...filter, range: "custom", from, to } as AdminFilter); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // ลิงก์จากช่องค้นหาอัจฉริยะ: ?branch= เจาะดูสาขา
   const branchParam = sp.get("branch");
   useEffect(() => { if (branchParam) setFilter({ ...filter, branchIds: [branchParam] }); }, [branchParam]); // eslint-disable-line react-hooks/exhaustive-deps
