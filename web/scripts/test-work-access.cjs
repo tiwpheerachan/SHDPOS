@@ -9,7 +9,7 @@ const cache={},deps={
  '@/lib/sso/grants':{resolveAuthz:async()=>auth()},'@/lib/sso/scope':{visibleBranchIds:async()=>[A]},
  '@/lib/sso/guard':{hasPerm:()=>true},'@/lib/supabase/admin':{supabaseAdmin:()=>sb},'@/lib/money':{round2:n=>Math.round(n*100)/100},
 };
-const files={'@/lib/server/work-context':'src/lib/server/work-context.ts','@/lib/server/pos-context':'src/lib/server/pos-context.ts','./pos-context':'src/lib/server/pos-context.ts','@/lib/server/sale-validation':'src/lib/server/sale-validation.ts'};
+const files={'@/lib/server/work-context':'src/lib/server/work-context.ts','@/lib/server/same-origin':'src/lib/server/same-origin.ts','@/lib/server/pos-context':'src/lib/server/pos-context.ts','./pos-context':'src/lib/server/pos-context.ts','@/lib/server/sale-validation':'src/lib/server/sale-validation.ts'};
 function load(path){if(cache[path])return cache[path];const context={exports:{},require:n=>deps[n]??(files[n]?load(files[n]):(()=>{throw Error(n)})()),URL,Date};vm.createContext(context);vm.runInContext(ts.transpile(fs.readFileSync(path,'utf8'),{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}),context);return cache[path]=context.exports}
 const work=load('src/app/api/work/route.ts'),notifications=load('src/app/api/work/notifications/route.ts');
 const req=(params={},body={},origin='http://localhost:3100')=>({cookies:{get:()=>({value:'signed'})},nextUrl:Object.assign(new URL('http://localhost:3100/api/work?'+new URLSearchParams(params)),{}),headers:{get:key=>key==='origin'?origin:null},json:async()=>body});

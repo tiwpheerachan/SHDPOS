@@ -1,6 +1,7 @@
 // /api/admin/report-share — ลิงก์แชร์รายงาน (ภาพนิ่งตัวเลขที่สรุปแล้ว ไม่มีข้อมูลส่วนตัวลูกค้า) ลงลายเซ็นเหมือนลิงก์เอกสาร (0079)
 //   POST {title, payload, days(1–90)} → { url } · GET → ลิงก์ที่ตัวเองสร้าง · DELETE ?id= ยกเลิกลิงก์
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -21,7 +22,7 @@ async function ctx(req: NextRequest) {
   return { me: authz.employee_id, canShare: hasPerm(profile.email, authz, "report.share") };
 }
 export async function POST(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const c = await ctx(req); if (!c) return reply({ error: "ไม่มีสิทธิ์" }, 403);
   if (!c.canShare) return reply({ error: "ไม่มีสิทธิ์แชร์รายงานออกภายนอก (report.share)" }, 403);
   const b = (await req.json().catch(() => null)) as { title?: string; payload?: unknown; days?: number } | null;
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
   return reply({ links: r.data ?? [] });
 }
 export async function DELETE(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const c = await ctx(req); if (!c) return reply({ error: "ไม่มีสิทธิ์" }, 403);
   const id = req.nextUrl.searchParams.get("id") ?? "";
   const r = await supabaseAdmin().from("pos_report_snapshots").update({ revoked_at: new Date().toISOString() }).eq("id", id).eq("created_by", c.me).select("id");

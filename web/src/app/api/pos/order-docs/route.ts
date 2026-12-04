@@ -3,6 +3,7 @@
 //   POST { action:"issue_tax_invoice", client_uuid, buyer:{name,tax_id,branch_no,address,phone}, replace_reason? }  (สิทธิ์ tax.issue_full)
 //   POST { action:"issue_credit_note", client_uuid, request_id(uuid กันส่งซ้ำ), amount, reason, refund_method }  (สิทธิ์ tax.credit_note · 0074)
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const c = await ctx(req);
   if (!c || !c.authz.employee_id) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;

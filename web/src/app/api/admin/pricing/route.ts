@@ -4,6 +4,7 @@
 //   POST {action:"save_rule", rule}  → สร้าง/แก้กฎ (สิทธิ์ price.period + ต้องอยู่ในแบรนด์ของตัวเอง)
 //   POST {action:"set_list_price", product_id, price, reason} → ตั้งราคาหลัก (สิทธิ์ price.list + แบรนด์ของตัวเอง)
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -259,7 +260,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const c = await ctx(req);
   if (!c || !c.authz.employee_id) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;

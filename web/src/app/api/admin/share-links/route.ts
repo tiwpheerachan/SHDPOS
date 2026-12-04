@@ -8,6 +8,7 @@
 //   ทุกการเปลี่ยนแปลงบันทึกลง share_events (ใคร ทำอะไร เมื่อไร)
 // =====================================================================
 import { randomBytes } from "crypto";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { anonCustomers } from "@/lib/server/customer-anon";
 import { aclFor, aclAnd } from "@/lib/sso/access";
@@ -23,7 +24,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
-const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
+const sameOrigin = (req: NextRequest) => isSameOrigin(req);
 const TABLE = { sheet_view: "pos_report_views", ai_dashboard: "ai_dashboards", page_view: "pos_report_views", price_sheet: "price_sheet_drafts" } as const;
 type Kind = keyof typeof TABLE;
 const empName = (e: { first_name?: string | null; last_name?: string | null; nickname?: string | null }) => e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ");

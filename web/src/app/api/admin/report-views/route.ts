@@ -5,6 +5,7 @@
 //   ลิงก์สาธารณะ/ประวัติการแชร์ → /api/admin/share-links (ระบบแชร์กลาง)
 //   DELETE ?id=  ลบ (ของตัวเอง)
 import { randomBytes } from "crypto";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
@@ -16,7 +17,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
-const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
+const sameOrigin = (req: NextRequest) => isSameOrigin(req);
 const empName = (e: { first_name?: string | null; last_name?: string | null; nickname?: string | null }) => e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ");
 
 async function ctx(req: NextRequest) {

@@ -8,6 +8,7 @@
 //   แก้ได้: เจ้าของ หรือคนที่ถูกแชร์ให้ (ต้องมีสิทธิ์ตั้งราคา) · ทุกการกระทำบันทึกลง price_sheet_events
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -18,7 +19,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
-const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
+const sameOrigin = (req: NextRequest) => isSameOrigin(req);
 const empName = (e: { first_name?: string | null; last_name?: string | null; nickname?: string | null }) => e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ");
 type Draft = { id: string; name: string; owner_id: string; edits: Record<string, Record<string, string>>; filters: unknown; col_widths: unknown; product_ids: string[]; status: string; version: number; shared: boolean; shared_with: string[]; created_at: string; updated_at: string; updated_by: string | null; submitted_at: string | null };
 

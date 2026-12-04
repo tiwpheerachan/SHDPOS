@@ -1,6 +1,7 @@
 // /api/pos/ow-sale-status?ids=<client_uuid,...> — สถานะบิลในคลังกลาง/JST ต่อบิล (สำหรับแสดงในหน้ารายการบิล)
 //   คืน { [client_uuid]: { state, ow_status, sale_no, jst_order_no, reason, sent_at } } · เห็นเฉพาะบิลในสาขาที่มีสิทธิ์
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { visibleBranchIds } from "@/lib/sso/scope";
@@ -42,7 +43,7 @@ export async function GET(req: NextRequest) {
 // POST { client_uuid } — หน้าร้านกด "ส่งใหม่" บิลที่ JST ไม่รับ (failed) หลังแก้สาเหตุแล้ว (เช่น เปิด SKU ในสาขา)
 //   ส่งบิลเดิมซ้ำด้วย PATCH (ไม่สร้างบิลใหม่) · จำกัดเฉพาะบิลในสาขาที่มีสิทธิ์ · สถานะอื่น = ปลุกคิวส่งให้เท่านั้น
 export async function POST(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);

@@ -2,6 +2,7 @@
 //   GET → รายการ (?id= → ตัวเดียวพร้อมสเปก) · POST {id?, name, spec, sources, shared?, shared_with?} · DELETE ?id=
 //   สิทธิ์: report.employee_perf (เหมือนผู้ช่วย AI) · แก้/ลบได้เฉพาะของตัวเอง
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -11,7 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f-]{36}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
-const sameOrigin = (req: NextRequest) => !req.headers.get("origin") || new URL(req.headers.get("origin")!).host === req.nextUrl.host;
+const sameOrigin = (req: NextRequest) => isSameOrigin(req);
 
 async function ctx(req: NextRequest) {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);

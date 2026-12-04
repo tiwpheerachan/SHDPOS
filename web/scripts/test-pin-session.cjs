@@ -5,6 +5,7 @@ const id='11111111-1111-4111-8111-111111111111', other='22222222-2222-4222-8222-
 let rpcError=false, allowed=true, disabled=false, signed, cookies, state, pending;
 const sb={rpc:async(_n,p)=>({data:p.p_pin==='4321'?[{id,first_name:'PC',status:'active'}]:[],error:rpcError?{message:'unavailable'}:null}),from:()=>({select:()=>({in:async()=>({data:[{id,email:null,status:'active',app_access:!disabled}],error:null})})})};
 const route=load('src/app/api/auth/pin/route.ts',{
+  '@/lib/server/same-origin':load('src/lib/server/same-origin.ts',{},{URL}),
  'next/server':{NextResponse:{json:(body,init)=>({body,status:init.status,cookies:{set:(...args)=>cookies=args}})}},
  '@/lib/supabase/admin':{supabaseAdmin:()=>sb},
  '@/lib/sso/grants':{resolveAuthz:async p=>({allowed,employee_id:p.pin_employee_id,permission_overrides:{}})},

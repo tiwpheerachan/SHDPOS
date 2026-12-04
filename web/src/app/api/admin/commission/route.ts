@@ -3,6 +3,7 @@
 //   GET ?view=report&from=&to=     → ค่าคอมต่อพนักงาน × กฎ (ตามสาขาที่เห็น · ขอบเขต own = เฉพาะของตัวเอง)
 //   POST {action:"save_rule", rule} → สร้าง/แก้/หยุดกฎ (commission.manage + แบรนด์ของตัวเอง)
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const c = await ctx(req);
   if (!c || !c.authz.employee_id) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   if (!hasPerm(c.profile.email, c.authz, "commission.manage")) return reply({ error: "ไม่มีสิทธิ์ตั้งค่าคอม" }, 403);

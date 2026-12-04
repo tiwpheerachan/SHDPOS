@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { SSO_COOKIE, signSession } from "@/lib/sso/session-cookie";
@@ -11,7 +12,7 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 export async function POST(req: NextRequest) {
   // Only the same-origin JSON login form may create a browser session.
   const origin = req.headers.get("origin");
-  if (!origin || origin !== req.nextUrl.origin || !req.headers.get("content-type")?.startsWith("application/json"))
+  if (!origin || !isSameOrigin(req, { required: true }) || !req.headers.get("content-type")?.startsWith("application/json"))
     return reply({ error: "invalid_origin" }, 403);
   let body;
   try { body = await req.json(); } catch { return reply({ error: "invalid_request" }, 400); }
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
     const { value, maxAge } = signSession(profile);
     const response = reply({ employee, authz });
     response.cookies.set(SSO_COOKIE, value, { httpOnly: true, sameSite: "lax", path: "/", maxAge,
-      secure: req.nextUrl.protocol === "https:" });
+      secure: (req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? req.nextUrl.protocol.replace(":", "")) === "https" }); // หลัง proxy nextUrl เป็น http เสมอ
     return response;
   } catch {
     return reply({ error: "login_unavailable" }, 503);

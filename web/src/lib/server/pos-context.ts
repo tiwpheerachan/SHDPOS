@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -33,7 +34,5 @@ export async function posContext(
   return { profile, authz, actorId: authz.employee_id };
 }
 export function requireSameOrigin(req: NextRequest) {
-  const origin = req.headers.get("origin");
-  if (origin && origin !== req.nextUrl.origin)
-    throw new PosError("คำขอจากแหล่งที่ไม่อนุญาต", 403);
+  if (!isSameOrigin(req)) throw new PosError("คำขอจากแหล่งที่ไม่อนุญาต", 403);
 }

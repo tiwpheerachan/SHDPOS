@@ -4,6 +4,7 @@
 //   DELETE ?file_id=                        → ลบ (เก็บประวัติ soft delete + ลบไฟล์จริง)
 //   สิทธิ์: transfer.request + อยู่สาขาต้นทาง/ปลายทางของใบ
 import { NextRequest, NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/server/same-origin";
 import { randomUUID } from "node:crypto";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const form = await req.formData().catch(() => null);
   if (!form) return reply({ error: "ข้อมูลอัปโหลดไม่ถูกต้อง" }, 400);
   const id = String(form.get("id") ?? "");
@@ -82,7 +83,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (req.headers.get("origin") && new URL(req.headers.get("origin")!).host !== req.nextUrl.host) return reply({ error: "origin" }, 403);
+  if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);
   const fileId = req.nextUrl.searchParams.get("file_id") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(fileId)) return reply({ error: "ระบุไฟล์ไม่ถูกต้อง" }, 400);
   const sb = supabaseAdmin();
