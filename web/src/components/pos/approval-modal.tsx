@@ -97,7 +97,7 @@ export function ApprovalModal({
   return (
     <Modal open={Boolean(request)} onClose={onClose} title={t.approval.title} size="sm">
       {request ? (
-        <div className="space-y-4">
+        <div data-guide="pos-approval" className="space-y-4">
           <div className="flex items-start gap-3 rounded-xl bg-warn/10 border border-warn/25 px-3.5 py-3">
             <ShieldCheck size={18} className="text-warn mt-0.5 shrink-0" />
             <div className="text-xs">

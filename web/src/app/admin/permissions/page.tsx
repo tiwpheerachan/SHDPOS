@@ -531,7 +531,7 @@ export default function AdminUsersUnifiedPage() {
         subtitle={draft ? (draft.email || L("ไม่มีอีเมล (เข้าด้วย PIN)", "No email (PIN only)", "无邮箱")) : undefined}
         footer={draft ? (
           <>
-            <label className="flex items-center gap-2 text-sm mr-auto"><input type="checkbox" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} /> {L("เปิดใช้งาน", "Active", "启用")}</label>
+            <label data-guide="team-drawer-active" className="flex items-center gap-2 text-sm mr-auto"><input type="checkbox" checked={draft.is_active} onChange={(e) => setDraft({ ...draft, is_active: e.target.checked })} /> {L("เปิดใช้งาน", "Active", "启用")}</label>
             <Button variant="ghost" onClick={() => setDraft(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button>
             <Button data-guide="team-drawer-save" variant="primary" disabled={saving} onClick={() => void save()}>{saving ? L("กำลังบันทึก…", "Saving…", "保存中…") : L("บันทึก", "Save", "保存")}</Button>
           </>
@@ -540,7 +540,7 @@ export default function AdminUsersUnifiedPage() {
         {draft ? (
           <div className="p-5 space-y-6">
             {/* ทางลัด: กระโดดไปแต่ละส่วน + คัดลอกสิทธิ์จากคนอื่น */}
-            <div className="sticky -top-5 z-20 -mx-5 -mt-5 px-5 py-2.5 bg-surface/95 backdrop-blur border-b border-line flex flex-wrap items-center gap-1.5">
+            <div data-guide="team-drawer-jump" className="sticky -top-5 z-20 -mx-5 -mt-5 px-5 py-2.5 bg-surface/95 backdrop-blur border-b border-line flex flex-wrap items-center gap-1.5">
               {[["sec-profile", L("ข้อมูล & ขอบเขต", "Profile & scope", "资料")], ["sec-brand", L("รายแบรนด์", "Per brand", "按品牌")], ["sec-field", L("รายคอลัมน์", "Columns", "按列")], ["sec-perm", L("ฟีเจอร์ทั้งหมด", "All features", "全部功能")]].map(([id, l]) => (
                 <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] text-muted hover:text-ink hover:border-ink/40">{l}</button>
               ))}
@@ -562,15 +562,15 @@ export default function AdminUsersUnifiedPage() {
               <div className="grid sm:grid-cols-3 gap-3">
                 <Field label={L("บทบาท", "Role", "角色")}><Select value={draft.role} onChange={(e) => { const role = e.target.value as EmployeeRole; setDraft({ ...draft, role, ...((role === "owner" || role === "hq") ? { data_scope: "company" as DataScope } : {}) }); }}>{ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}</Select></Field>
                 <Field label={L("ขอบเขตข้อมูล", "Data scope", "数据范围")}><Select value={draft.data_scope} onChange={(e) => setDraft({ ...draft, data_scope: e.target.value as DataScope })}>{SCOPES.map((s) => <option key={s.v} value={s.v}>{L(s.th, s.en, s.zh)}</option>)}</Select></Field>
-                <Field label={L("เพดานส่วนลด (%)", "Max discount (%)", "最大折扣")}><Input type="number" min={0} max={100} value={draft.max_discount_percent} onChange={(e) => setDraft({ ...draft, max_discount_percent: Number(e.target.value) || 0 })} /></Field>
+                <Field label={L("เพดานส่วนลด (%)", "Max discount (%)", "最大折扣")}><Input data-guide="team-drawer-discount" type="number" min={0} max={100} value={draft.max_discount_percent} onChange={(e) => setDraft({ ...draft, max_discount_percent: Number(e.target.value) || 0 })} /></Field>
               </div>
               <Field label={draft.id ? L("ตั้ง PIN ใหม่ (เว้นว่าง = คงเดิม)", "New PIN (blank = keep)", "新 PIN") : L("PIN สำหรับล็อกอินหน้าขาย", "POS PIN", "POS PIN")}>
-                <Input inputMode="numeric" maxLength={6} value={draft.pin} onChange={(e) => setDraft({ ...draft, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} placeholder={draft.id ? L("เว้นว่างไว้ถ้าไม่เปลี่ยน", "Leave blank to keep", "留空不改") : "1234"} className="tracking-widest w-40" />
+                <Input data-guide="team-drawer-pin" inputMode="numeric" maxLength={6} value={draft.pin} onChange={(e) => setDraft({ ...draft, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })} placeholder={draft.id ? L("เว้นว่างไว้ถ้าไม่เปลี่ยน", "Leave blank to keep", "留空不改") : "1234"} className="tracking-widest w-40" />
               </Field>
             </section>
 
             {draft.data_scope === "branch" || draft.data_scope === "own" ? (
-              <section className="space-y-2">
+              <section data-guide="team-drawer-branches" className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted">{L("สาขาที่เข้าถึงได้", "Branches", "门店")} <span className="normal-case font-normal">({draft.branch_ids.length})</span></h4>
                   {draft.branch_ids.length ? <button onClick={() => setDraft({ ...draft, branch_ids: [] })} className="text-[11px] text-muted hover:text-ink">{L("ล้าง", "Clear", "清除")}</button> : null}
@@ -608,7 +608,7 @@ export default function AdminUsersUnifiedPage() {
                 ))}
                 <div className="relative ml-auto">
                   <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-                  <input value={dQ} onChange={(e) => setDQ(e.target.value)} placeholder={L("ค้นสิทธิ์", "Search", "搜索")} className="h-7 w-36 pl-7 pr-2 rounded-lg bg-surface2/70 border border-line text-xs outline-none" />
+                  <input data-guide="team-perm-search" value={dQ} onChange={(e) => setDQ(e.target.value)} placeholder={L("ค้นสิทธิ์", "Search", "搜索")} className="h-7 w-36 pl-7 pr-2 rounded-lg bg-surface2/70 border border-line text-xs outline-none" />
                 </div>
               </div>
               <div className="space-y-4">

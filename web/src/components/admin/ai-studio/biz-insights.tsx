@@ -88,7 +88,7 @@ export function BizInsights({ ds, globals, L, onFilter, onAsk }: { ds: Dataset |
 
   if (!items.length) return null;
   return (
-    <section className="rounded-[22px] border border-line bg-surface p-4">
+    <section data-guide="ai-biz" className="rounded-[22px] border border-line bg-surface p-4">
       <div className="flex items-center gap-2 mb-3">
         <Sparkles size={15} className="text-brand" />
         <p className="text-[13.5px] font-semibold">{L("วิเคราะห์เชิงธุรกิจ (อัตโนมัติจากตัวเลขจริง)", "Business analysis (auto, from real numbers)", "业务分析")}</p>

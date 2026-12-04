@@ -1161,7 +1161,7 @@ export default function SellPage() {
 
           {/* แต้ม/เครดิต + ใช้แต้มเป็นส่วนลด */}
           {cart.customerId && (cart.customerPoints > 0 || cart.customerCredit > 0) && (
-            <div className="flex items-center gap-2 rounded-xl bg-surface2/60 border border-line px-2.5 py-1.5">
+            <div data-guide="pos-points" className="flex items-center gap-2 rounded-xl bg-surface2/60 border border-line px-2.5 py-1.5">
               <span className="flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-300 font-semibold">
                 <Star size={12} /> {cart.customerPoints.toLocaleString()} {L("แต้ม", "pts", "积分")}
               </span>
@@ -1239,7 +1239,7 @@ export default function SellPage() {
                   <Gift size={14} /> {L("เลือกแคมเปญส่วนลด", "Choose promotion", "选择优惠")} <span className="text-[10px] font-normal opacity-70">({promos.filter(promoRelevant).length})</span>
                 </button>
               ) : null}
-              <div className="flex gap-1.5">
+              <div data-guide="pos-coupon" className="flex gap-1.5">
                 <div className="relative flex-1">
                   <Ticket size={13} className="absolute left-2.5 top-2.5 text-muted" />
                   <input
@@ -1313,7 +1313,7 @@ export default function SellPage() {
                       {isCampaignGift || isFilm ? (
                         <div className="h-8 px-3 flex items-center rounded-lg border border-line bg-surface2/50 text-sm font-medium tnum">×{l.qty}{isFilm ? <span className="ml-1 text-[11px] text-muted">{l.film_job?.unit === "ft" ? L("ฟุต", "ft", "英尺") : L("ตร.ฟุต", "sq ft", "平方英尺")}</span> : null}</div>
                       ) : (
-                        <div className="flex items-center rounded-lg border border-line">
+                        <div data-guide="pos-line-qty" className="flex items-center rounded-lg border border-line">
                           <button onClick={() => {
                             if (l.track_serial && l.qty > 1 && l.serials.length > l.qty - 1) {
                               toast.push({ tone: "warn", title: L("กรุณาลบ SN ของชิ้นที่นำออกก่อนลดจำนวน", "Remove the unit's SN before reducing quantity", "请先删除对应序列号再减少数量") });
@@ -1333,6 +1333,7 @@ export default function SellPage() {
                       {/* ของแถม: สลับเป็น/ออก (เฉพาะของแถมที่พนักงานทำเอง ไม่ใช่ของแคมเปญ) */}
                       {!isCampaignGift && !isFilm && (
                         <button
+                          data-guide="pos-line-gift"
                           onClick={() => cart.toggleGift(l.lineId)}
                           title={l.is_gift ? L("ยกเลิกของแถม", "Remove gift", "取消赠品") : L("ทำเป็นของแถม (฿0)", "Make gift (฿0)", "设为赠品(฿0)")}
                           className={`h-8 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 ${
@@ -1475,7 +1476,7 @@ export default function SellPage() {
               <Inbox size={15} />
             </Button>
           </div>
-          {isLiveMode()?<label className={`flex gap-2 text-xs p-3 rounded-xl border ${deferredMode?'border-warn/40 bg-warn/10 text-ink':'border-line text-muted'}`}><input type="checkbox" checked={deferredMode} onChange={e=>{setDeferredMode(e.target.checked);if(e.target.checked)setReserveMode(false)}}/>{L("ขายก่อน · รอเติม SN / ข้อมูล แล้วปิดบิลภายหลัง", "Sell now · add SN / details and close the bill later", "先售 · 稍后补充 SN/资料再结单")}</label>:null}
+          {isLiveMode()?<label data-guide="pos-deferred-toggle" className={`flex gap-2 text-xs p-3 rounded-xl border ${deferredMode?'border-warn/40 bg-warn/10 text-ink':'border-line text-muted'}`}><input type="checkbox" checked={deferredMode} onChange={e=>{setDeferredMode(e.target.checked);if(e.target.checked)setReserveMode(false)}}/>{L("ขายก่อน · รอเติม SN / ข้อมูล แล้วปิดบิลภายหลัง", "Sell now · add SN / details and close the bill later", "先售 · 稍后补充 SN/资料再结单")}</label>:null}
           <div data-guide="pos-later-options" className="flex items-center justify-between gap-2 px-0.5">
             <label className="flex items-center gap-2 cursor-pointer text-xs select-none">
               {isLiveMode() ? (<>

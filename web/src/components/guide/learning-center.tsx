@@ -6,7 +6,7 @@
 //     ความคืบหน้าทีม (รายคน × รายบท · Excel · แชร์เป็นเว็บ) · กำหนดการเรียน (บท · เกณฑ์ · ช่วงเวลา · ตั้งค่าสอบ) · ข้อสอบของกลุ่ม · กลุ่ม & สมาชิก
 // =====================================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Search, Plus, Trash2, Pencil, X, Check, Users, BookOpen, ClipboardCheck, CalendarClock, Save, Share2, Link2, GraduationCap, PlayCircle, RotateCcw, AlertTriangle, Clock, Shuffle, Timer, Repeat, Crown, UserMinus } from "lucide-react";
+import { Loader2, Search, Plus, Trash2, Pencil, X, Check, Users, BookOpen, ClipboardCheck, CalendarClock, Save, Share2, Link2, GraduationCap, PlayCircle, RotateCcw, AlertTriangle, Clock, Shuffle, Timer, Repeat, Crown, UserMinus, Dumbbell } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Drawer } from "@/components/ui";
 import { GUIDE_TOPICS, topicById } from "@/lib/guide/registry";
@@ -21,7 +21,7 @@ import type { EmployeeRole } from "@/lib/types";
 type Person = { key: string; name: string; role: string; branch: string; active: boolean };
 type Member = { group_id: string; person_key: string; role: "leader" | "member" };
 type Group = { id: string; name: string; description: string | null; brand_id: string | null; active: boolean; members: Member[]; canEdit: boolean; isLeader: boolean };
-type Assignment = { id?: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean; question_count: number; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean };
+type Assignment = { id?: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean; question_count: number; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice?: boolean };
 type CQ = { id?: string; topic_id: string; group_id: string | null; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
 type Share = { token: string; group_id: string | null; title: string | null; expires_at: string | null; created_at: string; created_by: string | null };
 type Admin = { groups: Group[]; report: Report; assignments: Assignment[]; questions: CQ[]; people: Person[]; shares: Share[]; manageAll: boolean; owner: boolean; brandScope: string[] | null; qcount: Record<string, { builtin: number; custom: number }> };
@@ -117,11 +117,13 @@ function MyLearning() {
               {s.needQuiz ? <span className={`px-2 py-0.5 rounded-full ${s.passed ? "bg-ok/12 text-ok" : s.best ? "bg-warn/15 text-warn" : "bg-surface2"}`}>{s.best ? L(`สอบ ${Math.round(s.best.pct)}% (เกณฑ์ ${s.pass}%)`, `Quiz ${Math.round(s.best.pct)}% (pass ${s.pass}%)`, `测验 ${Math.round(s.best.pct)}%（及格 ${s.pass}%）`) : L(`ยังไม่สอบ · เกณฑ์ ${s.pass}%`, `No quiz yet · pass ${s.pass}%`, `未测验 · 及格 ${s.pass}%`)}</span> : null}
               {s.best ? <span className="px-2 py-0.5 rounded-full bg-surface2">{L(`สอบ ${s.best.attempts} ครั้ง`, `${s.best.attempts} attempts`, `${s.best.attempts} 次`)}</span> : null}
               {s.due ? <span className={`px-2 py-0.5 rounded-full ${s.overdue ? "bg-danger/12 text-danger" : "bg-surface2"}`}><Clock size={10} className="inline mr-0.5" />{L("ภายใน", "Due", "截止")} {fmtD(s.due)}</span> : null}
+              {s.needPractice ? <span className={`px-2 py-0.5 rounded-full ${s.practiced ? "bg-ok/12 text-ok" : "bg-surface2"}`}><Dumbbell size={10} className="inline mr-0.5" />{s.practice != null ? L(`ฝึกทำ ${Math.round(s.practice)}%`, `Practice ${Math.round(s.practice)}%`, `练习 ${Math.round(s.practice)}%`) : L("ยังไม่ฝึกทำ", "Practice pending", "未练习")}</span> : null}
               {s.relearn ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">{L("ไม่ผ่าน — ต้องเรียนใหม่ก่อนสอบ", "Failed — relearn before retrying", "未通过 — 需重学后再考")}</span> : null}
             </div>
           </div>
           <div className="flex flex-col gap-1.5 shrink-0">
             {!s.done || s.relearn ? <button onClick={() => go(s.id)} className="h-9 px-3 rounded-xl bg-brand text-white text-[12.5px] font-medium inline-flex items-center gap-1.5"><PlayCircle size={14} />{s.learned && !s.relearn ? L("ทบทวน", "Review", "复习") : L("เรียน", "Learn", "学习")}</button> : null}
+            {s.exercises.length && (!s.practiced || !s.needPractice) ? <button onClick={() => lr.openPractice(s.exercises[0].id)} className="h-9 px-3 rounded-xl border border-ok/40 text-ok text-[12.5px] inline-flex items-center gap-1.5"><Dumbbell size={14} />{L("ฝึกทำ", "Practice", "练习")}</button> : null}
             {s.needQuiz && (lr.qcount[s.id] ?? 0) > 0 && !s.passed ? <button onClick={() => lr.openQuiz(s.id)} disabled={!s.learned || s.relearn} title={!s.learned ? L("เรียนให้จบก่อนสอบ", "Finish the chapter first", "请先学完") : undefined} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40"><ClipboardCheck size={14} />{L("ทำแบบทดสอบ", "Take quiz", "参加测验")}</button> : null}
           </div>
         </div>
@@ -232,7 +234,7 @@ function Assignments({ d, group, roleL, onSaved }: { d: Admin; group: string; ro
   const gid = group === "all" ? null : group;
   const list = d.assignments.filter((a) => (gid ? a.group_id === gid : true));
   const firstGroup = gid ?? d.groups.find((g) => g.isLeader || g.canEdit)?.id ?? null;
-  const blank: Assignment = { title: "", group_id: firstGroup, target_type: firstGroup ? "group" : "all", targets: [], topics: [], pass_pct: 80, require_quiz: true, start_date: null, due_date: null, active: true, question_count: 10, shuffle_questions: true, shuffle_choices: true, time_limit_min: null, max_attempts: null, relearn_on_fail: true };
+  const blank: Assignment = { title: "", group_id: firstGroup, target_type: firstGroup ? "group" : "all", targets: [], topics: [], pass_pct: 80, require_quiz: true, start_date: null, due_date: null, active: true, question_count: 10, shuffle_questions: true, shuffle_choices: true, time_limit_min: null, max_attempts: null, relearn_on_fail: true, require_practice: false };
   const gname = new Map(d.groups.map((g) => [g.id, g.name]));
   const who = (a: Assignment) => a.group_id ? `${gname.get(a.group_id) ?? "?"} · ${a.target_type === "group" ? L("ทั้งกลุ่ม", "whole group", "全组") : L(`${a.targets.length} คน`, `${a.targets.length} people`, `${a.targets.length} 人`)}`
     : a.target_type === "all" ? L("ทั้งบริษัท", "Whole company", "全公司") : a.target_type === "role" ? a.targets.map(roleL).join(", ") : L(`${a.targets.length} คน`, `${a.targets.length} people`, `${a.targets.length} 人`);
@@ -257,6 +259,7 @@ function Assignments({ d, group, roleL, onSaved }: { d: Admin; group: string; ro
                 {a.shuffle_questions || a.shuffle_choices ? <span className="px-2 py-0.5 rounded-full bg-surface2"><Shuffle size={10} className="inline mr-0.5" />{L("สลับ", "shuffle", "打乱")}</span> : null}
                 {a.time_limit_min ? <span className="px-2 py-0.5 rounded-full bg-surface2"><Timer size={10} className="inline mr-0.5" />{a.time_limit_min} {L("นาที", "min", "分钟")}</span> : null}
                 {a.max_attempts ? <span className="px-2 py-0.5 rounded-full bg-surface2"><Repeat size={10} className="inline mr-0.5" />{L(`≤${a.max_attempts} ครั้ง`, `≤${a.max_attempts} tries`, `≤${a.max_attempts} 次`)}</span> : null}
+                {a.require_practice ? <span className="px-2 py-0.5 rounded-full bg-ok/12 text-ok"><Dumbbell size={10} className="inline mr-0.5" />{L("ต้องผ่านแบบฝึก", "practice required", "须通过练习")}</span> : null}
                 {a.relearn_on_fail ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">{L("ไม่ผ่าน = เรียนใหม่", "fail = relearn", "未过=重学")}</span> : null}
                 {!a.require_quiz ? <span className="px-2 py-0.5 rounded-full bg-surface2">{L("ไม่บังคับสอบ", "quiz optional", "测验可选")}</span> : null}
               </div>
@@ -327,6 +330,7 @@ function AssignDrawer({ a, d, roleL, onClose, onSaved }: { a: Assignment; d: Adm
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           {tog(f.require_quiz, (v) => set({ require_quiz: v }), L("ต้องสอบผ่าน", "Must pass the quiz", "必须通过测验"), L("ปิด = เรียนจบบทก็นับว่าครบ", "Off = finishing the chapter is enough", "关闭 = 学完即可"), <ClipboardCheck size={14} />)}
+          {tog(!!f.require_practice, (v) => set({ require_practice: v }), L("ต้องผ่านแบบฝึกจำลองด้วย", "Must pass the hands-on practice", "须通过模拟练习"), L("บทที่มีแบบฝึก (ออกบิล ตั้งราคา ลูกค้า รับโอน AI ฯลฯ) ต้องฝึกทำให้ผ่านเกณฑ์", "Chapters with a simulator (bill, price, customer, receiving, AI…) need a passing practice score", "有模拟练习的章节须练习达标"), <Dumbbell size={14} />)}
           {tog(f.relearn_on_fail, (v) => set({ relearn_on_fail: v }), L("ไม่ผ่าน ต้องกลับไปเรียนใหม่", "Fail → must relearn", "未通过需重学"), L("สอบไม่ผ่าน → ต้องเรียนบทนั้นจนจบอีกรอบก่อนสอบใหม่", "After failing, the chapter must be finished again before retrying", "未通过后须重新学完才能再考"), <RotateCcw size={14} />)}
           {tog(f.shuffle_questions, (v) => set({ shuffle_questions: v }), L("สุ่มลำดับข้อ", "Shuffle questions", "打乱题序"), L("แต่ละคน/แต่ละครั้งได้ข้อไม่เหมือนกัน", "Each attempt gets a different order/selection", "每次题目顺序不同"), <Shuffle size={14} />)}
           {tog(f.shuffle_choices, (v) => set({ shuffle_choices: v }), L("สลับตัวเลือก (ช้อยส์)", "Shuffle choices", "打乱选项"), L("ตำแหน่ง A/B/C/D สลับทุกครั้ง กันจำตำแหน่งคำตอบ", "A/B/C/D positions change every time", "每次选项位置不同"), <Shuffle size={14} />)}
@@ -352,7 +356,7 @@ function PeoplePicker({ people, picked, onChange, roleL }: { people: Person[]; p
 function Bank({ d, group, onSaved }: { d: Admin; group: string; onSaved: () => void }) {
   const { L } = useI18n();
   const tx = useTx();
-  const [topic, setTopic] = useState(GUIDE_TOPICS[0]?.id ?? ""), [list, setList] = useState<{ builtin: { q: T3; choices: T3[]; answer: number; explain: T3 }[]; custom: CQ[] } | null>(null), [edit, setEdit] = useState<CQ | null>(null), [tick, setTick] = useState(0);
+  const [topic, setTopic] = useState(GUIDE_TOPICS[0]?.id ?? ""), [list, setList] = useState<{ builtin: { type?: string; q: T3; choices?: T3[]; items?: T3[]; answer?: number; explain: T3 }[]; custom: CQ[] } | null>(null), [edit, setEdit] = useState<CQ | null>(null), [tick, setTick] = useState(0);
   useEffect(() => { setList(null); void fetch(`/api/guide?kind=questions&topic=${encodeURIComponent(topic)}`, { cache: "no-store" }).then((r) => r.json()).then(setList).catch(() => setList({ builtin: [], custom: [] })); }, [topic, tick]);
   const gid = group === "all" ? null : group;
   const editable = d.groups.filter((g) => g.isLeader || d.manageAll);
@@ -385,7 +389,9 @@ function Bank({ d, group, onSaved }: { d: Admin; group: string; onSaved: () => v
             <button onClick={() => window.confirm(L("ลบข้อนี้?", "Delete this question?", "删除此题？")) && void post({ action: "question_delete", id: q.id }).then(refresh)} className="p-1 rounded-md hover:bg-surface2 text-muted hover:text-danger"><Trash2 size={13} /></button>
           </> : null, !q.active)}</div>)}
           <p className="text-[12px] font-semibold text-muted">{L(`ข้อสอบมาตรฐาน (${list.builtin.length})`, `Standard (${list.builtin.length})`, `标准试题（${list.builtin.length}）`)}</p>
-          {list.builtin.map((q, i) => <div key={i}>{qcard(q, <span className="px-2 py-0.5 rounded-full bg-surface2 text-muted text-[10.5px]">{L("มาตรฐาน", "standard", "标准")}</span>)}</div>)}
+          {list.builtin.map((q, i) => <div key={i}>{q.type === "order"
+            ? <div className="rounded-2xl border border-line bg-surface p-3.5"><div className="flex items-start gap-2"><p className="text-[13.5px] font-semibold flex-1">{tx(q.q)}</p><span className="px-2 py-0.5 rounded-full bg-lavender text-[#4B3A8C] text-[10.5px]">{L("เรียงลำดับ", "ordering", "排序")}</span></div><ol className="mt-2 space-y-1 list-decimal pl-5">{(q.items ?? []).map((c, k) => <li key={k} className="text-[12.5px] text-ok">{tx(c)}</li>)}</ol>{tx(q.explain) ? <p className="mt-2 text-[12px] text-muted">💡 {tx(q.explain)}</p> : null}</div>
+            : qcard({ q: q.q, choices: q.choices ?? [], answer: q.answer ?? 0, explain: q.explain }, <span className="px-2 py-0.5 rounded-full bg-surface2 text-muted text-[10.5px]">{L("มาตรฐาน", "standard", "标准")}</span>)}</div>)}
         </>}
       </div>
       {edit ? <QuestionDrawer q={edit} groups={d.manageAll ? [{ id: "", name: L("ของบริษัท (ทุกคน)", "Company (everyone)", "公司（所有人）") }, ...editable] : editable} onClose={() => setEdit(null)} onSave={async (q) => { await post({ action: "question_save", question: q }); setEdit(null); refresh(); }} /> : null}

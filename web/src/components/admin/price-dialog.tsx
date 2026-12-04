@@ -285,7 +285,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
             <p className="font-semibold leading-tight truncate" translate="no">{title}</p>
             <p className="text-[11.5px] text-muted">{mode === "bulk" ? L(`ตั้งราคาหลายรายการ · ${list.length} SKU`, `Bulk pricing · ${list.length} SKUs`, `批量定价 · ${list.length} 个 SKU`) : L(`${list.length} SKU ในรุ่นนี้`, `${list.length} SKU in this model`, `此型号 ${list.length} 个 SKU`)}{mode === "name" ? ` · ${L("จับกลุ่มจากชื่อ", "matched by name", "按名称分组")}` : mode === "dataverse" ? ` · ${L("กลุ่มจาก Dataverse", "Dataverse group", "Dataverse 分组")}` : ""}</p>
           </div>
-          <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5 text-[12.5px]">
+          <div data-guide="price-dlg-tabs" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5 text-[12.5px]">
             <button onClick={() => setView("set")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 ${view === "set" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}><Tag size={13} />{L("ตั้งราคา", "Set price", "定价")}</button>
             <button onClick={() => setView("history")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 ${view === "history" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}><History size={13} />{L("ประวัติ & เทมเพลต", "History & templates", "历史与模板")}</button>
           </div>
@@ -294,7 +294,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
         </div>
 
         {offSale ? (
-          <div className="mx-5 mt-3 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 flex flex-wrap items-center gap-2 text-[12.5px]">
+          <div data-guide="price-dlg-offsale" className="mx-5 mt-3 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2.5 flex flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-semibold text-warn">⚠ {L("สินค้านี้ยังปิดขายอยู่", "This product is not on sale yet", "该商品尚未上架")}</span>
             <span className="text-muted">{L("ตั้งราคาแล้วหน้าร้านก็ยังขายไม่ได้ จนกว่าจะกดเปิดขาย", "Stores can't sell it even with a price until it's enabled", "即使已定价，门店也无法销售，需先上架")}</span>
             {onActivate ? <button onClick={onActivate} className="ml-auto h-8 px-3 rounded-lg bg-brand text-white text-[12.5px] font-semibold">{L("เปิดขายสินค้านี้ →", "Enable for sale →", "上架此商品 →")}</button>
@@ -304,7 +304,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
           <div className="flex-1 min-h-0 overflow-auto">
             {/* แบบราคา */}
             <div className="px-5 pt-4 flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
+              <div data-guide="price-dlg-kind" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
                 {([["promo", L("ราคาโปร / ช่วงเวลา", "Promo / period", "促销/时段价"), perms.period], ["list", L("ราคาปกติ (ถาวร)", "List price (permanent)", "标价（长期）"), perms.list]] as const).map(([k, t, ok]) => (
                   <button key={k} disabled={!ok} onClick={() => setKind(k)} className={`h-9 px-4 rounded-[10px] text-[13px] disabled:opacity-40 ${kind === k ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{t}</button>
                 ))}
@@ -316,7 +316,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
             {/* ① ตาราง SKU */}
             <section className="px-5 pt-3">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <div data-guide="price-dlg-add" className="relative flex-1 min-w-[220px] max-w-sm">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                   <input value={addQ} onChange={(e) => setAddQ(e.target.value)} placeholder={L("ค้นหาเพิ่ม SKU (ชื่อ/รหัส — สะกดต่างกันก็ได้)", "Add SKU (name/code)", "添加 SKU（名称/编码）")} className="w-full h-9 pl-8 pr-3 rounded-xl border border-line bg-surface text-[12.5px] outline-none focus:border-brand/50" />
                   {addRes.length ? (
@@ -338,7 +338,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
               </div>
 
               {/* ใส่ทุกแถวที่เลือก */}
-              <div className="flex flex-wrap items-center gap-2 rounded-t-xl border border-line border-b-0 bg-surface2/60 px-3 py-2">
+              <div data-guide="price-dlg-fill" className="flex flex-wrap items-center gap-2 rounded-t-xl border border-line border-b-0 bg-surface2/60 px-3 py-2">
                 <span className="text-[12px] font-medium">{L(`ใส่ราคาให้ ${chosen.length} แถวที่เลือก:`, `Fill ${chosen.length} selected rows:`, `填充已选 ${chosen.length} 行：`)}</span>
                 <select value={fill.mode} onChange={(e) => setFill({ ...fill, mode: e.target.value as PriceMode })} className="h-8 rounded-lg border border-line bg-surface px-2 text-[12px]">
                   <option value="price">{L("ราคาใหม่ ฿", "New price ฿", "新价 ฿")}</option><option value="amount">{L("ลดจากราคาปกติ ฿", "Minus ฿ from list", "减 ฿")}</option><option value="percent">{L("ลดจากราคาปกติ %", "Minus % from list", "减 %")}</option>
@@ -350,7 +350,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                 <button onClick={() => applyFill("ref")} disabled={!chosen.length} className="h-8 px-2.5 rounded-lg border border-line text-[11.5px] inline-flex items-center gap-1 disabled:opacity-40"><Wand2 size={12} />{L("ใช้ราคาอ้างอิง", "Use reference", "用参考价")}</button>
                 <button onClick={() => setPrice({})} className="h-8 px-2.5 rounded-lg text-[11.5px] text-muted inline-flex items-center gap-1"><Trash2 size={12} />{L("ล้าง", "Clear", "清除")}</button>
               </div>
-              <div className="overflow-auto rounded-b-xl border border-line max-h-[44vh]">
+              <div data-guide="price-dlg-table" className="overflow-auto rounded-b-xl border border-line max-h-[44vh]">
                 {!rows ? <div className="h-24 grid place-items-center text-muted"><Loader2 className="animate-spin" /></div> : (
                   <table className="w-full text-[12.5px] border-separate border-spacing-0">
                     <thead className="sticky top-0 z-10 bg-surface2 text-[11px] text-muted"><tr>
@@ -409,10 +409,10 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                 <div className="space-y-3">
                   {tpls.length ? <div className="flex flex-wrap items-center gap-1.5"><span className="text-[11.5px] text-muted inline-flex items-center gap-1"><Sparkles size={12} />{L("ใช้จากครั้งก่อน:", "From before:", "沿用：")}</span>
                     {tpls.slice(0, 5).map((t) => <button key={t.id} onClick={() => useTemplate(t)} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] hover:border-brand/50 hover:text-brand">{t.name}</button>)}</div> : null}
-                  <label className="block"><span className="text-[12px] text-muted">{L("ชื่อราคานี้ (เห็นในรายงาน/ประวัติ/หน้าร้าน)", "Price name (reports/history/POS)", "价格名称")}</span>
+                  <label data-guide="price-dlg-name" className="block"><span className="text-[12px] text-muted">{L("ชื่อราคานี้ (เห็นในรายงาน/ประวัติ/หน้าร้าน)", "Price name (reports/history/POS)", "价格名称")}</span>
                     <input value={name} onChange={(e) => setName(e.target.value)} placeholder={L("เช่น Payday ธ.ค. / ลดล้างสต๊อก / เปิดตัว", "e.g. December Payday / clearance", "如：12 月发薪日")} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13.5px] outline-none focus:border-brand/60" /></label>
                   <div className="flex flex-wrap gap-1.5">{(Object.keys(priceTypes) as PriceType[]).map((t) => <button key={t} onClick={() => setPtype(t)} className={`h-7 px-2.5 rounded-full text-[11.5px] border ${ptype === t ? `${priceTypes[t].cls} border-transparent font-semibold` : "border-line text-muted"}`}>{priceTypes[t].label}</button>)}</div>
-                  <div className="space-y-1.5">
+                  <div data-guide="price-dlg-period" className="space-y-1.5">
                     <p className="text-[12px] text-muted flex items-center gap-1.5"><CalendarRange size={13} />{L("ช่วงเวลา", "Period", "时间")}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 rounded-xl border border-line bg-surface px-2 text-[13px] tnum" /><span className="text-muted">–</span>
@@ -424,7 +424,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="space-y-1.5">
+                  <div data-guide="price-dlg-when" className="space-y-1.5">
                     <p className="text-[12px] text-muted flex items-center gap-1.5"><CalendarRange size={13} />{L("เริ่มใช้ราคาปกติใหม่", "New list price takes effect", "新标价生效时间")}</p>
                     <div className="flex flex-wrap gap-1.5">
                       <button onClick={() => setWhen("now")} className={`h-8 px-3 rounded-lg border text-[12px] ${when === "now" ? "border-brand bg-brand/[0.06] font-semibold" : "border-line"}`}>{L("ทันที", "Now", "立即")}</button>
@@ -438,13 +438,13 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                     </div> : null}
                     <p className="text-[11px] text-muted">{when === "now" ? L("ทุกสาขาใช้ราคาใหม่ทันทีหลังยืนยัน", "All branches use the new price right after confirming", "确认后所有门店立即使用") : L("หน้าร้านเปลี่ยนเป็นราคาใหม่เองเมื่อถึงเวลา · ยกเลิกได้ก่อนถึงเวลา", "POS switches automatically at that time · cancel any time before", "到时自动切换 · 之前可取消")}</p>
                   </div>
-                  <label className="block"><span className="text-[12px] text-muted">{L("เหตุผลที่เปลี่ยนราคาปกติ (จำเป็น · เก็บในประวัติ)", "Reason (required · logged)", "改价原因（必填）")}</span>
+                  <label data-guide="price-dlg-reason" className="block"><span className="text-[12px] text-muted">{L("เหตุผลที่เปลี่ยนราคาปกติ (จำเป็น · เก็บในประวัติ)", "Reason (required · logged)", "改价原因（必填）")}</span>
                     <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("เช่น ปรับตามราคาตลาด / ราคาใหม่จากแบรนด์", "e.g. market price / new brand price", "如：按市场价调整")} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] outline-none focus:border-brand/60" /></label>
                   <div className="flex flex-wrap gap-1.5">{[...new Set([...pastReasons, ...REASONS])].slice(0, 8).map((r) => <button key={r} onClick={() => setReason(r)} className="h-7 px-2.5 rounded-full border border-line text-[11.5px] hover:border-brand/50">{r}</button>)}</div>
                 </div>
               )}
               {kind === "promo" ? (
-                <div className="space-y-2">
+                <div data-guide="price-dlg-branches" className="space-y-2">
                   <p className="text-[12px] text-muted flex items-center gap-1.5"><Store size={13} />{L("สาขาที่ใช้ราคานี้", "Branches", "门店")}</p>
                   <div className="flex flex-wrap gap-1.5">
                     <button onClick={() => setAllBranches(true)} className={`h-8 px-3 rounded-lg border text-[12px] ${allBranches ? "border-brand bg-brand/[0.06] font-semibold" : "border-line"}`}>{L("ทุกสาขา", "All branches", "所有门店")}</button>
@@ -493,7 +493,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
 
             {/* โปรทับกัน + โปรที่ใช้อยู่ */}
             {conflicts.length ? (
-              <section className="mx-5 mt-4 rounded-xl border border-warn/40 bg-warn/[0.05] p-3 text-[12px] space-y-1">
+              <section data-guide="price-dlg-conflicts" className="mx-5 mt-4 rounded-xl border border-warn/40 bg-warn/[0.05] p-3 text-[12px] space-y-1">
                 <p className="font-semibold text-warn flex items-center gap-1.5"><AlertTriangle size={14} />{L("มีราคาโปรอื่นทับช่วงเวลานี้", "Overlaps with other promos", "与其他促销时间重叠")}</p>
                 {conflicts.map(({ r, newWins }) => <p key={r.id}>• “{r.name}” {dt(r.starts_at)} – {dt(r.ends_at, true)} — {newWins ? L("ราคาใหม่นี้จะถูกใช้แทนในช่วงที่ทับ (เริ่มทีหลัง)", "this new price wins in the overlap (starts later)", "重叠期间使用新价") : L("โปรเดิมยังถูกใช้ในช่วงที่ทับ (เริ่มทีหลังกว่า)", "the existing promo still wins in the overlap", "重叠期间仍使用原促销")}</p>)}
                 <p className="text-muted">{L("กติกา: โปรราย SKU > รายหมวด > รายแบรนด์ · ระดับเดียวกัน โปรที่เริ่มทีหลังชนะ", "Rule: SKU > category > brand · same level: later start wins", "规则：SKU > 类别 > 品牌 · 同级晚开始者优先")}</p>
@@ -523,7 +523,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
             ) : null}
 
             {/* ③ ข้อมูลราคา: กราฟ + ขายที่ราคาไหน + ช่วงราคาตามเวลา (ซ่อนถ้าไม่มีสิทธิ์เห็นยอดขาย) */}
-            {showSales ? <section className="mx-5 my-4 rounded-2xl border border-line p-4 space-y-3">
+            {showSales ? <section data-guide="price-dlg-sales" className="mx-5 my-4 rounded-2xl border border-line p-4 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[13px] font-semibold flex items-center gap-1.5 mr-auto"><LineIcon size={14} className="text-muted" />{L("ราคาที่ผ่านมา และขายได้เท่าไร", "Past prices and what sold", "以往价格与销量")}{fRow ? <span className="font-normal text-muted text-[12px]"> · <span translate="no">{fRow.name}</span></span> : null}</p>
                 {list.length > 1 ? <select value={focus ?? ""} onChange={(e) => setFocus(e.target.value)} className="h-8 max-w-[260px] rounded-lg border border-line bg-surface px-2 text-[12px]">{list.map((s) => <option key={s.key} value={s.key}>{s.name}</option>)}</select> : null}
@@ -576,7 +576,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
         {/* ④ ยืนยัน */}
         {view === "set" && step === "confirm" ? (
           <div className="flex-1 min-h-0 overflow-auto p-5">
-            <section className="max-w-3xl mx-auto space-y-3">
+            <section data-guide="price-dlg-confirm" className="max-w-3xl mx-auto space-y-3">
               <div className="rounded-2xl border border-brand/30 bg-brand/[0.04] p-4 space-y-2">
                 <p className="text-[15px] font-semibold flex items-center gap-2"><CheckCircle2 size={17} className="text-brand" />{L("ยืนยันการตั้งราคา", "Confirm price change", "确认定价")}</p>
                 <p className="text-[13px] leading-relaxed">{kind === "list" ? (effIso ? L(`ตั้ง “ราคาปกติ” ใหม่ ${ready.length} SKU ล่วงหน้า — ทุกสาขาเปลี่ยนเองเมื่อ ${dtFull(effIso)} (ยกเลิกได้ก่อนถึงเวลา)`, `Schedule new list price for ${ready.length} SKU — from ${dtFull(effIso)}`, `预设 ${ready.length} 个 SKU 新标价 — ${dtFull(effIso)} 生效`) : L(`เปลี่ยน “ราคาปกติ” ${ready.length} SKU — มีผลทุกสาขาทันทีและถาวรจนกว่าจะเปลี่ยนอีกครั้ง`, `Change the list price of ${ready.length} SKU — live in all branches now`, `修改 ${ready.length} 个 SKU 标价 — 立即生效`))
@@ -640,7 +640,7 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
             <span className="text-[12.5px]">{L(`เลือก ${chosen.length} SKU · กรอกราคาใหม่แล้ว ${ready.length}`, `${chosen.length} selected · ${ready.length} priced`, `已选 ${chosen.length} · 已填 ${ready.length}`)}</span>
             {blocked ? <span className="text-[12px] text-danger">{L("มีแถวที่ตั้งไม่ได้ — ดูคอลัมน์ตรวจ", "Some rows can't be saved — see Check", "部分行无法保存")}</span>
               : missingFields && ready.length ? <span className="text-[12px] text-muted">{kind === "promo" ? L("กรอกชื่อ วันที่ และสาขา", "Fill name, dates, branches", "填写名称、日期、门店") : L("กรอกเหตุผล", "Enter a reason", "填写原因")}</span> : null}
-            <button disabled={!ready.length || blocked || missingFields} onClick={() => { setStep("confirm"); setAck(false); }} className="ml-auto h-10 px-5 rounded-xl bg-ink text-surface text-[13.5px] font-semibold disabled:opacity-40">{L("ตรวจสอบก่อนบันทึก →", "Review before saving →", "保存前检查 →")}</button>
+            <button data-guide="price-dlg-review" disabled={!ready.length || blocked || missingFields} onClick={() => { setStep("confirm"); setAck(false); }} className="ml-auto h-10 px-5 rounded-xl bg-ink text-surface text-[13.5px] font-semibold disabled:opacity-40">{L("ตรวจสอบก่อนบันทึก →", "Review before saving →", "保存前检查 →")}</button>
           </div>
         ) : null}
       </div>

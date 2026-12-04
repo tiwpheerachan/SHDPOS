@@ -55,7 +55,8 @@ export default function AiAssistantPage() {
   const [range, setRange] = useState<RangeKey>("30d");
   const [views, setViews] = useState<SheetViewLite[]>([]);
   const [viewId, setViewId] = useState<string | null>(null);
-  const [goal, setGoal] = useState("");
+  // ?q=คำถาม (จากช่องค้นหา ⌘K) → เติมคำถามให้พร้อมกดส่ง
+  const [goal, setGoal] = useState(() => { try { return new URLSearchParams(window.location.search).get("q")?.slice(0, 500) ?? ""; } catch { return ""; } });
   const [savedList, setSavedList] = useState<Saved[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [srcOpen, setSrcOpen] = useState(true);
@@ -337,12 +338,12 @@ export default function AiAssistantPage() {
         {isSales ? (
           <>
             <span className="mx-1 h-5 w-px bg-line" />
-            <select value={viewId ?? ""} onChange={(e) => setViewId(e.target.value || null)} className="h-8 rounded-full border border-line bg-surface px-2.5 max-w-[220px]">
+            <select data-guide="ai-view" value={viewId ?? ""} onChange={(e) => setViewId(e.target.value || null)} className="h-8 rounded-full border border-line bg-surface px-2.5 max-w-[220px]">
               <option value="">{L("ยอดขายตามช่วงวันที่", "Sales by date range", "按日期")}</option>
               {views.map((v) => <option key={v.id} value={v.id}>{L("มุมมอง: ", "View: ", "视图：")}{v.name}</option>)}
             </select>
             {!view ? (
-              <span className="inline-flex rounded-full border border-line bg-surface p-0.5">
+              <span data-guide="ai-range" className="inline-flex rounded-full border border-line bg-surface p-0.5">
                 {RANGES().map(([k, l]) => <button key={k} onClick={() => setRange(k)} className={`h-7 px-2.5 rounded-full ${range === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>)}
               </span>
             ) : <span className="inline-flex items-center gap-1 text-muted"><Table2 size={12} />{L("ช่วงวันที่/ตัวกรองตามมุมมอง", "Using the view's dates/filters", "使用视图")}</span>}
@@ -380,29 +381,29 @@ export default function AiAssistantPage() {
           <BizInsights ds={byId.get("sales_bills")} globals={globals} L={L} onFilter={(f) => addGlobals([f])} onAsk={(q) => void ask(q, false)} />
           {/* ชื่อ + เครื่องมือ */}
           <div data-guide="ai-dash-tools" className="flex flex-wrap items-center gap-2">
-            <input value={dashName} onChange={(e) => setDashName(e.target.value)} className="flex-1 min-w-[220px] h-10 px-3 rounded-xl border border-transparent hover:border-line focus:border-brand bg-transparent text-lg font-semibold" />
-            <button onClick={undo} disabled={h.i <= 0} title={L("ย้อนกลับ", "Undo", "撤销")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Undo2 size={15} /></button>
+            <input data-guide="ai-dash-name" value={dashName} onChange={(e) => setDashName(e.target.value)} className="flex-1 min-w-[220px] h-10 px-3 rounded-xl border border-transparent hover:border-line focus:border-brand bg-transparent text-lg font-semibold" />
+            <button data-guide="ai-undo" onClick={undo} disabled={h.i <= 0} title={L("ย้อนกลับ", "Undo", "撤销")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Undo2 size={15} /></button>
             <button onClick={redo} disabled={h.i >= h.list.length - 1} title={L("ทำซ้ำ", "Redo", "重做")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Redo2 size={15} /></button>
-            <button onClick={exportExcel} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><FileDown size={14} />Excel</button>
+            <button data-guide="ai-excel" onClick={exportExcel} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><FileDown size={14} />Excel</button>
             <button data-guide="ai-share" onClick={() => void openShare()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><Share2 size={14} />{L("แชร์", "Share", "共享")}</button>
             <button data-guide="ai-save" onClick={() => void save()} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-sm inline-flex items-center gap-1.5"><Save size={14} />{savedId ? L("บันทึก", "Save", "保存") : L("บันทึกแดชบอร์ด", "Save dashboard", "保存仪表盘")}</button>
-            {savedId ? <button onClick={() => void save(true)} className="h-9 px-3 rounded-xl border border-line text-sm">{L("บันทึกเป็นอันใหม่", "Save as new", "另存为")}</button> : null}
+            {savedId ? <button data-guide="ai-save-new" onClick={() => void save(true)} className="h-9 px-3 rounded-xl border border-line text-sm">{L("บันทึกเป็นอันใหม่", "Save as new", "另存为")}</button> : null}
           </div>
 
           {/* ตัวกรองทั้งแดชบอร์ด (ติดบนจอ) */}
-          <div className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[rgb(var(--c-bg))]/90 backdrop-blur flex flex-wrap items-center gap-2">
+          <div data-guide="ai-filters" className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[rgb(var(--c-bg))]/90 backdrop-blur flex flex-wrap items-center gap-2">
             <DashFilterBar datasets={datasets} globals={globals} setGlobals={setGlobals} L={L} />
             {globals.filter((g) => g.bucket || !(g.op === "in" || g.op === "eq")).map((g, i) => (
               <span key={i} className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-brand/10 text-brand text-[11.5px]">{fieldLabel(g.field)}: {filterText(g)}
                 <button onClick={() => setGlobals(globals.filter((x) => x !== g))} className="h-5 w-5 grid place-items-center rounded-full hover:bg-brand/15"><X size={11} /></button></span>
             ))}
-            <span className="ml-auto"><DrillHint /></span>
+            <span data-guide="ai-drill-hint" className="ml-auto"><DrillHint /></span>
           </div>
 
-          {meta ? <p className="text-[11px] text-muted">{meta.note ? <span className="text-warn">{meta.note} · </span> : null}{L(`ผู้ออกแบบ: ${meta.provider === "anthropic" ? "Claude" : meta.provider === "deepseek" ? "DeepSeek" : "ร่างอัตโนมัติ"} · ทดลองคำนวณ ${meta.queries} ครั้ง · ตัวตรวจแก้อัตโนมัติ ${meta.fixes} จุด`, `Designer: ${meta.provider} · ${meta.queries} probe queries · ${meta.fixes} auto-fixes`, `设计者：${meta.provider} · 试算 ${meta.queries} 次 · 自动修正 ${meta.fixes} 处`)}</p> : null}
+          {meta ? <p data-guide="ai-meta" className="text-[11px] text-muted">{meta.note ? <span className="text-warn">{meta.note} · </span> : null}{L(`ผู้ออกแบบ: ${meta.provider === "anthropic" ? "Claude" : meta.provider === "deepseek" ? "DeepSeek" : "ร่างอัตโนมัติ"} · ทดลองคำนวณ ${meta.queries} ครั้ง · ตัวตรวจแก้อัตโนมัติ ${meta.fixes} จุด`, `Designer: ${meta.provider} · ${meta.queries} probe queries · ${meta.fixes} auto-fixes`, `设计者：${meta.provider} · 试算 ${meta.queries} 次 · 自动修正 ${meta.fixes} 处`)}</p> : null}
           {dash.summary ? <p className="text-sm leading-relaxed">{dash.summary}</p> : null}
           {dash.insights?.length ? (
-            <div className="grid md:grid-cols-2 gap-2">
+            <div data-guide="ai-insights" className="grid md:grid-cols-2 gap-2">
               {dash.insights.map((it, i) => (
                 <div key={i} className={`group rounded-xl border px-3 py-2 text-[13px] ${it.tone === "warn" ? "border-warn/40 bg-warn/[0.06]" : it.tone === "good" ? "border-ok/40 bg-ok/[0.06]" : "border-line bg-surface"}`}>
                   {it.text}{it.evidence ? <span className="block text-[11px] text-muted mt-0.5">{L("หลักฐาน: ", "Evidence: ", "依据：")}{it.evidence}</span> : null}
@@ -412,7 +413,7 @@ export default function AiAssistantPage() {
               ))}
             </div>
           ) : !busy && turns.length === 0 ? (
-            <button onClick={() => void ask(L("วิเคราะห์แดชบอร์ดนี้: เขียนบทสรุปและข้อสังเกตจากตัวเลขจริง ปรับการ์ดถ้าจำเป็น", "Analyze this dashboard: write a summary and insights from real numbers; adjust cards if needed", "分析此仪表盘：根据真实数字写摘要与洞察"), false)} disabled={!ready}
+            <button data-guide="ai-insights" onClick={() => void ask(L("วิเคราะห์แดชบอร์ดนี้: เขียนบทสรุปและข้อสังเกตจากตัวเลขจริง ปรับการ์ดถ้าจำเป็น", "Analyze this dashboard: write a summary and insights from real numbers; adjust cards if needed", "分析此仪表盘：根据真实数字写摘要与洞察"), false)} disabled={!ready}
               className="w-full rounded-xl border border-dashed border-brand/40 px-3 py-2.5 text-sm text-brand inline-flex items-center justify-center gap-2 hover:bg-brand/5"><Sparkles size={14} />{L("ให้ AI วิเคราะห์แดชบอร์ดนี้ (สรุป + ข้อสังเกตพร้อมหลักฐาน)", "Let AI analyze this dashboard", "让 AI 分析此仪表盘")}</button>
           ) : null}
 
@@ -422,9 +423,9 @@ export default function AiAssistantPage() {
               const ds = byId.get(w.query.dataset);
               const own = ds ? globals.filter((g) => ds.fields.some((f) => f.key === g.field)) : [];
               return (
-                <div key={w.id} id={`card-${w.id}`} style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }} className={`page-enter group/card relative rounded-2xl border bg-surface p-4 transition-all duration-300 hover:shadow-card hover:-translate-y-0.5 ${editing?.id === w.id ? "border-brand ring-2 ring-brand/15" : "border-line hover:border-ink/20"} ${isKpi ? "" : w.span === 2 ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2 lg:col-span-2"}`}>
+                <div key={w.id} id={`card-${w.id}`} data-guide="ai-card" style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }} className={`page-enter group/card relative rounded-2xl border bg-surface p-4 transition-all duration-300 hover:shadow-card hover:-translate-y-0.5 ${editing?.id === w.id ? "border-brand ring-2 ring-brand/15" : "border-line hover:border-ink/20"} ${isKpi ? "" : w.span === 2 ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2 lg:col-span-2"}`}>
                   <div className="flex items-start gap-2 mb-2">
-                    <button onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} title={L("กดเพื่อปรับการ์ดนี้ (ชนิดกราฟ · แยกตาม · ตัวชี้วัด · สั่ง AI)", "Click to adjust this card", "点击调整")} className="min-w-0 flex-1 text-left">
+                    <button data-guide="ai-card-title" onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} title={L("กดเพื่อปรับการ์ดนี้ (ชนิดกราฟ · แยกตาม · ตัวชี้วัด · สั่ง AI)", "Click to adjust this card", "点击调整")} className="min-w-0 flex-1 text-left">
                       <p className="text-[13px] font-semibold truncate group-hover/card:text-brand transition-colors" title={tx(w.title)}>{tx(w.title)}</p>{w.subtitle ? <p className="text-[11px] text-muted truncate">{tx(w.subtitle)}</p> : null}
                     </button>
                     <button onClick={(e) => setEditing({ id: w.id, rect: (e.currentTarget.closest(`#card-${w.id}`) as HTMLElement).getBoundingClientRect() })} className="shrink-0 h-7 px-2 rounded-lg text-[11px] text-muted border border-transparent opacity-0 group-hover/card:opacity-100 hover:border-line hover:text-ink inline-flex items-center gap-1 transition"><Wand2 size={12} />{L("ปรับ", "Edit", "调整")}</button>
@@ -435,7 +436,7 @@ export default function AiAssistantPage() {
                 </div>
               );
             })}
-            <button onClick={addCard} className="page-enter sm:col-span-2 lg:col-span-4 h-16 rounded-2xl border-2 border-dashed border-line text-sm text-muted hover:text-brand hover:border-brand/40 hover:bg-brand/[0.03] inline-flex items-center justify-center gap-2 transition">
+            <button data-guide="ai-add-card" onClick={addCard} className="page-enter sm:col-span-2 lg:col-span-4 h-16 rounded-2xl border-2 border-dashed border-line text-sm text-muted hover:text-brand hover:border-brand/40 hover:bg-brand/[0.03] inline-flex items-center justify-center gap-2 transition">
               <LayoutTemplate size={15} />{L("เพิ่มการ์ด — เลือกกราฟ/ข้อมูลเองได้ หรือพิมพ์บอก AI ด้านขวา", "Add a card — pick it yourself or ask AI", "添加卡片")}
             </button>
           </div>
@@ -459,7 +460,7 @@ export default function AiAssistantPage() {
           {dash ? (
             <div className="rounded-xl bg-surface2/70 px-2.5 py-2 text-[11.5px] space-y-1.5">
               <p className="text-muted truncate">{L("กำลังดู", "Viewing", "正在查看")}: <b className="text-ink">{dashName || dash.title}</b> · {dash.widgets.length} {L("การ์ด", "cards", "卡片")}{globals.length ? ` · ${L("กรอง", "filtered", "已筛选")} ${globals.map((g) => filterText(g)).join(", ")}` : ""}</p>
-              <div className="flex items-center gap-1">
+              <div data-guide="ai-intent" className="flex items-center gap-1">
                 <span className="text-muted mr-0.5">{L("AI จะ", "AI will", "AI 将")}</span>
                 {([["edit", L("ปรับแดชบอร์ดนี้", "Edit this dashboard", "调整当前")], ["new", L("สร้างแดชบอร์ดใหม่", "Build a new one", "新建")]] as const).map(([k, l]) => (
                   <button key={k} type="button" onClick={() => setIntentOverride(k)} className={`h-6 px-2 rounded-full transition ${intent === k ? "bg-ink text-surface" : "text-muted hover:text-ink"}`}>{l}</button>
@@ -475,7 +476,7 @@ export default function AiAssistantPage() {
             className="w-full rounded-xl border border-line bg-surface/60 px-3 py-2 text-sm resize-none focus:outline-none focus:border-brand/40" />
           {!(dash ? chat : goal) ? <button type="button" onClick={() => (dash ? setChat(example) : setGoal(example))} className="absolute right-2 bottom-2 h-6 px-2 rounded-md text-[10.5px] text-muted hover:text-brand bg-surface2/80">{L("ใช้คำถามนี้", "Use this", "使用")} ↵</button> : null}
           </div>
-          <div className="flex gap-2">
+          <div data-guide="ai-send" className="flex gap-2">
             {busy ? <button onClick={() => abort.current?.abort()} className="flex-1 h-10 rounded-xl border border-line text-sm inline-flex items-center justify-center gap-2"><X size={15} />{L("หยุด", "Stop", "停止")}</button>
               : dash ? (
                 <>
@@ -486,7 +487,7 @@ export default function AiAssistantPage() {
                   <Wand2 size={15} className="relative transition-transform group-hover:rotate-12" /><span className="relative">{L("ให้ AI ออกแบบ", "Design with AI", "AI 设计")}</span></button>}
           </div>
           {busy || progress.length ? (
-            <ol className="space-y-1 text-[11.5px] max-h-44 overflow-auto rounded-xl bg-surface2/60 p-2">
+            <ol data-guide="ai-progress" className="space-y-1 text-[11.5px] max-h-44 overflow-auto rounded-xl bg-surface2/60 p-2">
               {progress.map((p, i) => { const I = P_ICON[p.kind]; return <li key={i} className={`flex items-start gap-1.5 ${p.kind === "fix" || p.kind === "fallback" ? "text-warn" : p.kind === "done" ? "text-ok" : "text-muted"}`}><I size={12} className="mt-0.5 shrink-0" />{p.text}</li>; })}
               {busy && !progress.length ? <li className="flex items-center gap-1.5 text-muted"><Loader2 size={12} className="animate-spin" />{L("กำลังเริ่ม…", "Starting…", "开始…")}</li> : null}
             </ol>
@@ -495,7 +496,7 @@ export default function AiAssistantPage() {
         </BorderBeam>
         <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5 empty:hidden">
           {dash?.questions?.length ? (
-            <div className="space-y-1.5">
+            <div data-guide="ai-followups" className="space-y-1.5">
               <p className="text-[13px] font-semibold flex items-center gap-1.5"><MessageSquarePlus size={14} className="text-brand" />{L("ถามต่อได้เลย", "Suggested follow-ups", "建议追问")}<span className="ml-auto text-[10.5px] font-normal text-muted">{L("AI แนะนำจากแดชบอร์ดนี้", "From this dashboard", "基于当前")}</span></p>
               <div className="space-y-1">{dash.questions.map((q, i) => (
                 <button key={q} disabled={busy} onClick={() => void ask(q, false)} style={{ animationDelay: `${i * 50}ms` }}
@@ -509,7 +510,7 @@ export default function AiAssistantPage() {
           ) : null}
         </div>
 
-        <div className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5">
+        <div data-guide="ai-skills" className="rounded-[22px] border border-line bg-surface p-3.5 space-y-2.5">
           <p className="text-[13px] font-semibold flex items-center gap-1.5"><Lightbulb size={14} className="text-brand" />{L("ทักษะวิเคราะห์", "Analysis skills", "分析技能")}<span className="ml-auto text-[10.5px] font-normal text-muted">{L("กดแล้ว AI ทำให้", "1-click", "一键")}</span></p>
           {SKILLS.map((g) => (
             <div key={g.group}>
@@ -523,7 +524,7 @@ export default function AiAssistantPage() {
               </div>
             </div>
           ))}
-          <a href="/admin/insights/classic" className="block text-[11px] text-muted hover:text-ink pt-1 border-t border-line">{L("เปิดเครื่องมือเดิม (ตัวสร้างกราฟแบบลากวาง)", "Open classic chart builder", "打开经典工具")} →</a>
+          <a data-guide="ai-classic" href="/admin/insights/classic" className="block text-[11px] text-muted hover:text-ink pt-1 border-t border-line">{L("เปิดเครื่องมือเดิม (ตัวสร้างกราฟแบบลากวาง)", "Open classic chart builder", "打开经典工具")} →</a>
         </div>
       </aside>
       </div>

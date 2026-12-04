@@ -27,7 +27,7 @@ export function AiBrief({ endpoint, stages = [], onJump, title = tr("AI สร�
   const risk = s ? RISK[s.risk] : null;
 
   return (
-    <section className="relative overflow-hidden rounded-[20px] border border-line/70 bg-surface">
+    <section data-guide="ai-brief" className="relative overflow-hidden rounded-[20px] border border-line/70 bg-surface">
       {/* แสงพื้นหลังนุ่ม ๆ ตามสีลูกแก้ว */}
       <div aria-hidden className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-violet-500/15 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute left-24 -bottom-24 h-48 w-64 rounded-full bg-cyan-400/10 blur-3xl" />

@@ -9,7 +9,7 @@
 // =====================================================================
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck } from "lucide-react";
+import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can, type PermissionKey } from "@/lib/permissions";
@@ -18,6 +18,8 @@ import { GUIDE_TOPICS, topicById, topicsForPage } from "@/lib/guide/registry";
 import { GROUP_LABEL, type GuideTopic, type T3 } from "@/lib/guide/types";
 import { useLearning, reportProgress, topicStatus } from "@/lib/guide/learning";
 import { QuizModal } from "@/components/guide/quiz";
+import { PracticeModal } from "@/components/guide/practice/shell";
+import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
 
 function useT3() {
   const { locale } = useI18n();
@@ -58,18 +60,19 @@ export function GuideHost() {
   const pathname = usePathname();
   const { start } = useGuide();
   const { employee } = useSession();
-  const { load, quizTopic, openQuiz } = useLearning();
+  const { load, quizTopic, openQuiz, practiceId, openPractice } = useLearning();
   // โหลดประวัติการเรียน/งานที่ต้องเรียนของฉัน (ล็อกอินแล้ว)
   useEffect(() => { if (employee) void load(); }, [employee?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
   // ลิงก์ ?guide=<id> → เริ่มสอนเรื่องนั้น · ?quiz=<id> → เปิดข้อสอบบทนั้น (ลิงก์แชร์ข้อสอบ)
   useEffect(() => {
     try {
-      const u = new URL(window.location.href); const id = u.searchParams.get("guide"), qz = u.searchParams.get("quiz");
+      const u = new URL(window.location.href); const id = u.searchParams.get("guide"), qz = u.searchParams.get("quiz"), px = u.searchParams.get("practice");
+      if (px && exerciseById(px)) { openPractice(px); u.searchParams.delete("practice"); window.history.replaceState(null, "", u.toString()); }
       if (id && topicById(id)) { start(id, 0); u.searchParams.delete("guide"); window.history.replaceState(null, "", u.toString()); }
       if (qz && topicById(qz)) { openQuiz(qz); u.searchParams.delete("quiz"); window.history.replaceState(null, "", u.toString()); }
     } catch { /* ไม่มี URL */ }
-  }, [pathname, start, openQuiz]);
-  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}</>;
+  }, [pathname, start, openQuiz, openPractice]);
+  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}{practiceId && exerciseById(practiceId) ? <PracticeModal exerciseId={practiceId} onClose={() => openPractice(null)} /> : null}</>;
 }
 
 // ── แผงเลือกเรื่อง ─────────────────────────────────────────────────
@@ -116,7 +119,7 @@ function GuidePicker() {
             {st.best ? <span className={st.passed ? "text-ok font-semibold" : "text-warn font-semibold"}>{L(`สอบ ${Math.round(st.best.pct)}%`, `Quiz ${Math.round(st.best.pct)}%`, `测验 ${Math.round(st.best.pct)}%`)}{st.passed ? " ✓" : ""}</span> : null}
             {st.required ? <span className="px-1.5 rounded-full bg-danger/10 text-danger font-semibold">{L("ต้องเรียน", "Required", "必修")}{st.pass ? ` · ${L("ผ่าน", "pass", "及格")} ${st.pass}%` : ""}{st.due ? ` · ${L("ภายใน", "by", "截止")} ${new Date(st.due).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}</span> : null}
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">{quizBtn(t)}</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">{quizBtn(t)}{exercisesForTopic(t.id).slice(0, 2).map((e) => <button key={e.id} onClick={() => { setPicker(false); lr.openPractice(e.id); }} className="shrink-0 h-8 px-2.5 rounded-xl border border-line text-[12px] inline-flex items-center gap-1 hover:border-ok/50 hover:text-ok"><Dumbbell size={13} />{L("ฝึกทำ", "Practice", "练习")}{lr.best[`px:${e.id}`] ? ` ${Math.round(lr.best[`px:${e.id}`].pct)}%` : ""}</button>)}</div>
         </div>
         <button onClick={() => begin(t)} className={`shrink-0 h-9 px-3 rounded-xl text-[12.5px] font-medium inline-flex items-center gap-1.5 ${isDone(t.id) ? "border border-line" : "bg-brand text-white"}`}>
           {isDone(t.id) ? <RotateCcw size={13} /> : <PlayCircle size={14} />}{isDone(t.id) ? L("เรียนอีกครั้ง", "Again", "再学一次") : L("เริ่ม", "Start", "开始")}
@@ -151,6 +154,16 @@ function GuidePicker() {
               </div>
               <p className="text-[11.5px] text-muted mb-2">{L("ผู้ดูแลกำหนดให้เรียนบทเหล่านี้ เรียนจนจบแล้วทำแบบทดสอบให้ผ่านเกณฑ์", "An admin assigned these. Finish each chapter, then pass its quiz.", "管理员指定的章节：学完后通过测验")}</p>
               <div className="space-y-2">{reqIds.map((id) => vis.find((t) => t.id === id)!).map(card)}</div>
+            </section>
+          ) : null}
+          {!q ? (
+            <section>
+              <p className="text-[12px] font-semibold text-ok mb-2 flex items-center gap-1"><Dumbbell size={13} />{L("ฝึกทำจริงบนหน้าจอจำลอง (ไม่กระทบข้อมูลจริง)", "Hands-on practice in a simulator (no real data touched)", "模拟器实操练习（不影响真实数据）")}</p>
+              <div className="grid grid-cols-2 gap-1.5">{EXERCISES.map((e) => (
+                <button key={e.id} onClick={() => { setPicker(false); lr.openPractice(e.id); }} className="text-left rounded-xl border border-line bg-surface px-3 py-2 hover:border-ok/50">
+                  <p className="text-[12.5px] font-semibold leading-snug">{tx(e.title)}</p>
+                  <p className="text-[11px] text-muted mt-0.5">{L(`~${e.minutes} นาที`, `~${e.minutes} min`, `约 ${e.minutes} 分钟`)}{lr.best[`px:${e.id}`] ? <span className={lr.best[`px:${e.id}`].pct >= e.pass_pct ? "text-ok font-semibold" : "text-warn font-semibold"}> · {Math.round(lr.best[`px:${e.id}`].pct)}%</span> : null}</p>
+                </button>))}</div>
             </section>
           ) : null}
           {here.length && !q ? (
@@ -236,6 +249,30 @@ function GuideTour() {
     reportProgress(topic.id, step, { completed: true }); stop(true);
     if ((useLearning.getState().qcount[topic.id] ?? 0) > 0) useLearning.getState().openQuiz(topic.id); // จบบท → แบบทดสอบท้ายบท
   }, [topic.id, step, stop]);
+  // ขั้นฝึกพิมพ์: ช่อง input/textarea ในจุดที่ชี้ — ตรวจตาม expect ทุกครั้งที่พิมพ์
+  const [typed, setTyped] = useState<{ value: string; ok: boolean } | null>(null);
+  const fieldOf = useCallback((): HTMLInputElement | HTMLTextAreaElement | null => { const el = elRef.current; if (!el) return null; return (el.matches("input,textarea") ? el : el.querySelector("input:not([type=checkbox]):not([type=radio]),textarea")) as HTMLInputElement | HTMLTextAreaElement | null; }, []);
+  const checkVal = useCallback((v: string) => {
+    const e = s.expect ?? {}; let ok = v.trim().length >= (e.minLength ?? 1);
+    if (ok && e.pattern) { try { ok = new RegExp(e.pattern, "i").test(v); } catch { /* pattern เสีย = ไม่ตรวจ */ } }
+    return ok;
+  }, [s.expect]);
+  useEffect(() => {
+    setTyped(null);
+    if (s.action !== "input" || !rect) return;
+    const f = fieldOf(); if (!f) return;
+    const h = () => setTyped({ value: f.value, ok: checkVal(f.value) });
+    if (f.value) h();
+    try { f.focus({ preventScroll: true }); } catch { /* ignore */ }
+    f.addEventListener("input", h); return () => f.removeEventListener("input", h);
+  }, [s, !!rect, fieldOf, checkVal]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fillExample = () => {
+    const f = fieldOf(); const ex = s.expect?.example; if (!f || !ex) return;
+    const proto = f instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(f, ex);
+    f.dispatchEvent(new Event("input", { bubbles: true })); f.focus();
+  };
+
   // ขั้นแบบ "กดจริง" → กดจุดนั้นแล้วไปต่อ
   useEffect(() => {
     if (s.action !== "click" || !rect) return;
@@ -295,6 +332,12 @@ function GuideTour() {
           <p className="mt-2 text-[13px] leading-relaxed text-ink/85 whitespace-pre-line">{tx(s.body)}</p>
           {s.tip ? <p className="mt-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 px-3 py-2 text-[12px] leading-relaxed flex gap-2"><Lightbulb size={14} className="text-amber-500 shrink-0 mt-0.5" /><span>{tx(s.tip)}</span></p> : null}
           {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}</p> : null}
+          {s.action === "input" && rect ? (
+            <div className={`mt-2.5 rounded-xl border px-3 py-2 text-[12px] ${typed?.ok ? "border-ok/40 bg-ok/8 text-ok" : "border-brand/30 bg-brand/[0.05]"}`}>
+              <p className="font-medium">{typed?.ok ? L("✓ ถูกต้อง — กดถัดไปได้เลย", "✓ Looks right — press Next", "✓ 正确 — 可点下一步") : L("⌨️ ลองพิมพ์ในช่องที่ไฮไลต์", "⌨️ Try typing in the highlighted field", "⌨️ 试着在高亮处输入")}</p>
+              {s.expect?.example && !typed?.ok ? <p className="mt-1 text-muted">{L("ตัวอย่าง", "Example", "示例")}: <span className="font-mono text-ink">{s.expect.example}</span> <button onClick={fillExample} className="ml-1 text-brand underline">{L("ใส่ตัวอย่างให้", "Fill it in", "填入示例")}</button></p> : null}
+              {typed && !typed.ok && typed.value ? <p className="mt-1 text-warn">{L("ยังไม่ครบตามที่บอก ลองดูตัวอย่างอีกครั้ง", "Not quite — check the example", "还不完整，请参考示例")}</p> : null}
+            </div>) : null}
           {missing ? <p className="mt-2 text-[11.5px] text-muted">{L("ยังไม่เห็นจุดนี้บนหน้าจอ (อาจต้องมีข้อมูล/สิทธิ์ หรืออยู่ในเมนูที่ยังไม่เปิด) — อ่านคำอธิบายแล้วกดถัดไปได้", "This spot isn't on screen yet (may need data/permission or an open menu) — read and continue", "此处暂未显示（可能需要数据/权限或先打开菜单）— 阅读后可继续")}</p> : null}
         </div>
         <div className="px-4 py-3 flex items-center gap-2">

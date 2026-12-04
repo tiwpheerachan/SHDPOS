@@ -1,15 +1,16 @@
 "use client";
 // แบบทดสอบท้ายบท: เริ่ม → ตอบทีละข้อ → ส่ง (ตรวจที่เซิร์ฟเวอร์) → คะแนน ผ่าน/ไม่ผ่าน + เฉลยรายข้อ · ทำใหม่ · แชร์คะแนน · แชร์ข้อสอบ
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen } from "lucide-react";
+import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen, Dumbbell } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
+import { exercisesForTopic } from "@/lib/guide/practice/registry";
 import { useGuide } from "@/lib/guide/store";
 import { useLearning } from "@/lib/guide/learning";
 import type { T3 } from "@/lib/guide/types";
 
-type Q = { id: string; q: T3; choices: T3[] };
-type Review = { id: string; q: T3; choices: T3[]; answer: number; picked: number; correct: boolean; explain: T3 };
+type Q = { id: string; type?: "single" | "order"; q: T3; choices: T3[] };
+type Review = { id: string; type?: "single" | "order"; q: T3; choices: T3[]; answer: number; picked: number; picked_order?: number[]; correct: boolean; explain: T3 };
 type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; passed: boolean; review: Review[] };
 
 export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () => void }) {
@@ -21,7 +22,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
   const [stage, setStage] = useState<"intro" | "q" | "result">("intro");
   const [qs, setQs] = useState<Q[] | null>(null), [pass, setPass] = useState(80), [err, setErr] = useState(""), [code, setCode] = useState("");
   const [session, setSession] = useState<{ id: string; expires: string | null; limit: number | null; max: number | null; used: number; relearn: boolean } | null>(null), [left, setLeft] = useState<number | null>(null);
-  const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number>>({}), [busy, setBusy] = useState(false);
+  const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number | number[]>>({}), [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null), [copied, setCopied] = useState("");
 
   const load = useCallback(async () => {
@@ -50,7 +51,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
     if (!auto && unanswered && !window.confirm(L(`ยังไม่ได้ตอบ ${unanswered} ข้อ — ส่งเลยไหม? (ข้อที่ไม่ตอบนับเป็นผิด)`, `${unanswered} unanswered — submit anyway? (counted wrong)`, `还有 ${unanswered} 题未答 — 仍要提交？（按错误计）`))) return;
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", session_id: session?.id, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? -1])) }) });
+      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", session_id: session?.id, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? (q.type === "order" ? q.choices.map((_, k) => k) : -1)])) }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       setRes(j); setStage("result"); void lr.load();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
@@ -113,6 +114,24 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
               </div>
               <div className="mt-2 flex gap-1">{qs.map((x, k) => <button key={x.id} onClick={() => setI(k)} className={`h-1.5 flex-1 rounded-full ${k === i ? "bg-brand" : ans[x.id] != null ? "bg-brand/40" : "bg-surface2"}`} aria-label={`${k + 1}`} />)}</div>
               <p className="mt-4 text-[16px] font-semibold leading-snug">{tx(q.q)}</p>
+              {q.type === "order" ? (() => {
+                const cur = (ans[q.id] as number[] | undefined) ?? q.choices.map((_, k) => k);
+                const move = (from: number, to: number) => { if (to < 0 || to >= cur.length) return; const n = [...cur]; const [x] = n.splice(from, 1); n.splice(to, 0, x); setAns((a) => ({ ...a, [q.id]: n })); };
+                return (
+                  <div className="mt-3">
+                    <p className="text-[12px] text-muted mb-2">{L("เรียงขั้นตอนให้ถูกลำดับ: กดลูกศร ▲ ▼ เพื่อย้าย (บนสุด = ทำก่อน)", "Put the steps in order: use ▲ ▼ to move (top = first)", "将步骤排序：用 ▲ ▼ 移动（最上=最先）")}</p>
+                    <div className="space-y-2">{cur.map((ci, pos) => (
+                      <div key={ci} className="rounded-2xl border border-line px-3 py-2.5 flex items-center gap-3">
+                        <span className="h-6 w-6 shrink-0 rounded-full bg-brand text-white grid place-items-center text-[12px] font-semibold tnum">{pos + 1}</span>
+                        <span className="flex-1 text-[13.5px] leading-relaxed">{tx(q.choices[ci])}</span>
+                        <span className="flex flex-col">
+                          <button onClick={() => move(pos, pos - 1)} disabled={pos === 0} className="h-6 w-7 rounded-md hover:bg-surface2 text-muted disabled:opacity-25" aria-label="up">▲</button>
+                          <button onClick={() => move(pos, pos + 1)} disabled={pos === cur.length - 1} className="h-6 w-7 rounded-md hover:bg-surface2 text-muted disabled:opacity-25" aria-label="down">▼</button>
+                        </span>
+                      </div>))}</div>
+                    {ans[q.id] == null ? <button onClick={() => setAns((a) => ({ ...a, [q.id]: cur }))} className="mt-2 text-[12px] text-brand underline">{L("ยืนยันลำดับนี้", "Confirm this order", "确认此顺序")}</button> : null}
+                  </div>);
+              })() : (
               <div className="mt-3 space-y-2">
                 {q.choices.map((c, k) => {
                   const on = ans[q.id] === k;
@@ -122,7 +141,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
                       <span className="text-[13.5px] leading-relaxed">{tx(c)}</span>
                     </button>);
                 })}
-              </div>
+              </div>)}
             </div>
           ) : null}
 
@@ -140,8 +159,13 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
                 {res.review.map((r, k) => (
                   <div key={r.id} className={`rounded-2xl border p-3.5 ${r.correct ? "border-ok/30" : "border-danger/30"}`}>
                     <p className="text-[13.5px] font-semibold flex gap-2">{r.correct ? <Check size={16} className="text-ok shrink-0 mt-0.5" /> : <XCircle size={16} className="text-danger shrink-0 mt-0.5" />}<span>{k + 1}. {tx(r.q)}</span></p>
-                    {!r.correct ? <p className="mt-1.5 text-[12.5px] text-danger">{L("คุณตอบ", "Your answer", "你的答案")}: {r.picked >= 0 ? tx(r.choices[r.picked]) : L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p> : null}
-                    <p className="mt-1 text-[12.5px] text-ok">{L("คำตอบที่ถูก", "Correct answer", "正确答案")}: {tx(r.choices[r.answer])}</p>
+                    {r.type === "order" ? <>
+                      {!r.correct && r.picked_order?.length ? <div className="mt-1.5 text-[12.5px] text-danger"><p>{L("ลำดับที่คุณเรียง", "Your order", "你的顺序")}:</p><ol className="list-decimal pl-5">{r.picked_order.map((o) => <li key={o}>{tx(r.choices[o])}</li>)}</ol></div> : null}
+                      <div className="mt-1 text-[12.5px] text-ok"><p>{L("ลำดับที่ถูก", "Correct order", "正确顺序")}:</p><ol className="list-decimal pl-5">{r.choices.map((c, o) => <li key={o}>{tx(c)}</li>)}</ol></div>
+                    </> : <>
+                      {!r.correct ? <p className="mt-1.5 text-[12.5px] text-danger">{L("คุณตอบ", "Your answer", "你的答案")}: {r.picked >= 0 ? tx(r.choices[r.picked]) : L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p> : null}
+                      <p className="mt-1 text-[12.5px] text-ok">{L("คำตอบที่ถูก", "Correct answer", "正确答案")}: {tx(r.choices[r.answer])}</p>
+                    </>}
                     {tx(r.explain) ? <p className="mt-1.5 text-[12px] text-muted leading-relaxed">💡 {tx(r.explain)}</p> : null}
                   </div>))}
               </div>
@@ -158,6 +182,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
           </> : null}
           {stage === "result" ? <>
             <button onClick={() => { void load(); setStage("intro"); }} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><RotateCcw size={14} />{L("ทำใหม่", "Retake", "重做")}</button>
+            {exercisesForTopic(topicId)[0] ? <button onClick={() => { onClose(); lr.openPractice(exercisesForTopic(topicId)[0].id); }} className="h-10 px-3 rounded-xl border border-ok/40 text-ok text-[13px] inline-flex items-center gap-1.5"><Dumbbell size={14} />{L("ฝึกทำจริงต่อ", "Hands-on practice", "实操练习")}</button> : null}
             <button onClick={() => void shareScore()} className="h-10 px-3 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><Share2 size={14} />{copied === "score" ? L("คัดลอกลิงก์คะแนนแล้ว ✓", "Score link copied ✓", "已复制成绩链接 ✓") : L("แชร์คะแนน", "Share score", "分享成绩")}</button>
             <span className="flex-1" />
             <button onClick={onClose} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold">{L("เสร็จสิ้น", "Done", "完成")}</button>

@@ -24,6 +24,7 @@ import { isSameOrigin } from "@/lib/server/same-origin";
 import { allAssignments, appliesTo, groupReport, listPeople, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
+import { exerciseById, pxKey } from "@/lib/guide/practice/registry";
 
 export const dynamic = "force-dynamic";
 const reply = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store" } });
@@ -70,7 +71,7 @@ export async function GET(req: NextRequest) {
       const gname = new Map(scope.groups.map((g) => [g.id, g.name]));
       return reply({
         person: me, progress: prog.data ?? [], best, qcount,
-        required: mine.map((a) => ({ id: a.id, title: a.title, group: a.group_id ? gname.get(a.group_id) ?? null : null, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, start_date: a.start_date, due_date: a.due_date, time_limit_min: a.time_limit_min, max_attempts: a.max_attempts, relearn_on_fail: a.relearn_on_fail, question_count: a.question_count })),
+        required: mine.map((a) => ({ id: a.id, title: a.title, group: a.group_id ? gname.get(a.group_id) ?? null : null, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, require_practice: a.require_practice, start_date: a.start_date, due_date: a.due_date, time_limit_min: a.time_limit_min, max_attempts: a.max_attempts, relearn_on_fail: a.relearn_on_fail, question_count: a.question_count })),
         upcoming: mineAll.filter((a) => !started(a)).map((a) => ({ id: a.id, title: a.title, start_date: a.start_date, topics: a.topics.length })),
         groups: scope.groups.filter((g) => scope.memberOf.has(g.id)).map((g) => ({ id: g.id, name: g.name, role: scope.led.has(g.id) ? "leader" : "member" })),
         manage: scope.manageAll, lead: scope.led.size > 0, canAdmin: scope.manageAll || scope.led.size > 0,
@@ -168,10 +169,24 @@ export async function POST(req: NextRequest) {
     if (action === "submit") {
       const sid = String(body.session_id ?? "");
       if (!UUID.test(sid)) return reply({ error: "รอบสอบไม่ถูกต้อง" }, 400);
-      const answers = body.answers && typeof body.answers === "object" ? (body.answers as Record<string, number>) : {};
+      const answers = body.answers && typeof body.answers === "object" ? (body.answers as Record<string, number | number[]>) : {};
       const r = await submitSession(sb, me.key, me.name, sid, answers, [...scope.memberOf]);
       if ("error" in r) return reply({ error: r.error }, r.status);
       return reply(r);
+    }
+    if (action === "practice_submit") {
+      // แบบฝึกจำลอง: ตรวจในเบราว์เซอร์ (ไม่มีข้อมูลจริง) — เก็บคะแนนเพื่อติดตามการฝึก
+      const ex = exerciseById(String(body.exercise_id ?? ""));
+      if (!ex) return reply({ error: "ไม่พบแบบฝึกนี้" }, 404);
+      const total = int(body.total, 1, 200), score = int(body.score, 0, 200);
+      if (total == null || score == null || score > total) return reply({ error: "คะแนนไม่ถูกต้อง" }, 400);
+      const mine = (await allAssignments(sb)).filter((a) => appliesTo(a, me.key, c.authz.role, scope.members));
+      const pass = Math.max(ex.pass_pct, ...mine.filter((a) => a.require_practice && a.topics.some((t) => ex.topics.includes(t))).map((a) => a.pass_pct));
+      const pct = Math.round((score / total) * 1000) / 10;
+      const details = Array.isArray(body.details) ? body.details.slice(0, 100) : [];
+      const ins = await sb.from("guide_attempts").insert({ person_key: me.key, person_name: me.name, topic_id: pxKey(ex.id), kind: "practice", score, total, pct, pass_pct: pass, passed: pct >= pass, answers: { details } }).select("id").single();
+      if (ins.error) throw Error(ins.error.message);
+      return reply({ ok: true, attempt_id: ins.data.id, pct, passed: pct >= pass, pass_pct: pass });
     }
     if (action === "share") {
       const id = String(body.attempt_id ?? "");
@@ -243,7 +258,7 @@ export async function POST(req: NextRequest) {
       const row = { title: a.title.trim().slice(0, 120), group_id: gid, target_type: tt, targets, topics, pass_pct: int(a.pass_pct, 1, 100) ?? 80, require_quiz: a.require_quiz !== false,
         start_date: d(a.start_date), due_date: d(a.due_date), active: a.active !== false, question_count: int(a.question_count, 1, 50) ?? 10,
         shuffle_questions: a.shuffle_questions !== false, shuffle_choices: a.shuffle_choices !== false, time_limit_min: a.time_limit_min ? int(a.time_limit_min, 1, 240) : null,
-        max_attempts: a.max_attempts ? int(a.max_attempts, 1, 50) : null, relearn_on_fail: a.relearn_on_fail !== false, updated_at: new Date().toISOString() };
+        max_attempts: a.max_attempts ? int(a.max_attempts, 1, 50) : null, relearn_on_fail: a.relearn_on_fail !== false, require_practice: !!a.require_practice, updated_at: new Date().toISOString() };
       if (row.start_date && row.due_date && row.start_date > row.due_date) return reply({ error: "วันเริ่มต้องไม่เกินวันกำหนดส่ง" }, 400);
       const r = a.id ? await sb.from("guide_assignments").update(row).eq("id", a.id).select("id").single() : await sb.from("guide_assignments").insert({ ...row, created_by: by }).select("id").single();
       if (r.error) throw Error(r.error.message);

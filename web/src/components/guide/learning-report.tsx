@@ -8,7 +8,7 @@ import { topicById } from "@/lib/guide/registry";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import type { T3 } from "@/lib/guide/types";
 
-export type Chapter = { topic_id: string; learned: boolean; step: string | null; best: number | null; attempts: number; last_pct: number | null; passed: boolean; pass_pct: number; due: string | null; done: boolean; overdue: boolean };
+export type Chapter = { topic_id: string; learned: boolean; practice?: number | null; need_practice?: boolean; practiced?: boolean; step: string | null; best: number | null; attempts: number; last_pct: number | null; passed: boolean; pass_pct: number; due: string | null; done: boolean; overdue: boolean };
 export type ReportRow = { key?: string; name: string; role: string; branch: string; groups: string[]; chapters: Chapter[]; selfStudy?: { topic_id: string; learned: boolean; best: number | null; attempts: number }[]; required: number; done: number; learned: number; passed: number; overdue: number; avg: number | null; last: string | null };
 export type Report = { groups: { id: string; name: string }[]; rows: ReportRow[] };
 
@@ -37,6 +37,7 @@ export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report;
       { key: "progress", label: L("ครบ/ทั้งหมด", "Done/required", "完成/必修"), map: (x: { r: ReportRow }) => `${x.r.done}/${x.r.required}` },
       { key: "topic", label: L("บท", "Chapter", "章节"), map: (x: { c: Chapter | null }) => (x.c ? tx(topicById(x.c.topic_id)?.title) : "") },
       { key: "learned", label: L("เรียนจบ", "Learned", "学完"), map: (x: { c: Chapter | null }) => (x.c?.learned ? "✓" : "") },
+      { key: "practice", label: L("แบบฝึก %", "Practice %", "练习%"), map: (x: { c: Chapter | null }) => (x.c?.practice ?? "") },
       { key: "best", label: L("คะแนนดีสุด %", "Best %", "最佳%"), map: (x: { c: Chapter | null }) => (x.c?.best ?? "") },
       { key: "last", label: L("ครั้งล่าสุด %", "Last %", "最近%"), map: (x: { c: Chapter | null }) => (x.c?.last_pct ?? "") },
       { key: "attempts", label: L("จำนวนครั้ง", "Attempts", "次数"), map: (x: { c: Chapter | null }) => (x.c?.attempts ?? "") },
@@ -74,8 +75,8 @@ export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report;
                 {isOpen ? (
                   <tr><td colSpan={9} className="bg-surface2/40 px-4 py-3 border-b border-line/60">
                     {r.chapters.length ? (
-                      <table className="w-full text-[12px]"><thead><tr className="text-muted">{[L("บท", "Chapter", "章节"), L("เรียน", "Learned", "学习"), L("ดีสุด", "Best", "最佳"), L("ล่าสุด", "Last", "最近"), L("ครั้ง", "Tries", "次数"), L("เกณฑ์", "Pass", "及格"), L("กำหนดส่ง", "Due", "截止"), L("สถานะ", "Status", "状态")].map((h, i) => <th key={i} className="text-left font-medium py-1 pr-3">{h}</th>)}</tr></thead>
-                        <tbody>{r.chapters.map((c) => <tr key={c.topic_id} className="border-t border-line/50"><td className="py-1.5 pr-3">{tx(topicById(c.topic_id)?.title)}</td><td className="pr-3">{c.learned ? "✓" : c.step ?? "—"}</td><td className={`pr-3 tnum font-semibold ${c.best == null ? "" : c.passed ? "text-ok" : "text-warn"}`}>{c.best == null ? "—" : `${Math.round(c.best)}%`}</td><td className="pr-3 tnum">{c.last_pct == null ? "—" : `${Math.round(c.last_pct)}%`}</td><td className="pr-3 tnum">{c.attempts || "—"}</td><td className="pr-3 tnum">{c.pass_pct}%</td><td className="pr-3">{c.due ?? "—"}</td><td>{st(c)}</td></tr>)}</tbody></table>
+                      <table className="w-full text-[12px]"><thead><tr className="text-muted">{[L("บท", "Chapter", "章节"), L("เรียน", "Learned", "学习"), L("แบบฝึก", "Practice", "练习"), L("ดีสุด", "Best", "最佳"), L("ล่าสุด", "Last", "最近"), L("ครั้ง", "Tries", "次数"), L("เกณฑ์", "Pass", "及格"), L("กำหนดส่ง", "Due", "截止"), L("สถานะ", "Status", "状态")].map((h, i) => <th key={i} className="text-left font-medium py-1 pr-3">{h}</th>)}</tr></thead>
+                        <tbody>{r.chapters.map((c) => <tr key={c.topic_id} className="border-t border-line/50"><td className="py-1.5 pr-3">{tx(topicById(c.topic_id)?.title)}</td><td className="pr-3">{c.learned ? "✓" : c.step ?? "—"}</td><td className={`pr-3 tnum ${c.practice == null ? "text-muted" : c.practiced ? "text-ok" : "text-warn"}`}>{c.practice == null ? (c.need_practice ? L("ยังไม่ฝึก", "not yet", "未练") : "—") : `${Math.round(c.practice)}%`}</td><td className={`pr-3 tnum font-semibold ${c.best == null ? "" : c.passed ? "text-ok" : "text-warn"}`}>{c.best == null ? "—" : `${Math.round(c.best)}%`}</td><td className="pr-3 tnum">{c.last_pct == null ? "—" : `${Math.round(c.last_pct)}%`}</td><td className="pr-3 tnum">{c.attempts || "—"}</td><td className="pr-3 tnum">{c.pass_pct}%</td><td className="pr-3">{c.due ?? "—"}</td><td>{st(c)}</td></tr>)}</tbody></table>
                     ) : <p className="text-[12px] text-muted">{L("ยังไม่ได้ถูกกำหนดบท", "No required chapters", "无必修章节")}</p>}
                     {r.selfStudy?.length ? <p className="mt-2 text-[11.5px] text-muted">{L("เรียนเองเพิ่ม", "Also self-studied", "另自学")}: {r.selfStudy.map((x) => `${tx(topicById(x.topic_id)?.title)}${x.best != null ? ` (${Math.round(x.best)}%)` : ""}`).join(" · ")}</p> : null}
                   </td></tr>

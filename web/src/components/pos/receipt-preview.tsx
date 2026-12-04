@@ -93,7 +93,7 @@ export function ReceiptPreview({
 
         {/* บิลเสมือน (เลื่อนได้) */}
         <div className="flex-1 overflow-y-auto p-4 bg-surface2/50">
-          <div id="shd-receipt" className="mx-auto w-full max-w-[320px] bg-white text-[#1d1d24] rounded-xl shadow-sm px-5 py-5 text-[12px] leading-relaxed">
+          <div id="shd-receipt" data-guide="pos-receipt-paper" className="mx-auto w-full max-w-[320px] bg-white text-[#1d1d24] rounded-xl shadow-sm px-5 py-5 text-[12px] leading-relaxed">
             {/* โลโก้ + บริษัท */}
             <div className="text-center">
               {logoUrl ? (
@@ -158,7 +158,7 @@ export function ReceiptPreview({
         </div>
 
         {/* ปุ่มล่างค้าง */}
-        <div className="shrink-0 border-t border-line p-3 grid grid-cols-2 gap-2">
+        <div data-guide="pos-receipt-actions" className="shrink-0 border-t border-line p-3 grid grid-cols-2 gap-2">
           <button onClick={onPrint} className="h-11 rounded-xl bg-brand text-brandInk text-sm font-bold inline-flex items-center justify-center gap-1.5"><Printer size={16} /> {L("พิมพ์ใบเสร็จ", "Print receipt", "打印收据")}</button>
           <button onClick={onBrowserPrint} className="h-11 rounded-xl bg-surface2 text-ink text-sm font-semibold inline-flex items-center justify-center gap-1.5"><FileText size={16} /> {L("พิมพ์/PDF", "Print/PDF", "打印/PDF")}</button>
           <button onClick={onOpenDrawer} disabled={!canOpenDrawer} className="h-11 rounded-xl bg-surface2 text-ink text-sm font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"><Inbox size={16} /> {L("เปิดลิ้นชัก", "Open drawer", "打开钱箱")}</button>

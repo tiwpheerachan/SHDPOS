@@ -82,7 +82,7 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
 
   return createPortal(
     <div className="fixed inset-0 z-[85]" onMouseDown={onClose}>
-      <div ref={box} onMouseDown={(e) => e.stopPropagation()} style={pos}
+      <div ref={box} data-guide="ai-card-editor" onMouseDown={(e) => e.stopPropagation()} style={pos}
         className="fixed w-[380px] max-w-[calc(100vw-24px)] max-h-[min(640px,calc(100vh-24px))] overflow-auto rounded-2xl border border-line bg-surface shadow-pop animate-pop">
         <div className="sticky top-0 z-10 bg-surface/95 backdrop-blur px-4 pt-3 pb-2 border-b border-line flex items-center gap-2">
           <Wand2 size={14} className="text-brand" />
@@ -93,12 +93,12 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
           {/* คำแนะนำอัจฉริยะ */}
           {tips.length ? (
             <Sec t={L("แนะนำสำหรับการ์ดนี้", "Suggested for this card", "建议")}>
-              <div className="flex flex-wrap gap-1.5">{tips.slice(0, 5).map((t) => <button key={t.label} onClick={t.run} className="h-7 px-2.5 rounded-full text-[11.5px] bg-brand/[0.08] text-brand hover:bg-brand/15 inline-flex items-center gap-1"><Sparkles size={11} />{t.label}</button>)}</div>
+              <div data-guide="ai-card-tips" className="flex flex-wrap gap-1.5">{tips.slice(0, 5).map((t) => <button key={t.label} onClick={t.run} className="h-7 px-2.5 rounded-full text-[11.5px] bg-brand/[0.08] text-brand hover:bg-brand/15 inline-flex items-center gap-1"><Sparkles size={11} />{t.label}</button>)}</div>
             </Sec>
           ) : null}
 
           <Sec t={L("ชนิดกราฟ", "Chart type", "图表类型")}>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div data-guide="ai-card-viz" className="grid grid-cols-5 gap-1.5">
               {VIZ.map(({ v, icon: I, th, need }) => { const ok = okViz(need), on = w.viz === v; return (
                 <button key={v} disabled={!ok} onClick={() => onPatch({ viz: v })} title={ok ? tx(th) : L(`${tx(th)} — ต้องมี${need === "two" ? "การแยก 2 มิติ" : need === "time" ? "มิติเวลา" : "การแยกตาม"}`, `${tx(th)} — needs ${need === "two" ? "2 group-by dimensions" : need === "time" ? "a time dimension" : "a group-by"}`, `${tx(th)} — 需要${need === "two" ? "2 个分组维度" : need === "time" ? "时间维度" : "分组"}`)}
                   className={`h-14 rounded-xl border flex flex-col items-center justify-center gap-1 text-[10px] transition disabled:opacity-25 ${on ? "border-brand bg-brand/[0.08] text-brand" : "border-line hover:border-ink/40"}`}><I size={16} />{tx(th)}</button>); })}
@@ -106,7 +106,7 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
           </Sec>
 
           <Sec t={L("แยกตาม", "Break down by", "按维度")}>
-            <div className="flex flex-wrap gap-1.5">
+            <div data-guide="ai-card-dims" className="flex flex-wrap gap-1.5">
               <button onClick={() => setGroup(0, null)} className={chip(g.length === 0)}>{L("ไม่แยก (รวม)", "None (total)", "不拆分")}</button>
               {dims.map((f) => <button key={f.key} onClick={() => setGroup(0, f.key)} className={chip(g[0]?.field === f.key)}>{tx(f.label)}</button>)}
             </div>
@@ -126,12 +126,12 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
           </Sec>
 
           <Sec t={L("ตัวชี้วัด", "Measure", "指标")}>
-            <div className="flex flex-wrap gap-1.5">{meas.map((f) => <button key={f.key} onClick={() => setMeasure(f.key)} className={chip(m0?.field === f.key && (q.measures?.length ?? 0) === 1)}>{tx(f.label)}</button>)}</div>
+            <div data-guide="ai-card-measure" className="flex flex-wrap gap-1.5">{meas.map((f) => <button key={f.key} onClick={() => setMeasure(f.key)} className={chip(m0?.field === f.key && (q.measures?.length ?? 0) === 1)}>{tx(f.label)}</button>)}</div>
             {(q.measures?.length ?? 0) > 1 || q.derived?.length ? <p className="text-[10.5px] text-muted">{L("การ์ดนี้ใช้สูตร/หลายตัวชี้วัด — กดเลือกด้านบนจะแทนด้วยตัวเดียว", "This card uses formulas — picking replaces them", "此卡片使用公式/多个指标 — 选择后将替换为单一指标")}</p> : null}
           </Sec>
 
           <Sec t={L("ตัวเลือก", "Options", "选项")}>
-            <div className="flex flex-wrap gap-1.5">
+            <div data-guide="ai-card-options" className="flex flex-wrap gap-1.5">
               <button onClick={() => onPatch({ compare: !w.compare })} className={`${chip(!!w.compare)} inline-flex items-center gap-1`}><GitCompareArrows size={12} />{L("เทียบช่วงก่อน", "vs previous", "对比上期")}</button>
               {g.length ? <>
                 <button onClick={() => onPatch({ query: { ...q, sort: { by: m0?.as ?? "", dir: "desc" } } })} className={`${chip(q.sort?.dir === "desc")} inline-flex items-center gap-1`}><ArrowDownWideNarrow size={12} />{L("มาก→น้อย", "High→low", "降序")}</button>
@@ -148,7 +148,7 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
           </Sec>
 
           {/* สั่ง AI */}
-          <div className="rounded-xl bg-brand/[0.05] border border-brand/20 p-2.5 space-y-2">
+          <div data-guide="ai-card-ai" className="rounded-xl bg-brand/[0.05] border border-brand/20 p-2.5 space-y-2">
             <p className="text-[11.5px] font-medium flex items-center gap-1.5 text-brand"><Sparkles size={12} />{L("ให้ AI ปรับการ์ดนี้", "Ask AI about this card", "让 AI 调整")}</p>
             <div className="flex flex-wrap gap-1.5">
               {[L("อธิบายการ์ดนี้ว่าบอกอะไร", "Explain this card", "解释"), L("หาสาเหตุที่ตัวเลขเปลี่ยน", "Why did it change?", "为何变化"), L("ทำให้การ์ดนี้ช่วยตัดสินใจได้ดีขึ้น", "Make it more useful", "更有用")].map((s) => (
@@ -161,7 +161,7 @@ export function CardEditor({ w, ds, anchor, L, onPatch, onAsk, onDuplicate, onRe
             </div>
           </div>
 
-          <div className="flex gap-2 pt-1 border-t border-line">
+          <div data-guide="ai-card-actions" className="flex gap-2 pt-1 border-t border-line">
             <button onClick={onDuplicate} className="flex-1 h-8 rounded-lg border border-line text-[12px] inline-flex items-center justify-center gap-1.5 hover:bg-surface2"><Copy size={12} />{L("ทำสำเนา", "Duplicate", "复制")}</button>
             <button onClick={onRemove} className="flex-1 h-8 rounded-lg border border-danger/30 text-danger text-[12px] inline-flex items-center justify-center gap-1.5 hover:bg-danger/5"><Trash2 size={12} />{L("ลบการ์ด", "Remove", "删除")}</button>
           </div>

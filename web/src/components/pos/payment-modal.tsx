@@ -242,7 +242,7 @@ export function PaymentModal({
           ) : null}
 
           {useEdc ? (
-            <div className="mt-3">
+            <div data-guide="pos-pay-edc" className="mt-3">
               <label className="label">{L("เครื่อง EDC ที่ใช้รูด", "EDC terminal used", "使用的EDC终端")}{edcRequired ? <span className="text-danger"> *</span> : null}</label>
               {edcChoices.length ? <div className="grid grid-cols-2 gap-2">
                 {edcChoices.map((x) => (
@@ -281,7 +281,7 @@ export function PaymentModal({
           ) : null}
 
           {needsCardFields ? (
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div data-guide="pos-pay-card" className="mt-3 grid grid-cols-2 gap-2.5">
               <Field label={t.payment.cardLast4}>
                 <Input value={last4} maxLength={4} inputMode="numeric" onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))} />
               </Field>
@@ -333,7 +333,7 @@ export function PaymentModal({
             !account.mobile ? (<div className="mt-3 rounded-xl border border-warn/30 bg-surface2 p-4 text-xs text-muted">{accountError || L("ยังไม่มีบัญชีพร้อมเพย์ที่ยืนยันสำหรับสาขานี้ กรุณาให้ผู้ดูแลตั้งค่าก่อน", "No verified PromptPay account for this branch. Ask an administrator to configure it.", "本门店尚未配置已验证的收款账户")}</div>) : remaining <= 0 ? (
               <div className="mt-3 rounded-2xl border border-ok/30 bg-ok/8 py-4 text-center text-sm font-semibold text-ok">{L("ชำระครบแล้ว ✓", "Fully paid ✓", "已付清")}</div>
             ) : (
-              <div className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface py-3.5 px-3">
+              <div data-guide="pos-pay-qr" className="mt-3 flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface py-3.5 px-3">
                 <div className="flex items-center gap-1.5 text-[13px] font-semibold text-ink"><QrCode size={14} /> {L("สแกนจ่ายด้วยพร้อมเพย์", "Scan with PromptPay", "扫码支付")}</div>
                 <div className="bg-white p-2.5 rounded-xl border border-line">
                   <QRCodeSVG value={promptPayPayload(account.mobile, qrDue > 0 ? qrDue : 1)} size={168} level="M" marginSize={0} />

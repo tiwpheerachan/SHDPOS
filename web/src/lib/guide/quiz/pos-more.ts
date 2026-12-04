@@ -59,6 +59,29 @@ export const BANK: QuizBank = {
       answer: 1,
       explain: ["บัญชียังไม่ได้รับสิทธิ์ ต้องให้แอดมินเพิ่มสิทธิ์ ห้ามใช้บัญชีคนอื่น", "The account lacks access — an admin must grant it. Never use someone else's account.", "账号未获授权，须由管理员开通，切勿借用他人账号。"],
     },
+    {
+      q: ["พนักงานกะเช้าเข้าระบบค้างไว้ คุณมารับกะบ่ายแล้วเห็นชื่อเขาบนเครื่อง ลูกค้ารออยู่ ควรทำอย่างไร", "The morning staffer is still signed in when you take over the afternoon shift and a customer is waiting. What do you do?", "早班同事仍登录着，您接下午班时顾客正在等，应怎么做？"],
+      choices: [
+        ["ขายต่อในชื่อเขาไปก่อน เดี๋ยวค่อยแจ้งหัวหน้า", "Sell under their name for now and tell the supervisor later", "先用他的名字卖，之后再告诉主管"],
+        ["กด “ออกจากระบบ / สลับผู้ใช้” แล้วเข้าด้วยบัญชีหรือ PIN ของตัวเองก่อนเปิดบิล", "Tap “Log out / switch user” and sign in with your own account or PIN before opening the bill", "点「退出 / 切换用户」，用自己的账号或 PIN 登录后再开单"],
+        ["ปิดเบราว์เซอร์แล้วเปิดใหม่ ระบบจะเปลี่ยนชื่อให้เอง", "Close and reopen the browser — the name changes by itself", "关闭并重开浏览器，名字会自动更换"],
+        ["ขอ PIN ของเพื่อนมาใช้ร่วมกัน", "Ask for their PIN and share it", "向同事要 PIN 共用"],
+      ],
+      answer: 1,
+      explain: ["ทุกบิล การคืน และบันทึกการใช้งานผูกกับชื่อที่เข้าระบบ ต้องสลับผู้ใช้ก่อนขายเสมอ ไม่อย่างนั้นยอดและความรับผิดชอบจะไปเป็นของคนเดิม", "Every bill, return and log is tied to the signed-in name, so always switch user before selling — otherwise sales and accountability go to the previous person.", "所有单据、退货和记录都绑定登录者，销售前务必切换用户，否则业绩和责任都会算到前一人。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนเริ่มงานหน้าร้านจนพร้อมขายบิลแรก", "Order the steps from arriving at the store to being ready for the first sale", "将从到店到可以开第一单的步骤排序"],
+      items: [
+        ["เปิดหน้า /pos", "Open /pos", "打开 /pos"],
+        ["เข้าด้วยบัญชีกลาง SHD (หรือ PIN ถ้าจำเป็น)", "Sign in with the SHD central account (or PIN if needed)", "使用 SHD 中央账号登录（必要时用 PIN）"],
+        ["ไปหน้าขายแล้วตรวจ/เลือกสาขาที่ยืนขายจริง", "Go to the sell screen and check/pick the branch you're at", "进入销售页，核对/选择实际所在门店"],
+        ["เปิดกะถ้ายังไม่ได้เปิด", "Open a shift if none is open", "若未开班则先开班"],
+        ["เริ่มสแกนสินค้าลงตะกร้า", "Start scanning items into the cart", "开始扫描商品加入购物车"],
+      ],
+      explain: ["ตอนเข้าสู่ระบบยังไม่ต้องเลือกสาขา แต่ต้องเลือกสาขาที่หน้าขายและมีกะเปิดอยู่ก่อนรับเงิน เพราะราคา สต๊อก โปร และกะผูกกับสาขา", "No branch is needed at sign-in, but you must pick it on the sell screen and have a shift open before payment, since prices, stock, promotions and shifts belong to the branch.", "登录时无需选门店，但收款前须在销售页选好门店并已开班，因为价格、库存、促销和班次都归属门店。"],
+    },
   ],
 
   // ── แดชบอร์ดสาขา ──
@@ -86,17 +109,6 @@ export const BANK: QuizBank = {
       explain: ["UPT = จำนวนชิ้นต่อบิล ถ้าต่ำแปลว่าลูกค้าซื้อทีละชิ้น ลองแนะนำอุปกรณ์เสริม", "UPT = units per bill; low UPT suggests offering accessories.", "UPT = 每单件数，偏低时可推荐配件。"],
     },
     {
-      q: ["ตัวเลข % บนการ์ดเทียบกับอะไร", "What does the % on each card compare against?", "卡片上的 % 与什么比较？"],
-      choices: [
-        ["ช่วงก่อนหน้าที่ยาวเท่ากัน", "The previous period of the same length", "等长的上一时段"],
-        ["เป้าหมายประจำเดือน", "The monthly target", "月度目标"],
-        ["สาขาอื่น", "Other branches", "其他门店"],
-        ["ปีที่แล้วทั้งปี", "The whole of last year", "去年全年"],
-      ],
-      answer: 0,
-      explain: ["ระบบเทียบกับช่วงก่อนหน้าที่ยาวเท่ากับช่วงที่เลือก", "It compares with the previous period of the same length as the one selected.", "与所选时段等长的上一时段比较。"],
-    },
-    {
       q: ["การ์ด “สินค้าใกล้หมด” ควรใช้ทำอะไร", "What should you do with the “Low stock” card?", "「库存偏低」卡片应如何使用？"],
       choices: [
         ["ไม่ต้องสนใจ ระบบเติมให้เอง", "Ignore it — restocking is automatic", "不用管，系统会自动补货"],
@@ -118,21 +130,54 @@ export const BANK: QuizBank = {
       answer: 1,
       explain: ["การ์ดเงินสดแสดง “เงินสดที่ควรมี” ใช้เทียบกับเงินจริงก่อนปิดกะ", "It shows expected cash, to compare with the real count before closing the shift.", "显示「应有现金」，交班前与实点现金核对。"],
     },
+    {
+      q: ["บ่าย 3 โมง หัวหน้าถามว่า “ตอนนี้ในลิ้นชักควรมีเงินสดเท่าไร” ดูจากแดชบอร์ดตรงไหน", "At 3 pm the supervisor asks how much cash should be in the drawer. Where on the dashboard do you look?", "下午 3 点主管问钱箱里现在应有多少现金，看仪表板哪里？"],
+      choices: [
+        ["กราฟยอดขายรายชั่วโมง", "The hourly sales chart", "每小时销售图"],
+        ["การ์ดสินค้าใกล้หมด", "The low-stock card", "库存偏低卡片"],
+        ["ยอดขายรวมทั้งวัน เพราะเท่ากับเงินสด", "Total sales — it equals the cash", "全天销售额，因为等于现金"],
+        ["การ์ดเงินสดรับ หรือส่วนกะ ที่บอก “เงินสดที่ควรมี” (เมื่อเปิดกะอยู่)", "The cash card or shift section showing “expected cash” (with a shift open)", "现金卡或班次区显示的「应有现金」（开班中）"],
+      ],
+      answer: 3,
+      explain: ["เมื่อเปิดกะ ระบบคำนวณเงินสดที่ควรมี = เงินทอนตั้งต้น + เงินสดขาย ยอดขายรวมมีทั้งโอน บัตร จึงไม่เท่ากับเงินสด", "With a shift open it shows expected cash = opening float + cash sales. Total sales include transfers and cards, so it isn't the cash figure.", "开班时系统计算应有现金 = 备用金 + 现金销售。总销售额含转账和刷卡，不等于现金。"],
+    },
+    {
+      q: ["แดชบอร์ดบอกว่าช่วง 12:00–13:00 ขายดีที่สุดทุกวัน แต่พนักงานพักเที่ยงพร้อมกัน ควรใช้ข้อมูลนี้อย่างไร", "The dashboard shows 12:00–13:00 is the busiest hour every day, yet everyone takes lunch then. How should you use this?", "仪表板显示每天 12:00–13:00 最忙，但员工同时午休，应如何利用？"],
+      choices: [
+        ["สลับเวลาพักเที่ยงให้มีคนอยู่หน้าร้านช่วงพีค และเติมของก่อนเที่ยง", "Stagger lunch breaks so someone is on the floor at peak, and restock before noon", "错开午休，保证高峰有人在店，并在中午前补货"],
+        ["ปิดร้านช่วงเที่ยง", "Close the store at lunchtime", "中午关店"],
+        ["ไม่ต้องทำอะไร เป็นแค่สถิติ", "Nothing — it's just a statistic", "不用做什么，只是统计"],
+        ["ลดราคาช่วงบ่ายแทน", "Cut prices in the afternoon instead", "改为下午降价"],
+      ],
+      answer: 0,
+      explain: ["กราฟรายชั่วโมงใช้จัดคนเข้ากะ เวลาพัก และเติมของก่อนช่วงพีค", "Hourly sales are for planning staffing, breaks and restocking before the peak.", "每小时销售用于安排人手、休息时间和高峰前补货。"],
+    },
+    {
+      q: ["วันนี้การ์ด “คืนสินค้า” และ “ส่วนลดรวม” สูงกว่าปกติมาก ควรทำอะไร", "Today the “Returns” and “Total discount” figures are far above normal. What should you do?", "今天「退货」和「折扣合计」远高于平时，应怎么做？"],
+      choices: [
+        ["ไม่ต้องสนใจ เพราะยอดขายยังดี", "Ignore it — sales are still good", "不用管，销售额还不错"],
+        ["ปิดกะทันทีเพื่อหยุดตัวเลข", "Close the shift right away to stop the numbers", "立即交班以停止数字增长"],
+        ["ตรวจสอบว่าบิลไหนให้ส่วนลด/คืนมาก แล้วแจ้งหัวหน้าถ้าผิดปกติ", "Check which bills had the big discounts/returns and tell the supervisor if something's off", "查看哪些单据折扣/退货多，异常时告知主管"],
+        ["ลบบิลที่มีส่วนลดออก", "Delete the discounted bills", "删除有折扣的单据"],
+      ],
+      answer: 2,
+      explain: ["ส่วนลดหรือคืนสินค้าที่สูงผิดปกติเป็นสัญญาณที่ควรตรวจสอบ กด “รายการบิล” เพื่อดูบิลทั้งหมดได้", "Unusually high discounts or returns are a signal to investigate; “Orders” lists all bills.", "折扣或退货异常偏高是需要核查的信号，可点「订单」查看全部单据。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงลำดับการใช้แดชบอร์ดตรวจสาขาก่อนปิดกะ", "Order how to use the dashboard to check the branch before closing the shift", "将交班前用仪表板检查门店的步骤排序"],
+      items: [
+        ["เลือกช่วงเวลา “วันนี้”", "Choose “Today”", "选择「今天」"],
+        ["ดูตัวเลขหลัก ยอดขาย บิล และเงินสดที่ควรมี", "Read the key numbers: sales, bills and expected cash", "查看销售额、单数和应有现金"],
+        ["ดูสัดส่วนช่องทางชำระเพื่อเตรียมกระทบยอด", "Check the payment mix to prepare reconciliation", "查看付款构成，准备对账"],
+        ["ดูสินค้าใกล้หมดแล้วขอโอน/แจ้งหัวหน้า", "Check low stock and request a transfer / tell the supervisor", "查看库存偏低并申请调拨/告知主管"],
+      ],
+      explain: ["เริ่มจากช่วงเวลาให้ถูก อ่านตัวเลขหลัก เตรียมยอดแต่ละช่องทางสำหรับปิดกะ แล้วจัดการของใกล้หมดก่อนวันถัดไป", "Set the period first, read the key numbers, prepare per-channel totals for closing, then handle low stock before tomorrow.", "先选对时段，看关键指标，准备各渠道金额用于交班，再处理库存偏低。"],
+    },
   ],
 
   // ── งานของฉัน ──
   "posx-work": [
-    {
-      q: ["แท็บที่เปิดมาเป็นค่าเริ่มต้นในหน้างานของฉันคืออะไร", "Which tab opens by default in My work?", "「我的工作」默认打开哪个标签？"],
-      choices: [
-        ["รายการงาน", "Task list", "任务列表"],
-        ["ปฏิทินงาน", "Task calendar", "任务日历"],
-        ["ปฏิทินขาย", "Sales calendar", "销售日历"],
-        ["ภาพรวม", "Overview", "概览"],
-      ],
-      answer: 2,
-      explain: ["หน้าเปิดมาที่ปฏิทินขาย ส่วนภาพรวม รายการงาน และปฏิทินงานอยู่แท็บถัดไป", "It opens on the Sales calendar; Overview, Task list and Task calendar are the other tabs.", "默认打开销售日历，其余为概览、任务列表和任务日历。"],
-    },
     {
       q: ["พนักงานขายเห็นยอดอะไรในปฏิทินขาย", "What sales does a salesperson see in the sales calendar?", "销售员在销售日历中能看到什么销售？"],
       choices: [
@@ -176,6 +221,39 @@ export const BANK: QuizBank = {
       ],
       answer: 0,
       explain: ["ของฉัน = งานที่มอบให้คุณ · ส่งต่อโดยฉัน = งานที่คุณมอบให้คนอื่น · ทีมที่ดูแล = เฉพาะหัวหน้า", "Mine = assigned to you · Assigned by me = given to others · My team = supervisors only.", "我的 = 分派给您 · 我分派的 = 您交给他人 · 我管理的团队 = 仅主管。"],
+    },
+    {
+      q: ["คุณรับงาน “ตามลูกค้าที่ค้างรับของ” แต่ต้องลาพรุ่งนี้ และงานยังไม่เสร็จ ควรทำอย่างไร", "You own the task “chase customers with pending pickups”, but you're off tomorrow and it isn't done. What do you do?", "您负责「跟进待取货顾客」任务，但明天请假且任务未完成，应怎么做？"],
+      choices: [
+        ["ปล่อยไว้ กลับมาค่อยทำ", "Leave it until you return", "放着，回来再做"],
+        ["กดเสร็จไปก่อนให้ตัวเลขดูดี", "Mark it done so the numbers look good", "先标记完成让数字好看"],
+        ["ลบงานทิ้ง", "Delete the task", "删除任务"],
+        ["เปิดงาน เปลี่ยนผู้รับผิดชอบเป็นเพื่อน และเขียนเหตุผล/สิ่งที่ทำไปแล้วในข้อความอัปเดต", "Open it, change the assignee to a colleague and write the reason / progress in the update", "打开任务，把负责人改为同事，并在更新说明中写明原因和进度"],
+      ],
+      answer: 3,
+      explain: ["การส่งต่องานต้องเปลี่ยนผู้รับผิดชอบพร้อมเหตุผลและบริบท ให้คนรับต่อทำได้เลยโดยไม่ต้องถามซ้ำ", "Hand-offs need a new assignee plus reason and context so the next person can act without asking.", "转交须更换负责人并附原因和背景，让接手人无需再问即可执行。"],
+    },
+    {
+      q: ["ในแท็บภาพรวม กล่อง “เกินกำหนด” มีกรอบแดงและเลข 3 ควรทำอะไรก่อน", "On the Overview tab the “Overdue” box has a red ring showing 3. What first?", "概览标签中「已逾期」带红框显示 3，应先做什么？"],
+      choices: [
+        ["กดกล่อง “เกินกำหนด” เพื่อเปิดรายการแล้วเคลียร์งานพวกนั้นก่อน", "Tap “Overdue” to open those tasks and clear them first", "点「已逾期」打开列表并优先处理"],
+        ["สร้างงานใหม่ 3 งาน", "Create 3 new tasks", "新建 3 个任务"],
+        ["เปลี่ยนไปแท็บปฏิทินขาย", "Switch to the sales calendar", "切换到销售日历"],
+        ["รอให้ระบบปิดให้เอง", "Wait for the system to close them", "等系统自动关闭"],
+      ],
+      answer: 0,
+      explain: ["กดกล่องเพื่อกระโดดไปรายการนั้น งานเกินกำหนดควรตามก่อน ส่วนงานที่ระบบปิดเองมีเฉพาะงานที่ระบบสร้าง", "Tapping a box jumps to that list; overdue work comes first. Only system-created tasks close themselves.", "点方框可跳到对应列表，逾期任务应优先处理；只有系统生成的任务会自动关闭。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนมอบงานให้เพื่อนร่วมงานอย่างถูกต้อง", "Order the steps to assign a task to a colleague properly", "将正确分派任务给同事的步骤排序"],
+      items: [
+        ["กด “สร้างงาน”", "Tap “New task”", "点「新建任务」"],
+        ["ใส่ชื่องานและรายละเอียด (บริบท สิ่งที่ขาด ผลที่ต้องการ)", "Enter title and details (context, what's missing, expected result)", "填写任务名称与详情（背景、缺什么、期望结果）"],
+        ["เลือกสาขา ผู้รับผิดชอบ ความสำคัญ และกำหนดเสร็จ", "Pick branch, assignee, priority and due date", "选择门店、负责人、优先级与截止时间"],
+        ["บันทึก แล้วติดตามใน “ส่งต่อโดยฉัน”", "Save, then follow it under “Assigned by me”", "保存后在「我分派的」中跟进"],
+      ],
+      explain: ["งานที่ดีต้องมีรายละเอียดให้คนรับทำได้เอง มีผู้รับผิดชอบและกำหนดเสร็จ แล้วติดตามจากมุมมอง “ส่งต่อโดยฉัน”", "A good task has self-explanatory details, an owner and a due date; track it from “Assigned by me”.", "好的任务应有可自行执行的详情、负责人和截止时间，并在「我分派的」中跟进。"],
     },
   ],
 
@@ -236,6 +314,29 @@ export const BANK: QuizBank = {
       answer: 2,
       explain: ["ราคาต่างจากราคากลางต้องให้หัวหน้าที่มีสิทธิ์แก้ราคาเป็นคนปิดบิล", "A different price needs a supervisor with price-override permission.", "价格不同须由有改价权限的主管结单。"],
     },
+    {
+      q: ["ลูกค้ารับเครื่องไปแล้วและโอนเงินครบ แต่ SN ของเครื่องนั้นยังไม่เข้าระบบ จึงสแกนขายไม่ได้ ควรทำอย่างไร", "The customer has paid by transfer and taken the unit, but its SN isn't in the system yet so you can't scan it. What do you do?", "顾客已转账并取走机器，但该机 SN 尚未入系统无法扫描，应怎么做？"],
+      choices: [
+        ["ขายเป็นสินค้าตัวอื่นที่มี SN ไปก่อน", "Sell it as another unit that has an SN", "先用另一台有 SN 的机器出单"],
+        ["ติ๊ก “ขายก่อน” ใส่วันเวลาขายจริง ราคาจริง เหตุผล บันทึกรับชำระ แล้วกลับมาเติม SN และปิดบิลทีหลัง", "Tick “Sell now”, enter the real sale time, real price and reason, record the payment, then add the SN and close later", "勾选「先售」，填写实际时间、实际价格与原因并记录收款，之后补 SN 再结单"],
+        ["ไม่ออกบิล จดในกระดาษไว้", "Don't bill it — write it on paper", "不出单，记在纸上"],
+        ["คืนเงินลูกค้าแล้วให้มาซื้อใหม่", "Refund the customer and ask them to buy again", "退款让顾客重新购买"],
+      ],
+      answer: 1,
+      explain: ["“ขายก่อน รอปิดบิล” มีไว้สำหรับขายจริงที่ข้อมูลยังไม่ครบ เก็บเงินและหลักฐานไว้ที่เซิร์ฟเวอร์ ห้ามสแกน SN ของเครื่องอื่นแทน", "“Sell now, close later” exists for real sales with incomplete data; payment and evidence are kept on the server. Never scan another unit's SN instead.", "「先售待结单」用于资料不全的真实销售，收款与凭证保存在服务器。切勿用其他机器的 SN 代替。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนตั้งแต่ขายก่อนจนปิดบิลสำเร็จ", "Order the steps from “sell now” to a closed bill", "将从「先售」到成功结单的步骤排序"],
+      items: [
+        ["ติ๊ก “ขายก่อน” ที่หน้าขาย กรอกเหตุผลและรับชำระ", "Tick “Sell now” at the sell screen, give a reason and take payment", "在销售页勾选「先售」，填写原因并收款"],
+        ["เปิดรายการใน พักบิล → ขายก่อน · รอปิดบิล", "Open it under Held orders → Sell now · close later", "在 挂单 → 先售 · 待结单 中打开"],
+        ["เติม SN ที่ส่งมอบจริงแล้วบันทึกข้อมูล", "Enter the delivered SNs and save", "填写实际交付的 SN 并保存"],
+        ["ติ๊กยืนยันว่าส่งมอบสินค้าแล้ว", "Tick “Confirm goods delivered”", "勾选「确认已交付商品」"],
+        ["กด “ตรวจและปิดบิล”", "Tap “Verify & close bill”", "点「核对并结单」"],
+      ],
+      explain: ["ปุ่มตรวจและปิดบิลกดได้เมื่อยืนยันส่งมอบและรับเงินครบ ระบบตรวจสินค้า ราคา สต๊อก และ SN จริงก่อนออกบิล", "Verify & close is enabled only after delivery is confirmed and payment is complete; the system checks product, price, stock and real SNs first.", "确认交付且收齐款后才能结单，系统会先核对商品、价格、库存和真实 SN。"],
+    },
   ],
 
   // ── รอลูกค้ารับของ ──
@@ -285,42 +386,54 @@ export const BANK: QuizBank = {
       explain: ["SN ต้องตรงกับเครื่องในบิล ไม่ตรง = ห้ามส่งมอบ", "The SN must match the bill; a mismatch means do not hand over.", "SN 必须与单据一致，不符即不得交付。"],
     },
     {
-      q: ["ข้อมูลใดบังคับกรอกก่อนกด “ส่งมอบ”", "What is required before pressing “Hand over”?", "点「交付」前必须填写什么？"],
+      q: ["ลูกค้าโทรมาขอวางมัดจำ 30% ไว้ก่อนแล้วค่อยจ่ายส่วนที่เหลือตอนมารับ ควรตอบอย่างไร", "A customer calls asking to leave a 30% deposit and pay the rest at pickup. How do you respond?", "顾客来电想先付 30% 定金，取货时再付余款，怎么回复？"],
       choices: [
-        ["เลขบัญชีธนาคารลูกค้า", "Customer bank account", "客户银行账号"],
-        ["ชื่อผู้มารับ", "Receiver name", "取货人姓名"],
-        ["รูปบัตรประชาชน", "An ID card photo", "身份证照片"],
-        ["ลายเซ็นหัวหน้า", "Supervisor signature", "主管签名"],
+        ["รับมัดจำได้ แล้วตั้งรอรับ", "Accept the deposit and set up a pickup", "收定金并设为待取"],
+        ["รับเงินสดไว้ในลิ้นชักโดยไม่ออกบิล", "Keep the cash in the drawer without a bill", "收现金放钱箱但不出单"],
+        ["แจ้งว่าร้านไม่รับมัดจำ ต้องจ่ายเต็มและออกบิลก่อน แล้วค่อยมารับของภายหลังได้", "Explain the store takes no deposits — pay in full and get the bill first, then collect later", "说明门店不收定金，须先全额付款出单，之后可再来取货"],
+        ["ให้จองผ่านใบเสนอราคาแทนพร้อมเก็บเงิน", "Take the money against a quotation instead", "改用报价单并收钱"],
       ],
-      answer: 1,
-      explain: ["ต้องกรอกชื่อผู้มารับ (และควรตรวจบัตร/ใบเสร็จก่อน) ระบบบันทึกลงประวัติ", "Receiver name is required (check ID/receipt first); it's saved to the history.", "须填写取货人姓名（先核对证件/收据），并记入历史。"],
+      answer: 2,
+      explain: ["นโยบายคือไม่รับมัดจำ ลูกค้าต้องจ่ายเต็มและมีบิลก่อน การรอรับของใช้กับบิลที่จ่ายครบแล้วเท่านั้น", "Policy is no deposits; pickups only apply to fully paid, billed orders.", "政策为不收定金，待取货只适用于已全额付款并出单的订单。"],
+    },
+    {
+      q: ["ภรรยาของลูกค้ามารับของแทน ถือใบเสร็จมา ช่องชื่อผู้รับขึ้นชื่อสามีไว้แล้ว ควรทำอย่างไร", "The customer's wife comes to collect with the receipt; the receiver box shows the husband's name. What do you do?", "顾客的妻子拿着小票来代取，取货人栏已显示丈夫的名字，应怎么做？"],
+      choices: [
+        ["ตรวจใบเสร็จ/บัตร แก้ชื่อผู้รับเป็นชื่อภรรยา และใส่หมายเหตุว่ามารับแทน แล้วจึงส่งมอบ", "Check receipt/ID, change the receiver to the wife's name, note she's collecting on his behalf, then hand over", "核对小票/证件，把取货人改为妻子姓名并备注代取，再交付"],
+        ["ปล่อยชื่อสามีไว้ เพราะเป็นเจ้าของบิล", "Leave the husband's name — he owns the bill", "保留丈夫名字，因为他是单据主人"],
+        ["ปฏิเสธทุกกรณี ต้องให้เจ้าของบิลมาเอง", "Refuse in all cases — only the bill owner may collect", "一律拒绝，必须本人来取"],
+        ["ส่งมอบโดยไม่ต้องตรวจอะไร", "Hand over without checking anything", "不核对直接交付"],
+      ],
+      answer: 0,
+      explain: ["ชื่อผู้รับต้องเป็นคนที่มารับจริง (อย่างน้อย 2 ตัวอักษร) หลังตรวจบัตรหรือใบเสร็จ ประวัติจะบันทึกชื่อนี้ไว้ใช้ตรวจย้อนหลัง", "The receiver must be the person actually collecting (2+ characters), after checking ID or the receipt; history keeps this name for later checks.", "取货人须为实际来取的人（至少 2 个字符），并先核对证件或小票，历史记录会保存此姓名以备追溯。"],
+    },
+    {
+      q: ["ลูกค้าซื้อหูฟัง 3 ชิ้น (ไม่มี SN) วันนี้ขอรับไปก่อน 1 ชิ้น ควรทำอย่างไร", "The customer bought 3 earphones (no SN) and wants just 1 today. What do you do?", "顾客买了 3 副耳机（无 SN），今天只想先取 1 副，怎么做？"],
+      choices: [
+        ["ต้องส่งมอบครบ 3 ชิ้นเท่านั้น", "You must hand over all 3", "必须一次交付 3 副"],
+        ["ยกเลิกรายการรอรับแล้วตั้งใหม่", "Cancel the pickup and set it up again", "取消待取后重新设置"],
+        ["ทำคืนสินค้า 2 ชิ้น", "Return 2 of them", "退掉 2 副"],
+        ["แก้ช่อง “ส่งมอบ” จาก 3 เป็น 1 แล้วส่งมอบ อีก 2 ชิ้นยังค้างรับ สถานะเป็น “รับบางส่วน”", "Change “Hand over” from 3 to 1 and hand over; 2 stay pending and status becomes “Partly picked up”", "把「交付」从 3 改为 1 再交付，剩余 2 副待取，状态为「部分取货」"],
+      ],
+      answer: 3,
+      explain: ["ส่งมอบบางส่วนได้ ช่องจำนวนตั้งต้นเป็นจำนวนที่ค้างทั้งหมด ลดลงได้แต่เกินไม่ได้", "Partial handovers are allowed; the qty box starts at the full remaining qty and can be lowered but not exceeded.", "可部分交付；数量框默认为全部待取数，可调低但不能超过。"],
+    },
+    {
+      type: "order",
+      q: ["ลูกค้ามารับโทรศัพท์ที่จ่ายเงินไว้แล้ว เรียงขั้นตอนส่งมอบให้ถูก", "A customer comes for a phone already paid for. Order the handover steps", "顾客来取已付款的手机，将交付步骤排序"],
+      items: [
+        ["ค้นเลขบิลหรือเบอร์โทรในหน้ารอรับของ", "Search the bill no. or phone on the Pickups page", "在待取货页搜索单号或电话"],
+        ["เปิดบิลและดูรายการที่ค้าง", "Open the bill and check what's remaining", "打开单据查看待取内容"],
+        ["สแกน SN ของเครื่องให้ตรงกับบิล", "Scan the unit's SN so it matches the bill", "扫描机器 SN 与单据相符"],
+        ["ตรวจบัตร/ใบเสร็จ แล้วกรอกชื่อผู้มารับ", "Check ID/receipt and enter the receiver name", "核对证件/小票并填写取货人"],
+        ["กด “ส่งมอบ … ชิ้น”", "Tap “Hand over … pcs”", "点「交付 … 件」"],
+      ],
+      explain: ["หาบิล → เช็กของค้าง → สแกน SN ให้ตรง → ยืนยันตัวตนและชื่อผู้รับ → กดส่งมอบเป็นขั้นสุดท้ายเมื่อของถึงมือลูกค้า", "Find the bill → check remaining → scan matching SN → verify identity and receiver → tap hand over last, when the goods reach the customer.", "找单 → 查待取 → 扫对 SN → 核对身份与取货人 → 商品交到顾客手上时最后点交付。"],
     },
   ],
 
   // ── ใบเสนอราคา: สร้าง ──
   "posx-quote-create": [
-    {
-      q: ["ถ้าไม่แก้ วันยืนราคาของใบเสนอราคาตั้งต้นกี่วัน", "By default, how many days is a quotation valid?", "报价单默认有效几天？"],
-      choices: [
-        ["3 วัน", "3 days", "3 天"],
-        ["30 วัน", "30 days", "30 天"],
-        ["7 วัน", "7 days", "7 天"],
-        ["ไม่มีวันหมดอายุ", "Never expires", "永不过期"],
-      ],
-      answer: 2,
-      explain: ["ค่าตั้งต้นคือ 7 วัน ระบบคำนวณวัน “ยืนราคาถึง” ให้", "The default is 7 days; the valid-until date is calculated.", "默认 7 天，系统自动计算有效期至。"],
-    },
-    {
-      q: ["บันทึกใบเสนอราคาแล้ว สถานะเริ่มต้นคืออะไร", "After saving a new quotation, what is its status?", "新报价保存后的状态是什么？"],
-      choices: [
-        ["ส่งแล้ว", "Sent", "已发送"],
-        ["ร่าง", "Draft", "草稿"],
-        ["ตอบรับ", "Accepted", "已接受"],
-        ["แปลงเป็นบิล", "Converted", "已成交"],
-      ],
-      answer: 0,
-      explain: ["ใบใหม่ได้เลข QT-… และสถานะ “ส่งแล้ว” ทันที ส่วน “ร่าง” เกิดจากการทำสำเนา", "New quotes get a QT-… number and status “Sent”; “Draft” comes from duplicating.", "新报价获得 QT-… 编号并为「已发送」；「草稿」来自复制。"],
-    },
     {
       q: ["ราคาที่แก้ในบรรทัดใบเสนอราคา ไปอยู่ในตะกร้าตอนแปลงเป็นบิลหรือไม่", "Do prices edited on quotation lines carry into the cart on conversion?", "报价行中修改的价格会在转单时带入购物车吗？"],
       choices: [
@@ -342,6 +455,62 @@ export const BANK: QuizBank = {
       ],
       answer: 1,
       explain: ["ใบเสนอราคาอยู่ในเครื่องนี้ “ล้างข้อมูลในเครื่อง” จะลบไปด้วย ใช้ปุ่ม “ส่งออก” เก็บสำเนา", "They live on this device; “Clear local data” erases them — use “Export”.", "报价单在本机，「清除本机数据」会删除，请用「导出」备份。"],
+    },
+    {
+      q: ["ลูกค้าองค์กรขอใบเสนอราคา 8% ต่ำกว่าราคาขาย แต่สิทธิ์ส่วนลดของคุณได้แค่ 5% ควรทำอย่างไร", "A corporate customer wants a quote 8% below the selling price, but your discount limit is 5%. What do you do?", "企业客户要求报价比售价低 8%，但您的折扣权限只有 5%，怎么做？"],
+      choices: [
+        ["ใส่ราคา −8% ในใบเสนอราคาไปเลย เดี๋ยวตอนขายค่อยว่ากัน", "Quote −8% anyway and sort it out at the sale", "先报 −8%，卖的时候再说"],
+        ["ปฏิเสธลูกค้าทันที", "Refuse the customer immediately", "直接拒绝客户"],
+        ["ขอหัวหน้าที่มีสิทธิ์อนุมัติก่อนเสนอราคา −8% เพราะตอนแปลงเป็นบิลต้องใส่ส่วนลดใหม่ตามสิทธิ์จริง", "Get a supervisor with enough authority to approve before quoting −8%, because at conversion the discount must be re-applied within real permissions", "先请有权限的主管批准再报 −8%，因为转单时须按实际权限重新加折扣"],
+        ["เปลี่ยนราคาสินค้าในระบบให้ถูกลง", "Change the product's price in the system", "在系统里把商品价格改低"],
+      ],
+      answer: 2,
+      explain: ["ราคาที่แก้ในใบเสนอราคาไม่ตามไปในบิล ตะกร้าใช้ราคาขายปัจจุบันแล้วต้องใส่ส่วนลดตามสิทธิ์ของคนขาย จึงห้ามเสนอเกินสิทธิ์ที่ให้ได้จริง", "Quote prices don't carry into the bill; the cart uses current prices and the discount must fit the seller's permission, so never quote beyond what can be given.", "报价改价不会带入单据，购物车用当前售价，折扣受销售员权限限制，因此不得超出实际可给的折扣报价。"],
+    },
+    {
+      q: ["เพื่อนออกใบเสนอราคาที่เครื่องขาย 1 เมื่อวาน วันนี้ลูกค้ามาที่เครื่องขาย 2 แต่ค้นไม่เจอ เพราะอะไร", "A colleague made a quote on till 1 yesterday; today you can't find it on till 2. Why?", "同事昨天在 1 号收银机开了报价，今天在 2 号机找不到，为什么？"],
+      choices: [
+        ["ใบเสนอราคาเก็บในเครื่องที่สร้าง เครื่องอื่นไม่เห็น ต้องไปเปิด/แปลงที่เครื่อง 1", "Quotes are stored on the device that created them; open/convert it on till 1", "报价保存在创建它的设备上，须到 1 号机打开/转单"],
+        ["ใบเสนอราคาถูกลบอัตโนมัติทุกคืน", "Quotes are deleted automatically every night", "报价每晚自动删除"],
+        ["ต้องรอซิงก์ 24 ชั่วโมง", "You have to wait 24 hours for sync", "需等待 24 小时同步"],
+        ["ใบหมดอายุแล้วจึงหายไป", "It expired, so it disappeared", "已过期所以消失"],
+      ],
+      answer: 0,
+      explain: ["ใบเสนอราคาเก็บในเครื่องนี้แยกตามสาขา ไม่ได้ขึ้นเซิร์ฟเวอร์ ใบหมดอายุยังแสดงอยู่ในรายการ (สถานะหมดอายุ)", "Quotes live on the device, per branch, not on the server. Expired quotes still show in the list with status Expired.", "报价保存在本机并按门店区分，不在服务器上。过期报价仍显示在列表中（状态为已过期）。"],
+    },
+    {
+      q: ["ลูกค้าขอให้ยืนราคาถึงสิ้นเดือน (อีก 20 วัน) ต้องใส่ช่อง “ยืนราคาถึง (วัน)” อย่างไร", "The customer wants the price held to month-end, 20 days away. What goes in “Valid until (days)”?", "顾客希望价格保持到月底（还有 20 天），「有效期（天）」填什么？"],
+      choices: [
+        ["ใส่วันที่ เช่น 30/11", "A date, e.g. 30/11", "日期，如 30/11"],
+        ["เว้นว่างไว้ ระบบรู้เอง", "Leave it blank — the system knows", "留空，系统会自动判断"],
+        ["ใส่ 7 เพราะเป็นค่ามาตรฐาน", "7, because that's the default", "填 7，因为是默认值"],
+        ["ใส่ตัวเลข 20 ระบบคำนวณวันยืนราคาถึง = วันนี้ + 20 วัน", "The number 20 — valid until is calculated as today + 20 days", "填数字 20，系统计算有效期至 = 今天 + 20 天"],
+      ],
+      answer: 3,
+      explain: ["ช่องนี้รับเฉพาะตัวเลขจำนวนวัน ว่างไว้ = 7 วัน พ้นวันนั้นใบจะขึ้น “หมดอายุ” เอง", "The box takes a number of days only; blank = 7. After that date the quote shows Expired.", "此栏只接受天数，留空=7 天，过期后自动显示「已过期」。"],
+    },
+    {
+      q: ["ลูกค้าต้องการ 3 เครื่องรุ่นเดียวกัน คุณกดเลือกสินค้า + 3 ครั้ง ผลคืออะไร และควรทำอย่างไร", "The customer wants 3 of the same model and you tap the product + three times. What happens, and what's better?", "顾客要 3 台同型号，您选商品后点了 3 次 +，结果如何？更好的做法是？"],
+      choices: [
+        ["ระบบรวมเป็นบรรทัดเดียวจำนวน 3 อัตโนมัติ", "It merges into one line of qty 3 automatically", "系统自动合并为数量 3 的一行"],
+        ["ได้ 3 บรรทัดแยกกัน ควรลบให้เหลือบรรทัดเดียวแล้วแก้จำนวนเป็น 3", "You get 3 separate lines; better to keep one line and set qty to 3", "会得到 3 行，应删到剩一行并把数量改为 3"],
+        ["ระบบไม่ยอมให้เพิ่มซ้ำ", "It won't let you add the same product twice", "系统不允许重复添加"],
+        ["ราคาจะลดลงอัตโนมัติ", "The price drops automatically", "价格自动降低"],
+      ],
+      answer: 1,
+      explain: ["การกด + กับสินค้าเดิมเพิ่มบรรทัดใหม่ทุกครั้ง ใบที่มีบรรทัดซ้ำอ่านยากและตรวจยาก ให้ปรับจำนวนในบรรทัดเดียว", "Each + adds a new line, even for the same product; duplicate lines are hard to read and check, so adjust qty on one line.", "每次点 + 都会新增一行，重复行难以阅读核对，应在一行内调整数量。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนออกใบเสนอราคาให้ถูกต้อง", "Order the steps to create a quotation", "将开具报价单的步骤排序"],
+      items: [
+        ["กด “เพิ่ม”", "Tap “Add”", "点「新增」"],
+        ["ใส่ชื่อลูกค้า เบอร์ และจำนวนวันยืนราคา", "Enter customer name, phone and validity days", "填写客户姓名、电话和有效天数"],
+        ["เลือกสินค้าแล้วกด +", "Pick products and tap +", "选择商品并点 +"],
+        ["ปรับจำนวน/ราคาในแต่ละบรรทัด", "Adjust qty/price on each line", "调整每行数量/价格"],
+        ["ตรวจยอดแล้วกด “บันทึก”", "Check the total and tap “Save”", "核对合计后点「保存」"],
+      ],
+      explain: ["ข้อมูลลูกค้าก่อน → ใส่สินค้า → ปรับจำนวน/ราคา → ตรวจยอดบนปุ่มบันทึก แล้วจึงบันทึก ได้เลข QT-… สถานะ “ส่งแล้ว”", "Customer details → items → qty/price → check the total on the Save button, then save to get QT-… with status Sent.", "先填客户 → 加商品 → 调数量/价格 → 核对保存按钮上的合计后保存，获得 QT-…，状态「已发送」。"],
     },
   ],
 
@@ -402,6 +571,29 @@ export const BANK: QuizBank = {
       answer: 0,
       explain: ["กด “ตอบรับ” ได้เมื่อใบอยู่สถานะ “ส่งแล้ว” และลูกค้าตกลง", "“Accepted” is available when the quote is “Sent” and the customer agrees.", "报价为「已发送」且客户同意时可点「已接受」。"],
     },
+    {
+      q: ["ลูกค้ากลับมาตกลงซื้อตามใบเสนอราคา แต่ในตะกร้าหน้าขายตอนนี้มีของของลูกค้าอีกคนค้างอยู่ ควรทำอะไรก่อนกดแปลง", "The customer returns to buy per the quote, but the sell-screen cart holds another customer's items. What first?", "顾客回来按报价购买，但销售页购物车里还有另一位顾客的商品，转单前应先做什么？"],
+      choices: [
+        ["กดแปลงได้เลย ระบบรวมตะกร้าให้", "Convert straight away — the carts merge", "直接转单，系统会合并"],
+        ["พักบิลของลูกค้าคนเดิมไว้ก่อน แล้วค่อยกดแปลงเป็นบิลขาย", "Hold the other customer's bill first, then convert", "先把另一位顾客的单挂起，再转单"],
+        ["ลบใบเสนอราคาแล้วคีย์ใหม่", "Delete the quote and key it again", "删除报价重新录入"],
+        ["ทำสำเนาใบเสนอราคาก่อน", "Duplicate the quote first", "先复制报价"],
+      ],
+      answer: 1,
+      explain: ["การแปลงจะล้างตะกร้าเดิมทั้งหมด ถ้ามีของค้างต้องพักบิลไว้ก่อน", "Converting clears the current cart, so hold any items already there first.", "转单会清空当前购物车，如有商品须先挂单。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนตั้งแต่ลูกค้าตกลงจนเป็นบิลขาย", "Order the steps from customer agreement to a completed sale", "将从顾客同意到完成销售的步骤排序"],
+      items: [
+        ["เปิดใบเสนอราคาจากตาราง", "Open the quotation from the table", "在表格中打开报价单"],
+        ["กด “ตอบรับ” บันทึกว่าลูกค้ายืนยัน", "Tap “Accepted” to record the agreement", "点「已接受」记录客户确认"],
+        ["กด “แปลงเป็นบิลขาย” ไปหน้าขาย", "Tap “Convert to sale” to go to the sell screen", "点「转为销售单」进入销售页"],
+        ["ตรวจตะกร้า ใส่ส่วนลดตามที่เสนอ (ในสิทธิ์) และสแกน SN", "Check the cart, apply the quoted discount (within limits) and scan SNs", "核对购物车，按报价加折扣（权限内）并扫 SN"],
+        ["รับเงินตามขั้นตอนขายปกติ", "Take payment as a normal sale", "按正常销售流程收款"],
+      ],
+      explain: ["ใบเสนอราคาเป็นแค่จุดเริ่ม ตอนแปลงระบบใช้ราคาขายปัจจุบัน จึงต้องตรวจตะกร้าและใส่ส่วนลดเองก่อนรับเงิน", "The quote is a starting point; conversion uses current prices, so check the cart and apply discounts before payment.", "报价只是起点，转单使用当前售价，收款前须核对购物车并自行加折扣。"],
+    },
   ],
 
   // ── สต๊อกสาขา ──
@@ -451,15 +643,37 @@ export const BANK: QuizBank = {
       explain: ["กดแถวสินค้าเพื่อเปิดรายละเอียด แล้วดูแท็บ “ตามสาขา” จากนั้นขอโอนจากสาขาที่มี", "Open the item and check “By location”, then request a transfer from a branch that has it.", "打开商品详情看「按门店」，再向有货门店申请调拨。"],
     },
     {
-      q: ["ตารางสต๊อกเรียงลำดับอย่างไร", "How is the stock table sorted?", "库存表如何排序？"],
+      q: ["ลูกค้าถามหาสินค้า หน้าสต๊อกขึ้น คงเหลือ 2 · จอง/พักตรวจ 2 · ขายได้ 0 ควรตอบอย่างไร", "A customer asks for an item: On hand 2 · Held 2 · Sellable 0. What do you say?", "顾客询问商品：现有 2 · 占用 2 · 可售 0，怎么回答？"],
       choices: [
-        ["ตามชื่อ ก–ฮ", "By name A–Z", "按名称排序"],
-        ["ตามราคาสูงไปต่ำ", "By price, high to low", "按价格从高到低"],
-        ["ตามวันที่รับเข้า", "By receipt date", "按入库日期"],
-        ["คงเหลือน้อยไปมาก ของที่ต้องเติมอยู่บนสุด", "Least to most on hand, so restock items are on top", "按现有量从少到多，需补货的在最上面"],
+        ["มี 2 ชิ้น ขายได้เลย", "We have 2, ready to sell", "有 2 件，马上可卖"],
+        ["ไปหยิบของที่พักตรวจมาขาย", "Grab the quarantined units and sell them", "去拿待检的商品来卖"],
+        ["ตอนนี้ไม่มีของที่ขายได้ แล้วเปิดแท็บ “ตามสาขา” หาสาขาที่มีเพื่อขอโอนหรือแนะนำลูกค้า", "Nothing is sellable right now — open “By location” to find another branch for a transfer or to refer the customer", "目前没有可售的，打开「按门店」找有货门店申请调拨或推荐顾客"],
+        ["ปรับสต๊อกให้ขายได้ 2", "Adjust stock so 2 are sellable", "调整库存使可售为 2"],
       ],
-      answer: 3,
-      explain: ["ตารางเรียงจากคงเหลือน้อยไปมากเสมอ", "It's always sorted from least to most on hand.", "始终按现有量从少到多排序。"],
+      answer: 2,
+      explain: ["ของที่จอง (ใบโอนขาออกที่ยังไม่ส่ง) หรือพักตรวจขายไม่ได้ ต้องตอบตาม “ขายได้” และหาของจากสาขาอื่น", "Held units (unshipped outgoing transfers or quarantine) can't be sold; answer with “Sellable” and source from another branch.", "被占用（未发出的调出单或待检）的商品不能卖，应按「可售」回答并从其他门店调货。"],
+    },
+    {
+      q: ["อยากรู้ว่าสินค้านี้จะพอขายอีกกี่วันก่อนหมด ดูที่ไหน", "You want to know how many days of stock are left for an item. Where do you look?", "想知道某商品还能卖几天，看哪里？"],
+      choices: [
+        ["แท็บ “ภาพรวม” ในแผงรายละเอียดสินค้า (ขาย/วัน และพอขายกี่วัน)", "The “Overview” tab in the item details panel (sales/day and days of stock)", "商品详情面板的「概览」标签（日均销量和可售天数）"],
+        ["คอลัมน์จุดสั่งซื้อ", "The reorder column", "补货点列"],
+        ["กล่องสรุป SKU ทั้งหมด", "The total SKU box", "SKU 总数方框"],
+        ["หน้าแดชบอร์ด กราฟรายชั่วโมง", "The dashboard's hourly chart", "仪表板每小时图"],
+      ],
+      answer: 0,
+      explain: ["กดแถวสินค้าเพื่อเปิดแผงขวา แท็บภาพรวมบอกขาย/วัน พอขายกี่วัน รวมทุกสาขา และขาย 30 วัน", "Tap the row to open the panel; Overview shows sales/day, days of stock, all branches and 30-day sales.", "点商品行打开右侧面板，概览显示日均、可售天数、全门店和 30 天销量。"],
+    },
+    {
+      type: "order",
+      q: ["ของบนชั้นหมด ลูกค้าต้องการ เรียงขั้นตอนหาของให้ลูกค้า", "The shelf is empty and a customer wants the item. Order the steps to source it", "货架缺货而顾客需要，将找货步骤排序"],
+      items: [
+        ["ค้น SKU/ชื่อในหน้าสต๊อก", "Search the SKU/name on the stock page", "在库存页搜索 SKU/名称"],
+        ["ดูช่อง “ขายได้” ของสาขาตัวเอง", "Check this branch's “Sellable”", "查看本店「可售」"],
+        ["เปิดรายละเอียด → แท็บ “ตามสาขา” ดูสาขาที่มีของ", "Open details → “By location” to find a branch with stock", "打开详情 →「按门店」查看有货门店"],
+        ["ขอโอนจากสาขาที่มีมากที่สุดหรือแจ้งหัวหน้า", "Request a transfer from the branch with the most, or tell the supervisor", "向库存最多的门店申请调拨或告知主管"],
+      ],
+      explain: ["ค้นให้เจอ → เช็กขายได้ → หาสาขาที่มี → ขอโอน หน้าสต๊อกดูอย่างเดียว ไม่ได้แก้ยอด", "Find → check sellable → locate stock → request a transfer. The stock page is view-only.", "查找 → 看可售 → 找有货门店 → 申请调拨。库存页仅供查看。"],
     },
   ],
 
@@ -509,6 +723,40 @@ export const BANK: QuizBank = {
       answer: 0,
       explain: ["คำแนะนำในระบบ: “พบสินค้าเพิ่ม” สำหรับสินค้า SN ให้ใช้การรับเข้า", "The system hint says serial items that turn up should go through goods receipt.", "系统提示：多出的 SN 商品请使用入库。"],
     },
+    {
+      q: ["พนักงานทำหูฟังตกแตก 1 ชิ้นขณะจัดชั้น ควรทำอย่างไร", "A staffer drops and breaks one pair of earphones while shelving. What should be done?", "员工上架时摔坏了一副耳机，应怎么做？"],
+      choices: [
+        ["ทิ้งไปเงียบ ๆ แล้วรอรอบนับสต๊อก", "Bin it quietly and wait for the next count", "悄悄丢掉，等下次盘点"],
+        ["ทำคืนสินค้าจากบิลเก่า", "Process a return on an old bill", "用旧单据做退货"],
+        ["ขายลดราคาให้ลูกค้าโดยไม่บอก", "Sell it at a discount without saying", "打折卖给顾客且不告知"],
+        ["สร้างใบขอปรับ เหตุผล “ของเสีย/ชำรุด” ใส่หมายเหตุ เช่น “ตกแตกระหว่างจัดเรียง” แล้วส่งขออนุมัติ", "Create an adjustment request with reason “Damaged”, note e.g. “dropped while shelving”, and submit for approval", "新建调整申请，原因选「损坏」，备注如「上架时摔坏」，提交审批"],
+      ],
+      answer: 3,
+      explain: ["ของเสียต้องผ่านใบขอปรับและคนอนุมัติ สต๊อกจะลดหลังอนุมัติเท่านั้น และมีหลักฐานว่าเกิดอะไรขึ้น", "Damage goes through an approved adjustment request; stock drops only after approval and the reason is on record.", "损坏须走调整申请并经审批，批准后库存才减少，且有记录可查。"],
+    },
+    {
+      q: ["นับสต๊อกแล้วพบเคสโทรศัพท์ (ไม่มี SN) เกินระบบ 2 ชิ้น เพราะเคยคีย์รับของผิด ควรเลือกเหตุผลอะไร", "A count finds 2 extra phone cases (no SN) because a receipt was keyed wrong. Which reason?", "盘点发现手机壳（无 SN）比系统多 2 个，原因是之前入库录错，应选什么原因？"],
+      choices: [
+        ["ของเสีย/ชำรุด", "Damaged", "损坏"],
+        ["“แก้ยอดผิด” ใส่ +2 พร้อมหมายเหตุอธิบาย (บังคับ)", "“Correct wrong count” with +2 and an explanatory note (required)", "「更正错误数量」填 +2 并写备注（必填）"],
+        ["สูญหาย", "Lost", "丢失"],
+        ["ไม่ต้องทำอะไร", "Nothing", "什么都不用做"],
+      ],
+      answer: 1,
+      explain: ["แก้ยอดผิดเพิ่มหรือลดได้ และบังคับหมายเหตุ ส่วน “พบสินค้าเพิ่ม” ก็ใช้กับของไม่มี SN ได้ แต่ถ้าสาเหตุคือคีย์ผิด “แก้ยอดผิด” อธิบายได้ตรงกว่า", "Correct wrong count can add or deduct and needs a note. “Found extra” also works for non-serial items, but when the cause is a keying error, “Correct wrong count” describes it best.", "更正错误数量可增可减且必须备注。「发现多余」也适用于无 SN 商品，但原因是录入错误时，「更正错误数量」更准确。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนส่งใบขอปรับสต๊อก", "Order the steps to submit a stock adjustment request", "将提交库存调整申请的步骤排序"],
+      items: [
+        ["เลือกเหตุผล", "Choose the reason", "选择原因"],
+        ["เขียนหมายเหตุว่าเกิดอะไรขึ้น", "Write a note on what happened", "填写经过说明"],
+        ["ค้นและเพิ่มสินค้า", "Search and add the items", "搜索并添加商品"],
+        ["ใส่จำนวน และสแกน SN ถ้าตัดสินค้ามี SN", "Enter qty, and scan SNs when deducting serial items", "填写数量，扣减 SN 商品时扫 SN"],
+        ["กด “ส่งขออนุมัติ”", "Tap “Submit for approval”", "点「提交审批」"],
+      ],
+      explain: ["สต๊อกยังไม่เปลี่ยนตอนส่ง จะเปลี่ยนเมื่อมีคนอื่นอนุมัติแล้วเท่านั้น", "Stock doesn't change on submit — only when someone else approves.", "提交时库存不变，只有他人批准后才变更。"],
+    },
   ],
 
   // ── ปรับสต๊อก: อนุมัติ ──
@@ -557,6 +805,40 @@ export const BANK: QuizBank = {
       answer: 3,
       explain: ["การอนุมัติคือการยืนยันว่าเรื่องเกิดขึ้นจริง ควรตรวจของ/หลักฐานก่อนเสมอ", "Approval confirms it really happened, so verify goods/evidence first.", "批准即确认属实，应先核实实物/凭证。"],
     },
+    {
+      q: ["มีใบขอปรับ “สูญหาย” โทรศัพท์ 1 เครื่อง มูลค่าสูง หมายเหตุเขียนแค่ “หาไม่เจอ” ควรทำอย่างไร", "A request says “Lost”, one high-value phone, note only “can't find it”. What do you do?", "有一张「丢失」申请，一台高价手机，备注只写「找不到」，怎么做？"],
+      choices: [
+        ["อนุมัติทันทีเพราะพนักงานขอมาแล้ว", "Approve straight away since staff asked", "员工申请了就直接批准"],
+        ["เพิกเฉยไว้ ไม่ต้องตัดสิน", "Ignore it without deciding", "放着不处理"],
+        ["ตรวจหาของจริง/หลักฐาน (เช่น ประวัติ SN) ก่อน ถ้ายังไม่ชัดให้ไม่อนุมัติพร้อมเหตุผลให้ไปตรวจเพิ่ม", "Check the goods/evidence (e.g. SN history) first; if still unclear, reject with a reason asking for more checks", "先核查实物/凭证（如 SN 记录），仍不清楚就驳回并写原因要求再查"],
+        ["อนุมัติแล้วค่อยถามทีหลัง", "Approve now and ask later", "先批准再问"],
+      ],
+      answer: 2,
+      explain: ["อนุมัติ = ปรับสต๊อกและมูลค่าทันที รายการมูลค่าสูงหรือ SN ที่หายต้องตรวจก่อน การไม่อนุมัติต้องใส่เหตุผลอย่างน้อย 3 ตัวอักษร", "Approval changes stock and value immediately; high-value or missing-SN items need checking first. Rejection requires a reason of 3+ characters.", "批准会立即调整库存和金额；高价值或 SN 丢失须先核查。驳回须填写至少 3 个字符的原因。"],
+    },
+    {
+      q: ["ใบขอปรับของคุณเองไม่มีปุ่มอนุมัติ ขึ้นว่า “ให้คนอื่นอนุมัติ” แต่คุณพบว่าใส่จำนวนผิด ทำอะไรได้", "Your own request shows “Needs another approver” and you realise the qty is wrong. What can you do?", "您自己的申请显示「需由他人审批」，但发现数量填错，可以怎么做？"],
+      choices: [
+        ["กด “ยกเลิก” ใบของตัวเอง แล้วสร้างใบใหม่ที่ถูกต้อง", "“Cancel” your own request and create a correct one", "「取消」自己的申请，再新建正确的"],
+        ["ขอให้เพื่อนอนุมัติไปก่อนแล้วค่อยปรับอีกรอบ", "Ask a colleague to approve it and fix it later", "请同事先批准，之后再调一次"],
+        ["แก้จำนวนในใบเดิมได้เลย", "Edit the qty on the same request", "直接在原申请修改数量"],
+        ["ปล่อยไว้จนหมดอายุ", "Leave it to expire", "放着等过期"],
+      ],
+      answer: 0,
+      explain: ["คนขอยกเลิกใบตัวเองได้ตอนยังรออนุมัติ ไม่ควรอนุมัติของผิดแล้วไปแก้ทีหลัง", "Requesters can cancel their own pending requests; never approve a wrong one to fix later.", "申请人可在待审批时取消自己的申请，不应批准错误申请再事后修正。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนอนุมัติใบขอปรับสต๊อก", "Order the steps to approve an adjustment request", "将审批库存调整申请的步骤排序"],
+      items: [
+        ["เปิดแท็บ “ใบขอปรับ”", "Open the “Requests” tab", "打开「调整申请单」标签"],
+        ["เลือกตัวกรอง “รออนุมัติ”", "Filter “Pending”", "筛选「待审批」"],
+        ["อ่านเหตุผล รายการ มูลค่า และตรวจของจริง", "Read reason, items, value and check the goods", "阅读原因、明细、金额并核实实物"],
+        ["กด “อนุมัติ” หรือ X", "Tap “Approve” or X", "点「批准」或 X"],
+        ["ยืนยันในหน้าต่าง (ไม่อนุมัติต้องใส่เหตุผล)", "Confirm in the dialog (rejections need a reason)", "在弹窗确认（驳回须填原因）"],
+      ],
+      explain: ["ตรวจก่อนตัดสินเสมอ และการยืนยันอนุมัติจะปรับสต๊อกทันที", "Always check before deciding; confirming approval adjusts stock immediately.", "决定前务必核查，确认批准会立即调整库存。"],
+    },
   ],
 
   // ── ตรวจรายการรับชำระ ──
@@ -604,6 +886,39 @@ export const BANK: QuizBank = {
       ],
       answer: 1,
       explain: ["มีเงินที่บันทึกไว้แล้วห้ามปลดเอง ต้องให้หัวหน้าตรวจ · ไม่แน่ใจก็อย่าปลด", "If any payment was recorded, release is blocked until a supervisor reviews; when unsure, don't release.", "已有收款记录则禁止自行解除，须主管核查；不确定就不要解除。"],
+    },
+    {
+      q: ["ลูกค้ารูดบัตรผ่านแล้ว แต่จอค้าง พอเปิดหน้านี้รายการขึ้น “หมดเวลาจอง · รอตรวจผล” ไม่มีบิล ควรทำอย่างไร", "The card went through but the screen froze; this page shows “expired · review”, no bill. What do you do?", "顾客刷卡成功但屏幕卡住，此页显示「预留超时 · 待核查」且无单据，应怎么做？"],
+      choices: [
+        ["กดปลดจองแล้วรูดบัตรใหม่", "Release it and swipe the card again", "解除预留后重新刷卡"],
+        ["ตรวจสลิป/เครื่อง EDC ยืนยันว่าหักเงินแล้ว แล้วแจ้งหัวหน้า ห้ามรูดซ้ำและห้ามปลดจอง", "Check the slip/EDC to confirm the charge, tell the supervisor — don't charge again or release", "核对凭条/EDC 确认已扣款并告知主管，不要重刷也不要解除预留"],
+        ["บอกลูกค้าว่าระบบล่ม ให้กลับมาใหม่พรุ่งนี้", "Tell the customer the system is down, come back tomorrow", "告诉顾客系统故障，明天再来"],
+        ["กดรับทราบผลบันทึกบิล", "Tap “Acknowledge recorded sale”", "点「确认已记录单据」"],
+      ],
+      answer: 1,
+      explain: ["ปลดจองใช้เฉพาะเมื่อมั่นใจว่าไม่ได้รับเงินเลย ถ้าลูกค้าถูกหักเงินแล้วต้องตรวจหลักฐานและให้หัวหน้าดู ไม่เก็บเงินซ้ำ", "Release only when you're sure nothing was taken. If the customer was charged, check evidence and escalate — never charge twice.", "只有确定完全未收款才可解除预留；若顾客已被扣款，须核对凭证并上报，切勿重复收款。"],
+    },
+    {
+      q: ["รายการขึ้น “บันทึกกลางแล้ว” พร้อมเลขบิล ลูกค้าถามว่าต้องจ่ายอีกไหม", "An item shows “Recorded centrally” with a bill no. The customer asks if they must pay again.", "项目显示「已中央记录」并有单号，顾客问是否要再付一次。"],
+      choices: [
+        ["ต้องจ่ายใหม่เพราะจอค้าง", "Yes, because the screen froze", "要，因为屏幕卡住了"],
+        ["ปลดจองแล้วเปิดบิลใหม่", "Release and start a new bill", "解除预留后重新开单"],
+        ["ไม่ต้องจ่ายซ้ำ บิลขายสำเร็จแล้ว กด “รับทราบผลบันทึกบิล”", "No — the sale is done; tap “Acknowledge recorded sale”", "不用再付，销售已成功，点「确认已记录单据」"],
+        ["ให้ลูกค้าโอนเพิ่มเพื่อความชัวร์", "Ask for another transfer to be safe", "为保险起见让顾客再转一次"],
+      ],
+      answer: 2,
+      explain: ["บันทึกกลางแล้ว = บิลขายสำเร็จ กดรับทราบเพื่อล้างรายการค้างในเครื่อง ห้ามรับเงินซ้ำ", "Recorded centrally = the sale succeeded; acknowledge to clear the stuck checkout on the device and never charge again.", "已中央记录 = 销售成功，点确认清除本机卡住的项目，切勿重复收款。"],
+    },
+    {
+      type: "order",
+      q: ["ระหว่างรับเงินเน็ตหลุด เรียงขั้นตอนที่ถูกต้อง", "The connection dropped during payment. Order the correct steps", "收款中断网，将正确步骤排序"],
+      items: [
+        ["เปิดหน้า “ตรวจรายการรับชำระ”", "Open “Checkout recovery”", "打开「收款核查」"],
+        ["กด “ตรวจสอบล่าสุด”", "Tap “Refresh”", "点「刷新」"],
+        ["อ่านสถานะของรายการนั้น", "Read that item's status", "查看该项目状态"],
+        ["บันทึกกลางแล้ว → รับทราบ / ไม่ได้รับเงินแน่นอน → ปลดจอง / ไม่แน่ใจ → แจ้งหัวหน้า", "Recorded → acknowledge / definitely unpaid → release / unsure → escalate", "已记录 → 确认 / 确定未收款 → 解除预留 / 不确定 → 上报"],
+      ],
+      explain: ["ตรวจผลจากเซิร์ฟเวอร์ก่อนเสมอ แล้วจึงตัดสินตามสถานะ เพื่อไม่ให้เก็บเงินลูกค้าซ้ำ", "Always check the server result first, then act on the status, so the customer is never charged twice.", "务必先查服务器结果再按状态处理，避免重复收款。"],
     },
   ],
 
@@ -654,15 +969,37 @@ export const BANK: QuizBank = {
       explain: ["ระบบวาดใบเสร็จเป็นรูปแล้วส่งไปพิมพ์ ภาพตัวอย่างจึงตรงกับของจริง", "The receipt is rendered as an image, so the preview matches the print.", "小票先渲染成图片再打印，所以预览与实际一致。"],
     },
     {
-      q: ["ถ้าต่อเครื่องพิมพ์ผ่านแบบ USB ตรงไว้แล้ว ครั้งถัดไปต้องเลือกเครื่องใหม่หรือไม่", "Once USB is connected, do you have to pick the printer again next time?", "USB 连接过一次后，下次还需重新选择打印机吗？"],
+      q: ["เปิดร้านเช้านี้ กดพิมพ์ใบเสร็จแล้วไม่มีอะไรออก ไฟเครื่องพิมพ์ติด ควรตรวจอะไรก่อน", "This morning nothing prints though the printer light is on. What do you check first?", "今早打印没有反应，但打印机灯亮着，先检查什么？"],
       choices: [
-        ["ต้องเลือกทุกครั้ง", "Yes, every time", "每次都要"],
-        ["ต้องเลือกทุกวัน", "Yes, every day", "每天都要"],
-        ["ไม่ต้อง ระบบต่อให้อัตโนมัติ", "No — it reconnects automatically", "不用，系统自动连接"],
-        ["ต้องติดต่อแอดมิน", "You must ask an admin", "须联系管理员"],
+        ["ล้างข้อมูลในเครื่องทันที", "Clear local data immediately", "立即清除本机数据"],
+        ["ซื้อเครื่องพิมพ์ใหม่", "Buy a new printer", "买新打印机"],
+        ["ยกเลิกบิลแล้วขายใหม่", "Void the bill and sell again", "作废单据重新销售"],
+        ["เปิด “วิธีแก้”: กระดาษ ฝาปิด ใช้ Chrome/Edge ถอดเสียบ USB แล้ว “เปลี่ยนเครื่องพิมพ์” แล้วกดทดสอบพิมพ์", "Open “Troubleshooting”: paper, cover, Chrome/Edge, replug USB then “Change printer”, then test print", "展开「排查方法」：纸张、盖子、Chrome/Edge、拔插 USB 后「更换打印机」，再测试打印"],
       ],
-      answer: 2,
-      explain: ["เลือกครั้งเดียว ครั้งต่อไประบบต่อให้เอง (แต่เว็บจริงกับ localhost ต้องเชื่อมต่อแยกกัน)", "Pick once and it reconnects automatically (the live site and localhost each need it once).", "选择一次后自动连接（正式网站与 localhost 需各连一次）。"],
+      answer: 3,
+      explain: ["รายการตรวจในหน้าตั้งค่าไล่สาเหตุที่พบบ่อย และทดสอบพิมพ์ไม่สร้างบิลขาย จึงลองได้ปลอดภัย", "The Settings checklist covers common causes, and a test print creates no sale, so it's safe to try.", "设置页的检查清单涵盖常见原因，测试打印不会生成销售单，可放心尝试。"],
+    },
+    {
+      q: ["ใช้ม้วนกระดาษ 58 มม. แต่ตั้งไว้ 80 มม. จะเกิดอะไรและควรแก้อย่างไร", "You use 58 mm rolls but the setting says 80 mm. What happens and how do you fix it?", "使用 58 毫米纸卷但设置为 80 毫米，会怎样？如何修正？"],
+      choices: [
+        ["ใบเสร็จอาจถูกตัดขอบ/ล้นกระดาษ ให้เปลี่ยนขนาดเป็น 58 มม. แล้วดูตัวอย่างและทดสอบพิมพ์", "The receipt may be cut off or overflow; set 58 mm, check the preview and test print", "小票可能被截断或溢出，改为 58 毫米并查看预览、测试打印"],
+        ["ไม่มีผลอะไร ระบบปรับให้เอง", "No effect — it adjusts automatically", "没影响，系统会自动调整"],
+        ["ต้องเปลี่ยนวิธีต่อเป็น Serial", "You must switch to Serial", "必须改用串口"],
+        ["ต้องเปลี่ยนภาษาเป็นอังกฤษ", "You must switch to English", "必须改为英文"],
+      ],
+      answer: 0,
+      explain: ["ขนาดกระดาษต้องตรงกับม้วนจริง ตัวอย่างทางขวาเปลี่ยนตามขนาดที่เลือก", "Paper size must match the actual roll; the preview follows the selected size.", "纸张尺寸须与实际纸卷一致，右侧预览随所选尺寸变化。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนตั้งค่าเครื่องพิมพ์ใบเสร็จเครื่องใหม่", "Order the steps to set up a new receipt printer", "将设置新小票打印机的步骤排序"],
+      items: [
+        ["เลือกวิธีต่อเครื่องพิมพ์ (แนะนำ USB)", "Choose how the printer connects (USB recommended)", "选择连接方式（推荐 USB）"],
+        ["กดเชื่อมต่อจนสถานะขึ้น “พร้อมพิมพ์”", "Connect until it shows “Ready to print”", "连接直至显示「可打印」"],
+        ["เลือกขนาดกระดาษให้ตรงม้วนจริง", "Pick the paper size matching the roll", "选择与纸卷一致的尺寸"],
+        ["กด “ทดสอบพิมพ์ใบเสร็จ”", "Tap “Print a test receipt”", "点「打印测试小票」"],
+      ],
+      explain: ["ต่อให้ได้ก่อน ตั้งกระดาษ แล้วทดสอบ ใบทดสอบมีคำว่าไม่ใช่ใบเสร็จจริงและไม่สร้างบิล", "Connect, set paper, then test; the test slip is marked not a real receipt and creates no bill.", "先连接、设纸张，再测试；测试单标明非正式小票且不生成单据。"],
     },
   ],
 
@@ -722,6 +1059,28 @@ export const BANK: QuizBank = {
       ],
       answer: 0,
       explain: ["ตัวอย่างใช้ข้อมูลสมมุติ ไม่กระทบจอลูกค้าจริง", "The preview uses sample data and doesn't touch the live display.", "预览使用示例数据，不影响实际客显屏。"],
+    },
+    {
+      q: ["พนักงานชาวจีนมาประจำเครื่องขายเครื่องหนึ่ง อยากให้เมนูเป็นภาษาจีนเฉพาะเครื่องนั้น ทำอย่างไร", "A Chinese-speaking staffer works one till and wants Chinese menus on that till only. How?", "一位讲中文的员工固定使用某台收银机，希望该机菜单为中文，怎么做？"],
+      choices: [
+        ["ขอแอดมินเปลี่ยนภาษาทั้งบริษัท", "Ask the admin to change the company language", "请管理员更改全公司语言"],
+        ["หน้าตั้งค่า → การแสดงผล → เลือก 中文 มีผลทันทีเฉพาะเครื่องนี้", "Settings → Appearance → pick 中文; it applies instantly to this device only", "设置 → 外观 → 选择中文，立即生效且仅影响本机"],
+        ["ล้างข้อมูลในเครื่องแล้วเลือกภาษาใหม่", "Clear local data and choose again", "清除本机数据后重新选择"],
+        ["เปลี่ยนภาษาของเบราว์เซอร์อย่างเดียว", "Change only the browser language", "只改浏览器语言"],
+      ],
+      answer: 1,
+      explain: ["โหมดสีและภาษาในหน้าตั้งค่าเก็บแยกตามเครื่อง ไม่กระทบเครื่องอื่น", "Theme and language in Settings are stored per device and don't affect others.", "设置中的主题和语言按设备保存，不影响其他设备。"],
+    },
+    {
+      type: "order",
+      q: ["ข้อมูลในเครื่องแสดงราคาผิด ต้องการล้างข้อมูลอย่างปลอดภัย เรียงขั้นตอน", "Local data shows wrong prices and you want to clear it safely. Order the steps", "本机数据价格显示错误，需安全清除，将步骤排序"],
+      items: [
+        ["เปิดหน้าตั้งค่า → แหล่งข้อมูล", "Open Settings → Data source", "打开设置 → 数据源"],
+        ["ตรวจว่าบิลรอซิงก์เป็น 0 (ถ้าไม่ใช่ รอ/แจ้งหัวหน้า)", "Check pending sync is 0 (if not, wait / escalate)", "确认待同步为 0（否则等待/上报）"],
+        ["ส่งออกใบเสนอราคาที่ต้องเก็บไว้", "Export any quotations you need to keep", "导出需保留的报价单"],
+        ["กดล้างข้อมูลในเครื่องแล้วยืนยัน", "Tap Clear local data and confirm", "点清除本机数据并确认"],
+      ],
+      explain: ["ล้างแล้วบิลที่ยังไม่ซิงก์และใบเสนอราคาในเครื่องจะหาย ระบบจึงล็อกปุ่มยืนยันเมื่อยังมีบิลรอซิงก์", "Clearing loses unsynced bills and local quotations, which is why confirm is locked while bills are pending.", "清除会丢失未同步单据和本机报价单，因此有待同步单据时确认按钮会被锁定。"],
     },
   ],
 };

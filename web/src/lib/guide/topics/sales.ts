@@ -116,7 +116,9 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "sales-search",
-        title: ["ค้นหาเร็ว", "Quick search", "快速搜索"],
+        action: "input",
+        expect: { minLength: 3, example: "081" },
+        title: ["ฝึกค้นหาบิล", "Practise finding a bill", "练习查找单据"],
         body: ["พิมพ์เลขบิล ชื่อลูกค้า เบอร์โทร หรือ SKU ตารางจะเหลือเฉพาะบิลที่ตรง", "Type a bill number, customer name, phone or SKU to narrow the grid.", "输入单号、客户名、电话或 SKU 即可筛选。"],
         tip: ["หาบิลเก่าไม่เจอ? ลองขยายช่วงวันที่ก่อน — การค้นหาดูเฉพาะช่วงที่เลือกอยู่", "Can't find an old bill? Widen the date range — search only looks inside it.", "找不到旧单据？先扩大日期范围 — 搜索仅在所选范围内进行。"],
       },
@@ -164,6 +166,8 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "sales-search",
+        action: "input",
+        expect: { minLength: 3, example: "081" },
         title: ["หาบิลก่อน", "Find the bill first", "先找到单据"],
         body: ["พิมพ์เลขบิล เบอร์ลูกค้า หรือ SKU เพื่อให้บิลที่ต้องการขึ้นมาบนสุด", "Type the bill number, customer phone or SKU so the bill shows up at the top.", "输入单号、客户电话或 SKU，让目标单据显示在最上方。"],
       },
@@ -384,8 +388,11 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "share-new-link",
+        action: "input",
+        expect: { minLength: 3, example: "คุณเอ ผู้จัดการเขต" },
         title: ["ลิงก์นี้ให้ใคร", "Who is this link for", "此链接给谁"],
         body: ["พิมพ์ชื่อผู้ถือลิงก์ เช่น “คุณเอ ผู้จัดการเขต” ช่วยให้รู้ภายหลังว่าลิงก์ไหนส่งให้ใคร และปิดได้ถูกอัน", "Type who holds the link, e.g. “Area manager A” — later you'll know which link went to whom and close the right one.", "填写链接持有者，如「区域经理 A」— 之后能知道哪个链接给了谁并准确停用。"],
+        tip: ["การพิมพ์ชื่อยังไม่สร้างลิงก์ — ลิงก์เกิดขึ้นจริงเมื่อกดปุ่ม \"สร้างลิงก์\" ในขั้นถัดไปเท่านั้น", "Typing the name doesn't create anything — the link only exists once you press the create button in a later step.", "输入名称不会创建链接 — 只有在后续步骤按下创建按钮后链接才会生成。"],
       },
       {
         target: "share-live-snapshot",
@@ -473,6 +480,8 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "shares-search",
+        action: "input",
+        expect: { minLength: 2, example: "ทีม" },
         title: ["ค้นหา", "Search", "搜索"],
         body: ["ค้นด้วยชื่อผู้ถือลิงก์ ชื่อรายการ หรือคนสร้าง", "Search by link holder, item name or creator.", "按链接持有者、项目名称或创建者搜索。"],
       },

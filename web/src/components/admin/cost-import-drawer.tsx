@@ -125,7 +125,7 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
                 <input type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
             </section>
-            {pv ? <section className="card p-4 space-y-3">
+            {pv ? <section data-guide="stock-cost-review" className="card p-4 space-y-3">
               <p className="text-[13.5px] font-semibold">③ {L("ตรวจก่อนบันทึก", "Review before saving", "保存前检查")}</p>
               <div className="flex flex-wrap gap-2 text-[12px]">
                 <span className="px-2 py-1 rounded-lg bg-ok/10 text-ok">{L(`จะเปลี่ยน ${formatInt(pv.matched.length)}`, `${formatInt(pv.matched.length)} to change`, `将修改 ${pv.matched.length}`)}</span>
@@ -142,7 +142,7 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
                       <td className={`px-3 py-1.5 text-right tnum ${p == null ? "text-muted" : p > 0 ? "text-danger" : "text-ok"}`}>{p == null ? L("ใหม่", "new", "新") : `${p > 0 ? "+" : ""}${p.toFixed(1)}%`}</td></tr>); })}</tbody></table>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("ที่มาของต้นทุน เช่น ใบแจ้งราคาจากซัพพลายเออร์ ธ.ค. 69", "Source, e.g. supplier price list Dec", "成本来源")} className="h-10 flex-1 min-w-[240px] rounded-xl border border-line bg-surface px-3 text-[12.5px]" />
+                <input data-guide="stock-cost-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("ที่มาของต้นทุน เช่น ใบแจ้งราคาจากซัพพลายเออร์ ธ.ค. 69", "Source, e.g. supplier price list Dec", "成本来源")} className="h-10 flex-1 min-w-[240px] rounded-xl border border-line bg-surface px-3 text-[12.5px]" />
                 <button disabled={!pv.matched.length || reason.trim().length < 3 || !!busy} onClick={() => void apply()} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy === "apply" ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}{L(`บันทึก ${formatInt(pv.matched.length)} รายการ`, `Save ${formatInt(pv.matched.length)}`, `保存 ${pv.matched.length}`)}</button>
               </div>
             </section> : null}

@@ -267,8 +267,8 @@ export default function QuotationsPage() {
         <div className="space-y-4">
           <div data-guide="posx-quote-customer" className="grid sm:grid-cols-3 gap-3">
             <Field label={t.common.customer}><Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} /></Field>
-            <Field label={L("โทรศัพท์", "Phone", "电话")}><Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
-            <Field label={`${t.quotation.validUntil} (${L("วัน", "days", "天")})`}><Input value={validDays} inputMode="numeric" onChange={(e) => setValidDays(e.target.value.replace(/\D/g, ""))} /></Field>
+            <Field label={L("โทรศัพท์", "Phone", "电话")}><Input data-guide="posx-quote-phone" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} /></Field>
+            <Field label={`${t.quotation.validUntil} (${L("วัน", "days", "天")})`}><Input data-guide="posx-quote-days" value={validDays} inputMode="numeric" onChange={(e) => setValidDays(e.target.value.replace(/\D/g, ""))} /></Field>
           </div>
           <div data-guide="posx-quote-pick" className="flex gap-2">
             <Select value={pickId} onChange={(e) => setPickId(e.target.value)} className="flex-1">

@@ -652,7 +652,7 @@ export default function AdminCustomersPage() {
 
             {/* ฟอร์มปรับแต้ม/เครดิต (รายแบรนด์) */}
             {adjustMode && (
-              <div className="p-3.5 rounded-2xl border border-line bg-surface2/50 space-y-2.5">
+              <div data-guide="cust-adjust-form" className="p-3.5 rounded-2xl border border-line bg-surface2/50 space-y-2.5">
                 <div className="flex gap-2">
                   <button onClick={() => setAdjustMode("points")} className={`flex-1 h-9 rounded-lg text-sm font-semibold ${adjustMode === "points" ? "bg-brand text-brandInk" : "bg-surface2 text-muted"}`}>{L("แต้ม", "Points", "积分")}</button>
                   <button onClick={() => setAdjustMode("credit")} className={`flex-1 h-9 rounded-lg text-sm font-semibold ${adjustMode === "credit" ? "bg-brand text-brandInk" : "bg-surface2 text-muted"}`}>{L("เครดิต", "Credit", "储值")}</button>
@@ -662,7 +662,7 @@ export default function AdminCustomersPage() {
                   <option value="">{L("— เลือกแบรนด์ —", "— Select brand —", "— 选择品牌 —")}</option>
                   {(detail.all_brands ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
-                <input type="number" value={adjustAmt} onChange={(e) => setAdjustAmt(e.target.value)}
+                <input data-guide="cust-adjust-amount" type="number" value={adjustAmt} onChange={(e) => setAdjustAmt(e.target.value)}
                   placeholder={adjustMode === "credit" ? L("จำนวนเงิน เช่น 500 หรือ -100", "Amount, e.g. 500 or -100", "金额，例如 500 或 -100") : L("จำนวนแต้ม เช่น 50 หรือ -10", "Points, e.g. 50 or -10", "积分，例如 50 或 -10")}
                   className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
                 <input value={adjustNote} onChange={(e) => setAdjustNote(e.target.value)} placeholder={L("หมายเหตุ (ไม่บังคับ)", "Note (optional)", "备注（选填）")}
@@ -865,7 +865,7 @@ export default function AdminCustomersPage() {
               const cCh = consentDraft ? consentDraft.channels : (detail.customer.consent_channels ?? []);
               const toggle = (on: boolean, ch: string[]) => setConsentDraft({ on, channels: ch });
               return (
-                <div>
+                <div data-guide="cust-consent">
                   <h3 className="text-sm font-semibold mb-2 flex items-center gap-2"><ShieldCheck size={15} /> {L("การยินยอมติดต่อ (PDPA)", "Contact consent (PDPA)", "联系同意（PDPA）")}</h3>
                   <div className="p-3.5 rounded-2xl border border-line bg-surface2/40 space-y-3">
                     <label className="flex items-center gap-2.5 cursor-pointer">
@@ -908,8 +908,8 @@ export default function AdminCustomersPage() {
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title={L("สร้างลูกค้าใหม่", "New customer", "新建客户")} size="sm"
         footer={
           <>
-            <button onClick={() => setCreateOpen(false)} className="h-10 px-4 rounded-xl bg-surface2 text-sm font-semibold text-muted">{L("ยกเลิก", "Cancel", "取消")}</button>
-            <button onClick={() => void submitCreate()} disabled={creating || !createForm.name.trim()}
+            <button data-guide="cust-new-cancel" onClick={() => setCreateOpen(false)} className="h-10 px-4 rounded-xl bg-surface2 text-sm font-semibold text-muted">{L("ยกเลิก", "Cancel", "取消")}</button>
+            <button data-guide="cust-new-save" onClick={() => void submitCreate()} disabled={creating || !createForm.name.trim()}
               className="h-10 px-5 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 inline-flex items-center gap-1.5">
               {creating ? <Loader2 size={15} className="animate-spin" /> : null} {L("บันทึก", "Save", "保存")}
             </button>
@@ -917,9 +917,9 @@ export default function AdminCustomersPage() {
         }
       >
         <div className="space-y-2.5">
-          <input autoFocus value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} placeholder={L("ชื่อลูกค้า *", "Customer name *", "客户姓名 *")}
+          <input data-guide="cust-new-name" autoFocus value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} placeholder={L("ชื่อลูกค้า *", "Customer name *", "客户姓名 *")}
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
-          <input value={createForm.phone} onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })} placeholder={L("เบอร์โทร", "Phone", "电话")} inputMode="tel"
+          <input data-guide="cust-new-phone" value={createForm.phone} onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })} placeholder={L("เบอร์โทร", "Phone", "电话")} inputMode="tel"
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
           <input value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder={L("อีเมล (ไม่บังคับ)", "Email (optional)", "邮箱（选填）")} inputMode="email"
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
@@ -935,7 +935,7 @@ export default function AdminCustomersPage() {
         ) : dupeGroups.length === 0 ? (
           <EmptyState icon={<Combine size={26} />} title={L("ไม่พบลูกค้าซ้ำ", "No duplicate customers", "未发现重复客户")} body={L("ไม่มีเบอร์โทรที่ซ้ำกันในระบบ", "No duplicate phone numbers in the system", "系统中没有重复的电话号码")} />
         ) : (
-          <div className="space-y-4">
+          <div data-guide="cust-dupe-list" className="space-y-4">
             <p className="text-xs text-muted">
               {L(
                 `พบ ${dupeGroups.length} กลุ่มที่มีเบอร์โทรเดียวกัน — เลือกคนที่จะเก็บไว้ (หลัก) แล้วกดรวม ระบบจะย้ายบิล แต้ม เครดิต มารวมที่คนนั้น`,

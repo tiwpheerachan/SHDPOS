@@ -141,7 +141,7 @@ export default function AdminStoresPage() {
         footer={
           <>
             <button onClick={() => setOpen(false)} className="h-10 px-4 rounded-xl bg-surface2 text-sm font-semibold text-muted">{L("ยกเลิก", "Cancel", "取消")}</button>
-            <button onClick={() => void save()} disabled={saving || !form.name.trim()} className="h-10 px-5 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 inline-flex items-center gap-1.5">
+            <button data-guide="sys-stores-save" onClick={() => void save()} disabled={saving || !form.name.trim()} className="h-10 px-5 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 inline-flex items-center gap-1.5">
               {saving ? <Loader2 size={15} className="animate-spin" /> : null} {L("บันทึก", "Save", "保存")}
             </button>
           </>
@@ -150,18 +150,18 @@ export default function AdminStoresPage() {
         <div className="space-y-3">
           {err && <p className="text-xs text-danger bg-danger/10 rounded-lg px-3 py-2">{err}</p>}
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="text-xs text-muted block">{L("ชื่อร้าน *", "Store name *", "店铺名称 *")}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inp} placeholder="SHD Central" /></label>
+            <label data-guide="sys-stores-name" className="text-xs text-muted block">{L("ชื่อร้าน *", "Store name *", "店铺名称 *")}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inp} placeholder="SHD Central" /></label>
             <label className="text-xs text-muted block">{L("ชื่อไทย", "Thai name", "泰文名称")}<input value={form.name_th} onChange={(e) => setForm({ ...form, name_th: e.target.value })} className={inp} /></label>
           </div>
           <div className="grid grid-cols-2 gap-2.5">
-            <label className="text-xs text-muted block">{L("รหัสร้าน", "Store code", "店铺编号")}<input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className={`${inp} font-mono`} placeholder="ST-01" /></label>
+            <label data-guide="sys-stores-code" className="text-xs text-muted block">{L("รหัสร้าน", "Store code", "店铺编号")}<input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} className={`${inp} font-mono`} placeholder="ST-01" /></label>
             <label data-guide="sys-stores-type" className="text-xs text-muted block">{L("ประเภทร้าน", "Store type", "店铺类型")}
               <select value={form.store_type} onChange={(e) => setForm({ ...form, store_type: e.target.value })} className={inp}>
                 {TYPE_OPTS.map((o) => <option key={o.v} value={o.v}>{typeLabel(o.v)}</option>)}
               </select>
             </label>
           </div>
-          <label className="text-xs text-muted block">{L("แบรนด์หลัก (ถ้าร้านแบรนด์เดียว)", "Main brand (if single-brand store)", "主品牌（若为单品牌店）")}
+          <label data-guide="sys-stores-brand" className="text-xs text-muted block">{L("แบรนด์หลัก (ถ้าร้านแบรนด์เดียว)", "Main brand (if single-brand store)", "主品牌（若为单品牌店）")}
             <select value={form.brand_id} onChange={(e) => setForm({ ...form, brand_id: e.target.value })} className={inp}>
               <option value="">{L("— ไม่ระบุ —", "— None —", "— 不指定 —")}</option>
               {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}

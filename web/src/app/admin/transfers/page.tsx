@@ -659,7 +659,7 @@ export default function AdminTransfersPage() {
                 <Button variant="ghost" loading={busy} onClick={() => doCancel(detail)} className="text-rose-600"><X size={15} /> {L("ยกเลิกใบ", "Cancel", "取消单")}</Button>
               ) : null}
               {canReverse(detail) ? (
-                <Button variant="soft" loading={busy} onClick={() => doReverse(detail)} title={L("ของออกจากต้นทางแล้ว — คืนด้วยการสร้างใบโอนกลับ", "Goods already shipped — return via reverse transfer", "退回需建反向单")}><RotateCcw size={15} /> {L("โอนกลับ", "Reverse", "退回")}</Button>
+                <Button data-guide="tf-reverse" variant="soft" loading={busy} onClick={() => doReverse(detail)} title={L("ของออกจากต้นทางแล้ว — คืนด้วยการสร้างใบโอนกลับ", "Goods already shipped — return via reverse transfer", "退回需建反向单")}><RotateCcw size={15} /> {L("โอนกลับ", "Reverse", "退回")}</Button>
               ) : null}
             </div>
           </div>
@@ -678,7 +678,7 @@ export default function AdminTransfersPage() {
                   if (canApprove(detail)) hint = { tone: "info", icon: <Check size={16} />, title: L("ขั้นที่ 1 · รออนุมัติ (ต้นทาง)", "Step 1 · Approve", "待批准"), text: L("ตรวจรายการ แล้วกดปุ่ม “อนุมัติ” (มุมขวาบน) เพื่อเริ่มโอน — หรือ “ปฏิเสธ” ถ้าไม่ถูกต้อง", "Review items, then tap Approve (top right) to start — or Reject", "核对后点批准") };
                   else if (canScanOut(detail) && S !== "packed") hint = { tone: "teal", icon: <ScanLine size={16} />, title: L("ขั้นที่ 2 · สแกนของออก (ต้นทาง)", "Step 2 · Scan out", "扫描出库"), text: L("กดปุ่ม “สแกน SN” ที่สินค้าแต่ละรายการให้ครบจำนวน แล้วกด “ยืนยันสแกนออก” (มุมขวาบน)", "Scan each item's SN in full, then Confirm scan-out", "逐件扫SN后确认") };
                   else if (canScanOut(detail) && S === "packed") hint = { tone: "teal", icon: <Truck size={16} />, title: L("ขั้นที่ 3 · ส่งมอบให้ขนส่ง (ต้นทาง)", "Step 3 · Hand over", "交付"), text: L("เลือกขนส่ง → เรียกรถ → เมื่อของออกจากคลัง กด “ยืนยันส่งมอบสินค้า”", "Pick carrier, then Confirm handover when goods leave", "选承运后确认交付") };
-                  else if (canReceive(detail)) hint = { tone: "ok", icon: <PackageCheck size={16} />, title: L("ขั้นที่ 4 · รับของเข้าสาขา (ปลายทาง)", "Step 4 · Receive", "收货入库"), text: L("ตรวจของ → กด “สแกน SN/ใส่จำนวน” ที่แต่ละรายการ → ถ้าครบกด “ยืนยันรับเข้า”. ⚠ ถ้าของชำรุด / SN ไม่ตรง / ขาด ให้กดปุ่ม “แจ้งปัญหา” สีแดงด้านล่างก่อน (ของจะถูกพักไว้ ขายไม่ได้จนตรวจเสร็จ)", "Check goods → Scan/enter qty → Confirm receive. If damaged / wrong SN / short, tap the red Report problem button below first", "核对后确认；有损坏/SN错/缺量先点下方报告") };
+                  else if (canReceive(detail)) hint = { tone: "ok", icon: <PackageCheck size={16} />, title: L("ขั้นที่ 4 · รับของเข้าสาขา (ปลายทาง)", "Step 4 · Receive", "收货入库"), text: L("ตรวจของ → กด “สแกน SN/ใส่จำนวน” ที่แต่ละรายการ → กด “ยืนยันรับเข้า”. ⚠ ของชำรุด / SN ไม่ตรง: สแกนรับเข้าก่อน แล้วกด “แจ้งปัญหา” สีแดงทันที เลือก SN นั้น (ของจะถูกพักไว้ ขายไม่ได้จนหัวหน้าตรวจ) · ของขาด: กด “แจ้งปัญหา” แล้วเลือก SN ที่ยังไม่ได้รับ", "Check goods → Scan/enter qty → Confirm receive. Damaged / wrong SN: receive it first, then tap the red Report problem right away and pick that SN (held until a supervisor checks) · Missing: Report problem and pick the SNs not received", "核对→扫描/填数量→确认收货。损坏/SN不符：先扫描收货，再立即点红色“报告问题”并选该SN（暂扣待主管检查）· 缺货：报告问题并选未收到的SN") };
                   else if (waitingSide(detail) === "dest") hint = { tone: "neutral", icon: <Clock size={16} />, title: L("รอปลายทางรับเข้า", "Waiting for destination", "等待收货"), text: L(`ของกำลังไป ${bName(detail.to_branch_id)} — ฝั่งเราไม่ต้องทำอะไร รอสาขาปลายทางตรวจรับ`, `Awaiting ${bName(detail.to_branch_id)} to receive`, "等待目的地收货") };
                   else if (waitingSide(detail) === "source") hint = { tone: "neutral", icon: <Clock size={16} />, title: L("รอต้นทางส่งของ", "Waiting for source", "等待发货"), text: L(`รอ ${bName(detail.from_branch_id)} สแกนออกและจัดส่ง`, `Awaiting ${bName(detail.from_branch_id)} to ship`, "等待调出方发货") };
                   if (!hint) return null;
@@ -787,7 +787,7 @@ export default function AdminTransfersPage() {
                       </div>
                     </div>
                     {canApprove(detail) ? (
-                      <Input value={approveNote} onChange={(e) => setApproveNote(e.target.value)} placeholder={L("เหตุผล/หมายเหตุอนุมัติ-ปฏิเสธ (ถ้ามี)", "Approval / rejection note (optional)", "审批备注")} className="h-9" />
+                      <Input data-guide="tf-approve-note" value={approveNote} onChange={(e) => setApproveNote(e.target.value)} placeholder={L("เหตุผล/หมายเหตุอนุมัติ-ปฏิเสธ (ถ้ามี)", "Approval / rejection note (optional)", "审批备注")} className="h-9" />
                     ) : null}
                   </div>
                 ) : null}
@@ -933,7 +933,7 @@ export default function AdminTransfersPage() {
                       ))}
                       {canClose ? <>
                         <p className="text-[11px] text-muted leading-relaxed">{L("“รับไม่ครบ” ไม่เท่ากับ “ของหาย” — อาจส่งแยกกล่อง ควรติดตามก่อนปิด · ถ้าได้ของชำรุด/SN ผิด ให้พักไว้ไม่ขายจนกว่าจะตรวจสอบ", "“Partial” ≠ “lost” — track before closing", "部分≠丢失")}</p>
-                        <Button variant="ghost" className="w-full" loading={busy} onClick={() => doCloseShort(detail)}><CircleAlert size={14} /> {L("ปิดรับ (ยอมรับส่วนขาด + บันทึกผลต่าง)", "Close with shortage", "结单·接受缺量")}</Button>
+                        <Button data-guide="tf-close-short" variant="ghost" className="w-full" loading={busy} onClick={() => doCloseShort(detail)}><CircleAlert size={14} /> {L("ปิดรับ (ยอมรับส่วนขาด + บันทึกผลต่าง)", "Close with shortage", "结单·接受缺量")}</Button>
                       </> : null}
                       {discs.length ? (
                         <div className="space-y-2 pt-2 border-t border-teal-500/20">
@@ -1083,7 +1083,7 @@ export default function AdminTransfersPage() {
                               {(r.status === "approved" || r.status === "preparing") && isDest ? <>
                                 {(r.lines ?? []).filter((l) => products.find((p) => p.id === l.product_id)?.track_serial).map((l) => <button key={l.product_id} onClick={() => setRetScan({ retId: r.id, pid: l.product_id, name: pName(l.product_id), expected: l.sns_expected ?? [], initial: l.sns_found ?? l.sns_expected ?? [], mode: "pack" })} className={`h-9 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1 ${(l.sns_found?.length ?? 0) >= l.qty ? "border-ok/50 text-ok bg-ok/5" : "border-brand/40 text-brand"}`}><ScanLine size={13} /> {L("สแกน SN", "Scan SN", "扫码")} ({l.sns_found?.length ?? 0}/{l.qty})</button>)}
                                 <Select value={carrier} onChange={(e) => setCarrier(e.target.value)} className="h-9 w-32"><option value="">{L("ขนส่ง…", "Carrier…", "承运…")}</option>{carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
-                                <Input value={retTracking} onChange={(e) => setRetTracking(e.target.value)} placeholder={L("เลขติดตาม", "Tracking", "单号")} className="h-9 w-32 text-xs" />
+                                <Input data-guide="tf-ret-tracking" value={retTracking} onChange={(e) => setRetTracking(e.target.value)} placeholder={L("เลขติดตาม", "Tracking", "单号")} className="h-9 w-32 text-xs" />
                                 <Button variant="primary" className="h-9" loading={busy} disabled={!packedOk} title={!packedOk ? L("สแกน SN ให้ครบก่อน", "Scan serials first", "先扫码") : undefined} onClick={() => doDispatchReturn(detail, r.id)}><Truck size={14} /> {L("ยืนยันส่งคืน", "Confirm return", "确认退回")}</Button>
                                 <Button variant="ghost" className="h-9 text-rose-600" loading={busy} onClick={() => doCancelReturn(detail, r.id)}>{L("ยกเลิก", "Cancel", "取消")}</Button>
                               </> : null}
@@ -1111,7 +1111,7 @@ export default function AdminTransfersPage() {
                 })()}
 
                 {/* มอนิเตอร์สต๊อก — ของอยู่สาขาไหน จำนวนเท่าไร สถานะอะไร (คู่กับสถานะใบโอน) */}
-                <div className="rounded-2xl border border-line p-3.5 space-y-2.5">
+                <div data-guide="tf-stock-monitor" className="rounded-2xl border border-line p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-sm font-medium inline-flex items-center gap-1.5"><Boxes size={15} /> {L("มอนิเตอร์สต๊อก — ของอยู่ไหนตอนนี้", "Stock monitor — where is it now", "库存位置")}</span>
                     <Badge tone={stockStatus(detail.status).tone}>{stockStatus(detail.status).label}</Badge>
@@ -1270,10 +1270,10 @@ export default function AdminTransfersPage() {
               </div>
               {/* จำนวน */}
               {reqSource ? (
-                <Field label={L("จำนวนที่ขอ", "Quantity", "数量")}>
+                <div data-guide="tf-req-qty"><Field label={L("จำนวนที่ขอ", "Quantity", "数量")}>
                   <Input type="number" min={1} max={availAt(reqSource, reqProduct.id)} value={reqQty} onChange={(e) => setReqQty(Math.max(1, Math.min(availAt(reqSource, reqProduct.id), Number(e.target.value) || 1)))} className="h-10 w-40" />
                   <span className="text-[11px] text-muted ml-2">{L("สูงสุด", "max", "最多")} {availAt(reqSource, reqProduct.id)}</span>
-                </Field>
+                </Field></div>
               ) : null}
             </>
           )}
@@ -1331,7 +1331,7 @@ export default function AdminTransfersPage() {
               ); })}
             </tbody>
           </Table>
-          <Field label={L("เหตุผล / หมายเหตุ", "Reason / note", "原因/备注")}><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("เช่น เติมสต๊อกสาขา, ย้ายตามคำสั่งซื้อ", "e.g. restock branch, move per order", "例如：补货")} /></Field>
+          <div data-guide="tf-new-note"><Field label={L("เหตุผล / หมายเหตุ", "Reason / note", "原因/备注")}><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={L("เช่น เติมสต๊อกสาขา, ย้ายตามคำสั่งซื้อ", "e.g. restock branch, move per order", "例如：补货")} /></Field></div>
         </div>
       </Drawer>
 

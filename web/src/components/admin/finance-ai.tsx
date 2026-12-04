@@ -57,7 +57,7 @@ export function FinanceAI({ L, lang, summary, sig, disabled }: { L: L3; lang: st
               : L("ส่งเฉพาะตัวเลขสรุป ไม่มีรายบิลหรือข้อมูลลูกค้า · อ้างตัวเลขจากหน้านี้เท่านั้น", "Only summary numbers are sent — no bills or customer data", "仅发送汇总数字，不含单据或客户资料")}</p>
           </div>
           {stale ? <span className="text-[11px] px-2 py-1 rounded-full bg-warn/12 text-warn">{L("ตัวกรองเปลี่ยน — กดวิเคราะห์ใหม่", "Filters changed — re-run", "筛选已变 — 请重新分析")}</span> : null}
-          <button onClick={() => void analyze()} disabled={busy || disabled}
+          <button data-guide="ai-fin-analyze" onClick={() => void analyze()} disabled={busy || disabled}
             className="h-9 px-4 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 shadow-sm hover:opacity-95 disabled:opacity-50">
             {a ? <RefreshCw size={13} className={busy ? "animate-spin" : ""} /> : <Sparkles size={13} />}{a ? L("วิเคราะห์ใหม่", "Re-analyze", "重新分析") : L("วิเคราะห์ด้วย AI", "Analyze with AI", "AI 分析")}</button>
         </div>
@@ -66,7 +66,7 @@ export function FinanceAI({ L, lang, summary, sig, disabled }: { L: L3; lang: st
         {busy && !a ? <div className="mt-4 space-y-2">{[90, 75, 82].map((w, i) => <div key={i} className="h-3 rounded-full bg-surface2 animate-pulse" style={{ width: `${w}%` }} />)}</div> : null}
 
         {a ? (
-          <div className={`mt-4 space-y-4 transition ${busy ? "opacity-50" : ""}`}>
+          <div data-guide="ai-fin-result" className={`mt-4 space-y-4 transition ${busy ? "opacity-50" : ""}`}>
             <p className="text-[15px] font-semibold leading-snug">{a.headline}</p>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
               <Block icon={<Lightbulb size={14} />} tone="text-indigo-500" title={L("ทำไมตัวเลขเป็นแบบนี้", "Why", "原因")} items={a.why} />
@@ -94,7 +94,7 @@ export function FinanceAI({ L, lang, summary, sig, disabled }: { L: L3; lang: st
                   ))}
                 </div>
               ) : null}
-              <form onSubmit={(e) => { e.preventDefault(); void ask(q); }} className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 h-11 focus-within:border-indigo-400/70 focus-within:ring-2 focus-within:ring-indigo-400/15 transition">
+              <form data-guide="ai-fin-ask" onSubmit={(e) => { e.preventDefault(); void ask(q); }} className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 h-11 focus-within:border-indigo-400/70 focus-within:ring-2 focus-within:ring-indigo-400/15 transition">
                 <Sparkles size={14} className="text-indigo-500 shrink-0" />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ถามต่อ เช่น สาขาไหนเงินสดสูงผิดปกติ?", "Ask, e.g. which branch has unusual cash share?", "继续提问，如：哪家门店现金占比异常？")} className="flex-1 bg-transparent outline-none text-[13px]" />
                 <button type="submit" disabled={!q.trim() || asking} className="h-8 w-8 rounded-xl bg-ink text-surface grid place-items-center disabled:opacity-30"><ArrowUp size={14} /></button>

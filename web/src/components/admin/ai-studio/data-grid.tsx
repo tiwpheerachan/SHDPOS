@@ -93,7 +93,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
   };
 
   return (
-    <section className="rounded-[22px] border border-line bg-surface">
+    <section data-guide="ai-grid" className="rounded-[22px] border border-line bg-surface">
       <div className="p-3 flex flex-wrap items-center gap-2 border-b border-line">
         <div className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12px]">
           {datasets.map((d) => <button key={d.id} onClick={() => setDsId(d.id)} className={`h-8 px-3 rounded-[10px] transition ${d.id === ds.id ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}>{tx(d.label)}</button>)}

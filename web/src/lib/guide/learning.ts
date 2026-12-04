@@ -1,20 +1,22 @@
 // ข้อมูลการเรียนของฉันจากเซิร์ฟเวอร์ (ความคืบหน้า · คะแนนดีสุด · งานที่ต้องเรียน) + ส่งความคืบหน้า
 //   ไม่ได้ล็อกอิน/โหมดสาธิต (API 401) = ใช้คู่มือได้ตามปกติ แค่ไม่บันทึกประวัติฝั่งเซิร์ฟเวอร์
 import { create } from "zustand";
+import { exercisesForTopic, pxKey } from "./practice/registry";
 
-export type Required = { id: string; title: string; group: string | null; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; question_count: number };
+export type Required = { id: string; title: string; group: string | null; topics: string[]; pass_pct: number; require_quiz: boolean; require_practice?: boolean; start_date: string | null; due_date: string | null; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; question_count: number };
 export type Best = { pct: number; passed: boolean; at: string; attempts: number; attempt_id: string; last_pct: number; last_at: string };
 export type Progress = { topic_id: string; status: "started" | "completed"; last_step: number; steps: number; completed_at: string | null };
 type S = {
   loaded: boolean; online: boolean; manage: boolean; canAdmin: boolean;
   groups: { id: string; name: string; role: "leader" | "member" }[]; upcoming: { id: string; title: string; start_date: string | null; topics: number }[];
   progress: Record<string, Progress>; best: Record<string, Best>; required: Required[]; qcount: Record<string, number>;
-  quizTopic: string | null;
+  quizTopic: string | null; practiceId: string | null;
+  openPractice: (id: string | null) => void;
   load: () => Promise<void>;
   openQuiz: (topic: string | null) => void;
 };
 export const useLearning = create<S>((set) => ({
-  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null,
+  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceId: null,
   load: async () => {
     try {
       const r = await fetch("/api/guide?kind=me", { cache: "no-store" });
@@ -25,6 +27,7 @@ export const useLearning = create<S>((set) => ({
     } catch { set({ loaded: true, online: false }); }
   },
   openQuiz: (topic) => set({ quizTopic: topic }),
+  openPractice: (id) => set({ practiceId: id }),
 }));
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -49,6 +52,12 @@ export function topicStatus(id: string, s: Pick<S, "required" | "progress" | "be
   const done = learned && (!needQuiz || passed);
   // ไม่ผ่านครั้งล่าสุด + งานตั้ง "ต้องเรียนใหม่" + ยังไม่ได้เรียนจบหลังสอบครั้งนั้น
   const relearn = !!b && !passed && req.some((r) => r.relearn_on_fail) && (!s.progress[id]?.completed_at || s.progress[id]!.completed_at! < b.last_at);
-  const overdue = !done && !!due && due < new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-  return { required: req.length > 0, pass, needQuiz, due, learned, best: b, passed, done, relearn, overdue };
+  // แบบฝึกจำลอง (ถ้างานกำหนดให้ต้องผ่าน)
+  const exs = exercisesForTopic(id); const needPractice = exs.length > 0 && req.some((r) => r.require_practice);
+  const practiceBest = exs.map((e) => s.best[pxKey(e.id)]?.pct).filter((x): x is number => x != null);
+  const practice = practiceBest.length ? Math.max(...practiceBest) : null;
+  const practiced = !needPractice || (practice != null && practice >= Math.max(pass ?? 0, ...exs.map((e) => e.pass_pct)));
+  const doneAll = done && practiced;
+  const overdue = !doneAll && !!due && due < new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  return { required: req.length > 0, pass, needQuiz, due, learned, best: b, passed, done: doneAll, relearn, overdue, needPractice, practice, practiced, exercises: exs };
 }

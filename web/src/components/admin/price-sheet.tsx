@@ -476,7 +476,7 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
             : <><Check size={12} className="text-ok" />{dt(savedAt)} · v{draft.version}{!draft.can_edit ? ` · ${L("ดูอย่างเดียว", "view only", "只读")}` : ""}</>}
         </span>
         <span className="w-px h-5 bg-line mx-0.5" />
-        <div className="relative"><Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
+        <div data-guide="prod-sheet-search" className="relative"><Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา", "Search", "搜索")} className="w-36 focus:w-52 transition-all h-8 pl-7 pr-2 rounded-md border border-line bg-surface text-[12px] outline-none focus:border-brand/50" /></div>
         <button data-guide="prod-sheet-scope" onClick={() => setScopeOpen(true)} title={L("เลือกแบรนด์/สินค้าที่จะตั้งราคา", "Choose brands/products to price", "选择要定价的品牌/商品")} className={`h-8 px-2 rounded-md text-[12px] inline-flex items-center gap-1 ${picked.length ? "bg-coral/15 text-[#4B3FB8] font-semibold" : "hover:bg-surface2 text-muted"}`}><ListChecks size={13} />{picked.length ? L(`${formatInt(picked.length)} สินค้า`, `${formatInt(picked.length)} products`, `${formatInt(picked.length)} 个商品`) : L("ทุกสินค้า", "All products", "全部商品")}</button>
         {(() => { const nf = [brand, cat, status !== "all", priceState !== "all", onlyChanged].filter(Boolean).length; return (

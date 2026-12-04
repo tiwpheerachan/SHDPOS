@@ -170,7 +170,7 @@ export function StockBranches({ days, onPick, tick }: { days: number; onPick: (i
     <div className="space-y-2">
     <div className="flex justify-end"><button onClick={() => downloadExcel(stampFilename("stock-branches"), [{ key: "code", label: L("สาขา", "Branch", "门店") }, { key: "name", label: L("ชื่อ", "Name", "名称") }, { key: "skus", label: "SKU" }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") }, ...(d.cost ? [{ key: "value", label: L("มูลค่า", "Value", "价值") }] : []), { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "out", label: L("หมด", "Out", "缺货") }, { key: "low", label: L("ใกล้หมด", "Low", "低") }, { key: "last_move", label: L("เคลื่อนไหวล่าสุด", "Last movement", "最近变动") }, { key: "mismatch", label: L("สมุดไม่ตรง", "Ledger mismatches", "不符") }], d.rows)}
       className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Download size={12} />Excel</button></div>
-    <div className={`${card} overflow-auto`}>
+    <div data-guide="stock-branch-table" className={`${card} overflow-auto`}>
       <table className="w-full text-[12.5px]">
         <thead className="bg-brand text-white"><tr>
           <th className={th}>{L("สาขา", "Branch", "门店")}</th><th className={`${th} text-right`}>SKU</th><th className={`${th} w-[220px]`}>{L("คงเหลือ (ชิ้น)", "On hand", "在库")}</th>

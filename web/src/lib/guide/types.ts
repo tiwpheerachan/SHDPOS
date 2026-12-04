@@ -17,14 +17,17 @@ export type GuideStep = {
   tip?: T3;
   /** ตำแหน่งกล่องคำอธิบายเทียบกับจุดที่ชี้ */
   placement?: "auto" | "top" | "bottom" | "left" | "right";
-  /** "click" = ให้ผู้ใช้กดจุดนั้นจริงแล้วไปขั้นถัดไปเอง (ยังกด "ถัดไป" ได้) */
-  action?: "click";
+  /** "click" = ให้ผู้ใช้กดจุดนั้นจริงแล้วไปขั้นถัดไปเอง (ยังกด "ถัดไป" ได้)
+   *  "input" = ฝึกพิมพ์ในช่องที่ชี้ (input/textarea ภายใน target) — ตรวจตาม expect แล้วขึ้น ✓ (ใช้กับช่องที่ปลอดภัย เช่น ค้นหา/กรอง/ช่องฟอร์มก่อนกดบันทึก) */
+  action?: "click" | "input";
+  /** เงื่อนไขของขั้นฝึกพิมพ์: pattern = regex (ไม่สนตัวพิมพ์) · minLength · example = ตัวอย่างที่ให้ลองพิมพ์ (แสดงในกล่อง + ปุ่ม "ใส่ตัวอย่าง") */
+  expect?: { pattern?: string; minLength?: number; example?: string };
 };
 
 export type GuideTopic = {
   id: string;
   /** หมวดในศูนย์คู่มือ */
-  group: "pos" | "sales" | "product" | "stock" | "transfer" | "promo" | "customer" | "report" | "team" | "basic" | "finance" | "system";
+  group: "pos" | "sales" | "product" | "stock" | "transfer" | "promo" | "customer" | "report" | "team" | "basic" | "finance" | "system" | "ai";
   title: T3;
   /** คำอธิบายสั้นว่าเรื่องนี้ทำอะไรได้ */
   summary: T3;
@@ -52,4 +55,5 @@ export const GROUP_LABEL: Record<GuideTopic["group"], T3> = {
   team: ["ทีม & สิทธิ์", "Team & permissions", "团队与权限"],
   finance: ["เอกสาร การเงิน & ภาษี", "Documents, finance & tax", "单据、财务与税务"],
   system: ["ตั้งค่า & เชื่อมระบบ", "Settings & integrations", "设置与系统集成"],
+  ai: ["AI & แดชบอร์ด", "AI & dashboards", "AI 与仪表板"],
 };

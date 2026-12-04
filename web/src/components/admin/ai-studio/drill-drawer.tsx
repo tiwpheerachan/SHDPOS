@@ -69,7 +69,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
 
   return createPortal(
     <div className="fixed inset-0 z-[90] flex justify-end bg-black/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="w-full max-w-[680px] h-full bg-surface border-l border-line shadow-pop flex flex-col">
+      <div data-guide="ai-drill" className="w-full max-w-[680px] h-full bg-surface border-l border-line shadow-pop flex flex-col">
         <div className="px-5 pt-4 pb-3 border-b border-line">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
@@ -82,7 +82,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
             <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></button>
           </div>
           <div className="flex flex-wrap gap-2 mt-2">
-            <button onClick={() => { onApplyGlobal(filters); onClose(); }} className="h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5"><FilterIcon size={12} />{tr("กรองทั้งแดชบอร์ดด้วยค่านี้", "Filter the whole dashboard by this", "以此值筛选整个仪表盘")}</button>
+            <button data-guide="ai-drill-apply" onClick={() => { onApplyGlobal(filters); onClose(); }} className="h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1.5"><FilterIcon size={12} />{tr("กรองทั้งแดชบอร์ดด้วยค่านี้", "Filter the whole dashboard by this", "以此值筛选整个仪表盘")}</button>
             {stack.length ? <button onClick={() => setStack((s) => s.slice(0, -1))} className="h-8 px-3 rounded-lg border border-line text-xs">{tr("ย้อนกลับ 1 ชั้น", "Back one level", "返回上一层")}</button> : null}
           </div>
         </div>
@@ -126,7 +126,7 @@ export function DrillDrawer({ ds, base, crumbs, onClose, onApplyGlobal }: {
           ) : null}
           <div>
             <p className="text-xs font-semibold mb-1.5">{tr("รายการจริง", "Actual rows", "明细")} <span className="font-normal text-muted">({rows.total.toLocaleString()} {tr("รายการ", "rows", "条")}{rows.total > 100 ? tr(" · แสดง 100 อันดับแรก", " · showing first 100", " · 显示前 100 条") : ""})</span></p>
-            <div className="overflow-auto rounded-xl border border-line max-h-[420px]">
+            <div data-guide="ai-drill-rows" className="overflow-auto rounded-xl border border-line max-h-[420px]">
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-surface2"><tr>{rows.cols.map((c) => <th key={c.key} className={`px-2 py-1.5 font-medium text-muted whitespace-nowrap ${c.role === "measure" ? "text-right" : "text-left"}`}>{c.label}</th>)}</tr></thead>
                 <tbody>{rows.list.map((r, i) => (

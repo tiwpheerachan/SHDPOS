@@ -183,7 +183,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
   const monthEnd = (() => { const [y, m] = d0.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; })();
   const whenWhere = (<>
             <div className="flex flex-wrap gap-1.5">{chip(L("ถึงสิ้นเดือน", "Until month end", "至月底"), d0, monthEnd)}{chip(L("7 วัน", "7 days", "7天"), d0, plus(6))}{chip(L("30 วัน", "30 days", "30天"), d0, plus(29))}{chip(L("ไม่กำหนดวันจบ", "No end date", "无结束"), d0, "")}</div>
-            <div className="grid grid-cols-2 gap-2">
+            <div data-guide="promo-when" className="grid grid-cols-2 gap-2">
               <label className="text-[11px] text-muted">{L("เริ่ม", "Starts", "开始")}<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]" /></label>
               <label className="text-[11px] text-muted">{L("สิ้นสุด (ว่าง = ไม่กำหนด)", "Ends (empty = none)", "结束")}<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]" /></label>
             </div>
@@ -226,30 +226,30 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
             </div>
           ) : kind !== "gift" ? <>
             {kind === "line" ? <Step n={1} icon={<ShoppingBag size={15} className="text-muted" />} title={L("ลดสินค้าอะไร", "Which products?", "哪些商品")}>
-              <Picker placeholder={L("ค้นหาสินค้าที่ลดราคา — ชื่อ / SKU", "Search products to discount — name / SKU", "搜索商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} />
+              <div data-guide="promo-line-search"><Picker placeholder={L("ค้นหาสินค้าที่ลดราคา — ชื่อ / SKU", "Search products to discount — name / SKU", "搜索商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} /></div>
               <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} brandName={bn} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
               <div className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="text-muted">{L("ซื้อขั้นต่ำ", "Min. quantity", "最少")}</span>
                 <span className="inline-flex items-center rounded-lg border border-line"><button onClick={() => setMinQty(String(Math.max(1, Number(minQty) - 1)))} className="h-8 w-8 grid place-items-center text-muted"><Minus size={13} /></button><span className="w-8 text-center tnum">{minQty}</span><button onClick={() => setMinQty(String(Number(minQty) + 1))} className="h-8 w-8 grid place-items-center text-muted"><Plus size={13} /></button></span>
                 <span className="text-muted">{L("ชิ้น (ต่อบรรทัด)", "pcs (per line)", "件")}</span></div>
             </Step> : null}
             <Step n={kind === "line" ? 2 : 1} icon={<Percent size={15} className="text-muted" />} title={L("ลดเท่าไร", "How much off?", "优惠多少")}>
-              <div className="flex gap-2">{seg(dType === "percent", () => setDType("percent"), L("ลดเป็น %", "Percent off", "百分比"), L("เช่น 10%", "e.g. 10%", "例 10%"))}{seg(dType === "amount", () => setDType("amount"), L("ลดเป็นบาท", "Baht off", "金额"), L("เช่น ฿200", "e.g. ฿200", "例 ฿200"))}</div>
+              <div data-guide="promo-disc-type" className="flex gap-2">{seg(dType === "percent", () => setDType("percent"), L("ลดเป็น %", "Percent off", "百分比"), L("เช่น 10%", "e.g. 10%", "例 10%"))}{seg(dType === "amount", () => setDType("amount"), L("ลดเป็นบาท", "Baht off", "金额"), L("เช่น ฿200", "e.g. ฿200", "例 ฿200"))}</div>
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-[11px] text-muted">{dType === "percent" ? L("ลดกี่ %", "Percent", "百分比") : L("ลดกี่บาท", "Baht", "金额")}<input value={dValue} inputMode="decimal" onChange={(e) => setDValue(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[15px] font-semibold tnum" placeholder={dType === "percent" ? "10" : "200"} /></label>
+                <label data-guide="promo-disc-value" className="text-[11px] text-muted">{dType === "percent" ? L("ลดกี่ %", "Percent", "百分比") : L("ลดกี่บาท", "Baht", "金额")}<input value={dValue} inputMode="decimal" onChange={(e) => setDValue(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[15px] font-semibold tnum" placeholder={dType === "percent" ? "10" : "200"} /></label>
                 {dType === "percent" ? <label className="text-[11px] text-muted">{L("ลดสูงสุด (บาท · ไม่ใส่ = ไม่จำกัด)", "Max off (฿ · empty = no cap)", "最高优惠（฿ · 留空 = 不限）")}<input value={maxDisc} inputMode="decimal" onChange={(e) => setMaxDisc(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" /></label> : <span />}
               </div>
-              {kind === "coupon" ? <label className="text-[11px] text-muted block">{L("ซื้อครบขั้นต่ำ (บาท · ไม่ใส่ = ไม่มีขั้นต่ำ)", "Min. spend (฿ · empty = none)", "最低消费（฿ · 留空 = 无门槛）")}<input value={minSpend} inputMode="decimal" onChange={(e) => setMinSpend(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" placeholder="0" /></label> : null}
+              {kind === "coupon" ? <label data-guide="promo-min-spend" className="text-[11px] text-muted block">{L("ซื้อครบขั้นต่ำ (บาท · ไม่ใส่ = ไม่มีขั้นต่ำ)", "Min. spend (฿ · empty = none)", "最低消费（฿ · 留空 = 无门槛）")}<input value={minSpend} inputMode="decimal" onChange={(e) => setMinSpend(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" placeholder="0" /></label> : null}
               {Number(dValue) > 0 ? <p className="text-[11.5px] text-muted">{L("ตัวอย่าง: ", "Example: ", "示例：")}{(() => { const base = kind === "coupon" ? Math.max(Number(minSpend) || 0, 1000) : 1000; const off = dType === "percent" ? Math.min(base * Number(dValue) / 100, Number(maxDisc) || Infinity) : Math.min(Number(dValue), base);
                 return L(`ยอด ฿${formatInt(base)} → ลด ฿${formatInt(off)} เหลือ ฿${formatInt(base - off)}`, `฿${formatInt(base)} → ฿${formatInt(off)} off = ฿${formatInt(base - off)}`, `฿${formatInt(base)} → 减 ฿${formatInt(off)}`); })()}</p> : null}
               {dType === "percent" && Number(dValue) >= 100 ? <p className="text-[11.5px] text-danger">{L("ลดได้ไม่เกิน 99%", "Max 99%", "最多99%")}</p> : null}
             </Step>
             <Step n={kind === "line" ? 3 : 2} icon={<Ticket size={15} className="text-muted" />} title={kind === "coupon" ? L("รหัสคูปอง และใครใช้ได้", "Coupon code & who can use it", "券码与适用对象") : L("รหัสโปร และจำนวนสิทธิ์", "Promo code & limits", "代码与限制")}>
-              <div className="flex items-end gap-2">
+              <div data-guide="promo-code" className="flex items-end gap-2">
                 <label className="text-[11px] text-muted flex-1">{kind === "coupon" ? L("รหัสคูปอง (ลูกค้าแจ้ง/พนักงานพิมพ์)", "Coupon code (typed at the till)", "券码") : L("รหัสโปร (ใช้ภายใน · พนักงานไม่ต้องพิมพ์)", "Promo code (internal · not typed)", "内部代码")}
                   <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 30))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[14px] font-mono font-semibold tracking-wider" /></label>
                 <button onClick={() => setCode(genCode())} className="h-10 px-3 rounded-xl border border-line text-[12px]">{L("สุ่มใหม่", "Random", "随机")}</button>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div data-guide="promo-limits" className="grid grid-cols-3 gap-2">
                 <label className="text-[11px] text-muted">{L("ใครใช้ได้", "Who", "适用")}<select value={segment} onChange={(e) => setSegment(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]">
                   {[["all", L("ทุกคน", "Everyone", "所有人")], ["new", L("ลูกค้าใหม่", "New customers", "新客户")], ["returning", L("ลูกค้าซื้อซ้ำ", "Returning", "复购")], ["vip", "VIP"], ["lost", L("ลูกค้าที่หายไป", "Lapsed", "流失")]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
                 <label className="text-[11px] text-muted">{L("ใช้ได้รวม (ครั้ง)", "Total uses", "总次数")}<input value={quota} inputMode="numeric" onChange={(e) => setQuota(e.target.value.replace(/\D/g, ""))} placeholder={L("ไม่จำกัด", "Unlimited", "不限")} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px] tnum" /></label>
@@ -262,9 +262,9 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
             </Step>
           </> : <>
           <Step n={1} icon={<ShoppingBag size={15} className="text-muted" />} title={L("ลูกค้าซื้ออะไร", "What does the customer buy?", "顾客购买什么")}>
-            <div className="flex gap-2">{seg(!buyAll, () => setBuyAll(false), L("เฉพาะสินค้าที่เลือก", "Selected products", "指定商品"), L("ซื้อตัวใดตัวหนึ่งในรายการ", "Any one of the list", "列表中任一"))}{seg(buyAll, () => setBuyAll(true), L("สินค้าใดก็ได้", "Any product", "任意商品"), L("ทุกสินค้า (ตามแบรนด์/สาขาที่ตั้ง)", "Everything (within scope)", "范围内全部"))}</div>
+            <div data-guide="promo-buy-scope" className="flex gap-2">{seg(!buyAll, () => setBuyAll(false), L("เฉพาะสินค้าที่เลือก", "Selected products", "指定商品"), L("ซื้อตัวใดตัวหนึ่งในรายการ", "Any one of the list", "列表中任一"))}{seg(buyAll, () => setBuyAll(true), L("สินค้าใดก็ได้", "Any product", "任意商品"), L("ทุกสินค้า (ตามแบรนด์/สาขาที่ตั้ง)", "Everything (within scope)", "范围内全部"))}</div>
             {!buyAll ? <>
-              <Picker placeholder={L("ค้นหาสินค้าที่ต้องซื้อ — ชื่อ / SKU", "Search the product to buy — name / SKU", "搜索购买商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} />
+              <div data-guide="promo-buy-search"><Picker placeholder={L("ค้นหาสินค้าที่ต้องซื้อ — ชื่อ / SKU", "Search the product to buy — name / SKU", "搜索购买商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} /></div>
               <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} brandName={bn} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
             </> : null}
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
@@ -275,9 +275,9 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
           </Step>
 
           <Step n={2} icon={<Gift size={15} className="text-muted" />} title={L("แถมอะไร", "What's the gift?", "赠送什么")}>
-            <Picker placeholder={L("ค้นหาของแถม — ชื่อ / SKU (แถมข้ามแบรนด์ได้)", "Search the gift — name / SKU (any brand)", "搜索赠品")} onPick={(h) => setGifts((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, gift_qty: 1, brand_id: h.brand_id }]))} />
-            {gifts.length > 1 ? <div className="flex gap-2">{seg(!pickOne, () => setPickOne(false), L("ได้ทุกชิ้น", "Gets all of them", "全部赠送"), L("แถมทุกรายการพร้อมกัน", "All listed gifts together", "全部一起"))}{seg(pickOne, () => setPickOne(true), L("ได้ 1 ชิ้น", "Gets one", "赠送一件"), L("เรียงลำดับ: ตัวแรกหมด ใช้ตัวถัดไป · หน้าร้านเปลี่ยนได้", "In order: next one if out · store can switch", "按顺序：缺货用下一个"))}</div> : null}
-            <div className="space-y-1.5">
+            <div data-guide="promo-gift-search"><Picker placeholder={L("ค้นหาของแถม — ชื่อ / SKU (แถมข้ามแบรนด์ได้)", "Search the gift — name / SKU (any brand)", "搜索赠品")} onPick={(h) => setGifts((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, gift_qty: 1, brand_id: h.brand_id }]))} /></div>
+            {gifts.length > 1 ? <div data-guide="promo-gift-mode" className="flex gap-2">{seg(!pickOne, () => setPickOne(false), L("ได้ทุกชิ้น", "Gets all of them", "全部赠送"), L("แถมทุกรายการพร้อมกัน", "All listed gifts together", "全部一起"))}{seg(pickOne, () => setPickOne(true), L("ได้ 1 ชิ้น", "Gets one", "赠送一件"), L("เรียงลำดับ: ตัวแรกหมด ใช้ตัวถัดไป · หน้าร้านเปลี่ยนได้", "In order: next one if out · store can switch", "按顺序：缺货用下一个"))}</div> : null}
+            <div data-guide="promo-gift-list" className="space-y-1.5">
               {gifts.map((g, i) => { const st = stock[g.product_id]; return (
                 <ProdRow key={g.product_id} p={g} brandName={bn} onRemove={() => setGifts((x) => x.filter((y) => y.product_id !== g.product_id))}>
                   {pickOne && gifts.length > 1 ? <span className="text-[10.5px] px-1.5 py-0.5 rounded-full bg-brand/10 text-brand shrink-0">{i === 0 ? L("ตัวหลัก", "first", "首选") : L(`สำรอง ${i}`, `backup ${i}`, `备选${i}`)}</span> : null}
@@ -292,8 +292,8 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
                     <button disabled={i === gifts.length - 1} onClick={() => setGifts((x) => { const a = [...x]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; return a; })} className="text-muted hover:text-ink disabled:opacity-30"><ChevronDown size={13} /></button></span> : null}
                 </ProdRow>); })}
             </div>
-            <div className="flex gap-2">{seg(!perItem, () => setPerItem(false), L("แถม 1 ชุดต่อบิล", "1 set per bill", "每单一套"), L("ซื้อกี่ชิ้นก็ได้ 1 ชุด", "However many are bought", "无论购买多少"))}{seg(perItem, () => setPerItem(true), L("แถมทุกชิ้นที่ซื้อ", "One set per item", "每件一套"), L("ซื้อ 2 ได้ 2 ชุด", "Buy 2, get 2", "买2送2"))}</div>
-            <label className="flex items-start gap-2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} className="mt-0.5 accent-[#132436]" />
+            <div data-guide="promo-gift-per" className="flex gap-2">{seg(!perItem, () => setPerItem(false), L("แถม 1 ชุดต่อบิล", "1 set per bill", "每单一套"), L("ซื้อกี่ชิ้นก็ได้ 1 ชุด", "However many are bought", "无论购买多少"))}{seg(perItem, () => setPerItem(true), L("แถมทุกชิ้นที่ซื้อ", "One set per item", "每件一套"), L("ซื้อ 2 ได้ 2 ชุด", "Buy 2, get 2", "买2送2"))}</div>
+            <label data-guide="promo-gift-skip" className="flex items-start gap-2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} className="mt-0.5 accent-[#132436]" />
               <span>{L("ถ้าของแถมหมด ยังขายสินค้าหลักได้", "If gifts run out, still allow the sale", "赠品缺货仍可销售")}<span className="block text-[11px] text-muted">{L("ไม่ติ๊ก = ของแถมหมดแล้วหน้าร้านชำระเงินไม่ได้จนกว่าจะเติมของ", "Unticked = stores can't check out until gifts are restocked", "不勾选=赠品缺货时无法结账")}</span></span></label>
           </Step>
 

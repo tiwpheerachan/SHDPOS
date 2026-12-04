@@ -102,11 +102,11 @@ export function OrderDrawer({
     : order.status === "refunded" || order.status === "partially_refunded" ? <Badge tone="warn">{L("มีการคืน", "Returned", "已退")}</Badge>
     : <Badge tone="ok">{t.orders.completed}</Badge>;
 
-  const tabs: { value: Tab; label: string }[] = [
+  const tabs: { value: Tab; label: React.ReactNode }[] = [
     { value: "overview", label: L("ภาพรวม", "Overview", "概览") },
     { value: "items", label: `${L("รายการ", "Items", "商品")} (${order.items.length})` },
     { value: "timeline", label: "Timeline" },
-    { value: "docs", label: L("เอกสาร", "Documents", "文档") },
+    { value: "docs", label: <span data-guide="pos-order-docs-tab" className="inline-flex">{L("เอกสาร", "Documents", "文档")}</span> },
     { value: "audit", label: `Audit (${audits.length})` },
   ];
 
@@ -126,7 +126,7 @@ export function OrderDrawer({
       }>
       <DrawerTabs value={tab} options={tabs} onChange={setTab} />
 
-      <div className="p-5">
+      <div data-guide="pos-order-body" className="p-5">
         {tab === "overview" ? (
           <div className="space-y-4">
             {voided ? (

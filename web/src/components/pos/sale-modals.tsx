@@ -95,6 +95,7 @@ export function DiscountModal({
           ]}
         />
         <Input
+          data-guide="pos-discount-input"
           autoFocus
           value={value}
           inputMode="decimal"
@@ -222,7 +223,7 @@ export function SerialModal({
           </div>
         </div>
         <p className="text-xs text-muted">{L("ต้องสแกนให้ครบ", "Scan all", "需扫描全部")} {qty} {L("ชิ้น — ใช้เครื่องสแกนยิงต่อกันได้เลย", "items — scan them one after another", "件 — 可连续扫描")}</p>
-        <div className="flex gap-2">
+        <div data-guide="pos-serial-input" className="flex gap-2">
           <div className="relative flex-1">
             <Barcode size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <Input

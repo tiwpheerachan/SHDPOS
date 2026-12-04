@@ -196,7 +196,7 @@ export default function PeriodsPage() {
 
       <Modal open={closeOpen} onClose={() => setCloseOpen(false)} title={L(`ปิดงวด ${monthLabel(period)}`, `Close ${monthLabel(period)}`, `结账 ${monthLabel(period)}`)} size="sm"
         footer={<><Button variant="ghost" onClick={() => setCloseOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={openCount > 0} onClick={() => void act("close")}><Lock size={15} /> {L("ยืนยันปิดงวด", "Confirm close", "确认结账")}</Button></>}>
-        <div className="space-y-3 text-sm">
+        <div data-guide="ops-period-close-form" className="space-y-3 text-sm">
           <p>{L("หลังปิด: บิล/การเคลื่อนไหวสต๊อก/เงินลิ้นชักที่ลงวันที่ในงวดนี้ บันทึกเพิ่มไม่ได้ · ระบบเก็บรายงานนี้เป็น version", "After closing: bills/stock movements/drawer cash dated in this period can’t be added · this report is saved as version", "结账后：日期在本期间的单据/库存变动/钱箱现金不能再录入 · 本报告保存为 version")} {(cur?.version ?? 0) + 1}</p>
           <div className="rounded-xl bg-surface2 px-3 py-2 tnum">{L("ยอดขายสุทธิ", "Net sales", "销售净额")} <b>{baht(data.live.net_sales)}</b> · {L("ภาษีขายสุทธิ", "Net output VAT", "销项税净额")} {baht(data.live.net_vat)}</div>
           {openCount ? <p className="text-warn text-xs">{L(`ยังมีรายการค้าง ${openCount} รายการ — เคลียร์ก่อนจึงปิดได้`, `${openCount} open items — clear them before closing`, `还有 ${openCount} 项待处理 — 处理后才能结账`)}</p> : null}
@@ -205,7 +205,7 @@ export default function PeriodsPage() {
       </Modal>
       <Modal open={reopenOpen} onClose={() => setReopenOpen(false)} title={L(`เปิดงวด ${monthLabel(period)} ใหม่`, `Reopen ${monthLabel(period)}`, `重新开启 ${monthLabel(period)}`)} size="sm"
         footer={<><Button variant="ghost" onClick={() => setReopenOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="danger" loading={busy} disabled={text.trim().length < 5} onClick={() => void act("reopen")}><LockOpen size={15} /> {L("ยืนยันเปิดงวด", "Confirm reopen", "确认重新开启")}</Button></>}>
-        <div className="space-y-3 text-sm">
+        <div data-guide="ops-period-reopen-form" className="space-y-3 text-sm">
           <p>{L(`เปิดแล้วบันทึกย้อนหลังเข้างวดนี้ได้จนกว่าจะปิดอีกครั้ง (รายงานเดิม v${cur?.version} ยังเก็บไว้ · ปิดใหม่จะได้ v${(cur?.version ?? 0) + 1}) · บันทึกเหตุผลใน log`, `Once reopened, backdated entries are allowed until closed again (old report v${cur?.version} is kept · next close becomes v${(cur?.version ?? 0) + 1}) · reason is logged`, `重新开启后可补录直至再次结账（原报告 v${cur?.version} 保留 · 再次结账为 v${(cur?.version ?? 0) + 1}）· 原因记入日志`)}</p>
           <Field label={L("เหตุผล (บังคับ)", "Reason (required)", "原因（必填）")}><Input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={L("เช่น ลงบิลตกหล่นของวันที่ 28", "e.g. post a missed bill from the 28th", "例如 补录 28 日漏记的单据")} /></Field>
         </div>

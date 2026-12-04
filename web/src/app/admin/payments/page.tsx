@@ -208,14 +208,14 @@ export default function AdminPaymentsPage() {
           </div>
         </div>
         {view === "txns" || view === "recon" ? <div className="flex items-center gap-2">
-            <ExportShareBar<PaymentTxn> filename="edc-txns" title={L("รายการชำระ EDC", "EDC transactions", "EDC交易")} rows={txns} size="sm"
+            <span data-guide="ops-pay-export" className="inline-flex"><ExportShareBar<PaymentTxn> filename="edc-txns" title={L("รายการชำระ EDC", "EDC transactions", "EDC交易")} rows={txns} size="sm"
               columns={[
                 { key: "at", label: L("เวลา", "Time", "时间"), map: (t) => new Date(t.at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" }) },
                 { key: "order_no", label: L("บิล", "Bill", "单号"), map: (t) => t.order_no ?? "-" }, { key: "terminal", label: L("เครื่อง", "Terminal", "设备"), map: (t) => termLabel(t.terminal_id) },
                 { key: "method", label: L("วิธี", "Method", "方式"), map: (t) => svcLabel(t.method) }, { key: "amount", label: L("ยอด", "Amount", "金额"), map: (t) => nf(t.amount) },
                 { key: "status", label: L("สถานะ", "Status", "状态"), map: (t) => L(TXN_STATUS[t.status].th, TXN_STATUS[t.status].en, TXN_STATUS[t.status].zh) },
                 { key: "approval_code", label: L("รหัสอนุมัติ", "Approval", "批准码"), map: (t) => t.approval_code ?? "-" }, { key: "ref_no", label: "Ref", map: (t) => t.ref_no ?? "-" },
-              ]} />
+              ]} /></span>
             <button data-guide="ops-pay-new" onClick={() => { setNf2({ terminal_id: "", method: "card", amount: "", order_no: "", months: "", op_key: `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` }); setNewOpen(true); }} className="h-10 px-4 rounded-2xl bg-brand text-brandInk text-sm font-bold inline-flex items-center gap-2 shrink-0"><Plus size={16} /> {L("เริ่มรายการชำระ", "New charge", "新收款")}</button>
         </div> : null}
       </div>
@@ -289,9 +289,9 @@ export default function AdminPaymentsPage() {
         <Card data-guide="ops-pay-stmt" className="p-3.5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2 text-[11px] text-muted min-w-0"><ListChecks size={15} className="shrink-0" /> <span className="truncate">{stmtRows.length ? L(`นำเข้า statement ${stmtRows.length} แถว · จับคู่ได้ ${match.usedTxnIds.size} · ไม่ตรง ${match.unmatchedStmt.length + match.unmatchedTxn.length}`, `${stmtRows.length} rows · matched ${match.usedTxnIds.size} · unmatched ${match.unmatchedStmt.length + match.unmatchedTxn.length}`, `${stmtRows.length} 行 · 已匹配 ${match.usedTxnIds.size} · 未匹配 ${match.unmatchedStmt.length + match.unmatchedTxn.length}`) : L("ยังไม่นำเข้า statement — “เงินเข้าจริง” เทียบได้เมื่ออัปโหลดรายงานธนาคาร (CSV: วันที่, ยอด, รหัสอนุมัติ, อ้างอิง)", "No statement yet — upload bank CSV to compare actual", "暂无对账单 — 上传银行 CSV 以对比实际")}</span></div>
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <select value={uploadAcq} onChange={(e) => setUploadAcq(e.target.value)} className="h-9 px-2 rounded-xl border border-line bg-surface text-sm text-ink outline-none" title={L("เลือกธนาคารของไฟล์ (กันจับคู่ข้ามธนาคาร)", "File's acquirer", "文件的收单行")}><option value="">{L("ธนาคารของไฟล์…", "Acquirer…", "银行…")}</option>{acquirers.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}</select>
-            <button onClick={() => fileRef.current?.click()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><Upload size={14} /> {L("อัปโหลด CSV", "Upload CSV", "上传")}</button>
-            <button onClick={() => void onSample()} disabled={busy} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {L("สร้างตัวอย่าง", "Sample", "示例")}</button>
+            <select data-guide="ops-pay-stmt-bank" value={uploadAcq} onChange={(e) => setUploadAcq(e.target.value)} className="h-9 px-2 rounded-xl border border-line bg-surface text-sm text-ink outline-none" title={L("เลือกธนาคารของไฟล์ (กันจับคู่ข้ามธนาคาร)", "File's acquirer", "文件的收单行")}><option value="">{L("ธนาคารของไฟล์…", "Acquirer…", "银行…")}</option>{acquirers.map((a) => <option key={a.id} value={a.id}>{a.code}</option>)}</select>
+            <button data-guide="ops-pay-stmt-upload" onClick={() => fileRef.current?.click()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2"><Upload size={14} /> {L("อัปโหลด CSV", "Upload CSV", "上传")}</button>
+            <button data-guide="ops-pay-sample" onClick={() => void onSample()} disabled={busy} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5 hover:bg-surface2 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {L("สร้างตัวอย่าง", "Sample", "示例")}</button>
             {stmtRows.length ? <button onClick={() => void onClearStmt()} className="h-9 px-3 rounded-xl border border-line text-sm text-muted hover:text-danger hover:border-danger/40">{L("ล้าง", "Clear", "清")}</button> : null}
           </div>
         </Card>
@@ -413,7 +413,7 @@ export default function AdminPaymentsPage() {
           <button onClick={() => void submitResolve()} disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 inline-flex items-center gap-1.5">{busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} {L("บันทึก", "Save", "保存")}</button>
         </>}>
         {resolveT && (
-          <div className="space-y-3">
+          <div data-guide="ops-pay-resolve-form" className="space-y-3">
             <div className="flex items-center justify-between gap-2 text-sm bg-surface2 rounded-lg px-3 py-2.5">
               <span className="text-muted">{termLabel(resolveT.terminal_id)} · {svcLabel(resolveT.method)}{resolveT.order_no ? ` · ${resolveT.order_no}` : ""}</span>
               <span className="tnum font-bold">฿{nf(resolveT.amount)}</span>
@@ -437,7 +437,7 @@ export default function AdminPaymentsPage() {
         title={reconSel ? <span className="inline-flex items-center gap-2"><ListChecks size={18} /> {branchName(reconSel.branchId)}</span> : ""}
         subtitle={reconSel ? `${reconSel.day} · ${L("ควรได้", "expected", "应收")} ฿${nf(reconSel.expected)} · ${reconSel.count} ${L("รายการ", "txns", "笔")}` : undefined}>
         {reconSel && (
-          <div className="p-4 space-y-4">
+          <div data-guide="ops-pay-recon-detail" className="p-4 space-y-4">
             {/* สรุปเงิน */}
             {(() => { const actual = stmtRows.length ? reconActual(reconSel) : null; const diff = actual != null ? reconSel.expected - actual : null; return (
               <div className="grid grid-cols-3 gap-2 text-center">

@@ -353,11 +353,11 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
       subtitle={L("ราคานี้ใช้แทนราคาหลักเฉพาะในช่วงวันที่และสาขาที่เลือก · หมดช่วงแล้วกลับเป็นราคาหลักเอง", "Replaces the list price only within the chosen dates and branches · reverts automatically", "仅在所选日期与门店内替代标价 · 到期自动恢复")}
       footer={<div className="flex items-center justify-between gap-2 w-full">
         <span className="text-[11.5px] text-muted">{targets.length ? L(`มีผลกับ ${targets.length} สินค้า`, `Affects ${targets.length} products`, `影响 ${targets.length} 个商品`) : ""}</span>
-        <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!valid} onClick={() => void save()}>{L("บันทึกราคา", "Save price", "保存价格")}</Button></div>
+        <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button data-guide="prod-rule-save" variant="primary" loading={busy} disabled={!valid} onClick={() => void save()}>{L("บันทึกราคา", "Save price", "保存价格")}</Button></div>
       </div>}>
       <div className="p-5 space-y-5 text-sm">
         <Step n={1} title={L("ชื่อและประเภทราคา", "Name & price type", "名称与价格类型")}>
-          <Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={L("เช่น โปรเดือน ธ.ค. 70mai", "e.g. December promo", "例如 12月促销")} />
+          <Input data-guide="prod-rule-name" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={L("เช่น โปรเดือน ธ.ค. 70mai", "e.g. December promo", "例如 12月促销")} />
           <div className="flex flex-wrap gap-1.5 mt-2">
             {(Object.keys(PRICE_TYPE()) as PriceType[]).map((k) => <button key={k} type="button" onClick={() => set({ price_type: k })} className={`h-8 px-3 rounded-full text-xs border ${f.price_type === k ? "border-brand bg-brand/10 text-brand font-medium" : "border-line hover:bg-surface2"}`}>{PRICE_TYPE()[k].label}</button>)}
           </div>
@@ -371,11 +371,11 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
               <Lock size={14} className="text-muted shrink-0" aria-label={L("ล็อกเฉพาะสินค้านี้", "Locked to this product", "仅限此商品")} />
             </div>
           ) : <>
-          <Segmented<PriceScope> value={f.scope} onChange={(v) => set({ scope: v })} options={[
+          <span data-guide="prod-rule-scope" className="inline-flex"><Segmented<PriceScope> value={f.scope} onChange={(v) => set({ scope: v })} options={[
             { value: "sku", label: <span className="inline-flex items-center gap-1"><Package size={13} />{L("เลือกสินค้า", "Pick SKUs", "选择商品")}</span> },
             { value: "category", label: <span className="inline-flex items-center gap-1"><Layers size={13} />{L("ทั้งหมวด", "Category", "整个类别")}</span> },
             { value: "brand", label: <span className="inline-flex items-center gap-1"><Store size={13} />{L("ทั้งแบรนด์", "Whole brand", "整个品牌")}</span> },
-          ]} />
+          ]} /></span>
           {f.scope !== "sku" ? (
             <div className="grid sm:grid-cols-2 gap-2 mt-2">
               <Field label={L("แบรนด์", "Brand", "品牌")}><Select value={f.brand_id} onChange={(e) => set({ brand_id: e.target.value })}>{data.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
@@ -383,7 +383,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
             </div>
           ) : (
             <div className="mt-2 space-y-2">
-              <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อ เพื่อเพิ่ม", "Search SKU / name to add", "搜索 SKU / 名称以添加")} className="pl-9" /></div>
+              <div data-guide="prod-rule-search" className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อ เพื่อเพิ่ม", "Search SKU / name to add", "搜索 SKU / 名称以添加")} className="pl-9" /></div>
               <div className="grid grid-cols-2 gap-2">
                 <Select value={pb} onChange={(e) => setPb(e.target.value)} className="h-9"><option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{data.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
                 <Select value={pc} onChange={(e) => setPc(e.target.value)} className="h-9"><option value="">{L("ทุกหมวด", "All categories", "全部类别")}</option>{data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
@@ -415,7 +415,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
             <Chip onClick={() => { const s = nextMonth1(); set({ from: s, to: monthEnd(s) }); }}>{L("ทั้งเดือนหน้า", "All next month", "整个下月")}</Chip>
             <Chip onClick={() => { const e = new Date(Date.parse(today + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10); set({ from: today, to: e }); }}>{L("7 วัน", "7 days", "7 天")}</Chip>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div data-guide="prod-rule-dates" className="grid grid-cols-2 gap-2">
             <Field label={L("เริ่ม (00:00)", "Start (00:00)", "开始 (00:00)")}><Input type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} /></Field>
             <Field label={L("ถึง (สิ้นวัน)", "End (end of day)", "结束（当日结束）")}><Input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} /></Field>
           </div>
@@ -435,7 +435,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
         </Step>
 
         <Step n={4} title={L("สาขาที่ใช้ราคานี้", "Branches", "适用门店")}>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={f.allBranches} onChange={(e) => set({ allBranches: e.target.checked })} className="accent-[rgb(var(--c-brand))]" />{L("ทุกสาขา", "All branches", "所有门店")}</label>
+          <label data-guide="prod-rule-branches" className="flex items-center gap-2 text-xs"><input type="checkbox" checked={f.allBranches} onChange={(e) => set({ allBranches: e.target.checked })} className="accent-[rgb(var(--c-brand))]" />{L("ทุกสาขา", "All branches", "所有门店")}</label>
           {!f.allBranches ? <div className="mt-2 max-h-36 overflow-auto rounded-xl border border-line p-1.5 grid sm:grid-cols-2 gap-0.5">{brandBranches.map((b) => (
             <label key={b.id} className="flex items-center gap-2 text-xs px-1.5 py-1 rounded-lg hover:bg-surface2"><input type="checkbox" checked={f.branch_ids.includes(b.id)} onChange={(e) => set({ branch_ids: e.target.checked ? [...f.branch_ids, b.id] : f.branch_ids.filter((x) => x !== b.id) })} className="accent-[rgb(var(--c-brand))]" /><span className="truncate">{b.name_th ?? b.name}</span></label>
           ))}</div> : null}
@@ -445,7 +445,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
           <Segmented<PriceMode> value={f.mode} onChange={(v) => set({ mode: v, value: "" })} options={[
             { value: "percent", label: L("ลดเป็น %", "% off", "按%减") }, { value: "amount", label: L("ลดเป็นบาท", "Baht off", "按金额减") }, { value: "price", label: L("ตั้งราคาเลย", "Set price", "直接定价") },
           ]} />
-          <div className="grid sm:grid-cols-2 gap-2 mt-2">
+          <div data-guide="prod-rule-value" className="grid sm:grid-cols-2 gap-2 mt-2">
             <Field label={f.mode === "percent" ? L("ลดกี่ %", "Percent off", "折扣 %") : f.mode === "amount" ? L("ลดกี่บาท", "Baht off", "减多少元") : L("ราคาขาย (รวม VAT)", "Selling price (incl. VAT)", "售价（含税）")}>
               <Input inputMode="decimal" value={f.value} onChange={(e) => set({ value: e.target.value.replace(/[^\d.]/g, "") })} className="tnum text-base font-semibold" />
             </Field>
@@ -460,7 +460,7 @@ function PriceRuleDrawer({ data, initial, onClose, onSaved }: { data: Data; init
         </Step>
 
         {preview.length && val > 0 ? (
-          <div className="rounded-xl border border-line overflow-hidden">
+          <div data-guide="prod-rule-preview" className="rounded-xl border border-line overflow-hidden">
             <p className="px-3 py-2 text-[11.5px] font-semibold bg-surface2">{L("ตัวอย่างราคาที่หน้าร้านจะเห็น", "Preview at POS", "门店价格预览")}{targets.length > 200 ? ` (200/${targets.length})` : ""}</p>
             <div className="max-h-64 overflow-auto">
               <table className="w-full text-xs">

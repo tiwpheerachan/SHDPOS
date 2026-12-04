@@ -23,21 +23,25 @@ for (const f of fs.readdirSync(path.join(src, "lib/guide/topics"))) {
   }
 }
 // ── ข้อสอบมาตรฐาน (src/lib/guide/quiz/*.ts ยกเว้น types/index) ──
-let qn = 0; const qTopics = new Set();
+let qn = 0, qOrder = 0; const qTopics = new Set();
 for (const f of fs.readdirSync(path.join(src, "lib/guide/quiz")).filter((f) => !/^(types|index)\.ts$/.test(f))) {
   const code = ts.transpile(fs.readFileSync(path.join(src, "lib/guide/quiz", f), "utf8"), { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 });
   const m = { exports: {} }; new Function("module", "exports", "require", code)(m, m.exports, () => ({}));
   for (const [tid, qs] of Object.entries(m.exports.BANK ?? {})) {
     const at = `quiz/${f}:${tid}`; if (!ids.has(tid)) problems.push(`${at} ไม่มีหัวข้อคู่มือ id นี้`); qTopics.add(tid);
     qs.forEach((q, i) => {
-      qn++; const w = `${at} ข้อ ${i + 1}`;
+      qn++; if (q.type === "order") qOrder++; const w = `${at} ข้อ ${i + 1}`;
       const c3 = (x, k) => { if (!Array.isArray(x) || x.length !== 3 || x.some((s) => typeof s !== "string" || !s.trim())) problems.push(`${w} ${k} ต้องมี 3 ภาษาครบ`); else if (/[\u0E01-\u0E3A\u0E40-\u0E5B]/.test(x[1]) || /[\u0E01-\u0E3A\u0E40-\u0E5B]/.test(x[2])) problems.push(`${w} ${k} ช่อง en/zh ยังเป็นไทย`); };
       c3(q.q, "คำถาม"); c3(q.explain, "เฉลย");
-      if (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 5) problems.push(`${w} ตัวเลือกต้อง 2–5 ข้อ`); else q.choices.forEach((c, j) => c3(c, `ตัวเลือก ${j + 1}`));
-      if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= (q.choices?.length ?? 0)) problems.push(`${w} answer ไม่ถูกต้อง`);
+      if (q.type === "order") {
+        if (!Array.isArray(q.items) || q.items.length < 3 || q.items.length > 6) problems.push(`${w} ข้อเรียงลำดับต้องมี 3–6 ขั้น`); else q.items.forEach((c, j) => c3(c, `ขั้น ${j + 1}`));
+      } else {
+        if (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 5) problems.push(`${w} ตัวเลือกต้อง 2–5 ข้อ`); else q.choices.forEach((c, j) => c3(c, `ตัวเลือก ${j + 1}`));
+        if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= (q.choices?.length ?? 0)) problems.push(`${w} answer ไม่ถูกต้อง`);
+      }
     });
   }
 }
-console.log(`ข้อสอบ: ${qn} ข้อ · ครอบคลุม ${qTopics.size}/${ids.size} เรื่อง`);
+console.log(`ข้อสอบ: ${qn} ข้อ (เรียงลำดับ ${qOrder}) · ครอบคลุม ${qTopics.size}/${ids.size} เรื่อง`);
 console.log(`คู่มือ: ${topics} เรื่อง · ${steps} ขั้นตอน · จุดชี้ในโค้ด ${anchors.size} จุด`);
 if (problems.length) { console.log(problems.map((p) => "  ✗ " + p).join("\n")); process.exit(1); } else console.log("✓ ผ่าน");
