@@ -8,7 +8,7 @@ import { topicById } from "@/lib/guide/registry";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import type { T3 } from "@/lib/guide/types";
 
-export type Chapter = { topic_id: string; learned: boolean; practice?: number | null; need_practice?: boolean; practiced?: boolean; step: string | null; best: number | null; attempts: number; last_pct: number | null; passed: boolean; pass_pct: number; due: string | null; done: boolean; overdue: boolean };
+export type Chapter = { topic_id: string; learned: boolean; pending?: number; practice?: number | null; need_practice?: boolean; practiced?: boolean; step: string | null; best: number | null; attempts: number; last_pct: number | null; passed: boolean; pass_pct: number; due: string | null; done: boolean; overdue: boolean };
 export type ReportRow = { key?: string; name: string; role: string; branch: string; groups: string[]; chapters: Chapter[]; selfStudy?: { topic_id: string; learned: boolean; best: number | null; attempts: number }[]; required: number; done: number; learned: number; passed: number; overdue: number; avg: number | null; last: string | null };
 export type Report = { groups: { id: string; name: string }[]; rows: ReportRow[] };
 
@@ -23,7 +23,7 @@ export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report;
   }), [rep, q, f]); // eslint-disable-line react-hooks/exhaustive-deps
   const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
   const rl = roleL ?? ((r: string) => r);
-  const st = (c: Chapter) => c.done ? <span className="px-2 py-0.5 rounded-full bg-ok/12 text-ok text-[11px]">{L("ผ่าน/ครบ", "Done", "完成")}</span>
+  const st = (c: Chapter) => c.pending ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn text-[11px]">⏳ {L("ข้อเขียนรอตรวจ", "Written — to grade", "问答待批改")}</span> : c.done ? <span className="px-2 py-0.5 rounded-full bg-ok/12 text-ok text-[11px]">{L("ผ่าน/ครบ", "Done", "完成")}</span>
     : c.overdue ? <span className="px-2 py-0.5 rounded-full bg-danger/12 text-danger text-[11px]">{L("เลยกำหนด", "Overdue", "逾期")}</span>
     : c.best != null && !c.passed ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn text-[11px]">{L("ไม่ผ่าน — ต้องเรียนใหม่", "Failed — relearn", "未通过 — 需重学")}</span>
     : c.learned ? <span className="px-2 py-0.5 rounded-full bg-brand/10 text-brand text-[11px]">{L("เรียนแล้ว รอสอบ", "Learned — quiz pending", "已学 待测")}</span>

@@ -9,9 +9,9 @@ import { useGuide } from "@/lib/guide/store";
 import { useLearning } from "@/lib/guide/learning";
 import type { T3 } from "@/lib/guide/types";
 
-type Q = { id: string; type?: "single" | "order"; q: T3; choices: T3[] };
-type Review = { id: string; type?: "single" | "order"; q: T3; choices: T3[]; answer: number; picked: number; picked_order?: number[]; correct: boolean; explain: T3 };
-type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; min_correct?: number | null; passed: boolean; review: Review[] };
+type Q = { id: string; type?: "single" | "order" | "written"; q: T3; choices: T3[]; points?: number };
+type Review = { id: string; type?: "single" | "order" | "written"; written?: string; max?: number; q: T3; choices: T3[]; answer: number; picked: number; picked_order?: number[]; correct: boolean; explain: T3 };
+type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; min_correct?: number | null; passed: boolean; pending?: boolean; review: Review[] };
 
 export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () => void }) {
   const { L, locale } = useI18n();
@@ -22,7 +22,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
   const [stage, setStage] = useState<"intro" | "q" | "result">("intro");
   const [qs, setQs] = useState<Q[] | null>(null), [pass, setPass] = useState(80), [err, setErr] = useState(""), [code, setCode] = useState("");
   const [session, setSession] = useState<{ id: string; expires: string | null; limit: number | null; max: number | null; used: number; relearn: boolean; minCorrect: number | null } | null>(null), [left, setLeft] = useState<number | null>(null);
-  const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number | number[]>>({}), [busy, setBusy] = useState(false);
+  const [i, setI] = useState(0), [ans, setAns] = useState<Record<string, number | number[] | string>>({}), [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Result | null>(null), [copied, setCopied] = useState("");
 
   const load = useCallback(async () => {
@@ -47,11 +47,11 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
 
   const submit = async (auto = false) => {
     if (!qs || busy) return;
-    const unanswered = qs.filter((q) => ans[q.id] == null).length;
+    const unanswered = qs.filter((q) => ans[q.id] == null || (q.type === "written" && !String(ans[q.id]).trim())).length;
     if (!auto && unanswered && !window.confirm(L(`ยังไม่ได้ตอบ ${unanswered} ข้อ — ส่งเลยไหม? (ข้อที่ไม่ตอบนับเป็นผิด)`, `${unanswered} unanswered — submit anyway? (counted wrong)`, `还有 ${unanswered} 题未答 — 仍要提交？（按错误计）`))) return;
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", session_id: session?.id, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? (q.type === "order" ? q.choices.map((_, k) => k) : -1)])) }) });
+      const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "submit", session_id: session?.id, answers: Object.fromEntries(qs.map((q) => [q.id, ans[q.id] ?? (q.type === "order" ? q.choices.map((_, k) => k) : q.type === "written" ? "" : -1)])) }) });
       const j = await r.json(); if (!r.ok) throw Error(j.error);
       setRes(j); setStage("result"); void lr.load();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
@@ -115,7 +115,13 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
               </div>
               <div className="mt-2 flex gap-1">{qs.map((x, k) => <button key={x.id} onClick={() => setI(k)} className={`h-1.5 flex-1 rounded-full ${k === i ? "bg-brand" : ans[x.id] != null ? "bg-brand/40" : "bg-surface2"}`} aria-label={`${k + 1}`} />)}</div>
               <p className="mt-4 text-[16px] font-semibold leading-snug">{tx(q.q)}</p>
-              {q.type === "order" ? (() => {
+              {q.type === "written" ? (
+                <div className="mt-3">
+                  <p className="text-[12px] text-muted mb-1.5">{L(`ข้อเขียน · ${q.points ?? 1} คะแนน — หัวหน้าจะตรวจและให้คะแนนภายหลัง`, `Written · ${q.points ?? 1} pts — your leader grades it later`, `问答 · ${q.points ?? 1} 分 — 组长稍后批改`)}</p>
+                  <textarea value={(ans[q.id] as string | undefined) ?? ""} onChange={(e) => setAns((a) => ({ ...a, [q.id]: e.target.value }))} rows={7} maxLength={4000} placeholder={L("พิมพ์คำตอบของคุณ…", "Type your answer…", "输入你的答案…")} className="w-full rounded-2xl border border-line bg-bg px-3.5 py-3 text-[13.5px] leading-relaxed" />
+                  <p className="mt-1 text-right text-[11px] text-muted tnum">{String(ans[q.id] ?? "").length}/4000</p>
+                </div>
+              ) : q.type === "order" ? (() => {
                 const cur = (ans[q.id] as number[] | undefined) ?? q.choices.map((_, k) => k);
                 const move = (from: number, to: number) => { if (to < 0 || to >= cur.length) return; const n = [...cur]; const [x] = n.splice(from, 1); n.splice(to, 0, x); setAns((a) => ({ ...a, [q.id]: n })); };
                 return (
@@ -150,17 +156,22 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
             <div>
               <div className={`rounded-2xl p-5 text-center ${res.passed ? "bg-ok/10" : "bg-warn/10"}`}>
                 {res.passed ? <Award size={34} className="mx-auto text-ok" /> : <RotateCcw size={30} className="mx-auto text-warn" />}
-                <p className="mt-2 text-[44px] font-black leading-none tnum">{Math.round(res.pct)}%</p>
+                {res.pending ? <p className="mt-2 text-[15px] font-semibold text-warn">⏳ {L("ส่งแล้ว — รอหัวหน้าตรวจข้อเขียน", "Submitted — waiting for your leader to grade the written answers", "已提交 — 等待组长批改问答题")}</p> : null}
+                <p className="mt-2 text-[44px] font-black leading-none tnum">{Math.round(res.pct)}%{res.pending ? <span className="text-[14px] font-semibold text-muted"> {L("(เฉพาะข้อตัวเลือก)", "(multiple choice only)", "（仅选择题）")}</span> : null}</p>
                 <p className="mt-1 text-[13px] tnum">{L(`ถูก ${res.score} จาก ${res.total} ข้อ`, `${res.score} of ${res.total} correct`, `答对 ${res.score}/${res.total} 题`)}</p>
                 {!res.passed && session?.relearn ? <button onClick={() => { onClose(); start(topicId, 0); }} className="mt-3 h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><BookOpen size={14} />{L("กลับไปเรียนบทนี้ใหม่ (ต้องเรียนก่อนสอบอีกครั้ง)", "Relearn the chapter (required before retrying)", "重新学习本章（重考前必须）")}</button> : null}
-                <p className={`mt-2 text-[14px] font-semibold ${res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}%${res.min_correct ? ` และถูก ≥${res.min_correct} ข้อ` : ""} 🎉`, `Passed (${res.pass_pct}%${res.min_correct ? `, ≥${res.min_correct} correct` : ""}) 🎉`, `已通过（${res.pass_pct}%${res.min_correct ? `，答对≥${res.min_correct}` : ""}）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}%${res.min_correct ? ` และถูกอย่างน้อย ${res.min_correct} ข้อ` : ""} ลองทบทวนแล้วทำใหม่`, `Not yet — need ${res.pass_pct}%${res.min_correct ? ` and ≥${res.min_correct} correct` : ""}. Review and retry`, `未通过 — 需 ${res.pass_pct}%${res.min_correct ? `且答对≥${res.min_correct}` : ""}，复习后再试`)}</p>
+                {res.pending ? <p className="mt-2 text-[12.5px] text-muted">{L("คะแนนรวมและผ่าน/ไม่ผ่าน จะขึ้นในหน้าการเรียนของฉันเมื่อหัวหน้าตรวจเสร็จ", "Your final score and pass/fail appear in My learning once graded", "批改完成后，总分与是否通过将显示在「我的学习」")}</p> : null}
+                <p className={`mt-2 text-[14px] font-semibold ${res.pending ? "hidden" : res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}%${res.min_correct ? ` และถูก ≥${res.min_correct} ข้อ` : ""} 🎉`, `Passed (${res.pass_pct}%${res.min_correct ? `, ≥${res.min_correct} correct` : ""}) 🎉`, `已通过（${res.pass_pct}%${res.min_correct ? `，答对≥${res.min_correct}` : ""}）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}%${res.min_correct ? ` และถูกอย่างน้อย ${res.min_correct} ข้อ` : ""} ลองทบทวนแล้วทำใหม่`, `Not yet — need ${res.pass_pct}%${res.min_correct ? ` and ≥${res.min_correct} correct` : ""}. Review and retry`, `未通过 — 需 ${res.pass_pct}%${res.min_correct ? `且答对≥${res.min_correct}` : ""}，复习后再试`)}</p>
               </div>
               <p className="mt-5 mb-2 text-[12.5px] font-semibold text-muted">{L("เฉลยรายข้อ", "Answer review", "逐题解析")}</p>
               <div className="space-y-2.5">
                 {res.review.map((r, k) => (
                   <div key={r.id} className={`rounded-2xl border p-3.5 ${r.correct ? "border-ok/30" : "border-danger/30"}`}>
                     <p className="text-[13.5px] font-semibold flex gap-2">{r.correct ? <Check size={16} className="text-ok shrink-0 mt-0.5" /> : <XCircle size={16} className="text-danger shrink-0 mt-0.5" />}<span>{k + 1}. {tx(r.q)}</span></p>
-                    {r.type === "order" ? <>
+                    {r.type === "written" ? <>
+                      <p className="mt-1.5 text-[12.5px] whitespace-pre-wrap rounded-xl bg-surface2/60 px-3 py-2">{r.written || L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p>
+                      <p className="mt-1 text-[12px] text-warn">⏳ {L(`รอหัวหน้าตรวจ (${r.max ?? 1} คะแนน)`, `Waiting for your leader to grade (${r.max ?? 1} pts)`, `等待组长批改（${r.max ?? 1} 分）`)}</p>
+                    </> : r.type === "order" ? <>
                       {!r.correct && r.picked_order?.length ? <div className="mt-1.5 text-[12.5px] text-danger"><p>{L("ลำดับที่คุณเรียง", "Your order", "你的顺序")}:</p><ol className="list-decimal pl-5">{r.picked_order.map((o) => <li key={o}>{tx(r.choices[o])}</li>)}</ol></div> : null}
                       <div className="mt-1 text-[12.5px] text-ok"><p>{L("ลำดับที่ถูก", "Correct order", "正确顺序")}:</p><ol className="list-decimal pl-5">{r.choices.map((c, o) => <li key={o}>{tx(c)}</li>)}</ol></div>
                     </> : <>

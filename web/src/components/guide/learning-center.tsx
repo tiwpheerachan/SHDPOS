@@ -67,7 +67,7 @@ function PersonSearch({ actions, exclude, roleL, autoFocus }: { actions: (p: Fou
 type Member = { group_id: string; person_key: string; role: "leader" | "member" };
 type Group = { id: string; name: string; description: string | null; brand_id: string | null; active: boolean; members: Member[]; canEdit: boolean; isLeader: boolean };
 type Assignment = { id?: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean; question_count: number | null; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice?: boolean; topic_rules?: Record<string, { pass_pct?: number | null; min_correct?: number | null }> };
-type CQ = { id?: string; topic_id: string; group_id: string | null; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
+type CQ = { id?: string; topic_id: string; group_id: string | null; type?: "single" | "written"; points?: number; rubric?: T3 | null; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
 type Share = { token: string; group_id: string | null; title: string | null; expires_at: string | null; created_at: string; created_by: string | null };
 type Admin = { groups: Group[]; report: Report; assignments: Assignment[]; questions: CQ[]; people: Person[]; shares: Share[]; manageAll: boolean; owner: boolean; brandScope: string[] | null; qcount: Record<string, { builtin: number; custom: number }> };
 
@@ -82,7 +82,8 @@ function useTx() {
 export function LearningCenter() {
   const { L, locale } = useI18n();
   const lr = useLearning();
-  const [tab, setTab] = useState<"me" | "team" | "assign" | "bank" | "groups">(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); return (["me", "team", "assign", "bank", "groups"].includes(t ?? "") ? t : "me") as "me"; } catch { return "me"; } });
+  const [tab, setTab] = useState<"me" | "team" | "review" | "assign" | "bank" | "groups">(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); return (["me", "team", "review", "assign", "bank", "groups"].includes(t ?? "") ? t : "me") as "me"; } catch { return "me"; } });
+
   const setT = (t: typeof tab) => { setTab(t); try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
   const [group, setGroup] = useState("all");
   const [d, setD] = useState<Admin | null>(null), [err, setErr] = useState(""), [tick, setTick] = useState(0);
@@ -94,6 +95,9 @@ export function LearningCenter() {
     return () => { alive = false; };
   }, [lr.canAdmin, tab, group, tick]);
   const reload = () => setTick((x) => x + 1);
+  // จำนวนข้อเขียนรอตรวจ (ตัวเลขแดงบนแท็บ)
+  const [toReview, setToReview] = useState(0);
+  useEffect(() => { if (!lr.canAdmin) return; void fetch("/api/guide?kind=reviews&status=pending", { cache: "no-store" }).then((r) => r.json()).then((j) => setToReview((j.items ?? []).length)).catch(() => {}); }, [lr.canAdmin, tick]);
   const roleL = (r: string) => (ROLE_LABEL[r as EmployeeRole] ? ROLE_LABEL[r as EmployeeRole][locale] : r || "—");
   const tabBtn = (k: typeof tab, icon: React.ReactNode, t: string) => <button onClick={() => setT(k)} className={`h-9 px-3.5 rounded-xl text-[13px] inline-flex items-center gap-1.5 ${tab === k ? "bg-brand text-white shadow-sm font-semibold" : "text-muted hover:bg-surface2"}`}>{icon}{t}</button>;
   const visGroups = d?.groups ?? [];
@@ -111,6 +115,7 @@ export function LearningCenter() {
           <span data-guide="learn-tab-me" className="inline-flex">{tabBtn("me", <BookOpen size={14} />, L("การเรียนของฉัน", "My learning", "我的学习"))}</span>
           {lr.canAdmin ? <>
             <span data-guide="learn-tab-team" className="inline-flex">{tabBtn("team", <Users size={14} />, L("ความคืบหน้าทีม", "Team progress", "团队进度"))}</span>
+            <span data-guide="learn-tab-review" className="relative inline-flex">{tabBtn("review", <Pencil size={14} />, L("ตรวจข้อเขียน", "Grade written", "批改问答"))}{toReview ? <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold grid place-items-center tnum">{toReview}</span> : null}</span>
             <span data-guide="learn-tab-assign" className="inline-flex">{tabBtn("assign", <CalendarClock size={14} />, L("กำหนดการเรียน", "Assign chapters", "分配章节"))}</span>
             <span data-guide="learn-tab-bank" className="inline-flex">{tabBtn("bank", <ClipboardCheck size={14} />, L("ข้อสอบ", "Questions", "试题"))}</span>
             <span data-guide="learn-tab-groups" className="inline-flex">{tabBtn("groups", <Crown size={14} />, L("กลุ่ม & สมาชิก", "Groups & members", "小组与成员"))}</span>
@@ -126,6 +131,7 @@ export function LearningCenter() {
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-3 py-2">{err}</p> : null}
       {tab === "me" ? <MyLearning /> : null}
       {d && tab === "team" ? <Team d={d} group={group} roleL={roleL} onChanged={reload} /> : null}
+      {d && tab === "review" ? <Reviews group={group} roleL={roleL} onChanged={reload} /> : null}
       {d && tab === "assign" ? <Assignments d={d} group={group} roleL={roleL} onSaved={reload} /> : null}
       {d && tab === "bank" ? <Bank d={d} group={group} onSaved={reload} /> : null}
       {d && tab === "groups" ? <Groups d={d} roleL={roleL} onSaved={reload} /> : null}
@@ -162,6 +168,7 @@ function MyLearning() {
               {s.best ? <span className="px-2 py-0.5 rounded-full bg-surface2">{L(`สอบ ${s.best.attempts} ครั้ง`, `${s.best.attempts} attempts`, `${s.best.attempts} 次`)}</span> : null}
               {s.due ? <span className={`px-2 py-0.5 rounded-full ${s.overdue ? "bg-danger/12 text-danger" : "bg-surface2"}`}><Clock size={10} className="inline mr-0.5" />{L("ภายใน", "Due", "截止")} {fmtD(s.due)}</span> : null}
               {s.needPractice ? <span className={`px-2 py-0.5 rounded-full ${s.practiced ? "bg-ok/12 text-ok" : "bg-surface2"}`}><Dumbbell size={10} className="inline mr-0.5" />{s.practice != null ? L(`ฝึกทำ ${Math.round(s.practice)}%`, `Practice ${Math.round(s.practice)}%`, `练习 ${Math.round(s.practice)}%`) : L("ยังไม่ฝึกทำ", "Practice pending", "未练习")}</span> : null}
+              {lr.pending[s.id] ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">⏳ {L("รอหัวหน้าตรวจข้อเขียน", "Waiting for leader to grade", "等待组长批改")}</span> : null}
               {s.relearn ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">{L("ไม่ผ่าน — ต้องเรียนใหม่ก่อนสอบ", "Failed — relearn before retrying", "未通过 — 需重学后再考")}</span> : null}
             </div>
             {!s.learned ? <div className="mt-2 flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${s.stepPct}%` }} /></div><span className="text-[10.5px] text-muted tnum">{L(`เรียนไป ${s.stepPct}%`, `${s.stepPct}% through`, `已学 ${s.stepPct}%`)}</span></div> : null}
@@ -184,6 +191,20 @@ function MyLearning() {
       {ids.length ? <div className="grid gap-2 lg:grid-cols-2" data-guide="learn-my-required">{sts.sort((a, b) => Number(a.done) - Number(b.done) || Number(b.overdue) - Number(a.overdue)).map(card)}</div>
         : <div className="rounded-2xl border border-dashed border-line p-8 text-center text-[13px] text-muted">{L("ยังไม่มีบทที่ถูกกำหนดให้เรียน — เปิดปุ่ม \"คู่มือ\" เพื่อเรียนเรื่องที่สนใจได้เลย", "Nothing assigned yet — open the Guide button to learn anything you like", "暂无必修 — 可通过「指南」按钮自由学习")}</div>}
       {lr.upcoming.length ? <p className="text-[12.5px] text-muted">{L("จะเริ่มเร็ว ๆ นี้", "Starting soon", "即将开始")}: {lr.upcoming.map((u) => `${u.title} (${fmtD(u.start_date)})`).join(" · ")}</p> : null}
+      {lr.reviewed.length ? (
+        <div className="space-y-2" data-guide="learn-my-feedback">
+          <p className="text-[13.5px] font-semibold">{L("ผลตรวจข้อเขียนจากหัวหน้า", "Written answers graded by your leader", "组长批改结果")}</p>
+          {lr.reviewed.slice(0, 6).map((r) => (
+            <details key={r.attempt_id} className="rounded-2xl border border-line bg-surface p-3.5">
+              <summary className="cursor-pointer flex flex-wrap items-center gap-2 text-[13px]"><span className="font-semibold flex-1">{tx(topicById(r.topic_id)?.title)}</span><span className={`tnum font-bold ${r.passed ? "text-ok" : "text-warn"}`}>{Math.round(r.pct)}%</span><span className="text-[11.5px] text-muted">{r.passed ? L("ผ่าน", "Passed", "通过") : L("ไม่ผ่าน", "Not passed", "未通过")} · {L("ตรวจโดย", "by", "批改人")} {r.grader ?? "—"}</span></summary>
+              <div className="mt-2 space-y-2">{r.items.map((w, i) => (
+                <div key={i} className="rounded-xl bg-surface2/50 px-3 py-2 text-[12.5px]">
+                  <p className="font-medium">✍️ {tx(w.q)}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-muted">{w.answer || "—"}</p>
+                  <p className="mt-1"><b className="tnum">{w.points ?? "—"}/{w.max}</b>{w.comment ? <span className="ml-2">💬 {w.comment}</span> : null}</p>
+                </div>))}</div>
+            </details>))}
+        </div>) : null}
       <AllTopics required={ids} go={go} />
     </div>
   );
@@ -315,6 +336,68 @@ function PersonDrawer({ r, groups, roleL, onClose }: { r: ReportRow; groups: Gro
       </div>
     </Drawer>
   );
+}
+
+// ── ตรวจข้อเขียน ────────────────────────────────────────────────
+type RvItem = { id: string; person_key: string; display: string; avatar: string | null; title: string | null; branch: string; topic_id: string; score: number; total: number; pct: number; pass_pct: number; min_correct: number | null; passed: boolean; status: string; points: number; max_points: number; grader_name: string | null; graded_at: string | null; created_at: string;
+  written: { id: string; q: T3; answer: string; max: number; rubric: T3 | null; points: number | null; comment: string | null }[] };
+function Reviews({ group, roleL, onChanged }: { group: string; roleL: (r: string) => string; onChanged: () => void }) {
+  const { L, locale } = useI18n();
+  const tx = useTx();
+  const [st, setSt] = useState<"pending" | "graded">("pending"), [items, setItems] = useState<RvItem[] | null>(null), [tick, setTick] = useState(0);
+  useEffect(() => { setItems(null); void fetch(`/api/guide?kind=reviews&status=${st}&group=${encodeURIComponent(group)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setItems(j.items ?? [])).catch(() => setItems([])); }, [st, group, tick]);
+  const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
+  void roleL;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{(["pending", "graded"] as const).map((v) => <button key={v} onClick={() => setSt(v)} className={`h-8 px-3 rounded-[10px] text-[12.5px] ${st === v ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{v === "pending" ? L("รอตรวจ", "To grade", "待批改") : L("ตรวจแล้ว (แก้คะแนนย้อนหลังได้)", "Graded (editable)", "已批改（可修改）")}</button>)}</div>
+        <p className="text-[12px] text-muted flex-1">{L("อ่านคำตอบ เทียบกับแนวคำตอบ ให้คะแนน + คอมเมนต์ แล้วกด \"ส่งคะแนน\" — คะแนนจะขึ้นให้พนักงานทันที", "Read the answer, compare with the marking guide, score + comment, then \"Send score\" — it shows to the learner right away", "阅读答案、对照参考答案打分并评语，点「发送分数」后学员立即可见")}</p>
+      </div>
+      {!items ? <Loader2 size={16} className="animate-spin text-muted" /> : !items.length ? <div className="rounded-2xl border border-dashed border-line p-10 text-center text-[13px] text-muted">{st === "pending" ? L("ไม่มีข้อเขียนรอตรวจ 🎉", "Nothing to grade 🎉", "暂无待批改 🎉") : L("ยังไม่มีที่ตรวจแล้ว", "Nothing graded yet", "暂无已批改")}</div> : null}
+      <div className="space-y-3">{(items ?? []).map((it) => <ReviewCard key={it.id} it={it} tx={tx} fmt={fmt} onDone={() => { setTick((x) => x + 1); onChanged(); }} />)}</div>
+    </div>);
+}
+function ReviewCard({ it, tx, fmt, onDone }: { it: RvItem; tx: (t: T3 | null | undefined) => string; fmt: (s: string | null) => string; onDone: () => void }) {
+  const { L } = useI18n();
+  const [g, setG] = useState<Record<string, { points: string; comment: string }>>(() => Object.fromEntries(it.written.map((w) => [w.id, { points: w.points == null ? "" : String(w.points), comment: w.comment ?? "" }])));
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [res, setRes] = useState<{ pct: number; passed: boolean; status: string } | null>(null);
+  const auto = it.status === "pending" ? Number(it.points) : Number(it.points) - it.written.reduce((s, w) => s + (w.points ?? 0), 0);
+  const wSum = it.written.reduce((s, w) => s + (Number(g[w.id]?.points) || 0), 0);
+  const preview = Math.round(((auto + wSum) / Math.max(1, Number(it.max_points))) * 1000) / 10;
+  const allSet = it.written.every((w) => g[w.id]?.points !== "");
+  const send = async () => {
+    setBusy(true); setErr("");
+    try { const j = await post({ action: "review_grade", attempt_id: it.id, grades: Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { points: v.points === "" ? null : Number(v.points), comment: v.comment }])) }); setRes(j); onDone(); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4" data-guide="learn-review-card">
+      <div className="flex flex-wrap items-center gap-3">
+        <Face src={it.avatar} name={it.display} />
+        <div className="min-w-0 flex-1"><p className="text-[14px] font-semibold truncate">{it.display}</p><p className="text-[11.5px] text-muted truncate">{[it.title, it.branch].filter(Boolean).join(" · ")}</p></div>
+        <div className="text-right"><p className="text-[13px] font-semibold">{tx(topicById(it.topic_id)?.title)}</p><p className="text-[11.5px] text-muted">{L("ส่งเมื่อ", "Submitted", "提交于")} {fmt(it.created_at)}{it.graded_at ? ` · ${L("ตรวจโดย", "graded by", "批改人")} ${it.grader_name ?? ""} ${fmt(it.graded_at)}` : ""}</p></div>
+      </div>
+      <p className="mt-2 text-[12px] text-muted">{L(`ข้อตัวเลือกได้ ${auto} คะแนน · ข้อเขียน ${it.written.length} ข้อ · คะแนนเต็มทั้งชุด ${it.max_points} · เกณฑ์ผ่าน ${it.pass_pct}%${it.min_correct ? ` + ถูก ≥${it.min_correct} ข้อ` : ""}`, `Multiple choice ${auto} pts · ${it.written.length} written · total ${it.max_points} · pass ${it.pass_pct}%${it.min_correct ? ` + ≥${it.min_correct} correct` : ""}`, `选择题 ${auto} 分 · 问答 ${it.written.length} 题 · 满分 ${it.max_points} · 及格 ${it.pass_pct}%`)}</p>
+      <div className="mt-3 space-y-3">{it.written.map((w, i) => (
+        <div key={w.id} className="rounded-xl border border-line p-3">
+          <p className="text-[13.5px] font-semibold">✍️ {i + 1}. {tx(w.q)} <span className="text-[11.5px] font-normal text-muted">({L(`เต็ม ${w.max}`, `max ${w.max}`, `满分 ${w.max}`)})</span></p>
+          {tx(w.rubric) ? <p className="mt-1 text-[12px] text-muted">📝 {L("แนวคำตอบ", "Marking guide", "参考答案")}: {tx(w.rubric)}</p> : null}
+          <p className="mt-2 text-[13px] whitespace-pre-wrap rounded-xl bg-surface2/60 px-3 py-2.5 leading-relaxed">{w.answer || <span className="text-muted">{L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</span>}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <label className="text-[12.5px] inline-flex items-center gap-1.5">{L("คะแนน", "Score", "得分")}<input type="number" min={0} max={w.max} step={0.5} value={g[w.id]?.points ?? ""} onChange={(e) => setG((x) => ({ ...x, [w.id]: { ...x[w.id], points: e.target.value } }))} className="w-20 h-9 rounded-lg border border-line bg-bg px-2 text-right tnum" />/ {w.max}</label>
+            <div className="flex gap-1">{[0, Math.round(w.max / 2 * 2) / 2, w.max].filter((v, k, a) => a.indexOf(v) === k).map((v) => <button key={v} onClick={() => setG((x) => ({ ...x, [w.id]: { ...x[w.id], points: String(v) } }))} className="h-8 px-2 rounded-lg border border-line text-[11.5px] tnum">{v}</button>)}</div>
+            <input value={g[w.id]?.comment ?? ""} onChange={(e) => setG((x) => ({ ...x, [w.id]: { ...x[w.id], comment: e.target.value } }))} placeholder={L("คอมเมนต์ถึงพนักงาน (ไม่บังคับ)", "Comment to the learner (optional)", "给学员的评语（可选）")} className="flex-1 min-w-[200px] h-9 rounded-lg border border-line bg-bg px-2.5 text-[12.5px]" />
+          </div>
+        </div>))}</div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-[13px]">{L("คะแนนรวม", "Total", "总分")}: <b className="tnum">{preview}%</b> <span className={`text-[12px] ${preview >= it.pass_pct ? "text-ok" : "text-warn"}`}>{allSet ? (preview >= it.pass_pct ? L("→ ผ่าน", "→ pass", "→ 通过") : L("→ ไม่ผ่าน", "→ fail", "→ 未通过")) : ""}</span></span>
+        {err ? <span className="text-[12px] text-danger">{err}</span> : null}
+        {res ? <span className="text-[12px] text-ok">✓ {L(`ส่งคะแนนแล้ว ${res.pct}% ${res.passed ? "ผ่าน" : res.status === "final" ? "ไม่ผ่าน" : "(ยังตรวจไม่ครบ)"}`, `Sent ${res.pct}% ${res.passed ? "pass" : res.status === "final" ? "fail" : "(incomplete)"}`, `已发送 ${res.pct}%`)}</span> : null}
+        <span className="flex-1" />
+        <button onClick={() => void send()} disabled={busy} data-guide="learn-review-send" className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}{it.status === "final" ? L("แก้คะแนน & ส่งใหม่", "Update & resend", "修改并重新发送") : L("ส่งคะแนน", "Send score", "发送分数")}</button>
+      </div>
+    </div>);
 }
 
 // ── กำหนดการเรียน ─────────────────────────────────────────────────
@@ -494,7 +577,11 @@ function Bank({ d, group, onSaved }: { d: Admin; group: string; onSaved: () => v
   const refresh = () => { setTick((x) => x + 1); onSaved(); };
   const groupsT = [...new Set(GUIDE_TOPICS.map((t) => t.group))];
   const canEdit = (q: CQ) => (q.group_id ? editable.some((g) => g.id === q.group_id) : d.manageAll);
-  const qcard = (q: { q: T3; choices: T3[]; answer: number; explain: T3 | null }, tag: React.ReactNode, actions?: React.ReactNode, dim?: boolean) => (
+  const qcard = (q: { q: T3; choices: T3[]; answer: number; explain: T3 | null; type?: string; points?: number; rubric?: T3 | null }, tag: React.ReactNode, actions?: React.ReactNode, dim?: boolean) => q.type === "written" ? (
+    <div className={`rounded-2xl border border-line bg-surface p-3.5 ${dim ? "opacity-55" : ""}`}>
+      <div className="flex items-start gap-2"><p className="text-[13.5px] font-semibold flex-1">✍️ {tx(q.q)}</p><span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn text-[10.5px]">{L(`ข้อเขียน · ${q.points ?? 1} คะแนน`, `Written · ${q.points ?? 1} pts`, `问答 · ${q.points ?? 1} 分`)}</span>{tag}{actions}</div>
+      {tx(q.rubric) ? <p className="mt-2 text-[12px] text-muted">📝 {L("แนวคำตอบ", "Marking guide", "参考答案")}: {tx(q.rubric)}</p> : null}
+    </div>) : (
     <div className={`rounded-2xl border border-line bg-surface p-3.5 ${dim ? "opacity-55" : ""}`}>
       <div className="flex items-start gap-2"><p className="text-[13.5px] font-semibold flex-1">{tx(q.q)}</p>{tag}{actions}</div>
       <ul className="mt-2 space-y-1">{q.choices.map((c, k) => <li key={k} className={`text-[12.5px] flex gap-2 ${k === q.answer ? "text-ok font-medium" : "text-ink/80"}`}><span className="w-4">{"ABCDE"[k]}.</span><span>{tx(c)}</span>{k === q.answer ? <Check size={13} className="mt-0.5" /> : null}</li>)}</ul>
@@ -532,14 +619,22 @@ function QuestionDrawer({ q, groups, onClose, onSave }: { q: CQ; groups: { id: s
   const [f, setF] = useState<CQ>(() => ({ ...q, explain: q.explain ?? ["", "", ""] })), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const t3 = (v: T3, on: (v: T3) => void, ph: string) => (
     <div className="grid gap-1.5">{(["TH", "EN", "中文"] as const).map((lng, i) => <div key={lng} className="flex items-center gap-2"><span className="w-9 text-[10.5px] font-semibold text-muted">{lng}</span><input value={v[i]} onChange={(e) => { const n = [...v] as unknown as [string, string, string]; n[i] = e.target.value; on(n); }} placeholder={i === 0 ? ph : L("ไม่ใส่ = ใช้ภาษาไทยแทน", "optional", "可选")} className="flex-1 h-9 rounded-lg border border-line bg-surface px-2.5 text-[12.5px]" /></div>)}</div>);
-  const save = async () => { setBusy(true); setErr(""); try { await onSave({ ...f, group_id: f.group_id || null, choices: f.choices.filter((c) => c[0].trim()) }); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
+  const written = f.type === "written";
+  const save = async () => { setBusy(true); setErr(""); try { await onSave({ ...f, group_id: f.group_id || null, choices: written ? [] : f.choices.filter((c) => c[0].trim()) }); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } };
   return (
     <Drawer open onClose={onClose} width="lg" title={q.id ? L("แก้ข้อสอบ", "Edit question", "编辑试题") : L("เพิ่มข้อสอบ", "Add question", "添加试题")} subtitle={tx(topicById(f.topic_id)?.title)}
       footer={<div className="flex items-center gap-2 w-full">{err ? <p className="text-[12px] text-danger flex-1">{err}</p> : <span className="flex-1" />}<button onClick={onClose} className="h-10 px-4 rounded-xl border border-line text-[13px]">{L("ยกเลิก", "Cancel", "取消")}</button><button onClick={() => void save()} disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{L("บันทึก", "Save", "保存")}</button></div>}>
       <div className="p-5 space-y-5">
         <div><p className="text-[12px] font-semibold text-muted mb-1.5">{L("ใช้กับ", "Applies to", "适用于")}</p><select value={f.group_id ?? ""} onChange={(e) => setF({ ...f, group_id: e.target.value || null })} className="w-full h-10 rounded-xl border border-line bg-surface px-2.5 text-[13px]">{groups.map((g) => <option key={g.id} value={g.id}>{g.id ? `${L("กลุ่ม", "Group", "小组")}: ${g.name}` : g.name}</option>)}</select></div>
-        <div><p className="text-[12px] font-semibold text-muted mb-1.5">{L("คำถาม", "Question", "问题")}</p>{t3(f.q, (v) => setF({ ...f, q: v }), L("พิมพ์คำถาม", "Question", "问题"))}</div>
-        <div>
+        <div data-guide="learn-q-type">
+          <p className="text-[12px] font-semibold text-muted mb-1.5">{L("ชนิดข้อสอบ", "Question type", "题型")}</p>
+          <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{(["single", "written"] as const).map((t) => <button key={t} onClick={() => setF({ ...f, type: t, points: f.points ?? 5, choices: t === "single" && !f.choices.length ? [["", "", ""], ["", "", ""], ["", "", ""], ["", "", ""]] : f.choices })} className={`h-9 px-3.5 rounded-[10px] text-[12.5px] ${(f.type ?? "single") === t ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{t === "single" ? L("ตัวเลือก (ตรวจอัตโนมัติ)", "Multiple choice (auto)", "选择题（自动）") : L("ข้อเขียน (หัวหน้าตรวจ)", "Written (leader grades)", "问答题（组长批改）")}</button>)}</div>
+        </div>
+        <div><p className="text-[12px] font-semibold text-muted mb-1.5">{written ? L("คำถาม / โจทย์ให้เขียนตอบ", "Question / writing prompt", "题目/作答要求") : L("คำถาม", "Question", "问题")}</p>{t3(f.q, (v) => setF({ ...f, q: v }), written ? L("เช่น อธิบายขั้นตอนรับคืนสินค้าที่ชำรุด", "e.g. Explain how to take back a damaged item", "如：说明退回损坏商品的步骤") : L("พิมพ์คำถาม", "Question", "问题"))}</div>
+        {written ? <>
+          <div><p className="text-[12px] font-semibold text-muted mb-1.5">{L("คะแนนเต็มข้อนี้", "Points for this question", "本题满分")}</p><input type="number" min={1} max={20} value={f.points ?? 5} onChange={(e) => setF({ ...f, points: Number(e.target.value) })} className="w-28 h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" /><p className="mt-1 text-[11.5px] text-muted">{L("ข้อตัวเลือกมีค่าข้อละ 1 คะแนน · ข้อเขียนให้คะแนนได้ 0 ถึงคะแนนเต็ม (ครึ่งคะแนนได้)", "Multiple choice = 1 point each · written can score 0 to max (halves allowed)", "选择题每题1分 · 问答题 0 至满分（可半分）")}</p></div>
+          <div><p className="text-[12px] font-semibold text-muted mb-1.5">{L("แนวคำตอบ / เกณฑ์ให้คะแนน (ผู้ตรวจเห็นคนเดียว)", "Model answer / marking guide (graders only)", "参考答案/评分标准（仅批改者可见）")}</p>{t3(f.rubric ?? ["", "", ""], (v) => setF({ ...f, rubric: v }), L("เช่น ต้องมี: ตรวจสภาพ · สแกน SN · แจ้งหัวหน้า (ข้อละ 1–2 คะแนน)", "e.g. must mention: check condition · scan SN · notify supervisor", "如：须包含 检查状况·扫描SN·通知主管"))}</div>
+        </> : <div>
           <p className="text-[12px] font-semibold text-muted mb-1.5">{L("ตัวเลือก (กดวงกลม = คำตอบที่ถูก)", "Choices (circle = correct answer)", "选项（圆圈 = 正确答案）")}</p>
           <div className="space-y-3">{f.choices.map((c, k) => (
             <div key={k} className={`rounded-xl border p-2.5 ${f.answer === k ? "border-ok bg-ok/5" : "border-line"}`}>
@@ -547,8 +642,8 @@ function QuestionDrawer({ q, groups, onClose, onSave }: { q: CQ; groups: { id: s
               {t3(c, (v) => setF({ ...f, choices: f.choices.map((x, j) => (j === k ? v : x)) }), L(`ตัวเลือก ${"ABCDE"[k]}`, `Choice ${"ABCDE"[k]}`, `选项 ${"ABCDE"[k]}`))}
             </div>))}</div>
           {f.choices.length < 5 ? <button onClick={() => setF({ ...f, choices: [...f.choices, ["", "", ""]] })} className="mt-2 h-8 px-3 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Plus size={12} />{L("เพิ่มตัวเลือก", "Add choice", "添加选项")}</button> : null}
-        </div>
-        <div><p className="text-[12px] font-semibold text-muted mb-1.5">{L("เฉลย / เหตุผล (แสดงหลังส่งคำตอบ)", "Explanation (shown after submitting)", "解析（提交后显示）")}</p>{t3(f.explain ?? ["", "", ""], (v) => setF({ ...f, explain: v }), L("ทำไมข้อนี้ถูก", "Why it's correct", "为何正确"))}</div>
+        </div>}
+        <div><p className="text-[12px] font-semibold text-muted mb-1.5">{written ? L("คำอธิบายหลังตรวจ (ผู้สอบเห็นหลังได้คะแนน)", "Note shown to the learner after grading", "批改后给学员的说明") : L("เฉลย / เหตุผล (แสดงหลังส่งคำตอบ)", "Explanation (shown after submitting)", "解析（提交后显示）")}</p>{t3(f.explain ?? ["", "", ""], (v) => setF({ ...f, explain: v }), L("ทำไมข้อนี้ถูก", "Why it's correct", "为何正确"))}</div>
         <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{L("เปิดใช้ในการสอบ", "Use in quizzes", "用于测验")}</label>
       </div>
     </Drawer>

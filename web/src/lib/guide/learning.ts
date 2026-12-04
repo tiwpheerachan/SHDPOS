@@ -11,19 +11,21 @@ type S = {
   groups: { id: string; name: string; role: "leader" | "member" }[]; upcoming: { id: string; title: string; start_date: string | null; topics: number }[];
   progress: Record<string, Progress>; best: Record<string, Best>; required: Required[]; qcount: Record<string, number>;
   rules: Record<string, { pass_pct: number; min_correct: number | null; question_count: number | null }>;
+  pending: Record<string, number>;
+  reviewed: { attempt_id: string; topic_id: string; pct: number; points: number; max_points: number; passed: boolean; grader: string | null; graded_at: string; items: { q: [string, string, string]; answer: string; points: number | null; max: number; comment: string | null }[] }[];
   quizTopic: string | null; practiceId: string | null;
   openPractice: (id: string | null) => void;
   load: () => Promise<void>;
   openQuiz: (topic: string | null) => void;
 };
 export const useLearning = create<S>((set) => ({
-  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], rules: {}, progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceId: null,
+  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], rules: {}, pending: {}, reviewed: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceId: null,
   load: async () => {
     try {
       const r = await fetch("/api/guide?kind=me", { cache: "no-store" });
       if (!r.ok) { set({ loaded: true, online: false }); return; }
       const j = await r.json();
-      set({ loaded: true, online: true, manage: !!j.manage, canAdmin: !!j.canAdmin, groups: j.groups ?? [], upcoming: j.upcoming ?? [], required: j.required ?? [], best: j.best ?? {}, qcount: j.qcount ?? {}, rules: j.rules ?? {},
+      set({ loaded: true, online: true, manage: !!j.manage, canAdmin: !!j.canAdmin, groups: j.groups ?? [], upcoming: j.upcoming ?? [], required: j.required ?? [], best: j.best ?? {}, qcount: j.qcount ?? {}, rules: j.rules ?? {}, pending: j.pending ?? {}, reviewed: j.reviewed ?? [],
         progress: Object.fromEntries((j.progress ?? []).map((p: Progress) => [p.topic_id, p])) });
     } catch { set({ loaded: true, online: false }); }
   },

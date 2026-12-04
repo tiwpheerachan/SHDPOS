@@ -21,7 +21,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isSameOrigin } from "@/lib/server/same-origin";
-import { allAssignments, appliesTo, groupReport, listPeople, meets, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
+import { allAssignments, appliesTo, gradeAttempt, groupReport, listPeople, meets, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
@@ -56,11 +56,18 @@ export async function GET(req: NextRequest) {
     if (kind === "me") {
       const [prog, att, assigns] = await Promise.all([
         sb.from("guide_progress").select("topic_id,status,last_step,steps,views,started_at,completed_at,updated_at").eq("person_key", me.key),
-        sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds").eq("person_key", me.key).order("created_at", { ascending: false }).limit(500),
+        sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds,status,written,points,max_points,grader_name,graded_at").eq("person_key", me.key).order("created_at", { ascending: false }).limit(500),
         allAssignments(sb),
       ]);
       const best: Record<string, { pct: number; passed: boolean; at: string; attempts: number; attempt_id: string; last_pct: number; last_at: string }> = {};
+      // ข้อเขียนที่รอหัวหน้าตรวจ (ยังไม่นับคะแนน) + ผลตรวจล่าสุดพร้อมคอมเมนต์
+      const pending: Record<string, number> = {};
+      const reviewed: { attempt_id: string; topic_id: string; pct: number; points: number; max_points: number; passed: boolean; grader: string | null; graded_at: string; items: { q: unknown; answer: string; points: number | null; max: number; comment: string | null }[] }[] = [];
       for (const a of att.data ?? []) {
+        if (a.status === "pending") { pending[a.topic_id as string] = (pending[a.topic_id as string] ?? 0) + 1; continue; }
+        if (a.graded_at && reviewed.length < 20) reviewed.push({ attempt_id: a.id as string, topic_id: a.topic_id as string, pct: Number(a.pct), points: Number(a.points), max_points: Number(a.max_points), passed: !!a.passed, grader: (a.grader_name as string) ?? null, graded_at: a.graded_at as string, items: ((a.written ?? []) as { q: unknown; answer: string; points: number | null; max: number; comment: string | null }[]).map((w) => ({ q: w.q, answer: w.answer, points: w.points, max: w.max, comment: w.comment })) });
+      }
+      for (const a of (att.data ?? []).filter((x) => x.status !== "pending")) {
         const t = a.topic_id as string, b = best[t], pct = Number(a.pct);
         if (!b) best[t] = { pct, passed: !!a.passed, at: a.created_at as string, attempts: 1, attempt_id: a.id as string, last_pct: pct, last_at: a.created_at as string };
         else { b.attempts++; b.passed ||= !!a.passed; if (pct > b.pct) Object.assign(b, { pct, at: a.created_at, attempt_id: a.id }); }
@@ -75,7 +82,7 @@ export async function GET(req: NextRequest) {
       for (const t of reqTopics) { const st = settingsFor(mine, t); const b = best[t]; if (b) b.passed = (att.data ?? []).some((x) => x.topic_id === t && meets(st, Number(x.pct), Number(x.score), Number(x.total))); }
       const gname = new Map(scope.groups.map((g) => [g.id, g.name]));
       return reply({
-        person: me, progress: prog.data ?? [], best, qcount, rules,
+        person: me, progress: prog.data ?? [], best, qcount, rules, pending, reviewed,
         required: mine.map((a) => ({ id: a.id, title: a.title, group: a.group_id ? gname.get(a.group_id) ?? null : null, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, require_practice: a.require_practice, start_date: a.start_date, due_date: a.due_date, time_limit_min: a.time_limit_min, max_attempts: a.max_attempts, relearn_on_fail: a.relearn_on_fail, question_count: a.question_count })),
         upcoming: mineAll.filter((a) => !started(a)).map((a) => ({ id: a.id, title: a.title, start_date: a.start_date, topics: a.topics.length })),
         groups: scope.groups.filter((g) => scope.memberOf.has(g.id)).map((g) => ({ id: g.id, name: g.name, role: scope.led.has(g.id) ? "leader" : "member" })),
@@ -134,6 +141,17 @@ export async function GET(req: NextRequest) {
       }
       return reply({ items: [...items.values()].slice(0, 40) });
     }
+    if (kind === "reviews") {
+      // ข้อเขียนให้ตรวจ: คนในกลุ่มที่ดูแล (เจ้าของ/ผู้ดูแลไม่จำกัดแบรนด์ = ทุกคน) · status=pending (รอตรวจ) | graded (ตรวจแล้ว แก้ย้อนหลังได้)
+      const want = sp.get("status") === "graded" ? "graded" : "pending";
+      let q = sb.from("guide_attempts").select("id,person_key,person_name,topic_id,score,total,pct,pass_pct,min_correct,passed,status,points,max_points,written,grader_name,graded_at,created_at").eq("kind", "quiz").neq("written", "[]").order("created_at", { ascending: want === "pending" }).limit(300);
+      q = want === "pending" ? q.eq("status", "pending") : q.eq("status", "final").not("graded_at", "is", null);
+      const r = await q; if (r.error) throw Error(r.error.message);
+      const all = scope.owner || (scope.manageAll && !scope.brandScope);
+      const allowed = new Set(scope.members.filter((m) => m.role === "member" && groupIds.includes(m.group_id)).map((m) => m.person_key));
+      const people = new Map((await listPeople(sb)).map((p) => [p.key, p]));
+      return reply({ items: (r.data ?? []).filter((x) => all || allowed.has(x.person_key as string)).map((x) => ({ ...x, avatar: people.get(x.person_key as string)?.avatar ?? null, title: people.get(x.person_key as string)?.title ?? null, branch: people.get(x.person_key as string)?.branch ?? "", display: people.get(x.person_key as string)?.name ?? x.person_name })) });
+    }
     if (kind === "attempts") {
       const person = (sp.get("person") ?? "").toLowerCase();
       const allowed = scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
@@ -145,7 +163,7 @@ export async function GET(req: NextRequest) {
     if (kind === "questions") {
       const topic = sp.get("topic") ?? "";
       if (!topicById(topic)) return reply({ error: "ไม่พบบทนี้" }, 404);
-      const r = await sb.from("guide_questions").select("id,topic_id,group_id,q,choices,answer,explain,active,created_by,created_at").eq("topic_id", topic).order("created_at");
+      const r = await sb.from("guide_questions").select("id,topic_id,group_id,type,points,rubric,q,choices,answer,explain,active,created_by,created_at").eq("topic_id", topic).order("created_at");
       return reply({ builtin: builtinQuestions(topic), custom: (r.data ?? []).filter((q) => (q.group_id ? scope.visible.has(q.group_id as string) : true)) });
     }
     return reply({ error: "kind ไม่ถูกต้อง" }, 400);
@@ -191,7 +209,7 @@ export async function POST(req: NextRequest) {
     if (action === "submit") {
       const sid = String(body.session_id ?? "");
       if (!UUID.test(sid)) return reply({ error: "รอบสอบไม่ถูกต้อง" }, 400);
-      const answers = body.answers && typeof body.answers === "object" ? (body.answers as Record<string, number | number[]>) : {};
+      const answers = body.answers && typeof body.answers === "object" ? (body.answers as Record<string, number | number[] | string>) : {};
       const r = await submitSession(sb, me.key, me.name, sid, answers, [...scope.memberOf]);
       if ("error" in r) return reply({ error: r.error }, r.status);
       return reply(r);
@@ -221,6 +239,22 @@ export async function POST(req: NextRequest) {
     }
 
     if (!scope.manageAll && !scope.led.size) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
+
+    // ── ตรวจข้อเขียน ──
+    if (action === "review_grade") {
+      const id = String(body.attempt_id ?? "");
+      if (!UUID.test(id)) return reply({ error: "ผลสอบไม่ถูกต้อง" }, 400);
+      const a = await sb.from("guide_attempts").select("person_key").eq("id", id).maybeSingle();
+      if (!a.data) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
+      const pk = a.data.person_key as string;
+      const ok = scope.owner || (scope.manageAll && !scope.brandScope) || scope.members.some((m) => m.person_key === pk && m.role === "member" && scope.visible.has(m.group_id));
+      if (!ok) return reply({ error: "ไม่มีสิทธิ์ตรวจของคนนี้ (ต้องเป็นหัวหน้ากลุ่มของเขา)" }, 403);
+      if (pk === me.key && !scope.owner) return reply({ error: "ตรวจคำตอบของตัวเองไม่ได้" }, 403);
+      const grades = body.grades && typeof body.grades === "object" ? (body.grades as Record<string, { points?: unknown; comment?: unknown }>) : {};
+      const r = await gradeAttempt(sb, id, grades, { key: me.key, name: me.name });
+      if ("error" in r) return reply({ error: r.error }, r.status as number);
+      return reply(r);
+    }
 
     // ── กลุ่ม & สมาชิก ──
     if (action === "group_save") {
@@ -303,11 +337,13 @@ export async function POST(req: NextRequest) {
       if (!scope.canManageGroup(gid)) return reply({ error: gid ? "ไม่มีสิทธิ์เพิ่มข้อสอบให้กลุ่มนี้" : "ข้อสอบระดับบริษัทเพิ่มได้เฉพาะผู้มีสิทธิ์จัดการการเรียน" }, 403);
       if (q.id) { const old = await sb.from("guide_questions").select("group_id").eq("id", q.id).maybeSingle(); if (!old.data || !scope.canManageGroup((old.data.group_id as string) ?? null)) return reply({ error: "ไม่มีสิทธิ์แก้ข้อนี้" }, 403); }
       if (!topicById(String(q.topic_id ?? ""))) return reply({ error: "เลือกบท" }, 400);
-      const choices = Array.isArray(q.choices) ? q.choices.filter(T3OK).map(clip) : [];
-      if (!T3OK(q.q) || choices.length < 2 || choices.length > 5) return reply({ error: "กรอกคำถามและตัวเลือก 2–5 ข้อ (ภาษาไทยจำเป็น)" }, 400);
-      const answer = Number(q.answer);
-      if (!Number.isInteger(answer) || answer < 0 || answer >= choices.length) return reply({ error: "เลือกคำตอบที่ถูก" }, 400);
-      const row = { topic_id: String(q.topic_id), group_id: gid, q: clip(q.q), choices, answer, explain: T3OK(q.explain) ? clip(q.explain) : null, active: q.active !== false, updated_at: new Date().toISOString() };
+      const written = q.type === "written";
+      const choices = written ? [] : Array.isArray(q.choices) ? q.choices.filter(T3OK).map(clip) : [];
+      if (!T3OK(q.q)) return reply({ error: "กรอกคำถาม (ภาษาไทยจำเป็น)" }, 400);
+      if (!written && (choices.length < 2 || choices.length > 5)) return reply({ error: "กรอกตัวเลือก 2–5 ข้อ" }, 400);
+      const answer = written ? 0 : Number(q.answer);
+      if (!written && (!Number.isInteger(answer) || answer < 0 || answer >= choices.length)) return reply({ error: "เลือกคำตอบที่ถูก" }, 400);
+      const row = { topic_id: String(q.topic_id), group_id: gid, type: written ? "written" : "single", points: written ? int(q.points, 1, 20) ?? 5 : 1, rubric: written && T3OK(q.rubric) ? clip(q.rubric) : null, q: clip(q.q), choices, answer, explain: T3OK(q.explain) ? clip(q.explain) : null, active: q.active !== false, updated_at: new Date().toISOString() };
       const r = q.id ? await sb.from("guide_questions").update(row).eq("id", q.id).select("id").single() : await sb.from("guide_questions").insert({ ...row, created_by: by }).select("id").single();
       if (r.error) throw Error(r.error.message);
       return reply({ ok: true, id: r.data.id });
