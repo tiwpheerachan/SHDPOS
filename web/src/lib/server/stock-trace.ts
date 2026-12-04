@@ -285,32 +285,34 @@ export async function serialRegister(sb: SB, scope: string[] | null, opt: { stat
   return { groups: [...groups.values()].sort((a, b) => a.branch_code.localeCompare(b.branch_code) || a.sku.localeCompare(b.sku)) };
 }
 
-/** ทะเบียน SN ชั้นที่ 1: สรุปรายสินค้า — จำนวน SN แยกสถานะ + สาขาที่มี SN อยู่ + เทียบยอดคงเหลือ */
+/** สินค้า & SN ชั้นที่ 1: ทุกสินค้าที่มีสต๊อก/เคยมี SN — คงเหลือ · พร้อมขาย · รายสาขา · SN แยกสถานะ · ต่าง */
 export async function snProducts(sb: SB, scope: string[] | null) {
-  const sers = await pageAll<{ product_id: string; status: string; branch_id: string | null; updated_at: string }>((f, t) => {
-    let q = sb.from("serials").select("product_id,status,branch_id,updated_at").order("product_id").order("serial_no").range(f, t);
-    if (scope) q = q.in("branch_id", scope);
-    return q;
-  });
-  const pids = [...new Set(sers.map((s) => s.product_id))];
-  const [prods, levels] = await Promise.all([
-    pids.length ? pageAll<{ id: string; sku: string; name_th: string; image_url: string | null; brand_id: string | null }>((f, t) => sb.from("products").select("id,sku,name_th,image_url,brand_id").in("id", pids.slice(0, 3000)).order("id").range(f, t)) : Promise.resolve([]),
-    pids.length ? pageAll<{ product_id: string; branch_id: string; qty_on_hand: number }>((f, t) => { let q = sb.from("stock_levels").select("product_id,branch_id,qty_on_hand").in("product_id", pids.slice(0, 3000)).order("product_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }) : Promise.resolve([]),
+  const [sers, levels] = await Promise.all([
+    pageAll<{ product_id: string; status: string; branch_id: string | null; updated_at: string }>((f, t) => { let q = sb.from("serials").select("product_id,status,branch_id,updated_at").order("product_id").order("serial_no").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
+    pageAll<{ product_id: string; branch_id: string; qty_on_hand: number; qty_otwo: number; qty_reserved: number; qty_reserved_order: number; qty_quarantine: number; qty_held: number; updated_at: string }>((f, t) => { let q = sb.from("stock_levels").select("product_id,branch_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held,updated_at").neq("qty_on_hand", 0).order("product_id").order("branch_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
   ]);
+  const pids = [...new Set([...sers.map((s) => s.product_id), ...levels.map((l) => l.product_id)])];
+  const prods = pids.length ? await pageAll<{ id: string; sku: string; name_th: string; image_url: string | null; brand_id: string | null; track_serial: boolean }>((f, t) => sb.from("products").select("id,sku,name_th,image_url,brand_id,track_serial").in("id", pids.slice(0, 5000)).order("id").range(f, t)) : [];
   const brands = new Map(((await sb.from("brands").select("id,name")).data ?? []).map((b) => [b.id as string, b.name as string]));
-  const bids = [...new Set(sers.map((s) => s.branch_id).filter(Boolean) as string[])];
+  const bids = [...new Set([...sers.map((s) => s.branch_id), ...levels.map((l) => l.branch_id)].filter(Boolean) as string[])];
   const code = new Map(((bids.length ? (await sb.from("branches").select("id,code").in("id", bids)).data : []) ?? []).map((b) => [b.id as string, b.code as string]));
   const P = new Map(prods.map((p) => [p.id, p]));
+  const SG = new Map<string, typeof sers>(); for (const x of sers) { const a = SG.get(x.product_id); if (a) a.push(x); else SG.set(x.product_id, [x]); }
+  const LG = new Map<string, typeof levels>(); for (const x of levels) { const a = LG.get(x.product_id); if (a) a.push(x); else LG.set(x.product_id, [x]); }
   const HERE = ["in_stock", "reserved", "defective"];
   const rows = pids.map((pid) => {
-    const S = sers.filter((s) => s.product_id === pid), p = P.get(pid);
+    const S = SG.get(pid) ?? [], Lv = LG.get(pid) ?? [], p = P.get(pid);
     const cnt = (st: string) => S.filter((s) => s.status === st).length;
-    const here = S.filter((s) => HERE.includes(s.status));
-    const at = [...new Set(here.map((s) => (s.branch_id ? code.get(s.branch_id) ?? "" : "")).filter(Boolean))].sort();
-    const onHand = levels.filter((l) => l.product_id === pid).reduce((s, l) => s + Number(l.qty_on_hand), 0);
-    return { product_id: pid, sku: p?.sku ?? "", name: p?.name_th ?? "", image_url: p?.image_url ?? null, brand: p?.brand_id ? brands.get(p.brand_id) ?? "" : "",
+    const here = S.filter((s) => HERE.includes(s.status)).length;
+    const onHand = Lv.reduce((s, l) => s + Number(l.qty_on_hand), 0);
+    const avail = Lv.reduce((s, l) => s + Math.max(0, Number(l.qty_on_hand) + Number(l.qty_otwo || 0) - Number(l.qty_reserved || 0) - Number(l.qty_reserved_order || 0) - Number(l.qty_quarantine || 0) - Number(l.qty_held || 0)), 0);
+    const track = !!p?.track_serial || S.length > 0;
+    const times = [...S.map((s) => s.updated_at), ...Lv.map((l) => l.updated_at)];
+    return { product_id: pid, sku: p?.sku ?? "", name: p?.name_th ?? "", image_url: p?.image_url ?? null, brand: p?.brand_id ? brands.get(p.brand_id) ?? "" : "", track_serial: track,
+      on_hand: onHand, available: avail, quarantine: Lv.reduce((s, l) => s + Number(l.qty_quarantine || 0), 0), stock_branches: Lv.map((l) => ({ id: l.branch_id, code: code.get(l.branch_id) ?? "", qty: Number(l.qty_on_hand) })).sort((a, b) => b.qty - a.qty),
       total: S.length, in_stock: cnt("in_stock"), reserved: cnt("reserved"), defective: cnt("defective"), sold: cnt("sold"), transferred: cnt("transferred"), returned: cnt("returned"),
-      here: here.length, on_hand: onHand, diff: onHand - here.length, branches: at, last_move: S.reduce<string | null>((m, s) => (!m || s.updated_at > m ? s.updated_at : m), null) };
-  }).sort((a, b) => a.sku.localeCompare(b.sku));
+      here, diff: track ? onHand - here : 0, branches: [...new Set(Lv.filter((l) => Number(l.qty_on_hand) > 0).map((l) => code.get(l.branch_id) ?? ""))].filter(Boolean).sort(),
+      last_move: times.reduce<string | null>((m, t) => (!m || t > m ? t : m), null) };
+  }).sort((a, b) => b.on_hand - a.on_hand || a.sku.localeCompare(b.sku));
   return { rows };
 }

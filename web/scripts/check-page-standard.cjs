@@ -19,7 +19,7 @@ const CHECKS = {
   padding: /p-4 sm:p-6|p-3 sm:p-5/,
   views: /PageViews|viewsReport=|SheetViewTabs|DashboardView|\/api\/admin\/ai-dashboards/,
   share: /ShareCenter|PageViews|viewsReport=|SheetViewTabs|DashboardView|ExportShareBar/,
-  drill: /SalesDrill|LoyaltyDrill|DrillDrawer|onDrill|DashboardView|setDetailId\(|setOpenId\(|setDetail\(|setExpanded\(|setReconKey\(/, // กดเจาะ/กดแถวดูรายละเอียดที่มา
+  drill: /SalesDrill|LoyaltyDrill|DrillDrawer|onDrill|DashboardView|setDetailId\(|setOpenId\(|setDetail\(|setExpanded\(|setReconKey\(|setTrace\(/, // กดเจาะ/กดแถวดูรายละเอียดที่มา
   excel: /downloadExcel|ExportShareBar|exportXlsx|\.xls/,
   i18n: /\bL\(|\btr\(|\bt\.[a-z]/,
 };

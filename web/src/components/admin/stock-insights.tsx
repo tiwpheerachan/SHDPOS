@@ -7,7 +7,7 @@
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, Legend, ReferenceLine } from "recharts";
-import { ShieldCheck, ShieldAlert, Loader2, Download, Search, ArrowUpRight, ArrowDownRight, Package, Store, BookOpen, X, RefreshCw, Lightbulb, ScanLine, Calculator } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Loader2, Download, Search, ArrowUpRight, ArrowDownRight, Package, Store, BookOpen, X, RefreshCw, Lightbulb, Calculator } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt, formatTHB } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -274,7 +274,7 @@ export function StockLedger({ branch, branchesById, initial, tick }: { branch: s
 }
 
 /** หน้าสต๊อก: แท็บ + ตัวกรองร่วม (สาขา/ช่วงวัน) */
-export function StockTabs({ tab, setTab, branches, productsView }: { tab: string; setTab: (t: string) => void; branches: { id: string; code: string; name: string; name_th: string | null }[]; productsView: React.ReactNode }) {
+export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: string) => void; branches: { id: string; code: string; name: string; name_th: string | null }[] }) {
   const { L, locale } = useI18n();
   const [branch, setBranch] = useState(""), [days, setDays] = useState(30), [tick, setTick] = useState(0);
   const [ledgerInit, setLedgerInit] = useState<{ product?: { id: string; label: string }; type?: string } | undefined>(undefined), [lkey, setLkey] = useState(0);
@@ -302,7 +302,7 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
           snapshot={() => snap.current} onApply={(v) => { if (v.tab) setTab(v.tab); setBranch(v.branch ?? ""); setDays([7, 30, 90].includes(Number(v.days)) ? Number(v.days) : 30); }} />
         <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
           {tabBtn("overview", <ShieldCheck size={14} />, L("ภาพรวม", "Overview", "概览"))}{tabBtn("branches", <Store size={14} />, L("รายสาขา", "By branch", "按门店"))}
-          {tabBtn("products", <Package size={14} />, L("รายสินค้า", "By product", "按商品"))}{tabBtn("ledger", <BookOpen size={14} />, L("สมุดเข้า-ออก", "In/out ledger", "进出流水"))}{tabBtn("serials", <ScanLine size={14} />, L("ทะเบียน SN", "Serial register", "SN登记"))}{tabBtn("advice", <Lightbulb size={14} />, L("คำแนะนำ & แจ้งเตือน", "Advice & alerts", "建议与提醒"))}
+          {tabBtn("products", <Package size={14} />, L("สินค้า & SN", "Products & serials", "商品与SN"))}{tabBtn("ledger", <BookOpen size={14} />, L("สมุดเข้า-ออก", "In/out ledger", "进出流水"))}{tabBtn("advice", <Lightbulb size={14} />, L("คำแนะนำ & แจ้งเตือน", "Advice & alerts", "建议与提醒"))}
         </div>
         {tab !== "products" ? <>
           {tab !== "branches" ? <select value={branch} onChange={(e) => setBranch(e.target.value)} className={`h-9 px-2.5 rounded-xl border text-[12.5px] max-w-[240px] ${branch ? "border-brand/40 bg-brand/5" : "border-line bg-surface"}`}>
@@ -320,8 +320,7 @@ export function StockTabs({ tab, setTab, branches, productsView }: { tab: string
         : tab === "branches" ? <StockBranches days={days} tick={tick} onPick={(id) => setTrace({ kind: "branch", id, label: byId.get(id) })} />
         : tab === "ledger" ? <StockLedger key={lkey} branch={branch} branchesById={byId} initial={ledgerInit} tick={tick} />
         : tab === "advice" ? <StockAdvice branch={branch} tick={tick} onTrace={setTrace} />
-        : tab === "serials" ? <StockSerials branch={branch} tick={tick} onTrace={setTrace} />
-        : productsView}
+        : <StockSerials branch={branch} tick={tick} onTrace={setTrace} />}
       {trace ? <StockTraceDrawer target={trace} onClose={() => setTrace(null)} onLedger={openLedger} /> : null}
       {costOpen ? <CostImportDrawer onClose={() => setCostOpen(false)} onDone={() => setTick((x) => x + 1)} /> : null}
     </div>
