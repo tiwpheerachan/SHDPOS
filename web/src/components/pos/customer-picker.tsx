@@ -196,7 +196,7 @@ export function CustomerPicker({
       <div className="cxp-scrim" onClick={onClose} />
       <div className="cxp-sheet cxp-grow">
         <div className="cxp-grip" />
-        <button className="cxp-x" onClick={onClose} aria-label={L("ปิด", "Close", "关闭")}><X size={17} /></button>
+        <button data-guide="pos-customer-close" className="cxp-x" onClick={onClose} aria-label={L("ปิด", "Close", "关闭")}><X size={17} /></button>
 
         <div className="cxp-head">
           <div className="cxp-title">{mode === "create" ? L("ลูกค้าใหม่", "New customer", "新客户") : L("เลือกลูกค้า", "Select customer", "选择客户")}</div>
@@ -261,28 +261,28 @@ export function CustomerPicker({
           <>
             <div className="cxp-form cxp-grow" style={{ overflowY: "auto" }}>
               <div className="cxp-field">
-                <input className="cxp-inp" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={L("ชื่อลูกค้า *", "Customer name *", "客户姓名 *")} />
+                <input data-guide="pos-cust-new-name" className="cxp-inp" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={L("ชื่อลูกค้า *", "Customer name *", "客户姓名 *")} />
               </div>
               <div className="cxp-field">
                 <Phone size={16} className="cxp-inp-ic" />
-                <input className="cxp-inp cxp-inp2" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder={L("เบอร์โทร", "Phone", "电话")} inputMode="tel" />
+                <input data-guide="pos-cust-new-phone" className="cxp-inp cxp-inp2" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder={L("เบอร์โทร", "Phone", "电话")} inputMode="tel" />
               </div>
               <div className="cxp-field">
-                <input className="cxp-inp" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder={L("อีเมล (ไม่บังคับ)", "Email (optional)", "邮箱(选填)")} inputMode="email" />
+                <input data-guide="pos-cust-new-email" className="cxp-inp" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder={L("อีเมล (ไม่บังคับ)", "Email (optional)", "邮箱(选填)")} inputMode="email" />
               </div>
-              <label className="cxp-field" style={{ display: "block" }}>
+              <label data-guide="pos-cust-new-birthday" className="cxp-field" style={{ display: "block" }}>
                 <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, opacity: 0.7, margin: "0 0 4px 4px" }}><Cake size={13} />{L("วันเกิด (ไม่บังคับ · รับแต้มพิเศษวันเกิด)", "Birthday (optional · birthday points)", "生日(选填·生日积分)")}</span>
                 <input className="cxp-inp" type="date" min="1900-01-01" max={today} value={form.birth_date} onChange={(e) => setForm({ ...form, birth_date: e.target.value })} />
                 {!birthOk ? <span style={{ color: "#dc2626", fontSize: 12, marginLeft: 4 }}>{L("วันเกิดไม่ถูกต้อง", "Invalid birthday", "生日无效")}</span> : null}
               </label>
               <div className="cxp-field">
                 <IdCard size={16} className="cxp-inp-ic" />
-                <input className="cxp-inp cxp-inp2" value={form.tax_id} onChange={(e) => setForm({ ...form, tax_id: e.target.value })} placeholder={L("เลขผู้เสียภาษี (ไม่บังคับ)", "Tax ID (optional)", "纳税人识别号(选填)")} inputMode="numeric" />
+                <input data-guide="pos-cust-new-taxid" className="cxp-inp cxp-inp2" value={form.tax_id} onChange={(e) => setForm({ ...form, tax_id: e.target.value })} placeholder={L("เลขผู้เสียภาษี (ไม่บังคับ)", "Tax ID (optional)", "纳税人识别号(选填)")} inputMode="numeric" />
               </div>
             </div>
             <div className="cxp-foot">
               <button className="cxp-btn cxp-btn-ghost" onClick={() => setMode("search")}>{L("ย้อนกลับ", "Back", "返回")}</button>
-              <button className="cxp-btn cxp-btn-primary" disabled={!form.name.trim() || !birthOk || saving} onClick={submitCreate}>
+              <button data-guide="pos-cust-new-save" className="cxp-btn cxp-btn-primary" disabled={!form.name.trim() || !birthOk || saving} onClick={submitCreate}>
                 {saving ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
                 {L("บันทึกและเลือก", "Save & select", "保存并选择")}
               </button>

@@ -591,10 +591,10 @@ export function PriceDialog({ itemKey, title, initialPosIds, posProducts, branch
                 {reason ? <p className="text-[12px] text-muted">{L("เหตุผล/หมายเหตุ", "Reason/note", "原因/备注")}: {reason}</p> : null}
                 {conflicts.length ? <p className="text-[12px] text-warn">{L(`ทับกับโปร ${conflicts.length} รายการ (ดูรายละเอียดก่อนหน้า)`, `Overlaps ${conflicts.length} promo(s)`, `与 ${conflicts.length} 个促销重叠`)}</p> : null}
               </div>
-              <label className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />{L("ตรวจแล้ว ถูกต้อง — บันทึกและเก็บประวัติการตั้งราคานี้", "Checked — save and log this change", "已确认 — 保存并记录")}</label>
+              <label data-guide="price-dlg-ack" className="flex items-center gap-2 text-[13px] cursor-pointer"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />{L("ตรวจแล้ว ถูกต้อง — บันทึกและเก็บประวัติการตั้งราคานี้", "Checked — save and log this change", "已确认 — 保存并记录")}</label>
               <div className="flex items-center gap-2">
                 <button onClick={() => setStep("form")} disabled={busy} className="h-10 px-4 rounded-xl border border-line text-[13px] inline-flex items-center gap-1.5"><ChevronLeft size={15} />{L("กลับไปแก้", "Back", "返回")}</button>
-                <button onClick={() => void submit()} disabled={!ack || busy} className="ml-auto h-10 px-5 rounded-xl bg-brand text-brandInk text-[13.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}{L("ยืนยันตั้งราคา", "Confirm", "确认定价")}</button>
+                <button data-guide="price-dlg-submit" onClick={() => void submit()} disabled={!ack || busy} className="ml-auto h-10 px-5 rounded-xl bg-brand text-brandInk text-[13.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}{L("ยืนยันตั้งราคา", "Confirm", "确认定价")}</button>
               </div>
             </section>
           </div>

@@ -358,7 +358,7 @@ export default function AiAssistantPage() {
         <div className="flex items-center gap-2">
           <div data-guide="ai-canvas" className="inline-flex rounded-xl bg-surface2 p-0.5 text-[12.5px]">
             <button onClick={() => setCanvas("dash")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "dash" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><LayoutGrid size={13} />{L("แดชบอร์ด", "Dashboard", "仪表盘")}</button>
-            <button onClick={() => setCanvas("grid")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "grid" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><Table2 size={13} />{L("ตารางข้อมูล (แบบ Excel)", "Data table (Excel-like)", "数据表")}</button>
+            <button data-guide="ai-canvas-grid" onClick={() => setCanvas("grid")} className={`h-8 px-3 rounded-[10px] inline-flex items-center gap-1.5 transition ${canvas === "grid" ? "bg-surface shadow-sm font-medium" : "text-muted hover:text-ink"}`}><Table2 size={13} />{L("ตารางข้อมูล (แบบ Excel)", "Data table (Excel-like)", "数据表")}</button>
           </div>
           <span className="text-[11px] text-muted hidden sm:inline">{canvas === "grid" ? L("ค้นหา/กรองรายคอลัมน์ · เรียง · ซ่อนคอลัมน์ · Excel", "Search/filter per column · sort · hide · Excel", "按列搜索/筛选 · 排序 · 隐藏 · Excel") : ""}</span>
         </div>

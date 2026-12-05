@@ -56,7 +56,7 @@ export function ViewsMenu({ report, current, onApply }: { report: string; curren
   return (
     <>
       <Menu icon={<Bookmark size={15} />} label={tr("มุมมอง", "Views", "视图")} open={open} setOpen={setOpen} wide>
-        <Item icon={<Save size={15} />} title={tr("บันทึกมุมมองนี้", "Save this view", "保存此视图")} sub={tr("เก็บตัวกรอง ช่วงวันที่ และแท็บที่เปิดอยู่", "Keeps filters, date range and open tab", "保存筛选、日期范围和当前标签页")} onClick={() => { setOpen(false); setSaveOpen(true); }} />
+        <div data-guide="views-save"><Item icon={<Save size={15} />} title={tr("บันทึกมุมมองนี้", "Save this view", "保存此视图")} sub={tr("เก็บตัวกรอง ช่วงวันที่ และแท็บที่เปิดอยู่", "Keeps filters, date range and open tab", "保存筛选、日期范围和当前标签页")} onClick={() => { setOpen(false); setSaveOpen(true); }} /></div>
         <div className="border-t border-line my-1" />
         {views === null ? <p className="text-xs text-muted px-3 py-2 flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{tr("กำลังโหลด…", "Loading…", "加载中…")}</p> : !views.length ? <p className="text-xs text-muted px-3 py-2">{tr("ยังไม่มีมุมมองที่บันทึก", "No saved views yet", "暂无已保存的视图")}</p> : null}
         {[[tr("ของฉัน", "Mine", "我的"), mine], [tr("ทีมแชร์ให้", "Shared by team", "团队共享"), team]].map(([label, list]) => (list as View[]).length ? (
@@ -75,10 +75,10 @@ export function ViewsMenu({ report, current, onApply }: { report: string; curren
         ) : null)}
       </Menu>
       <Modal open={saveOpen} onClose={() => setSaveOpen(false)} title={tr("บันทึกมุมมอง", "Save view", "保存视图")} size="sm"
-        footer={<><Button variant="ghost" onClick={() => setSaveOpen(false)}>{tr("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!name.trim()} onClick={() => void save()}>{tr("บันทึก", "Save", "保存")}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setSaveOpen(false)}>{tr("ยกเลิก", "Cancel", "取消")}</Button><Button data-guide="views-save-btn" variant="primary" loading={busy} disabled={!name.trim()} onClick={() => void save()}>{tr("บันทึก", "Save", "保存")}</Button></>}>
         <div className="space-y-3">
-          <Field label={tr("ชื่อมุมมอง", "View name", "视图名称")}><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("เช่น ยอดเดือนนี้ · แบรนด์ Dreame", "e.g. This month · Dreame brand", "例如 本月销售 · Dreame 品牌")} /></Field>
-          <label className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
+          <Field label={tr("ชื่อมุมมอง", "View name", "视图名称")}><Input data-guide="views-save-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("เช่น ยอดเดือนนี้ · แบรนด์ Dreame", "e.g. This month · Dreame brand", "例如 本月销售 · Dreame 品牌")} /></Field>
+          <label data-guide="views-save-share" className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
             <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} className="mt-0.5 accent-[rgb(var(--c-brand))]" />
             <span><span className="text-sm font-medium">{tr("แชร์ให้ทีม", "Share with team", "与团队共享")}</span><span className="block text-[11px] text-muted">{tr("ทุกคนที่มีสิทธิ์ดูรายงานเปิดมุมมองนี้ได้ (แต่ละคนเห็นข้อมูลตามสิทธิ์สาขาของตัวเอง)", "Anyone with report access can open this view (each sees data per their own branch access)", "有报表权限的人都可打开此视图（各自按门店权限查看数据）")}</span></span>
           </label>

@@ -261,7 +261,7 @@ export default function ReturnsPage() {
       <IntegrationNotice kind="return" />
       {order ? (
         <div className="p-4 sm:p-6 grid lg:grid-cols-[1fr_400px] gap-4 items-start">
-          <Card>
+          <Card data-guide="pos-return-items">
             <CardHeader title={order.order_no} subtitle={new Date(order.created_at).toLocaleString(locale === "th" ? "th-TH" : "en-US")} right={<Badge tone="neutral">{formatTHB(order.grand_total)}</Badge>} />
             <Table>
               <thead><tr><Th align="center"> </Th><Th>{t.admin.products}</Th><Th align="center">{t.common.qty}</Th><Th>{t.returns.condition}</Th><Th align="right">{t.common.amount}</Th></tr></thead>
@@ -299,12 +299,12 @@ export default function ReturnsPage() {
           </Card>
 
           <Card data-guide="pos-return-form" className="p-4 space-y-4 lg:sticky lg:top-4">
-            <div>
+            <div data-guide="pos-return-type">
               <label className="label">{t.common.action}</label>
               <Segmented value={type} onChange={setType} options={[{ value: "refund", label: t.returns.refund }, { value: "exchange", label: t.returns.exchange }, { value: "claim", label: t.returns.claim }]} />
             </div>
-            <Field label={t.returns.reason}><Select value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map((r) => <option key={r.code} value={r.code}>{reasonLabel(r.code)}</option>)}</Select></Field>
-            <Field label={t.common.note}><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <Field label={t.returns.reason}><Select data-guide="pos-return-reason" value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map((r) => <option key={r.code} value={r.code}>{reasonLabel(r.code)}</option>)}</Select></Field>
+            <Field label={t.common.note}><Input data-guide="pos-return-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
 
             {type === "exchange" ? (
               <div className="rounded-xl border border-line p-3 space-y-2">

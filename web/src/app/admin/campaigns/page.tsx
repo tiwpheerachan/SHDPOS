@@ -271,7 +271,7 @@ export default function AdminCampaignsPage() {
 
       <span data-guide="promo-tabs" className="inline-flex"><Segmented value={tab} onChange={(v) => setTab(v as "manage" | "usage")} options={[
         { value: "manage", label: L("จัดการแคมเปญ", "Manage", "管理") },
-        { value: "usage", label: L("วิเคราะห์การใช้งาน", "Usage analytics", "使用分析") },
+        { value: "usage", label: <span data-guide="promo-tab-usage">{L("วิเคราะห์การใช้งาน", "Usage analytics", "使用分析")}</span> },
       ]} /></span>
 
       {tab === "usage" ? <CouponAnalytics initialCampaign={usageCampaign} /> : loading ? (

@@ -179,7 +179,7 @@ export function BulkActivateDrawer({ rows, brands, categories, canPrice, onClose
               <button onClick={() => setActivate(true)} className={`h-8 px-3 rounded-[10px] ${activate ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L("เปิดขายทันที", "Enable now", "立即上架")}</button>
               <button onClick={() => setActivate(false)} className={`h-8 px-3 rounded-[10px] ${!activate ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L("บันทึกการตรวจ (ยังไม่เปิด)", "Save review only", "仅保存")}</button>
             </div>
-            <button onClick={() => void run()} disabled={busy || reason.trim().length < 3 || !(activate ? ready.length : picked.length)} className="h-9 px-4 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
+            <button data-guide="prod-activate-go" onClick={() => void run()} disabled={busy || reason.trim().length < 3 || !(activate ? ready.length : picked.length)} className="h-9 px-4 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">
               {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
               {busy && prog ? `${formatInt(prog.done)}/${formatInt(prog.total)}` : activate ? L(`เปิดขาย ${formatInt(ready.length)} รายการที่พร้อม`, `Enable ${formatInt(ready.length)} ready`, `上架 ${formatInt(ready.length)} 项`) : L(`บันทึก ${formatInt(picked.length)} รายการ`, `Save ${formatInt(picked.length)}`, `保存 ${formatInt(picked.length)}`)}
             </button>

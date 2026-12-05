@@ -183,9 +183,9 @@ export function CountLive() {
       </div>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title={L("เปิดรอบนับใหม่", "New count", "新建盘点")} size="lg"
-        footer={<><Button variant="ghost" onClick={() => setCreateOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy === "create"} disabled={form.scope_type === "products" && !form.product_ids.length} onClick={() => void create()}>{L("เริ่มนับ", "Start", "开始")}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCreateOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button data-guide="pos-count-create" variant="primary" loading={busy === "create"} disabled={form.scope_type === "products" && !form.product_ids.length} onClick={() => void create()}>{L("เริ่มนับ", "Start", "开始")}</Button></>}>
         <div className="space-y-4">
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div data-guide="pos-count-scope" className="grid sm:grid-cols-2 gap-3">
             <Field label={L("ขอบเขตสินค้า", "Scope", "范围")}>
               <Select value={form.scope_type} onChange={(e) => setForm({ ...form, scope_type: e.target.value })}>
                 {Object.entries(SCOPE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -207,7 +207,7 @@ export function CountLive() {
           ) : null}
           {form.scope_type === "opening" ? <p className="rounded-xl bg-brand/5 border border-brand/25 px-3 py-2 text-[12px]">{L("นับเปิดระบบ = นับสินค้าทุกตัว (รวมที่ยอดในระบบเป็น 0) เพื่อตั้งยอดยกมา", "Opening count includes every product to set opening balances.", "开业盘点包含所有商品")}</p> : null}
 
-          <div>
+          <div data-guide="pos-count-mode">
             <p className="text-xs font-medium mb-1.5">{L("ระหว่างนับ ทำอย่างไรกับการขาย/รับ/โอน", "Movements during the count", "盘点期间库存变动")}</p>
             <div className="grid sm:grid-cols-2 gap-2">
               {([["freeze", L("ล็อกสต๊อก (Freeze)", "Freeze", "冻结"), L("สินค้าในรอบนี้ห้ามขาย/รับ/โอน จนกว่าจะอนุมัติหรือยกเลิกรอบ — แม่นที่สุด แนะนำสำหรับสินค้า SN", "Block sales/receipts/transfers of these SKUs until approved or cancelled.", "冻结至审批")],
@@ -220,7 +220,7 @@ export function CountLive() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-line p-3 space-y-2">
+          <div data-guide="pos-count-thr" className="rounded-xl border border-line p-3 space-y-2">
             <p className="text-xs font-medium">{L("เกณฑ์ต้องนับซ้ำ (ผลต่างเกินค่าใดค่าหนึ่ง)", "Recount when variance exceeds", "复盘阈值")}</p>
             <div className="grid grid-cols-3 gap-2">
               <Field label={L("จำนวน (ชิ้น)", "Qty", "数量")}><Input inputMode="decimal" value={form.thr_qty} onChange={(e) => setForm({ ...form, thr_qty: e.target.value.replace(/[^\d.]/g, "") })} /></Field>
@@ -232,7 +232,7 @@ export function CountLive() {
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">
-            <label className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
+            <label data-guide="pos-count-blind" className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
               <input type="checkbox" checked={form.blind} onChange={(e) => setForm({ ...form, blind: e.target.checked })} className="mt-0.5 accent-[rgb(var(--c-brand))]" />
               <span><span className="text-sm font-medium flex items-center gap-1.5"><EyeOff size={14} /> Blind count</span><span className="block text-[11px] text-muted">{L("ผู้นับไม่เห็นยอดในระบบจนกว่าจะส่งตรวจ", "Counters can't see system qty", "盘点人看不到系统数")}</span></span>
             </label>

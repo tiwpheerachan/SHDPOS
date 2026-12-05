@@ -286,7 +286,7 @@ export function PaymentModal({
                 <Input value={last4} maxLength={4} inputMode="numeric" onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))} />
               </Field>
               <Field label={t.payment.approvalCode}>
-                <Input value={approvalCode} onChange={(e) => setApprovalCode(e.target.value)} />
+                <Input data-guide="pos-pay-approval" value={approvalCode} onChange={(e) => setApprovalCode(e.target.value)} />
               </Field>
               {method === "installment" ? (
                 <Field label={t.payment.installmentMonths}>

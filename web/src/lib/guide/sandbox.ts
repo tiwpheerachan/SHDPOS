@@ -25,10 +25,21 @@ const hit = (what: string) => useSandbox.setState((s) => ({ hits: s.hits + 1, la
 // rpc ที่เป็น "อ่านอย่างเดียว" (ผ่านได้) — ชื่ออื่นทั้งหมดถูกกัน
 const READ_RPC = /(_overview|_calc|_insights|_drill|_stats|_list|_visible|_sales|_reminders|_people|_validate_coupon|_ledger|_daily|_history|_summary|_lookup_order|_login_by_pin|_search|_acl|_page|_positions|_all|_report|_capacity|_detail|_group|_wallet|_expiring|_tier|_bills)$/;
 // /api ที่ไม่ใช่ GET แต่ไม่บันทึกข้อมูลงาน (คู่มือ/AI/ล็อกอิน/ค้นหา/พรีวิว)
-const API_PASS = /^\/api\/(guide|ai|dev|auth|me|img)(\/|$)|\/(query|search|preview|report|lookup)(\/|$|\?)/;
+const API_PASS = /^\/api\/(ai|dev|auth|me|img)(\/|$)|\/(query|search|preview|report|lookup)(\/|$|\?)/;
 
-function blockedFetch(url: URL, method: string): boolean {
+// POST ที่เป็นการคำนวณ/พรีวิวล้วน (ไม่บันทึก) — ระบุด้วย action ในเนื้อ JSON
+const GUIDE_LEARNER = new Set(["progress", "begin", "submit", "practice_submit"]);
+const READ_ACTIONS = new Set(["simulate", "preview", "calc", "quote"]);
+function blockedFetch(url: URL, method: string, body?: unknown): boolean {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  if (typeof body === "string" && url.origin === location.origin) {
+    try {
+      const action = JSON.parse(body)?.action;
+      if (READ_ACTIONS.has(action)) return false;
+      // /api/guide: ปล่อยเฉพาะความคืบหน้า/การสอบของผู้เรียนเอง · งานหัวหน้า (กลุ่ม/กำหนดการ/ข้อสอบ/ให้คะแนน/แชร์) = จำลอง
+      if (url.pathname === "/api/guide" && GUIDE_LEARNER.has(action)) return false;
+    } catch { /* ไม่ใช่ JSON */ }
+  }
   if (url.origin === location.origin && url.pathname.startsWith("/api/")) return !API_PASS.test(url.pathname);
   if (/\/rest\/v1\//.test(url.pathname)) {
     const rpc = url.pathname.match(/\/rest\/v1\/rpc\/([a-z0-9_]+)/i)?.[1];
@@ -49,7 +60,7 @@ function install() {
         const req = input instanceof Request ? input : null;
         const url = new URL(req ? req.url : String(input), location.href);
         const method = (init?.method ?? req?.method ?? "GET").toUpperCase();
-        if (blockedFetch(url, method)) {
+        if (blockedFetch(url, method, init?.body)) {
           hit(`${method} ${url.pathname.replace(/^\/rest\/v1\//, "")}`);
           // รูปแบบที่ทั้ง /api (error) และ PostgREST (message/code) แสดงผลได้
           return new Response(JSON.stringify({ ok: false, sandbox: true, error: msg, message: msg, code: "SANDBOX", hint: null, details: null }), { status: 423, headers: { "Content-Type": "application/json" } });
@@ -61,7 +72,7 @@ function install() {
   // ── 3) Dexie: ตารางข้อมูลงาน + คิวซิงก์ (ตารางแคชแคตตาล็อก/ตั้งค่าไม่กัน ไม่งั้นโหลดข้อมูลไม่ได้)
   try {
     const d = db();
-    for (const t of [d.orders, d.returns, d.quotations, d.transfers, d.shifts, d.approvals, d.audit, d.pending, d.holds, d.stock_counts]) {
+    for (const t of [d.orders, d.returns, d.quotations, d.transfers, d.shifts, d.approvals, d.audit, d.pending, d.holds, d.stock_counts, d.customers]) {
       const guard = () => { if (isSandbox()) { hit(`local:${t.name}`); throw new SandboxBlocked(); } };
       t.hook("creating", guard); t.hook("updating", guard); t.hook("deleting", guard);
     }

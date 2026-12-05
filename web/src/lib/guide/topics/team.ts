@@ -21,11 +21,12 @@ export const TEAM: GuideTopic[] = [
         target: "team-perm-stats",
         title: ["สรุปภาพรวม — กดเพื่อกรอง", "At a glance — click to filter", "概览 — 点击筛选"],
         body: ["ใช้งานอยู่ · เข้าด้วย SSO · มี PIN · มีสิทธิ์เฉพาะคน · ปิดใช้งาน — กดการ์ดเพื่อกรองรายชื่อ เช่น กด \"มีสิทธิ์เฉพาะคน\" เพื่อตรวจว่าใครถูกตั้งต่างจากบทบาทบ้าง", "Active · SSO login · Has PIN · Custom perms · Deactivated — click a card to filter, e.g. \"Custom perms\" to audit who differs from their role.", "启用 · SSO 登录 · 有 PIN · 特殊权限 · 已停用 — 点卡片筛选，如点「特殊权限」检查谁与角色不同。"],
+        tip: ["เดือนละครั้ง กดการ์ด \"มีสิทธิ์เฉพาะคน\" ไล่ดูว่าข้อยกเว้นยังจำเป็นไหม — สิทธิ์ที่ให้ชั่วคราวมักถูกลืมทิ้งไว้", "Once a month, click \"Custom access\" and review whether each exception is still needed — temporary grants are often forgotten.", "每月点一次「个人特殊权限」卡片，检查例外是否仍有必要 — 临时授权常被遗忘。"],
       },
       {
         target: "team-perm-filters",
         action: "input",
-        expect: { minLength: 2, example: "สมชาย" },
+        expect: { minLength: 2, example: ["สมชาย", "Somchai", "Somchai"] },
         title: ["ฝึกค้นหาคน", "Practise finding a person", "练习查找人员"],
         body: ["ลองพิมพ์ชื่อ อีเมล หรือรหัสพนักงานในช่องค้นหา ข้าง ๆ กรองตาม สาขา · ขอบเขต · วิธีเข้าใช้ (มี SSO / PIN อย่างเดียว / ยังไม่มี PIN) · สถานะ และเรียงลำดับได้", "Type a name, email or staff code. Next to it filter by branch · scope · login (SSO / PIN only / no PIN) · status, and sort.", "输入姓名、邮箱或工号。旁边可按门店·范围·登录方式（SSO/仅 PIN/无 PIN）·状态筛选并排序。"],
         tip: ["ในตาราง คอลัมน์เข้าใช้ขึ้นสีแดง \"เข้าไม่ได้\" = คนนี้ไม่มีทั้งอีเมลและ PIN ต้องตั้งอย่างใดอย่างหนึ่ง", "A red \"No login\" in the table means no email and no PIN — set one of them.", "表中红色「无法登录」表示既无邮箱也无 PIN，需设置其一。"],
@@ -35,6 +36,7 @@ export const TEAM: GuideTopic[] = [
         action: "click",
         title: ["เปิดคนที่จะแก้", "Open a person", "打开要编辑的人"],
         body: ["กดแถวเพื่อเปิดแผงแก้ไขด้านขวา (คนที่ปิดใช้งานแล้วเปิดแก้ไม่ได้ ต้องกด \"กู้คืน\" ท้ายแถวก่อน)", "Click a row to open the edit panel (deactivated people can't be opened — press \"Restore\" at the end of the row first).", "点击行打开右侧编辑面板（已停用者无法打开，需先点行尾「恢复」）。"],
+        tip: ["ก่อนแก้ ดูชื่อและอีเมลที่หัวแผงให้ตรงคน — ชื่อเล่นซ้ำกันบ่อย · เปิดผิดคนก็แค่ปิดแผง ยังไม่มีอะไรเปลี่ยนจนกว่าจะกดบันทึก", "Check the name and email at the top of the panel before editing — nicknames repeat. Opened the wrong person? Just close it; nothing changes until you save.", "修改前核对面板顶部的姓名和邮箱 — 昵称常重复。打开错人直接关闭即可，未保存前不会有任何变化。"],
       },
       {
         target: "team-drawer-jump",
@@ -46,6 +48,7 @@ export const TEAM: GuideTopic[] = [
         target: "team-drawer-profile",
         title: ["บทบาท และขอบเขตข้อมูล", "Role and data scope", "角色与数据范围"],
         body: ["บทบาท = ชุดสิทธิ์พื้นฐาน (เลือก เจ้าของกิจการ หรือ สำนักงานใหญ่ ระบบตั้งขอบเขตเป็น \"ทั้งบริษัท\" ให้อัตโนมัติ)\nขอบเขตข้อมูล: เฉพาะตัวเอง · สาขาที่ระบุ · แบรนด์ที่ระบุ · ทั้งบริษัท — เลือกแคบที่สุดที่พอให้ทำงานได้", "Role = base set of rights (owner or HQ automatically sets scope to \"Whole company\").\nData scope: Own only · Specific branches · Specific brands · Whole company — choose the narrowest that still lets them work.", "角色 = 基础权限集（选老板或总部会自动设为「整个公司」）。\n数据范围：仅本人 · 指定门店 · 指定品牌 · 整个公司 — 选择够用的最小范围。"],
+        tip: ["อย่าให้ \"ทั้งบริษัท\" กับพนักงานหน้าร้าน — เขาจะเห็นยอดทุกสาขา เลือกแคบไว้ก่อน ขยายทีหลังง่ายกว่าตามเก็บ", "Don't give \"Whole company\" to store staff — they would see every branch. Start narrow; widening later is easier than cleaning up.", "不要给门店员工「全公司」范围 — 会看到所有门店数据。先从小范围开始，以后放宽比回收容易。"],
       },
       {
         target: "team-drawer-branches",
@@ -59,6 +62,7 @@ export const TEAM: GuideTopic[] = [
         expect: { pattern: "^(\\d|[1-9]\\d|100)$", example: "5" },
         title: ["เพดานส่วนลด (%)", "Max discount (%)", "折扣上限（%）"],
         body: ["ลองพิมพ์ตัวเลข 0–100 = ส่วนลดสูงสุดที่คนนี้ให้ลูกค้าได้เองที่หน้าขาย (คนใหม่ค่าเริ่มต้น 5)\nเกินเพดานนี้ต้องให้หัวหน้าอนุมัติ", "Type 0–100 = the most this person can discount at the till on their own (new people default to 5).\nAnything above needs a supervisor's approval.", "输入 0–100 = 此人在收银时可自行给出的最大折扣（新人默认 5）。\n超过需主管批准。"],
+        tip: ["ใส่ 0 = ให้ส่วนลดเองไม่ได้เลย ต้องขออนุมัติทุกครั้ง · ตั้งตามนโยบายของสาขาและตำแหน่ง อย่าให้สูงกว่าที่หัวหน้าตกลงไว้", "0 = cannot give any discount without approval. Follow the branch/role policy — never higher than agreed with the manager.", "填 0 = 不能自行给折扣，每次都需审批。按门店与岗位政策设置，不要高于主管同意的上限。"],
       },
       {
         target: "team-drawer-pin",
@@ -69,13 +73,15 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["รายแบรนด์ และรายคอลัมน์", "Per brand and per column", "按品牌与按列"],
         body: ["กด \"รายแบรนด์\" ในแถบทางลัด: ตารางฟีเจอร์ × แบรนด์ กดช่องเพื่อสลับ – ตามสิทธิ์หลัก → ✓ อนุญาตเฉพาะแบรนด์นี้ → ✕ ห้าม และจำกัดบางสาขาของแบรนด์ได้ ท้ายตารางมีสรุป \"สิ่งที่คนนี้จะเห็น\"\nกด \"รายคอลัมน์\": ซ่อนช่องข้อมูลบางช่องรายหน้า (เช่น ต้นทุน) มีชุดสำเร็จรูปให้กดทีเดียว", "Press \"Per brand\" in the shortcut bar: a feature × brand grid — click to cycle – inherit → ✓ allow for this brand → ✕ deny, and limit to some of the brand's branches. A \"What this person will see\" summary is at the bottom.\nPress \"Columns\": hide specific fields per page (e.g. cost), with one-click presets.", "点快捷栏「按品牌」：功能 × 品牌表，点击切换 – 继承 → ✓ 仅此品牌允许 → ✕ 禁止，并可限制该品牌部分门店，底部有「此人可见」汇总。\n点「按列」：按页面隐藏某些字段（如成本），有一键预设。"],
+        tip: ["อยากซ่อนต้นทุน/กำไรจากพนักงานหน้าร้าน ใช้ \"รายคอลัมน์\" แทนการปิดทั้งหน้า — เขายังทำงานในหน้านั้นได้ตามปกติ", "To hide cost/profit from store staff, use \"Per column\" instead of blocking the whole page — they can still work on that page.", "想对门店员工隐藏成本/利润，用「按列」而不是关闭整个页面 — 他们仍可正常使用该页面。"],
       },
       {
         target: "team-perm-search",
         action: "input",
-        expect: { minLength: 2, example: "ส่วนลด" },
+        expect: { minLength: 2, example: ["ส่วนลด", "discount", "折扣"] },
         title: ["ฝึกค้นสิทธิ์รายข้อ", "Practise searching a permission", "练习搜索权限"],
         body: ["ลองพิมพ์ชื่อสิทธิ์ เช่น \"ส่วนลด\" หรือ \"คืน\" ในช่องค้นสิทธิ์ หรือกดชิปกลุ่มด้านซ้ายเพื่อดูทีละหมวด", "Type a permission name, e.g. \"discount\" or \"return\", or tap a group chip to see one category.", "输入权限名，如「折扣」或「退货」，或点左侧分组标签按类查看。"],
+        tip: ["ค้นไม่เจอ ลองคำสั้นลง เช่น \"คืน\" แทน \"คืนสินค้า\" · ล้างช่องค้นก่อนไล่ดูทั้งหมด ไม่งั้นจะเห็นแค่ข้อที่ตรงคำค้น", "Nothing found? Try a shorter word. Clear the search box before scrolling the full list, or you only see matches.", "找不到时换更短的词。浏览全部前先清空搜索框，否则只显示匹配项。"],
       },
       {
         target: "team-drawer-perms",
@@ -87,11 +93,14 @@ export const TEAM: GuideTopic[] = [
         target: "team-drawer-active",
         title: ["เปิด/ปิดใช้งานบัญชี", "Activate / deactivate", "启用/停用账号"],
         body: ["เอาติ๊ก \"เปิดใช้งาน\" ออกแล้วบันทึก = ปิดบัญชี (หรือกดไอคอนถังขยะท้ายแถวในตาราง) ใช้เมื่อพนักงานลาออก — ข้อมูลและบิลเดิมยังอยู่ และ \"กู้คืน\" ได้ภายหลัง", "Untick \"Active\" and save (or the bin icon on the row) to deactivate — use it when someone leaves. History stays and you can \"Restore\" later.", "取消勾选「启用」并保存（或点行尾垃圾桶）即停用，用于离职。历史数据保留，可之后「恢复」。"],
+        tip: ["พนักงานลาออก = ปิดใช้งาน ไม่ใช่ลบ — บิลเก่ายังผูกกับชื่อเขา และรายงานผลงานย้อนหลังยังถูกต้อง", "Leaver = deactivate, never delete — old bills stay linked to them and past performance reports stay correct.", "员工离职 = 停用而非删除 — 旧账单仍关联其姓名，历史业绩报表保持正确。"],
       },
       {
         target: "team-drawer-save",
         title: ["ปุ่มจบงาน = \"บันทึก\"", "The finishing button = \"Save\"", "完成按钮 =「保存」"],
-        body: ["งานจริงกด \"บันทึก\" มีผลทันที และขึ้นข้อความ \"บันทึก … แล้ว\" ถ้ามีปัญหา (เช่น PIN ไม่ใช่ตัวเลข 4–6 หลัก) จะขึ้น \"บันทึกไม่สำเร็จ\" พร้อมเหตุผล\nตอนฝึกนี้ให้กด \"ยกเลิก\" เพื่อทิ้งการเปลี่ยนแปลง", "In real work press \"Save\" — it applies immediately and shows \"Saved …\". On a problem (e.g. PIN not 4–6 digits) you'll see \"Save failed\" with the reason.\nFor this practice press \"Cancel\" to discard changes.", "实际操作点「保存」立即生效并提示「已保存」；如有问题（如 PIN 不是 4–6 位数字）会显示「保存失败」及原因。\n练习时点「取消」放弃修改。"],
+        body: ["งานจริงกด \"บันทึก\" มีผลทันที และขึ้นข้อความ \"บันทึก … แล้ว\" ถ้ามีปัญหา (เช่น PIN ไม่ใช่ตัวเลข 4–6 หลัก) จะขึ้น \"บันทึกไม่สำเร็จ\" พร้อมเหตุผล\nโหมดพาทำ: กดได้เลย ระบบจำลองให้ดู ไม่บันทึกจริง · โหมดอธิบาย: กด \"ยกเลิก\" เพื่อทิ้งการเปลี่ยนแปลง", "In real work \"Save\" applies immediately with a \"Saved …\" message. If something is wrong (e.g. PIN not 4–6 digits) you get \"Save failed\" with the reason.\nPractice mode: click it — simulated, nothing saved · Explain mode: press \"Cancel\" to discard.", "实际操作中点「保存」立即生效并提示「已保存…」。有问题（如 PIN 不是 4–6 位数字）会提示「保存失败」及原因。\n练习模式：可直接点击，仅模拟不保存 · 讲解模式：点「取消」放弃更改。"],
+        action: "click",
+        tip: ["ขึ้น \"บันทึกไม่สำเร็จ\" ให้อ่านเหตุผล แก้ช่องนั้นแล้วกดบันทึกอีกครั้ง — ค่าอื่นที่กรอกไว้ไม่หาย", "On \"Save failed\", read the reason, fix that field and save again — everything else you entered is kept.", "出现「保存失败」时阅读原因，修改该项后再次保存 — 其他已填内容不会丢失。"],
       },
       {
         target: "team-perm-views",
@@ -102,6 +111,7 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["ตั้งสิทธิ์เป็นแล้ว!", "Permissions set!", "权限设置完成！"],
         body: ["ลำดับที่ถูก: หาคน → บทบาท → ขอบเขต + สาขา → เพดานส่วนลด/PIN → สิทธิ์ที่ต่างจากบทบาท → บันทึก\nการเปลี่ยนสิทธิ์ทุกครั้งถูกบันทึกในประวัติการแก้ไข เจ้าของตรวจย้อนหลังได้", "Right order: find person → role → scope + branches → discount cap/PIN → only the differing permissions → Save.\nEvery change is logged in the activity history for owners to review.", "正确顺序：找人 → 角色 → 范围 + 门店 → 折扣上限/PIN → 仅改不同的权限 → 保存。\n每次变更都记录在操作历史，老板可事后核查。"],
+        tip: ["แจ้งเจ้าตัวทุกครั้งที่ปรับสิทธิ์ จะได้ไม่งงว่าทำไมเมนูหายหรือเพิ่ม · ดูย้อนหลังได้ที่หน้าประวัติการแก้ไข", "Tell the person whenever you change their access so they aren't confused by missing/new menus. History is in the activity log.", "每次调整权限都告知本人，免得对菜单变化感到困惑。可在修改记录页回溯。"],
       },
     ],
   },
@@ -118,11 +128,12 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["พนักงานใหม่เข้าระบบได้อย่างไร", "How a new person gets in", "新人如何进入系统"],
         body: ["① HR/IT สร้างบัญชีในระบบกลางของบริษัท (SSO / Lark) ก่อน\n② ผู้ดูแลเพิ่มคนนั้นเข้ามาที่หน้านี้ แล้วตั้ง บทบาท ขอบเขต สาขา และ PIN\n③ พนักงานเข้าหลังบ้านด้วยอีเมลบัญชีกลาง และเข้าหน้าขายด้วย PIN\nบทนี้ฝึกค้นหาและกรอกค่า โดยไม่บันทึกจริง", "① HR/IT first creates the company central account (SSO / Lark).\n② An admin adds the person here and sets role, scope, branches and PIN.\n③ They sign in to the back office with the central email, and to the till with the PIN.\nThis guide practises searching and filling in, without saving.", "① HR/IT 先在公司中央系统（SSO / Lark）建账号。\n② 管理员在此添加此人并设置角色、范围、门店和 PIN。\n③ 员工用中央邮箱登录后台，用 PIN 登录收银。\n本课练习搜索和填写，不实际保存。"],
+        tip: ["ยังไม่มีบัญชีกลาง? ให้ HR/IT สร้างก่อน — หน้านี้เพิ่มได้เฉพาะคนที่มีในระบบกลางแล้ว", "No central account yet? Ask HR/IT first — this page can only add people who already exist centrally.", "还没有中央账号？先找 HR/IT 创建 — 本页只能添加中央系统中已有的人。"],
       },
       {
         target: "team-perm-filters",
         action: "input",
-        expect: { minLength: 2, example: "somchai" },
+        expect: { minLength: 2, example: ["สมชาย", "Somchai", "Somchai"] },
         title: ["เช็คก่อนว่ามีอยู่แล้วหรือยัง", "First check they're not already here", "先检查是否已存在"],
         body: ["ลองพิมพ์ชื่อหรืออีเมลของคนใหม่ในช่องค้นหารายชื่อ ถ้าเจอแล้ว (หรือเจอในสถานะ \"ปิดใช้งาน\") ไม่ต้องเพิ่มใหม่ — แก้สิทธิ์ หรือกด \"กู้คืน\" แทน", "Type the new person's name or email in the list search. If they're already there (or deactivated), don't add again — edit them or press \"Restore\".", "在名单搜索中输入新人姓名或邮箱。若已存在（或处于停用），不要重复添加 — 直接编辑或点「恢复」。"],
         tip: ["ตัวกรองสถานะตั้งต้นคือ \"ใช้งานอยู่\" คนที่ถูกปิดจะไม่โผล่ — เปลี่ยนเป็น \"ทุกสถานะ\" เพื่อค้นให้ครบ", "The status filter defaults to \"Active\", so deactivated people are hidden — switch to \"All\" to search fully.", "状态筛选默认「启用」，停用者不显示 — 改为「全部」再搜。"],
@@ -132,11 +143,12 @@ export const TEAM: GuideTopic[] = [
         action: "click",
         title: ["กด \"เพิ่มคน\"", "Click \"Add person\"", "点击「添加人员」"],
         body: ["เปิดแผงค้นหาจากระบบกลาง (SSO / Lark) ด้านขวา", "Opens the central directory (SSO / Lark) search on the right.", "在右侧打开中央系统（SSO / Lark）搜索。"],
+        tip: ["ไม่เห็นปุ่มนี้ = บัญชีของคุณยังไม่มีสิทธิ์จัดการผู้ใช้ ให้เจ้าของหรือผู้ดูแลระบบเป็นคนเพิ่ม", "Don't see this button? Your account lacks user-management rights — ask the owner or an admin.", "看不到此按钮 = 您没有用户管理权限，请让企业主或管理员添加。"],
       },
       {
         target: "team-add-search",
         action: "input",
-        expect: { minLength: 2, example: "somchai" },
+        expect: { minLength: 2, example: ["somchai", "somchai", "somchai"] },
         title: ["ฝึกค้นชื่อหรืออีเมล", "Practise searching name or email", "练习搜索姓名或邮箱"],
         body: ["ลองพิมพ์อย่างน้อย 2 ตัวอักษร ระบบค้นในระบบกลางให้เอง รายชื่อที่ขึ้น \"มีแล้ว · แก้ไข\" = อยู่ในระบบแล้ว กดเพื่อเปิดแก้สิทธิ์ · ไอคอนเพิ่มคน = ยังไม่มี กดเพื่อเพิ่ม\nขึ้น \"ไม่พบในระบบกลาง\" = ยังไม่มีบัญชีกลาง ให้ติดต่อ HR/IT ก่อน", "Type at least 2 characters; the central directory is searched for you. \"Exists · edit\" = already here, click to edit · the add-person icon = new, click to add.\n\"Not found\" = no central account yet — contact HR/IT first.", "至少输入 2 个字符，系统自动搜索中央目录。「已有」= 已在系统，点击编辑 · 添加图标 = 新人，点击添加。\n「未找到」= 尚无中央账号，请先联系 HR/IT。"],
         tip: ["ชื่อซ้ำกันได้ — ดูอีเมลใต้ชื่อให้ตรงคนก่อนกดเสมอ", "Names can repeat — always check the email under the name before clicking.", "姓名可能重复 — 点击前务必核对下方邮箱。"],
@@ -144,16 +156,19 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["กดชื่อคนใหม่ → แผงตั้งค่าเปิดเอง", "Click the new person → the setup panel opens", "点击新人 → 自动打开设置面板"],
         body: ["ระบบเติมชื่อและอีเมลจากระบบกลางให้ และตั้งค่าเริ่มต้น: บทบาทพนักงานขาย · ขอบเขต \"สาขาที่ระบุ\" · เพดานส่วนลด 5% · PIN 1234 · เปิดใช้งาน\nยังไม่มีสาขา — ต้องเลือกเองในขั้นถัดไป", "Name and email are filled from the directory, with defaults: Staff role · \"Specific branches\" scope · 5% discount cap · PIN 1234 · Active.\nNo branch yet — you must pick it next.", "系统从中央目录填入姓名和邮箱，默认：员工角色 · 「指定门店」范围 · 折扣上限 5% · PIN 1234 · 启用。\n尚无门店，需在下一步选择。"],
+        tip: ["ค่าเริ่มต้นยังไม่ใช่ค่าที่ถูก — อย่ากดบันทึกทันที ไล่ตั้ง สาขา · บทบาท · PIN ตามขั้นถัดไปก่อน", "Defaults are not final — don't save yet. Set branch, role and PIN in the next steps first.", "默认值并非最终设置 — 先别保存，按后续步骤设置门店、角色和 PIN。"],
       },
       {
         target: "team-copy-access",
         title: ["ทางลัด: คัดลอกจากคนที่ทำงานเหมือนกัน", "Shortcut: copy from someone in the same job", "捷径：从同岗位者复制"],
         body: ["ถ้าคนใหม่ทำหน้าที่เหมือนใครสักคน (เช่น พนักงานขายสาขาเดียวกัน) เลือกชื่อใน \"คัดลอกสิทธิ์จาก…\" ระบบคัดลอกบทบาท ขอบเขต สาขา เพดานส่วนลด และสิทธิ์ทั้งหมดมาให้ แต่ไม่คัดลอก PIN", "If the newcomer does the same job as someone (e.g. a salesperson in the same branch), choose them in \"Copy access from…\". Role, scope, branches, discount cap and all permissions are copied — not the PIN.", "若新人与某人岗位相同（如同店销售），在「复制权限自…」选择该人，复制角色、范围、门店、折扣上限及全部权限，但不复制 PIN。"],
+        tip: ["เลือกคนต้นแบบที่ตำแหน่งเดียวกันและสาขาเดียวกัน จะแก้ต่อน้อยที่สุด — คัดลอกแล้วทุกช่องยังแก้ได้ก่อนบันทึก", "Pick a model person with the same role and branch for the fewest edits — every field stays editable before saving.", "选择同岗位同门店的人作为模板，需要改的最少 — 复制后保存前每项仍可修改。"],
       },
       {
         target: "team-drawer-profile",
         title: ["บทบาทและขอบเขต", "Role and scope", "角色与范围"],
         body: ["พนักงานขายทั่วไป = บทบาท \"พนักงานขาย\" + ขอบเขต \"สาขาที่ระบุ\" · หัวหน้า/ผู้จัดการสาขาเลือกบทบาทตามตำแหน่ง · ทีมสำนักงานใหญ่ถึงจะใช้ \"ทั้งบริษัท\"", "A regular salesperson = \"Staff\" + \"Specific branches\" · supervisors/managers by position · only head-office teams get \"Whole company\".", "普通销售 = 「员工」+「指定门店」· 主管/经理按职位选择 · 仅总部团队用「整个公司」。"],
+        tip: ["ไม่แน่ใจตำแหน่ง เลือกบทบาทที่ต่ำกว่าไว้ก่อน แล้วค่อยเพิ่มสิทธิ์รายข้อ ปลอดภัยกว่าให้เกินแล้วตามเก็บ", "Unsure? Start with the lower role and add individual permissions — safer than over-granting and cleaning up.", "不确定时先选较低角色，再逐项加权限 — 比先给多再收回更安全。"],
       },
       {
         target: "team-drawer-branches",
@@ -172,20 +187,27 @@ export const TEAM: GuideTopic[] = [
       {
         target: "team-drawer-discount",
         title: ["เพดานส่วนลด", "Discount cap", "折扣上限"],
-        body: ["ค่าเริ่มต้น 5% = พนักงานให้ส่วนลดเองได้ไม่เกิน 5% ต่อการขาย เกินกว่านั้นต้องให้หัวหน้าอนุมัติ ปรับตามนโยบายสาขา", "Default 5% = they can discount up to 5% on their own; more needs a supervisor. Adjust to branch policy.", "默认 5% = 可自行给不超过 5% 的折扣，超过需主管批准。按门店政策调整。"],
+        body: ["ค่าเริ่มต้น 5% = พนักงานให้ส่วนลดเองได้ไม่เกิน 5% ต่อการขาย เกินกว่านั้นต้องให้หัวหน้าอนุมัติ ลองพิมพ์ตัวเลข 0–100 ตามนโยบายสาขา (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้)", "Default 5% = staff may give up to 5% per sale on their own; more needs a supervisor. Try typing 0–100 per branch policy (optional — press Next and we'll fill it).", "默认 5% = 员工每单最多自行给 5% 折扣，超出需主管审批。可按门店政策输入 0–100（非必填 — 点下一步自动填入）。"],
+        action: "input",
+        expect: { pattern: "^(\\d|[1-9]\\d|100)$", example: "5" },
+        tip: ["ใส่ 0 สำหรับพนักงานทดลองงาน = ทุกส่วนลดต้องผ่านหัวหน้า ช่วยกันส่วนลดผิดพลาดช่วงแรก", "Use 0 for trainees = every discount goes through a supervisor, preventing early mistakes.", "试用期员工可填 0 = 所有折扣都需主管审批，避免初期出错。"],
       },
       {
         title: ["จำกัดแบรนด์/คอลัมน์ (ถ้าต้องการ)", "Limit brands/columns (if needed)", "限制品牌/列（如需要）"],
         body: ["สาขาขายหลายแบรนด์แต่คนนี้ดูแลแค่บางแบรนด์? กด \"รายแบรนด์\" ในแถบทางลัดด้านบน · ไม่ควรเห็นต้นทุน/กำไร? กด \"รายคอลัมน์\" แล้วเลือกชุดสำเร็จรูป\nรายละเอียดดูบท \"ให้สิทธิ์พนักงานรายคน\"", "Multi-brand branch but they handle only some brands? Use \"Per brand\" in the shortcut bar · shouldn't see cost/margin? Use \"Columns\" and a preset.\nSee \"Set one person's permissions\" for details.", "门店多品牌但此人只负责部分？用快捷栏「按品牌」· 不应看到成本/毛利？用「按列」选预设。\n详见「为个人设置权限」。"],
+        tip: ["ตั้งรายแบรนด์/รายคอลัมน์ตั้งแต่วันแรก ง่ายกว่ามาตามแก้หลังพนักงานเห็นข้อมูลที่ไม่ควรเห็นไปแล้ว", "Set per-brand/per-column limits on day one — easier than fixing after they've already seen data they shouldn't.", "第一天就设置按品牌/按列限制 — 比员工已看到不该看的数据后再改更省事。"],
       },
       {
         target: "team-drawer-save",
         title: ["ปุ่มจบงาน = \"บันทึก\"", "The finishing button = \"Save\"", "完成按钮 =「保存」"],
-        body: ["งานจริง: ตรวจ สาขา · บทบาท · PIN ครบแล้วกด \"บันทึก\" คนนั้นจะขึ้นในรายชื่อทันที คอลัมน์เข้าใช้ต้องเห็นป้าย SSO และ/หรือ PIN\nตอนฝึกนี้ให้กด \"ยกเลิก\" เพื่อไม่เพิ่มคนทดลองเข้าระบบ", "Real work: check branches · role · PIN, then \"Save\". They appear in the list at once; the login column should show SSO and/or PIN.\nFor this practice press \"Cancel\" so no test person is added.", "实际操作：核对门店·角色·PIN 后点「保存」，此人立即出现在名单，登录列应显示 SSO 和/或 PIN。\n练习时点「取消」，不添加测试人员。"],
+        body: ["งานจริง: ตรวจ สาขา · บทบาท · PIN ครบแล้วกด \"บันทึก\" คนนั้นจะขึ้นในรายชื่อทันที คอลัมน์เข้าใช้ต้องเห็นป้าย SSO และ/หรือ PIN\nโหมดพาทำ: กดได้เลย ระบบจำลองให้ดู ไม่เพิ่มคนจริง · โหมดอธิบาย: กด \"ยกเลิก\" เพื่อไม่เพิ่มคนทดลองเข้าระบบ", "Real work: check branch · role · PIN, then \"Save\" — the person appears in the list right away with SSO and/or PIN badges.\nPractice mode: click it — simulated, nobody is added · Explain mode: press \"Cancel\" so no test person is added.", "实际操作：核对门店 · 角色 · PIN 后点「保存」，此人立即出现在列表，登录列显示 SSO 和/或 PIN 标签。\n练习模式：可直接点击，仅模拟不会真的添加 · 讲解模式：点「取消」避免添加测试人员。"],
+        action: "click",
+        tip: ["บันทึกแล้วคอลัมน์เข้าใช้ขึ้น \"เข้าไม่ได้\" = ยังไม่มีทั้งอีเมลและ PIN ต้องกลับไปตั้งอย่างใดอย่างหนึ่ง", "If the access column shows \"Can't sign in\" after saving, they have neither email nor PIN — set one.", "保存后登录列显示「无法登录」= 既无邮箱也无 PIN，需补设其一。"],
       },
       {
         title: ["เพิ่มเรียบร้อย — เช็คให้ชัวร์", "Added — double-check", "添加完成 — 再确认"],
         body: ["หลังบันทึกจริง: ให้พนักงานลองล็อกอินหน้าขายด้วย PIN และลองเปิดหลังบ้านด้วยอีเมลบัญชีกลาง ถ้าเห็นข้อมูลไม่ครบ → กลับมาตรวจ ขอบเขต/สาขา\nข้อมูลทีมจากระบบกลางอัปเดตได้ด้วยปุ่ม \"ดึงข้อมูลจาก SSO\" ในหน้าผังองค์กร", "After a real save: have them sign in at the till with the PIN and to the back office with the central email. Missing data → recheck scope/branches.\nCentral team data can be refreshed with \"Sync from SSO\" on the Org chart page.", "实际保存后：让员工用 PIN 登录收银、用中央邮箱登录后台。数据不全 → 复查范围/门店。\n可在组织架构页用「同步 SSO」刷新中央数据。"],
+        tip: ["ให้พนักงานลองขายบิลแรกกับหัวหน้า — ถ้าติดเรื่องส่วนลดหรือสาขา จะเจอตั้งแต่วันแรก ไม่ใช่ตอนลูกค้ารอ", "Have the new person ring up their first bill with a supervisor — discount or branch issues surface on day one, not with a customer waiting.", "让新员工在主管陪同下完成第一单 — 折扣或门店问题当天就能发现，而不是客户在等时。"],
       },
     ],
   },
@@ -202,47 +224,58 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["ทีมของทุกร้านในที่เดียว", "Every store's team in one place", "所有门店团队一处查看"],
         body: ["แต่ละโฟลเดอร์คือหนึ่งร้าน จัดกลุ่มตามแบรนด์ เห็นจำนวนคนในทีมบนหน้าโฟลเดอร์", "Each folder is a store, grouped by brand, with the headcount on the front.", "每个文件夹代表一家门店，按品牌分组，封面显示人数。"],
+        tip: ["มุมมองโฟลเดอร์เหมาะกับหัวหน้าเขต/HR ที่คิดเป็น \"ร้าน\" — ถ้าจะแก้สิทธิ์หลายคนพร้อมกัน หน้ากำหนดสิทธิ์จะเร็วกว่า", "Folders suit area managers/HR who think per store — for bulk permission edits the permissions page is faster.", "文件夹视图适合按「门店」思考的区域经理/HR — 批量改权限用权限页更快。"],
       },
       {
         target: "team-folder-search",
         title: ["ค้นหาร้านหรือคน", "Search stores or people", "搜索门店或人员"],
-        body: ["พิมพ์ชื่อสาขา แบรนด์ หรือชื่อพนักงาน โฟลเดอร์ที่มีคนตรงจะบอกว่า “พบ x”", "Type a store, brand or staff name — matching folders show “match x”.", "输入门店、品牌或员工姓名，匹配的文件夹会显示「匹配 x」。"],
+        body: ["ลองพิมพ์ชื่อสาขา แบรนด์ หรือชื่อพนักงาน (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) โฟลเดอร์ที่มีคนตรงจะบอกว่า “พบ x”", "Try typing a branch, brand or staff name (optional — press Next and we'll fill it). Folders with matching people show “found x”.", "可输入门店、品牌或员工姓名（非必填 — 点下一步自动填入）。有匹配人员的文件夹会显示「找到 x」。"],
+        action: "input",
+        expect: { minLength: 2, example: ["Dreame", "Dreame", "Dreame"] },
+        tip: ["ไม่รู้ว่าพนักงานคนหนึ่งอยู่ร้านไหน พิมพ์ชื่อเขา — โฟลเดอร์ที่ขึ้น “พบ” คือร้านที่เขาสังกัด", "Don't know which store someone is in? Type their name — the folder showing “found” is their store.", "不知道某员工在哪家店？输入姓名 — 显示「找到」的文件夹就是其所属门店。"],
       },
       {
         target: "team-folder-brands",
         title: ["กรองตามแบรนด์", "Filter by brand", "按品牌筛选"],
         body: ["กดชิปแบรนด์เพื่อดูเฉพาะร้านของแบรนด์นั้น", "Click a brand chip to see only its stores.", "点击品牌标签只看该品牌门店。"],
+        tip: ["ล้างคำค้นก่อนกดชิปแบรนด์ ไม่งั้นจะเห็นเฉพาะร้านที่ตรงทั้งสองเงื่อนไข", "Clear the search before picking a brand chip, otherwise only stores matching both show.", "选择品牌前先清空搜索，否则只显示同时满足两个条件的门店。"],
       },
       {
         target: "team-folder",
         action: "click",
         title: ["เปิดโฟลเดอร์ร้าน", "Open a store folder", "打开门店文件夹"],
         body: ["กดโฟลเดอร์เพื่อเปิดดูทีมของร้านนั้น (กดรูปคนในโฟลเดอร์ = เปิดสิทธิ์ของคนนั้นเลย)", "Click a folder to open that store's team (click a person inside to open their access directly).", "点击文件夹打开该门店团队（点击其中人员可直接打开其权限）。"],
+        tip: ["ตัวเลขบนโฟลเดอร์ = จำนวนคนในทีม ถ้าน้อยกว่าที่ร้านมีจริง แปลว่ามีคนยังไม่ได้ผูกสาขานี้", "The number on a folder = team size. Lower than reality means someone isn't linked to this branch yet.", "文件夹上的数字 = 团队人数，比实际少说明有人尚未关联此门店。"],
       },
       {
         target: "team-roster",
         title: ["รายชื่อทีม", "Team roster", "团队名单"],
         body: ["เห็นทุกคนในร้าน ตำแหน่ง และจำนวนสิทธิ์ที่ตั้งเอง ปุ่ม “รายละเอียดสาขา” ตั้งค่าสาขาได้", "See everyone in the store, their position and custom-permission count. “Branch details” opens branch settings.", "可见门店所有人、职位与特殊权限数。「门店详情」可设置门店。"],
+        tip: ["คนที่ \"สิทธิ์ที่ตั้งเอง\" เยอะผิดปกติ อาจควรเปลี่ยนบทบาทแทนการตั้งทีละข้อ", "Someone with unusually many custom permissions probably needs a different role instead.", "个人自定义权限异常多的人，可能应改角色而不是逐项设置。"],
       },
       {
         target: "team-roster-person",
         action: "click",
         title: ["กดคนเพื่อตั้งสิทธิ์", "Click a person to set access", "点击人员设置权限"],
         body: ["กดชื่อสักคน แผงตั้งสิทธิ์จะเปิดด้านขวา", "Click a name — the access panel opens on the right.", "点击任一姓名，右侧会打开权限面板。"],
+        tip: ["ตรวจชื่อที่หัวแผงก่อนเปลี่ยนทุกครั้ง — แผงนี้แก้ได้ทันที", "Always check the name at the top of the panel first — changes here apply immediately.", "每次修改前先核对面板顶部姓名 — 此处修改立即生效。"],
       },
       {
         target: "team-person-perm",
         title: ["ตั้งสิทธิ์อย่างเร็ว", "Quick access settings", "快速设置权限"],
         body: ["ปรับสิทธิ์รายข้อได้ทันที (ตาม role · อนุญาต · อนุมัติก่อน · ห้าม) ถ้าต้องตั้งละเอียด เช่น แบรนด์/คอลัมน์ กด “หน้ากำหนดสิทธิ์เต็ม”", "Adjust permissions right here (By role · Allow · Needs approval · Deny). For brands/columns, click “Full permissions page”.", "可在此直接调整权限（按角色 · 允许 · 需审批 · 禁止）。品牌/列等详细设置请点「完整权限页」。"],
+        tip: ["กดเปลี่ยนแต่ละข้อ = บันทึกทันที ไม่มีปุ่มบันทึกรวม (โหมดพาทำจะจำลองให้ ไม่บันทึกจริง) · ถ้าขึ้น \"บันทึกไม่สำเร็จ\" ค่าจะไม่เปลี่ยน", "Each change saves instantly — there is no overall Save button (simulated in practice mode). \"Save failed\" means the value did not change.", "每项修改即时保存，没有统一保存按钮（练习模式下仅模拟）。出现「保存失败」表示该值未改变。"],
       },
       {
         target: "team-org-sync",
         title: ["ดึงข้อมูลจาก SSO", "Sync from SSO", "同步 SSO"],
         body: ["มีพนักงานใหม่หรือย้ายสาขาในระบบกลาง กดปุ่มนี้เพื่อดึงข้อมูลล่าสุดเข้ามา", "New hires or branch moves in the central system? Click to pull the latest.", "中央系统有新员工或调店时，点此同步最新数据。"],
+        tip: ["คนที่ดึงเข้ามาใหม่ยังขายไม่ได้จนกว่าจะให้สิทธิ์ — ดึงเสร็จแล้วไปตั้งบทบาท สาขา และ PIN ที่หน้ากำหนดสิทธิ์ต่อ", "Newly synced people can't work until granted access — after syncing, set role, branch and PIN on the permissions page.", "新同步的人在授权前无法使用 — 同步后到权限页设置角色、门店和 PIN。"],
       },
       {
         title: ["จัดทีมเป็นแล้ว!", "Teams organized!", "团队管理完成！"],
         body: ["ปุ่ม “สายอนุมัติ” ด้านบนใช้ตั้งว่าใครอนุมัติใบโอนของแต่ละแบรนด์/สาขา — ดูเรื่อง “ตั้งสายอนุมัติโอนย้าย”", "The “Approval line” button sets who approves transfers per brand/branch — see “Set the transfer approval line”.", "顶部「审批线」用于设置各品牌/门店调拨的审批人 — 请看「设置调拨审批线」。"],
+        tip: ["ทำทุกต้นเดือน: เปิดโฟลเดอร์แต่ละร้าน ดูว่ามีคนลาออกค้างอยู่ หรือคนใหม่ที่ยังไม่อยู่ในทีมไหม", "Monthly habit: open each store folder and look for leavers still listed or new staff missing.", "每月初检查：打开各门店文件夹，看是否有已离职仍在列或新员工缺失。"],
       },
     ],
   },
@@ -259,12 +292,14 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["ใครอนุมัติใบโอน", "Who approves transfers", "谁审批调拨"],
         body: ["ทุกคนสร้างคำขอโอนได้ แต่ของจะเริ่มเคลื่อนเมื่อคนในสายอนุมัติของสาขาต้นทางกดอนุมัติเท่านั้น", "Anyone can request a transfer, but goods move only after someone on the source branch's approval line approves.", "任何人都可申请调拨，但只有调出门店审批线上的人批准后货物才会移动。"],
+        tip: ["ตั้งอย่างน้อย 2 คนต่อแบรนด์ — คนหลักลาหรือติดประชุม ใบโอนจะไม่ค้าง", "Set at least 2 approvers per brand so transfers don't stall when the main one is away.", "每个品牌至少设 2 位审批人 — 主审批人不在时调拨不会卡住。"],
       },
       {
         target: "team-org-approval",
         action: "click",
         title: ["กด “สายอนุมัติ”", "Click “Approval line”", "点击「审批线」"],
         body: ["เปิดหน้าตั้งค่าสายอนุมัติ", "Opens the approval line settings.", "打开审批线设置。"],
+        tip: ["กดปุ่มเดิมอีกครั้งเพื่อกลับไปมุมมองโฟลเดอร์ทีม", "Click the same button again to return to the team folders.", "再点同一按钮可返回团队文件夹视图。"],
       },
       {
         target: "team-approval-mode",
@@ -277,14 +312,33 @@ export const TEAM: GuideTopic[] = [
         action: "click",
         title: ["แก้ไขผู้อนุมัติ", "Edit approvers", "编辑审批人"],
         body: ["กด “แก้ไข” ที่แบรนด์ที่ต้องการ", "Click “Edit” on the brand you want.", "在目标品牌上点击「编辑」。"],
+        tip: ["อยากตั้งเฉพาะสาขา กด \"แก้ไข\" ในแถวสาขาใต้แบรนด์นั้นแทน", "For a single branch, use \"Edit\" on that branch's row under the brand.", "只设某门店时，点该品牌下门店行的「编辑」。"],
       },
       {
-        title: ["เลือกคน แล้วบันทึก", "Pick people, then save", "选择人员并保存"],
-        body: ["ค้นชื่อหรือตำแหน่ง ติ๊กคนที่อนุมัติได้ (เลือกหลายคนได้ เผื่อคนหลักไม่อยู่) แล้วกด “บันทึก”\nถ้าตั้งระดับสาขา ติ๊ก “ใช้เฉพาะรายชื่อนี้” เพื่อไม่รวมผู้อนุมัติของแบรนด์", "Search names or roles, tick who can approve (pick several in case someone's away), then Save.\nAt branch level, tick “Use only these” to exclude brand approvers.", "搜索姓名或职位，勾选可审批人员（可多选以防主审批人不在），然后保存。\n门店级可勾选「仅用本名单」以排除品牌审批人。"],
+        title: ["ค้นหาผู้อนุมัติ", "Find approvers", "查找审批人"],
+        body: ["ลองพิมพ์ชื่อ ชื่อเล่น รหัสพนักงาน หรือตำแหน่ง (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) รายชื่อด้านล่างจะเหลือเฉพาะที่ตรง", "Try typing a name, nickname, staff code or role (optional — press Next and we'll fill it). The list below narrows to matches.", "可输入姓名、昵称、工号或岗位（非必填 — 点下一步自动填入），下方列表只显示匹配项。"],
+        target: "team-approval-search",
+        action: "input",
+        expect: { minLength: 2, example: ["สมชาย", "Somchai", "Somchai"] },
+        tip: ["ค้นด้วยตำแหน่งเช่น \"ผู้จัดการ\" จะเห็นทุกคนที่เหมาะเป็นผู้อนุมัติในครั้งเดียว", "Search by role (e.g. manager) to see every suitable approver at once.", "按岗位搜索（如店长）可一次看到所有合适的审批人。"],
+      },
+      {
+        target: "team-approval-list",
+        title: ["ติ๊กคนที่อนุมัติได้", "Tick who can approve", "勾选审批人"],
+        body: ["กดที่ชื่อเพื่อติ๊ก/เอาออก (เลือกหลายคนได้ เผื่อคนหลักไม่อยู่) คนที่เลือกแล้วจะเลื่อนขึ้นไปอยู่บนสุด ด้านล่างบอกจำนวนที่เลือก\nถ้าตั้งระดับสาขา ติ๊ก \"ใช้เฉพาะรายชื่อนี้\" ด้านบนเพื่อไม่รวมผู้อนุมัติของแบรนด์", "Click a name to tick/untick (pick several in case the main approver is away). Selected people move to the top; the count is shown below.\nFor a branch rule, tick \"Use only this list\" at the top to exclude brand approvers.", "点击姓名勾选/取消（可多选，以防主审批人不在），已选的人会移到最上方，下方显示已选人数。\n设置门店级时，勾选上方「仅用此名单」以排除品牌审批人。"],
+        tip: ["เลือกคนที่ประจำต่างกะกัน ใบโอนจะได้รับการอนุมัติได้ทั้งวัน", "Pick people on different shifts so transfers can be approved all day.", "选择不同班次的人，全天都能审批调拨。"],
+      },
+      {
+        target: "team-approval-save",
+        title: ["กด \"บันทึก\"", "Press \"Save\"", "点「保存」"],
+        body: ["บันทึกแล้วรายชื่อผู้อนุมัติจะขึ้นที่แถวของแบรนด์/สาขาทันที\nโหมดพาทำ: กดได้เลย ระบบจำลองให้ดู ไม่บันทึกจริง", "After saving, the approver names show on that brand/branch row right away.\nPractice mode: click it — simulated, nothing saved.", "保存后审批人名单立即显示在该品牌/门店行。\n练习模式：可直接点击，仅模拟不保存。"],
+        tip: ["บันทึกแล้วดูบรรทัด \"อนุมัติได้จริง\" ของสาขาในแบรนด์นั้นว่าชื่อขึ้นตรงตามที่ตั้ง", "After saving, check the \"Effective approvers\" line of that brand's branches shows the right names.", "保存后检查该品牌各门店的「实际审批人」是否正确。"],
+        action: "click",
       },
       {
         title: ["สายอนุมัติพร้อมแล้ว!", "Approval line ready!", "审批线已就绪！"],
         body: ["ในแต่ละสาขาจะเห็นบรรทัด “อนุมัติได้จริง” บอกรายชื่อที่กดอนุมัติได้ตอนนี้", "Each branch shows a “Can approve” line listing who can approve right now.", "每个门店都会显示「实际可审批」名单。"],
+        tip: ["ตรวจบรรทัด \"อนุมัติได้จริง\" ทุกสาขาหลังตั้งเสร็จ — ถ้าชื่อไม่ตรงที่ตั้งใจ ให้ดูว่ามีกฎระดับสาขาตั้งทับอยู่หรือเปล่า", "Check the \"Effective approvers\" line for every branch afterwards — if names look wrong, look for a branch rule overriding the brand.", "设置后逐店检查「实际审批人」— 名单不对时，看看是否有门店级规则覆盖了品牌规则。"],
       },
     ],
   },
@@ -301,16 +355,19 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["ใครขายได้เท่าไร", "Who sold how much", "谁卖了多少"],
         body: ["ผลงานพนักงานอยู่ในหน้ายอดขาย แท็บ “ผลงานพนักงาน” ใช้ตัวกรองช่วงวันที่/สาขาเดียวกับหน้ายอดขาย", "Staff performance lives in Sales › Staff performance and uses the same date/branch filters.", "员工业绩位于 销售 ›「员工业绩」，使用与销售页相同的日期/门店筛选。"],
+        tip: ["ตั้งช่วงวันที่และสาขาก่อนดู — ตัวเลขทุกมุมมองในแท็บนี้ใช้ตัวกรองชุดเดียวกับหน้ายอดขาย", "Set the date range and branches first — every view in this tab uses the same filters as the sales page.", "先设置日期和门店 — 本页所有视图使用与销售页相同的筛选。"],
       },
       {
         target: "staff-views",
         title: ["สามมุมมอง", "Three views", "三种视图"],
         body: ["แดชบอร์ด · ตาราง (ละเอียด เรียงได้) · ตามตำแหน่ง (เทียบคนตำแหน่งเดียวกันข้ามสาขา/แบรนด์)", "Dashboard · Table (detailed, sortable) · By position (compare same role across branches/brands).", "仪表盘 · 表格（详细可排序）· 按职位（跨门店/品牌对比同职位）。"],
+        tip: ["เทียบคนต่างสาขาใช้ \"ตามตำแหน่ง\" — ยุติธรรมกว่าเทียบพนักงานขายกับผู้จัดการร้าน", "Comparing across branches? Use \"By position\" — fairer than comparing staff with store managers.", "跨门店比较用「按岗位」— 比把店员和店长放一起比更公平。"],
       },
       {
         target: "staff-kpis",
         title: ["ภาพรวมทีม", "Team summary", "团队概览"],
         body: ["จำนวนพนักงาน ยอดขายรวม ยอดเฉลี่ยต่อบิล และการ์ดพนักงานยอดเยี่ยม (กดเพื่อเปิดผลงานคนนั้น)", "Headcount, total sales, average bill and the top performer card (click it to open their dashboard).", "员工数、总销售额、客单价及最佳员工卡片（点击打开其仪表盘）。"],
+        tip: ["ดูจำนวนบิลประกอบยอดเงินเสมอ — ยอดสูงจากบิลใหญ่ใบเดียวอาจไม่ใช่ผลงานที่สม่ำเสมอ", "Always read bill count alongside sales — one big bill can inflate a total without consistent performance.", "看销售额时同时看单数 — 一张大单可能拉高总额，并不代表稳定表现。"],
       },
       {
         target: "staff-ranking",
@@ -323,6 +380,7 @@ export const TEAM: GuideTopic[] = [
         action: "click",
         title: ["เปิดผลงานรายคน", "Open a person", "打开个人业绩"],
         body: ["กดชื่อสักคนเพื่อดูแดชบอร์ดของคนนั้น", "Click a name to see their personal dashboard.", "点击任一姓名查看其个人仪表盘。"],
+        tip: ["ชื่อที่ไม่อยู่ในอันดับ = ไม่มีบิลในช่วงวันที่เลือก ลองขยายช่วงวันที่ก่อนสรุป", "Someone missing from the ranking had no bills in the date range — widen it before concluding.", "排行榜中没有的人 = 所选日期内无账单，先扩大日期范围再下结论。"],
       },
       {
         target: "staff-profile",
@@ -333,6 +391,7 @@ export const TEAM: GuideTopic[] = [
       {
         title: ["ดูผลงานเป็นแล้ว!", "Performance, covered!", "学会看业绩了！"],
         body: ["อยากเทียบสองคนแบบละเอียด ไปหน้า “เทียบผล” เลือกเทียบ “พนักงานขาย”", "To compare two people in depth, open Compare and choose Salesperson.", "想深入对比两人，请到「对比」页选择「销售员」。"],
+        tip: ["คุยผลงานกับทีมโดยเปิดบิลจริงประกอบ — กดที่มาของบิลก่อนสรุปว่าใครขายดีหรือไม่ดี", "Discuss performance with real bills open — check bill traces before judging who sells well.", "与团队讨论业绩时打开真实账单 — 先查看账单来源再下结论。"],
       },
     ],
   },

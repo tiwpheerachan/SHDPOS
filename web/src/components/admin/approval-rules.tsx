@@ -230,11 +230,11 @@ function ApproverPicker({ title, scope, employees, initial, initialOverride, bra
             {brandApprovers.length ? <p className="text-[11px] text-muted pl-7">{L("ผู้อนุมัติแบรนด์", "Brand approvers", "品牌审批")}: {brandApprovers.map(empName).join(", ")} {override ? L("(ถูกข้าม)", "(excluded)", "(已排除)") : L("(รวมอยู่ด้วย)", "(included)", "(含)")}</p> : null}
           </div>
         ) : null}
-        <div className="relative">
+        <div data-guide="team-approval-search" className="relative">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / ตำแหน่ง", "Search name / role", "搜索")} className="w-full h-10 pl-9 pr-3 rounded-xl border border-line bg-surface text-sm" />
         </div>
-        <div className="max-h-[48vh] overflow-y-auto -mx-1 px-1 space-y-1">
+        <div data-guide="team-approval-list" className="max-h-[48vh] overflow-y-auto -mx-1 px-1 space-y-1">
           {shown.map((e) => {
             const on = sel.includes(e.id);
             return (
@@ -254,7 +254,7 @@ function ApproverPicker({ title, scope, employees, initial, initialOverride, bra
           <span className="text-xs text-muted">{L("เลือกแล้ว", "Selected", "已选")} {sel.length}</span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}><X size={15} /> {L("ยกเลิก", "Cancel", "取消")}</Button>
-            <Button variant="primary" onClick={() => onSave(sel, override)}><Check size={15} /> {L("บันทึก", "Save", "保存")}</Button>
+            <Button data-guide="team-approval-save" variant="primary" onClick={() => onSave(sel, override)}><Check size={15} /> {L("บันทึก", "Save", "保存")}</Button>
           </div>
         </div>
       </div>

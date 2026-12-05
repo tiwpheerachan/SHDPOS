@@ -16,11 +16,13 @@ export const SALES: GuideTopic[] = [
       {
         title: ["หน้ายอดขาย", "The Sales page", "销售页面"],
         body: ["ที่นี่รวมยอดขายจริงทุกสาขา ทั้งบิลจาก POS และยอดจากระบบเดิม (Lark)\nเราจะลองเลือกช่วงวันที่และกรองข้อมูลให้เหลือเฉพาะที่สนใจ", "All real sales from every branch live here — POS bills plus legacy (Lark) sales.\nLet's pick a date range and narrow the data down.", "这里汇总所有门店的真实销售 — 包括 POS 单据和旧系统（Lark）销售。\n我们来选择日期范围并筛选数据。"],
+        tip: ["ตัวเลขทุกหน้าคิดตามตัวกรองที่ตั้งอยู่ — เห็นยอดแปลก ให้ดูก่อนเสมอว่าตอนนี้กรองช่วงวันที่/สาขาอะไรอยู่", "Every number follows the active filters — when a figure looks odd, first check which dates/branches are filtered.", "所有数字都按当前筛选计算 — 数字异常时先确认筛选的日期/门店。"],
       },
       {
         target: "sales-tabs",
         title: ["เลือกมุมที่อยากดู", "Choose a view", "选择查看角度"],
         body: ["แต่ละแท็บดูยอดชุดเดียวกันคนละมุม: รายการบิล · ภาพรวม · รายสาขา · แบรนด์ · รายสินค้า · ผลงานพนักงาน\nตัวกรองที่ตั้งไว้ใช้กับทุกแท็บ", "Each tab shows the same sales from a different angle: Bills · Overview · Branches · Brands · Products · Staff performance.\nYour filters apply to every tab.", "每个标签从不同角度查看同一批销售：账单 · 总览 · 门店 · 品牌 · 商品 · 员工业绩。\n筛选条件对所有标签生效。"],
+        tip: ["เริ่มจาก \"ภาพรวม\" เพื่อดูภาพใหญ่ เจออะไรแปลกค่อยไป \"รายสาขา\" หรือ \"รายการบิล\" เพื่อเจาะถึงบิลจริง", "Start at \"Overview\" for the big picture, then go to \"Branches\" or \"Bills\" to dig down to real bills.", "先看「总览」掌握全局，发现异常再到「门店」或「账单」深入到具体单据。"],
       },
       {
         target: "report-date-range",
@@ -32,11 +34,13 @@ export const SALES: GuideTopic[] = [
         target: "report-filter",
         title: ["ตัวกรองละเอียด", "Detailed filters", "详细筛选"],
         body: ["กรองได้หลายมิติพร้อมกัน เช่น แบรนด์ สาขา จังหวัด พนักงานขาย หมวดสินค้า SKU วิธีชำระ ช่องทาง สถานะบิล\nตัวเลขบนปุ่มบอกว่ากำลังกรองอยู่กี่เรื่อง", "Filter by many dimensions at once — brand, branch, province, salesperson, category, SKU, payment, channel, bill status.\nThe number on the button shows how many filters are on.", "可同时按多个维度筛选 — 品牌、门店、省份、销售员、类别、SKU、付款方式、渠道、单据状态。\n按钮上的数字表示已启用的筛选数。"],
+        tip: ["ตัวกรองซ้อนกันแบบ \"และ\" — กรองแบรนด์ + สาขาที่ไม่ได้ขายแบรนด์นั้น จะได้ผลว่าง · กดล้างตัวกรองเมื่อเปลี่ยนเรื่องที่ดู", "Filters combine with AND — a brand plus a branch that doesn't sell it gives nothing. Clear filters when switching topics.", "筛选条件是「且」关系 — 品牌加上不卖该品牌的门店会得到空结果。换主题时先清除筛选。"],
       },
       {
         target: "scope-filter",
         title: ["กรองทั้งระบบจากแถบบน", "Global brand/branch filter", "顶部全局筛选"],
         body: ["ถ้าดูแลแค่บางแบรนด์/สาขา เลือกที่แถบด้านบนครั้งเดียว ทุกหน้ารายงานจะกรองตามให้", "If you only look after some brands/branches, set it once up here — every report follows it.", "如果只负责部分品牌/门店，在顶部设置一次，所有报表都会跟随。"],
+        tip: ["ตั้งที่แถบบนแล้วมีผลทุกหน้าจนกว่าจะเปลี่ยน — ถ้าหน้าอื่นตัวเลขน้อยผิดคาด ให้ดูว่าลืมกรองค้างไว้ที่นี่หรือเปล่า", "The top bar applies to every page until changed — if another page shows oddly low numbers, check you didn't leave a filter here.", "顶部筛选对所有页面生效直到修改 — 其他页面数字偏低时，检查是否在此留了筛选。"],
       },
       {
         target: "sales-source",
@@ -48,10 +52,12 @@ export const SALES: GuideTopic[] = [
         target: "sales-data-status",
         title: ["ข้อมูลสดแค่ไหน", "How fresh is the data", "数据新鲜度"],
         body: ["บอกว่ากำลังโหลด/คำนวณอยู่ หรือแสดงข้อมูลจริงจากระบบกลางกี่บิล จากทั้งหมดในช่วงวันที่", "Shows whether it's loading/updating, or how many real bills are shown out of the date range total.", "显示正在加载/计算，或显示了日期范围内多少张真实单据。"],
+        tip: ["ระหว่างที่ยังขึ้น \"กำลังโหลด/คำนวณ\" อย่าเพิ่งจดตัวเลข — รอให้ขึ้นจำนวนบิลครบก่อน", "Don't copy numbers while it still says loading/calculating — wait until the bill count is complete.", "显示「加载/计算中」时先别记录数字，等账单数量完整后再看。"],
       },
       {
         title: ["เสร็จแล้ว!", "Done!", "完成！"],
         body: ["ลองสลับแท็บ “ภาพรวม” ดูกราฟ หรือ “รายสาขา” เพื่อเทียบสาขา\nอยากใช้ตัวกรองชุดนี้ซ้ำ ดูเรื่อง “บันทึกมุมมองรายงาน”", "Try the Overview tab for charts or Branches to compare.\nTo reuse these filters, see “Save a report view”.", "可切换到「总览」看图表，或「门店」进行对比。\n想重复使用这组筛选，请看「保存报表视图」。"],
+        tip: ["ใช้ช่วงวันที่เดียวกันเสมอเวลาเทียบกับรายงานของคนอื่น — ต่างกันวันเดียวยอดก็ไม่ตรง", "Use the same date range as whoever you compare with — even one day off makes totals differ.", "与他人报表对比时使用相同日期范围 — 差一天总额就会不同。"],
       },
     ],
   },
@@ -68,6 +74,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["เทียบหลายมุมในหน้าเดียว", "Several angles, one page", "一页多角度"],
         body: ["เราจะไล่ดูแท็บ รายสาขา → แบรนด์ → รายสินค้า เพื่อหาว่ายอดมาจากไหน", "We'll walk through Branches → Brands → Products to see where sales come from.", "我们依次查看 门店 → 品牌 → 商品，了解销售来自哪里。"],
+        tip: ["ตั้งช่วงวันที่ก่อนเริ่ม — ทุกแท็บที่จะไล่ดูใช้ช่วงเดียวกัน", "Set the date range first — every tab you visit uses the same range.", "开始前先设好日期 — 接下来每个标签都用同一日期范围。"],
       },
       {
         path: "/admin/sales?tab=branch",
@@ -81,22 +88,26 @@ export const SALES: GuideTopic[] = [
         target: "sales-tabs",
         title: ["แท็บแบรนด์", "Brands tab", "品牌标签"],
         body: ["ดูยอดแต่ละแบรนด์และแนวโน้ม กดแบรนด์เพื่อดูว่าขายผ่านสาขาไหนบ้าง", "See each brand's sales and trend; click a brand to see which branches sold it.", "查看各品牌销售与趋势，点击品牌查看由哪些门店售出。"],
+        tip: ["แบรนด์ยอดตก ให้กดแบรนด์นั้นดูรายสาขา — มักตกเพราะสาขาเดียว ไม่ใช่ทุกสาขา", "If a brand drops, open it by branch — usually one branch causes it, not all.", "品牌下滑时点开看各门店 — 通常是某一家门店造成的。"],
       },
       {
         path: "/admin/sales?tab=product",
         target: "sales-tabs",
         title: ["แท็บรายสินค้า", "Products tab", "商品标签"],
         body: ["สินค้าขายดี จำนวนชิ้น และยอดเงินต่อ SKU — ใช้วางแผนสั่งของหรือโอนของเข้าสาขาได้", "Top products, units and revenue per SKU — handy for reordering or transferring stock.", "畅销商品、件数及各 SKU 销售额 — 可用于订货或调货规划。"],
+        tip: ["ดูคู่กับสต๊อก: สินค้าขายดีแต่สาขาเหลือน้อย = ควรเติม/โอนก่อนของขาด", "Read alongside stock: a best-seller running low in a branch should be restocked or transferred before it runs out.", "结合库存看：畅销品在门店库存少 = 应在缺货前补货或调拨。"],
       },
       {
         path: "/admin/sales?tab=overview",
         target: "sales-tabs",
         title: ["ภาพรวม = กดตัวเลขเพื่อดูที่มา", "Overview: click to see sources", "总览：点击查看来源"],
         body: ["ในแท็บภาพรวม กราฟและอันดับต่าง ๆ กดได้ ระบบจะพาไปแท็บที่เกี่ยวข้องหรือเปิดผลงานรายคนให้", "In Overview, charts and rankings are clickable — they take you to the related tab or a person's dashboard.", "在总览中，图表与排行均可点击，会跳转到相关标签或个人仪表盘。"],
+        tip: ["กดตัวเลขที่สงสัยจนถึงบิลจริงเสมอ ก่อนส่งตัวเลขให้หัวหน้า", "Always click a suspicious number down to real bills before reporting it.", "上报前务必点开可疑数字直到看到具体账单。"],
       },
       {
         title: ["เข้าใจแล้ว!", "Got it!", "明白了！"],
         body: ["ตัวกรองชุดเดียวใช้ได้ทุกแท็บ — กรองแบรนด์ก่อน แล้วค่อยสลับแท็บ จะเห็นภาพชัดที่สุด", "One set of filters drives every tab — filter by brand first, then switch tabs.", "一组筛选对所有标签生效 — 先筛选品牌，再切换标签最清晰。"],
+        tip: ["บันทึกชุดตัวกรองที่ใช้บ่อยเป็น \"มุมมอง\" จะได้ไม่ต้องตั้งใหม่ทุกวัน", "Save filter sets you use often as a \"View\" so you don't rebuild them daily.", "常用的筛选组合保存为「视图」，不用每天重设。"],
       },
     ],
   },
@@ -113,6 +124,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["ตารางบิลทุกใบ", "Every bill in one grid", "所有单据一张表"],
         body: ["แท็บ “รายการบิล” ใช้งานเหมือน Excel: ค้นหา กรอง เรียง เลือกหลายช่อง และคัดลอกได้", "The Bills tab works like Excel: search, filter, sort, select cells and copy.", "「账单」标签像 Excel 一样：搜索、筛选、排序、多选与复制。"],
+        tip: ["คีย์ลัดแบบ Excel ใช้ได้: ลากเลือกหลายช่อง · Ctrl/⌘+C คัดลอกไปวางใน Excel/แชตได้เลย", "Excel-style shortcuts work: drag to select cells · Ctrl/⌘+C to paste into Excel or chat.", "支持类 Excel 操作：拖选多个单元格 · Ctrl/⌘+C 复制到 Excel 或聊天。"],
       },
       {
         target: "sales-search",
@@ -126,6 +138,7 @@ export const SALES: GuideTopic[] = [
         target: "sales-sheet-mode",
         title: ["ต่อบิล หรือ ต่อรายการสินค้า", "Per bill or per line", "按单据或按商品行"],
         body: ["“ต่อบิล” = 1 แถวต่อ 1 บิล · “ต่อรายการสินค้า” = 1 แถวต่อสินค้า 1 รายการ (แบบชีทสาขาเดิม) เหมาะกับการนับชิ้น/ดูราคาต่อหน่วย", "Per bill = one row per bill · Per product line = one row per item (like the old branch sheet), good for units and unit prices.", "按单据 = 每单一行 · 按商品行 = 每个商品一行（类似旧门店表），适合看件数与单价。"],
+        tip: ["จะนับว่าขายไปกี่ชิ้นต่อ SKU ใช้ \"ต่อรายการสินค้า\" · จะดูยอดต่อบิลหรือวิธีชำระ ใช้ \"ต่อบิล\"", "Counting units per SKU? Use \"Per line\". Looking at bill totals or payment? Use \"Per bill\".", "统计每个 SKU 卖了几件用「按明细」；看每单金额或付款方式用「按账单」。"],
       },
       {
         target: "sales-col-filter",
@@ -137,6 +150,7 @@ export const SALES: GuideTopic[] = [
         target: "sales-sheet-columns",
         title: ["เลือกคอลัมน์ที่จะแสดง", "Choose columns", "选择显示列"],
         body: ["เปิด/ปิดคอลัมน์ได้ตามงาน เช่น เพิ่ม “ช่องทาง” “ธนาคารรับเงิน” หรือซ่อนคอลัมน์ที่ไม่ใช้ ข้าง ๆ มีปุ่มตรึงคอลัมน์ไว้ซ้าย", "Show/hide columns for the task — e.g. add Channel or Bank received, hide what you don't need. Next to it you can freeze columns.", "按需显示/隐藏列，如添加「渠道」「收款银行」。旁边可冻结列。"],
+        tip: ["ซ่อนคอลัมน์ที่ไม่ใช้ก่อนส่งออก Excel — ไฟล์จะสั้นและอ่านง่ายขึ้น", "Hide unused columns before exporting — the Excel file is shorter and easier to read.", "导出前隐藏不用的列 — Excel 文件更短更易读。"],
       },
       {
         target: "sales-sheet-excel",
@@ -147,6 +161,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["พร้อมใช้งาน!", "All set!", "准备就绪！"],
         body: ["อยากเก็บตัวกรอง/คอลัมน์ชุดนี้ไว้ใช้ซ้ำหรือแชร์ทีม ดูเรื่อง “แชร์มุมมองตารางให้ทีม”", "To keep this filter/column setup or share it, see “Share a grid view with your team”.", "想保存或共享这组筛选/列设置，请看「与团队共享表格视图」。"],
+        tip: ["ล้างตัวกรองหัวคอลัมน์ทุกครั้งที่เปลี่ยนงาน — ตัวกรองที่ค้างไว้ทำให้หาบิลไม่เจอ", "Clear column filters when switching tasks — leftover filters hide bills.", "切换任务时清除列筛选 — 残留筛选会让账单找不到。"],
       },
     ],
   },
@@ -163,6 +178,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["บิลนี้มาจากไหน ไปถึงไหนแล้ว", "Where did this bill come from?", "这张单据从哪来、到哪了？"],
         body: ["ทุกบิลมี “ที่มาของบิล” บอกตั้งแต่ขายที่สาขา รับเงิน ตัดสต๊อก ไปจนถึงส่งเข้าคลังกลาง/บัญชี ใช้ตอบคำถามลูกค้าหรือตามปัญหาได้เร็ว", "Every bill has a trace — from the sale and payment through stock deduction to the central warehouse/accounting. Great for answering customers or chasing issues.", "每张单据都有来源追踪 — 从门店销售、收款、扣库存到中央仓/会计。便于回答客户或追查问题。"],
+        tip: ["ลูกค้าโทรถามเรื่องบิล เปิดที่มาของบิลก่อนตอบ — เห็นครบว่าจ่ายแล้ว ตัดของแล้ว ส่งบัญชีแล้วหรือยัง", "When a customer calls about a bill, open its trace first — you see payment, stock and accounting status at once.", "客户来电询问账单时先打开账单来源 — 付款、出库、记账状态一目了然。"],
       },
       {
         target: "sales-search",
@@ -170,6 +186,7 @@ export const SALES: GuideTopic[] = [
         expect: { minLength: 3, example: "081" },
         title: ["หาบิลก่อน", "Find the bill first", "先找到单据"],
         body: ["พิมพ์เลขบิล เบอร์ลูกค้า หรือ SKU เพื่อให้บิลที่ต้องการขึ้นมาบนสุด", "Type the bill number, customer phone or SKU so the bill shows up at the top.", "输入单号、客户电话或 SKU，让目标单据显示在最上方。"],
+        tip: ["ไม่รู้เลขบิล ใช้เบอร์โทรลูกค้า 3–4 ตัวท้าย หรือ SKU ที่ซื้อก็หาได้", "No bill number? The customer's last 3–4 phone digits or the SKU bought also work.", "没有单号？用客户电话后 3–4 位或所购 SKU 也能找到。"],
       },
       {
         target: "sales-open-bill",
@@ -182,6 +199,7 @@ export const SALES: GuideTopic[] = [
         target: "sales-trace-views",
         title: ["สามมุมมอง", "Three views", "三种视图"],
         body: ["“แผนภาพ” เห็นทุกขั้นในแถวเดียว · “ไทม์ไลน์” เรียงเหตุการณ์ตามเวลา · “เอกสาร” รวมใบเสร็จ/ใบกำกับ/ใบลดหนี้ที่เกี่ยวข้อง\nด้านบนมี AI สรุปสั้น ๆ ให้ด้วย", "Diagram shows every step in one row · Timeline lists events by time · Documents gathers receipts/tax invoices/credit notes.\nAn AI brief sits on top.", "「流程图」一行显示所有步骤 · 「时间线」按时间排列事件 · 「单据」汇总收据/发票/红字发票。\n顶部还有 AI 摘要。"],
+        tip: ["คุยกับบัญชีใช้แท็บ \"เอกสาร\" · ไล่ปัญหาใช้ \"ไทม์ไลน์\" จะเห็นว่าอะไรเกิดก่อน-หลัง", "Talking to accounting? Use \"Documents\". Chasing a problem? Use \"Timeline\" to see the order of events.", "与财务沟通用「单据」；排查问题用「时间线」看事件先后。"],
       },
       {
         target: "sales-trace-diagram",
@@ -192,6 +210,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["เท่านี้เอง!", "That's it!", "就这样！"],
         body: ["บิลจาก Lark (ระบบเดิม) จะเปิดเป็นรายละเอียดบิลแบบย่อ เพราะไม่มีข้อมูลขั้นตอนเหมือน POS\nปุ่ม “ที่มาของบิล” ยังมีในหน้าอื่นที่แสดงบิลด้วย เช่น ลูกค้า สต๊อก SN", "Lark (legacy) bills open as a simple bill detail — they have no step data.\nThe bill-trace button also appears elsewhere bills are shown, e.g. Customers, Stock, Serials.", "Lark（旧系统）单据只显示简要详情，因为没有流程数据。\n其他显示单据的页面（客户、库存、SN）也有「单据来源」按钮。"],
+        tip: ["คัดลอกลิงก์บิลส่งให้ทีมแทนการแคปหน้าจอ — ผู้รับเปิดแล้วเห็นสถานะล่าสุดเสมอ", "Share the bill link instead of a screenshot — the recipient always sees the latest status.", "分享账单链接而不是截图 — 对方打开总能看到最新状态。"],
       },
     ],
   },
@@ -210,6 +229,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["แดชบอร์ดหลัก", "Main dashboard", "主仪表盘"],
         body: ["หน้าแรกของหลังบ้าน รวมยอดขายจริง POS + Lark เทียบช่วงก่อนหน้าให้อัตโนมัติ", "The back-office home: real POS + Lark sales, compared with the previous period automatically.", "后台首页：汇总 POS + Lark 真实销售，并自动对比上期。"],
+        tip: ["ลูกศรเขียว/แดงเทียบกับช่วงก่อนหน้า — ดู % คู่กับยอดจริงเสมอ ฐานยอดเล็ก % จะดูเกินจริง", "Green/red arrows compare with the previous period — always read the % with the actual amount; small bases exaggerate %.", "绿/红箭头对比上一期 — 百分比要结合实际金额看，基数小时百分比会显得夸张。"],
       },
       {
         target: "dash-freshness",
@@ -221,22 +241,26 @@ export const SALES: GuideTopic[] = [
         target: "report-date-range",
         title: ["ช่วงวันที่", "Date range", "日期范围"],
         body: ["ค่าเริ่มต้นคือ 30 วันล่าสุด เปลี่ยนเป็นวันนี้/เดือนนี้ได้ ทุกการ์ดในหน้าจะคำนวณใหม่", "Default is the last 30 days; switch to Today/This month and every card recalculates.", "默认近30天，可切换为今天/本月，页面所有卡片会重新计算。"],
+        tip: ["ต้นเดือนใช้ \"เดือนนี้\" ตัวเลขยังน้อยเป็นเรื่องปกติ — ดูลูกศรเทียบช่วงก่อนหน้าจะยุติธรรมกว่าดูยอดรวม", "Early in the month \"This month\" is naturally small — the comparison arrow is fairer than the total.", "月初选「本月」数字偏小很正常 — 看对比箭头比看总额更客观。"],
       },
       {
         target: "dash-brand-tabs",
         title: ["ภาพรวม หรือ เฉพาะแบรนด์", "All brands or one brand", "全部或单一品牌"],
         body: ["กดชื่อแบรนด์เพื่อดูแดชบอร์ดเฉพาะแบรนด์นั้น % ข้างชื่อคือสัดส่วนยอดของแบรนด์", "Click a brand for its own dashboard; the % is its share of sales.", "点击品牌查看其专属仪表盘，% 为该品牌销售占比。"],
+        tip: ["% ข้างชื่อแบรนด์ช่วยดูว่าแบรนด์ไหนแบกยอดทั้งบริษัท — แบรนด์ใหญ่ตกนิดเดียวกระทบยอดรวมมาก", "The % next to each brand shows which brands carry the company — a small dip in a big brand moves the total a lot.", "品牌旁的 % 显示谁撑起公司业绩 — 大品牌小幅下滑对总额影响很大。"],
       },
       {
         target: "dash-kpis",
         action: "click",
         title: ["กดตัวเลขเพื่อดูที่มา", "Click a number to trace it", "点击数字查看来源"],
         body: ["ลูกศรเขียว/แดงคือเทียบช่วงก่อนหน้า ลองกดการ์ดตัวเลขสักใบ เพื่อดูว่าตัวเลขนี้มาจากไหน", "Green/red arrows compare with the previous period. Click any card to see where the number comes from.", "绿/红箭头为对比上期。点击任一数字卡片查看其来源。"],
+        tip: ["การ์ดตัวเลขทุกใบกดได้ — ไม่ต้องจำว่าตัวเลขคิดจากอะไร กดดูที่มาเอา", "Every number card is clickable — no need to remember how it's calculated, just open its source.", "每张数字卡都可点击 — 不必记计算方式，直接查看来源。"],
       },
       {
         target: "drill-panel",
         title: ["ที่มาของตัวเลข", "Where the number comes from", "数字来源"],
         body: ["แผงนี้แยกตัวเลขให้เห็นเป็นยอดขาย บิลเฉลี่ย ชิ้น พร้อมเทียบช่วงก่อน ด้านล่างมีรายการบิลที่ประกอบเป็นตัวเลขนี้", "This panel breaks the number into sales, average bill and units vs the previous period; the bills behind it are listed below.", "此面板将数字拆分为销售额、客单价、件数并对比上期，下方列出构成该数字的单据。"],
+        tip: ["รายการบิลด้านล่างคือบิลจริงที่รวมเป็นตัวเลขนี้ — กดบิลเพื่อเปิดที่มาของบิลต่อได้", "The bill list below is the actual bills making up this number — click one to open its trace.", "下方账单就是构成该数字的真实账单 — 点击可继续查看账单来源。"],
       },
       {
         target: "drill-breakdown",
@@ -247,6 +271,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["อ่านแดชบอร์ดเป็นแล้ว!", "You can read the dashboard!", "你会看仪表盘了！"],
         body: ["ตัวเลขไหนดูแปลก ให้กดเจาะจนเห็นบิลจริงก่อนตัดสินใจเสมอ", "If a number looks odd, drill down to the real bills before deciding.", "数字看起来异常时，先下钻到真实单据再做判断。"],
+        tip: ["ตั้งช่วงวันที่ที่ดูบ่อยแล้วบันทึกเป็นมุมมอง เปิดแดชบอร์ดครั้งหน้าจะได้ไม่ต้องตั้งใหม่", "Save your usual date range as a view so the dashboard opens the way you like.", "把常用日期范围保存为视图，下次打开不用重设。"],
       },
     ],
   },
@@ -263,6 +288,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["ไม่ต้องตั้งตัวกรองใหม่ทุกวัน", "Stop re-setting filters every day", "不用每天重设筛选"],
         body: ["ถ้าดูรายงานแบบเดิมบ่อย ๆ เช่น “ยอด Dreame เดือนนี้” บันทึกเป็นมุมมองไว้ กดครั้งเดียวก็กลับมาเหมือนเดิม", "If you check the same report often — e.g. “Dreame this month” — save it as a view and get back in one click.", "如果经常看同一份报表（如「Dreame 本月」），保存为视图，一键即可恢复。"],
+        tip: ["ตั้งชื่อมุมมองให้บอกว่า \"ดูอะไร ช่วงไหน\" เช่น \"Dreame · เดือนนี้\" ทีมจะเลือกถูกอันทันที", "Name views by what and when, e.g. \"Dreame · this month\", so the team picks the right one.", "视图名写明「看什么、什么时间」，如「Dreame · 本月」，团队一眼选对。"],
       },
       {
         target: "report-date-range",
@@ -275,21 +301,47 @@ export const SALES: GuideTopic[] = [
         action: "click",
         title: ["ปุ่มมุมมอง", "Views button", "视图按钮"],
         body: ["กดเพื่อเปิดรายการมุมมอง แล้วเลือก “บันทึกมุมมองนี้”", "Click to open your views, then choose “Save this view”.", "点击打开视图列表，然后选择「保存此视图」。"],
+        tip: ["มุมมองที่บันทึกไว้อยู่ในเมนูเดียวกันนี้ — แยกเป็น \"ของฉัน\" และ \"ทีมแชร์ให้\"", "Saved views live in this same menu, split into \"Mine\" and \"Shared by team\".", "已保存的视图也在此菜单，分为「我的」和「团队共享」。"],
       },
       {
-        title: ["ตั้งชื่อ และเลือกแชร์ทีม", "Name it and choose team sharing", "命名并选择是否共享团队"],
-        body: ["ตั้งชื่อที่จำง่าย ถ้าติ๊ก “แชร์ให้ทีม” ทุกคนที่ดูรายงานได้จะเห็นมุมมองนี้ใต้หัวข้อ “ทีมแชร์ให้”", "Give it a clear name. Tick “Share with team” and everyone with report access sees it under “Shared by team”.", "取个好记的名字。勾选「与团队共享」后，有报表权限的人都能在「团队共享」下看到。"],
-        tip: ["แชร์ทีมแล้ว แต่ละคนยังเห็นข้อมูลตามสิทธิ์สาขาของตัวเองเท่านั้น", "Even when shared, each person only sees data for their own branches.", "即使共享，每人也只能看到自己权限内门店的数据。"],
+        title: ["กด \"บันทึกมุมมองนี้\"", "Click \"Save this view\"", "点击「保存此视图」"],
+        body: ["รายการแรกในเมนู — เก็บตัวกรอง ช่วงวันที่ และแท็บที่เปิดอยู่ กดแล้วหน้าต่างตั้งชื่อจะเปิดขึ้น", "The first item in the menu — keeps filters, date range and the open tab. A naming window opens.", "菜单第一项 — 保存筛选、日期范围和当前标签，点击后打开命名窗口。"],
+        tip: ["ปรับตัวกรองให้เสร็จก่อนกด — มุมมองจำสิ่งที่เห็นตอนกดเท่านั้น", "Finish adjusting filters before clicking — the view stores only what you see right now.", "先调好筛选再点击 — 视图只保存点击时看到的状态。"],
+        target: "views-save",
+        action: "click",
+      },
+      {
+        target: "views-save-name",
+        title: ["ตั้งชื่อมุมมอง", "Name the view", "为视图命名"],
+        body: ["ลองพิมพ์ชื่อที่จำง่าย บอกว่าดูอะไร ช่วงไหน (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) ปุ่มบันทึกจะกดได้เมื่อมีชื่อแล้ว", "Type an easy name saying what and when (optional — press Next and we'll fill it). Save is enabled once there's a name.", "输入易记的名称，写明看什么、什么时间（非必填 — 点下一步自动填入）。有名称后才能保存。"],
+        tip: ["ชื่อซ้ำกันได้ แต่ทำให้ทีมงง — ใส่ชื่อแบรนด์หรือสาขาไว้ในชื่อเสมอ", "Duplicate names are allowed but confusing — always include the brand or branch.", "名称可重复但易混淆 — 名称中务必包含品牌或门店。"],
+        action: "input",
+        expect: { minLength: 2, example: ["ยอด Dreame เดือนนี้", "Dreame this month", "Dreame 本月销售"] },
+      },
+      {
+        target: "views-save-share",
+        title: ["แชร์ให้ทีม (ถ้าต้องการ)", "Share with team (optional)", "与团队共享（可选）"],
+        body: ["ติ๊ก “แชร์ให้ทีม” = ทุกคนที่ดูรายงานได้จะเห็นมุมมองนี้ใต้หัวข้อ “ทีมแชร์ให้” ไม่ติ๊ก = เห็นคนเดียว", "Tick “Share with team” = everyone who can view reports sees it under “Shared by team”. Unticked = only you.", "勾选「与团队共享」= 有报表权限的人都能在「团队共享」下看到；不勾选 = 仅自己可见。"],
+        tip: ["แชร์ทีมแล้ว แต่ละคนยังเห็นข้อมูลตามสิทธิ์สาขาของตัวเองเท่านั้น", "Even when shared, each person sees only data allowed by their own branch access.", "即使共享，每人仍只能看到自己门店权限内的数据。"],
+      },
+      {
+        target: "views-save-btn",
+        title: ["กด \"บันทึก\"", "Press \"Save\"", "点「保存」"],
+        body: ["มุมมองจะขึ้นในเมนู \"มุมมอง\" ทันที\nโหมดพาทำ: กดได้เลย ระบบจำลองให้ดู ไม่บันทึกจริง", "The view appears in the \"Views\" menu right away.\nPractice mode: click it — simulated, nothing saved.", "视图立即出现在「视图」菜单中。\n练习模式：可直接点击，仅模拟不保存。"],
+        tip: ["ปุ่มเป็นสีจาง = ยังไม่ได้ตั้งชื่อ", "Button greyed out = no name yet.", "按钮呈灰色 = 尚未命名。"],
+        action: "click",
       },
       {
         path: "/admin",
         target: "views-menu",
         title: ["หน้าอื่นก็มีมุมมอง", "Other pages have views too", "其他页面也有视图"],
         body: ["แดชบอร์ด การเงิน เทียบผล และหน้ารายงานอื่น ๆ ใช้ปุ่มนี้ จุดสีส้มบนปุ่ม = มีการเปลี่ยนที่ยังไม่บันทึก กด “บันทึกทับ” หรือ “บันทึกเป็นมุมมองใหม่” ได้", "Dashboard, Finance, Compare and other reports use this button. An orange dot = unsaved changes — choose Update or Save as new.", "仪表盘、财务、对比等报表使用此按钮。橙点 = 有未保存的更改，可「覆盖保存」或「另存为新视图」。"],
+        tip: ["จุดสีส้มบนปุ่ม = แก้ตัวกรองไปแล้วแต่ยังไม่บันทึก ถ้าปิดหน้าไปการแก้นั้นจะไม่ถูกเก็บในมุมมอง", "An orange dot = you changed filters but didn't save; leaving the page won't store those changes in the view.", "按钮上的橙点 = 已改筛选但未保存，离开页面后这些修改不会存入视图。"],
       },
       {
         title: ["บันทึกแล้วใช้ได้ทุกเครื่อง", "Saved — on every device", "保存后所有设备可用"],
         body: ["มุมมองเก็บบนเซิร์ฟเวอร์ เปิดจากคอมหรือมือถือก็เจอ ลบมุมมองของตัวเองได้จากรายการ (ไอคอนถังขยะ)", "Views are stored on the server — open them from any computer or phone. Delete your own with the trash icon.", "视图存储在服务器上，电脑或手机都能打开。可用垃圾桶图标删除自己的视图。"],
+        tip: ["มุมมองที่ไม่ใช้แล้วลบทิ้ง รายการจะสั้น หาง่าย — ลบได้เฉพาะของตัวเอง", "Delete views you no longer use to keep the list short — you can only delete your own.", "删除不用的视图让列表更简洁 — 只能删除自己的。"],
       },
     ],
   },
@@ -306,17 +358,20 @@ export const SALES: GuideTopic[] = [
       {
         title: ["มุมมองตารางแบบ Lark", "Lark-style grid views", "Lark 式表格视图"],
         body: ["ตารางบิลบันทึกเป็นแท็บมุมมองได้หลายอัน (เก็บตัวกรอง คอลัมน์ การเรียง) แล้วแชร์ให้คนในทีมเปิดดูแบบเดียวกัน", "The bills grid can be saved as view tabs (filters, columns, sort) and shared so teammates see the same setup.", "账单表可保存为多个视图标签（筛选、列、排序），并共享给同事查看相同设置。"],
+        tip: ["แชร์มุมมองดีกว่าส่งไฟล์ Excel — ทีมเห็นตัวเลขล่าสุดเสมอ ไม่มีไฟล์หลายเวอร์ชันวนในแชต", "Sharing a view beats sending Excel files — the team always sees current numbers, no stale copies in chat.", "共享视图优于发 Excel — 团队总能看到最新数字，聊天中不会有多个旧版本。"],
       },
       {
         target: "sales-sheet-views",
         title: ["แถบมุมมอง", "View tabs", "视图标签栏"],
         body: ["“ตารางหลัก” คือแบบเริ่มต้น แท็บถัดไปคือมุมมองที่บันทึกไว้ ไอคอนคน = แชร์ทีมแล้ว · ไอคอนลูกโลก = มีลิงก์สาธารณะ", "“Main grid” is the default; the next tabs are saved views. People icon = shared with team · Globe = has a public link.", "「主表」为默认，后面是已保存的视图。人像图标 = 已共享团队 · 地球 = 有公开链接。"],
+        tip: ["ดับเบิลคลิกชื่อแท็บของตัวเองเพื่อเปลี่ยนชื่อ · มุมมองที่คนอื่นแชร์มาเปลี่ยนชื่อไม่ได้", "Double-click your own tab to rename it — views shared by others can't be renamed.", "双击自己的标签可重命名 — 他人共享的视图不能改名。"],
       },
       {
         target: "sales-sheet-newview",
         action: "click",
         title: ["สร้างมุมมองใหม่", "Create a new view", "新建视图"],
         body: ["ตั้งตัวกรอง/คอลัมน์ให้ได้แบบที่ต้องการ แล้วกด + เพื่อบันทึกเป็นมุมมองใหม่", "Set the filters/columns you want, then click + to save them as a new view.", "设置好筛选/列后，点击 + 保存为新视图。"],
+        tip: ["ปุ่ม + เก็บตัวกรอง/คอลัมน์ \"ตอนนี้\" ไปเป็นมุมมองใหม่ — โหมดพาทำจะจำลองให้ ไม่สร้างจริง", "+ saves the current filters/columns as a new view — simulated in practice mode.", "+ 将当前筛选/列保存为新视图 — 练习模式下仅模拟。"],
       },
       {
         target: "sales-sheet-views",
@@ -329,27 +384,33 @@ export const SALES: GuideTopic[] = [
         action: "click",
         title: ["เปิดตัวเลือกของมุมมอง", "Open the view options", "打开视图选项"],
         body: ["กดปุ่ม ⋯ บนแท็บมุมมองที่เปิดอยู่", "Click ⋯ on the open view tab.", "点击当前视图标签上的 ⋯。"],
+        tip: ["เมนู ⋯ ยังมี ทำสำเนา · เปลี่ยนชื่อ · ลบ — ทำสำเนาก่อนแก้มุมมองที่ทีมใช้อยู่ จะไม่กระทบคนอื่น", "The ⋯ menu also has duplicate · rename · delete — duplicate before changing a view the team relies on.", "⋯ 菜单还有复制、重命名、删除 — 修改团队在用的视图前先复制一份。"],
       },
       {
         target: "sales-sheet-share",
         action: "click",
         title: ["เลือก “แชร์”", "Choose “Share”", "选择「共享」"],
         body: ["กด “แชร์ · ใครเห็นได้บ้าง · ลิงก์” เพื่อเปิดหน้าต่างแชร์", "Click “Share · who can see · link” to open the share window.", "点击「共享 · 可见人员 · 链接」打开共享窗口。"],
+        tip: ["มุมมองที่คนอื่นแชร์มา เมนูนี้จะเป็น \"ใครเห็นมุมมองนี้ได้บ้าง\" (ดูอย่างเดียว) — แชร์ได้เฉพาะมุมมองของตัวเอง", "On views shared by others this item becomes \"Who can see this view\" (read-only) — you can only share your own.", "他人共享的视图此项为「谁能看到此视图」（只读）— 只能共享自己的视图。"],
       },
       {
         target: "share-tabs",
         title: ["หน้าต่างแชร์ 3 แท็บ", "Share window: 3 tabs", "共享窗口 3 个标签"],
         body: ["ใครเห็นได้ (คนในระบบ) · ลิงก์สาธารณะ (คนนอก ไม่ต้องล็อกอิน) · ประวัติการแชร์ (ใครแชร์อะไรเมื่อไร)", "Who can see (people in the system) · Public links (no login needed) · Share history (who shared what, when).", "可见人员（系统内用户）· 公开链接（无需登录）· 共享记录（谁在何时共享了什么）。"],
+        tip: ["แท็บ \"ประวัติการแชร์\" ใช้ตรวจว่าใครเคยได้รับมุมมองนี้บ้าง ก่อนแก้เนื้อหาในมุมมอง", "Check \"Share history\" to see who has received this view before you change it.", "修改视图前，可在「共享记录」查看谁收到过。"],
       },
       {
         target: "share-people",
         title: ["แชร์ทั้งทีม หรือรายคน", "Whole team or specific people", "全团队或指定人员"],
-        body: ["กด “แชร์ให้ทุกคนในทีมที่มีสิทธิ์เห็น” หรือพิมพ์ชื่อในช่อง “เพิ่มคน” เพื่อแชร์ทีละคน เอาออกได้ด้วยปุ่ม ✕", "Click “Share with everyone who has access”, or type a name under “Add people” to share one by one. Remove with ✕.", "点击「与所有有权限的人共享」，或在「添加人员」中输入姓名逐个共享，可用 ✕ 移除。"],
+        body: ["กด “แชร์ให้ทุกคนในทีมที่มีสิทธิ์เห็น” หรือลองพิมพ์ชื่อในช่อง “เพิ่มคน” เพื่อแชร์ทีละคน (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) แล้วกดชื่อที่ขึ้นมา เอาออกได้ด้วยปุ่ม ✕", "Click “Share with everyone on the team who can see it”, or try typing a name in “Add people” to share one by one (optional — press Next and we'll fill it), then click the name. Remove with ✕.", "点「共享给团队中有权限的所有人」，或在「添加人员」中输入姓名逐个共享（非必填 — 点下一步自动填入），再点出现的姓名。用 ✕ 移除。"],
         tip: ["คนที่ได้รับแชร์จะเห็นตัวเลขตามสิทธิ์สาขาของตัวเองเท่านั้น", "People you share with still only see their own branches' numbers.", "被共享者仍只能看到自己权限内门店的数字。"],
+        action: "input",
+        expect: { minLength: 2, example: ["สมชาย", "Somchai", "Somchai"] },
       },
       {
         title: ["แชร์เรียบร้อย!", "Shared!", "共享完成！"],
         body: ["ถ้าต้องส่งให้คนนอกระบบ (ไม่มีบัญชี) ดูเรื่อง “สร้างลิงก์สาธารณะ: สด / ภาพนิ่ง / หมดอายุ”", "To send to someone without an account, see “Create a public link: live / snapshot / expiry”.", "如需发给没有账号的人，请看「创建公开链接：实时/快照/到期」。"],
+        tip: ["คนที่ได้รับแชร์จะเห็นแท็บมุมมองนี้ในตารางบิลของตัวเองทันที — บอกเขาชื่อมุมมองจะหาเจอเร็ว", "Recipients see the view tab in their own bill grid right away — tell them its name so they find it fast.", "被共享者会立即在自己的账单表看到该视图标签 — 告诉对方视图名称更快找到。"],
       },
     ],
   },
@@ -373,23 +434,26 @@ export const SALES: GuideTopic[] = [
         action: "click",
         title: ["เปิดตัวเลือกของมุมมอง", "Open the view options", "打开视图选项"],
         body: ["เลือกแท็บมุมมองที่จะแชร์ แล้วกดปุ่ม ⋯", "Select the view tab to share, then click ⋯.", "选择要共享的视图标签，然后点击 ⋯。"],
+        tip: ["แท็บ \"ตารางหลัก\" ไม่มีปุ่ม ⋯ — ต้องเป็นมุมมองที่บันทึกแล้วเท่านั้น", "The \"Main grid\" tab has no ⋯ — only saved views do.", "「主表」标签没有 ⋯ — 只有已保存的视图才有。"],
       },
       {
         target: "sales-sheet-share",
         action: "click",
         title: ["เลือก “แชร์”", "Choose “Share”", "选择「共享」"],
         body: ["กด “แชร์ · ใครเห็นได้บ้าง · ลิงก์”", "Click “Share · who can see · link”.", "点击「共享 · 可见人员 · 链接」。"],
+        tip: ["ปุ่มนี้เปิดหน้าต่างเดียวกับการแชร์ทีม — ลิงก์สาธารณะอยู่แท็บที่ 2", "This opens the same window as team sharing — public links are on the 2nd tab.", "此按钮打开与团队共享相同的窗口 — 公开链接在第 2 个标签。"],
       },
       {
         target: "share-tab-links",
         action: "click",
         title: ["แท็บลิงก์สาธารณะ", "Public links tab", "公开链接标签"],
         body: ["กดแท็บนี้ ตัวเลขในวงเล็บคือจำนวนลิงก์ที่ยังใช้งานอยู่", "Click this tab; the number in brackets is how many links are active.", "点击此标签，括号内数字为有效链接数。"],
+        tip: ["ตัวเลขในวงเล็บไม่ขึ้น = มุมมองนี้ยังไม่มีลิงก์สาธารณะที่ใช้งานอยู่ · ลิงก์เก่าที่ปิดไว้ยังอยู่ในรายการ เปิดใช้ใหม่ได้", "No number in brackets = this view has no active public link yet · disabled old links stay listed and can be re-enabled.", "括号内无数字 = 此视图暂无有效公开链接 · 已停用的旧链接仍在列表中，可重新启用。"],
       },
       {
         target: "share-new-link",
         action: "input",
-        expect: { minLength: 3, example: "คุณเอ ผู้จัดการเขต" },
+        expect: { minLength: 3, example: ["คุณเอ ผู้จัดการเขต", "Mr. A, area manager", "A 先生 区域经理"] },
         title: ["ลิงก์นี้ให้ใคร", "Who is this link for", "此链接给谁"],
         body: ["พิมพ์ชื่อผู้ถือลิงก์ เช่น “คุณเอ ผู้จัดการเขต” ช่วยให้รู้ภายหลังว่าลิงก์ไหนส่งให้ใคร และปิดได้ถูกอัน", "Type who holds the link, e.g. “Area manager A” — later you'll know which link went to whom and close the right one.", "填写链接持有者，如「区域经理 A」— 之后能知道哪个链接给了谁并准确停用。"],
         tip: ["การพิมพ์ชื่อยังไม่สร้างลิงก์ — ลิงก์เกิดขึ้นจริงเมื่อกดปุ่ม \"สร้างลิงก์\" ในขั้นถัดไปเท่านั้น", "Typing the name doesn't create anything — the link only exists once you press the create button in a later step.", "输入名称不会创建链接 — 只有在后续步骤按下创建按钮后链接才会生成。"],
@@ -398,6 +462,7 @@ export const SALES: GuideTopic[] = [
         target: "share-live-snapshot",
         title: ["ข้อมูลสด หรือ ภาพนิ่ง", "Live or snapshot", "实时或快照"],
         body: ["ข้อมูลสด = เปิดเมื่อไรเห็นตัวเลขล่าสุด · ภาพนิ่ง ณ ตอนนี้ = ตัวเลขคงที่ตามตอนสร้าง ไม่เปลี่ยนอีก (เหมาะกับสรุปปิดเดือน)", "Live = always the latest numbers · Snapshot now = numbers frozen at creation (good for month-end summaries).", "实时 = 每次打开都是最新数字 · 当前快照 = 数字固定在创建时（适合月结汇总）。"],
+        tip: ["ส่งสรุปปิดเดือนให้คนนอก ใช้ \"ภาพนิ่ง\" — ตัวเลขจะไม่เปลี่ยนตามบิลที่แก้ทีหลัง ไม่ต้องอธิบายว่าทำไมยอดเปลี่ยน", "For month-end summaries to outsiders, use \"Snapshot\" — figures won't shift if bills are edited later.", "向外部发送月结摘要用「快照」— 之后账单变动不会改变数字。"],
       },
       {
         target: "share-expiry",
@@ -409,6 +474,8 @@ export const SALES: GuideTopic[] = [
         target: "share-create",
         title: ["สร้างลิงก์", "Create the link", "创建链接"],
         body: ["กดเพื่อสร้าง ลิงก์จะขึ้นในรายการด้านล่าง กด “คัดลอก” แล้วส่งต่อในแชตได้เลย", "Click to create; the link appears below — hit Copy and paste it into chat.", "点击创建，链接会出现在下方 — 点「复制」后发送到聊天即可。"],
+        action: "click",
+        tip: ["โหมดพาทำ: กดได้เลย ระบบจำลองให้ดู ไม่สร้างลิงก์จริง · งานจริง: กดแล้วกด \"คัดลอก\" ส่งต่อได้ทันที", "Practice mode: click it — simulated, no real link. Real work: then press \"Copy\" and send.", "练习模式：可直接点击，仅模拟不创建真实链接 · 实际操作：创建后点「复制」即可发送。"],
       },
       {
         target: "share-link-list",
@@ -419,6 +486,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["ส่งได้อย่างมั่นใจ!", "Share with confidence!", "放心分享！"],
         body: ["ดูลิงก์ทั้งหมดที่เคยแชร์ได้ในที่เดียวที่หน้า “ลิงก์ที่แชร์” — ดูเรื่อง “ดูแลลิงก์ที่แชร์ทั้งหมด”", "See every link you've shared in one place on the Shared links page — see “Manage all shared links”.", "可在「共享链接」页面统一查看所有分享 — 请看「管理所有共享链接」。"],
+        tip: ["ตั้งเตือนตัวเองทุกสิ้นเดือน: เปิดหน้า \"ลิงก์ที่แชร์\" แล้วปิดลิงก์ที่ไม่ใช้", "Monthly habit: open \"Shared links\" and disable links no longer needed.", "每月末打开「已共享链接」停用不再需要的链接。"],
       },
     ],
   },
@@ -435,11 +503,13 @@ export const SALES: GuideTopic[] = [
       {
         title: ["เอารายงานออกไปใช้ต่อ", "Take the report with you", "把报表带走"],
         body: ["ส่งสรุปเข้ากลุ่มแชต ทำสไลด์ประชุม หรือเปิดใน Excel — หน้ายอดขายมีปุ่มให้ครบ", "Post a summary in chat, build meeting slides or open it in Excel — the Sales page has buttons for each.", "发到群聊、做会议幻灯片或在 Excel 中打开 — 销售页都有对应按钮。"],
+        tip: ["ส่งในแชตใช้ PNG · ประชุมใช้ PDF · ทำตัวเลขต่อใช้ Excel — เลือกให้ตรงงาน ผู้รับไม่ต้องแปลงไฟล์เอง", "Chat → PNG · meetings → PDF · further analysis → Excel. Pick the right format so recipients don't convert files.", "聊天发 PNG · 会议用 PDF · 继续计算用 Excel — 选对格式，对方无需转换。"],
       },
       {
         target: "sales-download",
         title: ["ปุ่มดาวน์โหลด", "Download button", "下载按钮"],
         body: ["PDF = หน้ารายงานที่เห็นอยู่ (A4 แนวนอน) · รูปภาพ PNG = ส่งในแชตได้ทันที · Excel สรุป = ทุกตัวเลขในหน้า แยกหมวด · CSV = รายการบิลตามตัวกรอง", "PDF = the page as shown (A4 landscape) · PNG = ready for chat · Excel summary = every number by section · CSV = filtered bill list.", "PDF = 当前报表页（A4 横向）· PNG = 可直接发聊天 · Excel 汇总 = 页面所有数字分类 · CSV = 筛选后的单据列表。"],
+        tip: ["ไฟล์ได้ตามตัวกรองและแท็บที่เปิดอยู่ — ตรวจช่วงวันที่บนหัวรายงานก่อนส่งทุกครั้ง", "Files follow the current filters and tab — check the date range in the header before sending.", "文件按当前筛选和标签生成 — 发送前检查报表头部的日期范围。"],
       },
       {
         target: "sales-share",
@@ -452,10 +522,12 @@ export const SALES: GuideTopic[] = [
         target: "sales-sheet-excel",
         title: ["Excel จากตารางบิล", "Excel from the bills grid", "账单表导出 Excel"],
         body: ["ในแท็บรายการบิล ปุ่มนี้ส่งออกเฉพาะแถว/คอลัมน์ที่เห็น เหมาะกับงานกระทบยอดรายบิล", "In the Bills tab this exports exactly the visible rows/columns — ideal for bill-level reconciliation.", "在账单标签中仅导出可见的行/列，适合逐单对账。"],
+        tip: ["กระทบยอดกับบัญชี ใช้ \"ต่อบิล\" แล้วเปิดคอลัมน์วิธีชำระก่อนส่งออก", "For reconciliation, use \"Per bill\" and show the payment columns before exporting.", "对账时用「按账单」并先显示付款方式列再导出。"],
       },
       {
         title: ["เท่านี้ก็ส่งรายงานได้!", "Ready to send!", "可以发送报表了！"],
         body: ["หน้าอื่นที่มีปุ่ม “ดาวน์โหลด Excel / แชร์ลิงก์” ใช้งานแบบเดียวกัน", "Other pages with “Export Excel / Share” buttons work the same way.", "其他带「导出 Excel / 分享」按钮的页面用法相同。"],
+        tip: ["ไฟล์มีข้อมูลลูกค้า — ส่งเฉพาะคนที่ต้องใช้ และอย่าโพสต์ในกลุ่มใหญ่", "Files contain customer data — send only to people who need them; never post in large groups.", "文件包含客户数据 — 只发给需要的人，不要发到大群。"],
       },
     ],
   },
@@ -472,18 +544,21 @@ export const SALES: GuideTopic[] = [
       {
         title: ["ศูนย์รวมลิงก์ที่แชร์", "All shared links in one place", "共享链接汇总"],
         body: ["ทุกลิงก์สาธารณะจากมุมมองตาราง มุมมองหน้า และแดชบอร์ด AI อยู่ที่นี่ ตรวจเป็นประจำเพื่อไม่ให้มีลิงก์ค้างที่ไม่ควรเปิดได้", "Every public link from grid views, page views and AI dashboards lives here. Review regularly so no stale link stays open.", "来自表格视图、页面视图和 AI 仪表盘的所有公开链接都在这里。定期检查，避免遗留不应开放的链接。"],
+        tip: ["ทำเดือนละครั้ง: กรอง \"ใช้งานอยู่\" แล้วปิดลิงก์ที่หมดหน้าที่แล้ว", "Monthly: filter \"Active\" and disable links that have served their purpose.", "每月一次：筛选「使用中」并停用已无用的链接。"],
       },
       {
         target: "shares-status",
         title: ["กรองตามสถานะ", "Filter by status", "按状态筛选"],
         body: ["ใช้งานอยู่ · หมดอายุ · ปิดใช้แล้ว · ทั้งหมด พร้อมจำนวนในแต่ละกลุ่ม", "Active · Expired · Disabled · All, with counts.", "使用中 · 已过期 · 已停用 · 全部，并显示数量。"],
+        tip: ["ผู้รับยังต้องใช้ลิงก์ต่อ เปลี่ยนวันหมดอายุในตารางได้เลย ไม่ต้องสร้างลิงก์ใหม่ — ผู้รับใช้ลิงก์เดิมได้", "Recipient still needs it? Change the expiry in the table instead of making a new link — they keep the same URL.", "接收人仍需使用？直接在表中修改到期日，无需新建 — 对方继续用原链接。"],
       },
       {
         target: "shares-search",
         action: "input",
-        expect: { minLength: 2, example: "ทีม" },
+        expect: { minLength: 2, example: ["ทีม", "team", "团队"] },
         title: ["ค้นหา", "Search", "搜索"],
         body: ["ค้นด้วยชื่อผู้ถือลิงก์ ชื่อรายการ หรือคนสร้าง", "Search by link holder, item name or creator.", "按链接持有者、项目名称或创建者搜索。"],
+        tip: ["ค้นชื่อผู้ถือลิงก์ที่ตั้งไว้ตอนสร้าง — นี่คือเหตุผลที่ควรตั้งชื่อให้ชัดทุกครั้ง", "Search by the holder name set at creation — that's why clear names matter.", "按创建时设置的持有人名称搜索 — 所以每次都要命名清楚。"],
       },
       {
         target: "shares-table",
@@ -495,10 +570,12 @@ export const SALES: GuideTopic[] = [
         target: "shares-history",
         title: ["ประวัติการแชร์ล่าสุด", "Recent share history", "最近共享记录"],
         body: ["ใครสร้าง ปิด เปลี่ยนวันหมดอายุ หรือแชร์ให้ใคร เมื่อไร — ใช้ตรวจย้อนหลังได้", "Who created, disabled, changed expiry or shared with whom, and when — for audits.", "谁在何时创建、停用、修改到期或共享给了谁 — 便于事后核查。"],
+        tip: ["ข้อมูลรั่ว? ใช้ประวัตินี้หาว่าลิงก์ไหนถูกสร้างเมื่อไรโดยใคร แล้วปิดทันที", "Suspect a leak? Use this history to find who created which link and when, then disable it.", "怀疑泄露？用此记录查出谁何时创建了哪个链接并立即停用。"],
       },
       {
         title: ["ดูแลลิงก์เป็นแล้ว!", "You're in control!", "掌控所有链接！"],
         body: ["ผู้มีสิทธิ์ตรวจสอบ (audit) จะเห็นลิงก์ของทุกคน คนทั่วไปเห็นเฉพาะลิงก์ที่ตัวเองสร้าง", "Auditors see everyone's links; others see only their own.", "有审计权限者可见所有人的链接，其他人仅见自己创建的。"],
+        tip: ["พนักงานลาออก ให้ผู้ตรวจสอบเข้ามาปิดลิงก์ที่คนนั้นสร้างไว้ด้วย", "When someone leaves, have an auditor disable the links they created.", "员工离职时，请审计人员一并停用其创建的链接。"],
       },
     ],
   },
@@ -515,31 +592,37 @@ export const SALES: GuideTopic[] = [
       {
         title: ["ทำไม A ขายดีกว่า B?", "Why does A beat B?", "为什么 A 比 B 卖得好？"],
         body: ["หน้านี้เอาสองฝั่งมาวางคู่กัน บอกว่าต่างกันเท่าไร และต่างเพราะอะไร", "This page puts both sides side by side, shows how much they differ and why.", "此页面将两方并排对比，显示差多少以及原因。"],
+        tip: ["เทียบของที่เทียบกันได้: สาขาขนาดใกล้กัน หรือช่วงเวลาที่มีจำนวนวันเท่ากัน", "Compare like with like: similar-sized branches, or periods with the same number of days.", "比较可比对象：规模相近的门店，或天数相同的时段。"],
       },
       {
         target: "compare-mode",
         title: ["เทียบรายการ หรือ เทียบช่วงเวลา", "Items or periods", "对比项目或时段"],
         body: ["“เทียบรายการ” = สาขา A กับ B · “เทียบช่วงเวลา” = ช่วงนี้กับช่วงก่อนหน้า ปีที่แล้ว หรือวันที่กำหนดเอง", "Items = branch A vs B · Periods = this range vs previous, last year or custom dates.", "「对比项目」= 门店 A 对 B ·「对比时段」= 本期对上期、去年或自定义日期。"],
+        tip: ["เทียบช่วงเวลากับ \"ปีที่แล้ว\" ตัดผลของฤดูกาลออก — แม่นกว่าเทียบเดือนก่อน", "Comparing with \"last year\" removes seasonality — more reliable than last month.", "与「去年同期」比较可排除季节因素 — 比对比上月更准确。"],
       },
       {
         target: "compare-dim",
         title: ["เทียบอะไร", "What to compare", "对比什么"],
         body: ["เลือกมิติ: แบรนด์ · สินค้า · สาขา · พนักงานขาย · ช่องทางขาย", "Pick a dimension: brand · product · branch · salesperson · channel.", "选择维度：品牌 · 商品 · 门店 · 销售员 · 销售渠道。"],
+        tip: ["เปลี่ยนมิติแล้วรายการที่เลือกไว้จะถูกล้าง — เลือกมิติก่อนเพิ่มรายการ", "Changing the dimension clears the selected items — choose the dimension first.", "切换维度会清空已选项目 — 先选维度再添加。"],
       },
       {
         target: "compare-add",
         title: ["เพิ่มรายการที่จะเทียบ", "Add items", "添加对比项"],
         body: ["เลือกอย่างน้อย 2 รายการ (สูงสุด 4) แต่ละรายการได้สีและตัวอักษร A B C D ปุ่มลูกศรสลับ A/B ได้", "Pick at least 2 (up to 4). Each gets a colour and letter A–D; the arrows swap A/B.", "至少选 2 项（最多 4 项），每项有颜色和字母 A–D，箭头可交换 A/B。"],
+        tip: ["เทียบ 2 รายการอ่านง่ายที่สุด เพิ่มเป็น 3–4 เมื่อต้องหาว่าใครโดดจากกลุ่ม", "Two items read most clearly; add 3–4 only to spot an outlier in a group.", "比较 2 项最清晰；需要在组中找异常时再加到 3–4 项。"],
       },
       {
         target: "compare-scoreboard",
         title: ["ตารางคะแนน", "Scoreboard", "记分表"],
         body: ["ยอดขาย บิล ชิ้น เฉลี่ยต่อบิล ฯลฯ ของแต่ละฝั่ง พร้อมส่วนต่างและ %", "Sales, bills, units, average bill and more for each side, with difference and %.", "各方的销售额、单数、件数、客单价等，附差额与百分比。"],
+        tip: ["ยอดต่างแต่บิลเท่ากัน = ต่างที่ขนาดบิล · บิลต่าง = ต่างที่จำนวนลูกค้า — ใช้แยกว่าปัญหาอยู่ที่ไหน", "Sales differ but bills equal = basket size. Bills differ = traffic. Use this to locate the issue.", "销售额不同但单数相同 = 客单价差异；单数不同 = 客流差异 — 据此定位问题。"],
       },
       {
         target: "compare-why",
         title: ["ทำไมต่างกัน", "Why they differ", "差异原因"],
         body: ["ระบบหาตัวขับส่วนต่างจากทุกมิติให้เอง กดรายการเพื่อเจาะลงแล้ววิเคราะห์ซ้ำได้เรื่อย ๆ ข้าง ๆ มีสะพานยอดแยกเป็น จำนวนบิล × ชิ้นต่อบิล × ราคาต่อชิ้น", "The system finds what drives the gap across all dimensions. Click a driver to focus and re-analyze. Beside it, a bridge splits the gap into bills × units per bill × price per unit.", "系统自动从各维度找出差异驱动因素，点击可聚焦并重新分析。旁边的差异分解为 单数 × 每单件数 × 单价。"],
+        tip: ["สะพานยอด บิล × ชิ้นต่อบิล × ราคาต่อชิ้น บอกได้เลยว่าควรแก้ที่คนเข้าร้าน การขายเพิ่ม หรือราคา", "The bills × units/bill × price bridge tells you whether to fix traffic, upselling or pricing.", "单数 × 每单件数 × 单价的拆解直接告诉你该改善客流、连带销售还是价格。"],
       },
       {
         target: "compare-ai",
@@ -550,6 +633,7 @@ export const SALES: GuideTopic[] = [
       {
         title: ["เทียบเป็นแล้ว!", "You can compare now!", "学会对比了！"],
         body: ["บันทึกการเทียบที่ใช้บ่อยเป็นมุมมองได้จากปุ่ม “มุมมอง” ด้านบน", "Save comparisons you use often with the Views button at the top.", "常用的对比可通过顶部「视图」按钮保存。"],
+        tip: ["เทียบเสร็จแล้วกดเจาะถึงบิลจริงก่อนสรุปผล — ตัวขับที่ AI หรือระบบชี้เป็นจุดเริ่ม ไม่ใช่คำตัดสิน", "Dig to real bills before concluding — the drivers shown are a starting point, not a verdict.", "下结论前深入到真实账单 — 系统指出的驱动因素只是起点，不是结论。"],
       },
     ],
   },
@@ -572,45 +656,54 @@ export const SALES: GuideTopic[] = [
         target: "fin-freshness",
         title: ["ข้อมูลถึงเมื่อไร", "Data freshness", "数据截至"],
         body: ["บิล POS ล่าสุดเมื่อไร และยอด Lark มีถึงวันไหน ถ้า Lark ช้าเกิน 2 วันจะขึ้นสีเตือน", "When the last POS bill arrived and how far Lark data goes. Lark lagging over 2 days turns amber.", "最新 POS 单据时间与 Lark 数据截至日期。Lark 滞后超过 2 天会显示警示色。"],
+        tip: ["Lark ช้าเกิน 2 วัน = ยอดรวมช่วงล่าสุดยังต่ำกว่าความจริง อย่าเพิ่งสรุปยอดช่วงนั้น", "Lark over 2 days late = recent totals are understated — don't finalise those days yet.", "Lark 延迟超过 2 天 = 最近数据偏低，先别对这段时间下结论。"],
       },
       {
         target: "fin-kpis",
         title: ["ตัวเลขหลัก", "Key numbers", "关键数字"],
         body: ["ยอดรับชำระ คืนเงิน และตัวชี้วัดอื่น เทียบช่วงก่อนหน้า กดการ์ดไหนก็ได้เพื่อดูว่าตัวเลขมาจากบิลไหน", "Collections, refunds and more vs previous period. Click any card to see which bills make it up.", "收款、退款等对比上期，点击任一卡片查看来自哪些单据。"],
+        tip: ["\"คืนเงิน\" สูงผิดปกติ ให้กดดูบิล — มักเป็นสาขาเดียวหรือสินค้าตัวเดียว", "Unusually high refunds? Open the bills — usually one branch or one product.", "退款异常高时打开账单 — 通常集中在某门店或某商品。"],
       },
       {
         target: "fin-ai",
         title: ["นักวิเคราะห์ AI", "AI analyst", "AI 分析师"],
         body: ["สรุปภาพการเงินของช่วงที่เลือกเป็นภาษาคน และถามต่อได้ เช่น “สาขาไหนเงินสดเยอะผิดปกติ”", "Summarizes the period in plain words — ask follow-ups like “Which branch has unusually high cash?”", "用通俗语言总结所选期间财务，可继续追问，如「哪家门店现金异常多」。"],
+        tip: ["AI สรุปจากตัวเลขในหน้านี้ — ใช้เป็นจุดเริ่มคำถาม แล้วกดเจาะบิลจริงเพื่อยืนยัน", "The AI summarises numbers on this page — use it to start questions, then confirm with real bills.", "AI 基于本页数字总结 — 用来引出问题，再查看真实账单确认。"],
       },
       {
         target: "fin-compare",
         title: ["เทียบผลประกอบการ", "Compare performance", "经营对比"],
         body: ["เทียบช่วงนี้กับช่วงก่อนหน้า หรือปีที่แล้ว แยกตามวิธีรับเงิน สาขา และช่องทาง", "Compare this period with the previous one or last year, by method, branch and channel.", "按收款方式、门店、渠道对比本期与上期或去年。"],
+        tip: ["วิธีรับเงินเปลี่ยนสัดส่วนกะทันหัน (เช่น เงินสดพุ่ง) เป็นสัญญาณให้ตรวจสาขานั้น", "A sudden shift in payment mix (e.g. cash spikes) is a signal to check that branch.", "付款方式比例突变（如现金激增）是检查该门店的信号。"],
       },
       {
         target: "fin-mix",
         title: ["เงินมาทางไหน", "How money came in", "收款方式"],
         body: ["สัดส่วน เงินสด · บัตร · QR · โอน ฯลฯ กดชิ้นกราฟหรือรายการเพื่อดูบิลของวิธีนั้น", "Share of cash · card · QR · transfer… Click a slice or row to see those bills.", "现金 · 刷卡 · 二维码 · 转账等占比，点击扇区或行查看对应单据。"],
+        tip: ["เงินสดเยอะต้องกระทบกับเงินที่สาขานำฝากจริง — กดชิ้นเงินสดดูบิลแยกรายสาขา", "Cash must match what branches actually deposit — click the cash slice to see bills by branch.", "现金需与门店实际存款核对 — 点击现金部分查看各门店账单。"],
       },
       {
         target: "fin-branches",
         title: ["รายสาขา", "By branch", "按门店"],
         body: ["ยอดรับชำระแต่ละสาขาแยกตามวิธีรับเงิน กดหัวคอลัมน์เพื่อเรียง กดแถวเพื่อเจาะดูบิล มีปุ่ม Excel ส่งออก", "Each branch's collections by method. Click headers to sort, rows to drill into bills; Excel export included.", "各门店按收款方式的收款，点击表头排序、点击行下钻单据，可导出 Excel。"],
+        tip: ["เรียงตามคอลัมน์เงินสดหรือโอน เพื่อหาสาขาที่สัดส่วนต่างจากสาขาอื่นมาก", "Sort by the cash or transfer column to find branches unlike the rest.", "按现金或转账列排序，找出比例与其他门店差异大的门店。"],
       },
       {
         target: "fin-review",
         title: ["ต้องตรวจสอบ", "Needs review", "待核查"],
         body: ["บิลที่บันทึกการชำระไม่ครบ เช่น ไม่ระบุวิธีชำระ — ทำให้กระทบยอดกับธนาคารไม่ได้ กดเพื่อดูบิลแล้วแจ้งสาขาแก้", "Bills with incomplete payment records (e.g. no method) — they can't be reconciled. Click to see the bills and ask branches to fix.", "付款记录不完整的单据（如未注明支付方式）— 无法与银行对账。点击查看单据并通知门店修正。"],
+        tip: ["เคลียร์รายการในกล่องนี้ให้หมดก่อนปิดงวด — บิลไม่ระบุวิธีชำระจะกระทบยอดกับธนาคารไม่ได้", "Clear this box before closing a period — bills without a payment method can't be reconciled.", "结账前清空此处 — 未填付款方式的账单无法与银行对账。"],
       },
       {
         target: "fin-excel",
         title: ["ส่งออก Excel", "Export to Excel", "导出 Excel"],
         body: ["เลือกได้ สรุปรายสาขา · สรุปรายวัน · รายการรับชำระทุกบิล", "Choose By branch · By day · All payments.", "可选 按门店汇总 · 按日汇总 · 全部收款明细。"],
+        tip: ["ส่งบัญชีใช้ \"รายการรับชำระทุกบิล\" · ส่งผู้บริหารใช้ \"สรุปรายสาขา\"", "For accounting send \"All payments\"; for management send \"By branch summary\".", "给财务发「全部收款明细」；给管理层发「门店汇总」。"],
       },
       {
         title: ["ดูการเงินเป็นแล้ว!", "Finance, sorted!", "财务一目了然！"],
         body: ["กดปุ่ม “แชร์” ข้างมุมมองเพื่อส่งหน้านี้ (ตามตัวกรองที่ตั้ง) ให้คนในทีม", "Use the Share button next to Views to send this page (with your filters) to teammates.", "使用视图旁的「分享」按钮，把本页（含筛选）发给同事。"],
+        tip: ["หน้านี้มีตัวเลขการเงิน — แชร์เฉพาะคนที่มีหน้าที่ดูการเงิน", "This page holds financial figures — share only with people responsible for finance.", "本页包含财务数据 — 只共享给负责财务的人。"],
       },
     ],
   },
@@ -627,47 +720,58 @@ export const SALES: GuideTopic[] = [
       {
         title: ["ผู้ช่วย AI", "AI assistant", "AI 助手"],
         body: ["ไม่ต้องรู้สูตร แค่เลือกแม่แบบหรือพิมพ์คำถาม ระบบคำนวณจากข้อมูลจริงและตรวจตัวเลขทุกการ์ดให้", "No formulas needed — pick a template or ask a question. It computes from real data and checks every card.", "无需公式 — 选择模板或提问，系统基于真实数据计算并校验每张卡片。"],
+        tip: ["เริ่มจากแม่แบบก่อนเสมอ แล้วค่อยพิมพ์สั่งปรับ — เร็วกว่าพิมพ์คำถามยาวตั้งแต่ศูนย์", "Start from a template, then ask for tweaks — faster than writing a long question from scratch.", "先用模板再提修改要求 — 比从零写长问题更快。"],
       },
       {
         target: "ai-sources",
         title: ["เลือกข้อมูลที่จะใช้", "Pick the data", "选择数据"],
         body: ["เปิด/ปิดชุดข้อมูล เช่น ยอดขาย สต๊อก ลูกค้า ตัวเลขข้างชื่อคือจำนวนแถว ยอดขายเลือกช่วงวันที่ หรือใช้มุมมองตารางที่บันทึกไว้ได้", "Toggle datasets like sales, stock, customers — the number is the row count. For sales, pick a date range or a saved grid view.", "开关数据集，如销售、库存、客户，数字为行数。销售可选日期范围或已保存的表格视图。"],
+        tip: ["เปิดเฉพาะชุดข้อมูลที่เกี่ยวกับคำถาม — ข้อมูลน้อยลง AI ตอบเร็วและตรงขึ้น", "Turn on only the datasets your question needs — less data means faster, sharper answers.", "只开启与问题相关的数据集 — 数据越少回答越快越准。"],
       },
       {
         target: "ai-templates",
         action: "click",
         title: ["เริ่มจากแม่แบบ", "Start from a template", "从模板开始"],
         body: ["กดแม่แบบสักอัน เช่น สรุปยอดขาย จะได้แดชบอร์ดทันทีจากข้อมูลจริง", "Click a template, e.g. a sales summary, to get a dashboard instantly from real data.", "点击一个模板（如销售汇总），即可用真实数据立即生成仪表盘。"],
+        tip: ["แม่แบบคือจุดเริ่ม — ได้แดชบอร์ดแล้วพิมพ์สั่งปรับต่อในช่องถาม AI ได้ เช่น \"แยกตามสาขา\"", "A template is a starting point — then type tweaks in the AI box, e.g. \"split by branch\".", "模板只是起点 — 之后可在 AI 输入框继续调整，如「按门店拆分」。"],
       },
       {
         target: "ai-canvas",
         title: ["แดชบอร์ด หรือ ตารางข้อมูล", "Dashboard or data table", "仪表盘或数据表"],
         body: ["สลับดูเป็นการ์ดกราฟ หรือตารางแบบ Excel ที่กรอง/เรียง/ซ่อนคอลัมน์ได้ กดกราฟเพื่อเจาะข้อมูล", "Switch between chart cards and an Excel-like table you can filter/sort/hide. Click a chart to drill in.", "在图表卡片与可筛选/排序/隐藏列的类 Excel 表格间切换，点击图表可下钻。"],
+        tip: ["สงสัยตัวเลขในการ์ด สลับเป็นตารางข้อมูลแล้วกรองดูแถวที่ประกอบเป็นตัวเลขนั้น", "Doubt a card's number? Switch to the data table and filter the rows behind it.", "怀疑卡片数字时切换到数据表，筛选构成该数字的行。"],
       },
       {
         target: "ai-ask",
         title: ["ถาม หรือสั่งปรับ", "Ask or adjust", "提问或调整"],
-        body: ["พิมพ์คำถามภาษาไทยได้เลย เช่น “สาขาไหนยอดตกมากที่สุดเดือนนี้” มีแดชบอร์ดอยู่แล้ว เลือกได้ว่าจะให้ AI ปรับอันนี้ หรือสร้างใหม่", "Ask in plain Thai/English, e.g. “Which branch dropped most this month?”. With a dashboard open, choose edit this one or build a new one.", "直接用中文/泰文提问，如「本月哪家门店下滑最多」。已有仪表盘时，可选调整当前或新建。"],
+        body: ["ลองพิมพ์คำถามภาษาคนได้เลย เช่น “สาขาไหนยอดตกมากที่สุดเดือนนี้” (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้ · แค่พิมพ์ยังไม่ส่ง) ถ้ามีแดชบอร์ดอยู่แล้ว เลือกได้ว่าจะให้ AI ปรับอันนี้ หรือสร้างใหม่", "Type a plain-language question, e.g. “Which branch dropped the most this month?” (optional — press Next and we'll fill it · typing doesn't send). With a dashboard open you can choose to adjust it or create a new one.", "直接用日常语言提问，如「本月哪个门店下滑最多？」（非必填 — 点下一步自动填入 · 仅输入不会发送）。已有仪表板时可选择让 AI 调整当前或新建。"],
         tip: ["AI ได้แค่ตัวเลขสรุป ไม่ได้รับชื่อ/เบอร์ลูกค้า", "The AI only gets summarized numbers — no customer names/phones.", "AI 仅获得汇总数字，不含客户姓名/电话。"],
+        action: "input",
+        expect: { minLength: 5, example: ["สาขาไหนยอดตกมากที่สุดเดือนนี้", "Which branch dropped the most this month?", "本月哪个门店下滑最多？"] },
       },
       {
         target: "ai-dash-tools",
         title: ["ตั้งชื่อ ย้อนกลับ Excel", "Name, undo, Excel", "命名、撤销、Excel"],
         body: ["ตั้งชื่อแดชบอร์ด ย้อนกลับ/ทำซ้ำได้ ส่งออก Excel และบันทึก", "Name the dashboard, undo/redo, export to Excel and save.", "为仪表盘命名、撤销/重做、导出 Excel 并保存。"],
+        tip: ["AI ปรับผิดใจ กด \"ย้อนกลับ\" ได้ทันที ไม่ต้องเริ่มใหม่", "Didn't like an AI change? Press \"Undo\" — no need to start over.", "AI 改得不满意可直接「撤销」，无需重来。"],
       },
       {
         target: "ai-save",
         title: ["บันทึกแดชบอร์ด", "Save the dashboard", "保存仪表盘"],
         body: ["บันทึกแล้วเปิดซ้ำได้จาก “ที่บันทึกไว้” มุมขวาบน ข้อมูลจะคำนวณใหม่จากของจริงทุกครั้งที่เปิด", "Saved dashboards reopen from “Saved” at the top right and recalculate from live data each time.", "保存后可在右上角「已保存」中再次打开，每次打开都会用真实数据重新计算。"],
+        action: "click",
+        tip: ["โหมดพาทำ: กดได้เลย ระบบจำลองให้ดู ไม่บันทึกจริง · แดชบอร์ดที่บันทึกเก็บ \"สูตร\" ไม่ใช่ตัวเลข เปิดครั้งหน้าจึงได้ข้อมูลล่าสุด", "Practice mode: click it — simulated, nothing saved. Saved dashboards store the recipe, not numbers, so they refresh on open.", "练习模式：可直接点击，仅模拟不保存。保存的仪表板存的是「配方」而非数字，下次打开即为最新数据。"],
       },
       {
         target: "ai-share",
         title: ["แชร์แดชบอร์ด", "Share the dashboard", "分享仪表盘"],
         body: ["แชร์ทีม รายคน หรือสร้างลิงก์สาธารณะ (สด/ภาพนิ่ง ตั้งวันหมดอายุได้) แบบเดียวกับการแชร์มุมมองตาราง", "Share with the team, specific people, or a public link (live/snapshot with expiry) — same as sharing grid views.", "可共享给团队、指定人员或创建公开链接（实时/快照、可设到期），与共享表格视图相同。"],
+        tip: ["แดชบอร์ดที่ยังไม่บันทึก กดแชร์แล้วระบบจะบันทึกให้ก่อนอัตโนมัติ — ตั้งชื่อให้ชัดก่อนกด ผู้รับจะเห็นชื่อนี้", "If not saved yet, Share saves it first automatically — give it a clear name before clicking; recipients see that name.", "未保存时点共享会先自动保存 — 点之前先起个清楚的名字，对方会看到。"],
       },
       {
         title: ["ลองถามได้เลย!", "Go ahead and ask!", "现在就提问吧！"],
         body: ["ข้อสังเกตจาก AI กดเพิ่มเป็นงานติดตามได้ จะไปอยู่ในรายการงานของคุณ", "AI insights can be added as follow-up tasks with one click.", "AI 的洞察可一键添加为跟进任务。"],
+        tip: ["ถามซ้ำแบบเดิมทุกสัปดาห์? บันทึกแดชบอร์ดไว้แล้วเปิดดู ไม่ต้องถามใหม่", "Asking the same question weekly? Save the dashboard and just reopen it.", "每周问同样的问题？保存仪表板直接打开即可。"],
       },
     ],
   },

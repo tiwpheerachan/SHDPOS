@@ -626,7 +626,7 @@ export default function AdminCustomersPage() {
             <div data-guide="cust-wallet">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-semibold flex items-center gap-2"><Wallet size={15} /> {L("กระเป๋าสิทธิ์ (แยกแบรนด์)", "Wallets (by brand)", "权益钱包（按品牌）")}</h3>
-                <button onClick={() => { setAdjustMode("points"); setAdjustAmt(""); setAdjustNote(""); setAdjustBrand(detail.brand_wallets?.[0]?.brand_id ?? detail.all_brands?.[0]?.id ?? ""); }}
+                <button data-guide="cust-adjust-open" onClick={() => { setAdjustMode("points"); setAdjustAmt(""); setAdjustNote(""); setAdjustBrand(detail.brand_wallets?.[0]?.brand_id ?? detail.all_brands?.[0]?.id ?? ""); }}
                   className="text-xs font-semibold text-brand hover:underline">{L("+ เติม/ปรับ", "+ Top up / adjust", "+ 充值 / 调整")}</button>
               </div>
               {(detail.brand_wallets?.length ?? 0) === 0 ? (
@@ -653,7 +653,7 @@ export default function AdminCustomersPage() {
             {/* ฟอร์มปรับแต้ม/เครดิต (รายแบรนด์) */}
             {adjustMode && (
               <div data-guide="cust-adjust-form" className="p-3.5 rounded-2xl border border-line bg-surface2/50 space-y-2.5">
-                <div className="flex gap-2">
+                <div data-guide="cust-adjust-mode" className="flex gap-2">
                   <button onClick={() => setAdjustMode("points")} className={`flex-1 h-9 rounded-lg text-sm font-semibold ${adjustMode === "points" ? "bg-brand text-brandInk" : "bg-surface2 text-muted"}`}>{L("แต้ม", "Points", "积分")}</button>
                   <button onClick={() => setAdjustMode("credit")} className={`flex-1 h-9 rounded-lg text-sm font-semibold ${adjustMode === "credit" ? "bg-brand text-brandInk" : "bg-surface2 text-muted"}`}>{L("เครดิต", "Credit", "储值")}</button>
                 </div>
@@ -665,11 +665,11 @@ export default function AdminCustomersPage() {
                 <input data-guide="cust-adjust-amount" type="number" value={adjustAmt} onChange={(e) => setAdjustAmt(e.target.value)}
                   placeholder={adjustMode === "credit" ? L("จำนวนเงิน เช่น 500 หรือ -100", "Amount, e.g. 500 or -100", "金额，例如 500 或 -100") : L("จำนวนแต้ม เช่น 50 หรือ -10", "Points, e.g. 50 or -10", "积分，例如 50 或 -10")}
                   className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
-                <input value={adjustNote} onChange={(e) => setAdjustNote(e.target.value)} placeholder={L("หมายเหตุ (ไม่บังคับ)", "Note (optional)", "备注（选填）")}
+                <input data-guide="cust-adjust-note" value={adjustNote} onChange={(e) => setAdjustNote(e.target.value)} placeholder={L("หมายเหตุ (ไม่บังคับ)", "Note (optional)", "备注（选填）")}
                   className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
                 <div className="flex gap-2">
-                  <button onClick={() => setAdjustMode(null)} className="flex-1 h-10 rounded-xl bg-surface2 text-sm font-semibold text-muted hover:text-ink">{L("ยกเลิก", "Cancel", "取消")}</button>
-                  <button onClick={() => void submitAdjust()} disabled={saving || !Number(adjustAmt) || !adjustBrand}
+                  <button data-guide="cust-adjust-cancel" onClick={() => setAdjustMode(null)} className="flex-1 h-10 rounded-xl bg-surface2 text-sm font-semibold text-muted hover:text-ink">{L("ยกเลิก", "Cancel", "取消")}</button>
+                  <button data-guide="cust-adjust-save" onClick={() => void submitAdjust()} disabled={saving || !Number(adjustAmt) || !adjustBrand}
                     className="flex-1 h-10 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-1.5">
                     {saving ? <Loader2 size={15} className="animate-spin" /> : null} {L("บันทึก", "Save", "保存")}
                   </button>
@@ -798,7 +798,7 @@ export default function AdminCustomersPage() {
               <div className="space-y-2 mb-3">
                 <div>
                   <label className="text-[11px] text-muted">{L("รายละเอียดงาน", "Task detail", "任务详情")}</label>
-                  <input
+                  <input data-guide="cust-task-title"
                     value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder={L("เช่น โทรเช็คความพอใจ", "e.g. call to check satisfaction", "例如：致电回访满意度")}
                     onKeyDown={(e) => { if (e.key === "Enter") void addTask(); }}
                     className="mt-1 w-full h-9 px-3 rounded-xl bg-surface2/60 border border-line outline-none text-sm focus:border-brand/40"
@@ -810,7 +810,7 @@ export default function AdminCustomersPage() {
                     <input type="date" value={taskDue} onChange={(e) => setTaskDue(e.target.value)}
                       className="mt-1 w-full h-9 px-2 rounded-xl bg-surface2/60 border border-line text-sm text-ink" />
                   </div>
-                  <button onClick={() => void addTask()} disabled={!taskTitle.trim() || taskSaving}
+                  <button data-guide="cust-task-add" onClick={() => void addTask()} disabled={!taskTitle.trim() || taskSaving}
                     className="self-end h-9 px-4 rounded-xl bg-brand text-brandInk text-sm font-bold disabled:opacity-50 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5">
                     {taskSaving ? <><Loader2 size={13} className="animate-spin" /> {L("กำลังเพิ่ม…", "Adding…", "添加中…")}</> : L("เพิ่มงาน", "Add task", "添加任务")}
                   </button>
@@ -921,9 +921,9 @@ export default function AdminCustomersPage() {
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
           <input data-guide="cust-new-phone" value={createForm.phone} onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })} placeholder={L("เบอร์โทร", "Phone", "电话")} inputMode="tel"
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
-          <input value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder={L("อีเมล (ไม่บังคับ)", "Email (optional)", "邮箱（选填）")} inputMode="email"
+          <input data-guide="cust-new-email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} placeholder={L("อีเมล (ไม่บังคับ)", "Email (optional)", "邮箱（选填）")} inputMode="email"
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
-          <input value={createForm.tax_id} onChange={(e) => setCreateForm({ ...createForm, tax_id: e.target.value })} placeholder={L("เลขผู้เสียภาษี (ไม่บังคับ)", "Tax ID (optional)", "纳税人识别号（选填）")} inputMode="numeric"
+          <input data-guide="cust-new-tax" value={createForm.tax_id} onChange={(e) => setCreateForm({ ...createForm, tax_id: e.target.value })} placeholder={L("เลขผู้เสียภาษี (ไม่บังคับ)", "Tax ID (optional)", "纳税人识别号（选填）")} inputMode="numeric"
             className="w-full h-10 px-3 rounded-xl bg-surface border border-line outline-none text-sm focus:border-brand/40" />
         </div>
       </Modal>

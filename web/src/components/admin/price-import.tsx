@@ -390,7 +390,7 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
     <Modal open onClose={onClose} size="xl" title={<span className="inline-flex items-center gap-2"><FileUp size={16} />{L("นำเข้าราคาจากไฟล์", "Import prices from file", "从文件导入价格")}</span>}
       footer={<div className="flex items-center justify-between w-full gap-2">
         <span className="text-xs text-muted">{rows ? L(`จะนำเข้า ${ready.length} แถว · ข้าม ${counts.error} แถวที่ผิด`, `Will import ${ready.length} · skip ${counts.error} errors`, `将导入 ${ready.length} 行 · 跳过 ${counts.error} 行错误`) : ""}</span>
-        <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!ready.length || !title.trim() || (needAck && !ack) || ai.state === "loading"} onClick={() => void confirm()}><Check size={14} />{verdict === "ok" ? L("ยืนยันนำเข้า", "Confirm import", "确认导入") : L("ยืนยันนำเข้า (ตรวจแล้ว)", "Confirm (reviewed)", "确认导入（已复核）")}</Button></div></div>}>
+        <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button data-guide="prod-import-confirm" variant="primary" loading={busy} disabled={!ready.length || !title.trim() || (needAck && !ack) || ai.state === "loading"} onClick={() => void confirm()}><Check size={14} />{verdict === "ok" ? L("ยืนยันนำเข้า", "Confirm import", "确认导入") : L("ยืนยันนำเข้า (ตรวจแล้ว)", "Confirm (reviewed)", "确认导入（已复核）")}</Button></div></div>}>
       <div className="space-y-3 text-sm">
         <div data-guide="prod-import-file" className="flex flex-wrap items-center gap-2">
           <input ref={fileRef} type="file" accept=".xlsx,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.currentTarget.value = ""; }} />
@@ -427,7 +427,7 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
         {raw && lastGrid && !mapping ? <p className="text-[11.5px] text-muted">{L("จับคอลัมน์ได้: ", "Detected: ", "识别到：")}{Object.keys(raw.hdr.map).map((k) => mapHeadL(k as ColKey)).join(" · ")} · <button type="button" className="text-brand underline" onClick={() => void openMapper(lastGrid, raw.grid === lastGrid ? raw.hdr : undefined)}>{L("ไม่ถูก? ให้ AI อ่านใหม่ / จับเอง", "Wrong? Let AI re-read / map manually", "不对？让 AI 重读 / 手动映射")}</button></p> : null}
         {rows ? (
           <>
-            <div className="grid sm:grid-cols-3 gap-2">
+            <div data-guide="prod-import-title" className="grid sm:grid-cols-3 gap-2">
               <Field label={L("ชื่อชุดนำเข้า (ใช้เป็นชื่อโปรถ้าแถวไม่ได้ตั้ง)", "Batch title (default promo name)", "批次名称（默认促销名）")}><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
               <Field label={L("วันเริ่มตั้งต้น (แถวที่ไม่ใส่)", "Default start", "默认开始")}><Input type="date" value={defaults.from} onChange={(e) => setDefaults({ ...defaults, from: e.target.value })} /></Field>
               <Field label={L("วันสิ้นสุดตั้งต้น", "Default end", "默认结束")}><Input type="date" value={defaults.to} onChange={(e) => setDefaults({ ...defaults, to: e.target.value })} /></Field>

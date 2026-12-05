@@ -148,6 +148,7 @@ export function WorkTaskDialog({
             {L("ยกเลิก", "Cancel", "取消")}
           </Button>
           <Button
+            data-guide="ops-task-save"
             size="sm"
             variant="primary"
             loading={busy}
@@ -184,6 +185,7 @@ export function WorkTaskDialog({
             <label className="block text-xs font-medium">
               {L("รายละเอียด", "Details", "详情")}
               <textarea
+                data-guide="ops-task-desc"
                 className="work-field mt-1.5 !h-20 py-2 resize-y"
                 value={form.description}
                 onChange={(e) => change("description", e.target.value)}

@@ -236,7 +236,7 @@ export default function ShiftPage() {
             <Button variant="ghost" onClick={() => setCloseOpen(false)}>
               {t.common.cancel}
             </Button>
-            <Button variant="danger" loading={busy} onClick={() => void doClose()}>
+            <Button data-guide="pos-shift-close-confirm" variant="danger" loading={busy} onClick={() => void doClose()}>
               {t.shift.close}
             </Button>
           </>

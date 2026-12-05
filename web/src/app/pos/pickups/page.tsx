@@ -110,11 +110,11 @@ export default function PickupsPage() {
       </div>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title={L("ตั้งรอลูกค้ามารับ จากบิลที่ขายแล้ว", "Set pickup from a sold bill", "从已售单据设置待取货")} size="sm"
-        footer={<><Button variant="ghost" onClick={() => setCreateOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!form.order_no.trim()} onClick={() => void create()}>{L("บันทึก", "Save", "保存")}</Button></>}>
+        footer={<><Button variant="ghost" onClick={() => setCreateOpen(false)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button data-guide="posx-pickup-save" variant="primary" loading={busy} disabled={!form.order_no.trim()} onClick={() => void create()}>{L("บันทึก", "Save", "保存")}</Button></>}>
         <div data-guide="posx-pickup-form" className="space-y-3">
           <Field label={L("เลขบิล *", "Bill no. *", "单号 *")}><Input autoFocus value={form.order_no} onChange={(e) => setForm({ ...form, order_no: e.target.value })} placeholder={L("เช่น UAT-33856-261125-0011", "e.g. UAT-33856-261125-0011", "例如 UAT-33856-261125-0011")} className="font-mono" /></Field>
           <Field label={L("วันนัดรับ (ไม่บังคับ)", "Pickup date (optional)", "取货日期（可选）")}><Input type="date" min={today} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></Field>
-          <Field label={L("หมายเหตุ", "Note", "备注")}><Input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={L("เช่น ลูกค้าโอนแล้ว มารับวันเสาร์", "e.g. paid by transfer, picking up Saturday", "例如：客户已转账，周六取货")} /></Field>
+          <Field label={L("หมายเหตุ", "Note", "备注")}><Input data-guide="posx-pickup-note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder={L("เช่น ลูกค้าโอนแล้ว มารับวันเสาร์", "e.g. paid by transfer, picking up Saturday", "例如：客户已转账，周六取货")} /></Field>
         </div>
       </Modal>
 
@@ -206,9 +206,9 @@ function Handover({ detail, canHand, onDone }: { detail: Detail; canHand: boolea
         <div data-guide="posx-pickup-handover" className="rounded-xl border border-brand/30 bg-brand/5 p-3 space-y-2">
           <div className="grid sm:grid-cols-2 gap-2">
             <Field label={L("ชื่อผู้มารับ *", "Receiver name *", "取货人姓名 *")}><Input value={receiver} onChange={(e) => setReceiver(e.target.value)} placeholder={L("ตรวจบัตร/ใบเสร็จก่อนส่งมอบ", "Check ID/receipt before handover", "交付前核对证件/收据")} /></Field>
-            <Field label={L("หมายเหตุ", "Note", "备注")}><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <Field label={L("หมายเหตุ", "Note", "备注")}><Input data-guide="posx-pickup-handover-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           </div>
-          <Button variant="primary" className="w-full" loading={busy} disabled={!selected.length || receiver.trim().length < 2} onClick={() => void submit()}>
+          <Button data-guide="posx-pickup-handover-btn" variant="primary" className="w-full" loading={busy} disabled={!selected.length || receiver.trim().length < 2} onClick={() => void submit()}>
             <PackageCheck size={16} /> {L("ส่งมอบ", "Hand over", "交付")} {selected.reduce((s, i) => s + (qty[i.order_item_id] ?? 0), 0)} {L("ชิ้น", "pcs", "件")}
           </Button>
         </div>

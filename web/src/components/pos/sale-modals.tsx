@@ -202,7 +202,7 @@ export function SerialModal({
           <Button variant="ghost" onClick={onClose}>
             {t.common.cancel}
           </Button>
-          <Button variant="primary" onClick={() => onSave(list)}>
+          <Button data-guide="pos-serial-save" variant="primary" onClick={() => onSave(list)}>
             {t.common.save} ({list.length}/{qty})
           </Button>
         </>

@@ -158,7 +158,7 @@ export function CommandPalette() {
       <div className="relative w-full max-w-2xl bg-surface border border-line rounded-2xl shadow-pop overflow-hidden animate-slideUp">
         <div className="flex items-center gap-3 px-4 h-14 border-b border-line">
           <span className="w-7 h-7 shrink-0"><VoicePoweredOrb active={loading} /></span>
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey}
+          <input data-guide="cmd-input" ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onInputKey}
             placeholder={L("ค้นหาอะไรก็ได้ — บิล · เบอร์ลูกค้า · SN · SKU · ใบโอน · ใบกำกับ · พนักงาน · สาขา · หรือพิมพ์เป็นคำถาม", "Search anything — bill, phone, SN, SKU, transfer, invoice, staff, branch, or ask a question", "搜索任何内容或提问")}
             className="flex-1 bg-transparent outline-none text-sm" />
           {loading ? <Loader2 size={15} className="animate-spin text-muted" /> : q ? <button onClick={() => setQ("")} className="text-muted hover:text-ink"><X size={15} /></button> : null}

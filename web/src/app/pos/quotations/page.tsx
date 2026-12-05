@@ -275,7 +275,7 @@ export default function QuotationsPage() {
               <option value="">{t.common.add}...</option>
               {products.map((p) => <option key={p.id} value={p.id}>{p.sku} · {pick({ th: p.name_th, en: p.name_en, zh: p.name_zh })}</option>)}
             </Select>
-            <Button variant="soft" onClick={addLine} disabled={!pickId}><Plus size={16} /></Button>
+            <Button data-guide="posx-quote-pick-add" variant="soft" onClick={addLine} disabled={!pickId}><Plus size={16} /></Button>
           </div>
           <div data-guide="posx-quote-lines"><Table>
             <thead><tr><Th>{t.admin.products}</Th><Th align="center">{t.common.qty}</Th><Th align="right">{t.common.price}</Th><Th align="right">{t.common.total}</Th><Th /></tr></thead>
@@ -284,7 +284,7 @@ export default function QuotationsPage() {
                 <tr key={l.id}>
                   <Td className="text-xs">{l.name}</Td>
                   <Td align="center"><Input value={l.qty} inputMode="numeric" onChange={(e) => setLines((list) => list.map((x) => (x.id === l.id ? { ...x, qty: Number(e.target.value.replace(/\D/g, "") || 0) } : x)))} className="h-8 w-16 text-center tnum" /></Td>
-                  <Td align="right"><Input value={l.unit_price} inputMode="decimal" onChange={(e) => setLines((list) => list.map((x) => (x.id === l.id ? { ...x, unit_price: Number(e.target.value.replace(/[^\d.]/g, "") || 0) } : x)))} className="h-8 w-24 text-right tnum" /></Td>
+                  <Td align="right"><Input data-guide="posx-quote-price" value={l.unit_price} inputMode="decimal" onChange={(e) => setLines((list) => list.map((x) => (x.id === l.id ? { ...x, unit_price: Number(e.target.value.replace(/[^\d.]/g, "") || 0) } : x)))} className="h-8 w-24 text-right tnum" /></Td>
                   <Td align="right" className="text-xs">{formatTHB(l.qty * l.unit_price, false)}</Td>
                   <Td align="right"><button onClick={() => setLines((list) => list.filter((x) => x.id !== l.id))} className="text-muted hover:text-danger"><Trash2 size={14} /></button></Td>
                 </tr>

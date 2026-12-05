@@ -101,8 +101,8 @@ export default function GoodsReceivePage() {
         <div className="space-y-3">
           <div data-guide="pos-receive-header" className="grid sm:grid-cols-3 gap-3">
             <Field label={L("ผู้จัดจำหน่าย / Supplier", "Supplier", "供应商")}><Input value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder={L("เช่น Anker Thailand", "e.g. Anker Thailand", "供应商")} /></Field>
-            <Field label={L("เลข PO / อ้างอิง", "PO / Reference", "采购单号")}><Input value={poRef} onChange={(e) => setPoRef(e.target.value)} /></Field>
-            <Field label={t.common.note}><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <Field label={L("เลข PO / อ้างอิง", "PO / Reference", "采购单号")}><Input data-guide="pos-receive-po" value={poRef} onChange={(e) => setPoRef(e.target.value)} /></Field>
+            <Field label={t.common.note}><Input data-guide="pos-receive-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           </div>
           <div data-guide="pos-receive-pick" className="flex gap-2">
             <div className="relative flex-1">

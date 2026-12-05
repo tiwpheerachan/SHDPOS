@@ -72,7 +72,7 @@ export function SaleControlsDrawer({ products, branches, can, initialTab = "bloc
         </div>
         <div data-guide="prod-ctl-tabs" className="px-5 pt-3 flex gap-1 border-b border-line bg-surface">
           {can.block ? <button onClick={() => setTab("block")} className={`h-9 px-3 text-[12.5px] border-b-2 inline-flex items-center gap-1.5 ${tab === "block" ? "border-brand font-semibold" : "border-transparent text-muted"}`}><Ban size={14} />{L("ระงับขาย", "Block sales", "停售")}</button> : null}
-          {can.hold ? <button onClick={() => setTab("hold")} className={`h-9 px-3 text-[12.5px] border-b-2 inline-flex items-center gap-1.5 ${tab === "hold" ? "border-brand font-semibold" : "border-transparent text-muted"}`}><PackageCheck size={14} />{L("กันสต๊อก", "Hold stock", "锁定库存")}</button> : null}
+          {can.hold ? <button data-guide="prod-ctl-tab-hold" onClick={() => setTab("hold")} className={`h-9 px-3 text-[12.5px] border-b-2 inline-flex items-center gap-1.5 ${tab === "hold" ? "border-brand font-semibold" : "border-transparent text-muted"}`}><PackageCheck size={14} />{L("กันสต๊อก", "Hold stock", "锁定库存")}</button> : null}
         </div>
 
         <div className="flex-1 overflow-auto p-5 space-y-4">
@@ -94,7 +94,7 @@ export function SaleControlsDrawer({ products, branches, can, initialTab = "bloc
                   <label className="text-[11px] text-muted">{L("ถึงวันที่ (ไม่ใส่ = จนกว่าจะยกเลิก)", "Until (empty = until lifted)", "截止")}<input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} className={`${inp} w-full`} /></label>
                 </div>
                 <div className="flex flex-wrap gap-1">{presets.map((p) => <button key={p} onClick={() => setReason(p)} className="h-6 px-2 rounded-full border border-line text-[11px] text-muted hover:text-ink">{p}</button>)}</div>
-                <button disabled={busy || reason.trim().length < 3 || (!allBranches && !picked.length)} onClick={() => void post({ action: "block_create", product_ids: products.map((p) => p.id), branch_ids: allBranches ? [] : picked, reason, ends_at: until ? new Date(until).toISOString() : null }, L("ระงับขายแล้ว", "Sales blocked", "已停售"))}
+                <button data-guide="prod-ctl-block-submit" disabled={busy || reason.trim().length < 3 || (!allBranches && !picked.length)} onClick={() => void post({ action: "block_create", product_ids: products.map((p) => p.id), branch_ids: allBranches ? [] : picked, reason, ends_at: until ? new Date(until).toISOString() : null }, L("ระงับขายแล้ว", "Sales blocked", "已停售"))}
                   className="h-9 px-4 rounded-xl bg-danger text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <Ban size={14} />}
                   {L(`ระงับขาย ${formatInt(products.length)} รายการ · ${allBranches ? "ทุกสาขา" : `${picked.length} สาขา`}`, `Block ${formatInt(products.length)} item(s) · ${allBranches ? "all branches" : `${picked.length} branch(es)`}`, `停售 ${formatInt(products.length)} 项`)}</button>
               </> : <>
@@ -105,7 +105,7 @@ export function SaleControlsDrawer({ products, branches, can, initialTab = "bloc
                   <input value={qty} onChange={(e) => setQty(e.target.value.replace(/[^\d.]/g, ""))} inputMode="decimal" placeholder={L("จำนวน", "Qty", "数量")} className={inp} />
                   <label className="text-[11px] text-muted">{L("หมดอายุ (ไม่ใส่ = จนกว่าจะปล่อย)", "Expires (empty = until released)", "到期")}<input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} className={`${inp} w-full`} /></label>
                 </div>
-                <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("เหตุผล เช่น ชื่อลูกค้าที่จอง / เลขออเดอร์", "Reason e.g. customer name / order no.", "原因")} className={`${inp} w-full`} />
+                <input data-guide="prod-ctl-hold-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("เหตุผล เช่น ชื่อลูกค้าที่จอง / เลขออเดอร์", "Reason e.g. customer name / order no.", "原因")} className={`${inp} w-full`} />
                 <div className="flex flex-wrap gap-1">{presets.map((p) => <button key={p} onClick={() => setReason(p)} className="h-6 px-2 rounded-full border border-line text-[11px] text-muted hover:text-ink">{p}</button>)}</div>
                 <button disabled={busy || !hp || !hb || !(Number(qty) > 0) || reason.trim().length < 3} onClick={() => void post({ action: "hold_create", product_id: hp, branch_id: hb, qty: Number(qty), reason, expires_at: until ? new Date(until).toISOString() : null }, L("กันสต๊อกแล้ว", "Stock held", "已锁定"))}
                   className="h-9 px-4 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy ? <Loader2 size={14} className="animate-spin" /> : <PackageCheck size={14} />}{L(`กัน ${qty || 0} ชิ้น`, `Hold ${qty || 0}`, `锁定 ${qty || 0}`)}</button>

@@ -272,10 +272,10 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
       {/* ตาราง: รายการใช้ / ตามสินค้า */}
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <Segmented value={view} onChange={(v) => setView(v as ViewKey)} options={[
+          <span data-guide="promo-usage-view" className="inline-flex"><Segmented value={view} onChange={(v) => setView(v as ViewKey)} options={[
             { value: "list", label: L("รายการใช้", "Usage log", "明细") },
             { value: "product", label: L("ตามสินค้า", "By product", "按商品") },
-          ]} />
+          ]} /></span>
           <span className="text-xs text-muted">{filtered.length} {L("รายการ", "records", "条")}</span>
         </div>
 
@@ -321,7 +321,7 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
       {/* ตัวกรองละเอียด (drawer ขวา) */}
       <Drawer open={filterOpen} onClose={() => setFilterOpen(false)} title={L("ตัวกรองละเอียด", "Detailed filters", "筛选")} subtitle={L("กรองแล้วใช้กับกราฟ ตาราง และไฟล์ Excel", "Applies to charts, tables & Excel", "应用于图表/表格/Excel")} width="md">
         <div className="p-4 space-y-4">
-          <div>
+          <div data-guide="promo-usage-dates">
             <p className="text-xs font-medium text-muted mb-1.5">{L("ช่วงวันที่", "Date range", "日期范围")}</p>
             <div className="flex items-center gap-2">
               <Input type="date" value={fFrom} max={fTo} onChange={(e) => setFFrom(e.target.value)} className="h-10" />
@@ -352,7 +352,7 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
             <p className="text-xs font-medium text-muted mb-1.5">{L("พนักงาน", "Staff", "员工")}</p>
             <Select value={fEmployee} onChange={(e) => setFEmployee(e.target.value)} className="h-10 w-full"><option value="">{L("ทุกคน", "Everyone", "全部")}</option>{empOpts.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</Select>
           </div>
-          <div>
+          <div data-guide="promo-usage-product">
             <p className="text-xs font-medium text-muted mb-1.5">{L("ค้นหาสินค้า (ชื่อ/SKU)", "Product (name/SKU)", "商品")}</p>
             <Input value={fProduct} onChange={(e) => setFProduct(e.target.value)} placeholder={L("เช่น A510, เมมโมรี่", "e.g. A510", "如 A510")} className="h-10 w-full" />
           </div>
@@ -362,7 +362,7 @@ export function CouponAnalytics({ initialCampaign, lockCampaign }: { initialCamp
           </div>
           <div className="flex gap-2 pt-1">
             <Button variant="ghost" className="flex-1" onClick={clearFilters}><X size={15} /> {L("ล้างตัวกรอง", "Clear", "清除")}</Button>
-            <Button variant="primary" className="flex-1" onClick={() => setFilterOpen(false)}><Check size={15} /> {L(`ใช้ (${filtered.length})`, `Apply (${filtered.length})`, `应用 (${filtered.length})`)}</Button>
+            <Button data-guide="promo-usage-apply" variant="primary" className="flex-1" onClick={() => setFilterOpen(false)}><Check size={15} /> {L(`ใช้ (${filtered.length})`, `Apply (${filtered.length})`, `应用 (${filtered.length})`)}</Button>
           </div>
           <Button variant="soft" className="w-full" onClick={exportLog}><Download size={15} /> {L("ดาวน์โหลด Excel ตามตัวกรองนี้", "Download Excel (filtered)", "导出Excel")}</Button>
         </div>

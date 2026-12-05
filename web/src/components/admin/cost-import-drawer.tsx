@@ -143,7 +143,7 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input data-guide="stock-cost-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={L("ที่มาของต้นทุน เช่น ใบแจ้งราคาจากซัพพลายเออร์ ธ.ค. 69", "Source, e.g. supplier price list Dec", "成本来源")} className="h-10 flex-1 min-w-[240px] rounded-xl border border-line bg-surface px-3 text-[12.5px]" />
-                <button disabled={!pv.matched.length || reason.trim().length < 3 || !!busy} onClick={() => void apply()} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy === "apply" ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}{L(`บันทึก ${formatInt(pv.matched.length)} รายการ`, `Save ${formatInt(pv.matched.length)}`, `保存 ${pv.matched.length}`)}</button>
+                <button data-guide="stock-cost-save" disabled={!pv.matched.length || reason.trim().length < 3 || !!busy} onClick={() => void apply()} className="h-10 px-4 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40">{busy === "apply" ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}{L(`บันทึก ${formatInt(pv.matched.length)} รายการ`, `Save ${formatInt(pv.matched.length)}`, `保存 ${pv.matched.length}`)}</button>
               </div>
             </section> : null}
           </> : (

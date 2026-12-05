@@ -83,7 +83,7 @@ export function OrderDocsPanel({ clientUuid, orderNo }: { clientUuid?: string | 
                     <button onClick={() => void copy(d)} title={L("คัดลอกลิงก์แชร์", "Copy share link", "复制分享链接")} className="h-8 w-8 grid place-items-center rounded-lg border border-line text-muted hover:text-brand">{copied === d.key ? <Check size={13} className="text-ok" /> : <Link2 size={13} />}</button>
                   </span>
                 ) : d.kind === "tax_invoice" && !d.doc_no && data.can_issue_tax && d.reason?.startsWith("ยังไม่ได้ออก") ? (
-                  <button onClick={() => { setIssue({ buyer: data.buyer_prefill ?? blank, reason: "", replace: false }); setIssueErr(""); }} className="h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1 shrink-0"><Plus size={13} />{L("ออกใบกำกับ", "Issue tax invoice", "开具发票")}</button>
+                  <button data-guide="pos-tax-issue-open" onClick={() => { setIssue({ buyer: data.buyer_prefill ?? blank, reason: "", replace: false }); setIssueErr(""); }} className="h-8 px-3 rounded-lg bg-brand text-brandInk text-xs font-medium inline-flex items-center gap-1 shrink-0"><Plus size={13} />{L("ออกใบกำกับ", "Issue tax invoice", "开具发票")}</button>
                 ) : null}
               </div>
             );
@@ -118,7 +118,7 @@ export function OrderDocsPanel({ clientUuid, orderNo }: { clientUuid?: string | 
 
       {viewKey ? <DocViewer docs={data.docs} startKey={viewKey} onClose={() => setViewKey(null)} /> : null}
       {issue ? (
-        <section className="rounded-2xl border border-brand/40 bg-brand/5 p-4 space-y-2.5 text-xs">
+        <section data-guide="pos-tax-form" className="rounded-2xl border border-brand/40 bg-brand/5 p-4 space-y-2.5 text-xs">
           <p className="text-sm font-semibold">{issue.replace ? L("ออกใบกำกับภาษีใหม่แทนใบเดิม", "Issue a replacement tax invoice", "开具新发票替换原发票") : L("ออกใบกำกับภาษีเต็มรูป", "Issue full tax invoice", "开具完整增值税发票")}</p>
           <p className="text-muted">{L("ข้อมูลผู้ซื้อจะถูกบันทึกเป็นภาพ ณ วันออก · เลขเอกสารรันต่อเนื่องรายสาขา ยกเลิกแล้วเลขไม่ถูกนำกลับมาใช้", "Buyer info is snapshotted at issue date · document numbers run sequentially per branch; cancelled numbers are never reused", "购买方信息按开具日快照保存 · 单据编号按门店连续编号，作废后编号不再复用")}</p>
           <div className="grid sm:grid-cols-2 gap-2">
@@ -128,12 +128,12 @@ export function OrderDocsPanel({ clientUuid, orderNo }: { clientUuid?: string | 
             <Inp label={L("โทรศัพท์", "Phone", "电话")} v={issue.buyer.phone} on={(v) => setIssue({ ...issue, buyer: { ...issue.buyer, phone: v } })} />
           </div>
           <label className="block space-y-1"><span className="text-muted">{L("ที่อยู่ตามทะเบียน *", "Registered address *", "注册地址 *")}</span>
-            <textarea value={issue.buyer.address} onChange={(e) => setIssue({ ...issue, buyer: { ...issue.buyer, address: e.target.value } })} rows={2} className="w-full px-2.5 py-2 rounded-lg border border-line bg-surface text-sm" /></label>
+            <textarea data-guide="pos-tax-address" value={issue.buyer.address} onChange={(e) => setIssue({ ...issue, buyer: { ...issue.buyer, address: e.target.value } })} rows={2} className="w-full px-2.5 py-2 rounded-lg border border-line bg-surface text-sm" /></label>
           {issue.replace ? <Inp label={L("เหตุผลที่ยกเลิกใบเดิม *", "Reason for cancelling the original *", "作废原发票原因 *")} v={issue.reason} on={(v) => setIssue({ ...issue, reason: v })} /> : null}
           {issueErr ? <p role="alert" className="text-danger">{issueErr}</p> : null}
           <div className="flex justify-end gap-2">
             <button onClick={() => setIssue(null)} className="h-9 px-3 rounded-lg border border-line">{L("ยกเลิก", "Cancel", "取消")}</button>
-            <button disabled={busy} onClick={() => void submitIssue()} className="h-9 px-4 rounded-lg bg-brand text-brandInk font-medium inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}{L("ออกใบกำกับภาษี", "Issue tax invoice", "开具增值税发票")}</button>
+            <button data-guide="pos-tax-submit" disabled={busy} onClick={() => void submitIssue()} className="h-9 px-4 rounded-lg bg-brand text-brandInk font-medium inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <FileText size={13} />}{L("ออกใบกำกับภาษี", "Issue tax invoice", "开具增值税发票")}</button>
           </div>
         </section>
       ) : null}

@@ -182,18 +182,18 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
   const now = new Date(), d0 = ymd(now), plus = (n: number) => ymd(new Date(now.getTime() + n * 86400_000));
   const monthEnd = (() => { const [y, m] = d0.split("-").map(Number); return `${y}-${String(m).padStart(2, "0")}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; })();
   const whenWhere = (<>
-            <div className="flex flex-wrap gap-1.5">{chip(L("ถึงสิ้นเดือน", "Until month end", "至月底"), d0, monthEnd)}{chip(L("7 วัน", "7 days", "7天"), d0, plus(6))}{chip(L("30 วัน", "30 days", "30天"), d0, plus(29))}{chip(L("ไม่กำหนดวันจบ", "No end date", "无结束"), d0, "")}</div>
+            <div data-guide="promo-date-chips" className="flex flex-wrap gap-1.5">{chip(L("ถึงสิ้นเดือน", "Until month end", "至月底"), d0, monthEnd)}{chip(L("7 วัน", "7 days", "7天"), d0, plus(6))}{chip(L("30 วัน", "30 days", "30天"), d0, plus(29))}{chip(L("ไม่กำหนดวันจบ", "No end date", "无结束"), d0, "")}</div>
             <div data-guide="promo-when" className="grid grid-cols-2 gap-2">
               <label className="text-[11px] text-muted">{L("เริ่ม", "Starts", "开始")}<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]" /></label>
               <label className="text-[11px] text-muted">{L("สิ้นสุด (ว่าง = ไม่กำหนด)", "Ends (empty = none)", "结束")}<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-full h-9 rounded-xl border border-line bg-surface px-2 text-[12.5px]" /></label>
             </div>
-            {!showTime ? <button onClick={() => setShowTime(true)} className="text-[12px] text-brand underline-offset-2 hover:underline">{L("+ เฉพาะบางวัน / ช่วงเวลา (เช่น ทุกเสาร์–อาทิตย์ หรือ 17:00–20:00)", "+ Only certain days / hours", "+ 仅特定日期/时段")}</button> : (
+            {!showTime ? <button data-guide="promo-time-toggle" onClick={() => setShowTime(true)} className="text-[12px] text-brand underline-offset-2 hover:underline">{L("+ เฉพาะบางวัน / ช่วงเวลา (เช่น ทุกเสาร์–อาทิตย์ หรือ 17:00–20:00)", "+ Only certain days / hours", "+ 仅特定日期/时段")}</button> : (
               <div className="rounded-xl border border-line p-3 space-y-2">
                 <div className="flex flex-wrap gap-1.5">{DN.map((d, i) => <button key={i} type="button" onClick={() => setDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i].sort()))} className={`h-8 min-w-[40px] px-2 rounded-full text-[12px] font-semibold ${days.includes(i) ? "bg-brand text-white" : "bg-surface2 text-muted"}`}>{d}</button>)}</div>
                 <div className="flex items-center gap-2 text-[12px]"><span className="text-muted">{L("เวลา", "Time", "时间")}</span><input type="time" value={tFrom} onChange={(e) => setTFrom(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-1.5" /><span>–</span><input type="time" value={tTo} onChange={(e) => setTTo(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-1.5" />
                   <button onClick={() => { setShowTime(false); setDays([]); setTFrom(""); setTTo(""); }} className="ml-auto text-muted text-[11.5px] hover:text-danger">{L("ล้าง", "Clear", "清除")}</button></div>
               </div>)}
-            <div><p className="text-[11px] text-muted mb-1">{L("สาขา", "Branches", "门店")}</p>
+            <div data-guide="promo-branches"><p className="text-[11px] text-muted mb-1">{L("สาขา", "Branches", "门店")}</p>
               <SearchSelect allLabel={L("ทุกสาขา", "All branches", "全部门店")} placeholder={L("ค้นหาสาขา…", "Search branches…", "搜索门店…")} options={branches.map((b) => ({ v: b.id, label: b.name_th ?? b.name, sub: b.code }))} selected={brs} onChange={setBrs} /></div>
   </>);
   return (
@@ -214,13 +214,14 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
 
           {!kind ? (
             <div data-guide="promo-type-list" className="space-y-3">
+              {/* จุดชี้คู่มือรายการ์ด (สำหรับ check-guide): data-guide="promo-type-gift" · data-guide="promo-type-line" · data-guide="promo-type-coupon" */}
               {([["gift", <Gift key="g" size={20} />, L("ซื้อแล้วแถมสินค้า", "Buy & get a free item", "买赠")], ["line", <Tag key="t" size={20} />, L("ลดราคาสินค้าที่เลือก", "Discount selected products", "指定商品减价")], ["coupon", <Ticket key="c" size={20} />, L("ลดท้ายบิล / คูปอง", "Bill discount / coupon", "整单折扣/优惠券")]] as const).map(([k, icon, t]) => (
-                <button key={k} onClick={() => setKind(k)} className="w-full text-left rounded-2xl border border-line bg-surface p-4 hover:border-brand hover:shadow-sm flex items-start gap-3">
+                <div key={k} data-guide={k === "gift" ? "promo-type-gift" : k === "line" ? "promo-type-line" : "promo-type-coupon"}><button onClick={() => setKind(k)} className="w-full text-left rounded-2xl border border-line bg-surface p-4 hover:border-brand hover:shadow-sm flex items-start gap-3">
                   <span className="h-11 w-11 rounded-xl bg-brand/10 text-brand grid place-items-center shrink-0">{icon}</span>
                   <span className="min-w-0"><span className="block text-[14px] font-semibold">{t}</span>
                     <span className="block text-[12px] text-muted mt-0.5">{{ gift: L("เช่น ซื้อเครื่องดูดฝุ่น แถมถุงเก็บฝุ่น 2 ชิ้น", "e.g. buy a vacuum, get 2 dust bags", "例：买吸尘器送集尘袋"), line: L("เช่น MOVA-Z200 ลด 10% · กล้อง 70mai ลด ฿300", "e.g. MOVA-Z200 10% off", "例：MOVA-Z200 九折"), coupon: L("เช่น ซื้อครบ ฿3,000 ลด ฿200 · รหัส NEWYEAR ลด 5%", "e.g. spend ฿3,000 get ฿200 off · code NEWYEAR 5% off", "例：满3000减200") }[k]}</span>
                     <span className="block text-[11.5px] text-brand mt-1 inline-flex items-start gap-1"><Info size={12} className="mt-0.5 shrink-0" />{kindHow(k)}</span></span>
-                </button>))}
+                </button></div>))}
               <p className="text-[11.5px] text-muted flex items-start gap-1.5 px-1"><Sparkles size={13} className="mt-0.5 shrink-0" />{L("อยากให้ราคาลดเองโดยไม่ต้องกดอะไร (เช่น ราคาโปรทั้งเดือน) → ใช้ สินค้าและราคา › ตั้งราคา › ราคาช่วงเวลา / โปร", "Want the price itself to drop with no tapping (e.g. a month-long promo price)? Use Products & prices › Pricing › Period prices", "想直接降价无需操作？请用定价 › 时段价")}</p>
               {onAdvanced ? <button onClick={onAdvanced} className="text-[12px] text-muted hover:text-ink inline-flex items-center gap-1 px-1"><Settings2 size={13} />{L("ต้องการตั้งค่าละเอียด (รูปปก กลุ่มแบรนด์ ช่องทาง ฯลฯ) → เปิดฟอร์มเต็ม", "Need every option (cover, brand scope, channels…)? Open the full form", "需要全部选项？打开完整表单")}</button> : null}
             </div>
@@ -228,15 +229,15 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
             {kind === "line" ? <Step n={1} icon={<ShoppingBag size={15} className="text-muted" />} title={L("ลดสินค้าอะไร", "Which products?", "哪些商品")}>
               <div data-guide="promo-line-search"><Picker placeholder={L("ค้นหาสินค้าที่ลดราคา — ชื่อ / SKU", "Search products to discount — name / SKU", "搜索商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} /></div>
               <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} brandName={bn} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
-              <div className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="text-muted">{L("ซื้อขั้นต่ำ", "Min. quantity", "最少")}</span>
+              <div data-guide="promo-line-minqty" className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="text-muted">{L("ซื้อขั้นต่ำ", "Min. quantity", "最少")}</span>
                 <span className="inline-flex items-center rounded-lg border border-line"><button onClick={() => setMinQty(String(Math.max(1, Number(minQty) - 1)))} className="h-8 w-8 grid place-items-center text-muted"><Minus size={13} /></button><span className="w-8 text-center tnum">{minQty}</span><button onClick={() => setMinQty(String(Number(minQty) + 1))} className="h-8 w-8 grid place-items-center text-muted"><Plus size={13} /></button></span>
                 <span className="text-muted">{L("ชิ้น (ต่อบรรทัด)", "pcs (per line)", "件")}</span></div>
             </Step> : null}
             <Step n={kind === "line" ? 2 : 1} icon={<Percent size={15} className="text-muted" />} title={L("ลดเท่าไร", "How much off?", "优惠多少")}>
-              <div data-guide="promo-disc-type" className="flex gap-2">{seg(dType === "percent", () => setDType("percent"), L("ลดเป็น %", "Percent off", "百分比"), L("เช่น 10%", "e.g. 10%", "例 10%"))}{seg(dType === "amount", () => setDType("amount"), L("ลดเป็นบาท", "Baht off", "金额"), L("เช่น ฿200", "e.g. ฿200", "例 ฿200"))}</div>
+              <div data-guide="promo-disc-type" className="flex gap-2">{seg(dType === "percent", () => setDType("percent"), L("ลดเป็น %", "Percent off", "百分比"), L("เช่น 10%", "e.g. 10%", "例 10%"))}<span data-guide="promo-disc-amount" className="flex-1 flex">{seg(dType === "amount", () => setDType("amount"), L("ลดเป็นบาท", "Baht off", "金额"), L("เช่น ฿200", "e.g. ฿200", "例 ฿200"))}</span></div>
               <div className="grid grid-cols-2 gap-2">
                 <label data-guide="promo-disc-value" className="text-[11px] text-muted">{dType === "percent" ? L("ลดกี่ %", "Percent", "百分比") : L("ลดกี่บาท", "Baht", "金额")}<input value={dValue} inputMode="decimal" onChange={(e) => setDValue(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[15px] font-semibold tnum" placeholder={dType === "percent" ? "10" : "200"} /></label>
-                {dType === "percent" ? <label className="text-[11px] text-muted">{L("ลดสูงสุด (บาท · ไม่ใส่ = ไม่จำกัด)", "Max off (฿ · empty = no cap)", "最高优惠（฿ · 留空 = 不限）")}<input value={maxDisc} inputMode="decimal" onChange={(e) => setMaxDisc(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" /></label> : <span />}
+                {dType === "percent" ? <label data-guide="promo-max-off" className="text-[11px] text-muted">{L("ลดสูงสุด (บาท · ไม่ใส่ = ไม่จำกัด)", "Max off (฿ · empty = no cap)", "最高优惠（฿ · 留空 = 不限）")}<input value={maxDisc} inputMode="decimal" onChange={(e) => setMaxDisc(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" /></label> : <span />}
               </div>
               {kind === "coupon" ? <label data-guide="promo-min-spend" className="text-[11px] text-muted block">{L("ซื้อครบขั้นต่ำ (บาท · ไม่ใส่ = ไม่มีขั้นต่ำ)", "Min. spend (฿ · empty = none)", "最低消费（฿ · 留空 = 无门槛）")}<input value={minSpend} inputMode="decimal" onChange={(e) => setMinSpend(e.target.value.replace(/[^\d.]/g, ""))} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] tnum" placeholder="0" /></label> : null}
               {Number(dValue) > 0 ? <p className="text-[11.5px] text-muted">{L("ตัวอย่าง: ", "Example: ", "示例：")}{(() => { const base = kind === "coupon" ? Math.max(Number(minSpend) || 0, 1000) : 1000; const off = dType === "percent" ? Math.min(base * Number(dValue) / 100, Number(maxDisc) || Infinity) : Math.min(Number(dValue), base);
@@ -267,7 +268,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
               <div data-guide="promo-buy-search"><Picker placeholder={L("ค้นหาสินค้าที่ต้องซื้อ — ชื่อ / SKU", "Search the product to buy — name / SKU", "搜索购买商品")} onPick={(h) => setBuy((x) => (x.some((p) => p.product_id === h.id) ? x : [...x, { product_id: h.id, sku: h.sku, name: h.name, is_active: h.is_active, brand_id: h.brand_id }]))} /></div>
               <div className="space-y-1.5">{buy.map((p) => <ProdRow key={p.product_id} p={p} brandName={bn} onRemove={() => setBuy((x) => x.filter((y) => y.product_id !== p.product_id))} />)}</div>
             </> : null}
-            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+            <div data-guide="promo-buy-minqty" className="flex flex-wrap items-center gap-2 text-[12.5px]">
               <span className="text-muted">{L("ซื้อขั้นต่ำ", "Min. quantity", "最少")}</span>
               <span className="inline-flex items-center rounded-lg border border-line"><button onClick={() => setMinQty(String(Math.max(1, Number(minQty) - 1)))} className="h-8 w-8 grid place-items-center text-muted"><Minus size={13} /></button><span className="w-8 text-center tnum">{minQty}</span><button onClick={() => setMinQty(String(Number(minQty) + 1))} className="h-8 w-8 grid place-items-center text-muted"><Plus size={13} /></button></span>
               <span className="text-muted">{L("ชิ้น", "pcs", "件")}</span>

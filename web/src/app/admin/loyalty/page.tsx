@@ -134,7 +134,7 @@ export default function LoyaltyPage() {
       <div data-guide="cust-loyalty-tabs" className="flex flex-wrap items-center gap-3">
         <Segmented size="sm" value={tab} onChange={setTab} options={[
           { value: "earn", label: L("อัตราและระดับสมาชิก", "Earning & tiers", "积分比例与会员等级") },
-          { value: "rules", label: <span className="inline-flex items-center gap-1.5">{L("กฎพิเศษ", "Rules", "特别规则")}{activeRules ? <span className="text-[10px] px-1.5 rounded-full bg-ok/15 text-ok">{activeRules}</span> : null}</span> },
+          { value: "rules", label: <span data-guide="cust-loyalty-tab-rules" className="inline-flex items-center gap-1.5">{L("กฎพิเศษ", "Rules", "特别规则")}{activeRules ? <span className="text-[10px] px-1.5 rounded-full bg-ok/15 text-ok">{activeRules}</span> : null}</span> },
           { value: "expiring", label: L("แต้มใกล้หมดอายุ", "Expiring", "即将过期") },
         ]} />
         {tab === "rules" ? <Button data-guide="cust-loyalty-add-rule" size="sm" variant="primary" className="ml-auto" onClick={() => setEdit(emptyRule(brand))}><Plus size={13} />{L("เพิ่มกฎ", "Add rule", "添加规则")}</Button> : null}
@@ -189,7 +189,7 @@ function ProgramCard({ data, brand, brandName, post, reload }: { data: Data | nu
         </div>
       ) : (
         <>
-          <div className="rounded-xl bg-amber-500/6 border border-amber-500/20 px-4 py-3 flex flex-wrap items-center gap-2 text-sm">
+          <div data-guide="cust-loyalty-rate" className="rounded-xl bg-amber-500/6 border border-amber-500/20 px-4 py-3 flex flex-wrap items-center gap-2 text-sm">
             <span>{L("ซื้อทุก", "Every", "每消费")}</span>
             <input type="number" min={1} value={form.spend_per_unit} onChange={(e) => setForm({ ...form, spend_per_unit: Number(e.target.value) })} className="w-24 h-9 px-2 rounded-lg border border-line bg-surface text-right tnum font-semibold" />
             <span>{L("บาท ได้", "THB earns", "泰铢得")}</span>
@@ -202,7 +202,7 @@ function ProgramCard({ data, brand, brandName, post, reload }: { data: Data | nu
               <input type="number" min={0} value={form.min_spend} onChange={(e) => setForm({ ...form, min_spend: Number(e.target.value) })} className={inputCls + " tnum"} /></label>
             <label className="space-y-1"><span className="text-muted">{L("เพดานแต้มต่อบิล", "Max points per bill", "每单积分上限")} <span className="opacity-70">{L("(ว่าง = ไม่จำกัด)", "(blank = unlimited)", "（留空 = 不限）")}</span></span>
               <input type="number" min={0} value={form.max_points_per_bill ?? ""} onChange={(e) => setForm({ ...form, max_points_per_bill: e.target.value === "" ? null : Number(e.target.value) })} className={inputCls + " tnum"} /></label>
-            <label className="space-y-1"><span className="text-muted">{L("อายุแต้ม (เดือน)", "Points validity (months)", "积分有效期（月）")} <span className="opacity-70">{L("(ว่าง = ไม่หมดอายุ)", "(blank = never expire)", "（留空 = 永不过期）")}</span></span>
+            <label data-guide="cust-loyalty-expiry" className="space-y-1"><span className="text-muted">{L("อายุแต้ม (เดือน)", "Points validity (months)", "积分有效期（月）")} <span className="opacity-70">{L("(ว่าง = ไม่หมดอายุ)", "(blank = never expire)", "（留空 = 永不过期）")}</span></span>
               <input type="number" min={1} max={120} value={form.expiry_months ?? ""} onChange={(e) => setForm({ ...form, expiry_months: e.target.value === "" ? null : Number(e.target.value) })} className={inputCls + " tnum"} /></label>
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
@@ -386,7 +386,7 @@ function RuleDrawer({ rule, data, onClose, onSaved, post }: { rule: Rule; data: 
   const box = "space-y-2.5 rounded-xl border border-line p-3.5";
   return (
     <Drawer open onClose={onClose} title={rule.id ? L("แก้ไขกฎแต้มสะสม", "Edit points rule", "编辑积分规则") : L("เพิ่มกฎแต้มสะสม", "Add points rule", "添加积分规则")} subtitle={L("ทำงานอัตโนมัติกับทุกบิลที่มีลูกค้า ตามเงื่อนไขที่ตั้ง", "Applies automatically to every bill with a customer that matches the conditions", "按设定条件自动应用于所有有客户的单据")}
-      footer={<><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} onClick={() => void save()}>{L("บันทึก", "Save", "保存")}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button data-guide="cust-loyalty-rule-save" variant="primary" loading={busy} onClick={() => void save()}>{L("บันทึก", "Save", "保存")}</Button></>}>
       <div className="p-5 space-y-4 text-xs">
         <div data-guide="cust-loyalty-kind" className="grid grid-cols-3 gap-2">
           {(Object.keys(KINDS) as Rule["kind"][]).map((k) => {
@@ -398,10 +398,10 @@ function RuleDrawer({ rule, data, onClose, onSaved, post }: { rule: Rule; data: 
             );
           })}
         </div>
-        <label className="block space-y-1"><span className="text-muted">{L("ชื่อกฎ", "Rule name", "规则名称")} <span className="opacity-70">{L("(แสดงในรายละเอียดแต้มของบิล)", "(shown in the bill points breakdown)", "（显示在单据积分明细中）")}</span></span>
+        <label data-guide="cust-loyalty-rule-name" className="block space-y-1"><span className="text-muted">{L("ชื่อกฎ", "Rule name", "规则名称")} <span className="opacity-70">{L("(แสดงในรายละเอียดแต้มของบิล)", "(shown in the bill points breakdown)", "（显示在单据积分明细中）")}</span></span>
           <input value={r.name} onChange={(e) => set("name", e.target.value)} placeholder={L("เช่น สงกรานต์ แต้ม ×2", "e.g. Songkran points ×2", "例如 泼水节积分 ×2")} className={inputCls} /></label>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div data-guide="cust-loyalty-rule-value" className="grid grid-cols-2 gap-3">
           {r.kind === "multiplier" ? <label className="space-y-1"><span className="text-muted">{L("ตัวคูณแต้มฐาน", "Base points multiplier", "基础积分倍数")}</span><input type="number" min={1} step={0.5} value={r.multiplier ?? 2} onChange={(e) => set("multiplier", Number(e.target.value))} className={inputCls + " tnum"} /></label> : null}
           {r.kind === "per_item" ? <>
             <label className="space-y-1"><span className="text-muted">{L("แต้มต่อชิ้น", "Points per item", "每件积分")}</span><input type="number" min={0} value={r.points_per_unit ?? 0} onChange={(e) => set("points_per_unit", Number(e.target.value))} className={inputCls + " tnum"} /></label>
@@ -411,7 +411,7 @@ function RuleDrawer({ rule, data, onClose, onSaved, post }: { rule: Rule; data: 
           {r.kind !== "per_item" ? <label className="space-y-1"><span className="text-muted">{L("ยอดซื้อขั้นต่ำต่อบิล (บาท)", "Min spend per bill (THB)", "每单最低消费（泰铢）")}</span><input type="number" min={0} value={r.min_spend} onChange={(e) => set("min_spend", Number(e.target.value))} className={inputCls + " tnum"} /></label> : null}
         </div>
 
-        <div className={box}>
+        <div data-guide="cust-loyalty-rule-who" className={box}>
           <p className="font-semibold">{L("ลูกค้าที่ได้สิทธิ์", "Eligible customers", "适用客户")}</p>
           <div className="flex flex-wrap gap-1.5">
             {CONDL.map((c) => <button key={c.v} type="button" onClick={() => set("customer_condition", c.v)} className={`h-8 px-3 rounded-full border inline-flex items-center gap-1.5 ${r.customer_condition === c.v ? "bg-ink text-surface border-ink" : "border-line hover:border-ink/30"}`}>{c.v === "first_purchase" ? <Users size={12} /> : c.v !== "none" ? <Cake size={12} /> : null}{c.label}</button>)}
@@ -436,7 +436,7 @@ function RuleDrawer({ rule, data, onClose, onSaved, post }: { rule: Rule; data: 
           </div>
         ) : null}
 
-        <div className={box}>
+        <div data-guide="cust-loyalty-rule-when" className={box}>
           <p className="font-semibold">{L("ช่วงวันเวลา", "Date & time", "日期时间")} <span className="font-normal text-muted">{L("(ว่าง = ตลอด)", "(blank = always)", "（留空 = 全天候）")}</span></p>
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1"><span className="text-muted">{L("เริ่ม", "Start", "开始")}</span><input type="datetime-local" value={toLocal(r.starts_at)} onChange={(e) => set("starts_at", fromLocal(e.target.value))} className={inputCls} /></label>
@@ -453,7 +453,7 @@ function RuleDrawer({ rule, data, onClose, onSaved, post }: { rule: Rule; data: 
           </div>
         </div>
 
-        <div className={box}>
+        <div data-guide="cust-loyalty-rule-scope" className={box}>
           <p className="font-semibold">{L("ใช้กับ", "Applies to", "适用于")}</p>
           <label className="block space-y-1"><span className="text-muted">{L("แบรนด์", "Brand", "品牌")}</span>
             <select value={r.brand_id ?? ""} onChange={(e) => set("brand_id", e.target.value || null)} className={inputCls}>
@@ -504,7 +504,7 @@ function Simulator({ data, brand }: { data: Data | null; brand: string | null })
       <p className="text-sm font-semibold flex items-center gap-1.5"><Calculator size={15} className="text-amber-600" />{L("ลองคำนวณแต้ม", "Points simulator", "积分试算")}</p>
       <select value={branch} onChange={(e) => setBranch(e.target.value)} className={inputCls}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
       <div className="grid grid-cols-2 gap-2">
-        <label className="space-y-1"><span className="text-muted">{L("ยอดสุทธิ (บาท)", "Net amount (THB)", "净额（泰铢）")}</span><input type="number" value={net} onChange={(e) => setNet(Number(e.target.value))} className={inputCls + " tnum"} /></label>
+        <label data-guide="cust-loyalty-sim-net" className="space-y-1"><span className="text-muted">{L("ยอดสุทธิ (บาท)", "Net amount (THB)", "净额（泰铢）")}</span><input type="number" value={net} onChange={(e) => setNet(Number(e.target.value))} className={inputCls + " tnum"} /></label>
         <label className="space-y-1"><span className="text-muted">{L("ช่องทาง", "Channel", "渠道")}</span><select value={channel} onChange={(e) => setChannel(e.target.value)} className={inputCls}>{CHANNELS().map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
       </div>
       <label className="block space-y-1"><span className="text-muted">{L("วันเวลาที่ขาย", "Sale date & time", "销售日期时间")}</span><input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className={inputCls} /></label>

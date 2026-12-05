@@ -117,7 +117,7 @@ function ProductsLive() {
             <button key={v} onClick={() => setTab(v)} className={`h-10 px-5 rounded-xl text-[13.5px] inline-flex items-center gap-2 transition ${tab === v ? "bg-surface shadow-sm font-semibold text-ink" : "text-muted hover:text-ink"}`}>{icon}{label}</button>
           ))}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5 text-[12px]">
+        <div data-guide="prod-more-tabs" className="ml-auto flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="text-muted mr-1">{L("เพิ่มเติม", "More", "更多")}:</span>
           <button onClick={() => setTab("stock")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "stock" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Warehouse size={13} />{L("สต๊อกสาขา", "Branch stock", "门店库存")}</button>
           {data?.perms.commission || data?.perms.commission_view ? <button onClick={() => setTab("commission")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "commission" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Coins size={13} />{L("ค่าคอมมิชชัน", "Commission", "佣金")}</button> : null}

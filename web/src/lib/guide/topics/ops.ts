@@ -22,6 +22,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-doc-types",
         title: ["เลือกประเภทเอกสาร", "Pick a document type", "选择单据类型"],
         body: ["กดประเภทเพื่อกรอง: ทั้งหมด · ใบเสร็จ · ลดหนี้ · เสนอราคา · โอนย้าย ตัวเลขในวงเล็บคือจำนวนเอกสารของแต่ละประเภท", "Click a type to filter: All · Receipt · Credit · Quote · Transfer. The number in brackets is the count for each.", "点击类型筛选：全部 · 小票 · 贷记 · 报价 · 调拨。括号内为各类数量。"],
+        tip: ["ลูกค้าขอสำเนาใบกำกับ เลือก “ใบเสร็จ” ก่อนค้น รายการจะสั้นลงมาก", "A customer wants a copy of a tax invoice? Pick “Receipts” before searching — the list gets much shorter.", "客户要发票副本？先选「小票」再搜索，列表会短很多。"],
       },
       {
         target: "ops-doc-search",
@@ -35,6 +36,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-doc-table",
         title: ["อ่านตารางเอกสาร", "Read the table", "查看单据表"],
         body: ["แต่ละแถวบอกประเภท เลขเอกสาร วันที่ สาขา ลูกค้า/ปลายทาง ยอดเงิน และสถานะ ใบโอนย้ายไม่มียอดเงินจึงแสดง “—”", "Each row shows type, number, date, branch, party, amount and status. Transfers have no amount, so they show “—”.", "每行显示类型、单号、日期、门店、客户/目的、金额和状态。调拨单没有金额，显示「—」。"],
+        tip: ["สถานะ “ยกเลิก” ยังแสดงอยู่เพื่อตรวจย้อน — อย่าส่งสำเนาใบที่ยกเลิกให้ลูกค้า", "Voided documents stay listed for audit — never send a voided copy to a customer.", "已作废单据仍保留以便追溯 — 切勿把作废单副本发给客户。"],
       },
       {
         target: "ops-doc-export",
@@ -45,6 +47,7 @@ export const OPS: GuideTopic[] = [
       {
         title: ["หาเอกสารได้แล้ว!", "You can find any document!", "可以查找任何单据了！"],
         body: ["ถ้าต้องดูที่มาของส่วนลดในบิล ลองเรื่อง “ตรวจประวัติส่วนลดรายบิล” ต่อ", "To see where a bill's discount came from, try “Check discount history per bill” next.", "想了解单据折扣来源，接着看「按单据查看折扣记录」。"],
+        tip: ["หาไม่เจอ: ตรวจว่าสาขาอยู่ในสิทธิ์ของคุณ และเอกสารไม่เก่าเกินช่วงที่แสดง", "Can't find it? Check the branch is within your access and the document isn't older than the window shown.", "找不到？检查门店是否在你的权限内，以及单据是否早于显示范围。"],
       },
     ],
   },
@@ -63,11 +66,13 @@ export const OPS: GuideTopic[] = [
       {
         title: ["ส่วนลดต้องตรวจย้อนได้", "Discounts must be traceable", "折扣必须可追溯"],
         body: ["หน้านี้แสดงเฉพาะบิลที่มีส่วนลด แยกที่มา: ส่วนลดรายการ (พนักงาน) · ส่วนลดท้ายบิล · โปรรายสินค้า · คูปอง/แคมเปญ · ใช้แต้ม · ของแถม\nช่วยหาบิลที่ลดเกินปกติ และเช็กว่ายอดที่ส่งเข้า JST ตรงกับระบบเรา", "This page lists only discounted bills, split by source: line discount (staff) · bill discount · product promo · coupon/campaign · points · gifts.\nUse it to spot unusual discounts and check JST got the same figures.", "此页只列出有折扣的单据，按来源区分：单品折扣（员工）· 整单折扣 · 商品促销 · 优惠券/活动 · 积分 · 赠品。\n用于发现异常折扣，并核对 JST 收到的金额与本系统一致。"],
+        tip: ["ทำเป็นนิสัยทุกสัปดาห์ จะเห็นแพทเทิร์นผิดปกติ เช่น พนักงานคนเดิมลดท้ายบิลบ่อยผิดสังเกต", "Make it a weekly habit to spot patterns, e.g. the same person giving end-of-bill discounts unusually often.", "养成每周检查的习惯，能发现异常模式，如同一人频繁给整单折扣。"],
       },
       {
         target: "ops-disc-range",
         title: ["เลือกช่วงเวลา", "Pick a period", "选择时间范围"],
         body: ["เลือก วันนี้ · 7 วัน · 30 วัน · 90 วัน ระบบโหลดข้อมูลใหม่ตามช่วงที่เลือก", "Choose Today · 7 · 30 · 90 days; data reloads for that range.", "选择 今天 · 7 · 30 · 90 天，系统按所选范围重新加载。"],
+        tip: ["เปิดดู 90 วันโหลดนานกว่า — ใช้เมื่อสืบย้อนเท่านั้น งานประจำใช้ 7 วัน", "90 days loads slower — use it only for investigations; 7 days for routine checks.", "90 天加载较慢 — 仅追查时使用；日常检查用 7 天。"],
       },
       {
         target: "ops-disc-kpis",
@@ -79,6 +84,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-disc-sources",
         title: ["กรองตามที่มา", "Filter by source", "按来源筛选"],
         body: ["กดที่มาที่สนใจ เช่น “คูปอง/แคมเปญ” หรือ “ส่วนลดท้ายบิล” ตารางจะเหลือเฉพาะบิลที่มีส่วนลดแบบนั้น", "Click a source such as “Coupon/campaign” or “Bill discount” to keep only bills with that kind of discount.", "点击来源，如「优惠券/活动」或「整单折扣」，只保留含该类折扣的单据。"],
+        tip: ["ส่วนลดท้ายบิลคือส่วนที่พนักงานใส่เอง — ตรวจกลุ่มนี้ก่อนเพราะเสี่ยงที่สุด", "End-of-bill discounts are entered manually by staff — check these first; they carry the most risk.", "整单折扣由员工手动输入 — 风险最高，应优先检查。"],
       },
       {
         target: "ops-disc-search",
@@ -86,17 +92,20 @@ export const OPS: GuideTopic[] = [
         expect: { minLength: 3, example: "POS" },
         title: ["ค้นเลขบิลหรือรหัสคูปอง", "Search bill or coupon code", "搜索单号或优惠码"],
         body: ["พิมพ์เลขบิล หรือรหัสคูปอง/รหัสโปร เพื่อดูทุกบิลที่ใช้โค้ดนั้น\nลองพิมพ์ในช่องค้นหาเพื่อฝึก — แค่กรองรายการ ไม่เปลี่ยนข้อมูลใด ๆ", "Type a bill number or coupon/promo code to see every bill that used it.\nTry typing in the search box to practise — it only filters, nothing is changed.", "输入单号或优惠码/促销码，查看使用该码的所有单据。\n试着在搜索框输入练习——仅筛选，不会改动任何数据。"],
+        tip: ["ใส่รหัสคูปองแล้วจะเห็นทุกบิลที่ใช้โค้ดนั้น — เช็กได้ว่าคูปองถูกใช้เกินจำนวนที่ตั้งไหม", "Enter a coupon code to see every bill that used it — handy to check it wasn't over-used.", "输入优惠券码可看到所有使用它的单据 — 便于检查是否超量使用。"],
       },
       {
         target: "ops-disc-row",
         action: "click",
         title: ["เปิดรายละเอียดบิล", "Expand a bill", "展开单据"],
         body: ["กดแถวบิลเพื่อกางรายละเอียดด้านล่าง (กดซ้ำเพื่อพับ) คอลัมน์ “ผู้ให้ส่วนลด” บอกพนักงาน และผู้อนุมัติถ้ามี", "Click a bill row to expand details below (click again to collapse). “Given by” shows the cashier and approver if any.", "点击单据行在下方展开详情（再点收起）。「折扣给予人」显示收银员及审批人（如有）。"],
+        tip: ["กดแถวเดิมอีกครั้งเพื่อพับ — เปิดหลายบิลพร้อมกันไม่ได้", "Click the same row again to collapse it.", "再点同一行即可收起。"],
       },
       {
         target: "ops-disc-detail",
         title: ["ที่มาของส่วนลด (ระบบเรา)", "Discount sources (our system)", "折扣来源（本系统）"],
         body: ["ไล่จากยอดก่อนลด → ส่วนลดแต่ละก้อนพร้อม SKU/รหัสโปร/คูปอง/แต้ม → ของแถม (ราคา 0) → ยอดสุทธิ", "From the pre-discount amount → each discount with its SKU/promo/coupon/points → gifts (price 0) → net total.", "从折前金额 → 各项折扣（含 SKU/促销/优惠券/积分）→ 赠品（价格 0）→ 净额。"],
+        tip: ["ยอดสุทธิไม่ตรงกับใบเสร็จ? ไล่ทีละก้อนจากบนลงล่าง จะเห็นว่าก้อนไหนเกินมา", "Net doesn't match the receipt? Walk each discount top to bottom to see which one is extra.", "净额与小票不符？从上到下逐笔核对，就能看出哪笔多了。"],
       },
       {
         target: "ops-disc-jst",
@@ -107,6 +116,7 @@ export const OPS: GuideTopic[] = [
       {
         title: ["ตรวจส่วนลดเป็นแล้ว!", "You can audit discounts!", "会核查折扣了！"],
         body: ["ทำเป็นประจำทุกสัปดาห์ จะเห็นส่วนลดผิดปกติและบิลที่ JST รับไม่ตรงได้เร็ว", "Do this weekly to catch unusual discounts and JST mismatches early.", "每周检查一次，可及早发现异常折扣和 JST 不一致。"],
+        tip: ["เจอบิลลดผิดปกติ ส่งต่อเป็นงานในหน้างานของฉันพร้อมเลขบิล ให้หัวหน้าสาขาชี้แจง", "Found an odd discount? Create a task in My work with the bill number for the branch lead to explain.", "发现异常折扣？在「我的工作」中建任务并附单号，请店长说明。"],
       },
     ],
   },
@@ -131,6 +141,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-branch",
         title: ["① เลือกสาขา", "① Choose the branch", "① 选择门店"],
         body: ["เลือกสาขาที่จะปิดงวด ทั้งหน้า (รายการเดือน ตัวเลข และรายการค้าง) จะเปลี่ยนตามสาขานี้\nถ้าดูแลหลายสาขา ต้องปิดให้ครบทุกสาขาทีละสาขา", "Pick the branch to close; the whole page (months, figures, open items) switches to it.\nIf you manage several branches, close each one separately.", "选择要结账的门店，整页（月份、数字、待办项）随之切换。\n若负责多家门店，需逐一结账。"],
+        tip: ["ปิดทีละสาขาตามลำดับรายชื่อ แล้วติ๊กในกระดาษ จะไม่หลงว่าสาขาไหนปิดแล้ว", "Close branches in list order and tick them off on paper so you never lose track.", "按列表顺序逐店结账并在纸上打勾，就不会弄混哪些已结。"],
       },
       {
         target: "ops-period-list",
@@ -142,6 +153,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-head",
         title: ["③ ดูสถานะหัวงวด", "③ Check the period header", "③ 查看期间标题"],
         body: ["ป้าย “ยังไม่ปิด” = พร้อมให้ปิด · “ปิดแล้ว vX” พร้อมชื่อผู้ปิดและเวลา · ถ้าเคยเปิดใหม่ จะเห็นชื่อผู้เปิดและเหตุผลด้วย\nปุ่ม Excel และปุ่ม “ปิดงวด” อยู่ด้านขวาของแถบนี้", "“Not closed” = ready to close · “Closed vX” with who and when · if it was reopened you'll also see who and why.\nThe Excel and “Close period” buttons sit on the right of this bar.", "「未结账」= 可结账 ·「已结账 vX」及结账人、时间 · 若曾重新开启，也会显示开启人与原因。\nExcel 与「结账」按钮在此栏右侧。"],
+        tip: ["เห็นชื่อผู้เปิดงวดพร้อมเหตุผล = เคยแก้ย้อนหลัง อ่านเหตุผลก่อนปิดซ้ำ", "A reopener's name and reason means it was edited after closing — read the reason before closing again.", "看到重开人和原因 = 曾经回溯修改 — 再次结账前先读原因。"],
       },
       {
         target: "ops-period-checks",
@@ -159,6 +171,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-detail",
         title: ["⑥ ยอดที่ไม่หักซ้ำ & รับชำระตามช่องทาง", "⑥ No double deduction & payments by method", "⑥ 不重复扣减与按方式收款"],
         body: ["บิลยกเลิกแสดงแยก ไม่นับในยอดขาย · ใบลดหนี้จากการรับคืนเป็นแค่อ้างอิง (เงินคืนอยู่ในใบรับคืนแล้ว)\nด้านล่างแยกเงินตามวิธีรับชำระและเงินเข้า-ออกลิ้นชัก ใช้เทียบกับเงินเข้าบัญชี เช่น ยอดบัตรควรตรงกับการกระทบยอด EDC", "Voids are listed separately and not counted · return credit notes are reference only (the refund is already in the return doc).\nBelow, money is split by payment method and drawer cash in/out — compare with bank deposits, e.g. card totals vs the EDC reconciliation.", "作废单据单列不计入 · 退货贷项单仅供参考（退款已含在退货单）。\n下方按收款方式和钱箱进出拆分，可与银行入账对比，如刷卡合计应与 EDC 对账一致。"],
+        tip: ["ยอดบัตรในกล่องนี้ต่างจาก EDC ที่กระทบแล้ว ให้กลับไปเช็กหน้ารับชำระก่อนปิด — ปิดแล้วแก้ยากกว่า", "Card totals here differ from reconciled EDC? Go back to Payments before closing — fixing after closing is harder.", "此处刷卡合计与已核对 EDC 不符？结账前先回收款页检查 — 结账后更难修改。"],
       },
       {
         target: "ops-period-stock",
@@ -177,11 +190,12 @@ export const OPS: GuideTopic[] = [
         action: "click",
         title: ["⑨ กด “ปิดงวด”", "⑨ Click “Close period”", "⑨ 点击「结账」"],
         body: ["ปุ่มนี้ขึ้นเฉพาะคนที่มีสิทธิ์ปิดงวด และกดได้เมื่อเดือนนั้นจบแล้ว กดเพื่อเปิดหน้าต่างยืนยัน (ยังไม่ปิดจนกว่าจะกดยืนยัน)", "Only people allowed to close periods see this button, and it works only once the month has ended. Click to open the confirm window (nothing closes until you confirm).", "只有有结账权限的人能看到此按钮，且月份结束后才能点击。点击打开确认窗口（确认前不会结账）。"],
+        tip: ["ไม่เห็นปุ่ม = ไม่มีสิทธิ์ปิดงวด หรือเดือนนั้นยังไม่จบ · การกดปุ่มนี้แค่เปิดหน้าต่างยืนยัน", "No button? You lack close permission or the month isn't over · this button only opens the confirmation window.", "看不到按钮 = 无结账权限或该月未结束 · 此按钮只会打开确认窗口。"],
       },
       {
         target: "ops-period-close-form",
         action: "input",
-        expect: { minLength: 5, example: "ตรวจยอดกับบัญชีแล้ว" },
+        expect: { minLength: 5, example: ["ตรวจยอดกับบัญชีแล้ว", "Checked with accounting", "已与会计核对"] },
         title: ["⑩ ฝึกพิมพ์หมายเหตุ", "⑩ Practise the note", "⑩ 练习填写备注"],
         body: ["หน้าต่างแสดงยอดขายสุทธิ ภาษีขายสุทธิ และเลข version ที่จะได้อีกครั้ง ลองพิมพ์หมายเหตุสั้น ๆ เช่น ผู้ตรวจหรือเลขเอกสารอ้างอิง (ไม่บังคับ)\nการพิมพ์ยังไม่ปิดงวด — ถ้าแค่ฝึก ให้กด “ยกเลิก”", "The window repeats net sales, net VAT and the version number you'll get. Try typing a short note, e.g. who checked it or a reference (optional).\nTyping doesn't close anything — if you're only practising, click “Cancel”.", "窗口再次显示销售净额、销项税净额和将生成的 version 号。试着填写简短备注，如核对人或参考单号（可选）。\n输入不会结账——仅练习时请点「取消」。"],
         tip: ["ถ้ายังมีรายการค้าง หน้าต่างจะบอกจำนวนและปุ่ม “ยืนยันปิดงวด” จะกดไม่ได้", "If anything is still open, the window shows the count and “Confirm close” stays disabled.", "若仍有待办项，窗口会显示数量，「确认结账」无法点击。"],
@@ -195,6 +209,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-versions",
         title: ["⑫ รายงานที่ปิดไว้", "⑫ Closed reports", "⑫ 已结账报告"],
         body: ["ทุกครั้งที่ปิด ระบบเก็บภาพรายงาน ณ ตอนนั้นเป็น version (v1, v2 …) พร้อมยอดขายสุทธิ ผู้ปิด เวลา และหมายเหตุ กดเพื่อดูย้อนหลังได้", "Each close saves a snapshot version (v1, v2 …) with net sales, who closed it, when and the note. Click one to view it.", "每次结账都把当时的报告保存为 version（v1、v2 …），含销售净额、结账人、时间与备注。点击即可查看。"],
+        tip: ["ฝ่ายบัญชีถามว่า “ตอนปิดยอดเท่าไร” เปิด version ที่นี่ตอบได้ทันที ไม่ต้องคำนวณใหม่", "Accounting asks “what was the total at closing?” — open the version here and answer at once.", "会计问「结账时是多少」？在此打开对应版本即可立即回答。"],
       },
       {
         title: ["⑬ หลังปิดแล้วเกิดอะไรขึ้น", "⑬ What happens after closing", "⑬ 结账之后会怎样"],
@@ -204,6 +219,7 @@ export const OPS: GuideTopic[] = [
       {
         title: ["ปิดงวดเรียบร้อย!", "Period closed!", "结账完成！"],
         body: ["ทำซ้ำกับสาขาอื่นให้ครบ ถ้าต้องแก้ข้อมูลในงวดที่ปิดแล้ว ดูเรื่อง “เปิดงวดใหม่ & ดูรายงานแต่ละ version”", "Repeat for every other branch. To fix data in a closed period, see “Reopen a period & view report versions”.", "对其他门店重复操作。如需修改已结账期间的数据，请看「重新开启期间与查看各 version 报告」。"],
+        tip: ["ตั้งวันปิดงวดประจำ เช่น ภายในวันที่ 5 ของเดือนถัดไป ทีมจะเคลียร์ของค้างได้ทัน", "Set a fixed close deadline, e.g. by the 5th of the next month, so teams clear pending items in time.", "设定固定结账期限，如次月 5 日前，团队就能及时清理待办。"],
       },
     ],
   },
@@ -220,11 +236,13 @@ export const OPS: GuideTopic[] = [
       {
         title: ["ตัวเลขงวดมาจากไหน", "Where period figures come from", "期间数字从哪来"],
         body: ["รายงานงวดคำนวณจากบิลจริงของเดือนนั้น รายการคืน/ลดหนี้ที่ทำวันนี้จะลงงวดปัจจุบัน ไม่ย้อนกลับไปแก้เดือนที่ปิดแล้ว", "The period report is built from that month's real bills. Returns/credit notes made today go to the current period, not back into a closed month.", "期间报告基于该月实际单据计算。今天做的退货/贷项单计入当前期间，不会回改已结账月份。"],
+        tip: ["คืนสินค้าวันนี้ของบิลเดือนก่อน ลงงวดนี้ — ยอดเดือนที่ปิดแล้วจึงไม่ขยับ", "A return today for last month's bill lands in this period — closed months don't move.", "今天退上月单据的货计入本期 — 已结月份不会变动。"],
       },
       {
         target: "ops-period-net",
         title: ["4 ช่องหลัก", "The 4 main tiles", "4 个主要数字"],
         body: ["ยอดขาย (จำนวนบิล ไม่รวมบิลยกเลิก) → หัก คืนเงินจากการรับคืน → หัก ใบลดหนี้ส่วนลด → ยอดขายสุทธิ และใต้ช่องนั้นคือภาษีขายสุทธิ (VAT) ที่ใช้ยื่นภาษี", "Sales (bill count, excluding voids) → less refunds from returns → less discount credit notes → net sales; below it is net output VAT for tax filing.", "销售额（单数，不含作废）→ 减 退货退款 → 减 折扣贷项单 → 销售净额，下方为报税用的销项税净额。"],
+        tip: ["ใช้ตัวเลขภาษีขายสุทธิช่องนี้ยื่น ภ.พ.30 ได้ — แต่เทียบกับรายงานภาษีของฝ่ายบัญชีก่อนทุกครั้ง", "This net output VAT can be used for the VAT return — but always cross-check with accounting's tax report first.", "此净销项税可用于申报增值税 — 但务必先与会计的税务报表核对。"],
       },
       {
         target: "ops-period-detail",
@@ -236,6 +254,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-detail",
         title: ["รับชำระตามช่องทาง", "Payments by method", "按方式收款"],
         body: ["ส่วนล่างของกล่องเดียวกันแยกเงินตามวิธีรับชำระ (เงินสด บัตร พร้อมเพย์ ฯลฯ) และเงินเข้า-ออกลิ้นชัก ใช้เทียบกับเงินเข้าบัญชีธนาคาร", "The lower part of the same box splits money by payment method (cash, card, PromptPay, etc.) and drawer cash in/out — compare with bank deposits.", "同一框下半部分按收款方式（现金、刷卡、PromptPay 等）及钱箱进出拆分，可与银行入账对比。"],
+        tip: ["ยอดบัตรควรใกล้กับยอดที่กระทบ EDC แล้ว ส่วนเงินสดเทียบกับใบนำฝากธนาคาร", "Card totals should be close to the reconciled EDC amounts; compare cash with bank deposit slips.", "刷卡合计应接近已核对的 EDC 金额；现金与银行存款单对照。"],
       },
       {
         target: "ops-period-stock",
@@ -246,6 +265,7 @@ export const OPS: GuideTopic[] = [
       {
         title: ["อ่านรายงานงวดเป็นแล้ว!", "You can read the period report!", "会看期间报告了！"],
         body: ["ตัวเลขชุดนี้คือชุดที่ถูกล็อกเก็บเป็น version เมื่อกดปิดงวด", "These are the figures that get locked into a version when you close the period.", "这些数字就是结账时锁定保存为 version 的数据。"],
+        tip: ["ดาวน์โหลด Excel เก็บคู่กับ version ที่ปิด จะมีหลักฐานครบเมื่อมีการตรวจสอบ", "Download the Excel and keep it with the closed version — full evidence for any audit.", "下载 Excel 与已结版本一起存档，审计时证据齐全。"],
       },
     ],
   },
@@ -267,27 +287,31 @@ export const OPS: GuideTopic[] = [
       {
         title: ["สัญญาณว่างวดปิดแล้ว", "Sign that the period is closed", "期间已结账的信号"],
         body: ["ถ้าบันทึกบิล สต๊อก หรือเงินลิ้นชักที่ลงวันที่ในเดือนที่ปิด ระบบจะปฏิเสธพร้อมข้อความว่า “งวดนี้ปิดแล้ว — ขอเปิดงวดใหม่จากผู้มีสิทธิ์ หรือบันทึกเป็นรายการปรับปรุงในงวดปัจจุบัน”\nถ้าเป็นการแก้เล็กน้อยที่บัญชียอมให้ลงเดือนนี้ได้ ให้ลงงวดปัจจุบันแทน ไม่ต้องเปิดงวด", "Saving a bill, stock movement or drawer cash dated in a closed month is refused with “period closed — ask someone with permission to reopen it, or record an adjustment in the current period”.\nIf accounting accepts the fix in this month, record it in the current period instead — no reopen needed.", "录入日期在已结账月份的单据、库存或钱箱记录会被拒绝，并提示「期间已结账——请有权限者重新开启，或在当前期间做调整记录」。\n若财务同意在本月入账，直接记入当前期间即可，无需重新开启。"],
+        tip: ["หน้าร้านเจอข้อความนี้ ไม่ต้องลองบันทึกซ้ำ — ให้แจ้งผู้มีสิทธิ์พร้อมเลขบิลที่ติด", "If the store sees this message, don't retry — report to someone with rights, with the bill number.", "门店看到此提示时不要反复重试 — 带上单号通知有权限的人。"],
       },
       {
         target: "ops-period-list",
         title: ["เลือกเดือนที่ปิดแล้ว", "Pick a closed month", "选择已结账月份"],
         body: ["กดเดือนที่มีกุญแจสีเขียว “ปิดแล้ว · vX”", "Click a month with the green lock “Closed · vX”.", "点击带绿色锁「已结账 · vX」的月份。"],
+        tip: ["ตรวจสาขาด้านบนให้ถูกก่อน — เปิดงวดผิดสาขา คนอื่นจะลงรายการย้อนหลังผิดที่ได้", "Check the branch at the top first — reopen the wrong branch and others could back-post in the wrong place.", "先核对上方门店 — 重开错门店会让他人把回溯记录记错地方。"],
       },
       {
         target: "ops-period-head",
         title: ["ใครปิด เมื่อไร", "Who closed it, when", "谁何时结账"],
         body: ["หัวงวดบอกสถานะ ผู้ปิด และเวลา ถ้าเคยเปิดใหม่ จะเห็นชื่อผู้เปิดและเหตุผลด้วย", "The header shows status, who closed it and when; if it was reopened you'll also see who and why.", "期间标题显示状态、结账人和时间；若曾重新开启，也会显示开启人与原因。"],
+        tip: ["ถามผู้ปิดคนเดิมก่อนเปิด เขาอาจรู้ว่ายอดนี้ตั้งใจลงเดือนถัดไปอยู่แล้ว", "Ask whoever closed it before reopening — they may know the item was meant for next month.", "重开前先问原结账人 — 他可能知道这笔本就该记到下月。"],
       },
       {
         target: "ops-period-reopen-btn",
+        action: "click",
         title: ["กด “เปิดงวดใหม่”", "Click “Reopen period”", "点击「重新开启」"],
         body: ["ใส่เหตุผล (บังคับ อย่างน้อย 5 ตัวอักษร) เช่น “ลงบิลตกหล่นของวันที่ 28” แล้วกดยืนยัน เหตุผลจะถูกบันทึกใน log", "Enter a reason (required, at least 5 characters), e.g. “post a missed bill from the 28th”, then confirm. The reason is logged.", "填写原因（必填，至少 5 个字符），如「补录 28 日漏记的单据」，然后确认。原因会记入日志。"],
-        tip: ["เปิดแล้วรีบลงรายการและปิดใหม่ในวันเดียวกัน อย่าปล่อยงวดค้างเปิด", "Post the fix and close again the same day — don't leave the period open.", "补录后当天重新结账，不要让期间一直开着。"],
+        tip: ["เปิดแล้วรีบลงรายการและปิดใหม่ในวันเดียวกัน อย่าปล่อยงวดค้างเปิด · ปุ่มนี้แค่เปิดหน้าต่างใส่เหตุผล", "Post the fix and close again the same day — never leave a period open · this button only opens the reason window.", "补录后当天重新结账，不要让期间一直开着 · 此按钮只打开填写原因的窗口。"],
       },
       {
         target: "ops-period-reopen-form",
         action: "input",
-        expect: { minLength: 5, example: "ลงบิลตกหล่นของวันที่ 28" },
+        expect: { minLength: 5, example: ["ลงบิลตกหล่นของวันที่ 28", "Add a missed bill dated the 28th", "补录 28 日漏记的单据"] },
         title: ["ฝึกเขียนเหตุผล", "Practise the reason", "练习填写原因"],
         body: ["ลองพิมพ์เหตุผลที่ชัดเจนว่าจะแก้อะไร อย่างน้อย 5 ตัวอักษร เช่น “ลงบิลตกหล่นของวันที่ 28” ปุ่ม “ยืนยันเปิดงวด” จะกดได้เมื่อเหตุผลยาวพอ\nการพิมพ์ยังไม่เปิดงวด — ถ้าแค่ฝึกให้กด “ยกเลิก”", "Try typing a clear reason for the fix, at least 5 characters, e.g. “post a missed bill from the 28th”. “Confirm reopen” enables once the reason is long enough.\nTyping doesn't reopen anything — click “Cancel” if only practising.", "试着填写清楚的修正原因，至少 5 个字符，如「补录 28 日漏记的单据」。原因够长后「确认重新开启」才可点击。\n输入不会重新开启——仅练习请点「取消」。"],
         tip: ["เหตุผลแบบ “แก้ไข” หรือ “ปรับ” สั้น ๆ ไม่ช่วยใครตรวจย้อน — บอกวันที่ เลขบิล หรือสิ่งที่ตกหล่น", "Vague reasons like “fix” help nobody later — name the date, bill number or what was missed.", "「修改」之类的模糊原因无助于追溯——请写明日期、单号或遗漏内容。"],
@@ -296,15 +320,18 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-versions",
         title: ["ดูรายงาน version เก่า", "View an older version", "查看旧 version"],
         body: ["กด v1, v2 … เพื่อดูภาพรายงาน ณ ตอนปิดครั้งนั้น แถบสีฟ้าด้านบนบอกว่ากำลังดู version ไหน กด “กลับไปดูยอดสด” เพื่อกลับ", "Click v1, v2 … to see the report as it was at that close. A blue bar says which version you're viewing; click “Back to live figures” to return.", "点击 v1、v2 … 查看当次结账时的报告。上方蓝条提示正在查看的 version，点「返回实时数据」返回。"],
+        tip: ["เทียบ v1 กับ v2 จะเห็นทันทีว่าการเปิดงวดเปลี่ยนยอดไปเท่าไร", "Compare v1 with v2 to see exactly how much the reopen changed.", "对比 v1 与 v2，即可看出重开改变了多少金额。"],
       },
       {
         target: "ops-period-net",
         title: ["ยอดสดต่างจากที่ปิดไว้", "Live differs from closed", "实时数据与已结账不同"],
         body: ["หลังเปิดงวดและลงรายการเพิ่ม จะมีแถบเตือนสีส้มบอกส่วนต่างยอดขายสุทธิเทียบ version ล่าสุด ให้ปิดงวดอีกครั้งเพื่อออก version ใหม่", "After reopening and posting, an orange warning shows the net-sales difference vs the latest version — close again to issue a new version.", "重新开启并补录后，橙色提示会显示与最新 version 的销售净额差异，需再次结账生成新 version。"],
+        tip: ["แถบส้มยังอยู่ = ยังไม่ได้ปิดใหม่ ตัวเลขที่ส่งบัญชีจะยังเป็น version เก่า", "Orange bar still there = not re-closed yet; accounting still has the old version.", "橙色提示还在 = 尚未重新结账，会计手上仍是旧版本。"],
       },
       {
         title: ["แก้งวดอย่างมีร่องรอย!", "Fixes with a full trail!", "修正有据可查！"],
         body: ["ทุก version เดิมยังอยู่ ฝ่ายบัญชีย้อนดูได้เสมอว่าตัวเลขเปลี่ยนเมื่อไร เพราะอะไร", "Every old version stays, so accounting can always see when and why figures changed.", "所有旧 version 都保留，财务随时可查数字何时、为何变化。"],
+        tip: ["เขียนเหตุผลให้คนอ่านในอีก 1 ปีเข้าใจ — ระบุเลขบิลและสิ่งที่แก้", "Write reasons someone could understand a year later — include bill numbers and what changed.", "原因要写得一年后的人也能看懂 — 写明单号和修改内容。"],
       },
     ],
   },
@@ -323,11 +350,13 @@ export const OPS: GuideTopic[] = [
       {
         title: ["รู้จักเครื่อง EDC ทุกเครื่อง", "Know every terminal", "掌握每台终端"],
         body: ["ทะเบียนนี้บอกว่าเครื่องรูดบัตรแต่ละเครื่องเป็นของธนาคารไหน อยู่สาขาไหน เปิดบริการอะไร (บัตร ผ่อน QR …) ใช้ตรวจเงินเข้าและคิดค่าธรรมเนียมให้ถูกเครื่อง", "This registry records each card terminal's bank, branch and enabled services (card, installment, QR …) so deposits and fees match the right device.", "此登记记录每台刷卡机的银行、门店及启用服务（刷卡、分期、二维码 …），便于对账和按设备计算手续费。"],
+        tip: ["ติดสติกเกอร์ชื่อเรียกเดียวกับในทะเบียนไว้ที่ตัวเครื่อง พนักงานจะเลือกเครื่องถูกตอนบันทึกรายการ", "Stick the same nickname as in the registry on each terminal so staff pick the right one when recording.", "在机器上贴与登记表相同的名称标签，员工记录时就能选对。"],
       },
       {
         target: "ops-pay-tabs",
         title: ["แท็บ “ทะเบียนเครื่อง”", "The “Terminals” tab", "「设备」标签"],
         body: ["หน้านี้มี 4 แท็บ: ทะเบียนเครื่อง · อัตรา MDR · รายการชำระ · สรุปรายวัน เรื่องนี้อยู่ที่แท็บแรก", "This page has 4 tabs: Terminals · MDR rates · Transactions · Daily close. This topic uses the first one.", "此页有 4 个标签：设备 · 手续费率 · 交易 · 日结。本主题使用第一个。"],
+        tip: ["หน้านี้เปิดมาที่แท็บแรกอยู่แล้ว — สลับแท็บไม่ได้แก้ข้อมูล", "The page opens on the first tab — switching tabs changes no data.", "此页默认在第一个标签 — 切换标签不会修改数据。"],
       },
       {
         target: "ops-edc-kpis",
@@ -348,6 +377,7 @@ export const OPS: GuideTopic[] = [
         action: "click",
         title: ["นำเข้าไฟล์ธนาคาร", "Import the bank file", "导入银行文件"],
         body: ["กดเพื่อเปิดหน้าต่างนำเข้าไฟล์ MID/TID (.xlsx ชีทแยกตามธนาคาร)", "Click to open the MID/TID import window (.xlsx, one sheet per bank).", "点击打开 MID/TID 导入窗口（.xlsx，按银行分表）。"],
+        tip: ["การกดเปิดหน้าต่างยังไม่นำเข้าอะไร — ระบบอ่านไฟล์ในเครื่องและไม่แก้ไฟล์ต้นฉบับ", "Opening the window imports nothing yet — the file is read locally and never modified.", "打开窗口不会导入任何内容 — 文件在本机读取，原文件不会被修改。"],
       },
       {
         target: "ops-edc-import-file",
@@ -359,6 +389,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-edc-list",
         title: ["รายการตามสาขา", "List by branch", "按门店列表"],
         body: ["เครื่องจัดกลุ่มตามสาขา แต่ละแถวมีธนาคาร ชื่อเรียก TID บริการ·MID ซิม และสถานะ (ใช้งาน สำรอง ส่งซ่อม ไม่มียอดชำระ เลิกใช้)", "Terminals are grouped by branch. Each row: bank, label, TID, service·MID, SIM, and status (active, spare, in repair, no transactions, retired).", "终端按门店分组。每行：银行、名称、TID、服务·MID、SIM 及状态（使用中、备用、维修中、无交易、已停用）。"],
+        tip: ["เครื่อง “ไม่มียอดชำระ” นาน ๆ ให้ตรวจว่ายังอยู่ที่สาขาจริงไหม — อาจถูกย้ายโดยไม่ได้อัปเดต", "A terminal with no payments for long? Check it's really still at that branch — it may have moved unrecorded.", "长期「无收款」的机器要查是否仍在该门店 — 可能被移走未更新。"],
       },
       {
         target: "ops-edc-verify",
@@ -369,6 +400,7 @@ export const OPS: GuideTopic[] = [
       {
         title: ["ทะเบียนพร้อมใช้!", "Registry ready!", "登记就绪！"],
         body: ["ต่อไปตั้ง “อัตรา MDR” ให้ครบทุกบริการ เพื่อให้คิดค่าธรรมเนียมบัตรได้ถูกต้อง", "Next, set MDR rates for every service so card fees are calculated correctly.", "接下来为所有服务设置 MDR 费率，确保刷卡手续费计算正确。"],
+        tip: ["ธนาคารส่งไฟล์ใหม่เมื่อไร นำเข้าซ้ำได้เลย เครื่องเดิมถูกอัปเดต ไม่เกิดรายการซ้ำ", "Whenever the bank sends a new file, import it again — existing terminals are updated, no duplicates.", "银行发来新文件时可再次导入 — 已有机器会更新，不会重复。"],
       },
     ],
   },
@@ -392,6 +424,7 @@ export const OPS: GuideTopic[] = [
         action: "click",
         title: ["ไปแท็บ “อัตรา MDR”", "Open “MDR rates”", "打开「手续费率」"],
         body: ["กดแท็บ “อัตรา MDR”", "Click the “MDR rates” tab.", "点击「手续费率」标签。"],
+        tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-mdr-needs",
@@ -403,12 +436,14 @@ export const OPS: GuideTopic[] = [
         target: "ops-mdr-table",
         title: ["ตารางอัตรา", "Rate table", "费率表"],
         body: ["แต่ละแถว: ธนาคาร บริการ ประเภทบัตร อัตรา % ค่าคงที่ +VAT และช่วงวันที่มีผล ติ๊ก “แสดงอัตราที่สิ้นสุดแล้ว” เพื่อดูอัตราเก่า", "Each row: bank, service, card type, rate %, fixed fee, +VAT and effective dates. Tick “Show ended rates” to see old ones.", "每行：银行、服务、卡类型、费率 %、固定费、+VAT 及生效日期。勾选「显示已结束费率」查看旧费率。"],
+        tip: ["อัตราผ่อนแต่ละจำนวนเดือนเป็นคนละแถว — ตรวจให้ครบทุกแผนที่สัญญาระบุ", "Each instalment term is its own row — make sure every plan in the contract is there.", "每种分期月数各占一行 — 确认合同中的每个方案都已录入。"],
       },
       {
         target: "ops-mdr-add",
         action: "click",
         title: ["เพิ่มอัตรา", "Add a rate", "添加费率"],
         body: ["กด “เพิ่มอัตรา” เพื่อเปิดฟอร์ม", "Click “Add rate” to open the form.", "点击「添加费率」打开表单。"],
+        tip: ["กดจากกล่อง “บริการที่ยังไม่มีอัตรา” แทน จะได้ฟอร์มที่กรอกธนาคาร/บริการไว้ให้แล้ว", "Click from the “services without a rate” box instead — the form comes pre-filled with bank/service.", "改从「尚无费率的服务」框点击，表单会预填银行/服务。"],
       },
       {
         target: "ops-mdr-form",
@@ -421,6 +456,7 @@ export const OPS: GuideTopic[] = [
       {
         title: ["ค่าธรรมเนียมถูกต้องแล้ว!", "Fees are now accurate!", "手续费准确了！"],
         body: ["เมื่อธนาคารแจ้งเปลี่ยนอัตรา ให้เพิ่มอัตราใหม่พร้อมวันที่มีผล ประวัติอัตราเดิมจะยังอยู่", "When the bank changes rates, add a new rate with its effective date; old rates stay in history.", "银行调整费率时，添加带生效日期的新费率，旧费率保留在历史中。"],
+        tip: ["อย่าแก้อัตราเดิมย้อนหลัง — เพิ่มอัตราใหม่พร้อมวันที่มีผล บิลเก่าจะยังคิดด้วยอัตราเดิมถูกต้อง", "Don't edit an old rate — add a new one with an effective date so older bills keep the correct old rate.", "不要回改旧费率 — 新增带生效日期的费率，旧单据仍按原费率正确计算。"],
       },
     ],
   },
@@ -437,23 +473,27 @@ export const OPS: GuideTopic[] = [
       {
         title: ["รอผลก่อน แล้วค่อยบันทึกผล", "Pending first, then the result", "先待处理，再记录结果"],
         body: ["สร้างรายการเป็น “รอผล” ก่อนเรียกเก็บ ถ้าเน็ตหลุดหรือเครื่องค้างกลางทาง รายการจะยังอยู่ให้ตามต่อ และระบบกันเรียกเก็บซ้ำด้วยรหัสรายการ (op_key)", "Create the charge as “Pending” before collecting. If the network drops or the terminal hangs, it's still there to follow up, and an op_key prevents double charging.", "收款前先建「待处理」交易。网络中断或终端卡住时记录仍在可跟进，且以 op_key 防止重复收款。"],
+        tip: ["สร้างรายการก่อนรูดบัตรเสมอ ถ้าเครื่องค้างจะรู้ว่ามีรายการไหนต้องตามต่อ", "Always create the entry before swiping — if the terminal hangs you'll know which one to chase.", "刷卡前务必先建记录 — 机器卡住时就知道要跟进哪笔。"],
       },
       {
         target: "ops-pay-tabs",
         action: "click",
         title: ["ไปแท็บ “รายการชำระ”", "Open “Transactions”", "打开「交易」"],
         body: ["กดแท็บ “รายการชำระ” ถ้ามีรายการค้างจะมีเลขพร้อม ⚠ ต่อท้าย", "Click the “Transactions” tab; a number with ⚠ means items are pending.", "点击「交易」标签；带 ⚠ 的数字表示有待处理项。"],
+        tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-pay-txn-kpis",
         title: ["สถานะรวม", "Status summary", "状态汇总"],
         body: ["อนุมัติ (พร้อมยอดรวม) · รอผล/ต้องกู้คืน · ปฏิเสธ · ยกเลิก (void) ช่อง “รอผล” ต้องเป็น 0 ก่อนปิดยอดวัน", "Approved (with total) · Pending/recover · Declined · Voided. “Pending” should be 0 before the daily close.", "已批准（含合计）· 待处理/需恢复 · 已拒绝 · 已作废。日结前「待处理」应为 0。"],
+        tip: ["ช่อง “รอผล” ไม่เป็น 0 ก่อนปิดวัน = มีบัตรที่ยังไม่รู้ผล ตามให้จบก่อนกลับบ้าน", "“Pending” not 0 before closing = some card results are unknown — resolve them before you leave.", "日结前「待结果」不为 0 = 有刷卡结果未知 — 下班前处理完。"],
       },
       {
         target: "ops-pay-new",
         action: "click",
         title: ["เริ่มรายการชำระ", "New charge", "新收款"],
         body: ["กด “เริ่มรายการชำระ” เพื่อเปิดฟอร์ม", "Click “New charge” to open the form.", "点击「新收款」打开表单。"],
+        tip: ["การกดเปิดฟอร์มยังไม่สร้างรายการ · เครื่องที่ยังไม่ยืนยันจะไม่ขึ้นในฟอร์ม", "Opening the form creates nothing yet · unverified terminals don't appear in it.", "打开表单不会创建记录 · 未确认的机器不会出现在表单中。"],
       },
       {
         target: "ops-pay-new-form",
@@ -465,9 +505,10 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-pay-record",
+        action: "click",
         title: ["บันทึกผลจากสลิป", "Record the slip result", "按小票记录结果"],
         body: ["แถวสีส้มคือรายการรอผล/ต้องตรวจสอบ กด “บันทึกผล” เลือก อนุมัติ · ปฏิเสธ · ตรวจสอบ ถ้าอนุมัติให้ใส่รหัสอนุมัติและเลขอ้างอิงจากสลิป", "Orange rows are pending/error. Click “Record”, choose Approved · Declined · Error; for approved, enter the approval code and reference from the slip.", "橙色行为待处理/需核查。点「记录」选择 批准 · 拒绝 · 核查；批准时填写小票上的批准码和参考号。"],
-        tip: ["รหัสอนุมัติใช้จับคู่กับ statement ธนาคารในแท็บสรุปรายวัน กรอกให้ตรงสลิป", "The approval code is what matches the bank statement in Daily close — copy it exactly.", "批准码用于在日结中与银行对账单匹配，请按小票准确填写。"],
+        tip: ["รหัสอนุมัติใช้จับคู่กับ statement ธนาคารในแท็บสรุปรายวัน กรอกให้ตรงสลิป · ปุ่มนี้แค่เปิดหน้าต่างบันทึกผล", "The approval code matches bank statements in the daily tab — copy it exactly from the slip · this button only opens the record window.", "授权码用于在日汇总标签与银行流水匹配，请按单据准确填写 · 此按钮只打开记录窗口。"],
       },
       {
         target: "ops-pay-resolve-form",
@@ -481,10 +522,12 @@ export const OPS: GuideTopic[] = [
         target: "ops-pay-txn-table",
         title: ["ยกเลิกรายการ (void)", "Void a transaction", "作废交易"],
         body: ["รายการที่อนุมัติแล้วมีปุ่ม “ยกเลิก” ท้ายแถว ใช้เมื่อ void ที่เครื่องก่อนปิดยอด รายการจะเปลี่ยนเป็น “ยกเลิก” และไม่นับใน “ควรได้”", "Approved rows have a “Void” button at the end — use it after voiding on the terminal before settlement. It becomes “Voided” and leaves the expected total.", "已批准行末有「作废」按钮，在终端结算前作废后使用。状态变为「已作废」，不计入应收。"],
+        tip: ["void ที่เครื่องแล้วต้องกดยกเลิกในระบบด้วย ไม่อย่างนั้นยอด “ควรได้” จะสูงเกินจริง", "After voiding on the terminal, also cancel it here — otherwise “expected” is overstated.", "在机器上作废后也要在系统中取消，否则「应收」会虚高。"],
       },
       {
         title: ["บันทึกรายการครบ!", "Transactions recorded!", "交易已记录！"],
         body: ["ต่อไปดูเรื่อง “กระทบยอด EDC รายวันกับ statement ธนาคาร”", "Next: “Reconcile EDC daily with the bank statement”.", "接下来看「EDC 日结与银行对账单核对」。"],
+        tip: ["ทำ 3 ขั้นทุกครั้ง: สร้าง (รอผล) → รูด → บันทึกผลจากสลิป ทันทีที่สลิปออก", "Every time: create (pending) → swipe → record from the slip as soon as it prints.", "每次三步：建记录（待结果）→ 刷卡 → 小票一出立即记录结果。"],
       },
     ],
   },
@@ -508,6 +551,7 @@ export const OPS: GuideTopic[] = [
         action: "click",
         title: ["① ไปแท็บ “รายการชำระ” ก่อน", "① Open “Transactions” first", "① 先打开「交易」"],
         body: ["กดแท็บ “รายการชำระ” ถ้าชื่อแท็บมีตัวเลขกับ ⚠ ต่อท้าย แปลว่ายังมีรายการรอผล/ต้องตรวจสอบค้างอยู่", "Click the “Transactions” tab. A number with ⚠ on the tab means pending/error items are still open.", "点击「交易」标签。标签带数字和 ⚠ 表示仍有待处理/需核查的交易。"],
+        tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-pay-txn-kpis",
@@ -520,11 +564,13 @@ export const OPS: GuideTopic[] = [
         action: "click",
         title: ["③ ไปแท็บ “สรุปรายวัน”", "③ Open “Daily close”", "③ 打开「日结」"],
         body: ["กดแท็บ “สรุปรายวัน”", "Click the “Daily close” tab.", "点击「日结」标签。"],
+        tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-pay-acquirers",
         title: ["④ เช็กผู้รับชำระ & ข้อมูลตัวอย่าง", "④ Check acquirers & demo data", "④ 检查收单行与示例数据"],
         body: ["แถบนี้บอกธนาคารที่ยืนยันแล้ว/ยังไม่ยืนยัน ถ้ามีกล่องเหลือง “มีข้อมูลตัวอย่าง … ปนอยู่” ให้กด “ล้างข้อมูลตัวอย่าง” ก่อนใช้งานจริง (งานจริงยังอยู่)", "This bar shows verified/unverified banks. If a yellow “demo items mixed in” box appears, click “Clear demo” before real use (real data stays).", "此栏显示已/未确认的银行。若出现黄色「混入演示项目」提示，正式使用前请点「清除示例」（真实数据保留）。"],
+        tip: ["ข้อมูลตัวอย่างใช้ฝึกได้ แต่ต้องล้างก่อนกระทบยอดจริง ไม่อย่างนั้นตัวเลขจะปน", "Demo data is fine for practice but clear it before real reconciliation, or numbers will mix.", "示例数据可用于练习，但正式对账前须清除，否则数字会混杂。"],
       },
       {
         target: "ops-pay-stmt-bank",
@@ -548,17 +594,20 @@ export const OPS: GuideTopic[] = [
         target: "ops-pay-recon-table",
         title: ["⑧ อ่านป้ายแต่ละแถว", "⑧ Read each row's tag", "⑧ 查看每行标记"],
         body: ["1 แถว = 1 สาขา 1 วัน\n• ยังไม่เชื่อม = ยังไม่มี statement เลย\n• รอ = มี statement แล้วแต่ยังไม่พบเงินของวันนี้ (มักเข้าวันทำการถัดไป)\n• ตรง = ส่วนต่างน้อยกว่า 1 บาท\n• ไม่ตรง = มีส่วนต่าง (บวก = เงินเข้าน้อยกว่าที่ควรได้)", "1 row = 1 branch, 1 day.\n• N/A = no statement yet\n• Wait = statement loaded but none of today's money found (often arrives next business day)\n• Matched = difference under 1 THB\n• Diff = a difference (positive = less money than expected)", "1 行 = 1 门店 1 天。\n• 未接 = 尚无对账单\n• 待 = 已有对账单但未见当天款项（常于下个工作日入账）\n• 匹配 = 差额小于 1 泰铢\n• 不符 = 有差额（正数 = 实收少于应收）"],
+        tip: ["ไล่จาก “ไม่ตรง” ก่อน “รอ” — รอมักหายเองเมื่อ statement วันถัดไปเข้า", "Work “mismatch” rows before “waiting” — waiting usually clears when the next statement arrives.", "先处理「不一致」再看「等待」— 等待通常在次日流水到达后自动消失。"],
       },
       {
         target: "ops-pay-recon-table",
         action: "click",
         title: ["⑨ กดแถวที่ “ไม่ตรง”", "⑨ Click a “Diff” row", "⑨ 点击「不符」行"],
         body: ["กดแถวสีแดงเพื่อเปิดรายละเอียดด้านขวา", "Click a red row to open its details on the right.", "点击红色行在右侧打开详情。"],
+        tip: ["กดแถวอื่นเพื่อสลับรายละเอียดได้เลย ไม่ต้องปิดก่อน", "Click another row to switch the detail — no need to close first.", "直接点其他行即可切换详情，无需先关闭。"],
       },
       {
         target: "ops-pay-recon-detail",
         title: ["⑩ เจาะหาว่าเงินหายที่ไหน", "⑩ Find where the money went", "⑩ 找出差额在哪里"],
         body: ["ด้านบน: ควรได้ · เงินเข้าจริง · ส่วนต่าง\nแยกตามเครื่อง EDC (พร้อมธนาคาร/MID) → รู้ว่าเครื่องไหนขาด\nแยกตามกะ/พนักงาน พร้อมช่วงเวลา → รู้ว่ากะไหน\nรายการทั้งหมด: ✓ เขียว = จับคู่แล้ว · “รอ” สีส้ม = ยังไม่พบในธนาคาร", "Top: expected · actual · diff.\nBy EDC terminal (with bank/MID) → which device is short.\nBy shift/staff with time range → which shift.\nAll transactions: green ✓ = matched · orange “wait” = not found in the bank yet.", "上方：应收 · 实收 · 差额。\n按 EDC 终端（含银行/MID）→ 哪台设备短款。\n按班次/员工及时段 → 哪个班次。\n全部交易：绿色 ✓ = 已匹配 · 橙色「待」= 银行尚未出现。"],
+        tip: ["ส่วนต่างเท่ากับยอดบิลใดบิลหนึ่งพอดี = มักเป็นรายการเดียวที่ลืมบันทึกผลหรือบันทึกซ้ำ", "A gap equal to exactly one bill's amount usually means a single entry was not recorded or was recorded twice.", "差额恰好等于某张单据金额 = 通常是某笔漏记或重复记录。"],
       },
       {
         target: "ops-pay-unmatched",
@@ -569,15 +618,18 @@ export const OPS: GuideTopic[] = [
       {
         title: ["⑫ วิธีจัดการส่วนต่างที่พบบ่อย", "⑫ Handling common differences", "⑫ 常见差额处理"],
         body: ["• สถานะ “รอ” วันเดียว → รอ statement วันถัดไปก่อน ยังไม่ต้องตกใจ\n• ค้างเกิน 2–3 วัน → เทียบรหัสอนุมัติในสลิปกับในระบบ\n• เงินเข้าแต่ไม่มีใน POS → หาสลิปของรายการนั้น แล้วตรวจว่าบันทึกผลครบหรือยัง\n• ยอดต่าง → ตรวจว่ากรอกยอดตอนเริ่มรายการตรงสลิปหรือไม่", "• “Wait” for one day → wait for the next statement first, no panic.\n• Lingering 2–3 days → compare the slip's approval code with the system.\n• In bank but not in POS → find that slip and check its result was recorded.\n• Amount differs → check the amount entered when the charge was created matches the slip.", "• 「待」仅一天 → 先等下一份对账单。\n• 持续 2–3 天 → 对比小票批准码与系统记录。\n• 银行有但 POS 无 → 找到该小票，检查是否已记录结果。\n• 金额不同 → 检查创建交易时输入的金额是否与小票一致。"],
+        tip: ["จดทุกเคสที่แก้ไว้ในหมายเหตุหรืองานติดตาม สิ้นเดือนจะอธิบายส่วนต่างได้ครบ", "Log every resolved case in a note or task — at month-end you can explain every gap.", "把每个处理过的案例记在备注或任务中，月底就能解释所有差额。"],
       },
       {
         target: "ops-pay-export",
         title: ["⑬ ส่งออกเก็บเป็นหลักฐาน", "⑬ Export as evidence", "⑬ 导出留存"],
         body: ["ปุ่มดาวน์โหลด/แชร์ ส่งออกรายการชำระ EDC พร้อมเวลา บิล เครื่อง วิธี ยอด สถานะ รหัสอนุมัติ และ Ref ให้ฝ่ายบัญชี", "The download/share button exports EDC transactions with time, bill, terminal, method, amount, status, approval code and ref for accounting.", "下载/分享按钮导出 EDC 交易（时间、单号、终端、方式、金额、状态、批准码、Ref）交财务。"],
+        tip: ["ส่งออกหลังกระทบเสร็จแต่ละวัน ตั้งชื่อไฟล์ด้วยวันที่และสาขา ค้นย้อนหลังง่าย", "Export after each day's reconciliation and name the file with date and branch for easy lookup.", "每天对账后导出，文件名带日期和门店，便于日后查找。"],
       },
       {
         title: ["กระทบยอดเป็นแล้ว!", "You can reconcile!", "会对账了！"],
         body: ["ทำทุกวันหลังเงินเข้า จะจับเงินขาด/เกินได้ภายในวันเดียว และยอดบัตรในรายงานปิดงวดจะตรงกับธนาคาร", "Do it daily after deposits arrive to catch shortfalls within a day — and card totals in the period close will match the bank.", "每天入账后核对，一天内即可发现短款/长款，结账报告中的刷卡合计也会与银行一致。"],
+        tip: ["ทำทุกวันใช้เวลาไม่กี่นาที — ปล่อยสะสมทั้งเดือนจะหาสาเหตุยากกว่ามาก", "Daily takes minutes — leaving it for a month makes causes much harder to find.", "每天只需几分钟 — 拖一个月再查会难得多。"],
       },
     ],
   },
@@ -603,6 +655,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-period-list",
         title: ["① เลือกเดือนที่จบแล้ว", "① Pick the ended month", "① 选择已结束的月份"],
         body: ["หน้าปิดงวดเปิดมาที่เดือนที่แล้วให้เอง ตรวจว่าเป็นสาขาที่ถูกต้อง และเดือนนั้นเป็นสีส้ม “จบเดือนแล้ว · รอปิด”", "The period page opens on last month. Make sure the branch is right and the month is orange “Month ended · awaiting close”.", "结账页默认打开上个月。确认门店正确，且该月为橙色「月份已结束 · 待结账」。"],
+        tip: ["ทำเช็กลิสต์นี้ทีละสาขาให้จบ แล้วค่อยไปสาขาถัดไป จะไม่สับสน", "Finish this checklist for one branch before moving to the next — no mix-ups.", "一家门店完成整个清单后再做下一家，就不会混乱。"],
       },
       {
         target: "ops-period-checks",
@@ -615,6 +668,7 @@ export const OPS: GuideTopic[] = [
         target: "ops-def-kpis",
         title: ["③ ไปหน้าบิลรอปิด", "③ Go to Pending bills", "③ 前往待结单据"],
         body: ["ดูจำนวนที่รอปิดและที่ค้างเกิน 24 ชั่วโมง บิลค้างที่ยังไม่ลงบัญชีคือสาเหตุที่ปิดงวดไม่ได้บ่อยที่สุด", "See how many await closing and how many are over 24 hours. Unposted pending bills are the most common reason a period can't close.", "查看待结数量及超过 24 小时的数量。未入账的待结单据是无法结账最常见的原因。"],
+        tip: ["ค้างเกิน 24 ชั่วโมงให้โทรตามหน้าร้านทันที อย่ารอวันปิดงวด", "Anything pending over 24 hours — call the store now; don't wait for closing day.", "超过 24 小时的待办立即电话门店，不要等结账日。"],
       },
       {
         target: "ops-def-tools",
@@ -622,6 +676,7 @@ export const OPS: GuideTopic[] = [
         expect: { minLength: 2, example: "SN" },
         title: ["④ ฝึกค้นรายการค้าง", "④ Practise searching pending items", "④ 练习搜索待结项目"],
         body: ["ลองพิมพ์ SKU ชื่อลูกค้า หรือเหตุผลในช่องค้นหา เพื่อหารายการที่ต้องตาม (แค่ค้น ไม่เปลี่ยนข้อมูล)\nลองพิมพ์ในช่องค้นหาเพื่อฝึก — แค่กรองรายการ ไม่เปลี่ยนข้อมูลใด ๆ", "Try typing a SKU, customer name or reason in the search box to find items to chase (searching changes nothing).\nTry typing in the search box to practise — it only filters, nothing is changed.", "在搜索框输入 SKU、客户名或原因，找出需跟进的项目（仅搜索，不改数据）。\n试着在搜索框输入练习——仅筛选，不会改动任何数据。"],
+        tip: ["ค้นด้วยคำว่า SN จะเจอรายการที่ยังรอเลขเครื่อง ซึ่งค้างบ่อยที่สุด", "Search “SN” to find items still waiting for a serial — the most common hold-up.", "搜索「SN」可找到仍待序列号的记录 — 最常见的卡点。"],
       },
       {
         target: "ops-def-card",
@@ -640,26 +695,31 @@ export const OPS: GuideTopic[] = [
         target: "ops-pay-recon-table",
         title: ["⑦ ไล่แถว “ไม่ตรง” ให้หมด", "⑦ Clear every “Diff” row", "⑦ 处理所有「不符」行"],
         body: ["กดแถวสีแดงเพื่อดูว่าขาดที่เครื่องไหน กะไหน แล้วตามสลิป ใช้เรื่อง “กระทบยอด EDC รายวัน” เป็นแนวทาง", "Click red rows to see which terminal and shift are short, then chase the slips — follow “Reconcile EDC daily” for detail.", "点击红色行查看哪台终端、哪个班次短款，再追查小票——详见「EDC 日结对账」。"],
+        tip: ["วันท้ายเดือนที่เงินยังไม่เข้า สถานะ “รอ” ไม่ต้องตกใจ — รอ statement ต้นเดือนแล้วค่อยปิด", "End-of-month days still showing “waiting” are normal — wait for early-month statements, then close.", "月末几天显示「等待」属正常 — 等月初流水到达后再结账。"],
       },
       {
         path: "/admin/periods",
         target: "ops-period-detail",
         title: ["⑧ เทียบรับชำระตามช่องทาง", "⑧ Compare payments by method", "⑧ 对比按方式收款"],
         body: ["กลับมาหน้าปิดงวด ดู “รับชำระตามช่องทาง” ยอดบัตรควรสอดคล้องกับ EDC ที่กระทบแล้ว ส่วนเงินสดเทียบกับเงินฝากธนาคาร", "Back on the period page, check “Payments by method”: card totals should agree with the reconciled EDC, cash with bank deposits.", "回到结账页查看「按方式收款」：刷卡合计应与已对账的 EDC 一致，现金与银行存款对比。"],
+        tip: ["เงินสดต่าง ให้เทียบกับรายงานปิดกะรายวันของเดือนนั้น จะเจอวันที่ขาด", "Cash differs? Compare with that month's daily shift-close reports to find the short day.", "现金有差异？对照当月每日交班报表，找出短款的那天。"],
       },
       {
         target: "ops-period-checks",
         title: ["⑨ รายการค้างเป็น 0 ทุกข้อ", "⑨ All open items at 0", "⑨ 所有待办项为 0"],
         body: ["กดเดือนเดิมอีกครั้งเพื่อโหลดใหม่ ทุกข้อควรเป็นเครื่องหมายถูกสีเขียว", "Click the same month again to reload; every item should show a green tick.", "再次点击同一月份重新加载，所有项目应显示绿色勾。"],
+        tip: ["ยังไม่เป็น 0 ให้กดดูว่าเหลือข้อไหน แล้วกลับไปเคลียร์ อย่าปิดข้าม", "Not all zero? See which item remains and clear it — never close past it.", "未全部为 0？看看剩哪项并去处理 — 切勿跳过结账。"],
       },
       {
         target: "ops-period-excel",
         title: ["⑩ ดาวน์โหลด Excel แล้วปิดงวด", "⑩ Download Excel, then close", "⑩ 下载 Excel 后结账"],
         body: ["ดาวน์โหลดสรุปงวดส่งบัญชี แล้วกด “ปิดงวด” → “ยืนยันปิดงวด” (ขั้นละเอียดอยู่ในเรื่อง “ปิดงวดบัญชีรายเดือน”) ทำซ้ำให้ครบทุกสาขา", "Download the summary for accounting, then “Close period” → “Confirm close” (details in “Close a monthly period”). Repeat for every branch.", "下载期间汇总交财务，再点「结账」→「确认结账」（详见「按月结账」）。对每家门店重复。"],
+        tip: ["ส่ง Excel ให้บัญชีพร้อมบอกว่าปิด version ไหน เผื่อมีการเปิดงวดแก้ภายหลัง", "Send the Excel to accounting with the version number you closed, in case it's reopened later.", "把 Excel 发给会计并注明结账版本号，以防日后重开修改。"],
       },
       {
         title: ["สิ้นเดือนเรียบร้อย!", "Month end done!", "月末完成！"],
         body: ["ทุกสาขาเป็นกุญแจเขียว ตัวเลขถูกล็อกเป็น version ถ้าพบของตกหล่นภายหลัง ใช้ “เปิดงวดใหม่” อย่างมีเหตุผลกำกับ", "Every branch shows a green lock and figures are locked as a version. If something turns up later, use “Reopen period” with a reason.", "所有门店都显示绿色锁，数字已锁定为 version。若之后发现遗漏，请填写原因「重新开启」。"],
+        tip: ["จดเวลาที่ใช้แต่ละเดือน แล้วดูว่าขั้นไหนนานสุด — มักเป็นจุดที่ควรทำทุกวันแทนรอสิ้นเดือน", "Note how long each month takes and which step is slowest — usually it's one to do daily instead.", "记录每月耗时和最慢的步骤 — 通常就是应改为每日处理的环节。"],
       },
     ],
   },
@@ -678,11 +738,13 @@ export const OPS: GuideTopic[] = [
       {
         title: ["บิลรอปิดคืออะไร", "What is a pending bill", "什么是待结单据"],
         body: ["เมื่อหน้าร้านต้องขายไปก่อนทั้งที่ข้อมูลยังไม่ครบ (เช่น สินค้ายังไม่เปิดขาย ยังไม่มี SN) จะใช้โหมด “ขายก่อน รอเติมข้อมูล” รายการจะมารอที่นี่\nเงินที่รับไว้แยกจากบิลขายที่ปิดแล้ว สต๊อกถูกกันไว้ และตัด On Hand เมื่อปิดบิลสำเร็จ", "When the store must sell before data is complete (e.g. product not active yet, no SN), it uses “Sell now, complete later”; the item waits here.\nMoney taken is kept separate from closed bills, stock is reserved, and On Hand is deducted when the bill closes.", "门店需在资料不全时先售（如商品未启用、无 SN），会用「先售后补」模式，记录在此等待。\n已收款项与已结单据分开，库存被预留，结单成功后扣减 On Hand。"],
+        tip: ["ใช้ “ขายก่อน รอเติมข้อมูล” เท่าที่จำเป็น — ยิ่งค้างนาน ยิ่งปิดงวดช้า", "Use “sell now, complete later” only when needed — the longer it waits, the later you can close the period.", "仅在必要时使用「先卖后补」— 拖得越久，结账越晚。"],
       },
       {
         target: "ops-def-branch",
         title: ["เลือกสาขา", "Choose the branch", "选择门店"],
         body: ["เลือกสาขาที่จะตาม รายการบันทึกบนเซิร์ฟเวอร์ ทำต่อจากเครื่องไหนในสาขาก็ได้", "Pick the branch. Items live on the server, so any device in the branch can continue.", "选择门店。记录保存在服务器，本门店任意设备都能继续处理。"],
+        tip: ["ดูแลหลายสาขา เริ่มจากสาขาที่มีเลขค้างเกิน 24 ชั่วโมงมากสุด", "Managing several branches? Start with the one with the most items over 24 hours.", "管理多店时，先处理超过 24 小时最多的门店。"],
       },
       {
         target: "ops-def-kpis",
@@ -696,22 +758,28 @@ export const OPS: GuideTopic[] = [
         expect: { minLength: 2, example: "SN" },
         title: ["ค้นหา & ดูประวัติ", "Search & history", "搜索与历史"],
         body: ["ค้นด้วย SKU ลูกค้า เหตุผล หรือเลขรายการ · “ดูประวัติที่ปิดแล้ว” สลับไปดูรายการที่ปิดบิลหรือยกเลิกแล้ว · “โหลดใหม่” ดึงข้อมูลล่าสุด", "Search by SKU, customer, reason or ID · “View closed history” switches to closed/cancelled items · “Reload” fetches the latest.", "按 SKU、客户、原因或编号搜索 ·「查看已结历史」切换到已结/已取消项 ·「重新加载」获取最新数据。"],
+        tip: ["ลูกค้าโทรถาม ค้นด้วยชื่อลูกค้าได้เลย จะเห็นสถานะส่งมอบทันที", "A customer calls? Search by their name to see the delivery status instantly.", "客户来电询问？直接按姓名搜索即可看到交付状态。"],
       },
       {
         target: "ops-def-card",
         action: "click",
         title: ["เปิดรายการ", "Open an item", "打开项目"],
         body: ["การ์ดแสดงยอดขาย ยอดที่รับแล้ว เหตุผล และป้ายสีส้มบอกข้อมูลที่ยังขาด กดการ์ดเพื่อเปิดรายละเอียด", "Each card shows sale total, amount received, reason, and orange tags for missing data. Click a card to open it.", "卡片显示销售额、已收金额、原因，橙色标签表示缺少的资料。点击卡片打开详情。"],
+        tip: ["ป้ายสีส้มบนการ์ดบอกว่ายังขาดอะไร — อ่านก่อนเปิด จะรู้ว่าต้องเตรียมข้อมูลอะไรไว้", "Orange tags on the card say what's missing — read them first so you know what to prepare.", "卡片上的橙色标签说明还缺什么 — 先看再打开，就知道要准备什么。"],
       },
       {
         target: "ops-def-summary",
         title: ["วันขายจริง vs วันบันทึก", "Sale date vs record date", "实际销售日 vs 录入日"],
         body: ["ระบบเก็บวันขายจริงแยกจากวันบันทึกและวันปิดบิล พร้อมเหตุผล สถานะส่งมอบ ยอดขาย และยอดที่รับแล้ว", "The actual sale date is kept separate from the record and close dates, alongside reason, delivery status, total and received.", "实际销售日期与录入日、结单日分开保存，并显示原因、交付状态、销售额和已收金额。"],
+        tip: ["ยอดขายจะนับตามวันขายจริง ไม่ใช่วันที่ปิดบิล — ปิดข้ามเดือนก็ยังลงเดือนที่ขาย", "Sales count on the real sale date, not the close date — even if closed next month, it lands in the sale month.", "销售按实际销售日期计算，而非结单日 — 即使跨月结单也计入销售当月。"],
       },
       {
         target: "ops-def-items",
+        action: "input",
+        expect: { minLength: 6, example: ["SN2412000001", "SN2412000001", "SN2412000001"] },
         title: ["เติม SN ที่ส่งมอบจริง", "Enter delivered SNs", "填写实际交付 SN"],
-        body: ["ใส่ SN ของเครื่องที่ส่งให้ลูกค้าจริง หนึ่งเลขต่อบรรทัด ให้ครบตามจำนวนของแต่ละรายการ แล้วกด “บันทึกข้อมูล” เก็บไว้ก่อนได้", "Enter the SN of each unit actually handed over, one per line, matching each item's quantity. “Save” keeps progress.", "填写实际交给客户的 SN，每行一个，数量与各项一致。可先点「保存资料」。"],
+        body: ["ใส่ SN ของเครื่องที่ส่งให้ลูกค้าจริง หนึ่งเลขต่อบรรทัด ให้ครบตามจำนวนของแต่ละรายการ (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้)\nแล้วกด “บันทึกข้อมูล” เก็บไว้ก่อนได้", "Enter the SN of each unit actually handed over, one per line, matching each item's quantity (optional — press Next and we'll fill in an example)\nThen press “Save” to keep it for now.", "逐行输入实际交付给客户的 SN，数量与每项一致（可选 — 点下一步自动填入示例）\n然后可先点「保存」暂存。"],
+        tip: ["สแกนจากกล่องจริงแทนการพิมพ์ กันเลขผิด · โหมดพาทำการบันทึกถูกจำลอง", "Scan from the actual box instead of typing to avoid mistakes · in practice mode saving is simulated.", "直接扫描实物包装而非手打，避免出错 · 练习模式下保存为模拟。"],
       },
       {
         target: "ops-def-pay",
@@ -729,10 +797,12 @@ export const OPS: GuideTopic[] = [
         target: "ops-def-task",
         title: ["ส่งต่องานให้คนอื่น", "Hand off to someone", "转交他人"],
         body: ["ถ้ารายการนี้มีงานผูกอยู่ กด “ส่งต่อ” เพื่อมอบให้คนที่ตามต่อ หรือกดหมุดเพื่อปักไว้บนสุด งานจะปิดเองเมื่อบิลถูกปิดหรือยกเลิก", "If a task is linked, click “Hand off” to assign whoever follows up, or pin it to the top. The task closes itself when the bill is closed or cancelled.", "若有关联任务，点「转交」指派跟进人，或置顶。单据结清或取消后任务自动关闭。"],
+        tip: ["ส่งต่อพร้อมข้อความว่าขาดอะไร คนรับจะไม่ต้องเปิดดูทั้งหมดใหม่", "Hand off with a note on what's missing so the next person doesn't start over.", "转派时注明还缺什么，接手人就不用从头看。"],
       },
       {
         title: ["ปิดบิลเรียบร้อย!", "Bill closed!", "结单完成！"],
         body: ["บิลจะไปอยู่ในยอดขายจริงตามวันขายจริง และหายจากรายการรอปิด", "The bill joins real sales on its actual sale date and leaves the pending list.", "单据按实际销售日计入正式销售，并从待结列表中移除。"],
+        tip: ["ปิดไม่ได้เพราะสต๊อก/ราคาไม่ผ่าน ให้แก้ที่หน้าสินค้าหรือสต๊อกก่อน แล้วกลับมาปิดอีกครั้ง", "Can't close due to stock/price checks? Fix it on the product or stock page, then come back.", "因库存/价格校验无法结单？先到商品或库存页修正，再回来结单。"],
       },
     ],
   },
@@ -751,43 +821,61 @@ export const OPS: GuideTopic[] = [
       {
         title: ["งานไม่หล่นหาย", "No task falls through", "任务不再遗漏"],
         body: ["งานที่สั่งปากเปล่าลืมง่าย สร้างเป็นงานในระบบ ผู้รับจะเห็นใน “งานของฉัน” มีกำหนดส่ง และทุกการส่งต่อถูกบันทึกไว้", "Verbal requests get forgotten. As a task, the assignee sees it in “My work” with a due time, and every hand-off is recorded.", "口头交代容易忘。建成任务后，负责人在「我的工作」中可见，有截止时间，每次转派都有记录。"],
+        tip: ["งานที่ใช้เวลาเกิน 2 นาทีและต้องมีคนอื่นทำ ให้สร้างในระบบเสมอ", "Anything taking over 2 minutes that someone else must do — always create it here.", "凡需他人完成且超过 2 分钟的事，务必在系统中建任务。"],
       },
       {
         target: "ops-work-new",
         action: "click",
         title: ["กด “สร้างงาน”", "Click “New task”", "点击「新建任务」"],
         body: ["ปุ่มนี้อยู่มุมขวาบนทุกแท็บ", "This button is at the top right on every tab.", "此按钮在每个标签的右上角。"],
+        tip: ["กดเปิดฟอร์มยังไม่สร้างงาน — ปิดฟอร์มได้ถ้าเปลี่ยนใจ", "Opening the form creates nothing — close it if you change your mind.", "打开表单不会创建任务 — 改变主意可直接关闭。"],
       },
       {
         target: "ops-task-title",
         action: "input",
-        expect: { minLength: 5, example: "ตามใบรับประกันลูกค้า" },
+        expect: { minLength: 5, example: ["ตามใบรับประกันลูกค้า", "Follow up customer warranty card", "跟进客户保修卡"] },
         title: ["ชื่องาน & รายละเอียด", "Title & details", "名称与详情"],
         body: ["ชื่องานสั้น ๆ ว่าต้องทำอะไรให้เสร็จ (บังคับ) และรายละเอียดบอกบริบท สิ่งที่ขาด และผลลัพธ์ที่ต้องการ\nลองพิมพ์ชื่องานสั้น ๆ — งานยังไม่ถูกสร้างจนกว่าจะกด “บันทึก”", "A short title of what must be done (required) plus details: context, what's missing and the expected outcome.\nTry typing a short title — the task isn't created until you click “Save”.", "简短的任务名称（必填）及详情：背景、缺少的内容和期望结果。\n试着输入简短任务名——点「保存」前不会创建任务。"],
+        tip: ["ขึ้นต้นชื่องานด้วยคำกริยา เช่น “ตาม…” “โทร…” “โอน…” คนรับรู้ทันทีว่าต้องทำอะไร", "Start the title with a verb — “Follow up…”, “Call…”, “Transfer…” — so the assignee knows exactly what to do.", "任务名以动词开头，如「跟进…」「致电…」「调拨…」，接收人一看就懂。"],
+      },
+      {
+        target: "ops-task-desc",
+        action: "input",
+        expect: { minLength: 10, example: ["ลูกค้าซื้อเครื่องดูดฝุ่นเมื่อวาน ยังไม่ได้รับใบรับประกัน — ส่งให้ทางอีเมลภายในวันศุกร์ แล้วแจ้งลูกค้า", "Customer bought a vacuum yesterday but has no warranty card — email it by Friday and let them know.", "客户昨天购买了吸尘器但未收到保修卡 — 周五前通过邮件发送并告知客户。"] },
+        title: ["เขียนรายละเอียดงาน", "Write the details", "填写任务详情"],
+        body: ["ช่อง “รายละเอียด” บอกบริบท สิ่งที่ขาด และผลลัพธ์ที่ต้องการ (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้)", "“Details” gives the context, what's missing and the expected result (optional — press Next and we'll fill in an example)", "「详情」说明背景、缺少什么以及期望结果（可选 — 点下一步自动填入示例）"],
+        tip: ["เขียนให้คนที่ไม่รู้เรื่องมาก่อนทำต่อได้เลย: ใคร · อะไร · ภายในเมื่อไร · เสร็จแล้วต้องแจ้งใคร", "Write so someone new could do it: who · what · by when · who to tell when done.", "写到新人也能直接接手：谁 · 做什么 · 何时前 · 完成后告诉谁。"],
       },
       {
         target: "ops-task-assign",
         title: ["สาขา & ผู้รับผิดชอบ", "Branch & assignee", "门店与负责人"],
         body: ["เลือกสาขา แล้วเลือกผู้รับผิดชอบ (ชื่อที่มี “· หัวหน้า” คือระดับหัวหน้า) ต้องเลือกผู้รับผิดชอบก่อนจึงบันทึกได้", "Choose the branch, then the assignee (names with “· lead” are supervisors). An assignee is required to save.", "选择门店，再选负责人（带「· 主管」的为主管级）。必须选负责人才能保存。"],
+        tip: ["มอบให้คนเดียวเสมอ — งานที่ “ทุกคนรับผิดชอบ” มักไม่มีใครทำ", "Always assign one person — work that's “everyone's job” usually gets done by no one.", "始终指派给一个人 — 「人人负责」的工作往往无人去做。"],
       },
       {
         target: "ops-task-status",
         title: ["ความสำคัญ (และสถานะ)", "Priority (and status)", "优先级（及状态）"],
         body: ["ตั้งความสำคัญ: เร่งด่วน · สูง · ปกติ · ต่ำ ช่องสถานะเปลี่ยนได้หลังสร้างงานแล้ว (รอทำ → กำลังทำ → ติดขัด → เสร็จ)", "Set priority: urgent · high · normal · low. Status can be changed once the task exists (to do → in progress → blocked → done).", "设定优先级：紧急 · 高 · 普通 · 低。任务建立后才能更改状态（待办 → 进行中 → 受阻 → 完成）。"],
+        tip: ["ใช้ “เร่งด่วน” เท่าที่จำเป็น ถ้าทุกงานเร่งด่วน จะไม่มีงานไหนเร่งด่วนจริง", "Use “Urgent” sparingly — if everything is urgent, nothing is.", "谨慎使用「紧急」— 如果每件事都紧急，就没有真正紧急的事。"],
       },
       {
         target: "ops-task-due",
         title: ["กำหนดเสร็จ", "Due time", "截止时间"],
         body: ["ใส่วันและเวลาที่ต้องเสร็จ งานที่เลยเวลาจะขึ้นสีแดง “เกินกำหนด” ทั้งในรายการและปฏิทิน", "Set the due date and time. Late tasks turn red “Overdue” in lists and the calendar.", "设定截止日期和时间。逾期任务在列表和日历中显示红色「已逾期」。"],
+        tip: ["ตั้งเวลาก่อนเส้นตายจริงเล็กน้อย จะมีเวลาตรวจงานก่อนส่งต่อ", "Set it a little before the real deadline so there's time to check before passing it on.", "设得比真实截止时间早一点，留出检查时间。"],
       },
       {
         target: "ops-task-note",
+        action: "input",
+        expect: { minLength: 5, example: ["ลูกค้าสะดวกรับสายหลัง 17:00 น.", "Customer prefers calls after 5 pm", "客户方便下午 5 点后接电话"] },
         title: ["ข้อความส่งต่อ", "Hand-off note", "转派说明"],
-        body: ["เวลาเปลี่ยนผู้รับผิดชอบ ให้เขียนว่าผู้รับงานต่อควรรู้อะไร ข้อความจะอยู่ในประวัติงาน แล้วกด “บันทึก”", "When changing assignee, write what the next person should know — it stays in the task history. Then click “Save”.", "更换负责人时，写下接手人需要了解的内容，会保留在任务历史中。然后点「保存」。"],
+        body: ["เวลาเปลี่ยนผู้รับผิดชอบ ให้เขียนว่าผู้รับงานต่อควรรู้อะไร (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) ข้อความจะอยู่ในประวัติงาน แล้วกด “บันทึก”", "When changing the assignee, write what the next person should know (optional — press Next and we'll fill in an example). The note stays in the task history; then press “Save”.", "更换负责人时，写下接手人需要了解的内容（可选 — 点下一步自动填入示例）。说明会保留在任务记录中，然后点「保存」。"],
+        tip: ["โหมดพาทำ: กด “บันทึก” ได้ ระบบจำลอง ไม่สร้างงานจริง", "Practice mode: you can press “Save” — it's simulated and no real task is created.", "练习模式：可点「保存」— 仅模拟，不会真正创建任务。"],
       },
       {
         title: ["มอบหมายงานแล้ว!", "Task assigned!", "任务已分派！"],
         body: ["ดูเรื่อง “ติดตามงานของทีม” เพื่อตามงานด้วยรายการ บอร์ด และปฏิทิน", "See “Track the team's tasks” to follow up via list, board and calendar.", "请看「跟进团队任务」，用列表、看板和日历跟进。"],
+        tip: ["หลังมอบงาน เปิด “ส่งต่อโดยฉัน” ในหน้าภาพรวมเพื่อตามว่างานเดินหรือยัง", "After assigning, check “Assigned by me” on the overview to see whether it's moving.", "派出任务后，在总览的「由我转派」中跟进进度。"],
       },
     ],
   },
@@ -804,17 +892,20 @@ export const OPS: GuideTopic[] = [
       {
         title: ["งานของฉัน", "My work", "我的工作"],
         body: ["หน้านี้มี 4 แท็บ: ปฏิทินขาย (ยอดขายตามสิทธิ์ของคุณ) · ภาพรวม · รายการงาน · ปฏิทินงาน ข้อมูลงานรีเฟรชเองทุก 30 วินาที", "4 tabs: Sales calendar (sales within your access) · Overview · Task list · Task calendar. Tasks refresh every 30 seconds.", "4 个标签：销售日历（权限内销售额）· 概览 · 任务列表 · 任务日历。任务每 30 秒自动刷新。"],
+        tip: ["เปิดหน้านี้เป็นหน้าแรกของวัน จะเห็นงานเกินกำหนดก่อนเรื่องอื่น", "Open this page first thing each day to see overdue work before anything else.", "每天先打开此页，最先看到逾期任务。"],
       },
       {
         target: "ops-work-tabs",
         action: "click",
         title: ["เลือกแท็บ “ภาพรวม”", "Pick “Overview”", "选择「概览」"],
         body: ["กดแท็บ “ภาพรวม” จุดแดงข้างแท็บแปลว่ามีงานเกินกำหนด", "Click “Overview”; a red dot means something is overdue.", "点击「概览」；标签旁红点表示有逾期任务。"],
+        tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-work-scope",
         title: ["ของใคร", "Whose tasks", "谁的任务"],
         body: ["ของฉัน = งานที่มอบให้คุณ · ส่งต่อโดยฉัน = งานที่คุณสั่งให้คนอื่น · ทีมที่ดูแล = งานของทั้งทีม (ขึ้นเฉพาะหัวหน้า) ข้าง ๆ เลือกสาขาได้", "Mine = assigned to you · Assigned by me = tasks you gave others · My team = the whole team (leads only). Pick a branch beside it.", "我的 = 分派给你的 · 我分派的 = 你派给别人的 · 我管理的团队 = 全队任务（仅主管）。旁边可选门店。"],
+        tip: ["หัวหน้าใช้ “ทีมที่ดูแล” ทุกเช้า จะเห็นว่าใครงานล้นมือ", "Leads: check “My team” every morning to see who's overloaded.", "主管每天早上看「我负责的团队」，就知道谁任务过多。"],
       },
       {
         target: "ops-work-kpis",
@@ -826,26 +917,31 @@ export const OPS: GuideTopic[] = [
         target: "ops-work-row",
         title: ["เปิดงาน", "Open a task", "打开任务"],
         body: ["กดชื่องานเพื่อดูรายละเอียด แก้สถานะ หรือส่งต่อ ปุ่มหมุดด้านขวาใช้ปักงานสำคัญไว้บนสุด ป้าย “บิลรอปิด” / “บิล → JST” คืองานที่ระบบสร้างและปิดให้เอง", "Click a task to view, change status or hand off. The pin keeps important tasks on top. Tags like “Pending bill” / “Bill → JST” are system tasks that close themselves.", "点击任务查看、改状态或转派。右侧图钉可将重要任务置顶。「待结单据」/「单据 → JST」标签为系统自动创建和关闭的任务。"],
+        tip: ["ปักหมุดได้ไม่กี่งาน — ใช้กับงานที่ต้องทำวันนี้จริง ๆ เท่านั้น", "Pin only a few — reserve pins for work that truly must happen today.", "只置顶少数任务 — 留给今天必须完成的工作。"],
       },
       {
         target: "ops-work-tabs",
         action: "click",
         title: ["ไปแท็บ “รายการงาน”", "Go to “Task list”", "进入「任务列表」"],
         body: ["กดแท็บ “รายการงาน”", "Click “Task list”.", "点击「任务列表」。"],
+        tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-work-status",
         title: ["กรองตามสถานะ", "Filter by status", "按状态筛选"],
         body: ["ยังเปิด · รอทำ · กำลังทำ · ติดขัด · เสร็จ · ยกเลิก · ทั้งหมด พร้อมจำนวนของแต่ละสถานะ ช่องด้านบนค้นชื่องาน/ผู้รับผิดชอบ และกรองความสำคัญได้", "Open · To do · In progress · Blocked · Done · Cancelled · All, each with a count. Above, search title/assignee and filter priority.", "未完成 · 待办 · 进行中 · 受阻 · 完成 · 取消 · 全部，各带数量。上方可搜索任务/负责人并筛选优先级。"],
+        tip: ["ดู “ติดขัด” ทุกวัน — งานที่ติดคือจุดที่หัวหน้าควรเข้าไปช่วย", "Check “Blocked” daily — blocked work is where a lead should step in.", "每天查看「受阻」— 受阻的任务正是主管该介入之处。"],
       },
       {
         target: "ops-work-layout",
         title: ["มุมมองบอร์ด", "Board view", "看板视图"],
         body: ["สลับเป็น “บอร์ด” จะเห็นงานแยก 4 คอลัมน์ตามสถานะ เปลี่ยนสถานะได้จากช่องเลือกใต้การ์ดแต่ละใบ", "Switch to “Board” to see 4 status columns; change status from the selector under each card.", "切换到「看板」可见按状态分 4 列，可在每张卡片下方选择框更改状态。"],
+        tip: ["กดปุ่ม “บอร์ด” (ปุ่มที่สอง) เพื่อสลับ — คอลัมน์ไหนงานกองเยอะคือคอขวดของทีม", "Press “Board” (the second button) to switch — the column piling up is the team's bottleneck.", "点「看板」（第二个按钮）切换 — 堆积最多的列就是团队瓶颈。"],
       },
       {
         title: ["ตามงานได้ครบ!", "Fully on top of tasks!", "全面掌握任务！"],
         body: ["แท็บ “ปฏิทินงาน” แสดงงานตามวันกำหนดส่ง กดวันเพื่อดูงานของวันนั้นและสร้างงานเพิ่มได้", "The “Task calendar” tab shows tasks by due date; click a day to see them and add more.", "「任务日历」按截止日显示任务，点击日期可查看并新建任务。"],
+        tip: ["ประชุมทีมสั้น ๆ ใช้มุมมองบอร์ดไล่ทีละคอลัมน์ ใช้เวลาไม่เกิน 10 นาที", "For a quick team stand-up, walk the board column by column — 10 minutes max.", "团队短会按看板逐列过一遍，不超过 10 分钟。"],
       },
     ],
   },
@@ -864,11 +960,13 @@ export const OPS: GuideTopic[] = [
       {
         title: ["คำขออนุมัติมาจากไหน", "Where requests come from", "申请从哪里来"],
         body: ["เมื่อพนักงานทำสิ่งที่เกินสิทธิ์ เช่น ให้ส่วนลดเกินวงเงิน ยกเลิกบิล คืนสินค้า หรือปรับสต๊อก ระบบจะสร้างคำขอมาที่นี่ เห็นเฉพาะสาขาที่คุณดูแล", "When staff exceed their rights — over-limit discount, void, return, stock adjustment — a request comes here. You see only branches you manage.", "员工超出权限操作时——超额折扣、作废、退货、库存调整——申请会来到这里。只显示你负责的门店。"],
+        tip: ["เปิดการแจ้งเตือนในมือถือไว้ หน้าร้านจะไม่ต้องรอลูกค้านานเวลาขออนุมัติ", "Keep notifications on so the store isn't left waiting with a customer.", "开启手机通知，门店就不用让顾客久等审批。"],
       },
       {
         target: "ops-appr-view",
         title: ["ทั้งหมด / รออนุมัติ", "All / Pending", "全部 / 待审批"],
         body: ["กด “รออนุมัติ” เพื่อเหลือเฉพาะคำขอที่ยังไม่มีใครตัดสิน", "Click “Pending” to keep only undecided requests.", "点「待审批」只保留尚未处理的申请。"],
+        tip: ["เริ่มวันด้วย “รออนุมัติ” แล้วเคลียร์ให้หมด ก่อนไปงานอื่น", "Start the day on “Pending” and clear it before other work.", "每天先看「待审批」并清空，再做其他事。"],
       },
       {
         target: "ops-appr-row",
@@ -891,10 +989,12 @@ export const OPS: GuideTopic[] = [
         target: "ops-appr-view",
         title: ["ตรวจผลหลังตัดสิน", "Check after deciding", "决定后核对"],
         body: ["กด “ทั้งหมด” จะเห็นคำขอที่ตัดสินแล้วพร้อมชื่อผู้อนุมัติและสถานะ ใช้ตรวจย้อนว่าใครอนุมัติอะไรไปบ้าง", "Click “All” to see decided requests with the approver's name and status — useful to review who approved what.", "点「全部」可查看已处理申请及审批人和状态，便于回顾谁批准了什么。"],
+        tip: ["ตรวจย้อนรายเดือนว่าใครอนุมัติส่วนลดบ่อยที่สุด ช่วยปรับเพดานส่วนลดตามบทบาทให้เหมาะ", "Review monthly who approves discounts most — it helps tune role discount ceilings.", "每月回顾谁最常批准折扣，有助于调整各角色的折扣上限。"],
       },
       {
         title: ["อนุมัติเรียบร้อย!", "Done!", "审批完成！"],
         body: ["ใบโอนย้ายมีขั้นอนุมัติของตัวเองในหน้าโอนย้ายสินค้า ส่วนประวัติการตัดสินทั้งหมดดูได้ใน Audit log", "Transfers have their own approval step on the Transfers page; all decisions are also in the Audit log.", "调拨单在调拨页有自己的审批步骤；所有决定也可在审计日志中查看。"],
+        tip: ["ปฏิเสธแล้วโทรบอกหน้าร้านเหตุผลด้วย พนักงานจะได้เรียนรู้และไม่ขอซ้ำ", "When you reject, call the store with the reason — staff learn and won't ask again.", "拒绝后致电门店说明原因，员工能学到并不再重复申请。"],
       },
     ],
   },
@@ -921,26 +1021,31 @@ export const OPS: GuideTopic[] = [
         expect: { minLength: 2, example: "price" },
         title: ["กรองบันทึก", "Filter the log", "筛选日志"],
         body: ["ค้นด้วยชื่อ ฟิลด์ หรือค่า แล้วกรองตามคน ประเภทข้อมูล และการกระทำ (เพิ่ม · แก้ไข · ลบ)\nลองพิมพ์ในช่องค้นหาเพื่อฝึก — แค่กรองรายการ ไม่เปลี่ยนข้อมูลใด ๆ", "Search by name, field or value, then filter by person, data type and action (Created · Edited · Deleted).\nTry typing in the search box to practise — it only filters, nothing is changed.", "按姓名、字段或值搜索，再按人员、数据类型和动作（新增 · 编辑 · 删除）筛选。\n试着在搜索框输入练习——仅筛选，不会改动任何数据。"],
+        tip: ["รู้ชื่อฟิลด์ เช่น price หรือ name ค้นตรง ๆ จะเจอเร็วกว่ากรองทีละขั้น", "Know the field name (e.g. price, name)? Search it directly — faster than step-by-step filters.", "知道字段名（如 price、name）就直接搜索，比逐步筛选更快。"],
       },
       {
         target: "ops-act-row",
         action: "click",
         title: ["เปิดดูการเปลี่ยนแปลง", "Open the changes", "展开变更"],
         body: ["แต่ละแถวบอกผู้แก้ ป้ายการกระทำ ประเภท ชื่อรายการ เวลา และจำนวนฟิลด์ที่เปลี่ยน กดแถวเพื่อกางรายละเอียด", "Each row shows who, the action tag, type, item, time and number of fields changed. Click to expand.", "每行显示操作人、动作标签、类型、对象、时间和变更字段数。点击展开。"],
+        tip: ["จำนวนฟิลด์ที่เปลี่ยนเยอะผิดปกติในครั้งเดียว ควรเปิดดูก่อน — อาจเป็นการแก้ผิดชุด", "An unusually large number of changed fields at once deserves a look — it may be a bulk mistake.", "一次变更字段异常多的记录应优先查看 — 可能是批量误改。"],
       },
       {
         target: "ops-act-diff",
         title: ["ค่าก่อน → ค่าหลัง", "Before → after", "修改前 → 修改后"],
         body: ["ค่าเดิมขีดฆ่าสีแดง ลูกศร แล้วค่าใหม่สีเขียว ถ้าเป็นการเพิ่มใหม่ จะเห็นแค่ค่าที่ตั้งไว้", "Old value struck through in red, an arrow, then the new value in green. For new items you see just the set values.", "旧值红色删除线，箭头，新值绿色。新增项只显示设定值。"],
+        tip: ["ต้องย้อนค่า ให้จดค่าเดิม (สีแดง) แล้วไปแก้ที่หน้าต้นทาง — หน้านี้อ่านอย่างเดียว", "Need to revert? Note the old (red) value and change it on the source page — this page is read-only.", "需要还原？记下旧值（红色）到源页面修改 — 此页只读。"],
       },
       {
         target: "ops-act-export",
         title: ["ดาวน์โหลด & แชร์", "Download & share", "下载与分享"],
         body: ["ดาวน์โหลดหรือแชร์รายการที่กรองอยู่ พร้อมคอลัมน์การเปลี่ยนแปลงแบบ ฟิลด์: เดิม→ใหม่", "Download or share the filtered rows, including a changes column as field: old→new.", "下载或分享当前筛选的记录，变更列格式为 字段: 旧→新。"],
+        tip: ["กรองช่วงและคนก่อนดาวน์โหลด ไฟล์จะใช้แนบรายงานได้ทันที", "Filter by period and person before downloading — the file is then ready to attach.", "下载前先按时间和人员筛选，文件即可直接附在报告中。"],
       },
       {
         title: ["ตรวจย้อนได้เสมอ!", "Always traceable!", "随时可追溯！"],
         body: ["ถ้าต้องดูเหตุการณ์หน้าร้าน เช่น ขาย ยกเลิกบิล เปิดลิ้นชัก ให้ใช้ Audit log", "For store events like sales, voids or drawer opens, use the Audit log.", "门店事件（销售、作废、开钱箱）请用审计日志查看。"],
+        tip: ["แก้ข้อมูลสำคัญ (ราคา สิทธิ์) ให้ใส่เหตุผลในช่องหมายเหตุของหน้านั้นด้วย ตรวจย้อนจะเข้าใจง่าย", "When editing key data (prices, permissions), add a reason in that page's note — audits become easy.", "修改关键数据（价格、权限）时在该页备注中写明原因，追溯时更易理解。"],
       },
     ],
   },
@@ -959,11 +1064,13 @@ export const OPS: GuideTopic[] = [
       {
         title: ["บันทึกที่แก้ไม่ได้", "A record no one can change", "不可更改的记录"],
         body: ["Audit log เก็บทุกเหตุการณ์สำคัญแบบเพิ่มอย่างเดียว (append-only) ไม่มีใครแก้หรือลบได้ ใช้ตอบคำถามว่า “ใครทำอะไร ที่สาขาไหน เมื่อไร”", "The Audit log stores every key event append-only — nobody can edit or delete it. Use it to answer “who did what, where, when”.", "审计日志以只增方式（append-only）保存所有关键事件，任何人都无法修改或删除。用于回答「谁、在哪、何时、做了什么」。"],
+        tip: ["มีข้อโต้แย้งเรื่องใครทำอะไร เปิดที่นี่ก่อน — เป็นหลักฐานที่ไม่มีใครแก้ได้", "Disputes about who did what? Look here first — it's evidence no one can alter.", "对谁做了什么有争议？先看这里 — 这是无人能篡改的证据。"],
       },
       {
         target: "ops-audit-range",
         title: ["ช่วงเวลา", "Time range", "时间范围"],
         body: ["เลือก วันนี้ · 7D · 30D · ทั้งหมด (ค่าเริ่มต้น 7 วัน)", "Choose Today · 7D · 30D · All (default 7 days).", "选择 今天 · 7D · 30D · 全部（默认 7 天）。"],
+        tip: ["สืบเหตุการณ์ที่รู้วันแน่นอน ใช้ “วันนี้” หรือ 7D แล้วค้นเลขบิล จะเร็วที่สุด", "Investigating a known date? Use Today or 7D, then search the bill number — fastest route.", "调查已知日期的事件，用「今天」或 7D 再搜单号，最快。"],
       },
       {
         target: "ops-audit-action",
@@ -977,26 +1084,31 @@ export const OPS: GuideTopic[] = [
         expect: { minLength: 2, example: "POS" },
         title: ["ค้นเลขอ้างอิงหรือพนักงาน", "Search ref or employee", "搜索参考号或员工"],
         body: ["พิมพ์เลขบิล/เลขอ้างอิง หรือชื่อพนักงาน เพื่อดูทุกเหตุการณ์ที่เกี่ยวข้อง\nลองพิมพ์ในช่องค้นหาเพื่อฝึก — แค่กรองรายการ ไม่เปลี่ยนข้อมูลใด ๆ", "Type a bill/reference number or employee name to see every related event.\nTry typing in the search box to practise — it only filters, nothing is changed.", "输入单号/参考号或员工姓名，查看所有相关事件。\n试着在搜索框输入练习——仅筛选，不会改动任何数据。"],
+        tip: ["ค้นชื่อพนักงานแล้วกรอง “ยกเลิกบิล” จะเห็นว่าคนนั้นยกเลิกบ่อยแค่ไหน", "Search a staff name and filter “void” to see how often that person voids bills.", "搜索员工姓名并筛选「作废」，可看出此人作废的频率。"],
       },
       {
         target: "ops-audit-row",
         action: "click",
         title: ["เปิดรายละเอียด", "Open details", "打开详情"],
         body: ["แถวบอกเวลา (ถึงวินาที) การกระทำ พนักงาน สาขา Ref ยอดเงิน และสรุปสั้น ไอคอนไวไฟขีดฆ่า = ทำตอนออฟไลน์ กดแถวเพื่อดูเต็ม", "Rows show time (to the second), action, employee, branch, ref, amount and a short summary. A crossed Wi-Fi icon = done offline. Click for full details.", "行显示时间（精确到秒）、动作、员工、门店、参考号、金额和摘要。划线 Wi-Fi 图标 = 离线操作。点击查看完整详情。"],
+        tip: ["ไอคอนไวไฟขีดฆ่า = ทำตอนออฟไลน์ เวลาที่เห็นคือเวลาที่ทำจริงที่หน้าร้าน", "The crossed-out wifi icon = done offline; the time shown is when it really happened in store.", "划掉的 Wi-Fi 图标 = 离线操作；显示的时间是门店实际操作时间。"],
       },
       {
         target: "ops-audit-detail",
         title: ["อ่านรายละเอียดเหตุการณ์", "Read the event details", "查看事件详情"],
         body: ["เห็นผู้ทำ สาขา เวลา อ้างอิง ยอดเงิน ค่าก่อน → หลัง (ถ้ามี) และข้อมูลประกอบ เช่น เหตุผล จำนวน วิธีชำระ", "See who, branch, time, reference, amount, before → after (if any) and supporting data like reason, quantity, payment methods.", "可见操作人、门店、时间、参考号、金额、修改前 → 后（如有）及原因、数量、支付方式等附加信息。"],
+        tip: ["ดูช่อง “เหตุผล” ทุกครั้งในเหตุการณ์ยกเลิก/คืนเงิน — ไม่มีเหตุผลหรือเหตุผลซ้ำ ๆ ควรตามถาม", "Always read the “reason” on voids/refunds — missing or copy-paste reasons are worth following up.", "作废/退款事件务必看「原因」— 缺失或千篇一律的原因值得追问。"],
       },
       {
         target: "ops-audit-export",
         title: ["ส่งออกเป็นหลักฐาน", "Export as evidence", "导出为证据"],
         body: ["CSV หรือ PDF ดาวน์โหลดรายการที่กรองอยู่ ใช้แนบรายงานตรวจสอบหรือส่งฝ่ายบัญชี", "CSV or PDF downloads the filtered events — attach to an investigation or send to accounting.", "CSV 或 PDF 下载当前筛选的事件，可附在调查报告或交给财务。"],
+        tip: ["PDF เหมาะแนบรายงานตรวจสอบ · CSV เหมาะนำไปวิเคราะห์ต่อใน Excel", "PDF suits audit reports · CSV suits further analysis in Excel.", "PDF 适合附在审计报告 · CSV 适合在 Excel 中进一步分析。"],
       },
       {
         title: ["ตรวจสอบได้ทุกเหตุการณ์!", "Every event is checkable!", "每个事件都可核查！"],
         body: ["การแก้ข้อมูลหลังบ้านรายฟิลด์ (สาขา สินค้า สิทธิ์) ดูได้ละเอียดกว่าใน “บันทึกการแก้ไข”", "For field-level backend edits (branches, products, permissions), the “Activity log” shows more detail.", "后台字段级修改（门店、商品、权限）可在「操作日志」中查看更详细内容。"],
+        tip: ["Audit log = เหตุการณ์หน้าร้าน · บันทึกการแก้ไข = การแก้ข้อมูลหลังบ้าน — ใช้คู่กันจะเห็นภาพครบ", "Audit log = store events · Activity log = back-office edits — use both for the full picture.", "审计日志 = 门店事件 · 修改记录 = 后台编辑 — 两者结合才完整。"],
       },
     ],
   },

@@ -304,10 +304,26 @@ function GuideTour() {
   const [autoFilling, setAutoFilling] = useState(false);
   const next = useCallback(() => {
     if (practice && s.action === "input" && rect && exampleText && !typed?.ok && fieldOf()) { setAutoFilling(true); fillExample(); setTimeout(() => { setAutoFilling(false); advance(); }, 900); return; }
+    // พาทำ: ขั้นที่ชี้ปุ่ม/แท็บ → กดให้จริง (เปิดแท็บ/ลิ้นชัก/ฟอร์ม) ก่อนไปขั้นถัดไป · ขั้น click มีตัวดักที่ไปต่อเองอยู่แล้ว
+    if (practice && rect && elRef.current) {
+      const b = clickableOf(elRef.current);
+      if (b) { if (s.action === "click") { b.click(); return; } b.click(); setTimeout(advance, 450); return; }
+    }
     advance();
   }, [practice, s.action, rect, exampleText, typed?.ok, fieldOf, advance]); // eslint-disable-line react-hooks/exhaustive-deps
   // ขั้นกดปุ่ม: โหมดพาทำกด "ทำให้ดู" ได้ (ปลอดภัยเพราะไม่บันทึกจริง)
-  const doIt = () => { const el = elRef.current; if (!el) return; const b = (el.matches("button,a,[role=button],[role=tab]") ? el : el.querySelector("button,a,[role=button],[role=tab]")) as HTMLElement | null; (b ?? el).click(); };
+  const doIt = () => { const el = elRef.current; const b = el ? clickableOf(el) : null; b?.click(); };
+  // พาทำ: หาจุดไม่เจอ (ลิ้นชัก/แท็บยังไม่เปิด) → ย้อนหาขั้นก่อนหน้าที่ชี้ปุ่มซึ่งยังอยู่บนจอ แล้วกดให้ (ครั้งเดียวต่อขั้น)
+  const recovered = useRef(-1);
+  useEffect(() => {
+    if (!practice || !missing || recovered.current === step) return;
+    recovered.current = step;
+    for (let i = step - 1; i >= 0 && i >= step - 4; i--) {
+      const t = topic.steps[i]?.target; if (!t) continue;
+      const el = findTarget(t); const b = el ? clickableOf(el) : null;
+      if (b) { b.click(); break; }
+    }
+  }, [practice, missing, step, topic]);
   // โหมดลำโพง: อ่านหัวข้อ + คำอธิบาย + เคล็ดลับของขั้นนี้ ด้วยเสียงของเครื่อง (ฟรี ไม่เรียก AI)
   const readStep = useCallback(() => {
     const text = [tx(s.title), tx(s.body), s.tip ? `${L("เคล็ดลับ", "Tip", "提示")}: ${tx(s.tip)}` : ""].filter(Boolean).join(". ");
@@ -368,7 +384,8 @@ function GuideTour() {
           <p className="text-[15.5px] font-bold leading-snug flex items-start gap-2"><span className="h-6 min-w-6 px-1.5 rounded-full bg-brand text-white text-[12px] grid place-items-center tnum mt-[1px]">{step + 1}</span><span>{tx(s.title)}</span></p>
           <p className="mt-2 text-[13px] leading-relaxed text-ink/85 whitespace-pre-line">{tx(s.body)}</p>
           {s.tip ? <p className="mt-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 px-3 py-2 text-[12px] leading-relaxed flex gap-2"><Lightbulb size={14} className="text-amber-500 shrink-0 mt-0.5" /><span>{tx(s.tip)}</span></p> : null}
-          {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium flex items-center gap-2 flex-wrap">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}{practice ? <button onClick={doIt} className="h-6 px-2 rounded-lg bg-brand/10 text-brand text-[11px] font-semibold inline-flex items-center gap-1"><Play size={11} />{L("ทำให้ดู", "Show me", "演示")}</button> : null}</p> : null}
+          {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium flex items-center gap-2 flex-wrap">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}{practice && elRef.current && clickableOf(elRef.current) ? <button onClick={doIt} className="h-6 px-2 rounded-lg bg-brand/10 text-brand text-[11px] font-semibold inline-flex items-center gap-1"><Play size={11} />{L("ทำให้ดู", "Show me", "演示")}</button> : null}</p> : null}
+          {s.action === "click" && rect && !practice ? <p className="mt-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 px-2.5 py-1.5 text-[11.5px] text-amber-800 dark:text-amber-300 flex items-center gap-2 flex-wrap">⚠️ {L("โหมดอธิบาย: ถ้ากดปุ่มบันทึก/ยืนยัน จะทำงานจริง", "Explain mode: save/confirm buttons act for real", "讲解模式：保存/确认按钮会真实执行")}<button onClick={() => setMode("practice")} className="h-6 px-2 rounded-md bg-emerald-500 text-white text-[11px] font-semibold">{L("สลับเป็นพาทำ (ปลอดภัย)", "Switch to Practice (safe)", "切换到实操（安全）")}</button></p> : null}
           {s.action === "input" && rect ? (
             <div className={`mt-2.5 rounded-xl border px-3 py-2 text-[12px] ${typed?.ok ? "border-ok/40 bg-ok/8 text-ok" : "border-brand/30 bg-brand/[0.05]"}`}>
               <p className="font-medium">{typed?.ok ? L("✓ ถูกต้อง — กดถัดไปได้เลย", "✓ Looks right — press Next", "✓ 正确 — 可点下一步") : (autoFilling ? L("✍️ กำลังใส่ตัวอย่างให้ดู…", "✍️ Filling in the example…", "✍️ 正在填入示例…") : L("⌨️ ลองพิมพ์ในช่องที่ไฮไลต์ (ไม่บังคับ — กดถัดไปแล้วระบบใส่ตัวอย่างให้)", "⌨️ Try typing in the highlighted field (optional — press Next and we'll fill it)", "⌨️ 可在高亮处输入（非必填 — 点下一步自动填入）"))}</p>
@@ -488,4 +505,13 @@ function SandboxBanner({ onExit }: { onExit: () => void }) {
       </div>
       {flash ? <div className="rounded-xl bg-surface border border-emerald-300 shadow-lg px-3 py-2 text-[12px] text-emerald-700 max-w-[360px] text-center">✓ {L("จำลองการบันทึกเรียบร้อย — ในการใช้งานจริงข้อมูลจะถูกบันทึกตอนกดปุ่มนี้", "Save simulated — in real use, this button saves the data", "已模拟保存 — 实际使用时按此按钮即保存")}</div> : null}
     </div>);
+}
+
+/** ปุ่มที่กดได้ของจุดที่ชี้: ตัวมันเองเป็นปุ่ม/แท็บ/ลิงก์ · หรือ (loose) ปุ่มเดียวข้างใน — ไม่กดกล่องที่มีหลายปุ่ม/มีช่องกรอก */
+function clickableOf(el: HTMLElement, loose = false): HTMLElement | null {
+  const SEL = "button,[role=button],[role=tab],a[href]";
+  if (el.matches(SEL)) return (el as HTMLButtonElement).disabled ? null : el;
+  if (el.querySelector("input,textarea,select")) return null;
+  const inner = el.querySelectorAll<HTMLElement>(SEL);
+  return inner.length === 1 || (loose && inner.length) ? inner[0] : null;
 }

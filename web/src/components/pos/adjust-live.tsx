@@ -99,7 +99,7 @@ export function AdjustLive() {
               </div>
               <div className="space-y-3 min-w-0">
                 <div data-guide="posx-adjust-search" className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อสินค้า เพื่อเพิ่มรายการ", "Search SKU / product name to add", "搜索 SKU / 商品名称以添加")} className="pl-9" /></div>
-                {picks.length ? <div className="card divide-y divide-line">{picks.map((p) => (
+                {picks.length ? <div data-guide="posx-adjust-picks" className="card divide-y divide-line">{picks.map((p) => (
                   <button key={p.id} disabled={lines.some((l) => l.product.id === p.id)} onClick={() => { setLines([...lines, { product: p, qty: "", serials: "" }]); setQ(""); }} className="w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-surface2 disabled:opacity-40">
                     <Plus size={14} /><span className="font-mono text-xs text-muted" translate="no">{p.sku}</span><span className="truncate" translate="no">{p.name_th}</span>{p.track_serial ? <Badge tone="neutral">SN</Badge> : null}<span className="ml-auto text-xs text-muted">{L("คงเหลือ", "On hand", "库存")} {stock.get(p.id)?.qty_on_hand ?? 0}</span>
                   </button>))}</div> : null}
@@ -159,7 +159,7 @@ export function AdjustLive() {
       </div>
       <Modal open={!!decide} onClose={() => setDecide(null)} title={decide?.approve ? L(`อนุมัติ ${decide.a.adj_no}`, `Approve ${decide.a.adj_no}`, `批准 ${decide.a.adj_no}`) : L(`ไม่อนุมัติ ${decide?.a.adj_no ?? ""}`, `Reject ${decide?.a.adj_no ?? ""}`, `不批准 ${decide?.a.adj_no ?? ""}`)} size="sm"
         footer={<><Button variant="ghost" onClick={() => setDecide(null)}>{L("ปิด", "Close", "关闭")}</Button>
-          <Button variant={decide?.approve ? "ok" : "danger"} loading={busy} disabled={!decide?.approve && decideNote.trim().length < 3} onClick={() => decide && void act(decide.approve ? "approve" : "reject", decide.a, decideNote)}>{decide?.approve ? L("ยืนยันอนุมัติ + ปรับสต๊อก", "Confirm approve + adjust stock", "确认批准并调整库存") : L("ยืนยันไม่อนุมัติ", "Confirm reject", "确认不批准")}</Button></>}>
+          <Button data-guide="posx-adjust-confirm" variant={decide?.approve ? "ok" : "danger"} loading={busy} disabled={!decide?.approve && decideNote.trim().length < 3} onClick={() => decide && void act(decide.approve ? "approve" : "reject", decide.a, decideNote)}>{decide?.approve ? L("ยืนยันอนุมัติ + ปรับสต๊อก", "Confirm approve + adjust stock", "确认批准并调整库存") : L("ยืนยันไม่อนุมัติ", "Confirm reject", "确认不批准")}</Button></>}>
         {decide ? <div data-guide="posx-adjust-decide" className="space-y-3 text-sm">
           <p>{reasonLabel(decide.a.reason_code)} · {decide.a.lines.map((l) => `${l.sku} ${l.delta > 0 ? "+" : ""}${l.delta}`).join(", ")}</p>
           <p className="rounded-xl bg-surface2 px-3 py-2">{L("มูลค่า", "Value", "金额")} <b className="tnum">{formatTHB(Number(decide.a.total_value))}</b> · {L("ขอโดย", "Requested by", "申请人")} {names[decide.a.requested_by] ?? "—"}</p>
