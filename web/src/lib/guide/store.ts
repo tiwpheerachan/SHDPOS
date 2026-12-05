@@ -8,6 +8,7 @@ type GuideState = {
   pickerOpen: boolean;
   done: Record<string, string>; // topicId → วันที่เรียนจบ (ISO)
   seenPages: Record<string, true>; // หน้าที่เคยเห็นจุดแนะนำ "มีคู่มือ" แล้ว
+  mode: "explain" | "practice"; setMode: (m: "explain" | "practice") => void; // อธิบาย / พาทำ (ไม่บันทึกจริง)
   voice: boolean; rate: number; // โหมดลำโพง (อ่านออกเสียงทุกขั้น) · ความเร็วเสียง
   setVoice: (v: boolean) => void; setRate: (r: number) => void;
   start: (id: string, step?: number) => void;
@@ -19,7 +20,8 @@ type GuideState = {
 };
 
 export const useGuide = create<GuideState>()(persist((set, get) => ({
-  topicId: null, step: 0, pickerOpen: false, done: {}, seenPages: {}, voice: false, rate: 1,
+  topicId: null, step: 0, pickerOpen: false, done: {}, seenPages: {}, voice: false, rate: 1, mode: "explain",
+  setMode: (m) => set({ mode: m }),
   setVoice: (v) => set({ voice: v }), setRate: (r) => set({ rate: r }),
   start: (id, step = 0) => set({ topicId: id, step, pickerOpen: false }),
   go: (step) => set({ step }),
@@ -30,5 +32,5 @@ export const useGuide = create<GuideState>()(persist((set, get) => ({
 }), {
   name: "shdpos.guide",
   // จำเฉพาะความคืบหน้า + หัวข้อที่สอนค้างอยู่ (เปลี่ยนหน้า/รีเฟรชแล้วสอนต่อได้)
-  partialize: (s) => ({ done: s.done, seenPages: s.seenPages, topicId: s.topicId, step: s.step, voice: s.voice, rate: s.rate }),
+  partialize: (s) => ({ done: s.done, seenPages: s.seenPages, topicId: s.topicId, step: s.step, voice: s.voice, rate: s.rate, mode: s.mode }),
 }));

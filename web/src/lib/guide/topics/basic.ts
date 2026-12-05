@@ -43,6 +43,17 @@ export const BASIC: GuideTopic[] = [
         body: ["กดปุ่มนี้เมื่อไหร่ก็ได้ เพื่อเลือกเรื่องที่อยากเรียน เช่น เพิ่มสินค้า แชร์รายงาน โอนสินค้า\nจุดสีม่วงกระพริบ = หน้านี้มีคู่มือที่ยังไม่เคยเปิด", "Press this anytime to pick something to learn — add a product, share a report, transfer stock…\nA blinking purple dot = this page has guides you haven't opened.", "随时点击，选择想学的内容 — 添加商品、分享报表、调拨…\n紫色闪烁点 = 本页有未查看的指南。"],
       },
       {
+        target: "guide-mode",
+        title: ["2 โหมด: อธิบาย / พาทำ", "Two modes: Explain / Practice", "两种模式：讲解 / 实操"],
+        body: ["อธิบาย = อ่านทีละขั้น ระบบชี้ให้ดูว่าอะไรอยู่ตรงไหน\nพาทำ (ไม่บันทึกจริง) = ลองกด ลองกรอกบนหน้าจริงได้เต็มที่ ทุกการบันทึกถูกจำลอง ไม่มีอะไรเข้าระบบจริง (แถบสีเขียวด้านบนจอบอกว่าอยู่ในโหมดนี้)\nสลับได้ทุกขั้นระหว่างเรียน", "Explain = read step by step with highlights.\nPractice (not saved) = click and type on the real page; every save is simulated, nothing reaches the system (a green bar at the top shows you're in it).\nSwitch anytime during a lesson.", "讲解 = 逐步阅读并高亮位置。\n实操（不保存）= 在真实页面随意点击输入，所有保存仅模拟，不会进入系统（顶部绿色条提示）。\n学习中随时切换。"],
+        tip: ["ในโหมดพาทำ ช่องที่ให้ลองกรอกไม่บังคับ — กด \"ถัดไป\" ระบบจะใส่ตัวอย่างให้ดูเอง · ขั้นที่ต้องกดปุ่มมีปุ่ม \"ทำให้ดู\" ให้ระบบกดแทน", "In Practice mode typing is optional — press Next and we fill in an example · button steps have \"Show me\" to click for you.", "实操模式中输入非必填 — 点下一步自动填入示例 · 按钮步骤可点「演示」代为点击。"],
+      },
+      {
+        target: "guide-lang",
+        title: ["เปลี่ยนภาษาระหว่างเรียน", "Switch language mid-lesson", "学习中切换语言"],
+        body: ["กด ไทย / EN / 中 ที่หัวกล่องนี้ คำอธิบาย เสียงอ่าน และทั้งหน้าจอเปลี่ยนภาษาทันที โดยยังอยู่ขั้นเดิม", "Tap the language buttons (Thai / EN / 中) at the top of this box — text, read-aloud and the whole screen switch instantly, staying on the same step.", "点击此框顶部的语言按钮（泰 / EN / 中），说明、朗读与整个界面即时切换，停留在当前步骤。"],
+      },
+      {
         target: "guide-voice",
         title: ["โหมดลำโพง: ให้อ่านออกเสียง", "Speaker mode: read aloud", "朗读模式"],
         body: ["กดรูปลำโพง 🔊 ที่มุมกล่องนี้ ระบบจะอ่านทุกขั้นให้ฟังตามภาษาที่เลือก (ไทย / English / 中文) ปุ่มเปลี่ยนเป็นสีม่วงและมีคลื่นเสียงขยับขณะอ่าน · แถบด้านล่างมีปุ่ม \"ฟังอีกครั้ง\" และเมนูความเร็ว 0.75x–1.5x\nถ้าตั้งเสียง AI ไว้ จะได้เสียงธรรมชาติ (ป้าย AI) ไม่งั้นใช้เสียงของเครื่อง ฟรี · จำการตั้งค่าไว้ให้ครั้งถัดไป", "Tap the 🔊 icon in the corner of this box and every step is read aloud in your language (Thai / English / Chinese). The button turns purple with moving sound waves while reading · below are \"Play again\" and a 0.75x–1.5x speed menu.\nWith AI voice set up you get a natural voice (AI tag); otherwise your device voice, free · settings are remembered.", "点击此框角落的 🔊，系统按所选语言（泰/英/中）朗读每一步，朗读时按钮变紫并显示声波 · 下方有「再听一遍」与 0.75x–1.5x 语速菜单。\n若已配置 AI 语音则为自然人声（AI 标签），否则用设备语音，免费 · 记住设置。"],

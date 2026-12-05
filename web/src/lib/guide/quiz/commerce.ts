@@ -2475,6 +2475,176 @@ const TRANSFER_MORE: QuizBank = {
       explain: ["ก่อนของออกใช้ปฏิเสธ/ยกเลิก (คืนยอดจอง) เมื่อของออกไปแล้วต้องรับเข้าก่อนแล้วโอนกลับเป็นใบใหม่", "Before goods leave: reject/cancel (releases the reservation). After they leave: receive first, then reverse as a new transfer.", "货物离开前：拒绝/取消（释放预留）。离开后：先收货，再以新单退回。"],
     },
   ],
+  "tf-full-flow": [
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนของใบโอนปกติ (ของมาครบ) จากต้นจนจบ", "Order a normal transfer (everything arrives) from start to finish", "按顺序排列一张正常调拨单（全部到齐）的流程"],
+      items: [
+        ["สร้างคำขอ — ระบบจองของที่ต้นทาง", "Create the request — stock is reserved at the source", "创建申请 — 调出方预留库存"],
+        ["ผู้อนุมัติของต้นทางกด “อนุมัติ”", "The source approver presses “Approve”", "调出方审批人点「批准」"],
+        ["ต้นทางสแกน SN ครบแล้วกด “ยืนยันสแกนออก”", "The source scans all SNs and presses “Confirm scan-out”", "调出方扫满 SN 后点「确认出库」"],
+        ["เรียกรถ → รถมารับ → “ยืนยันส่งมอบสินค้า”", "Call carrier → arrived → “Confirm handover”", "叫车 → 车到 →「确认交付」"],
+        ["ปลายทางสแกน SN รับแล้วกด “ยืนยันรับเข้า”", "The destination scans SNs in and presses “Confirm receive”", "调入方扫描入库后点「确认入库」"],
+      ],
+      explain: ["5 ขั้นหลัก: สร้าง → อนุมัติ → สแกนออก → จัดส่ง → รับเข้า ข้ามหรือสลับไม่ได้ เพราะแต่ละปุ่มต้องการสถานะของขั้นก่อนหน้า", "The 5 main stages — create → approve → scan out → dispatch → receive — can't be skipped or swapped; each button needs the previous stage's status.", "5 个主要阶段：创建 → 审批 → 出库 → 发货 → 收货，不能跳过或调换，每个按钮都依赖上一阶段的状态。"],
+    },
+    {
+      q: ["สาขา A มีหูฟัง 5 เครื่อง สาขา B ส่งคำขอ 3 เครื่อง และยังไม่มีใครอนุมัติ หน้าสต๊อกของสาขา A จะเห็นอะไร", "Branch A has 5 earbuds. Branch B requests 3 and nobody has approved yet. What does A's stock show?", "门店 A 有 5 台耳机，门店 B 申请了 3 台，尚未有人审批。门店 A 的库存显示什么？"],
+      choices: [
+        ["บนชั้น 5 · พร้อมขาย 5 — ยังไม่มีผลจนกว่าจะอนุมัติ", "On hand 5 · available 5 — nothing changes until approval", "在库 5 · 可售 5 — 审批前无变化"],
+        ["บนชั้น 2 · พร้อมขาย 2", "On hand 2 · available 2", "在库 2 · 可售 2"],
+        ["บนชั้น 5 · พร้อมขาย 2 · จองส่ง 3", "On hand 5 · available 2 · reserved 3", "在库 5 · 可售 2 · 预留 3"],
+        ["บนชั้น 5 · พร้อมขาย 5 · กำลังส่งออก 3", "On hand 5 · available 5 · outbound 3", "在库 5 · 可售 5 · 出库在途 3"],
+      ],
+      answer: 2,
+      explain: ["ระบบจองตั้งแต่ส่งคำขอ ไม่ใช่ตอนอนุมัติ: พร้อมขายลด แต่ของยังอยู่บนชั้น · ถ้าถูกปฏิเสธ ยอดจองคืนทันที", "Stock is reserved when the request is sent, not on approval: available drops but goods stay on the shelf · a rejection releases it at once.", "发送申请时即预留，而非审批时：可售减少但货仍在架上 · 被拒则立即释放。"],
+    },
+    {
+      q: ["พนักงานต้นทางกด “ยืนยันส่งมอบสินค้า” ตั้งแต่ตอนเรียกรถ แต่รถมาจริงอีก 3 ชั่วโมง ระหว่างนั้นเกิดอะไรกับสต๊อกในระบบ", "A source clerk pressed “Confirm handover” when calling the carrier, but the truck came 3 hours later. What happened to system stock meanwhile?", "调出方员工在叫车时就点了「确认交付」，车 3 小时后才到。期间系统库存发生了什么？"],
+      choices: [
+        ["ไม่มีอะไรเปลี่ยน ตัดตอนรถมารับ", "Nothing — it moves when the truck arrives", "没有变化 — 车到时才扣"],
+        ["ของหายจากชั้นในระบบ (ย้ายเป็นกำลังส่งออก) ทั้งที่ยังวางอยู่ในร้าน — สต๊อกในระบบไม่ตรงของจริง 3 ชั่วโมง", "Goods left the shelf in the system (moved to outbound) while still in the shop — system stock was wrong for 3 hours", "系统中货已离架（转为出库在途）而实物仍在店内 — 3 小时内库存与实物不符"],
+        ["ปลายทางได้รับของเข้าสต๊อกทันที", "The destination received the stock immediately", "调入方立即入库"],
+        ["ยอดจองถูกคืนให้ต้นทาง", "The reservation was released", "预留被释放"],
+      ],
+      answer: 1,
+      explain: ["“ยืนยันส่งมอบ” คือจุดที่ของออกจากชั้นต้นทางจริง เรียกรถ/รถมารับยังไม่ตัดยอด ควรกดเมื่อของขึ้นรถแล้วเท่านั้น", "“Confirm handover” is when goods leave the source's shelf; calling/arrival don't move stock — press it only once goods are on the truck.", "「确认交付」才是货离开调出方货架的时点；叫车/车到不扣库存 — 货上车后再点。"],
+    },
+    {
+      q: ["ใบส่ง SN 111, 222, 333 แต่กล่องที่ปลายทางได้มี 111, 222, 999 ระบบจะทำอย่างไรเมื่อสแกนครบแล้วกด “ยืนยันรับเข้า”", "The transfer shipped SN 111, 222, 333 but the box holds 111, 222, 999. What happens after scanning all and pressing “Confirm receive”?", "调拨单发出 SN 111、222、333，箱内却是 111、222、999。扫完点「确认入库」后会怎样？"],
+      choices: [
+        ["ใช้ 999 แทน 333 ให้อัตโนมัติ ใบเสร็จสิ้น", "999 replaces 333 automatically; the transfer completes", "自动用 999 顶替 333，单据完成"],
+        ["ไม่ให้รับจนกว่าจะตรงทั้งหมด", "Receiving is blocked until everything matches", "全部一致前不能收货"],
+        ["รับ 111, 222 เข้าพร้อมขาย · 999 เข้าพักตรวจ + เปิดเคส · 333 ค้างติดตาม · ใบเป็น “รับไม่ครบ”", "111, 222 become sellable · 999 goes to quarantine + a case · 333 is tracked as missing · the transfer is “Partial”", "111、222 入可售 · 999 进暂扣并开案 · 333 作为缺少跟踪 · 单据为「部分接收」"],
+        ["ทั้ง 3 เครื่องเข้าพักตรวจ", "All 3 go to quarantine", "3 台全部暂扣"],
+      ],
+      answer: 2,
+      explain: ["ระบบเทียบทีละ SN และไม่ “แทนค่า” — เครื่องแปลกปลอมอาจเป็นของสาขาอื่น จึงพักไว้ตรวจที่มา ส่วนเครื่องที่ขาดเปิดตามแยกกัน", "Matching is per SN with no “substitution” — a stranger may belong to another branch, so it's quarantined while its origin is checked; the missing unit is chased separately.", "逐个 SN 比对，绝不「顶替」— 陌生设备可能属于其他门店，故暂扣查来源；缺少的另行跟踪。"],
+    },
+    {
+      q: ["รับไม่ครบ 1 เครื่อง ต้นทางยืนยันว่าส่งไปกล่องเดียวและไม่มีของตามมาแล้ว ปลายทางควรทำอย่างไรต่อ", "One unit is short. The source confirms it was a single box and nothing else is coming. What should the destination do?", "少收 1 台，调出方确认只发了一箱且不会再有货。调入方应怎么做？"],
+      choices: [
+        ["กด “ปิดรับ (ยอมรับส่วนขาด)” แล้วตามเคส “ขาด” ต่อจนหัวหน้าตัดสิน", "Press “Close with shortage”, then follow the “Missing” case until a supervisor decides", "点「结单·接受缺量」，再跟进「缺」案直到主管裁定"],
+        ["ปรับสต๊อกลบเอง 1 เครื่อง", "Adjust stock down by 1 yourself", "自行库存调减 1 台"],
+        ["ปล่อยใบไว้ “รับไม่ครบ” ไปเรื่อย ๆ", "Leave it “Partial” indefinitely", "一直保持「部分接收」"],
+        ["กด “โอนกลับ” ทั้งใบ", "Press “Reverse” for the whole transfer", "整单点「退回」"],
+      ],
+      answer: 0,
+      explain: ["ปิดรับทำให้ใบจบและเปิดเคสขาดราย SN แต่ยังไม่ตัดยอด — ยอดค้างเป็นกำลังส่งออก+จองที่ต้นทางจนหัวหน้าเลือก พบที่ต้นทาง/ส่งทดแทน/ยืนยันสูญหาย", "Closing ends the transfer and opens per-SN missing cases without writing anything off — the shortfall stays outbound+reserved at the source until a supervisor picks found / replacement / lost.", "结单会结束单据并按 SN 开缺货案，但不核销 — 缺量在调出方保持出库在途+预留，直到主管选择找到/补发/确认丢失。"],
+    },
+    {
+      q: ["เครื่องที่ส่งคืนไปถึงต้นทาง และต้นทางสแกนรับคืนแล้ว เครื่องนี้ขายได้ทันทีหรือไม่", "A returned unit reached the source and was scanned back in. Can it be sold right away?", "退回的设备已到调出方并扫描收回，能立即销售吗？"],
+      choices: [
+        ["ได้ทันที เพราะรับคืนแล้ว", "Yes, it's been received", "可以，已收回"],
+        ["ได้ ถ้าเป็นสินค้าไม่มี SN", "Yes, if it's non-serial", "无 SN 商品可以"],
+        ["ไม่ได้ ต้องรอปลายทางยืนยันอีกครั้ง", "No, the destination must confirm again", "不行，需调入方再次确认"],
+        ["ไม่ได้ อยู่ “พักตรวจ” จนหัวหน้าตรวจสภาพแล้วกด “ปล่อยขาย”", "No — it's quarantined until a supervisor inspects and presses “Release”", "不行 — 处于「暂扣」，直到主管检查后点「放行」"],
+      ],
+      answer: 3,
+      explain: ["ของคืนเข้าพักตรวจเสมอ ไม่ขายอัตโนมัติ หัวหน้าเลือก ปล่อยขาย / ส่งซ่อม / ตัดจำหน่าย แล้วใบส่งคืนจึงปิดงาน", "Returned goods always land in quarantine and are never auto-sellable; a supervisor picks Release / Repair / Dispose, then the return doc closes.", "退回货物一律进入暂扣、不自动可售；主管选择放行/维修/报废后退回单才结案。"],
+    },
+    {
+      q: ["ใบโอนสถานะ “แพ็ค/สแกนออกแล้ว” ปลายทางโทรมาบอกว่าไม่ต้องการแล้ว ทำอย่างไรถูก", "A transfer is “Packed” and the destination calls to say they no longer want it. What's correct?", "调拨单状态为「已打包」，调入方来电说不要了。正确做法？"],
+      choices: [
+        ["ต้นทางกด “ยกเลิกใบ”", "The source presses “Cancel”", "调出方点「取消单」"],
+        ["ผู้อนุมัติกด “ปฏิเสธ”", "The approver presses “Reject”", "审批人点「拒绝」"],
+        ["ยกเลิกไม่ได้แล้ว — ส่งตามปกติ ให้ปลายทางรับเข้าแล้ว “โอนกลับ”", "Cancel is no longer possible — ship as normal; the destination receives, then “Reverses”", "已无法取消 — 照常发货，调入方收货后「退回」"],
+        ["ลบ SN ออกจากใบ", "Remove the SNs from the transfer", "从单中删除 SN"],
+      ],
+      answer: 2,
+      explain: ["หลังยืนยันสแกนออก SN ถูกล็อกกับการส่งแล้ว ปุ่มยกเลิกจึงหายไป ทางเดียวคือรับเข้าแล้วโอนกลับเป็นใบใหม่", "After scan-out the SNs are locked to the shipment and Cancel disappears; the only route is receive, then reverse as a new transfer.", "确认出库后 SN 已锁定，取消按钮消失；唯一办法是收货后以新单退回。"],
+    },
+    {
+      q: ["ระบบยังไม่มีใบโอนเลย แต่พนักงานใหม่อยากฝึกขั้นขอสินค้า ทำได้แค่ไหนโดยไม่สร้างข้อมูลจริง", "There are no transfers yet but a new hire wants to practise requesting. How far can they go without creating real data?", "系统还没有调拨单，新员工想练习申请。在不产生真实数据的情况下能做到哪一步？"],
+      choices: [
+        ["ทำไม่ได้เลยจนกว่าจะมีใบโอน", "Nothing until transfers exist", "有调拨单前什么都做不了"],
+        ["เปิด “ขอสินค้าเข้า” ค้นสินค้า เลือกสาขา ใส่จำนวนได้ครบ แล้วกด “ยกเลิก” แทน “ส่งคำขอ”", "Open “Request stock”, search, pick a branch, enter a qty — then press “Cancel” instead of “Send request”", "打开「申请调入」，搜索、选门店、填数量 — 然后点「取消」而非「发送申请」"],
+        ["ส่งคำขอจริงแล้วค่อยลบในฐานข้อมูล", "Send a real request, then delete it in the database", "发送真实申请后在数据库删除"],
+        ["ต้องสร้างใบแล้วให้ต้นทางปฏิเสธทุกครั้ง", "Must create one and have the source reject it each time", "必须建单再让调出方拒绝"],
+      ],
+      answer: 1,
+      explain: ["ฟอร์มขอสินค้าใช้สต๊อกจริงของสาขา จึงฝึกได้แม้ไม่มีใบโอน — ปุ่มที่สร้างข้อมูลจริงคือ “ส่งคำขอ” เท่านั้น ส่วนขั้นหลังจากนั้นดูจากตัวอย่างหน้าจอในคู่มือ", "The request form reads real branch stock, so it works with no transfers — only “Send request” creates data; later stages are shown by the guide's sample screens.", "申请表单读取门店真实库存，因此没有调拨单也能练 — 只有「发送申请」会生成数据；之后的阶段可看指南中的示例界面。"],
+    },
+  ],
+  "tf-roles-status": [
+    {
+      q: ["สาขาต้นทางตั้งสายอนุมัติไว้ 2 คน (หัวหน้า A และ B) ผู้จัดการสาขาอื่นที่มีสิทธิ์อนุมัติแต่ไม่อยู่ในรายชื่อ จะอนุมัติใบนี้ได้หรือไม่", "The source branch's approval line lists 2 people (Supervisors A and B). A manager from another branch has the approve right but isn't listed. Can they approve?", "调出门店审批链设了 2 人（主管 A、B）。另一门店有审批权但不在名单中的店长能否审批此单？"],
+      choices: [
+        ["ได้ เพราะมีสิทธิ์อนุมัติ", "Yes, they have the approve right", "可以，有审批权"],
+        ["ได้ ถ้าเป็นสาขาปลายทาง", "Yes, if they're the destination", "若是调入方可以"],
+        ["ได้ทุกคนในบริษัท", "Anyone in the company can", "公司里任何人都可以"],
+        ["ไม่ได้ — เมื่อตั้งสายไว้ อนุมัติได้เฉพาะคนในรายชื่อ (และเจ้าของ/ผู้ดูแลสูงสุด)", "No — once a line is set, only the listed people (plus owners/super-admins) can approve", "不可以 — 设了审批链后，仅名单中的人（及老板/超级管理员）可审批"],
+      ],
+      answer: 3,
+      explain: ["สายอนุมัติของสาขาต้นทางมีผลเหนือสิทธิ์ทั่วไป ถ้าไม่ตั้งสาย จึงใช้สิทธิ์อนุมัติ + ขอบเขตสาขาต้นทาง", "The source branch's approval line overrides the general right; only when no line is set does the approve right + source-branch scope apply.", "调出门店审批链优先于一般权限；只有未设审批链时才按审批权 + 调出门店范围判断。"],
+    },
+    {
+      q: ["หัวหน้า A อยู่ในสายอนุมัติของสาขา A และเปิดใบด้วย “ขอโอน” ส่งของจากสาขา A ไปสาขา B ใบจะเริ่มที่สถานะไหน", "Supervisor A is in Branch A's approval line and creates a “Request transfer” from A to B. Which status does it start in?", "主管 A 在门店 A 的审批链中，用「申请调拨」建了 A → B 的单。单据从哪个状态开始？"],
+      choices: [
+        ["รออนุมัติ", "Awaiting approval", "待审批"],
+        ["อนุมัติแล้ว — อนุมัติอัตโนมัติเพราะคนเปิดเป็นผู้อนุมัติของต้นทาง", "Approved — auto-approved because the creator approves for the source", "已批准 — 建单人是调出方审批人，自动批准"],
+        ["ระหว่างทาง", "In transit", "运输中"],
+        ["ร่าง", "Draft", "草稿"],
+      ],
+      answer: 1,
+      explain: ["“ขอโอน” โดยผู้อนุมัติของต้นทางจะข้ามขั้นรออนุมัติ — แต่ “ขอสินค้าเข้า” จะรออนุมัติเสมอ", "A “Request transfer” by a source approver skips the approval wait — but “Request stock” always waits for approval.", "调出方审批人用「申请调拨」会跳过待审批 —「申请调入」则始终需等待审批。"],
+    },
+    {
+      q: ["ใบโอนสถานะ “รับไม่ครบ” รอของรอบสอง พนักงานปลายทางหาใบนี้ไม่เจอใน “รอฉันทำ” ควรไปดูที่ไหน", "A “Partial” transfer is waiting for a second round, and the destination clerk can't find it in “My queue”. Where should they look?", "「部分接收」的单在等第二批，调入方员工在「待我处理」里找不到。该去哪里找？"],
+      choices: [
+        ["กลุ่ม “มีปัญหา”", "The “Issues” filter", "「异常」"],
+        ["กลุ่ม “เสร็จแล้ว”", "The “Done” filter", "「完成」"],
+        ["ต้องให้ต้นทางส่งใบใหม่", "The source must send a new transfer", "需调出方重新发单"],
+        ["ใบหายไปแล้ว", "It's gone", "单据已消失"],
+      ],
+      answer: 0,
+      explain: ["“รอฉันทำ” นับเฉพาะรออนุมัติ/รอสแกนออก-ส่ง/ระหว่างทาง ส่วนรับไม่ครบถูกจัดไว้ใน “มีปัญหา” (หรือ “ทั้งหมด”)", "“My queue” only counts awaiting approval / scan-out-ship / in transit; partial transfers are grouped under “Issues” (or “All”).", "「待我处理」只含待审批/待出库发货/运输中；部分接收归入「异常」（或「全部」）。"],
+    },
+    {
+      q: ["ใบไหน “ยังยกเลิกได้” โดยฝั่งต้นทาง", "Which transfer can still be cancelled by the source?", "以下哪张单调出方仍可取消？"],
+      choices: [
+        ["แพ็ค/สแกนออกแล้ว", "Packed", "已打包"],
+        ["ระหว่างทาง", "In transit", "运输中"],
+        ["อนุมัติแล้ว (ยังไม่สแกนออก)", "Approved (not yet scanned out)", "已批准（尚未出库）"],
+        ["รับไม่ครบ", "Partial", "部分接收"],
+      ],
+      answer: 2,
+      explain: ["ยกเลิกได้เฉพาะหลังอนุมัติแต่ก่อนสแกนออก (ก่อนหน้านั้นใช้ปฏิเสธ) หลังสแกนออกต้องรับเข้าแล้วโอนกลับ", "Cancel only works after approval and before scan-out (before that, use Reject); after scan-out, receive then reverse.", "只有批准后、出库前可取消（之前用拒绝）；出库后需先收货再退回。"],
+    },
+    {
+      q: ["หัวหน้ารายงานเจ้าของว่า “ใบ TF นี้ของมาครบแล้ว” แต่ป้ายสถานะเป็นสีส้ม “ปิดรับโดยมีส่วนขาด” รายงานนี้ถูกหรือไม่", "A supervisor tells the owner “this TF arrived in full”, but its tag is orange “Closed with shortage”. Is the report right?", "主管向老板汇报「这张 TF 已全部到齐」，但标签是橙色「结单·有缺量」。汇报对吗？"],
+      choices: [
+        ["ถูก เพราะใบปิดแล้ว", "Yes, the transfer is closed", "对，单已结"],
+        ["ผิด — ใบปิดแล้วแต่มีของที่ไม่มาถึง และเคสขาดยังต้องตามจนตัดสิน", "Wrong — it's closed but some goods never arrived, and the missing case still needs a decision", "错 — 单已结但有货未到，缺货案仍需裁定"],
+        ["ถูก ถ้าไม่มีป้ายแดง", "Yes, if there's no red tag", "没有红色标签就对"],
+        ["ผิด เพราะใบยังไม่ได้อนุมัติ", "Wrong, it isn't approved yet", "错，因为还未审批"],
+      ],
+      answer: 1,
+      explain: ["“เสร็จสิ้น · รับครบ” (เขียว) เท่านั้นที่แปลว่ามาครบ สีส้มคือปิดรับพร้อมส่วนขาด ซึ่งยังมีเคสค้าง", "Only green “Completed · full” means everything arrived; orange means closed with a shortage that still has an open case.", "只有绿色「已完成·齐」表示全部到齐；橙色表示带缺量结单，仍有未结案件。"],
+    },
+    {
+      q: ["เจ้าของถามว่าหูฟัง 3 เครื่องในใบที่ “ระหว่างทาง” ตอนนี้นับอยู่ที่ไหนในสต๊อก ตอบอย่างไรถูก", "The owner asks where 3 earbuds on an “In transit” transfer are counted right now. What's the right answer?", "老板问「运输中」单上的 3 台耳机现在计在库存哪里。正确回答？"],
+      choices: [
+        ["อยู่ในพร้อมขายของปลายทางแล้ว", "Already in the destination's sellable stock", "已在调入方可售"],
+        ["หายจากระบบชั่วคราว", "Temporarily gone from the system", "暂时从系统消失"],
+        ["ยังพร้อมขายที่ต้นทาง", "Still sellable at the source", "仍在调出方可售"],
+        ["“กำลังส่งออก” ที่ต้นทาง (ยังจองไว้) จนกว่าปลายทางจะยืนยันรับเข้า", "“Outbound” at the source (still reserved) until the destination confirms receipt", "调出方的「出库在途」（仍预留），直到调入方确认入库"],
+      ],
+      answer: 3,
+      explain: ["หลังส่งมอบ ของย้ายจากบนชั้นไปเป็นกำลังส่งออก (On the Way Out) ที่ต้นทาง และเข้าพร้อมขายปลายทางตอนรับเข้าเท่านั้น — ดูได้ในกล่อง “มอนิเตอร์สต๊อก”", "After handover goods move from on-hand to outbound (On the Way Out) at the source, and become sellable at the destination only on receipt — see the “Stock monitor” box.", "交付后货物在调出方由在库转为出库在途，只有收货时才进入调入方可售 — 可在「库存监控」查看。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงสถานะของเคสผลต่างที่ส่งคืนต้นทาง จากเริ่มจนจบ", "Order the statuses of a discrepancy case that is returned to the source", "按顺序排列一个退回调出方的差异案件状态"],
+      items: [
+        ["รอตรวจสอบ — เปิดเคสตอนรับ", "Reviewing — case opened at receipt", "待核 — 收货时开案"],
+        ["กำลังส่งคืน — มีใบส่งคืนผูกอยู่", "Returning — a return doc is attached", "退回中 — 已关联退回单"],
+        ["ต้นทางรับคืน → พักตรวจ", "Source receives it back → quarantine", "调出方收回 → 暂扣"],
+        ["แก้ไขแล้ว — หัวหน้าเลือกผลตรวจ ใบส่งคืนปิดงาน", "Resolved — supervisor picks the outcome; return doc closed", "已处理 — 主管选择检查结果，退回单结案"],
+      ],
+      explain: ["สถานะผลต่างแยกจากสถานะใบโอน ใบอาจปิดรับแล้ว แต่เคสยังเดินต่อจนแก้ไขแล้ว และระหว่างนั้นใบอยู่ในกลุ่ม “มีปัญหา”", "Discrepancy status is separate from the transfer's: the transfer may be closed while the case keeps moving to Resolved, staying under “Issues” meanwhile.", "差异状态独立于调拨单状态：单可能已结，但案件继续推进到已处理，期间单据一直在「异常」。"],
+    },
+  ],
 };
 
 // ยอดขาย & รายงาน (ข้อสอบหลักของบท sales-/report-* อยู่ใน core.ts — ที่นี่คือข้อเพิ่ม)

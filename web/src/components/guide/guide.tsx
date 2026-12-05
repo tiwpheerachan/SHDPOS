@@ -9,7 +9,7 @@
 // =====================================================================
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX, Gauge, ChevronDown } from "lucide-react";
+import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX, Gauge, ChevronDown, Play, BookOpenText, Hand, FlaskConical } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can, type PermissionKey } from "@/lib/permissions";
@@ -19,6 +19,7 @@ import { GROUP_LABEL, type GuideTopic, type T3 } from "@/lib/guide/types";
 import { useLearning, reportProgress, topicStatus } from "@/lib/guide/learning";
 import { QuizModal } from "@/components/guide/quiz";
 import { DEMOS } from "@/components/guide/demos";
+import { enterSandbox, exitSandbox, setSandboxMessage, useSandbox } from "@/lib/guide/sandbox";
 import { speakGuideStep, stopVoice, voiceFor, onVoicesReady, useVoiceState } from "@/lib/guide/voice";
 import { PracticeModal } from "@/components/guide/practice/shell";
 import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
@@ -216,8 +217,12 @@ function GuideTour() {
   const tx = useT3();
   const router = useRouter();
   const pathname = usePathname();
-  const { topicId, step, go, stop, setPicker, voice, setVoice, rate, setRate } = useGuide();
-  const { locale } = useI18n();
+  const { topicId, step, go, stop, setPicker, voice, setVoice, rate, setRate, mode, setMode } = useGuide();
+  const { locale, setLocale } = useI18n();
+  const practice = mode === "practice";
+  // โหมดพาทำ: เปิด sandbox ตลอดที่คู่มือเปิดอยู่ · ปิดคู่มือ/สลับเป็นอธิบาย = ปิด sandbox
+  useEffect(() => { setSandboxMessage(L("โหมดพาทำ: ระบบจำลองให้ดู — ไม่ได้บันทึกจริง ✓", "Practice mode: simulated — nothing was really saved ✓", "练习模式：仅模拟 — 未真正保存 ✓")); if (practice) enterSandbox(); else exitSandbox(); }, [practice, L]);
+  useEffect(() => () => exitSandbox(), []);
   const [hasVoice, setHasVoice] = useState(true);
   const topic = topicById(topicId!)!;
   const s = topic.steps[Math.min(step, topic.steps.length - 1)];
@@ -263,6 +268,7 @@ function GuideTour() {
   const Demo = s.demo ? DEMOS[s.demo] : undefined;
   const showDemo = !!Demo && (!s.target || missing || demoOpen);
   const fieldOf = useCallback((): HTMLInputElement | HTMLTextAreaElement | null => { const el = elRef.current; if (!el) return null; return (el.matches("input,textarea") ? el : el.querySelector("input:not([type=checkbox]):not([type=radio]),textarea")) as HTMLInputElement | HTMLTextAreaElement | null; }, []);
+  const exampleText = s.expect?.example == null ? "" : typeof s.expect.example === "string" ? s.expect.example : tx(s.expect.example);
   const checkVal = useCallback((v: string) => {
     const e = s.expect ?? {}; let ok = v.trim().length >= (e.minLength ?? 1);
     if (ok && e.pattern) { try { ok = new RegExp(e.pattern, "i").test(v); } catch { /* pattern เสีย = ไม่ตรวจ */ } }
@@ -278,7 +284,7 @@ function GuideTour() {
     f.addEventListener("input", h); return () => f.removeEventListener("input", h);
   }, [s, !!rect, fieldOf, checkVal]); // eslint-disable-line react-hooks/exhaustive-deps
   const fillExample = () => {
-    const f = fieldOf(); const ex = s.expect?.example; if (!f || !ex) return;
+    const f = fieldOf(); const ex = exampleText; if (!f || !ex) return;
     const proto = f instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(f, ex);
     f.dispatchEvent(new Event("input", { bubbles: true })); f.focus();
@@ -293,7 +299,15 @@ function GuideTour() {
     return () => el.removeEventListener("click", h);
   }, [s, rect, step, last, go, finish]);
 
-  const next = useCallback(() => (last ? finish() : go(step + 1)), [last, step, go, finish]);
+  const advance = useCallback(() => (last ? finish() : go(step + 1)), [last, step, go, finish]);
+  // ถัดไป: ขั้นฝึกกรอกที่ยังไม่กรอก → โหมดพาทำใส่ตัวอย่างให้เห็นก่อนแล้วค่อยไปต่อ (ไม่บังคับให้พิมพ์เอง)
+  const [autoFilling, setAutoFilling] = useState(false);
+  const next = useCallback(() => {
+    if (practice && s.action === "input" && rect && exampleText && !typed?.ok && fieldOf()) { setAutoFilling(true); fillExample(); setTimeout(() => { setAutoFilling(false); advance(); }, 900); return; }
+    advance();
+  }, [practice, s.action, rect, exampleText, typed?.ok, fieldOf, advance]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ขั้นกดปุ่ม: โหมดพาทำกด "ทำให้ดู" ได้ (ปลอดภัยเพราะไม่บันทึกจริง)
+  const doIt = () => { const el = elRef.current; if (!el) return; const b = (el.matches("button,a,[role=button],[role=tab]") ? el : el.querySelector("button,a,[role=button],[role=tab]")) as HTMLElement | null; (b ?? el).click(); };
   // โหมดลำโพง: อ่านหัวข้อ + คำอธิบาย + เคล็ดลับของขั้นนี้ ด้วยเสียงของเครื่อง (ฟรี ไม่เรียก AI)
   const readStep = useCallback(() => {
     const text = [tx(s.title), tx(s.body), s.tip ? `${L("เคล็ดลับ", "Tip", "提示")}: ${tx(s.tip)}` : ""].filter(Boolean).join(". ");
@@ -332,6 +346,7 @@ function GuideTour() {
 
   return (
     <div className="fixed inset-0 z-[95] pointer-events-none" aria-live="polite">
+      {practice ? <SandboxBanner onExit={() => setMode("explain")} /> : null}
       {rect ? (
         <div className="absolute rounded-xl transition-all duration-300 ease-out" style={{ left: rect.x - pad, top: rect.y - pad, width: rect.w + pad * 2, height: rect.h + pad * 2, boxShadow: "0 0 0 9999px rgba(15,23,42,.55)" }}>
           <div className="absolute inset-0 rounded-xl ring-2 ring-white/90" />
@@ -343,19 +358,21 @@ function GuideTour() {
           <span className="text-[11px] font-semibold text-brand tnum">{L(`ขั้นที่ ${step + 1} / ${topic.steps.length}`, `Step ${step + 1} of ${topic.steps.length}`, `第 ${step + 1} / ${topic.steps.length} 步`)}</span>
           <span className="text-[11px] text-muted truncate flex-1">· {tx(topic.title)}</span>
           <VoiceToggle on={voice} onToggle={() => { if (voice) { setVoice(false); stopVoice(); } else { setVoice(true); } }} />
+          <LangPills locale={locale} onPick={(l) => setLocale(l)} />
 
           <button onClick={() => stop()} className="p-1 -mr-1 rounded-lg hover:bg-surface2 text-muted" title={L("ออกจากคู่มือ (Esc)", "Exit guide (Esc)", "退出指南 (Esc)")}><X size={15} /></button>
         </div>
+        <ModeSwitch mode={mode} onMode={setMode} />
         <div className="px-4 mt-1.5 flex gap-1">{topic.steps.map((_, i) => <button key={i} onClick={() => go(i)} className={`h-1.5 flex-1 rounded-full transition-colors ${i < step ? "bg-brand/50" : i === step ? "bg-brand" : "bg-surface2"}`} aria-label={`${i + 1}`} />)}</div>
         <div className="px-4 pt-3 pb-1">
           <p className="text-[15.5px] font-bold leading-snug flex items-start gap-2"><span className="h-6 min-w-6 px-1.5 rounded-full bg-brand text-white text-[12px] grid place-items-center tnum mt-[1px]">{step + 1}</span><span>{tx(s.title)}</span></p>
           <p className="mt-2 text-[13px] leading-relaxed text-ink/85 whitespace-pre-line">{tx(s.body)}</p>
           {s.tip ? <p className="mt-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 px-3 py-2 text-[12px] leading-relaxed flex gap-2"><Lightbulb size={14} className="text-amber-500 shrink-0 mt-0.5" /><span>{tx(s.tip)}</span></p> : null}
-          {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}</p> : null}
+          {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium flex items-center gap-2 flex-wrap">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}{practice ? <button onClick={doIt} className="h-6 px-2 rounded-lg bg-brand/10 text-brand text-[11px] font-semibold inline-flex items-center gap-1"><Play size={11} />{L("ทำให้ดู", "Show me", "演示")}</button> : null}</p> : null}
           {s.action === "input" && rect ? (
             <div className={`mt-2.5 rounded-xl border px-3 py-2 text-[12px] ${typed?.ok ? "border-ok/40 bg-ok/8 text-ok" : "border-brand/30 bg-brand/[0.05]"}`}>
-              <p className="font-medium">{typed?.ok ? L("✓ ถูกต้อง — กดถัดไปได้เลย", "✓ Looks right — press Next", "✓ 正确 — 可点下一步") : L("⌨️ ลองพิมพ์ในช่องที่ไฮไลต์", "⌨️ Try typing in the highlighted field", "⌨️ 试着在高亮处输入")}</p>
-              {s.expect?.example && !typed?.ok ? <p className="mt-1 text-muted">{L("ตัวอย่าง", "Example", "示例")}: <span className="font-mono text-ink">{s.expect.example}</span> <button onClick={fillExample} className="ml-1 text-brand underline">{L("ใส่ตัวอย่างให้", "Fill it in", "填入示例")}</button></p> : null}
+              <p className="font-medium">{typed?.ok ? L("✓ ถูกต้อง — กดถัดไปได้เลย", "✓ Looks right — press Next", "✓ 正确 — 可点下一步") : (autoFilling ? L("✍️ กำลังใส่ตัวอย่างให้ดู…", "✍️ Filling in the example…", "✍️ 正在填入示例…") : L("⌨️ ลองพิมพ์ในช่องที่ไฮไลต์ (ไม่บังคับ — กดถัดไปแล้วระบบใส่ตัวอย่างให้)", "⌨️ Try typing in the highlighted field (optional — press Next and we'll fill it)", "⌨️ 可在高亮处输入（非必填 — 点下一步自动填入）"))}</p>
+              {s.expect?.example && !typed?.ok ? <p className="mt-1 text-muted">{L("ตัวอย่าง", "Example", "示例")}: <span className="font-mono text-ink">{exampleText}</span> <button onClick={fillExample} className="ml-1 text-brand underline">{L("ใส่ตัวอย่างให้", "Fill it in", "填入示例")}</button></p> : null}
               {typed && !typed.ok && typed.value ? <p className="mt-1 text-warn">{L("ยังไม่ครบตามที่บอก ลองดูตัวอย่างอีกครั้ง", "Not quite — check the example", "还不完整，请参考示例")}</p> : null}
             </div>) : null}
           {voice && !hasVoice ? <p className="mt-2 text-[11.5px] text-warn">{L("เครื่องนี้ยังไม่มีเสียงอ่านภาษานี้ — ใช้ Chrome หรือเพิ่มเสียงภาษาในตั้งค่าเครื่อง (iPhone: การตั้งค่า › การช่วยการเข้าถึง › เนื้อหาที่พูด)", "No voice for this language on this device — use Chrome or add a voice in system settings", "本设备暂无此语言语音 — 请用 Chrome 或在系统设置中添加语音")}</p> : null}
@@ -432,5 +449,43 @@ function VoiceBar({ rate, onRate, onReplay }: { rate: number; onRate: (r: number
               </button>))}
           </div>) : null}
       </div>
+    </div>);
+}
+
+
+// ── โหมด: อธิบาย / พาทำ (ไม่บันทึกจริง) ─ สลับได้ทุกขั้น ─────────────────────────
+function ModeSwitch({ mode, onMode }: { mode: "explain" | "practice"; onMode: (m: "explain" | "practice") => void }) {
+  const { L } = useI18n();
+  const opt = (m: "explain" | "practice", icon: React.ReactNode, label: string, hint: string) => (
+    <button onClick={() => onMode(m)} title={hint} aria-pressed={mode === m}
+      className={`flex-1 h-7 rounded-lg text-[11.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${mode === m ? (m === "practice" ? "bg-emerald-500 text-white shadow-sm" : "bg-surface text-brand shadow-sm") : "text-muted hover:text-ink"}`}>{icon}{label}</button>);
+  return (
+    <div className="mx-4 mt-2 p-0.5 rounded-xl bg-surface2 flex gap-0.5" data-guide="guide-mode">
+      {opt("explain", <BookOpenText size={13} />, L("อธิบาย", "Explain", "讲解"), L("อ่านทีละขั้น ชี้ให้ดูว่าอะไรอยู่ตรงไหน", "Read step by step with highlights", "逐步讲解并高亮"))}
+      {opt("practice", <Hand size={13} />, L("พาทำ (ไม่บันทึกจริง)", "Practice (not saved)", "实操（不保存）"), L("ลองกด/กรอกบนหน้าจริงได้เลย ระบบจำลองให้ ไม่มีอะไรถูกบันทึก", "Click and type on the real page — simulated, nothing is saved", "在真实页面操作 — 仅模拟，不会保存"))}
+    </div>);
+}
+/** เปลี่ยนภาษาระหว่างเรียนได้ทันที */
+function LangPills({ locale, onPick }: { locale: string; onPick: (l: "th" | "en" | "zh") => void }) {
+  return (
+    <span className="inline-flex rounded-lg bg-surface2 p-0.5" data-guide="guide-lang">
+      {(["th", "en", "zh"] as const).map((l) => (
+        <button key={l} onClick={() => onPick(l)} aria-pressed={locale === l} className={`h-6 px-1.5 rounded-md text-[10.5px] font-semibold ${locale === l ? "bg-surface text-brand shadow-sm" : "text-muted hover:text-ink"}`}>{l === "th" ? "ไทย" : l === "en" ? "EN" : "中"}</button>))}
+    </span>);
+}
+/** แถบบนจอขณะอยู่โหมดพาทำ + แจ้งทุกครั้งที่ระบบกันการบันทึก */
+function SandboxBanner({ onExit }: { onExit: () => void }) {
+  const { L } = useI18n();
+  const { hits, last } = useSandbox();
+  const [flash, setFlash] = useState(false);
+  useEffect(() => { if (!last) return; setFlash(true); const t = setTimeout(() => setFlash(false), 3200); return () => clearTimeout(t); }, [last]);
+  return (
+    <div className="absolute top-3 left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-1.5 z-10">
+      <div className="h-9 pl-3 pr-1.5 rounded-full bg-emerald-600 text-white shadow-lg flex items-center gap-2 text-[12px] font-semibold">
+        <FlaskConical size={14} />{L("โหมดพาทำ — ลองได้เต็มที่ ไม่มีอะไรถูกบันทึกจริง", "Practice mode — try anything, nothing is really saved", "练习模式 — 随意操作，不会真正保存")}
+        {hits ? <span className="px-1.5 rounded-full bg-white/20 text-[10.5px] tnum">{L(`จำลองแล้ว ${hits} ครั้ง`, `${hits} simulated`, `已模拟 ${hits} 次`)}</span> : null}
+        <button onClick={onExit} className="h-6 px-2 rounded-full bg-white/15 hover:bg-white/25 text-[11px]">{L("ออกจากโหมดนี้", "Exit", "退出")}</button>
+      </div>
+      {flash ? <div className="rounded-xl bg-surface border border-emerald-300 shadow-lg px-3 py-2 text-[12px] text-emerald-700 max-w-[360px] text-center">✓ {L("จำลองการบันทึกเรียบร้อย — ในการใช้งานจริงข้อมูลจะถูกบันทึกตอนกดปุ่มนี้", "Save simulated — in real use, this button saves the data", "已模拟保存 — 实际使用时按此按钮即保存")}</div> : null}
     </div>);
 }

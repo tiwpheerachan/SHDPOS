@@ -24,7 +24,7 @@ export type GuideStep = {
    *  ใช้สอนขั้นที่ต้องมีข้อมูล (เช่น ใบโอนที่รอรับ) ให้เห็นภาพแม้ระบบยังว่าง */
   demo?: string;
   /** เงื่อนไขของขั้นฝึกพิมพ์: pattern = regex (ไม่สนตัวพิมพ์) · minLength · example = ตัวอย่างที่ให้ลองพิมพ์ (แสดงในกล่อง + ปุ่ม "ใส่ตัวอย่าง") */
-  expect?: { pattern?: string; minLength?: number; example?: string };
+  expect?: { pattern?: string; minLength?: number; example?: string | T3 };
 };
 
 export type GuideTopic = {

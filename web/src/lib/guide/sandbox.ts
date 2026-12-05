@@ -1,0 +1,72 @@
+// โหมด "พาทำ" (sandbox) — ผู้เรียนกด/กรอกบนหน้าจริงได้ทุกอย่าง แต่ "ไม่มีอะไรถูกบันทึกจริง"
+//   กันทุกทางที่แอปบันทึกข้อมูล:
+//   1) fetch ไป /api/* ที่ไม่ใช่ GET (ยกเว้นเส้นทางอ่าน/คู่มือ)            → ตอบกลับว่า "จำลอง ไม่บันทึกจริง"
+//   2) fetch ไป Supabase REST ที่ไม่ใช่ GET (insert/update/delete) และ rpc ที่ไม่ใช่ฟังก์ชันอ่าน → เช่นเดียวกัน
+//   3) ฐานข้อมูลในเครื่อง (Dexie) ตารางข้อมูลงาน + คิวส่งขึ้นเซิร์ฟเวอร์       → ยกเลิกการเขียน (ไม่มีอะไรค้างไปซิงก์ทีหลัง)
+//   รายการที่ไม่รู้จัก = กันไว้ก่อน (ปลอดภัยกว่าปล่อย)
+import { create } from "zustand";
+import { db } from "@/lib/offline/db";
+
+type Hit = { at: number; what: string };
+export const useSandbox = create<{ on: boolean; hits: number; last: Hit | null }>(() => ({ on: false, hits: 0, last: null }));
+export const isSandbox = () => useSandbox.getState().on;
+
+let msg = "โหมดพาทำ: ระบบจำลองให้ดู — ไม่ได้บันทึกจริง";
+/** ข้อความแจ้งตามภาษาปัจจุบัน (ตั้งจากคอมโพเนนต์) */
+export function setSandboxMessage(m: string) { msg = m; }
+
+export class SandboxBlocked extends Error {
+  code = "SANDBOX";
+  constructor() { super(msg); this.name = "SandboxBlocked"; }
+}
+const hit = (what: string) => useSandbox.setState((s) => ({ hits: s.hits + 1, last: { at: Date.now(), what } }));
+
+// ── 1+2) fetch ────────────────────────────────────────────────
+// rpc ที่เป็น "อ่านอย่างเดียว" (ผ่านได้) — ชื่ออื่นทั้งหมดถูกกัน
+const READ_RPC = /(_overview|_calc|_insights|_drill|_stats|_list|_visible|_sales|_reminders|_people|_validate_coupon|_ledger|_daily|_history|_summary|_lookup_order|_login_by_pin|_search|_acl|_page|_positions|_all|_report|_capacity|_detail|_group|_wallet|_expiring|_tier|_bills)$/;
+// /api ที่ไม่ใช่ GET แต่ไม่บันทึกข้อมูลงาน (คู่มือ/AI/ล็อกอิน/ค้นหา/พรีวิว)
+const API_PASS = /^\/api\/(guide|ai|dev|auth|me|img)(\/|$)|\/(query|search|preview|report|lookup)(\/|$|\?)/;
+
+function blockedFetch(url: URL, method: string): boolean {
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return false;
+  if (url.origin === location.origin && url.pathname.startsWith("/api/")) return !API_PASS.test(url.pathname);
+  if (/\/rest\/v1\//.test(url.pathname)) {
+    const rpc = url.pathname.match(/\/rest\/v1\/rpc\/([a-z0-9_]+)/i)?.[1];
+    return rpc ? !READ_RPC.test(rpc) : true;
+  }
+  if (/\/storage\/v1\/object\//.test(url.pathname)) return true; // อัปโหลดไฟล์
+  return false;
+}
+
+let installed = false;
+function install() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+  const orig = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (isSandbox()) {
+      try {
+        const req = input instanceof Request ? input : null;
+        const url = new URL(req ? req.url : String(input), location.href);
+        const method = (init?.method ?? req?.method ?? "GET").toUpperCase();
+        if (blockedFetch(url, method)) {
+          hit(`${method} ${url.pathname.replace(/^\/rest\/v1\//, "")}`);
+          // รูปแบบที่ทั้ง /api (error) และ PostgREST (message/code) แสดงผลได้
+          return new Response(JSON.stringify({ ok: false, sandbox: true, error: msg, message: msg, code: "SANDBOX", hint: null, details: null }), { status: 423, headers: { "Content-Type": "application/json" } });
+        }
+      } catch { /* url แปลก = ปล่อยผ่านแบบเดิม */ }
+    }
+    return orig(input as RequestInfo, init);
+  };
+  // ── 3) Dexie: ตารางข้อมูลงาน + คิวซิงก์ (ตารางแคชแคตตาล็อก/ตั้งค่าไม่กัน ไม่งั้นโหลดข้อมูลไม่ได้)
+  try {
+    const d = db();
+    for (const t of [d.orders, d.returns, d.quotations, d.transfers, d.shifts, d.approvals, d.audit, d.pending, d.holds, d.stock_counts]) {
+      const guard = () => { if (isSandbox()) { hit(`local:${t.name}`); throw new SandboxBlocked(); } };
+      t.hook("creating", guard); t.hook("updating", guard); t.hook("deleting", guard);
+    }
+  } catch { /* ไม่มี IndexedDB (เช่นโหมดส่วนตัวบางเบราว์เซอร์) */ }
+}
+
+export function enterSandbox() { install(); if (!isSandbox()) useSandbox.setState({ on: true, hits: 0, last: null }); }
+export function exitSandbox() { useSandbox.setState({ on: false }); }
