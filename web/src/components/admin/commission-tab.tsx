@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
 import { bkkEndExclusive, bkkStart, toBkkYmd } from "@/lib/pricing/rules";
 import { downloadExcel } from "@/lib/export";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Ref = { id: string; name: string };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };
@@ -76,6 +77,7 @@ export function CommissionTab({ products, brands, categories, branches, canManag
         <button onClick={() => shift(1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronRight size={15} /></button>
         <div className="ml-auto flex gap-2">
           {people.length ? <Button variant="ghost" onClick={exportXls}><FileDown size={14} />Excel</Button> : null}
+          {people.length ? <OpenInSheetButton size="sm" from={exportXls} /> : null}
           {canManage ? <Button variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("ตั้งกฎค่าคอม", "New commission rule", "新建佣金规则")}</Button> : null}
         </div>
       </div>

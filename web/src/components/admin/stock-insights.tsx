@@ -18,6 +18,7 @@ import { StockAdvice } from "@/components/admin/stock-advice";
 import { StockSerials } from "@/components/admin/stock-serials";
 import { CostImportDrawer } from "@/components/admin/cost-import-drawer";
 import { PageViews } from "@/components/admin/page-views";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Daily = { day: string; qty_in: number; qty_out: number; by_type: Record<string, number>; closing_qty: number; closing_value: number | null };
 type Overview = { cost: boolean; days: number; kpi: Record<string, number>; daily: Daily[]; byType: Record<string, number>; topOut: Top[]; topIn: Top[]; integrity: { rows: number; mismatch: number; unknown: number } };
@@ -94,6 +95,7 @@ export function StockOverview({ branch, days, onOpenLedger, onTrace, tick }: { b
     return { day: fmtDay(x.day, locale === "th"), in: inn, out: -out, closing: Number(x.closing_qty), raw: bt };
   });
   const types = Object.entries(d.byType).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const xlsDaily = () => downloadExcel(stampFilename("stock-daily"), [{ key: "day", label: L("วันที่", "Date", "日期") }, { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "closing_qty", label: L("คงเหลือสิ้นวัน", "Closing on-hand", "日末库存") }, ...(d.cost ? [{ key: "closing_value", label: L("มูลค่าสิ้นวัน", "Closing value", "日末价值") }] : []), { key: "t", label: L("แยกประเภท", "By type", "按类型"), map: (r: Daily) => Object.entries(r.by_type ?? {}).map(([t, q]) => `${T[t]?.label ?? t} ${q}`).join(" · ") }], d.daily);
   return (
     <div className="space-y-4">
       <IntegrityBanner i={d.integrity} />
@@ -112,8 +114,9 @@ export function StockOverview({ branch, days, onOpenLedger, onTrace, tick }: { b
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <p className="text-[14px] font-semibold mr-auto">{L(`ยอดคงเหลือ และเข้า-ออกรายวัน (${days} วัน)`, `On-hand & daily in/out (${days} days)`, `库存与每日进出（${days}天）`)}</p>
           {busy ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
-          <button onClick={() => downloadExcel(stampFilename("stock-daily"), [{ key: "day", label: L("วันที่", "Date", "日期") }, { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "closing_qty", label: L("คงเหลือสิ้นวัน", "Closing on-hand", "日末库存") }, ...(d.cost ? [{ key: "closing_value", label: L("มูลค่าสิ้นวัน", "Closing value", "日末价值") }] : []), { key: "t", label: L("แยกประเภท", "By type", "按类型"), map: (r: Daily) => Object.entries(r.by_type ?? {}).map(([t, q]) => `${T[t]?.label ?? t} ${q}`).join(" · ") }], d.daily)}
+          <button onClick={xlsDaily}
             className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Download size={12} />Excel</button>
+          <OpenInSheetButton size="xs" from={xlsDaily} disabled={!d.daily.length} title={L("สต๊อกรายวัน", "Stock by day", "每日库存")} />
           <label className="text-[12px] text-muted inline-flex items-center gap-1.5"><input type="checkbox" checked={noAdj} onChange={(e) => setNoAdj(e.target.checked)} className="accent-[#132436]" />{L("ไม่รวมการปรับยอด (ดูเฉพาะเข้า-ออกจริง)", "Hide adjustments (real flow only)", "隐藏调整")}</label>
         </div>
         <div className="h-[300px]">
@@ -166,10 +169,11 @@ export function StockBranches({ days, onPick, tick }: { days: number; onPick: (i
   const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
   const max = Math.max(1, ...d.rows.map((r) => r.on_hand));
   const th = "px-3 py-2 text-[11.5px] font-semibold text-left whitespace-nowrap";
+  const xlsBranches = () => downloadExcel(stampFilename("stock-branches"), [{ key: "code", label: L("สาขา", "Branch", "门店") }, { key: "name", label: L("ชื่อ", "Name", "名称") }, { key: "skus", label: "SKU" }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") }, ...(d.cost ? [{ key: "value", label: L("มูลค่า", "Value", "价值") }] : []), { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "out", label: L("หมด", "Out", "缺货") }, { key: "low", label: L("ใกล้หมด", "Low", "低") }, { key: "last_move", label: L("เคลื่อนไหวล่าสุด", "Last movement", "最近变动") }, { key: "mismatch", label: L("สมุดไม่ตรง", "Ledger mismatches", "不符") }], d.rows);
   return (
     <div className="space-y-2">
-    <div className="flex justify-end"><button onClick={() => downloadExcel(stampFilename("stock-branches"), [{ key: "code", label: L("สาขา", "Branch", "门店") }, { key: "name", label: L("ชื่อ", "Name", "名称") }, { key: "skus", label: "SKU" }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") }, ...(d.cost ? [{ key: "value", label: L("มูลค่า", "Value", "价值") }] : []), { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "out", label: L("หมด", "Out", "缺货") }, { key: "low", label: L("ใกล้หมด", "Low", "低") }, { key: "last_move", label: L("เคลื่อนไหวล่าสุด", "Last movement", "最近变动") }, { key: "mismatch", label: L("สมุดไม่ตรง", "Ledger mismatches", "不符") }], d.rows)}
-      className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Download size={12} />Excel</button></div>
+    <div className="flex justify-end"><button onClick={xlsBranches}
+      className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Download size={12} />Excel</button><OpenInSheetButton size="xs" className="ml-2 h-8 px-2.5 rounded-lg border border-line bg-surface text-[12px] inline-flex items-center gap-1 hover:bg-surface2 disabled:opacity-40" from={xlsBranches} disabled={!d.rows.length} title={L("สต๊อกรายสาขา", "Stock by branch", "门店库存")} /></div>
     <div data-guide="stock-branch-table" className={`${card} overflow-auto`}>
       <table className="w-full text-[12.5px]">
         <thead className="bg-brand text-white"><tr>
@@ -225,7 +229,8 @@ export function StockLedger({ branch, branchesById, initial, tick }: { branch: s
         <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(0); }} className={inp} /><span className="text-muted">–</span><input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(0); }} className={inp} />
         {product ? <span className="h-8 px-3 rounded-full bg-brand text-white text-[12px] inline-flex items-center gap-1.5"><Package size={12} /><span className="max-w-[260px] truncate">{product.label}</span><button onClick={() => setProduct(null)}><X size={12} /></button></span> : null}
         <span className="ml-auto inline-flex items-center gap-2 text-[12px] text-muted">{busy ? <Loader2 size={13} className="animate-spin" /> : null}{d ? L(`${formatInt(Number(d.total))} รายการ`, `${formatInt(Number(d.total))} entries`, `${formatInt(Number(d.total))} 条`) : ""}
-          <button onClick={exportXls} disabled={!d?.rows.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button></span>
+          <button onClick={exportXls} disabled={!d?.rows.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+          <OpenInSheetButton size="sm" from={exportXls} disabled={!d?.rows.length} title={L("สมุดสต๊อก", "Stock ledger", "库存台账")} /></span>
       </div>
       <div data-guide="stock-ledger-types" className="flex flex-wrap gap-1.5">
         {Object.entries(T).map(([k, v]) => { const on = types.includes(k); return (

@@ -40,7 +40,7 @@ export const BASIC: GuideTopic[] = [
       {
         target: "guide-button",
         title: ["ปุ่มคู่มือ", "Guide button", "指南按钮"],
-        body: ["กดปุ่มนี้เมื่อไหร่ก็ได้ เพื่อเลือกเรื่องที่อยากเรียน เช่น เพิ่มสินค้า แชร์รายงาน โอนสินค้า\nจุดสีม่วงกระพริบ = หน้านี้มีคู่มือที่ยังไม่เคยเปิด", "Press this anytime to pick something to learn — add a product, share a report, transfer stock…\nA blinking purple dot = this page has guides you haven't opened.", "随时点击，选择想学的内容 — 添加商品、分享报表、调拨…\n紫色闪烁点 = 本页有未查看的指南。"],
+        body: ["กดปุ่มนี้เมื่อไหร่ก็ได้ เพื่อเลือกเรื่องที่อยากเรียน เช่น เพิ่มสินค้า แชร์รายงาน โอนสินค้า\nจุดสีม่วงกระพริบ = หน้านี้มีคู่มือที่ยังไม่เคยเปิด\nแผงรายการคู่มือขยายได้: ลากขอบซ้ายของแผง หรือกดปุ่มขยายมุมขวาบน (กว้างพอจะเรียงเป็น 2–3 คอลัมน์ · ดับเบิลคลิกขอบ = ขนาดเดิม)", "Press this anytime to pick something to learn — add a product, share a report, transfer stock…\nA blinking purple dot = this page has guides you haven't opened.\nThe guide panel is resizable: drag its left edge or use the expand button (wide = 2–3 columns · double-click the edge to reset).", "随时点击，选择想学的内容 — 添加商品、分享报表、调拨…\n紫色闪烁点 = 本页有未查看的指南。\n指南面板可调宽：拖动左边缘或点展开按钮（够宽时 2–3 列 · 双击边缘还原）。"],
       },
       {
         target: "guide-mode",

@@ -14,6 +14,7 @@ import { SkuImage } from "@/components/sku-image";
 import { DocLink } from "@/components/admin/doc-link";
 import { BillDrawer } from "@/components/admin/bill-drawer";
 import type { TraceTarget } from "@/components/admin/stock-trace-drawer";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type PRow = { product_id: string; sku: string; name: string; image_url: string | null; brand: string; track_serial: boolean; on_hand: number; available: number; quarantine: number; stock_branches: { id: string; code: string; qty: number }[]; total: number; in_stock: number; reserved: number; defective: number; sold: number; transferred: number; returned: number; here: number; diff: number; branches: string[]; last_move: string | null };
 type Sn = { serial_no: string; status: string; received_at: string | null; age_days: number | null; sold_at: string | null; order_no: string | null; updated_at: string; note: string | null };
@@ -62,6 +63,7 @@ function ProductTable({ branch, tick, onOpen }: { branch: string; tick: number; 
         <div data-guide="stock-sn-chips" className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">{chip("has", L("มีของ", "In stock", "有货"), all.filter((r) => r.on_hand > 0).length)}{chip("sn", L("มี SN", "Serialized", "有SN"), all.filter((r) => r.track_serial).length)}{chip("gap", L("SN ไม่เท่ายอด", "Serial mismatch", "SN不符"), all.filter((r) => r.diff !== 0).length)}{chip("sold", L("มี SN ขายแล้ว", "Has sold serials", "有售出"), all.filter((r) => r.sold > 0).length)}{chip("q", L("มีพักตรวจ", "Quarantined", "暂扣"), all.filter((r) => r.quarantine > 0).length)}{chip("out", L("ไม่มีของ", "No stock", "无货"), all.filter((r) => r.on_hand <= 0).length)}{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}</div>
         {!d ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
         <button onClick={xls} disabled={!sorted.length} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+        <OpenInSheetButton size="sm" from={xls} disabled={!sorted.length} title={L("สินค้าและ SN", "Products & serials", "商品与SN")} />
       </div>
       <p className="text-[12px] text-muted">{L("กดที่สินค้าเพื่อดูแยกรายสาขา และ SN ทุกตัว (อยู่ไหน · สถานะ · ขายเมื่อ · บิล)", "Click a product for its branch breakdown and every serial", "点击商品查看各店与全部SN")}</p>
       <div data-guide="stock-sn-products" className="rounded-2xl border border-line bg-surface overflow-auto max-h-[68vh]">
@@ -166,6 +168,7 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
         {!rows ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
         <span className="ml-auto flex flex-wrap gap-1.5">
           <button onClick={xls} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+          <OpenInSheetButton size="sm" from={xls} disabled={!sorted.length} title={`SN ${p.sku}`} />
           <button data-guide="stock-sn-print" onClick={printSheet} disabled={!sorted.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Printer size={13} />{L("พิมพ์ใบนับ", "Print count sheet", "打印盘点单")}</button>
           <button data-guide="stock-sn-count" onClick={() => void openCount()} disabled={!canCount || working} title={canCount ? undefined : L("เลือกสาขาก่อน", "Pick a branch first", "先选门店")} className="h-9 px-3 rounded-xl bg-brand text-white text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40">{working ? <Loader2 size={13} className="animate-spin" /> : <ClipboardList size={13} />}{L("สร้างใบนับ SN", "Open serial count", "创建盘点")}</button>
         </span>

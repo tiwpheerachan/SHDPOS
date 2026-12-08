@@ -57,6 +57,11 @@ export const LEARNING: GuideTopic[] = [
         tip: ["เรื่องที่ % ยังไม่เต็ม กดเรียนต่อได้เลย — เรียนซ้ำบทที่จบแล้วก็ได้ ไม่ทำให้คะแนนหาย", "Chapters below 100% can be resumed anytime — re-learning a finished one never erases your score.", "未达 100% 的章节可随时继续 — 重学已完成章节也不会清除成绩。"],
       },
       {
+        title: ["ดูว่าตอบถูก/ผิดข้อไหน", "See which answers were right or wrong", "查看哪些题答对/答错"],
+        body: ["ส่งคำตอบแล้วจะเห็นแถบเลขข้อ: สีเขียว = ถูก · สีแดง = ผิด · สีส้ม = ข้อเขียนรอหัวหน้าตรวจ กดเลขข้อเพื่อเลื่อนไปดูข้อนั้น\nแต่ละข้อแสดงตัวเลือกที่คุณตอบ (ขีดฆ่าสีแดงถ้าผิด) คำตอบที่ถูก (สีเขียว) และคำอธิบาย ติ๊ก \"ดูเฉพาะข้อที่ผิด\" เพื่อทบทวนเร็ว ๆ\nดูย้อนหลังได้: ที่การ์ดบทในหน้า \"การเรียนของฉัน\" กด \"ดูว่าตอบถูก/ผิดข้อไหน\" แล้วเลือกครั้งที่สอบจากรายการด้านบน", "After submitting you get a numbered strip: green = right, red = wrong, orange = written answer awaiting grading. Tap a number to jump to it.\nEach question shows your pick (red strike-through if wrong), the correct answer (green) and the explanation. Tick \"Wrong only\" for a quick review.\nLater: on the chapter card in \"My learning\" press \"See right/wrong answers\" and choose an attempt from the list at the top.", "提交后显示题号条：绿 = 对、红 = 错、橙 = 问答待批，点题号跳到该题。\n每题显示你的选择（错则红色删除线）、正确答案（绿）与解析，勾选「只看错题」快速复习。\n日后可在「我的学习」章节卡点「查看对错」，并在顶部选择第几次测验。"],
+        tip: ["ทบทวนเฉพาะข้อที่ผิดก่อนสอบใหม่ — ส่วนใหญ่ผ่านในครั้งถัดไป · หัวหน้าเปิดดูเฉลยของลูกทีมได้จากประวัติการสอบในหน้าความคืบหน้าทีม", "Review only the wrong ones before retrying — most people pass next time · leaders can open a member's review from their attempt history in Team progress.", "重考前只复习错题，多数人下次即可通过 · 组长可在团队进度的测验记录中查看成员解析。"],
+      },
+      {
         title: ["แชร์คะแนน", "Share your score", "分享成绩"],
         body: ["หลังสอบ กด \"แชร์คะแนน\" จะได้ลิงก์ใบผลสอบ เปิดได้โดยไม่ต้องล็อกอิน แสดงชื่อ บท คะแนน และผ่าน/ไม่ผ่าน (ไม่แสดงคำตอบ)", "After a quiz, press \"Share score\" to copy a result-card link anyone can open — name, chapter, score and pass/fail (no answers).", "测验后点击「分享成绩」复制成绩卡链接，无需登录即可打开（不显示答案）。"],
         tip: ["ใบผลสอบไม่แสดงคำตอบ ส่งให้หัวหน้าหรือ HR ได้สบายใจ", "The result page never shows answers — safe to send to your lead or HR.", "成绩页不显示答案 — 可放心发给组长或 HR。"],

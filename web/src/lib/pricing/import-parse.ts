@@ -102,7 +102,7 @@ export function parseRounding(raw: unknown): Rounding | null {
 
 // หัวคอลัมน์ → ช่องข้อมูล (ไทย/อังกฤษ/รูปแบบที่ลูกทีมพิมพ์เอง)
 export type ColKey = "sku" | "name" | "new_list" | "special" | "start" | "end" | "branches" | "type" | "promo" | "rounding";
-const HEADERS: [ColKey, RegExp][] = [
+export const HEADERS: [ColKey, RegExp][] = [
   ["sku", /^(sku|รหัสสินค้า|รหัส|item ?code|product ?code|商品编码|编码)$/i],
   ["new_list", /ราคาหลักใหม่|new ?list|list ?price ?new|ราคาตั้งใหม่|ราคาป้ายใหม่|新标价/i],
   ["special", /ราคาพิเศษ|ส่วนลด|special|discount|promo ?price|ราคาโปร|ราคาช่วง|特价|折扣/i],

@@ -33,6 +33,7 @@ import { BorderBeam } from "@/components/ui/border-beam";
 import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
 import { ShareCenter } from "@/components/admin/share-center";
 import { downloadExcel } from "@/lib/export";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 import { addTask } from "@/lib/ai/tasks";
 import type { StockLevel } from "@/lib/types";
 
@@ -213,8 +214,8 @@ export default function AiAssistantPage() {
   const setGlobals = (fs: Filter[]) => dash && setDash({ ...dash, filters: fs });
   const addGlobals = (fs: Filter[]) => setGlobals([...globals.filter((g) => !fs.some((f) => f.field === g.field && f.bucket === g.bucket)), ...fs]);
 
-  function exportExcel() {
-    if (!dash) return;
+  function excelData() {
+    if (!dash) return null;
     const rows: { card: string; group: string; measure: string; value: string }[] = [];
     for (const w of dash.widgets) {
       const c = computeWidget(w, byId.get(w.query.dataset), globals);
@@ -222,7 +223,11 @@ export default function AiAssistantPage() {
       const dims = c.cur.columns.filter((x) => x.kind === "dim"), ms = c.cur.columns.filter((x) => x.kind === "measure");
       for (const r of c.cur.rows) for (const m of ms) rows.push({ card: w.title, group: dims.map((d) => dimLabel(r[d.key])).join(" · ") || L("รวม", "Total", "合计"), measure: m.label, value: String(r[m.key] ?? "") });
     }
-    downloadExcel(`${(dashName || "dashboard").replace(/[\\/:*?"<>|]/g, "-")}.xls`, [{ key: "card", label: L("การ์ด", "Card", "卡片") }, { key: "group", label: L("กลุ่ม", "Group", "分组") }, { key: "measure", label: L("ตัวชี้วัด", "Measure", "指标") }, { key: "value", label: L("ค่า", "Value", "数值") }], rows, dashName);
+    return { title: dashName || dash.title, columns: [{ key: "card", label: L("การ์ด", "Card", "卡片") }, { key: "group", label: L("กลุ่ม", "Group", "分组") }, { key: "measure", label: L("ตัวชี้วัด", "Measure", "指标") }, { key: "value", label: L("ค่า", "Value", "数值") }], rows };
+  }
+  function exportExcel() {
+    const x = excelData(); if (!x) return;
+    downloadExcel(`${(dashName || "dashboard").replace(/[\\/:*?"<>|]/g, "-")}.xls`, x.columns, x.rows, dashName);
   }
   // ภาพนิ่งสำหรับลิงก์สาธารณะ: ผลรวมของทุกการ์ด (ไม่มีข้อมูลรายแถว)
   const snapshot = () => (dash ? { name: dashName || dash.title, spec: dash, results: Object.fromEntries(dash.widgets.map((w) => [w.id, computeWidget(w, byId.get(w.query.dataset), globals)])) } : null);
@@ -385,6 +390,7 @@ export default function AiAssistantPage() {
             <button data-guide="ai-undo" onClick={undo} disabled={h.i <= 0} title={L("ย้อนกลับ", "Undo", "撤销")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Undo2 size={15} /></button>
             <button onClick={redo} disabled={h.i >= h.list.length - 1} title={L("ทำซ้ำ", "Redo", "重做")} className="h-9 w-9 grid place-items-center rounded-xl border border-line disabled:opacity-40"><Redo2 size={15} /></button>
             <button data-guide="ai-excel" onClick={exportExcel} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><FileDown size={14} />Excel</button>
+            <OpenInSheetButton size="sm" source="/admin/insights" build={excelData} />
             <button data-guide="ai-share" onClick={() => void openShare()} className="h-9 px-3 rounded-xl border border-line text-sm inline-flex items-center gap-1.5"><Share2 size={14} />{L("แชร์", "Share", "共享")}</button>
             <button data-guide="ai-save" onClick={() => void save()} className="h-9 px-3.5 rounded-xl bg-ink text-surface text-sm inline-flex items-center gap-1.5"><Save size={14} />{savedId ? L("บันทึก", "Save", "保存") : L("บันทึกแดชบอร์ด", "Save dashboard", "保存仪表盘")}</button>
             {savedId ? <button data-guide="ai-save-new" onClick={() => void save(true)} className="h-9 px-3 rounded-xl border border-line text-sm">{L("บันทึกเป็นอันใหม่", "Save as new", "另存为")}</button> : null}

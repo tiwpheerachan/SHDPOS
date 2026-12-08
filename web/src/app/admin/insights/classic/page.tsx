@@ -27,7 +27,8 @@ import { listTasks, addTask, type Task, type TaskPriority } from "@/lib/ai/tasks
 import { analyzeStock, type StockRow } from "@/lib/ai/stock";
 import { StockDrawer } from "@/components/admin/stock-drawer";
 import { dashboardShareUrl, dashboardFromHash } from "@/lib/ai/share";
-import { exportExcel } from "@/lib/ai/export-excel";
+import { exportExcel, dashboardSheet } from "@/lib/ai/export-excel";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
 import { applySheetView } from "@/components/admin/sales-sheet";
 import { applyOrderFilters } from "@/lib/analytics";
@@ -407,6 +408,7 @@ export default function AdminInsightsPage() {
                   <span className="w-px h-6 bg-line mx-0.5" />
                   <ToolBtn onClick={() => setBuilderOpen(true)} icon={<BarChart3 size={14} />} label={L("สร้างกราฟ", "New chart", "建图")} />
                   <ToolBtn onClick={onExport} icon={<Download size={14} />} label="Excel" />
+                  <OpenInSheetButton size="sm" source="/admin/insights/classic" build={() => (view ? dashboardSheet(view, data, locale) : null)} />
                   <ToolBtn onClick={onShare} icon={<Share2 size={14} />} label={L("แชร์", "Share", "分享")} />
                   <button onClick={onSave} className="h-9 px-3 rounded-xl bg-brand text-white text-sm hover:bg-brandHover inline-flex items-center gap-1.5"><Save size={14} />{L("บันทึก", "Save", "保存")}</button>
                 </div>

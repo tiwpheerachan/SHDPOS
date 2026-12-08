@@ -21,7 +21,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isSameOrigin } from "@/lib/server/same-origin";
-import { allAssignments, appliesTo, gradeAttempt, groupReport, listPeople, meets, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
+import { allAssignments, appliesTo, gradeAttempt, reviewAttempt, groupReport, listPeople, meets, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
@@ -153,12 +153,26 @@ export async function GET(req: NextRequest) {
       return reply({ items: (r.data ?? []).filter((x) => all || allowed.has(x.person_key as string)).map((x) => ({ ...x, avatar: people.get(x.person_key as string)?.avatar ?? null, title: people.get(x.person_key as string)?.title ?? null, branch: people.get(x.person_key as string)?.branch ?? "", display: people.get(x.person_key as string)?.name ?? x.person_name })) });
     }
     if (kind === "attempts") {
-      const person = (sp.get("person") ?? "").toLowerCase();
-      const allowed = scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
+      const rawP = (sp.get("person") ?? "").toLowerCase(), person = rawP === "me" ? me.key : rawP;
+      const allowed = person === me.key || scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
       if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูคนนี้" }, 403);
-      const r = await sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds,share_token").eq("person_key", person).order("created_at", { ascending: false }).limit(300);
+      const r = await sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds,share_token").eq("person_key", person).eq("kind", "quiz").order("created_at", { ascending: false }).limit(300);
+      const topicF = sp.get("topic");
+      if (topicF && r.data) r.data = r.data.filter((x) => x.topic_id === topicF);
       if (r.error) throw Error(r.error.message);
       return reply({ attempts: r.data ?? [] });
+    }
+    if (kind === "attempt_review") {
+      // เฉลยรายข้อของการสอบย้อนหลัง: เจ้าของผลสอบเอง หรือหัวหน้าที่เห็นคนนี้ (สิทธิ์เดียวกับดูประวัติ)
+      const id = sp.get("id") ?? "";
+      const own = await sb.from("guide_attempts").select("person_key").eq("id", id).maybeSingle();
+      if (!own.data) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
+      const person = own.data.person_key as string;
+      const allowed = person === me.key || scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
+      if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูผลสอบนี้" }, 403);
+      const out = await reviewAttempt(sb, id, [...new Set([...scope.memberOf, ...scope.visible])]);
+      if ("error" in out) return reply({ error: out.error }, out.status);
+      return reply(out);
     }
     if (kind === "questions") {
       const topic = sp.get("topic") ?? "";

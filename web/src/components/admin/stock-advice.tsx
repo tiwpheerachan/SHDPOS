@@ -12,6 +12,7 @@ import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { SkuImage } from "@/components/sku-image";
 import type { TraceTarget } from "@/components/admin/stock-trace-drawer";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type B = { id: string; code: string; name: string };
 type Prod = { product_id: string; sku: string; name: string; image_url: string | null };
@@ -57,6 +58,8 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
   if (err) return <p className="text-sm text-danger">{err}</p>;
   if (!d) return <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /></div>;
   const a = d.anomalies;
+  const xlsRestock = () => xls("stock-restock", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "to", label: L("สาขา", "Branch", "门店"), map: ((r: Reorder) => r.to.code) as never }, { key: "avail", label: L("พร้อมขาย", "Available", "可售") }, { key: "per_day", label: L("ขาย/วัน", "Per day", "日销") }, { key: "cover_days", label: L("พอขาย (วัน)", "Cover (days)", "可售天数") }, { key: "need", label: L("ควรเติม", "Need", "需补") }, { key: "from", label: L("ต้นทางแนะนำ", "Suggested source", "建议来源"), map: ((r: Reorder) => r.from?.code ?? "") as never }, { key: "qty", label: L("จำนวนแนะนำ", "Suggested qty", "建议数量") }], d.reorder);
+  const xlsAged = () => xls("stock-aged", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "from", label: L("สาขา", "Branch", "门店"), map: ((r: Aged) => r.from.code) as never }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "oldest_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "per_day_here", label: L("ขาย/วัน ที่นี่", "Per day here", "本店日销") }, { key: "to", label: L("แนะนำโอนไป", "Move to", "建议调往"), map: ((r: Aged) => r.to?.code ?? "") as never }, { key: "qty", label: L("จำนวน", "Qty", "数量") }], d.aged);
   return (
     <div className="space-y-4">
       <div data-guide="stock-advice-rules" className={`${card} px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]`}>
@@ -73,7 +76,8 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
       <section data-guide="stock-advice-restock" className={`${card} overflow-hidden`}>
         <div className="px-4 py-2.5 border-b border-line flex items-center gap-2"><PackagePlus size={16} className="text-brand" />
           <p className="text-[14px] font-semibold mr-auto">{L(`แนะนำเติมของ — ขายได้อีกไม่ถึง ${cover} วัน (${d.reorder.length})`, `Restock — under ${cover} days of cover (${d.reorder.length})`, `建议补货（${d.reorder.length}）`)}</p>
-          <button disabled={!d.reorder.length} onClick={() => xls("stock-restock", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "to", label: L("สาขา", "Branch", "门店"), map: ((r: Reorder) => r.to.code) as never }, { key: "avail", label: L("พร้อมขาย", "Available", "可售") }, { key: "per_day", label: L("ขาย/วัน", "Per day", "日销") }, { key: "cover_days", label: L("พอขาย (วัน)", "Cover (days)", "可售天数") }, { key: "need", label: L("ควรเติม", "Need", "需补") }, { key: "from", label: L("ต้นทางแนะนำ", "Suggested source", "建议来源"), map: ((r: Reorder) => r.from?.code ?? "") as never }, { key: "qty", label: L("จำนวนแนะนำ", "Suggested qty", "建议数量") }], d.reorder)} className={`${btn} border border-line disabled:opacity-40`}><Download size={12} />Excel</button></div>
+          <button disabled={!d.reorder.length} onClick={xlsRestock} className={`${btn} border border-line disabled:opacity-40`}><Download size={12} />Excel</button>
+          <OpenInSheetButton size="xs" from={xlsRestock} disabled={!d.reorder.length} title={L("ควรเติมสต๊อก", "Restock suggestions", "补货建议")} /></div>
         {d.reorder.length ? <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-[12.5px]">
           <thead className="bg-surface2/70 text-[11px] text-muted"><tr>{[L("สินค้า", "Product", "商品"), L("สาขา", "Branch", "门店"), L("พร้อมขาย", "Avail.", "可售"), L("ขาย/วัน", "Per day", "日销"), L("พอขายอีก", "Cover", "可售"), L("ควรเติม", "Need", "需补"), L("ดึงจาก", "From", "来源"), ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${i >= 2 && i <= 5 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line/60">{d.reorder.map((r, i) => (
@@ -90,7 +94,8 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
       <section data-guide="stock-advice-aged" className={`${card} overflow-hidden`}>
         <div className="px-4 py-2.5 border-b border-line flex items-center gap-2"><Hourglass size={16} className="text-warn" />
           <p className="text-[14px] font-semibold mr-auto">{L(`ของค้าง — อยู่เกิน ${age} วันและขายช้า (${d.aged.length})`, `Aged stock — over ${age} days, slow (${d.aged.length})`, `滞留库存（${d.aged.length}）`)}</p>
-          <button disabled={!d.aged.length} onClick={() => xls("stock-aged", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "from", label: L("สาขา", "Branch", "门店"), map: ((r: Aged) => r.from.code) as never }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "oldest_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "per_day_here", label: L("ขาย/วัน ที่นี่", "Per day here", "本店日销") }, { key: "to", label: L("แนะนำโอนไป", "Move to", "建议调往"), map: ((r: Aged) => r.to?.code ?? "") as never }, { key: "qty", label: L("จำนวน", "Qty", "数量") }], d.aged)} className={`${btn} border border-line disabled:opacity-40`}><Download size={12} />Excel</button></div>
+          <button disabled={!d.aged.length} onClick={xlsAged} className={`${btn} border border-line disabled:opacity-40`}><Download size={12} />Excel</button>
+          <OpenInSheetButton size="xs" from={xlsAged} disabled={!d.aged.length} title={L("สต๊อกค้างนาน", "Aged stock", "滞销库存")} /></div>
         {d.aged.length ? <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-[12.5px]">
           <thead className="bg-surface2/70 text-[11px] text-muted"><tr>{[L("สินค้า", "Product", "商品"), L("อยู่ที่", "At", "所在"), L("คงเหลือ", "On hand", "在库"), L("อายุ", "Age", "库龄"), L("ขาย/วัน ที่นี่", "Per day here", "本店日销"), L("แนะนำ", "Suggestion", "建议"), ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${i >= 2 && i <= 4 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line/60">{d.aged.map((r, i) => (

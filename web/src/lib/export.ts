@@ -3,9 +3,21 @@
 //   เปิดใน Excel/Sheets ได้ รองรับภาษาไทย (BOM) · ไม่ต้องลง library
 // =====================================================================
 
+// ── จับชุดข้อมูลของ downloadExcel โดยไม่ดาวน์โหลด (ใช้กับ "เปิดใน Excel ของแอป" ให้ได้คอลัมน์/แถว/ค่าชุดเดียวกับไฟล์ทุกประการ) ──
+export type CapturedExcel = { filename: string; columns: ExcelCol<unknown>[]; rows: unknown[]; title?: string };
+let capturing: ((x: CapturedExcel) => void) | null = null;
+/** เรียกฟังก์ชันส่งออกเดิม (ที่เรียก downloadExcel แบบ synchronous) แล้วคืนข้อมูลที่จะถูกดาวน์โหลด — ไม่สร้างไฟล์ */
+export function captureExcel(run: () => unknown): CapturedExcel | null {
+  let got: CapturedExcel | null = null;
+  capturing = (x) => { if (!got) got = x; };
+  try { run(); } finally { capturing = null; }
+  return got;
+}
+
 export function exportCsv(filename: string, rows: Record<string, unknown>[], headers?: string[]): void {
   if (!rows.length) return;
   const cols = headers ?? Object.keys(rows[0]);
+  if (capturing) { capturing({ filename, columns: cols.map((c) => ({ key: c, label: c })), rows }); return; }
   const esc = (v: unknown) => {
     const s = v == null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -32,6 +44,7 @@ export interface ExcelCol<T> { key: string; label: string; map?: (row: T) => str
 const escHtml = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function downloadExcel<T>(filename: string, columns: ExcelCol<T>[], rows: T[], title?: string): void {
+  if (capturing) { capturing({ filename, columns: columns as ExcelCol<unknown>[], rows: rows as unknown[], title }); return; }
   const cell = (r: T, c: ExcelCol<T>) => c.map ? c.map(r) : (r as Record<string, unknown>)[c.key];
   const head = `<tr>${columns.map((c) => `<th style="background:#132436;color:#fff;padding:6px 10px;text-align:left">${escHtml(c.label)}</th>`).join("")}</tr>`;
   const body = rows.map((r, i) => `<tr style="background:${i % 2 ? "#f7f8fa" : "#fff"}">${columns.map((c) => `<td style="padding:5px 10px;border:1px solid #e5e7eb">${escHtml(cell(r, c))}</td>`).join("")}</tr>`).join("");

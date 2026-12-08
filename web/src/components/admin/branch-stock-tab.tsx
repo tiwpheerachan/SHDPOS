@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, Input, Segmented, Select, Skeleton } from "@
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import { downloadExcel } from "@/lib/export";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 interface Branch { id: string; code: string | null; name: string | null; name_th: string | null; brand_id: string | null; branch_type: string | null; province: string | null; brand_ids?: string[] }
 interface Product { id: string; sku: string; name_th: string | null; brand_id: string | null; category_id: string | null; price: number | null; is_active: boolean; track_serial: boolean; image_url: string | null }
@@ -263,6 +264,7 @@ export function BranchStockTab() {
           ]} />
           <Button size="icon" onClick={() => void load()} title={L("รีเฟรช", "Refresh", "刷新")}><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></Button>
           <Button size="sm" onClick={exportXlsx} disabled={!matrix.length}><Download size={13} />Excel</Button>
+          <OpenInSheetButton size="xs" from={exportXlsx} disabled={!matrix.length} />
         </div>
         {sel.size ? (
           <div className="w-full flex flex-wrap gap-1">

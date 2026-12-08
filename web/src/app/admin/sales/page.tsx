@@ -155,12 +155,11 @@ function AdminSalesPage() {
     return { title: `${L("รายงานยอดขาย", "Sales report", "销售报表")} ${rangeLabel}`, rows: R };
   };
 
-  function exportCsv() {
-    const head = [
+  const csvHead = () => [
       "order_no", "date", "branch", "cashier", "status", "channel",
       "subtotal", "discount", "vat", "grand_total", ...(showCost ? ["cost", "gross_profit"] : []),
     ];
-    const lines = rows.map((o) => {
+  const csvValues = (o: (typeof rows)[number]) => {
       const b = branches.find((x) => x.id === o.branch_id);
       return [
         o.order_no,
@@ -171,8 +170,13 @@ function AdminSalesPage() {
         o.channel,
         o.subtotal, o.discount_total, o.vat_amount, o.grand_total,
         ...(showCost ? [o.cost_total, o.gross_profit] : []),
-      ].join(",");
-    });
+      ];
+  };
+  // ชุดเดียวกับ CSV รายการบิล (คอลัมน์/ค่าเดียวกัน · ต้นทุนเฉพาะผู้เห็นต้นทุน) — สำหรับเปิดใน Excel ของแอป
+  const csvSheet = () => { const head = csvHead(); return { title: `${L("รายการบิล", "Bills", "单据列表")} ${rangeLabel}`, columns: head.map((k) => ({ key: k, label: k })), rows: rows.map((o) => { const v = csvValues(o); return Object.fromEntries(head.map((k, i) => [k, v[i]])) as Record<string, unknown>; }) }; };
+  function exportCsv() {
+    const head = csvHead();
+    const lines = rows.map((o) => csvValues(o).join(","));
     const csv = [head.join(","), ...lines].join("\n");
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
@@ -220,7 +224,7 @@ function AdminSalesPage() {
         <span data-guide="sales-views" className="inline-flex"><ViewsMenu report="sales" current={currentState} onApply={applyState} /></span>
         <span data-guide="sales-share" className="inline-flex"><ShareMenu canPublic={can(employee, "report.share")} teamUrl={teamUrl} snapshot={() => ({ model: overview ?? buildOv(), meta: { range: rangeLabel, filters: filterSummary, generated_at: new Date().toISOString() } })} title={() => `${L("รายงานยอดขาย", "Sales report", "销售报表")} · ${rangeLabel}${filterSummary ? ` · ${filterSummary}` : ""}`} /></span>
         <span data-guide="sales-download" className="inline-flex"><DownloadMenu target={() => reportRef.current} filename={() => `sales-${tab}-${filter.from.toISOString().slice(0, 10)}_${filter.to.toISOString().slice(0, 10)}`}
-          excel={excelRows} extra={[{ title: L("CSV รายการบิล", "Bills CSV", "单据列表 CSV"), sub: L(`${rows.length} บิลตามตัวกรอง`, `${rows.length} filtered bills`, `筛选后 ${rows.length} 张单据`), onClick: exportCsv }]} /></span>
+          excel={excelRows} extra={[{ title: L("CSV รายการบิล", "Bills CSV", "单据列表 CSV"), sub: L(`${rows.length} บิลตามตัวกรอง`, `${rows.length} filtered bills`, `筛选后 ${rows.length} 张单据`), onClick: exportCsv, sheet: csvSheet }]} /></span>
           </span>
         </>} />
       {data.error ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5 flex items-center gap-2"><AlertTriangle size={15} />{data.error}</p> : null}

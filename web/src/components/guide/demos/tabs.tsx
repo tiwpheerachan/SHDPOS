@@ -160,8 +160,9 @@ const PromoManage = () => (
   </Frame>);
 const PromoUsage = () => (
   <Frame title={<TabBar items={[["จัดการแคมเปญ", "Manage", "管理"], ["วิเคราะห์การใช้งาน", "Usage analytics", "使用分析"]]} on={1} />}>
-    <Kpis items={[[["ใช้ไป", "Used", "使用次数"], "318"], [["ส่วนลดรวม", "Total discount", "折扣合计"], "฿96,400"], [["ยอดขายที่เกิด", "Sales driven", "带动销售"], "฿1.02M", "ok"], [["ลูกค้า", "Customers", "客户"], "271"]]} />
-    <Note>{["แยกดูได้ 5 มิติ: แคมเปญ · สาขา · แบรนด์ · พนักงาน · ช่วงเวลา", "Break down by 5 dimensions: campaign · branch · brand · staff · time", "5 个维度：活动 · 门店 · 品牌 · 员工 · 时间"]}</Note>
+    <div className="flex flex-wrap items-center gap-1"><Pill tone="brand"><X t={["90 วัน", "90d", "90天"]} /></Pill><Pill><X t={["โปร ▾", "Promo ▾", "促销 ▾"]} /></Pill><Pill><X t={["สาขา ▾", "Branch ▾", "门店 ▾"]} /></Pill><Pill><X t={["แบรนด์ ▾", "Brand ▾", "品牌 ▾"]} /></Pill><Pill><X t={["พนักงาน ▾", "Staff ▾", "员工 ▾"]} /></Pill><span className="ml-auto"><Btn primary>Excel</Btn></span></div>
+    <Kpis items={[[["ใช้ไป", "Uses", "使用次数"], "318 ▲12%"], [["ส่วนลดรวม", "Total discount", "折扣合计"], "฿96,400"], [["ยอดขายที่เกิด", "Sales driven", "带动销售"], "฿1.02M", "ok"], [["เฉลี่ย/บิล", "Avg/bill", "单均"], "฿303"]]} />
+    <Note>{["ตัวกรองแถวเดียว · เทียบช่วงก่อนหน้า · แนวโน้มรายวัน · ข้อสังเกต · แยก 6 มิติ (โปร สาขา แบรนด์ พนักงาน วัน ชั่วโมง) — กดตัวเลข/แท่งเพื่อดูบิลจริงและกรองทั้งหน้า", "One-row filters · vs previous period · daily trend · observations · 6 breakdowns (promo, branch, brand, staff, weekday, hour) — click numbers/bars for the real bills and to filter the page", "单行筛选 · 对比上期 · 每日趋势 · 洞察 · 6 个维度 — 点击数字/条查看单据并筛选整页"]}</Note>
   </Frame>);
 const PromoDiscounts = () => (
   <Frame title={<X t={["ประวัติส่วนลด", "Discount history", "折扣明细"]} />}>
@@ -448,7 +449,15 @@ function PosMenu({ group }: { group: number }) {
 }
 const PosHolds = () => (
   <Frame title={<TabBar items={[["ขายก่อน · รอปิดบิล", "Sell now · close later", "先售 · 待结单"], ["พักตะกร้าทั่วไป (2)", "Held carts (2)", "挂单购物车 (2)"]]} on={1} />}>
-    <Row hl><span className="flex-1"><X t={["ตะกร้า #2 · 3 รายการ · ฿8,270", "Cart #2 · 3 items · ฿8,270", "购物车 #2 · 3 项 · ฿8,270"]} /></span><Btn primary><X t={["เรียกคืน", "Resume", "恢复"]} /></Btn></Row>
+    <div className="grid grid-cols-3 gap-1 text-[10px]">
+      <span className="rounded-md border border-line bg-surface px-1.5 py-1"><X t={["บิลที่พัก", "Held", "挂单"]} /> <b>2</b></span>
+      <span className="rounded-md border border-line bg-surface px-1.5 py-1"><X t={["มูลค่ารอขาย", "Value", "待售"]} /> <b>฿12,860</b></span>
+      <span className="rounded-md border border-danger/40 bg-surface px-1.5 py-1 text-danger"><X t={["ค้างเกิน 24 ชม.", "Over 24h", "超24小时"]} /> <b>1</b></span>
+    </div>
+    <div className="grid grid-cols-[auto_1fr_auto_auto] gap-x-2 text-[9.5px] text-muted px-2"><span><X t={["อายุ", "Age", "时长"]} /></span><span><X t={["ชื่อบิล · ขาดอะไร", "Label · missing", "名称 · 缺少"]} /></span><span><X t={["ยอด", "Total", "金额"]} /></span><span><X t={["ทำต่อ", "Next step", "下一步"]} /></span></div>
+    <Row hl><Pill tone="warn">5h</Pill><span className="flex-1 min-w-0 truncate"><X t={["ตะกร้า #2 · ยังไม่รับเงิน — รับที่หน้าขาย", "Cart #2 · not paid — pay at sell screen", "购物车 #2 · 未收款 — 在销售页收款"]} /></span><b className="text-[10.5px]">฿8,270</b><Btn primary><X t={["เรียกกลับมาขาย", "Resume sale", "恢复销售"]} /></Btn></Row>
+    <Row><Pill tone="danger">1d 2h</Pill><span className="flex-1 min-w-0 truncate"><X t={["คุณสมชาย · ยังไม่ระบุลูกค้า", "Somchai · no customer yet", "Somchai · 未指定客户"]} /></span><b className="text-[10.5px]">฿4,590</b><Btn><X t={["เรียกกลับมาขาย", "Resume sale", "恢复销售"]} /></Btn></Row>
+    <p className="text-[10px] text-muted"><X t={["ป้ายอายุ: เกิน 4 ชม. ส้ม · เกิน 24 ชม. แดง · ตะกร้าหน้าขายมีของอยู่ ปุ่มจะเปลี่ยนเป็น “ยืนยันแทนที่”", "Age chip: over 4h amber · over 24h red · if the sell cart has items the button becomes “Replace cart”", "时长标签：超过4小时橙 · 超过24小时红 · 销售页购物车有商品时按钮变为「确认替换」"]} /></p>
   </Frame>);
 
 export const TAB_DEMOS: Record<string, ComponentType> = {

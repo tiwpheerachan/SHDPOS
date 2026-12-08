@@ -8,6 +8,7 @@ import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
 import { Button, Badge, Modal, Field, Input, Select, Skeleton } from "@/components/ui";
 import { downloadExcel } from "@/lib/export";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Summary = {
   sales: { bills: number; gross: number; vat: number }; voids: { bills: number; amount: number }; returns: { count: number; amount: number };
@@ -66,8 +67,8 @@ export default function PeriodsPage() {
   const cur = data?.current;
   const curEnded = data?.periods.find((p) => p.period === period)?.ended ?? true;
 
-  function exportXls() {
-    if (!shown || !data) return;
+  function xlsData() {
+    if (!shown || !data) return null;
     const b = data.branches.find((x) => x.id === branch);
     const rows: { k: string; v: string | number }[] = [
       { k: L("สาขา", "Branch", "门店"), v: `${b?.code ?? ""} ${b?.name_th ?? b?.name ?? ""}` }, { k: L("งวด", "Period", "期间"), v: monthLabel(period) }, { k: L("สถานะ", "Status", "状态"), v: cur?.status === "closed" ? `${L("ปิดแล้ว", "Closed", "已结账")} v${cur.version}` : L("เปิด", "Open", "开启") },
@@ -81,7 +82,11 @@ export default function PeriodsPage() {
       { k: L("สต๊อกยกมา (ชิ้น)", "Opening stock (units)", "期初库存（件）"), v: Number(shown.stock.opening) }, ...Object.entries(shown.stock.by_type).map(([t, v]) => ({ k: `${L("สต๊อก", "Stock", "库存")}: ${MOVEL[t] ?? t}`, v: Number(v) })),
       { k: L("สต๊อกคงเหลือ (ชิ้น)", "Closing stock (units)", "期末库存（件）"), v: Number(shown.stock.closing) },
     ];
-    downloadExcel(`period-${b?.code ?? "branch"}-${period}${viewV ? `-v${viewV}` : ""}.xls`, [{ key: "k", label: L("รายการ", "Item", "项目") }, { key: "v", label: L("ค่า", "Value", "数值") }], rows, `${L("สรุปงวด", "Period summary", "期间汇总")} ${monthLabel(period)}`);
+    return { file: `period-${b?.code ?? "branch"}-${period}${viewV ? `-v${viewV}` : ""}.xls`, columns: [{ key: "k", label: L("รายการ", "Item", "项目") }, { key: "v", label: L("ค่า", "Value", "数值") }], rows, title: `${L("สรุปงวด", "Period summary", "期间汇总")} ${monthLabel(period)} · ${b?.code ?? ""}` };
+  }
+  function exportXls() {
+    const x = xlsData(); if (!x) return;
+    downloadExcel(x.file, x.columns, x.rows, `${L("สรุปงวด", "Period summary", "期间汇总")} ${monthLabel(period)}`);
   }
 
   if (err) return <div className="p-4 sm:p-6"><p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-3">{err}</p></div>;
@@ -127,6 +132,7 @@ export default function PeriodsPage() {
             </div>
             <div className="ml-auto flex flex-wrap gap-2">
               <Button data-guide="ops-period-excel" variant="ghost" onClick={exportXls}><FileDown size={15} /> Excel</Button>
+              <OpenInSheetButton size="sm" source="/admin/periods" build={xlsData} />
               {cur?.status !== "closed" && data.can_close ? <Button data-guide="ops-period-close-btn" variant="primary" disabled={!curEnded} title={!curEnded ? L("ปิดได้หลังสิ้นเดือน", "Can close after month end", "月末后才能结账") : undefined} onClick={() => { setText(""); setCloseOpen(true); }}><Lock size={15} /> {L("ปิดงวด", "Close period", "结账")}</Button> : null}
               {cur?.status === "closed" && data.can_reopen ? <Button data-guide="ops-period-reopen-btn" variant="soft" onClick={() => { setText(""); setReopenOpen(true); }}><LockOpen size={15} /> {L("เปิดงวดใหม่", "Reopen period", "重新开启")}</Button> : null}
             </div>

@@ -15,6 +15,7 @@ import { downloadExcel, stampFilename } from "@/lib/export";
 import { isCountedSale, saleAt, bkkDay } from "@/lib/sales-basis";
 import { pqLabel } from "@/components/admin/lark-bill-drawer";
 import type { Branch, Brand, Employee, Order } from "@/lib/types";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Line = { o: Order; day: string; qty: number; amt: number; unit: number; disc: number; impl: number; pq: string | null; person: string | null };
@@ -71,6 +72,7 @@ export function ProductSalesView({ orders, branches, brands, employees, L, local
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสินค้า / SKU", "Search product / SKU", "搜索商品/SKU")} className="w-full h-9 pl-9 pr-3 rounded-xl border border-line bg-surface text-[13px] outline-none focus:border-brand/50" /></div>
         <span className="text-[12px] text-muted">{L(`${formatInt(rows.length)} สินค้า · รวม ${formatTHB(total, false)}`, `${formatInt(rows.length)} products · ${formatTHB(total, false)}`, `${formatInt(rows.length)} 个商品 · ${formatTHB(total, false)}`)}</span>
         <button onClick={exportXls} className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 hover:border-ink/40"><Download size={13} />Excel</button>
+        <OpenInSheetButton size="sm" from={exportXls} />
       </div>
       <div className="card overflow-hidden">
         <div className="overflow-auto max-h-[70vh]">

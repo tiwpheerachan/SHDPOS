@@ -10,8 +10,9 @@ import {
   listCategories, listBrands, createCountSession, listCountSessions, saveCountSession, approveCountSession,
 } from "@/lib/data/repo";
 import type { Brand, Category, CountType, StockCountSession } from "@/lib/types";
-import { Button, Input, Select, Table, Th, Td, EmptyState, Badge, Modal, Field, Skeleton } from "@/components/ui";
-import { PosPage, TablePanel } from "@/components/pos/page-shell";
+import { Button, Input, Select, EmptyState, Badge, Modal, Field, Skeleton } from "@/components/ui";
+import { PosPage } from "@/components/pos/page-shell";
+import { StoreGrid, RowAction, type StoreCol } from "@/components/pos/transfers-grid";
 import { can } from "@/lib/permissions";
 import { isLiveMode } from "@/lib/supabase/client";
 import { CountLive } from "@/components/pos/count-live";
@@ -124,6 +125,21 @@ function LocalCountPage() {
     const s = active;
     const hideExpected = s.blind && s.status === "counting";
     const rows = q.trim() ? s.lines.filter((l) => l.sku.toLowerCase().includes(q.toLowerCase()) || l.name.toLowerCase().includes(q.toLowerCase())) : s.lines;
+    type CL = StockCountSession["lines"][number];
+    const diffOf = (l: CL) => (l.counted == null ? null : l.counted - l.expected);
+    // Blind ระหว่างนับ: ไม่มีคอลัมน์ยอดระบบ/ผลต่าง (ทั้งบนจอ ตัวกรอง และไฟล์ — ปิดดาวน์โหลดด้วย)
+    const sessCols: StoreCol<CL>[] = [
+      { key: "sku", label: "SKU", w: 150, text: (l) => l.sku, render: (l) => <span className="font-mono text-[11px] text-muted">{l.sku}</span> },
+      { key: "name", label: t.admin.products, w: 360, text: (l) => l.name },
+      ...(!hideExpected ? [{ key: "expected", label: t.inventory.expected, w: 110, type: "number" as const, right: true, text: (l: CL) => String(l.expected), total: String(rows.reduce((a, l) => a + l.expected, 0)) }] : []),
+      { key: "counted", label: t.inventory.counted, w: 130, type: "number", center: true, interactive: s.status === "counting", text: (l) => (l.counted == null ? "" : String(l.counted)), total: String(rows.reduce((a, l) => a + (l.counted ?? 0), 0)),
+        render: (l) => s.status === "counting"
+          ? <Input value={l.counted ?? ""} inputMode="numeric" onChange={(e) => setCounted(l.product_id, e.target.value)} className="!h-9 w-20 text-center tnum" />
+          : <span className="text-xs tnum font-medium">{l.counted ?? "—"}</span> },
+      ...(!hideExpected ? [{ key: "diff", label: t.inventory.difference, w: 110, type: "number" as const, right: true, text: (l: CL) => { const d = diffOf(l); return d == null ? "" : String(d); },
+        render: (l: CL) => { const d = diffOf(l); return <span className={`font-semibold ${d == null ? "text-muted" : d === 0 ? "text-ok" : d < 0 ? "text-danger" : "text-warn"}`}>{d == null ? "—" : d > 0 ? `+${d}` : d}</span>; },
+        total: String(rows.reduce((a, l) => a + (diffOf(l) ?? 0), 0)) }] : []),
+    ];
     return (
       <PosPage
         title={<span className="font-mono">{s.count_no}</span>}
@@ -143,49 +159,38 @@ function LocalCountPage() {
           </>
         }
       >
-        <div className="p-4 sm:p-6">
-          <div className="mb-3 text-xs text-muted">{typeLabel[s.type]} · {L("โซน", "Zone", "区域")} {s.zone} · {L("ต่าง", "Diff", "差异")} {diffLines.length}</div>
-          <TablePanel>
-            <Table>
-              <thead>
-                <tr>
-                  <Th>SKU</Th><Th>{t.admin.products}</Th>
-                  {!hideExpected ? <Th align="right">{t.inventory.expected}</Th> : null}
-                  <Th align="center">{t.inventory.counted}</Th>
-                  {!hideExpected ? <Th align="right">{t.inventory.difference}</Th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((l) => {
-                  const diff = l.counted == null ? null : l.counted - l.expected;
-                  const editable = s.status === "counting";
-                  return (
-                    <tr key={l.product_id} className={diff ? "bg-warn/5" : ""}>
-                      <Td className="font-mono text-[11px] text-muted">{l.sku}</Td>
-                      <Td className="text-xs">{l.name}</Td>
-                      {!hideExpected ? <Td align="right" className="text-xs tnum">{l.expected}</Td> : null}
-                      <Td align="center">
-                        {editable ? (
-                          <Input value={l.counted ?? ""} inputMode="numeric" onChange={(e) => setCounted(l.product_id, e.target.value)} className="h-8 w-20 text-center tnum" />
-                        ) : <span className="text-xs tnum font-medium">{l.counted ?? "—"}</span>}
-                      </Td>
-                      {!hideExpected ? (
-                        <Td align="right" className={`tnum font-semibold ${diff == null ? "text-muted" : diff === 0 ? "text-ok" : diff < 0 ? "text-danger" : "text-warn"}`}>
-                          {diff == null ? "—" : diff > 0 ? `+${diff}` : diff}
-                        </Td>
-                      ) : null}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          </TablePanel>
+        <div className="w-full px-4 sm:px-6 py-4 space-y-3">
+          <div className="text-xs text-muted">{typeLabel[s.type]} · {L("โซน", "Zone", "区域")} {s.zone} · {L("ต่าง", "Diff", "差异")} {hideExpected ? "—" : diffLines.length}</div>
+          <StoreGrid<StockCountSession["lines"][number]>
+            id={`pos-count-local-${hideExpected ? "blind" : "open"}`}
+            rows={rows}
+            rowKey={(l) => l.product_id}
+            cols={sessCols}
+            sortable={s.status !== "counting"}
+            rowClass={(l) => (!hideExpected && l.counted != null && l.counted !== l.expected ? (l.counted < l.expected ? "bg-danger/[0.05]" : "bg-warn/[0.06]") : "")}
+            exportName={hideExpected ? undefined : `count-${s.count_no}`}
+            exportTitle={`${s.count_no} · ${statusMeta[s.status].label}`}
+          />
         </div>
       </PosPage>
     );
   }
 
   // ===== session list view =====
+  // Blind ที่ยังนับอยู่: ไม่บอกจำนวนรายการต่าง (ผลต่างเห็นได้หลังส่งตรวจ)
+  const diffsOf = (s: StockCountSession) => (s.blind && s.status === "counting" ? null : s.lines.filter((l) => l.counted != null && l.counted !== l.expected).length);
+  const listCols: StoreCol<StockCountSession>[] = [
+    { key: "no", label: L("เลขรอบนับ", "Count No.", "盘点单号"), w: 150, text: (r) => r.count_no, render: (r) => <span className="font-mono text-[12px]">{r.count_no}{r.blind ? <EyeOff size={11} className="inline ml-1.5 text-muted" /> : null}</span> },
+    { key: "type", label: L("ประเภท", "Type", "类型"), w: 200, text: (r) => `${typeLabel[r.type]}${r.blind ? " · Blind" : ""}` },
+    { key: "zone", label: L("โซน", "Zone", "区域"), w: 130, text: (r) => r.zone },
+    { key: "progress", label: L("ความคืบหน้า", "Progress", "进度"), w: 160, type: "number", text: (r) => String(r.lines.length ? Math.round((r.lines.filter((l) => l.counted != null).length / r.lines.length) * 100) : 0),
+      render: (r) => { const done = r.lines.filter((l) => l.counted != null).length, v = r.lines.length ? Math.round((done / r.lines.length) * 100) : 0;
+        return <span className="flex items-center gap-2"><span className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><span className={`block h-full rounded-full ${v >= 100 ? "bg-ok" : "bg-brand"}`} style={{ width: `${v}%` }} /></span><span className="tnum text-[11.5px]">{done}/{r.lines.length}</span></span>; } },
+    { key: "diffs", label: L("รายการต่าง", "Diff lines", "差异行"), w: 100, type: "number", center: true, text: (r) => String(diffsOf(r) ?? ""),
+      render: (r) => { const d = diffsOf(r); return d == null ? <EyeOff size={12} className="inline text-muted" /> : d ? <span className="text-[11px] font-semibold text-warn bg-warn/12 rounded-full px-2 py-0.5">{d}</span> : <span className="text-muted/60">—</span>; } },
+    { key: "status", label: t.common.status, w: 140, text: (r) => statusMeta[r.status].label, render: (r) => <Badge tone={statusMeta[r.status].tone}>{statusMeta[r.status].label}</Badge> },
+    { key: "date", label: t.common.date, w: 140, type: "date", text: (r) => r.created_at.slice(0, 10), render: (r) => <span className="text-muted">{new Date(r.created_at).toLocaleDateString(locale === "th" ? "th-TH" : "en-US", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span> },
+  ];
   return (
     <PosPage
       title={t.inventory.count}
@@ -193,39 +198,23 @@ function LocalCountPage() {
       actions={<Button data-guide="pos-count-new" variant="primary" onClick={() => setCreateOpen(true)}><Plus size={16} /> {L("สร้างรอบนับ", "New count", "新建盘点")}</Button>}
     >
       <IntegrationNotice kind="stock" />
-      <div className="p-4 sm:p-6">
-        <TablePanel>
-          {loading ? (
-            <div className="p-3 space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
-          ) : sessions.length ? (
-            <Table>
-              <thead>
-                <tr>
-                  <Th>{L("เลขรอบนับ", "Count No.", "盘点单号")}</Th><Th>{L("ประเภท", "Type", "类型")}</Th>
-                  <Th>{L("โซน", "Zone", "区域")}</Th><Th align="right">{L("รายการ", "Lines", "行数")}</Th>
-                  <Th align="center">{t.common.status}</Th><Th>{t.common.date}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s) => {
-                  const diffs = s.lines.filter((l) => l.counted != null && l.counted !== l.expected).length;
-                  return (
-                    <tr key={s.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => setActive(s)}>
-                      <Td className="font-mono text-xs">{s.count_no}</Td>
-                      <Td className="text-xs">{typeLabel[s.type]}{s.blind ? <span className="ml-1.5 text-[10px] text-muted">· Blind</span> : null}</Td>
-                      <Td className="text-xs text-muted">{s.zone}</Td>
-                      <Td align="right" className="text-xs tnum">{s.lines.length}{diffs ? <span className="text-warn"> · {diffs}⚠</span> : null}</Td>
-                      <Td align="center"><Badge tone={statusMeta[s.status].tone}>{statusMeta[s.status].label}</Badge></Td>
-                      <Td className="text-xs text-muted">{new Date(s.created_at).toLocaleDateString(locale === "th" ? "th-TH" : "en-US", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-          ) : (
-            <EmptyState icon={<ClipboardList size={26} />} title={L("ยังไม่มีรอบนับ", "No count sessions", "暂无盘点")} body={L("สร้างรอบนับเพื่อควบคุมสต๊อกภายใน (รองรับ Blind Count)", "Create a count session for internal control (Blind Count supported)", "创建盘点会话")} />
-          )}
-        </TablePanel>
+      <div className="w-full px-4 sm:px-6 py-4">
+        {loading ? (
+          <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
+        ) : sessions.length ? (
+          <StoreGrid<StockCountSession>
+            id="pos-count-local-sessions"
+            rows={[...sessions].sort((a, b) => (Number(b.status === "counting" || b.status === "submitted") - Number(a.status === "counting" || a.status === "submitted")) || b.created_at.localeCompare(a.created_at))}
+            rowKey={(r) => r.id}
+            cols={listCols}
+            onRowClick={(r) => setActive(r)}
+            primary={{ label: L("ทำต่อ", "Action", "操作"), w: 120, render: (r) => <RowAction strong={r.status === "counting" || (r.status === "submitted" && canApprove)} onClick={() => setActive(r)}>{r.status === "counting" ? L("นับต่อ", "Count", "继续") : r.status === "submitted" ? (canApprove ? L("อนุมัติ", "Approve", "批准") : L("รออนุมัติ", "Awaiting", "待审")) : L("ดูผล", "View", "查看")}</RowAction> }}
+            exportName="pos-stock-counts"
+            exportTitle={L("รอบตรวจนับสต๊อก", "Stock counts", "盘点")}
+          />
+        ) : (
+          <EmptyState icon={<ClipboardList size={26} />} title={L("ยังไม่มีรอบนับ", "No count sessions", "暂无盘点")} body={L("สร้างรอบนับเพื่อควบคุมสต๊อกภายใน (รองรับ Blind Count)", "Create a count session for internal control (Blind Count supported)", "创建盘点会话")} />
+        )}
       </div>
 
       {/* create modal */}

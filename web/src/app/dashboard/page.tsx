@@ -21,7 +21,8 @@ import { WidgetBody, fmtWidget, widgetMetricLabel } from "@/components/admin/wid
 import { computeWidget, type View, type WidgetData, type Ctx, type Metric } from "@/lib/ai/engine";
 import { buildFactPack } from "@/lib/ai/facts";
 import { dashboardFromHash, encodeDashboard } from "@/lib/ai/share";
-import { exportExcel } from "@/lib/ai/export-excel";
+import { exportExcel, dashboardSheet } from "@/lib/ai/export-excel";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 export default function SharedDashboardPage() {
   const { locale, setLocale } = useI18n();
@@ -125,6 +126,7 @@ export default function SharedDashboardPage() {
         </div>
         <div className="ml-auto flex items-center gap-1.5">
           <button onClick={() => { exportExcel(view, data, locale); }} title="Excel" className="h-9 px-2.5 rounded-xl border border-line text-sm hover:bg-surface2 hover:text-brand inline-flex items-center gap-1.5"><Download size={14} /><span className="hidden sm:inline">Excel</span></button>
+          <OpenInSheetButton size="sm" iconOnly source="/dashboard" build={() => dashboardSheet(view, data, locale)} />
           <Link href={editUrl} title={L("เปิดแก้ใน AI", "Open in AI", "在 AI 中打开")} className="h-9 px-2.5 rounded-xl border border-line text-sm hover:bg-surface2 hover:text-brand inline-flex items-center gap-1.5"><PencilRuler size={14} /><span className="hidden md:inline">{L("เปิดใน AI", "Open in AI", "AI")}</span></Link>
           <button onClick={() => setLocale(locale === "th" ? "en" : locale === "en" ? "zh" : "th")} className="h-9 w-9 rounded-xl border border-line grid place-items-center text-xs font-medium hover:bg-surface2 hover:text-brand">{locale.toUpperCase()}</button>
           <button onClick={() => setMode(resolved === "dark" ? "light" : "dark")} className="h-9 w-9 rounded-xl border border-line grid place-items-center hover:bg-surface2 hover:text-brand">{resolved === "dark" ? <Sun size={15} /> : <Moon size={15} />}</button>

@@ -22,6 +22,7 @@ import { BulkActivateDrawer, type ActivateRow } from "@/components/admin/bulk-ac
 import { SaleControlsDrawer } from "@/components/admin/sale-controls-drawer";
 import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Row = {
   key: string; sku_id: string | null; sku: string; sku_code: string; name: string; name_en: string | null; brand_id: string | null; brand_name: string | null; brand_origin: string | null;
@@ -242,6 +243,7 @@ export function CatalogTable({ brands, categories = [], posProducts, branches, p
               <button onClick={() => setV("grid")} title={L("การ์ดรูป", "Cards", "卡片")} className={`h-8 w-8 grid place-items-center rounded-[10px] ${view === "grid" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
             </div>
             <button onClick={() => void exportXls()} disabled={exporting || !total} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 hover:border-ink/40 disabled:opacity-50">{exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}Excel</button>
+            <OpenInSheetButton size="sm" from={() => void exportXls()} disabled={exporting || !sorted.length} title={L("แคตตาล็อกสินค้า", "Product catalog", "商品目录")} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

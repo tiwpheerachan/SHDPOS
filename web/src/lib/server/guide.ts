@@ -202,12 +202,60 @@ export async function submitSession(sb: SB, key: string, name: string, sessionId
   const [ins] = await Promise.all([
     sb.from("guide_attempts").insert({ person_key: key, person_name: name, topic_id: topic, score, total, pct, pass_pct, min_correct, passed, status: pending ? "pending" : "final", points: autoPts, max_points: maxPts,
       written: writtenItems.map((x) => ({ id: x.id, q: x.q, answer: x.written, max: x.max, rubric: x.rubric, points: null, comment: null })),
-      answers: { ...Object.fromEntries(review.filter((x) => x.type !== "written").map((x) => [x.id, x.type === "order" ? x.picked_order : x.picked])), __auto: autoPts, __auto_correct: autoCorrect }, session_id: sessionId, started_at: s.data.begun_at ?? s.data.started_at, seconds }).select("id").single(),
+      answers: { ...Object.fromEntries(review.filter((x) => x.type !== "written").map((x) => [x.id, x.type === "order" ? x.picked_order : x.picked])), __auto: autoPts, __auto_correct: autoCorrect,
+        // ภาพนิ่งของโจทย์/ตัวเลือก/คำตอบ ณ ตอนสอบ — ใช้แสดงเฉลยย้อนหลังให้ตรงเสมอ แม้คลังข้อสอบจะถูกแก้/เพิ่มทีหลัง
+        __review: review.filter((x) => x.type !== "written").map((x) => ({ id: x.id, type: x.type, q: x.q, choices: x.choices, answer: x.answer, picked: x.picked, picked_order: x.picked_order, correct: x.correct, explain: x.explain })),
+        __order: review.map((x) => x.id) }, session_id: sessionId, started_at: s.data.begun_at ?? s.data.started_at, seconds }).select("id").single(),
     sb.from("guide_quiz_sessions").update({ submitted_at: new Date().toISOString() }).eq("id", sessionId),
   ]);
   if (ins.error) throw Error(ins.error.message);
   // แนวคำตอบ (rubric) ของข้อเขียนให้ผู้ตรวจเห็นเท่านั้น — ไม่ส่งกลับให้ผู้สอบ
   return { attempt_id: ins.data.id as string, topic_id: topic, score, total, pct, pass_pct, min_correct, passed, pending, seconds, review: review.map((x) => { const { rubric: _r, ...rest } = x as typeof x & { rubric?: unknown }; void _r; return rest; }) };
+}
+
+/** เฉลยย้อนหลังของการสอบครั้งหนึ่ง — สร้างจากคำตอบที่บันทึกไว้ + ลำดับตัวเลือกที่สลับในรอบนั้น (เก็บในรอบสอบ)
+ *  ข้อที่ถูกลบจากคลังภายหลัง = ข้าม · ข้อเขียน = คำตอบ + คะแนน/คอมเมนต์หัวหน้า (ไม่ส่งแนวคำตอบ) */
+export async function reviewAttempt(sb: SB, attemptId: string, groupIds: string[]) {
+  const a = await sb.from("guide_attempts").select("id,person_key,person_name,topic_id,kind,score,total,pct,pass_pct,min_correct,passed,status,answers,written,session_id,created_at,seconds,grader_name,graded_at").eq("id", attemptId).maybeSingle();
+  if (!a.data) return { error: "ไม่พบผลสอบนี้", status: 404 } as const;
+  if (a.data.kind && a.data.kind !== "quiz") return { error: "รายการนี้ไม่ใช่แบบทดสอบ", status: 400 } as const;
+  const topic = a.data.topic_id as string;
+  const ses = a.data.session_id ? await sb.from("guide_quiz_sessions").select("questions").eq("id", a.data.session_id as string).maybeSingle() : null;
+  const order = new Map(((ses?.data?.questions ?? []) as { id: string; order: number[] }[]).map((x) => [x.id, x.order]));
+  const pool = new Map((await questionPool(sb, topic, groupIds)).map((q) => [q.id, q]));
+  const ans = (a.data.answers ?? {}) as Record<string, unknown>;
+  const written = new Map(((a.data.written ?? []) as { id: string; q: T3; answer: string; max: number; points: number | null; comment: string | null }[]).map((w) => [w.id, w]));
+  // มีภาพนิ่ง (สอบหลังเพิ่มฟีเจอร์นี้) → ใช้ตามนั้นตรง ๆ
+  if (Array.isArray(ans.__review)) {
+    const snap = new Map((ans.__review as { id: string }[]).map((x) => [x.id, x]));
+    const ord = Array.isArray(ans.__order) ? (ans.__order as string[]) : [...snap.keys(), ...written.keys()];
+    const review = ord.flatMap((id) => {
+      const w = written.get(id);
+      if (w) return [{ id, type: "written" as const, q: w.q, choices: [] as T3[], answer: -1, picked: -1, picked_order: [] as number[], correct: w.points != null && w.points === w.max, explain: ["", "", ""] as T3, written: w.answer, max: w.max, points: w.points, comment: w.comment }];
+      const x = snap.get(id); return x ? [x] : [];
+    });
+    const { answers: _a, written: _w, ...meta } = a.data; void _a; void _w;
+    return { attempt: meta, review, exact: true };
+  }
+  // ผลสอบเก่า (ก่อนมีภาพนิ่ง): สร้างจากคลังปัจจุบัน — ถ้าคลังถูกแก้หลังสอบ อาจไม่ตรง → แจ้งเตือน
+  const ids = order.size ? [...order.keys()] : [...Object.keys(ans).filter((k) => !k.startsWith("__")), ...written.keys()];
+  type RV = { id: string; type: "single" | "order" | "written"; q: T3; choices: T3[]; answer: number; picked: number; picked_order: number[]; correct: boolean; explain: T3; written?: string; max?: number; points?: number | null; comment?: string | null };
+  const review = ids.flatMap((id): RV[] => {
+    const w = written.get(id);
+    if (w) return [{ id, type: "written" as const, q: w.q, choices: [] as T3[], answer: -1, picked: -1, picked_order: [] as number[], correct: w.points != null && w.points === w.max, explain: (pool.get(id)?.explain ?? ["", "", ""]) as T3, written: w.answer, max: w.max, points: w.points, comment: w.comment }];
+    const q = pool.get(id); if (!q || q.type === "written") return [];
+    const ord = order.get(id) ?? q.choices.map((_, i) => i);
+    if (q.type === "order") {
+      const po = Array.isArray(ans[id]) ? (ans[id] as unknown[]).map(Number) : [];
+      return [{ id, type: "order" as const, q: q.q, choices: q.choices, answer: -1, picked: -1, picked_order: po, correct: po.length === q.choices.length && po.every((v, i) => v === i), explain: q.explain }];
+    }
+    const picked = Number.isInteger(Number(ans[id])) ? Number(ans[id]) : -1, correctShown = ord.indexOf(q.answer);
+    return [{ id, type: "single" as const, q: q.q, choices: ord.map((i) => q.choices[i]), answer: correctShown, picked, picked_order: [] as number[], correct: picked === correctShown, explain: q.explain }];
+  });
+  const { answers: _a, written: _w, ...meta } = a.data; void _a; void _w;
+  const autoCorrect = Number(ans.__auto_correct ?? NaN);
+  const mismatch = Number.isFinite(autoCorrect) && review.filter((x) => x.type !== "written" && x.correct).length !== autoCorrect;
+  return { attempt: meta, review, exact: false, mismatch };
 }
 
 /** หัวหน้าให้คะแนนข้อเขียน (ตรวจครั้งแรกหรือแก้ย้อนหลัง) → คำนวณคะแนน/% ใหม่ · ผ่านตามเกณฑ์ที่บันทึกไว้ในรอบนั้น · ครบทุกข้อ = final */

@@ -1,6 +1,7 @@
 "use client";
 // แบบทดสอบท้ายบท: เริ่ม → ตอบทีละข้อ → ส่ง (ตรวจที่เซิร์ฟเวอร์) → คะแนน ผ่าน/ไม่ผ่าน + เฉลยรายข้อ · ทำใหม่ · แชร์คะแนน · แชร์ข้อสอบ
 import { useCallback, useEffect, useRef, useState } from "react";
+import { create } from "zustand";
 import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen, Dumbbell, Volume2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
@@ -11,7 +12,7 @@ import { useLearning } from "@/lib/guide/learning";
 import type { T3 } from "@/lib/guide/types";
 
 type Q = { id: string; type?: "single" | "order" | "written"; q: T3; choices: T3[]; points?: number };
-type Review = { id: string; type?: "single" | "order" | "written"; written?: string; max?: number; q: T3; choices: T3[]; answer: number; picked: number; picked_order?: number[]; correct: boolean; explain: T3 };
+export type Review = { id: string; type?: "single" | "order" | "written"; written?: string; max?: number; points?: number | null; comment?: string | null; q: T3; choices: T3[]; answer: number; picked: number; picked_order?: number[]; correct: boolean; explain: T3 };
 type Result = { attempt_id: string; score: number; total: number; pct: number; pass_pct: number; min_correct?: number | null; passed: boolean; pending?: boolean; review: Review[] };
 
 export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () => void }) {
@@ -165,24 +166,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
                 {res.pending ? <p className="mt-2 text-[12.5px] text-muted">{L("คะแนนรวมและผ่าน/ไม่ผ่าน จะขึ้นในหน้าการเรียนของฉันเมื่อหัวหน้าตรวจเสร็จ", "Your final score and pass/fail appear in My learning once graded", "批改完成后，总分与是否通过将显示在「我的学习」")}</p> : null}
                 <p className={`mt-2 text-[14px] font-semibold ${res.pending ? "hidden" : res.passed ? "text-ok" : "text-warn"}`}>{res.passed ? L(`ผ่านเกณฑ์ ${res.pass_pct}%${res.min_correct ? ` และถูก ≥${res.min_correct} ข้อ` : ""} 🎉`, `Passed (${res.pass_pct}%${res.min_correct ? `, ≥${res.min_correct} correct` : ""}) 🎉`, `已通过（${res.pass_pct}%${res.min_correct ? `，答对≥${res.min_correct}` : ""}）🎉`) : L(`ยังไม่ผ่าน — ต้องได้ ${res.pass_pct}%${res.min_correct ? ` และถูกอย่างน้อย ${res.min_correct} ข้อ` : ""} ลองทบทวนแล้วทำใหม่`, `Not yet — need ${res.pass_pct}%${res.min_correct ? ` and ≥${res.min_correct} correct` : ""}. Review and retry`, `未通过 — 需 ${res.pass_pct}%${res.min_correct ? `且答对≥${res.min_correct}` : ""}，复习后再试`)}</p>
               </div>
-              <p className="mt-5 mb-2 text-[12.5px] font-semibold text-muted">{L("เฉลยรายข้อ", "Answer review", "逐题解析")}</p>
-              <div className="space-y-2.5">
-                {res.review.map((r, k) => (
-                  <div key={r.id} className={`rounded-2xl border p-3.5 ${r.correct ? "border-ok/30" : "border-danger/30"}`}>
-                    <p className="text-[13.5px] font-semibold flex gap-2">{r.correct ? <Check size={16} className="text-ok shrink-0 mt-0.5" /> : <XCircle size={16} className="text-danger shrink-0 mt-0.5" />}<span>{k + 1}. {tx(r.q)}</span></p>
-                    {r.type === "written" ? <>
-                      <p className="mt-1.5 text-[12.5px] whitespace-pre-wrap rounded-xl bg-surface2/60 px-3 py-2">{r.written || L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p>
-                      <p className="mt-1 text-[12px] text-warn">⏳ {L(`รอหัวหน้าตรวจ (${r.max ?? 1} คะแนน)`, `Waiting for your leader to grade (${r.max ?? 1} pts)`, `等待组长批改（${r.max ?? 1} 分）`)}</p>
-                    </> : r.type === "order" ? <>
-                      {!r.correct && r.picked_order?.length ? <div className="mt-1.5 text-[12.5px] text-danger"><p>{L("ลำดับที่คุณเรียง", "Your order", "你的顺序")}:</p><ol className="list-decimal pl-5">{r.picked_order.map((o) => <li key={o}>{tx(r.choices[o])}</li>)}</ol></div> : null}
-                      <div className="mt-1 text-[12.5px] text-ok"><p>{L("ลำดับที่ถูก", "Correct order", "正确顺序")}:</p><ol className="list-decimal pl-5">{r.choices.map((c, o) => <li key={o}>{tx(c)}</li>)}</ol></div>
-                    </> : <>
-                      {!r.correct ? <p className="mt-1.5 text-[12.5px] text-danger">{L("คุณตอบ", "Your answer", "你的答案")}: {r.picked >= 0 ? tx(r.choices[r.picked]) : L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p> : null}
-                      <p className="mt-1 text-[12.5px] text-ok">{L("คำตอบที่ถูก", "Correct answer", "正确答案")}: {tx(r.choices[r.answer])}</p>
-                    </>}
-                    {tx(r.explain) ? <p className="mt-1.5 text-[12px] text-muted leading-relaxed">💡 {tx(r.explain)}</p> : null}
-                  </div>))}
-              </div>
+              <AnswerReview review={res.review} />
             </div>
           ) : null}
         </div>
@@ -206,4 +190,95 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
       </div>
     </div>
   );
+}
+
+
+// ── เฉลยรายข้อ: แถบเลขข้อ ✓/✗ (กดไปที่ข้อนั้น) · สรุปถูก/ผิด/รอตรวจ · ดูเฉพาะข้อที่ผิด ───────────
+export function AnswerReview({ review }: { review: Review[] }) {
+  const { L, locale } = useI18n();
+  const tx = (t: T3 | undefined | null) => (!t ? "" : locale === "en" ? t[1] || t[0] : locale === "zh" ? t[2] || t[1] || t[0] : t[0]);
+  const [onlyWrong, setOnlyWrong] = useState(false);
+  const state = (r: Review) => (r.type === "written" ? (r.points == null ? "wait" : r.correct ? "ok" : "bad") : r.correct ? "ok" : "bad");
+  const nOk = review.filter((r) => state(r) === "ok").length, nBad = review.filter((r) => state(r) === "bad").length, nWait = review.filter((r) => state(r) === "wait").length;
+  const go = (id: string) => { setOnlyWrong(false); setTimeout(() => document.getElementById(`ar-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 30); };
+  const chip = { ok: "bg-ok text-white", bad: "bg-danger text-white", wait: "bg-warn/80 text-white" } as const;
+  return (
+    <div className="mt-5">
+      <div className="rounded-2xl border border-line bg-surface2/40 p-3">
+        <div className="flex items-center gap-2 flex-wrap text-[12.5px]">
+          <span className="font-semibold">{L("ผลรายข้อ", "Question by question", "逐题结果")}</span>
+          <span className="px-2 py-0.5 rounded-full bg-ok/12 text-ok font-semibold tnum">✓ {L(`ถูก ${nOk}`, `${nOk} right`, `对 ${nOk}`)}</span>
+          <span className="px-2 py-0.5 rounded-full bg-danger/10 text-danger font-semibold tnum">✗ {L(`ผิด ${nBad}`, `${nBad} wrong`, `错 ${nBad}`)}</span>
+          {nWait ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn font-semibold tnum">⏳ {L(`รอตรวจ ${nWait}`, `${nWait} to grade`, `待批 ${nWait}`)}</span> : null}
+          <span className="flex-1" />
+          {nBad ? <label className="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} />{L("ดูเฉพาะข้อที่ผิด", "Wrong only", "只看错题")}</label> : null}
+        </div>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {review.map((r, k) => <button key={r.id} onClick={() => go(r.id)} title={tx(r.q)} className={`h-8 min-w-8 px-1.5 rounded-lg text-[12px] font-bold tnum ${chip[state(r)]}`}>{k + 1}</button>)}
+        </div>
+      </div>
+      <div className="mt-3 space-y-2.5">
+        {review.map((r, k) => onlyWrong && state(r) !== "bad" ? null : (
+          <div key={r.id} id={`ar-${r.id}`} className={`rounded-2xl border p-3.5 scroll-mt-4 ${state(r) === "ok" ? "border-ok/30 bg-ok/[0.03]" : state(r) === "bad" ? "border-danger/30 bg-danger/[0.03]" : "border-warn/30"}`}>
+            <p className="text-[13.5px] font-semibold flex gap-2">{state(r) === "ok" ? <Check size={16} className="text-ok shrink-0 mt-0.5" /> : state(r) === "bad" ? <XCircle size={16} className="text-danger shrink-0 mt-0.5" /> : <span className="shrink-0">⏳</span>}<span>{k + 1}. {tx(r.q)}</span>
+              <span className={`ml-auto shrink-0 text-[11px] px-2 py-0.5 rounded-full h-fit ${state(r) === "ok" ? "bg-ok/12 text-ok" : state(r) === "bad" ? "bg-danger/10 text-danger" : "bg-warn/15 text-warn"}`}>{state(r) === "ok" ? L("ถูก", "Right", "对") : state(r) === "bad" ? L("ผิด", "Wrong", "错") : L("รอตรวจ", "Pending", "待批")}</span></p>
+            {r.type === "written" ? <>
+              <p className="mt-1.5 text-[12.5px] whitespace-pre-wrap rounded-xl bg-surface2/60 px-3 py-2">{r.written || L("(ไม่ได้ตอบ)", "(no answer)", "（未作答）")}</p>
+              {r.points == null ? <p className="mt-1 text-[12px] text-warn">⏳ {L(`รอหัวหน้าตรวจ (${r.max ?? 1} คะแนน)`, `Waiting for your leader to grade (${r.max ?? 1} pts)`, `等待组长批改（${r.max ?? 1} 分）`)}</p>
+                : <p className="mt-1 text-[12px]"><b className="tnum">{r.points}/{r.max}</b> {L("คะแนน", "pts", "分")}{r.comment ? <span className="text-muted"> · 💬 {r.comment}</span> : null}</p>}
+            </> : r.type === "order" ? <>
+              {!r.correct && r.picked_order?.length ? <div className="mt-1.5 text-[12.5px] text-danger"><p>{L("ลำดับที่คุณเรียง", "Your order", "你的顺序")}:</p><ol className="list-decimal pl-5">{r.picked_order.map((o) => <li key={o}>{tx(r.choices[o])}</li>)}</ol></div> : null}
+              <div className="mt-1 text-[12.5px] text-ok"><p>{L("ลำดับที่ถูก", "Correct order", "正确顺序")}:</p><ol className="list-decimal pl-5">{r.choices.map((c, o) => <li key={o}>{tx(c)}</li>)}</ol></div>
+            </> : <div className="mt-1.5 space-y-1">
+              {r.choices.map((c, o) => (
+                <p key={o} className={`text-[12.5px] rounded-lg px-2.5 py-1.5 flex items-start gap-2 ${o === r.answer ? "bg-ok/10 text-ok font-medium" : o === r.picked ? "bg-danger/10 text-danger line-through decoration-danger/40" : "text-muted"}`}>
+                  <span className="shrink-0 font-semibold">{"ABCDE"[o]}.</span><span className="flex-1">{tx(c)}</span>
+                  {o === r.picked ? <span className="shrink-0 text-[10.5px] no-underline">{L("← คุณตอบ", "← your answer", "← 你的答案")}</span> : null}
+                  {o === r.answer && o !== r.picked ? <span className="shrink-0 text-[10.5px]">{L("✓ คำตอบที่ถูก", "✓ correct", "✓ 正确")}</span> : null}
+                </p>))}
+              {r.picked < 0 ? <p className="text-[12px] text-danger">{L("(ข้อนี้ไม่ได้ตอบ)", "(not answered)", "（未作答）")}</p> : null}
+            </div>}
+            {tx(r.explain) ? <p className="mt-1.5 text-[12px] text-muted leading-relaxed">💡 {tx(r.explain)}</p> : null}
+          </div>))}
+      </div>
+    </div>);
+}
+
+/** ดูเฉลยของการสอบย้อนหลัง — เลือกครั้งที่สอบได้ (ของบทเดียวกัน) */
+export function AttemptReviewModal({ attemptId, person = "me", onClose }: { attemptId: string; person?: string; onClose: () => void }) {
+  const { L, locale } = useI18n();
+  const tx = (t: T3 | undefined | null) => (!t ? "" : locale === "en" ? t[1] || t[0] : locale === "zh" ? t[2] || t[1] || t[0] : t[0]);
+  const [id, setId] = useState(attemptId);
+  const [data, setData] = useState<{ attempt: { topic_id: string; pct: number; score: number; total: number; passed: boolean; status: string; created_at: string; pass_pct: number }; review: Review[]; mismatch?: boolean } | null>(null), [err, setErr] = useState("");
+  const [list, setList] = useState<{ id: string; pct: number; passed: boolean; created_at: string }[]>([]);
+  useEffect(() => { setData(null); setErr(""); void fetch(`/api/guide?kind=attempt_review&id=${encodeURIComponent(id)}`, { cache: "no-store" }).then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); setData(j); }).catch((e) => setErr(e instanceof Error ? e.message : String(e))); }, [id]);
+  useEffect(() => { if (!data) return; void fetch(`/api/guide?kind=attempts&person=${encodeURIComponent(person)}&topic=${encodeURIComponent(data.attempt.topic_id)}`, { cache: "no-store" }).then((r) => r.json()).then((j) => setList(j.attempts ?? [])).catch(() => {}); }, [data?.attempt.topic_id, person]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  const fmt = (iso: string) => new Date(iso).toLocaleString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const a = data?.attempt;
+  return (
+    <div className="fixed inset-0 z-[96] grid place-items-center bg-slate-900/50 p-3" onClick={onClose}>
+      <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl bg-surface border border-line shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 py-3.5 border-b border-line flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-bold truncate">{L("เฉลยผลสอบ", "Answer review", "答案解析")}{a ? ` · ${tx(topicById(a.topic_id)?.title)}` : ""}</p>
+            {a ? <p className="text-[12px] text-muted">{fmt(a.created_at)} · <b className={a.passed ? "text-ok" : "text-warn"}>{Math.round(Number(a.pct))}%</b> · {L(`ถูก ${a.score}/${a.total}`, `${a.score}/${a.total} correct`, `答对 ${a.score}/${a.total}`)} · {a.status === "pending" ? L("รอตรวจข้อเขียน", "written pending", "问答待批") : a.passed ? L("ผ่าน", "Passed", "通过") : L(`ไม่ผ่าน (เกณฑ์ ${a.pass_pct}%)`, `Not passed (need ${a.pass_pct}%)`, `未通过（需 ${a.pass_pct}%）`)}</p> : null}
+          </div>
+          {list.length > 1 ? <select value={id} onChange={(e) => setId(e.target.value)} className="h-9 rounded-xl border border-line bg-bg px-2 text-[12px]">{list.map((x, k) => <option key={x.id} value={x.id}>{L(`ครั้งที่ ${list.length - k}`, `Attempt ${list.length - k}`, `第 ${list.length - k} 次`)} · {Math.round(Number(x.pct))}% · {fmt(x.created_at)}</option>)}</select> : null}
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-surface2 text-muted"><XCircle size={18} /></button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5 pb-5">
+          {err ? <p className="mt-5 text-[13px] text-danger">{err}</p> : !data ? <Loader2 size={18} className="mt-6 mx-auto animate-spin text-muted" /> : !data.review.length ? <p className="mt-5 text-[13px] text-muted">{L("ข้อสอบของครั้งนี้ถูกลบออกจากคลังแล้ว จึงแสดงเฉลยไม่ได้", "The questions of this attempt were removed from the bank", "该次题目已从题库删除")}</p> : <>{data.mismatch ? <p className="mt-4 rounded-xl bg-warn/10 border border-warn/30 px-3 py-2 text-[12px] text-warn">⚠️ {L("ข้อสอบบทนี้ถูกแก้ไขหลังจากสอบครั้งนี้ เฉลยด้านล่างแสดงตามคลังปัจจุบัน จึงอาจไม่ตรงกับที่เห็นตอนสอบ (คะแนนที่บันทึกไว้ถูกต้องตามเดิม) — การสอบครั้งต่อ ๆ ไปจะเก็บเฉลยไว้ตรงทุกข้อ", "This chapter's questions changed after this attempt, so the review below uses the current bank and may differ from what you saw (the saved score is unchanged). New attempts keep an exact copy.", "本章题目在此次测验后有修改，下方解析按当前题库显示，可能与当时不同（已保存分数不变）。之后的测验会保存准确副本。")}</p> : null}<AnswerReview review={data.review} /></>}
+        </div>
+      </div>
+    </div>);
+}
+
+// เปิดเฉลยย้อนหลังได้จากทุกที่: openAttemptReview(id, person?) · แสดงโดย <AttemptReviewHost /> (อยู่ใน GuideHost)
+export const useAttemptReview = create<{ id: string | null; person: string; open: (id: string, person?: string) => void; close: () => void }>((set) => ({
+  id: null, person: "me", open: (id, person = "me") => set({ id, person }), close: () => set({ id: null }),
+}));
+export function AttemptReviewHost() {
+  const { id, person, close } = useAttemptReview();
+  return id ? <AttemptReviewModal key={id} attemptId={id} person={person} onClose={close} /> : null;
 }

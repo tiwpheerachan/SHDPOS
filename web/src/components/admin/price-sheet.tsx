@@ -24,6 +24,10 @@ import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { downloadSheetXlsx, safeFile } from "@/lib/price-sheet-xlsx";
 import { posCatalogStats } from "@/lib/client-cache";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, copyText, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
+import { openTemplateSheet } from "@/lib/sheets/template-client";
+import { can as canPerm } from "@/lib/permissions";
+import { LayoutTemplate } from "lucide-react";
 
 type EK = "new_list" | "special" | "start" | "end" | "branches" | "type" | "promo" | "rounding";
 const EDIT_KEYS: EK[] = ["new_list", "special", "start", "end", "branches", "type", "promo", "rounding"];
@@ -394,12 +398,28 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
     const body = changedRows.map((p) => [p.sku, p.name_th, ...EDIT_KEYS.map((k) => edits[p.id]?.[k] ?? "")]);
     onSubmit({ grid: [head, ...body], name: draft?.name ?? L(`ตั้งราคาในตาราง ${new Date().toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`, `Sheet pricing ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`, `表格定价 ${new Date().toLocaleDateString("zh-CN")}`), draftId: draft?.id ?? null });
   };
-  const download = async (scope: "shown" | "edited") => {
+  const xlsData = (scope: "shown" | "edited") => {
     const list = scope === "edited" ? rows.filter((p) => changed(p.id)) : rows;
     const xc = cols.filter((c) => c.key !== "check").map((c) => ({ label: c.edit ? MAP_HEAD[c.edit] : c.label, w: c.w, edit: !!c.edit, num: !!c.right && c.key !== "special" }));
     const name = draft?.name ?? L("ตารางตั้งราคา", "Pricing sheet", "定价表");
+    return { list, xc, name, cells: list.map((p) => cols.filter((c) => c.key !== "check").map((c) => cellText(p, c.key))) };
+  };
+  // ชุดเดียวกับไฟล์ .xlsx (แถวที่แสดง · คอลัมน์ที่แสดง) — สำหรับเปิดใน Excel ของแอป
+  const sheetData = () => { const x = xlsData("shown"); return { title: x.name, columns: x.xc.map((c, i) => ({ key: `c${i}`, label: c.label })), rows: x.cells.map((r) => Object.fromEntries(r.map((v, i) => [`c${i}`, v]))) }; };
+  // เปิดเป็น "ชีตแม่แบบตั้งราคา" — หัวตาราง/คอลัมน์ล็อก ตรวจค่า แก้พร้อมกันหลายคน แล้ว "นำไปใช้กับระบบ" ผ่านเส้นทางนำเข้าราคาเดิม
+  const [tplOpening, setTplOpening] = useState(false);
+  const openPriceTemplate = async () => {
+    if (tplOpening || !rows.length) return;
+    setTplOpening(true);
+    try {
+      const keys = ["sku", "name", "new_list", "special", "start", "end", "branches", "type", "promo", "rounding"];
+      await openTemplateSheet("price", rows.map((p) => Object.fromEntries(keys.map((k) => [k, cellText(p, k)]))), { title: `${draft?.name ?? L("ตารางตั้งราคา", "Pricing sheet", "定价表")} · ${L("แม่แบบ", "template", "模板")}`, source: "/admin/products?tab=prices", lang: locale as "th" });
+    } catch (e) { toast.push({ tone: "danger", title: L("เปิดชีตแม่แบบไม่สำเร็จ", "Couldn't open the template sheet", "无法打开模板表"), body: e instanceof Error ? e.message : String(e) }); setTplOpening(false); }
+  };
+  const download = async (scope: "shown" | "edited") => {
+    const { list, xc, name, cells } = xlsData(scope);
     await downloadSheetXlsx(`${safeFile(name)}_${new Date().toISOString().slice(0, 10)}.xlsx`, name, `${name} · ${formatInt(list.length)} ${L("สินค้า", "products", "商品")} · ${new Date().toLocaleString("th-TH")}`, xc,
-      list.map((p) => cols.filter((c) => c.key !== "check").map((c) => cellText(p, c.key))));
+      cells);
     if (draft) void api({ action: "downloaded", id: draft.id, rows: list.length }).then(() => refreshHist()).catch(() => {});
   };
 
@@ -536,6 +556,8 @@ export function PriceSheet({ data, initialIds, initialDraft, canEdit, onSubmit, 
         </> : <span className="text-[11px] text-warn px-1">{!canEdit ? L("ดูอย่างเดียว — เปิดโหมดแก้ไข", "Read-only — enable editing", "只读") : L("ร่างนี้ดูอย่างเดียว — บันทึกเป็นร่างใหม่เพื่อแก้", "View-only draft — save as new to edit", "只读草稿")}</span>}
         <div className="ml-auto flex items-center gap-0.5">
           <button onClick={() => void download("shown")} title={L("ดาวน์โหลด .xlsx (แถวที่แสดง)", "Download .xlsx (shown rows)", "下载 .xlsx")} className="h-8 px-2 rounded-md hover:bg-surface2 text-muted hover:text-ink text-[12px] inline-flex items-center gap-1"><Download size={14} /><span className="hidden lg:inline">.xlsx</span></button>
+          <OpenInSheetButton iconOnly className="h-8 px-2 rounded-md hover:bg-surface2 text-muted hover:text-ink text-[12px] inline-flex items-center gap-1 disabled:opacity-40" build={sheetData} disabled={!rows.length} />
+          {canPerm(employee, "sheet.use") ? <button data-guide="prod-price-template-sheet" onClick={() => void openPriceTemplate()} disabled={!rows.length || tplOpening} title={L("เปิดเป็นชีตแม่แบบตั้งราคา — ทีมแก้พร้อมกันได้ คอลัมน์ล็อก ตรวจค่าก่อนนำไปใช้", "Open as a price template sheet — co-edit with your team, locked columns, validated before applying", "以定价模板表打开 — 团队协同编辑、列锁定、应用前校验")} className="h-8 px-2 rounded-md hover:bg-surface2 text-muted hover:text-ink text-[12px] inline-flex items-center gap-1 disabled:opacity-40"><LayoutTemplate size={14} /></button> : null}
           <button onClick={() => { if (!draft) { toast.push({ tone: "warn", title: L("บันทึกเป็นร่างก่อนจึงแชร์ได้", "Save as a draft first to share", "请先保存为草稿") }); void saveAs(); return; } setPanel("share"); }} title={L("แชร์ (คน/ทีม/ลิงก์)", "Share (people/team/link)", "共享")} className="h-8 px-2 rounded-md hover:bg-surface2 text-muted hover:text-ink text-[12px] inline-flex items-center gap-1"><Share2 size={14} /><span className="hidden lg:inline">{L("แชร์", "Share", "共享")}</span></button>
           <button onClick={() => { if (draft) { void refreshHist(); setPanel(panel === "history" ? null : "history"); } }} disabled={!draft} title={L("ประวัติร่าง / เวอร์ชัน", "Draft history / versions", "历史 / 版本")} className={`h-8 w-8 grid place-items-center rounded-md disabled:opacity-30 ${panel === "history" ? "bg-surface2 text-ink" : "hover:bg-surface2 text-muted hover:text-ink"}`}><History size={14} /></button>
         </div>

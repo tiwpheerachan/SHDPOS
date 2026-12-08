@@ -14,6 +14,7 @@ import { SkuImage } from "@/components/sku-image";
 import { useMoveTypes } from "@/components/admin/stock-insights";
 import { DocLink } from "@/components/admin/doc-link";
 import { downloadExcel, stampFilename } from "@/lib/export";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 export type TraceTarget = { kind: "branch"; id: string; label?: string } | { kind: "product"; id: string; label?: string } | { kind: "serial"; sn: string };
 type Layer = { at: string; qty: number; type: string; ref_no: string | null; age_days: number | null };
@@ -116,6 +117,9 @@ function BranchView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) => 
   if (!d) return <p className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /></p>;
   const all = d.rows, has = all.filter((r) => r.on_hand !== 0);
   const chip = (v: typeof f, t: string, n: number) => <button onClick={() => setF(v)} className={`h-8 px-3 rounded-[10px] text-[12px] ${f === v ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{t} <span className="tnum">{n}</span></button>;
+  const xlsBranch = () => downloadExcel(stampFilename(`stock-${d.branch?.code ?? "branch"}`), [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") },
+          { key: "sn", label: L("SN ในสาขา", "Serials here", "本店SN"), map: (r: BRow) => r.serials.map((s) => s.serial_no).join(", ") }, { key: "first_in", label: L("รับเข้าครั้งแรก", "First in", "首次入库"), map: (r: BRow) => fmt(r.first_in, true) }, { key: "last_in", label: L("รับเข้าล่าสุด", "Last in", "最近入库"), map: (r: BRow) => fmt(r.last_in, true) },
+          { key: "last_out", label: L("ออกล่าสุด", "Last out", "最近出库"), map: (r: BRow) => fmt(r.last_out, true) }, { key: "oldest_days", label: L("อายุเก่าสุด (วัน)", "Oldest (days)", "最久") }, { key: "avg_age_days", label: L("อายุเฉลี่ย (วัน)", "Avg age (days)", "平均") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "transferred_out", label: L("โอนออก", "Transferred out", "调出") }], rows);
   return (
     <div className="space-y-3">
       <div><p className="text-[16px] font-semibold">{d.branch?.code} · {d.branch?.name_th || d.branch?.name}</p></div>
@@ -129,10 +133,9 @@ function BranchView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) => 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-64"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสินค้า / SKU / SN", "Search product / SKU / SN", "搜索")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
         <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{chip("has", L("มีของ", "In stock", "有货"), has.length)}{chip("sn", L("มี SN", "Serialized", "有SN"), all.filter((r) => r.track_serial).length)}{chip("old", L("ค้างนาน", "Aged", "滞留"), has.filter((r) => (r.oldest_days ?? 0) >= 30).length)}{chip("gone", L("ออกหมดแล้ว", "Gone", "已出完"), all.filter((r) => r.on_hand === 0).length)}{chip("all", L("ทั้งหมด", "All", "全部"), all.length)}</div>
-        <button onClick={() => downloadExcel(stampFilename(`stock-${d.branch?.code ?? "branch"}`), [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") },
-          { key: "sn", label: L("SN ในสาขา", "Serials here", "本店SN"), map: (r: BRow) => r.serials.map((s) => s.serial_no).join(", ") }, { key: "first_in", label: L("รับเข้าครั้งแรก", "First in", "首次入库"), map: (r: BRow) => fmt(r.first_in, true) }, { key: "last_in", label: L("รับเข้าล่าสุด", "Last in", "最近入库"), map: (r: BRow) => fmt(r.last_in, true) },
-          { key: "last_out", label: L("ออกล่าสุด", "Last out", "最近出库"), map: (r: BRow) => fmt(r.last_out, true) }, { key: "oldest_days", label: L("อายุเก่าสุด (วัน)", "Oldest (days)", "最久") }, { key: "avg_age_days", label: L("อายุเฉลี่ย (วัน)", "Avg age (days)", "平均") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "transferred_out", label: L("โอนออก", "Transferred out", "调出") }], rows)}
+        <button onClick={xlsBranch}
           className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><Download size={13} />Excel</button>
+        <OpenInSheetButton size="sm" from={xlsBranch} disabled={!rows.length} title={`${L("สต๊อกสาขา", "Branch stock", "门店库存")} ${d.branch?.code ?? ""}`} />
         {onLedger ? <button onClick={() => onLedger({ branch: id })} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกสาขานี้", "Branch ledger", "本店流水")}</button> : null}
       </div>
       <div className="rounded-2xl border border-line bg-surface overflow-x-auto"><div className="min-w-[900px]">
@@ -189,13 +192,15 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
   const p = d.product;
   const sers = d.serials.filter((s) => (sf === "all" || s.status === sf) && (!sq.trim() || s.serial_no.toLowerCase().includes(sq.trim().toLowerCase())));
   const statusCount = (st: string) => d.serials.filter((s) => s.status === st).length;
+  const xlsSerials = () => downloadExcel(stampFilename(`stock-${p?.sku ?? "product"}`), [{ key: "serial_no", label: "SN" }, { key: "status", label: L("สถานะ", "Status", "状态") }, { key: "branch_code", label: L("สาขา", "Branch", "门店") }, { key: "received_at", label: L("รับเข้า", "Received", "入库"), map: (s: Ser) => fmt(s.received_at, true, true) }, { key: "age_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "sold_at", label: L("ขายเมื่อ", "Sold at", "售出"), map: (s: Ser) => fmt(s.sold_at, true, true) }, { key: "order_no", label: L("บิล", "Bill", "单号") }], d.serials);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <span className="h-14 w-14 rounded-xl overflow-hidden bg-surface2 shrink-0"><SkuImage sku={p?.sku} src={p?.image_url} className="h-full w-full" iconSize={20} /></span>
         <div className="min-w-0"><p className="text-[16px] font-semibold truncate" translate="no">{p?.name_th}</p><p className="text-[12px] font-mono text-muted">{p?.sku}{p?.track_serial ? <span className="ml-2 font-sans px-1.5 rounded-full bg-brand/10 text-brand">{L("ติดตาม SN", "Serialized", "SN管理")}</span> : null}</p></div>
-        <button onClick={() => downloadExcel(stampFilename(`stock-${p?.sku ?? "product"}`), [{ key: "serial_no", label: "SN" }, { key: "status", label: L("สถานะ", "Status", "状态") }, { key: "branch_code", label: L("สาขา", "Branch", "门店") }, { key: "received_at", label: L("รับเข้า", "Received", "入库"), map: (s: Ser) => fmt(s.received_at, true, true) }, { key: "age_days", label: L("อายุ (วัน)", "Age (days)", "库龄") }, { key: "sold_at", label: L("ขายเมื่อ", "Sold at", "售出"), map: (s: Ser) => fmt(s.sold_at, true, true) }, { key: "order_no", label: L("บิล", "Bill", "单号") }], d.serials)}
+        <button onClick={xlsSerials}
           className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5" title={L("ดาวน์โหลดรายการ SN ทั้งหมด", "Download all serials", "下载SN")}><Download size={13} />{L("Excel SN", "Serials Excel", "SN Excel")}</button>
+        <OpenInSheetButton size="sm" from={xlsSerials} disabled={!d.serials?.length} title={`SN ${p?.sku ?? ""}`} />
         {onLedger && p ? <button onClick={() => onLedger({ product: { id: p.id, label: `${p.sku} · ${p.name_th}` } })} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5"><BookOpen size={13} />{L("สมุดเข้า-ออกทุกสาขา", "Ledger, all branches", "全部流水")}</button> : null}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

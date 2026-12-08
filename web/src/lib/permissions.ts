@@ -9,7 +9,7 @@ export const PERMISSION_KEYS = [
   "pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pickup.handover",
   "pos.open_drawer", "pos.quotation",
   "return.create", "return.approve",
-  "inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.adjust_approve", "inventory.hold",
+  "inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.count_plan", "inventory.count_ai", "inventory.adjust_approve", "inventory.hold",
   "transfer.request", "transfer.approve", "transfer.receive",
   "shift.open", "shift.close", "shift.force_close", "cash.adjust",
   "report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount",
@@ -23,6 +23,10 @@ export const PERMISSION_KEYS = [
   "deferred_sale.manage", "approval.view",
   "campaign.manage", "display.manage", "integration.manage", "integration.reconcile",
   "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "guide.view", "guide.manage",
+  // ชีตงาน (Excel ในแอป) — เปิด/สร้าง/แก้ · แชร์ · นำไปใช้กับระบบ (ยังต้องมีสิทธิ์ของข้อมูลปลายทาง เช่น price.list)
+  "sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert",
+  // AI ช่วยทำในชีต (เสนอการแก้เป็นตัวอย่างก่อน-หลัง ผู้ใช้กดรับเอง · ไม่ส่งข้อมูลส่วนบุคคล)
+  "sheet.ai",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -62,6 +66,9 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   supervisor: {
+    "sheet.use": { effect: "allow" },
+    "sheet.ai": { effect: "allow" },
+    "sheet.history": { effect: "allow" },
     "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "dashboard.view": { effect: "allow" },
@@ -97,6 +104,11 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   manager: {
+    "sheet.use": { effect: "allow" },
+    "sheet.ai": { effect: "allow" },
+    "sheet.history": { effect: "allow" },
+    "sheet.revert": { effect: "allow" },
+    "sheet.share": { effect: "allow" },
     "guide.view": { effect: "allow" },
     "guide.manage": { effect: "allow" },
     "admin.access": { effect: "allow" },
@@ -127,6 +139,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "inventory.adjust": { effect: "allow" },
     "inventory.hold": { effect: "allow" },
     "inventory.count_approve": { effect: "allow" },
+    "inventory.count_plan": { effect: "allow" },
+    "inventory.count_ai": { effect: "allow" },
     "inventory.adjust_approve": { effect: "allow" },
     "inventory.count": { effect: "allow" },
     "transfer.request": { effect: "allow" },
@@ -153,6 +167,12 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.share": { effect: "allow" },
   },
   brand_admin: {
+    "sheet.use": { effect: "allow" },
+    "sheet.ai": { effect: "allow" },
+    "sheet.history": { effect: "allow" },
+    "sheet.revert": { effect: "allow" },
+    "sheet.share": { effect: "allow" },
+    "sheet.apply": { effect: "allow" },
     "guide.view": { effect: "allow" },
     "guide.manage": { effect: "allow" },
     "admin.access": { effect: "allow" },
@@ -183,6 +203,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "inventory.adjust": { effect: "allow" },
     "inventory.hold": { effect: "allow" },
     "inventory.count_approve": { effect: "allow" },
+    "inventory.count_plan": { effect: "allow" },
+    "inventory.count_ai": { effect: "allow" },
     "inventory.adjust_approve": { effect: "allow" },
     "transfer.request": { effect: "allow" },
     "transfer.approve": { effect: "allow" },
@@ -211,6 +233,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     PERMISSION_KEYS.map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   auditor: {
+    "sheet.use": { effect: "allow" },
+    "sheet.history": { effect: "allow" },
     "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "dashboard.view": { effect: "allow" },

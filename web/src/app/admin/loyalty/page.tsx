@@ -11,6 +11,7 @@ import { Button, Drawer, KpiTile, Segmented } from "@/components/ui";
 import { SearchSelect } from "@/components/admin/search-select";
 import { formatTHB } from "@/lib/money";
 import { exportCsv, stampFilename } from "@/lib/export";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Program = { id: string; brand_id: string | null; active: boolean; spend_per_unit: number; points_per_unit: number; min_spend: number; max_points_per_bill: number | null; earn_on_redeemed_bill: boolean; expiry_months: number | null; note: string | null; updated_at: string };
 type Cond = "none" | "birthday_day" | "birthday_month" | "first_purchase";
@@ -547,6 +548,7 @@ function ExpiringReport({ brand }: { brand: string | null }) {
   }, [days, brand]);
   const total = res?.rows.reduce((n, r) => n + Math.min(r.expiring, r.points), 0) ?? 0;
   const d = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
+  const exportExpiring = () => res && exportCsv(stampFilename("points-expiring"), res.rows.map((r) => ({ name: r.name, phone: r.phone ?? "", points: r.points, expiring: Math.min(r.expiring, r.points), expires_on: r.next_at.slice(0, 10) })));
   return (
     <section className="card overflow-hidden">
       <div className="p-4 flex flex-wrap items-center gap-3 border-b border-line">
@@ -558,7 +560,8 @@ function ExpiringReport({ brand }: { brand: string | null }) {
         <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-9 rounded-xl border border-line bg-surface text-sm px-2.5">
           {[7, 14, 30, 60, 90].map((n) => <option key={n} value={n}>{L(`ภายใน ${n} วัน`, `Within ${n} days`, `${n} 天内`)}</option>)}
         </select>
-        <Button size="sm" variant="soft" disabled={!res?.rows.length} onClick={() => res && exportCsv(stampFilename("points-expiring"), res.rows.map((r) => ({ name: r.name, phone: r.phone ?? "", points: r.points, expiring: Math.min(r.expiring, r.points), expires_on: r.next_at.slice(0, 10) })))}>{L("ดาวน์โหลด CSV", "Download CSV", "下载 CSV")}</Button>
+        <Button size="sm" variant="soft" disabled={!res?.rows.length} onClick={exportExpiring}>{L("ดาวน์โหลด CSV", "Download CSV", "下载 CSV")}</Button>
+        <OpenInSheetButton size="sm" from={exportExpiring} disabled={!res?.rows.length} title={L("แต้มใกล้หมดอายุ", "Points expiring", "即将过期积分")} />
       </div>
       {res && res.rows.length ? <div className="px-4 py-2.5 text-xs bg-danger/5 text-danger font-medium">{L(`${nf(res.rows.length)} คน · รวม ${nf(total)} แต้มจะหมดอายุ`, `${nf(res.rows.length)} people · ${nf(total)} points expiring`, `${nf(res.rows.length)} 人 · 共 ${nf(total)} 积分即将过期`)}</div> : null}
       {err ? <p role="alert" className="px-4 py-2 text-xs text-danger">{err}</p> : null}

@@ -214,7 +214,7 @@ function remapGrid(grid: unknown[][], headerRow: number, cols: ColMap[], percent
   return [head, ...body];
 }
 
-export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data: PData; onClose: () => void; onDone: () => void; /** จากมุมมองตาราง Excel ในเว็บ */ initialGrid?: { grid: unknown[][]; name: string } }) {
+export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data: PData; onClose: () => void; /** ผลการนำเข้า (ใช้บันทึกประวัติของชีตงาน) */ onDone: (r?: { list_changed?: number; rules_created?: number; rows?: number; batch_id?: string | null }) => void; /** จากมุมมองตาราง Excel ในเว็บ */ initialGrid?: { grid: unknown[][]; name: string } }) {
   const { L } = useI18n();
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -382,7 +382,7 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
       const res = await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "import", title, file_name: fileName, rows: payload }) });
       const j = await res.json(); if (!res.ok) throw Error(j.error);
       toast.push({ tone: "ok", title: L(`นำเข้าแล้ว: ราคาหลัก ${j.list_changed} · ราคาช่วงเวลา ${j.rules_created}`, `Imported: ${j.list_changed} list · ${j.rules_created} period`, `已导入：标价 ${j.list_changed} · 时段价 ${j.rules_created}`), body: L("ย้อนกลับได้ที่แท็บ “ประวัติราคา”", "Undo from the “Price history” tab", "可在“价格历史”中撤销") });
-      onDone();
+      onDone({ list_changed: j.list_changed, rules_created: j.rules_created, rows: payload.length, batch_id: j.batch_id ?? null });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   const stCls = { ok: "text-ok", warn: "text-warn", error: "text-danger", skip: "text-muted" } as const;

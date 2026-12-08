@@ -1077,7 +1077,7 @@ export default function SellPage() {
                           {condLabel(p)}{p.unit_condition_source === "code" ? "*" : ""}</span>
                       ) : null}
                       {blocked.has(p.id) ? (
-                        <span title={blocked.get(p.id)} className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-ink text-white shadow-sm">{L("ระงับขาย", "Blocked", "停售")}</span>
+                        <span title={blocked.get(p.id)} className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-ink text-surface shadow-sm">{L("ระงับขาย", "Blocked", "停售")}</span>
                       ) : out ? (
                         <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-danger text-white tnum shadow-sm">{L("หมด", "Out", "缺货")}</span>
                       ) : low ? (
@@ -1209,7 +1209,7 @@ export default function SellPage() {
 
           {/* คูปอง */}
           {cart.couponCode ? (
-            <div className="flex items-center gap-2 rounded-xl bg-ink text-white px-2.5 py-1.5">
+            <div className="flex items-center gap-2 rounded-xl bg-ink text-surface px-2.5 py-1.5">
               <Ticket size={13} className="shrink-0" />
               <span className="font-mono text-xs font-bold">{cart.couponCode}</span>
               {activePromo ? <span className="text-[11px] text-white/80 truncate min-w-0">{activePromo.name}</span> : null}
@@ -1774,7 +1774,7 @@ export default function SellPage() {
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-2">
                     <span className="text-[10.5px] text-muted">{p.min_spend > 0 ? L(`ขั้นต่ำ ${formatTHB(p.min_spend, false)}`, `Min ${formatTHB(p.min_spend, false)}`, `满${formatTHB(p.min_spend, false)}`) : L("ไม่มีขั้นต่ำ", "No minimum", "无门槛")}</span>
-                    <span className={`shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${ok ? "bg-ink text-white" : "bg-surface2 text-muted border border-line"}`}>{ok ? `${L("ลด", "−", "减")} ${formatTHB(amt, false)}` : cart.lines.some((l) => l.campaign?.id === p.id) || cart.couponCode === p.code ? L("ใช้อยู่แล้ว", "In use", "已使用") : promoShowAll ? L("ดูอย่างเดียว", "View only", "仅查看") : (!inCart && p.target_skus.length ? L("ไม่มีในตะกร้า", "Not in cart", "篮内无") : L("ยอดไม่ถึง", "Below min", "未达"))}</span>
+                    <span className={`shrink-0 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${ok ? "bg-ink text-surface" : "bg-surface2 text-muted border border-line"}`}>{ok ? `${L("ลด", "−", "减")} ${formatTHB(amt, false)}` : cart.lines.some((l) => l.campaign?.id === p.id) || cart.couponCode === p.code ? L("ใช้อยู่แล้ว", "In use", "已使用") : promoShowAll ? L("ดูอย่างเดียว", "View only", "仅查看") : (!inCart && p.target_skus.length ? L("ไม่มีในตะกร้า", "Not in cart", "篮内无") : L("ยอดไม่ถึง", "Below min", "未达"))}</span>
                   </div>
                 </div>
               </button>

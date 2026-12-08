@@ -4,8 +4,9 @@
 //   • แชร์: ลิงก์ทีม (ต้องล็อกอิน เห็นตามสิทธิ์ตัวเอง) · ลิงก์ภาพนิ่ง (ไม่ต้องล็อกอิน ตัวเลขที่สรุปแล้ว ไม่มีข้อมูลลูกค้า หมดอายุ/ยกเลิกได้)
 //   • ดาวน์โหลด: PDF / PNG ของหน้ารายงาน · Excel สรุปทุกส่วน
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Share2, Download, Check, Link2, Globe2, Trash2, Loader2, FileText, Image as ImageIcon, FileSpreadsheet, Users, Lock, Save } from "lucide-react";
+import { Bookmark, Share2, Download, Check, Link2, Globe2, Trash2, Loader2, FileText, Image as ImageIcon, FileSpreadsheet, Users, Lock, Save, Sheet } from "lucide-react";
 import { downloadExcel } from "@/lib/export";
+import { useOpenInSheet, type SheetPayload } from "@/components/admin/open-in-sheet-button";
 import { tr } from "@/lib/i18n/tr";
 import { useToast } from "@/components/toast-host";
 import { Modal, Button, Input, Field } from "@/components/ui";
@@ -144,15 +145,22 @@ export async function exportElement(el: HTMLElement, filename: string, kind: "pd
     }
   } finally { el.style.background = prevBg; }
 }
-export function DownloadMenu({ target, filename, excel, extra }: { target: () => HTMLElement | null; filename: () => string; excel?: () => { title: string; rows: { section: string; label: string; value: string | number }[] }; extra?: { title: string; sub?: string; onClick: () => void }[] }) {
+export function DownloadMenu({ target, filename, excel, extra }: { target: () => HTMLElement | null; filename: () => string; excel?: () => { title: string; rows: { section: string; label: string; value: string | number }[] }; extra?: { title: string; sub?: string; onClick: () => void; sheet?: () => SheetPayload<Record<string, unknown>> }[] }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<"" | "pdf" | "png">("");
+  const sheet = useOpenInSheet();
+  const excelCols = () => [{ key: "section", label: tr("หมวด", "Section", "类别") }, { key: "label", label: tr("รายการ", "Item", "项目") }, { key: "value", label: tr("ค่า", "Value", "数值") }];
+  const sheetIcon = sheet.opening ? <Loader2 size={15} className="animate-spin" /> : <Sheet size={15} />;
   async function run(kind: "pdf" | "png") { const el = target(); if (!el) return; setBusy(kind); try { await exportElement(el, filename(), kind); } finally { setBusy(""); setOpen(false); } }
   return (
     <Menu icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} label={tr("ดาวน์โหลด", "Download", "下载")} open={open} setOpen={setOpen}>
       <Item icon={<FileText size={15} />} title="PDF" sub={tr("หน้ารายงานที่เห็นอยู่ (A4 แนวนอน)", "Current report page (A4 landscape)", "当前报表页（A4 横向）")} disabled={!!busy} onClick={() => void run("pdf")} />
       <Item icon={<ImageIcon size={15} />} title={tr("รูปภาพ PNG", "PNG image", "PNG 图片")} sub={tr("ส่งต่อในแชตได้ทันที", "Ready to share in chat", "可直接在聊天中转发")} disabled={!!busy} onClick={() => void run("png")} />
-      {excel ? <Item icon={<FileSpreadsheet size={15} />} title={tr("Excel สรุป", "Excel summary", "Excel 汇总")} sub={tr("ทุกตัวเลขในหน้า แยกเป็นหมวด", "All numbers on the page, by section", "页面全部数据，按类别分组")} onClick={() => { const x = excel(); downloadExcel(`${filename()}.xls`, [{ key: "section", label: tr("หมวด", "Section", "类别") }, { key: "label", label: tr("รายการ", "Item", "项目") }, { key: "value", label: tr("ค่า", "Value", "数值") }], x.rows, x.title); setOpen(false); }} /> : null}
+      {excel ? <Item icon={<FileSpreadsheet size={15} />} title={tr("Excel สรุป", "Excel summary", "Excel 汇总")} sub={tr("ทุกตัวเลขในหน้า แยกเป็นหมวด", "All numbers on the page, by section", "页面全部数据，按类别分组")} onClick={() => { const x = excel(); downloadExcel(`${filename()}.xls`, excelCols(), x.rows, x.title); setOpen(false); }} /> : null}
       {extra?.map((e) => <Item key={e.title} icon={<FileSpreadsheet size={15} />} title={e.title} sub={e.sub} onClick={() => { e.onClick(); setOpen(false); }} />)}
+      {sheet.can && (excel || extra?.some((e) => e.sheet)) ? <div data-guide="open-in-sheet" className="border-t border-line mt-1 pt-1">
+        {excel ? <Item icon={sheetIcon} disabled={sheet.opening} title={tr("เปิดใน Excel ของแอป · สรุป", "Open in app Excel · summary", "在应用 Excel 中打开 · 汇总")} sub={tr("ตัวเลขชุดเดียวกับ Excel สรุป — แก้ไข ใส่สูตร แชร์ได้", "Same numbers as the Excel summary — edit, add formulas, share", "与 Excel 汇总相同 — 可编辑、加公式、分享")} onClick={() => { const x = excel(); void sheet.open(x.title, excelCols(), x.rows); }} /> : null}
+        {extra?.filter((e) => e.sheet).map((e) => <Item key={`sheet-${e.title}`} icon={sheetIcon} disabled={sheet.opening} title={`${tr("เปิดใน Excel ของแอป", "Open in app Excel", "在应用 Excel 中打开")} · ${e.title}`} sub={e.sub} onClick={() => { const x = e.sheet!(); void sheet.open(x.title, x.columns, x.rows); }} />)}
+      </div> : null}
     </Menu>
   );
 }

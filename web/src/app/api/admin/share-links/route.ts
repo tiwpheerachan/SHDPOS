@@ -47,7 +47,7 @@ async function log(kind: Kind, id: string, actor: string, action: string, detail
 // ภาพรวม "ลิงก์ที่แชร์ทั้งหมด": ของฉัน (ที่ฉันสร้าง/รายการของฉัน) · ผู้มีสิทธิ์ audit.view เห็นของทุกคน
 const ROUTE: Record<string, string> = { dashboard: "/admin", finance: "/admin/finance", insights_classic: "/admin/insights/classic", inventory: "/admin/inventory", customers: "/admin/customers", transfers: "/admin/transfers", activity: "/admin/activity", movement: "/admin/movement", payments: "/admin/payments", loyalty: "/admin/loyalty", compare: "/admin/compare" };
 const PAGE_NAME: Record<string, string> = { sales_sheet: "ยอดขาย (ตาราง)", dashboard: "แดชบอร์ด", finance: "การเงิน", insights_classic: "AI เครื่องมือเดิม", inventory: "สต๊อก", customers: "ลูกค้า", transfers: "โอนย้าย", activity: "บันทึกการแก้ไข", movement: "ความเคลื่อนไหวสต๊อก", payments: "รับชำระ/EDC", loyalty: "แต้มสะสม", compare: "เปรียบเทียบ" };
-const PUBLIC: Record<Kind, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/", price_sheet: "/share/price-sheet/" };
+const PUBLIC: Record<string, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/", price_sheet: "/share/price-sheet/", count_run: "/share/count/" };
 async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
   const sb = supabaseAdmin();
   const all = hasPerm(c.email, c.authz, "audit.view");
@@ -63,6 +63,21 @@ async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
   let q = sb.from("share_links").select("id,target_kind,target_id,token,label,mode,snapshot_at,expires_at,disabled_at,created_by,created_at,views,last_opened_at").order("created_at", { ascending: false }).limit(1000);
   if (!all) q = q.eq("created_by", c.me);
   const links = (await q).data ?? [];
+  // ผลรอบนับ (0146): ลิงก์สร้างจาก /api/admin/count-share — เจ้าของ = ผู้สร้างลิงก์
+  const runIds = [...new Set(links.filter((l) => l.target_kind === "count_run").map((l) => l.target_id as string))];
+  if (runIds.length) {
+    const rs = (await sb.from("pos_count_runs").select("id,branch_id,plan_id,run_date").in("id", runIds)).data ?? [];
+    const [bs, ps] = await Promise.all([
+      sb.from("branches").select("id,name,name_th").in("id", [...new Set(rs.map((r) => r.branch_id as string))]),
+      sb.from("pos_count_plans").select("id,name").in("id", [...new Set(rs.map((r) => r.plan_id as string))]),
+    ]);
+    const B = new Map((bs.data ?? []).map((b) => [b.id as string, (b.name_th as string) || (b.name as string)]));
+    const PN = new Map((ps.data ?? []).map((p) => [p.id as string, p.name as string]));
+    for (const r of rs) {
+      const owner = links.find((l) => l.target_id === r.id)?.created_by as string;
+      item.set(r.id as string, { name: `${B.get(r.branch_id as string) ?? ""} · ${PN.get(r.plan_id as string) ?? ""} · ${r.run_date}`, owner, href: `/admin/work?view=counts&run=${r.id}`, page: "ผลรอบนับสต๊อก" });
+    }
+  }
   const mineIds = [...item].filter(([, x]) => x.owner === c.me).map(([id]) => id);
   const evq = sb.from("share_events").select("id,target_kind,target_id,action,detail,actor_id,at").order("at", { ascending: false }).limit(150);
   const events = (await (all ? evq : mineIds.length ? evq.in("target_id", mineIds) : evq.eq("actor_id", c.me))).data ?? [];
@@ -124,6 +139,7 @@ export async function POST(req: NextRequest) {
     if (!UUID.test(linkId)) return null;
     const l = (await sb.from("share_links").select("id,target_kind,target_id,label,expires_at,disabled_at").eq("id", linkId).maybeSingle()).data;
     if (!l) return null;
+    if (l.target_kind === "count_run") return (await sb.from("share_links").select("created_by").eq("id", l.id).single()).data?.created_by === c.me ? l : null;
     const t = await target(l.target_kind as Kind, l.target_id);
     return t && t.owner_id === c.me ? l : null;
   };

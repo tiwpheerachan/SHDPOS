@@ -5,6 +5,7 @@
 //   หัวหน้ากลุ่ม (กลุ่มที่ตัวเองนำ) / guide.manage (ทุกกลุ่มในแบรนด์ที่ดูได้ · เจ้าของ = ทั้งหมด):
 //     ความคืบหน้าทีม (รายคน × รายบท · Excel · แชร์เป็นเว็บ) · กำหนดการเรียน (บท · เกณฑ์ · ช่วงเวลา · ตั้งค่าสอบ) · ข้อสอบของกลุ่ม · กลุ่ม & สมาชิก
 // =====================================================================
+import { useAttemptReview } from "@/components/guide/quiz";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Search, Plus, Trash2, Pencil, X, Check, Users, BookOpen, ClipboardCheck, CalendarClock, Save, Share2, Link2, GraduationCap, PlayCircle, RotateCcw, AlertTriangle, Clock, Shuffle, Timer, Repeat, Crown, UserMinus, Dumbbell } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
@@ -170,6 +171,7 @@ function MyLearning() {
               {s.needPractice ? <span className={`px-2 py-0.5 rounded-full ${s.practiced ? "bg-ok/12 text-ok" : "bg-surface2"}`}><Dumbbell size={10} className="inline mr-0.5" />{s.practice != null ? L(`ฝึกทำ ${Math.round(s.practice)}%`, `Practice ${Math.round(s.practice)}%`, `练习 ${Math.round(s.practice)}%`) : L("ยังไม่ฝึกทำ", "Practice pending", "未练习")}</span> : null}
               {lr.pending[s.id] ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">⏳ {L("รอหัวหน้าตรวจข้อเขียน", "Waiting for leader to grade", "等待组长批改")}</span> : null}
               {s.relearn ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">{L("ไม่ผ่าน — ต้องเรียนใหม่ก่อนสอบ", "Failed — relearn before retrying", "未通过 — 需重学后再考")}</span> : null}
+              {s.best?.attempt_id ? <button onClick={() => useAttemptReview.getState().open(s.best!.attempt_id)} className="px-2 py-0.5 rounded-full border border-brand/30 text-brand hover:bg-brand/5">✓✗ {L("ดูว่าตอบถูก/ผิดข้อไหน", "See right/wrong answers", "查看对错")}</button> : null}
             </div>
             {!s.learned ? <div className="mt-2 flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${s.stepPct}%` }} /></div><span className="text-[10.5px] text-muted tnum">{L(`เรียนไป ${s.stepPct}%`, `${s.stepPct}% through`, `已学 ${s.stepPct}%`)}</span></div> : null}
           </div>
@@ -330,6 +332,7 @@ function PersonDrawer({ r, groups, roleL, onClose }: { r: ReportRow; groups: Gro
                 <span className="tnum font-semibold">{Math.round(Number(a.pct))}%</span><span className="tnum text-muted">{a.score}/{a.total}</span>
                 {a.seconds ? <span className="tnum text-muted">{Math.floor(a.seconds / 60)}:{String(a.seconds % 60).padStart(2, "0")}</span> : null}
                 <span className="text-muted whitespace-nowrap">{fmt(a.created_at)}</span>
+                <button onClick={() => useAttemptReview.getState().open(a.id, r.key ?? "me")} className="h-7 px-2 rounded-lg border border-line text-[11.5px] hover:border-brand/50 hover:text-brand">{L("เฉลย", "Review", "解析")}</button>
                 <button onClick={() => void share(a.id)} title={L("คัดลอกลิงก์แชร์คะแนน", "Copy score link", "复制成绩链接")} className="p-1 rounded-md hover:bg-surface2 text-muted hover:text-brand">{copied === a.id ? <Check size={13} /> : <Share2 size={13} />}</button>
               </div>))}</div>)}
         </div>

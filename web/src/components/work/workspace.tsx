@@ -2,6 +2,7 @@
 // =====================================================================
 // SHD Workspace — งานของฉัน
 //   แท็บ: ปฏิทินขาย (ค่าเริ่มต้น, <SalesExplorer/>) · ภาพรวม · รายการงาน (รายการ/บอร์ด) · ปฏิทินงาน
+//         · รอบนับสต๊อก (0144: หน้าร้าน = <CountRunsBoard/> รอบของสาขา · หลังบ้าน = <CountPlansAdmin/> ตั้งตารางนับ) — ?view=counts
 //   ข้อมูลงานจาก /api/work (รีเฟรช 30 วิ + event "shd:work-changed")
 //   ยอดขายทุกจุดใช้นิยามกลาง lib/sales-basis ผ่าน /api/work/sales/explore → ตัวเลขตรงกับปฏิทินขาย
 // =====================================================================
@@ -9,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Pin, Plus, ChevronLeft, ChevronRight, ArrowUpRight, CheckCircle2, Clock3, CalendarDays, LayoutGrid,
-  ListTodo, BarChart3, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, CircleDot,
+  ListTodo, BarChart3, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, CircleDot, ClipboardCheck,
 } from "lucide-react";
 import { Button, Avatar } from "@/components/ui";
 import { useSession } from "@/lib/store/session";
@@ -18,12 +19,15 @@ import { tr } from "@/lib/i18n/tr";
 import { formatTHB } from "@/lib/money";
 import { WorkTaskDialog } from "./task-dialog";
 import { SalesExplorer } from "./sales-explorer";
+import { CountRunsBoard, runIsNow } from "./count-runs-board";
+import { CountPlansAdmin } from "./count-plans-admin";
+import { can } from "@/lib/permissions";
 import {
   workList, workWrite, workStatus, workPriority, personName, isWorkOpen, thaiDay, monthCells,
   type WorkItem, type WorkStatus,
 } from "@/lib/work";
 
-type View = "sales" | "today" | "list" | "calendar";
+type View = "sales" | "today" | "list" | "calendar" | "counts";
 const today = () => thaiDay(new Date());
 const currentMonth = () => today().slice(0, 7);
 const dateLabel = (value: string) =>
@@ -44,7 +48,7 @@ const BOARD: WorkStatus[] = ["todo", "in_progress", "blocked", "done"];
 export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const session = useSession(), sp = useSearchParams(), router = useRouter();
   const L = useL();
-  const [view, setView] = useState<View>("sales");
+  const [view, setView] = useState<View>(() => (sp.get("view") === "counts" ? "counts" : "sales"));
   const [month, setMonth] = useState(currentMonth);
   const [day, setDay] = useState(today);
   const [branch, setBranch] = useState(admin ? "all" : (session.branchId ?? "all"));
@@ -86,6 +90,27 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branch]);
   useEffect(() => { const id = sp.get("task"); if (id) setEdit({ id }); }, [sp]);
+
+  // รอบนับสต๊อกตามตาราง (0144): ป้ายจำนวนรอบที่ต้องทำตอนนี้ + แถบเตือน "รอบนับวันนี้"
+  //   หน้าร้าน = สาขาที่เลือกอยู่ · หลังบ้าน = ทุกสาขาที่มองเห็น
+  const countBranch = admin ? "all" : session.branchId;
+  const canCount = admin || can(session.employee, "inventory.count");
+  const [countNow, setCountNow] = useState<{ n: number; late: number } | null>(null);
+  useEffect(() => {
+    if (!canCount || !countBranch) { setCountNow(null); return; }
+    let alive = true;
+    const pull = () => fetch(`/api/pos/count-runs?branch_id=${countBranch}`, { cache: "no-store" })
+      .then(async (r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!alive || !j) return;
+        const now = (j.runs ?? []).filter(runIsNow) as { phase: string; due_at: string }[];
+        setCountNow({ n: now.length, late: now.filter((r) => r.phase === "overdue" || Date.parse(r.due_at) < Date.now()).length });
+      })
+      .catch(() => {});
+    void pull();
+    const t = setInterval(() => { if (!document.hidden) void pull(); }, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, [canCount, countBranch, view]);
 
   // ยอดขายวันนี้ (การ์ดเชื่อมในภาพรวม) — แหล่งเดียวกับปฏิทินขาย ตัวเลขจึงตรงกัน
   useEffect(() => {
@@ -214,6 +239,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     ["today", LayoutGrid, L("ภาพรวม", "Overview", "概览")],
     ["list", ListTodo, L("รายการงาน", "Task list", "任务列表")],
     ["calendar", CalendarDays, L("ปฏิทินงาน", "Task calendar", "任务日历")],
+    ...(canCount ? [["counts", ClipboardCheck, L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
   ] as const;
 
   return (
@@ -231,11 +257,12 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               <Icon size={13} />{label}
               {v === "list" && open.length ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${view === v ? "bg-white/20" : "bg-surface2"}`}>{open.length}</span> : null}
               {v === "today" && overdue.length ? <span className="ml-0.5 w-1.5 h-1.5 rounded-full bg-danger" /> : null}
+              {v === "counts" && countNow?.n ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${countNow.late ? "bg-danger text-white" : view === v ? "bg-white/20" : "bg-brand/15 text-brand"}`}>{countNow.n}</span> : null}
             </button>
           ))}
         </div>
         <div className="flex flex-wrap gap-2 items-center ml-auto">
-          {view !== "sales" ? (
+          {view !== "sales" && view !== "counts" ? (
             <>
               <div data-guide="ops-work-scope" className="inline-flex rounded-xl bg-surface/70 border border-line p-0.5">
                 {(["mine", "created", ...(data.can_team ? ["team"] : [])] as const).map((s) => (
@@ -253,12 +280,28 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               <Button size="icon" onClick={() => void load()} aria-label={L("โหลดงานใหม่", "Reload tasks", "重新加载任务")}><RefreshCw size={13} /></Button>
             </>
           ) : null}
-          <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button>
+          {view !== "counts" ? <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button> : null}
         </div>
       </header>
 
+      {/* แถบเตือนรอบนับวันนี้ (ทุกแท็บ ยกเว้นแท็บรอบนับเอง) */}
+      {view !== "counts" && countNow?.n ? (
+        <button data-guide="count-run-alert" onClick={() => setView("counts")}
+          className={`w-full text-left rounded-2xl border px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] transition hover:-translate-y-0.5 ${countNow.late ? "border-danger/35 bg-danger/5" : "border-brand/30 bg-brand/5"}`}>
+          <ClipboardCheck size={16} className={countNow.late ? "text-danger shrink-0" : "text-brand shrink-0"} />
+          <span className="flex-1 min-w-0">
+            <b>{L("รอบนับวันนี้", "Today's stock counts", "今日盘点")}</b>
+            {" · "}{L(`มี ${countNow.n} รอบที่ต้องนับ`, `${countNow.n} round(s) to count`, `${countNow.n} 轮待盘点`)}
+            {countNow.late ? <span className="text-danger font-medium">{L(` · เลยเวลา ${countNow.late}`, ` · ${countNow.late} overdue`, ` · 逾期 ${countNow.late}`)}</span> : null}
+          </span>
+          <span className="text-brand text-[12px] shrink-0 flex items-center gap-0.5">{L("ไปที่รอบนับ", "Open", "前往")} <ArrowUpRight size={13} /></span>
+        </button>
+      ) : null}
+
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
+      ) : view === "counts" ? (
+        admin ? <CountPlansAdmin /> : <CountRunsBoard branchId={session.branchId ?? null} />
       ) : (
         <>
           {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-xl p-3">{error}</p> : null}

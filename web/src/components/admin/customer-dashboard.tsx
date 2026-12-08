@@ -13,6 +13,7 @@ import { downloadExcel } from "@/lib/export";
 import { Avatar } from "@/components/ui";
 import { formatTHB, formatCompact } from "@/lib/money";
 import { tr } from "@/lib/i18n/tr";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 export type CustSegment = "new" | "returning" | "vip" | "lost";
 export interface CustRow {
@@ -145,6 +146,7 @@ export function CustomerDashboard({
           {L("ข้อมูลถึง", "Data thru", "数据至")} Lark {thDate(summary.fresh.lark)} · POS {thDate(summary.fresh.pos)}
         </span>
         <button onClick={exportXls} className="h-8 px-3 rounded-lg border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5"><FileDown size={13} />Excel</button>
+        <OpenInSheetButton size="xs" from={exportXls} title={L("ภาพรวมลูกค้า", "Customer overview", "客户概览")} />
       </div>
       {larkLag !== null && larkLag > 2 ? <p className="text-[11.5px] text-[rgb(var(--chart-2))] -mt-2">{L(`ยอด Lark มาถึง ${thDate(summary.fresh.lark)} (ขาด ${larkLag} วัน) — ตัวเลขช่วงล่าสุดยังไม่ครบ`, `Lark data only through ${thDate(summary.fresh.lark)}`, `Lark 数据只到 ${thDate(summary.fresh.lark)}（缺 ${larkLag} 天）— 最近数字尚不完整`)}</p> : null}
 

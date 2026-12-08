@@ -1,6 +1,7 @@
 // /api/pos/count — รอบตรวจนับสต๊อกฝั่งเซิร์ฟเวอร์ (0072 · UAT F055–F063)
 //   GET  ?branch_id=            → รายการรอบนับของสาขา (+ meta หมวด/แบรนด์/พนักงาน เมื่อ &meta=1)
-//   GET  ?id=                   → รอบนับ + รายการ (Blind: ซ่อนยอดระบบระหว่างนับ)
+//   GET  ?id=                   → รอบนับ + รายการ (Blind: ซ่อนยอดระบบระหว่างนับ) + run (ตารางนับ 0144: ชื่อตาราง/เวลาครบ/ต้องถ่ายรูป)
+//   GET  ?id=&ow=1              → ยอดคลังกลาง OneWarehouse/JST รายสินค้า (อ่านอย่างเดียว · Blind ระหว่างนับ = ไม่ส่ง)
 //   POST {action:"open"|"record"|"submit"|"approve"|"cancel", ...}
 //        สิทธิ์: inventory.count (เปิด/นับ/ส่ง/ยกเลิก) · inventory.count_approve (อนุมัติ+ปรับสต๊อก)
 //   POST แบบเดิม (ไม่มี action) = อนุมัติรอบนับจากเครื่อง (โหมดเดิม) — ยังรองรับเพื่อไม่ให้เครื่องเก่าพัง
@@ -10,6 +11,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { object, UUID } from "@/lib/server/sale-validation";
 import { assertNotOwStockBranch, owWarehouseOf } from "@/lib/server/ow-branch";
 import { owSerialLookup, owSerialStatusTh } from "@/lib/server/ow-serials";
+import { owCentral } from "@/lib/server/count-central";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,6 +59,7 @@ export async function GET(req: NextRequest) {
     if (id) {
       const branch = await sessionBranch(id);
       const ctx = await posContext(req, "inventory.count", branch);
+      if (req.nextUrl.searchParams.get("ow") === "1") return reply(await owCentral(id, branch));
       const [s, lines] = await Promise.all([
         sb.from("pos_count_sessions").select("*").eq("id", id).single(),
         sb.from("pos_count_lines").select("*").eq("session_id", id).order("sku"),
@@ -74,7 +77,14 @@ export async function GET(req: NextRequest) {
         final_sys: null, sn_check: null, count1: sess.status === "recount" && l.needs_recount && l.count1_by !== ctx.actorId ? null : l.count1,
         count1_sns: sess.status === "recount" && l.needs_recount && l.count1_by !== ctx.actorId ? null : l.count1_sns,
       } : l);
-      return reply({ session: sess, lines: out, names, hidden: hide, me: ctx.actorId });
+      // รอบตามตาราง (0144): ชื่อตาราง + เวลาที่ต้องเสร็จ + ต้องถ่ายรูปไหม (หัวจอรอบนับ)
+      let run: Record<string, unknown> | null = null;
+      if (sess.run_id) {
+        const r = (await sb.from("pos_count_runs").select("id,plan_id,run_date,starts_at,due_at,claimed_by,claimed_at").eq("id", sess.run_id).maybeSingle()).data;
+        const pl = r ? (await sb.from("pos_count_plans").select("name,require_photo,count_kind").eq("id", r.plan_id).maybeSingle()).data : null;
+        if (r) run = { ...r, plan_name: pl?.name ?? "", require_photo: !!pl?.require_photo, kind_allowed: pl?.count_kind ?? "choose" };
+      }
+      return reply({ session: sess, lines: out, names, hidden: hide, me: ctx.actorId, run });
     }
     const branch = req.nextUrl.searchParams.get("branch_id") ?? "";
     if (!UUID.test(branch)) throw new PosError("ระบุสาขาไม่ถูกต้อง");
@@ -160,6 +170,7 @@ export async function POST(req: NextRequest) {
       case "submit": {
         const branch = await sessionBranch(String(b.id ?? ""));
         const ctx = await posContext(req, "inventory.count", branch);
+        await requirePhotoEvidence(String(b.id));
         await verifyOwSerials(String(b.id), branch);
         return reply(await call("pos_count_submit", { p_actor: ctx.actorId, p_session: b.id }));
       }
@@ -215,6 +226,21 @@ async function verifyOwSerials(sessionId: string, branch: string) {
   }
 }
 
+// ── ตารางนับที่กำหนดให้ถ่ายรูป (0144 require_photo): ต้องมีรูปหลักฐานอย่างน้อย 1 รูปก่อนส่งตรวจ ──
+async function requirePhotoEvidence(sessionId: string) {
+  const sb = supabaseAdmin();
+  const sess = (await sb.from("pos_count_sessions").select("run_id").eq("id", sessionId).maybeSingle()).data;
+  if (!sess?.run_id) return;
+  const run = (await sb.from("pos_count_runs").select("plan_id").eq("id", sess.run_id).maybeSingle()).data;
+  const plan = run ? (await sb.from("pos_count_plans").select("require_photo").eq("id", run.plan_id).maybeSingle()).data : null;
+  if (!plan?.require_photo) return;
+  const { count, error } = await sb.from("pos_count_photos").select("id", { count: "exact", head: true }).eq("session_id", sessionId).is("deleted_at", null);
+  if (error) throw new PosError("ตรวจรูปหลักฐานไม่สำเร็จ ลองใหม่อีกครั้ง", 503);
+  if (!count) throw new PosError("ตารางนับนี้กำหนดให้แนบรูปหลักฐาน — ต้องแนบรูปอย่างน้อย 1 รูปก่อนส่งตรวจ (ปุ่ม “รูปหลักฐาน”)", 409);
+}
+
+// ── ยอดคลังกลาง (OneWarehouse/JST) รายสินค้าของรอบนับ — อ่านอย่างเดียว ไม่เขียนกลับ OW ──
+//   central = ยอดคงคลังใน OW − บิลที่ POS ตัดแล้วแต่ JST ยังไม่ตัด (ยอดที่ควรอยู่บนชั้นจริงตามคลังกลาง)
 // ── โหมดเดิม: อนุมัติรอบนับที่นับบนเครื่อง (ยังเก็บไว้ให้เครื่องที่ยังไม่อัปเดต) ──
 async function legacyApprove(req: NextRequest, b: Record<string, any>) {  // eslint-disable-line @typescript-eslint/no-explicit-any
   const ctx = await posContext(req, "inventory.count_approve", b.branch_id);

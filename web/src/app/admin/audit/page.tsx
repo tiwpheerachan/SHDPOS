@@ -12,6 +12,7 @@ import { formatTHB } from "@/lib/money";
 import { can, visibleBranchIds } from "@/lib/permissions";
 import { exportCsv, stampFilename } from "@/lib/export";
 import { printReport } from "@/lib/pdf";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 const ACTIONS = [
   "login", "logout", "sale", "void", "refund", "exchange", "discount", "price_override",
@@ -115,6 +116,7 @@ export default function AdminAuditPage() {
         </div>
         <div data-guide="ops-audit-export" className="ml-auto flex items-center gap-2">
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!visible.length}><Download size={14} /> CSV</Button>
+          <OpenInSheetButton size="sm" from={onExport} disabled={!visible.length} title={L("บันทึกการตรวจสอบ", "Audit log", "审计日志")} />
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onPdf} disabled={!visible.length}><FileText size={14} /> PDF</Button>
         </div>
       </div>

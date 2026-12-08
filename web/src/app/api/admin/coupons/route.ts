@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   try {
     const sb=supabaseAdmin();
     const results=await Promise.all([
-      sb.from("campaigns").select("id,code,name,discount_type,discount_value,active,promo_type,starts_at,ends_at,min_spend,max_discount,brand_ids,branch_ids"),
+      sb.from("campaigns").select("id,code,name,discount_type,discount_value,active,promo_type,starts_at,ends_at,min_spend,max_discount,brand_ids,branch_ids,usage_limit,per_customer_limit"),
       sb.from("coupon_redemptions").select("id,campaign_id,discount_amount,order_total,created_at,customer_id,order_id").order("created_at",{ascending:false}).limit(5000),
       sb.from("branches").select("id,name,name_th,brand_id"),
       sb.from("brands").select("id,name,name_th"),

@@ -8,10 +8,11 @@ import { tx } from "@/lib/ai/studio/i18n";
 // =====================================================================
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Search, Filter as FilterIcon, ArrowUp, ArrowDown, Columns3, FileDown, X, ChevronLeft, ChevronRight, Check, Link2, Share2, Copy, FileSpreadsheet, FileText, Users } from "lucide-react";
+import { Search, Filter as FilterIcon, ArrowUp, ArrowDown, Columns3, FileDown, X, ChevronLeft, ChevronRight, Check, Link2, Share2, Copy, FileSpreadsheet, FileText, Users, Sheet } from "lucide-react";
 import { filterMatch } from "./dash-filter-bar";
 import type { Dataset, Field, Filter } from "@/lib/ai/studio/types";
 import { downloadExcel } from "@/lib/export";
+import { useOpenInSheet } from "@/components/admin/open-in-sheet-button";
 
 type L3 = (th: string, en: string, zh: string) => string;
 type CF = { values?: string[]; min?: number | null; max?: number | null; text?: string };
@@ -33,6 +34,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 } | null>(state?.sort ?? null);
   const [hidden, setHidden] = useState<Set<string>>(new Set(state?.hidden ?? []));
   const [dlOpen, setDlOpen] = useState(false), [shOpen, setShOpen] = useState(false);
+  const sheet = useOpenInSheet();
   const first = useRef(true);
   const [page, setPage] = useState(0);
   const [menu, setMenu] = useState<{ k: string; rect: DOMRect } | null>(null);
@@ -132,6 +134,7 @@ export function DataGrid({ datasets, globals, L, state, onState, onShareDashboar
               ] as const).map(([I, t, sub, run], i) => (
                 <button key={i} onClick={run} className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface2 text-left"><I size={14} className="mt-0.5 text-muted shrink-0" /><span className="flex-1"><span className="block">{t}</span><span className="block text-[10.5px] text-muted tnum">{sub}</span></span></button>
               ))}
+              {sheet.can ? <button data-guide="open-in-sheet" disabled={!rows.length || sheet.opening} onClick={() => { setDlOpen(false); void sheet.open(ds.label, cols.map((f) => ({ key: f.key, label: f.label })), asRows(rows, cols)); }} className="w-full flex items-start gap-2.5 px-2.5 py-2 mt-1 border-t border-line rounded-lg hover:bg-surface2 text-left disabled:opacity-40"><Sheet size={14} className="mt-0.5 text-muted shrink-0" /><span className="flex-1"><span className="block">{L("เปิดใน Excel ของแอป — ตามที่กรอง · คอลัมน์ที่แสดง", "Open in app Excel — filtered · visible columns", "在应用 Excel 中打开")}</span><span className="block text-[10.5px] text-muted tnum">{`${rows.length.toLocaleString()} × ${cols.length}`}</span></span></button> : null}
             </div>
           ) : null}
         </div>

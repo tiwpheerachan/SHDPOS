@@ -14,6 +14,7 @@ import { formatTHB } from "@/lib/money";
 import { exportCsv, stampFilename } from "@/lib/export";
 import { printReport } from "@/lib/pdf";
 import { FileText } from "lucide-react";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type RangeK = "today" | "7d" | "30d" | "all";
 const STOCK_ACTIONS = ["sale", "void", "refund", "exchange", "transfer", "stock_count", "adjustment", "receive"];
@@ -91,6 +92,7 @@ export default function StockMovementPage() {
         </div>
         <div data-guide="sys-move-export" className="ml-auto flex items-center gap-2">
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onExport} disabled={!filtered.length}><Download size={14} /> CSV</Button>
+          <OpenInSheetButton size="sm" from={onExport} disabled={!filtered.length} title={L("ความเคลื่อนไหวสต๊อก", "Stock movement", "库存变动")} />
           <Button variant="ghost" className="h-9 px-3 text-xs" onClick={onPdf} disabled={!filtered.length}><FileText size={14} /> PDF</Button>
         </div>
       </div>

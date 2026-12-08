@@ -500,6 +500,17 @@ export const BANK: QuizBank = {
       ],
       explain: ["พักบิลแล้วขายคนต่อไปได้ทันที เมื่อเรียกคืนต้องตรวจตะกร้าใหม่เพราะบิลพักไม่ได้จองสต๊อก", "Holding frees the till; on resume re-check the cart since held bills don't reserve stock.", "挂单后可立即接待下一位；取回时需重新核对，因为挂单不预留库存。"],
     },
+    {
+      q: ["ที่หน้า “พักบิล” มีตะกร้าหนึ่งป้ายอายุสีแดง “1d 2h” และตะกร้าหน้าขายตอนนี้มีของลูกค้าอีกคนอยู่ คุณกด “เรียกกลับมาขาย” แล้วปุ่มเปลี่ยนเป็น “ยืนยันแทนที่” ควรทำอย่างไร", "On Held orders a cart has a red “1d 2h” age chip, and the sell cart currently has another customer's items. You tap “Resume sale” and it changes to “Replace cart”. What now?", "「挂单」页有一个购物车时长标签为红色「1d 2h」，而销售页购物车里有另一位顾客的商品。点「恢复销售」后按钮变为「确认替换」，应怎么做？"],
+      choices: [
+        ["กดยืนยันแทนที่ทันที ของลูกค้าอีกคนหายไม่เป็นไร", "Tap Replace at once — losing the other cart is fine", "直接确认替换，另一位顾客的商品丢了也没关系"],
+        ["กลับไปพักตะกร้าที่ค้างอยู่ก่อน แล้วค่อยเรียกตะกร้านี้ และตรวจสต๊อกเพราะพักมานานเกิน 24 ชม.", "Go back and hold the open cart first, then resume this one — and re-check stock since it's been held over 24h", "先回去把当前购物车挂单，再恢复这一单——并因已挂超过 24 小时重新确认库存"],
+        ["ลบบิลที่พักทิ้ง", "Delete the held cart", "删除该挂单"],
+        ["ปิดกะก่อน", "Close the shift first", "先交班"],
+      ],
+      answer: 1,
+      explain: ["“ยืนยันแทนที่” จะล้างตะกร้าหน้าขายเดิม — พักไว้ก่อนจะไม่เสียของใคร · ป้ายแดง = พักเกิน 24 ชม. บิลพักไม่กันสต๊อก ของอาจถูกขายไปแล้ว", "“Replace cart” clears the current sell cart — hold it first so nothing is lost · red = held over 24h; held carts don't reserve stock, so items may already be sold.", "「确认替换」会清空当前销售购物车——先挂单就不会丢失 · 红色 = 挂单超过 24 小时，挂单不预留库存，商品可能已被卖掉。"],
+    },
   ],
   "pos-returns": [
     Q(
@@ -525,15 +536,15 @@ export const BANK: QuizBank = {
       ["คืนไม่ครบทุกชิ้นต้องเลือก SN ที่คืนจริง และของที่แกะกล่องไม่ใช่ \"ขายต่อได้\" — จะแยกไปพักตรวจ ไม่เข้าสต๊อกขาย", "For partial returns you must pick the real SN, and an opened box isn't \"sellable\" — it goes to quarantine, not sellable stock.", "部分退货须选实际 SN，已开箱不属于“可再售”— 会进入待检，不回可售库存。"],
     ),
     Q(
-      ["ลูกค้านำสินค้าที่ซื้อเมื่อ 10 วันก่อนมาคืน แต่หาบิลในหน้ารายการบิลไม่เจอ ควรทำอย่างไร", "A customer returns something bought 10 days ago, but the bill list can't find it. What now?", "顾客退回 10 天前买的商品，但账单列表找不到。怎么办？"],
+      ["ลูกค้านำสินค้าที่ซื้อเมื่อ 45 วันก่อนมาคืน (ร้านยังรับคืน) พิมพ์ค้นที่หน้าคืนสินค้าแล้วไม่ขึ้นในตารางบิลล่าสุด ควรทำอย่างไร", "A customer returns something bought 45 days ago (the shop still accepts it). Typing on the Returns page shows nothing in the recent-bills table. What now?", "顾客退回 45 天前买的商品（门店仍接受），在退货页输入后最近单据表没有结果。怎么办？"],
       [
         ["ปฏิเสธลูกค้า เพราะเกิน 7 วัน", "Refuse — it's over 7 days", "超过 7 天，拒绝"],
         ["สร้างบิลใหม่แล้วคืนจากบิลนั้น", "Create a new bill and return against it", "新开一张单再从中退"],
         ["คืนเงินสดจากลิ้นชักโดยไม่บันทึก", "Refund cash from the drawer without recording", "直接从钱箱退现金不登记"],
-        ["ไปหน้า \"คืน / เปลี่ยนสินค้า\" แล้วพิมพ์เลขบิลเต็มจากใบเสร็จลูกค้า", "Go to Returns and type the full bill number from the customer's receipt", "到“退/换货”页输入顾客小票上的完整单号"],
+        ["พิมพ์เลขบิลเต็มจากใบเสร็จลูกค้า แล้วกด Enter หรือ \"ค้นหา\" ให้ระบบค้นจากระบบกลาง", "Type the full bill number from the receipt and press Enter or \"Search\" to look it up centrally", "输入小票上的完整单号，按回车或“搜索”到中央系统查找"],
       ],
       3,
-      ["หน้ารายการบิลกรองแค่ \"วันนี้ / 7 วัน\" ส่วนหน้าคืนสินค้าค้นด้วยเลขบิลเต็มได้ (นโยบายรับคืนกี่วันเป็นเรื่องของร้าน ไม่ใช่ข้อจำกัดของหน้าจอ)", "The bill list only shows today / 7 days; the Returns page searches by full bill number (the return-window policy is the shop's, not the screen's).", "账单列表只显示今天/7 天；退货页可按完整单号搜索（可退天数属门店政策，非页面限制）。"],
+      ["ตารางในหน้าคืนสินค้าค้นจากบิล 30 วันในเครื่องนี้ ไม่เจอให้กด Enter/ค้นหาด้วยเลขบิลเต็ม ระบบจะค้นจากระบบกลางให้ (นโยบายรับคืนกี่วันเป็นเรื่องของร้าน ไม่ใช่ข้อจำกัดของหน้าจอ)", "The Returns table searches this device's last 30 days; if it's not there, press Enter/Search with the full bill number to look it up centrally (the return-window policy is the shop's, not the screen's).", "退货页表格只搜本机近 30 天单据；找不到时用完整单号按回车/搜索，系统会到中央系统查找（可退天数属门店政策，非页面限制）。"],
     ),
     Q(
       ["กำลังจะทำรายการเปลี่ยนสินค้าเป็นรุ่นที่แพงกว่า ขณะที่หน้าขายมีตะกร้าของลูกค้าอีกคนค้างอยู่ ควรทำอะไรก่อน", "You're about to process an exchange to a pricier model while another customer's cart is open on the sell page. What first?", "要处理换成更贵型号的换货，而收银页还有另一位顾客的购物车。先做什么？"],
@@ -590,6 +601,28 @@ export const BANK: QuizBank = {
         ["กดยืนยัน (หรือรอหัวหน้าอนุมัติ)", "Confirm (or wait for approval)", "确认（或等待主管审批）"],
       ],
       explain: ["ต้องยืนยันว่าเป็นของจากบิลนี้จริงก่อนเลือกชิ้น และข้อมูลชิ้น/สภาพต้องครบก่อนเลือกวิธีคืนและยืนยัน", "Confirm the goods belong to this bill before selecting them, and complete item/condition details before choosing the action and confirming.", "先确认商品确属本单再勾选，商品/状态信息完整后再选方式并确认。"],
+    },
+    {
+      q: ["ลูกค้าไม่มีใบเสร็จ แต่ถือกล่องหูฟังที่มี SN มาขอคืน ที่หน้า “รายการบิล” หาบิลเดิมเร็วที่สุดอย่างไร", "The customer has no receipt but brings an earphone box with an SN. On Orders, what's the fastest way to find the original bill?", "顾客没有小票，但拿着带 SN 的耳机盒来退货。在「账单列表」如何最快找到原单？"],
+      choices: [
+        ["ไล่ดูบิลทุกใบในเดือนนั้น", "Scroll through every bill that month", "逐张翻看当月所有单据"],
+        ["ยิง SN ในช่องค้นหา (เลือกช่วง 30 วัน/กำหนดเองถ้าซื้อนาน) ดูคอลัมน์ “พบจาก” ว่าเจอจาก SN", "Scan the SN into the search (set 30 days / Custom if it's older) and check the “Matched by” column says SN", "在搜索框扫 SN（较久的选 30 天/自定义），看「匹配」列显示按 SN 命中"],
+        ["ปฏิเสธการคืนเพราะไม่มีใบเสร็จ", "Refuse because there's no receipt", "没有小票就拒绝退货"],
+        ["ค้นด้วยชื่อสินค้าแล้วเดาเอา", "Search the product name and guess", "按商品名搜索后猜一张"],
+      ],
+      answer: 1,
+      explain: ["ช่องค้นหาหน้ารายการบิลหาได้ทั้งเลขบิล ลูกค้า/เบอร์ SKU SN ยอด เลขอ้างอิง และพนักงาน — SN ชี้บิลที่ขายเครื่องนั้นตรงตัว ถ้าขึ้น “+ อีก n บิลนอกช่วงนี้” ให้กดขยายช่วง", "The Orders search covers bill no., customer/phone, SKU, SN, amount, payment ref and staff — an SN points to the exact bill that sold that unit; if “+ n more outside this range” appears, tap it to widen the range.", "账单列表搜索支持单号、客户/电话、SKU、SN、金额、支付参考号和员工——SN 能精准指向售出该机的单据；出现「+ 范围外另有 n 张」时点击扩大范围。"],
+    },
+    {
+      q: ["ที่หน้าคืนสินค้า ตารางบิลล่าสุดขึ้นสถานะคืนของบิลลูกค้าว่า “มีคำขอรออนุมัติ” ควรทำอย่างไร", "On Returns, the recent-bills table shows the customer's bill as “Request pending”. What should you do?", "在退货页，最近单据表显示该顾客单据为「有待审批」，应怎么做？"],
+      choices: [
+        ["ส่งคำขอคืนซ้ำอีกครั้งให้แน่ใจ", "Send another return request to be sure", "再提交一次退货申请以确保"],
+        ["อย่าส่งซ้ำ ตามคำขอเดิมในตาราง “คำขอคืน/ยกเลิก” (ต้องดำเนินการ) และแจ้งหัวหน้าให้อนุมัติ", "Don't resend — follow the existing one in the “Return / void requests” table (Needs action) and ask a supervisor to approve", "不要重复提交——在「退货/作废申请」表（待处理）跟进原申请并请主管审批"],
+        ["ยกเลิกบิลทั้งใบแทน", "Void the whole bill instead", "改为作废整单"],
+        ["คืนเงินสดจากลิ้นชักไปก่อน", "Refund cash from the drawer first", "先从钱箱退现金"],
+      ],
+      answer: 1,
+      explain: ["สถานะคืนในตารางบอกก่อนเลือกบิล: คืนได้ / มีคำขอรออนุมัติ / คืนครบแล้ว / ยกเลิกแล้ว / ยังไม่ซิงก์ — คำขอที่รออยู่ต้องตามให้จบ ไม่ใช่สร้างใหม่", "The return status warns you before picking the bill: returnable / request pending / fully returned / voided / not synced — a pending request must be followed up, not duplicated.", "退货状态在选单前就提示：可退 / 有待审批 / 已全退 / 已作废 / 未同步——待审批的申请应跟进，而非重复提交。"],
     },
   ],
   "pos-shift": [
@@ -746,10 +779,145 @@ export const BANK: QuizBank = {
         ["เปิดรอบนับ ตั้งขอบเขตและโหมด (เช่น Freeze)", "Open a round; set scope and mode (e.g. Freeze)", "开启盘点轮，设置范围和模式（如 Freeze）"],
         ["เข้าไปในรอบนับ", "Enter the round", "进入盘点轮"],
         ["กรอกจำนวนของจริง / สแกน SN ทุกชิ้นที่เห็น", "Enter real quantities / scan every SN you see", "填写实际数量 / 扫描看到的每个 SN"],
-        ["กด \"ส่งตรวจ\" (นับซ้ำถ้าเกินเกณฑ์)", "Press \"Submit\" (recount if over threshold)", "点“提交”（超阈值则复盘）"],
+        ["กด \"ส่งตรวจ\" แล้วยืนยันในหน้าต่างยืนยันส่งผลนับ (นับซ้ำถ้าเกินเกณฑ์)", "Press \"Submit\" and confirm in the confirm window (recount if over threshold)", "点“提交”并在确认窗口确认（超阈值则复盘）"],
         ["ผู้มีสิทธิ์อนุมัติ ระบบปรับสต๊อกตามผลต่าง", "An approver approves; stock is adjusted", "审批人批准，系统按差异调整库存"],
       ],
       explain: ["ตั้งค่าก่อนนับ นับตามของจริง ส่งตรวจ แล้วให้คนอื่นที่มีสิทธิ์อนุมัติ — ผลต่างปรับสต๊อกครั้งเดียวตอนอนุมัติ", "Set up, count reality, submit, then someone else with rights approves — the variance is applied once at approval.", "先设置，按实物盘点，提交后由其他有权人员审批 — 差异在审批时一次调整。"],
+    },
+    {
+      q: ["ในตารางรอบนับ รอบหนึ่งเป็นแบบ Blind คอลัมน์ผลต่างขึ้น “ซ่อนจนอนุมัติ” ส่วนความคืบหน้าขึ้น 60% หมายความว่าอะไร", "In the count list a Blind count shows “Hidden until approved” for variance and 60% progress. What does that mean?", "盘点列表中某盲盘的差异显示「批准前隐藏」，进度 60%，这表示什么？"],
+      choices: [
+        ["ระบบเสีย ต้องเปิดรอบใหม่", "The system is broken — open a new count", "系统故障，需要重开盘点"],
+        ["รอบปิดตา: ผู้นับไม่เห็นยอดระบบ/ผลต่างเพื่อให้นับตามของจริง และยังนับไม่ครบ (60%) ต้องนับต่อ", "Blind count: counters can't see system qty/variance so they count what's really there, and it's only 60% done — keep counting", "盲盘：盘点人看不到系统数/差异以按实物盘点，且仅完成 60%——需继续盘点"],
+        ["นับครบแล้ว รออนุมัติ", "It's complete and awaiting approval", "已盘完，等待审批"],
+        ["ผลต่างเป็น 0 แน่นอน", "The variance is definitely 0", "差异一定为 0"],
+      ],
+      answer: 1,
+      explain: ["Blind ซ่อนยอดระบบและผลต่างไว้จนกว่าจะอนุมัติ เพื่อกันนับตามตัวเลข · คอลัมน์ “ความคืบหน้า” บอกเปอร์เซ็นต์รายการที่นับแล้ว ยังไม่ถึง 100% = ยังมีรายการค้างนับ", "Blind hides system qty and variance until approval so nobody counts to the number · “Progress” shows the % of lines counted; under 100% means lines are still uncounted.", "盲盘在批准前隐藏系统数和差异，避免照数字盘点 ·「进度」显示已盘行的百分比，未到 100% 表示仍有未盘项目。"],
+    },
+  ],
+  "pos-count-run": [
+    {
+      q: ["เปิดงานของฉัน เห็นการ์ดรอบนับเขียนว่า \"Nok รับรอบนี้ · ช่วยนับได้\" และคุณว่างอยู่ ควรทำอย่างไร", "In My work a round card says \"Taken by Nok · you can help\" and you're free. What do you do?", "我的工作中某轮卡片显示「Nok 负责 · 可协助」，您正好有空，怎么做？"],
+      choices: [
+        ["เปิดรอบนับใหม่ของตัวเองที่หน้านับสต๊อก", "Open your own new count on the count page", "在盘点页新开一张自己的盘点"],
+        ["กด \"นับต่อ\" ที่การ์ดนั้นแล้วช่วยนับในรอบเดียวกัน", "Press \"Continue\" on that card and help in the same round", "点该卡片的「继续盘点」在同一轮协助"],
+        ["รอให้ Nok นับคนเดียว", "Leave it all to Nok", "让 Nok 一个人盘"],
+        ["ขอให้หัวหน้ายกเลิกรอบ", "Ask the leader to cancel it", "请主管取消该轮"],
+      ],
+      answer: 1,
+      explain: ["คนแรกที่กดเริ่มเป็นผู้รับผิดชอบ แต่คนอื่นเข้าไปช่วยนับรอบเดียวกันได้ ระบบบันทึกชื่อผู้นับรายรายการ · เปิดรอบใหม่ซ้อนสินค้าเดียวกันไม่ได้และทำให้ผลสับสน", "The first to start owns the round, but others can help in the same round — each line records who counted it. Opening a second count on the same items isn't allowed and muddles results.", "先开始者负责，但其他人可在同一轮协助，系统按行记录盘点人。对同一商品另开盘点不被允许且会混淆结果。"],
+    },
+    {
+      q: ["รอบนับเริ่ม 20:00 ตอนนี้ 10:00 ของวันเดียวกัน ปุ่มขึ้น \"เริ่มนับก่อนเวลา\" กดได้หรือไม่", "A round starts at 20:00; it's 10:00 the same day and the button says \"Start early\". Can you press it?", "某轮 20:00 开始，现在是当天 10:00，按钮显示「提前开始」，能点吗？"],
+      choices: [
+        ["ไม่ได้ ต้องรอ 20:00 เท่านั้น", "No, only at 20:00", "不能，必须等到 20:00"],
+        ["ได้ เพราะเริ่มก่อนเวลาได้ไม่เกิน 12 ชม.", "Yes — you can start up to 12 h early", "能，最多可提前 12 小时"],
+        ["ได้ทุกเมื่อ แม้ล่วงหน้าหลายวัน", "Yes, any time, even days ahead", "能，提前几天都行"],
+        ["ต้องขอหัวหน้าอนุมัติก่อน", "Only with the leader's approval", "须先经主管批准"],
+      ],
+      answer: 1,
+      explain: ["ระบบให้เริ่มก่อนเวลาได้สูงสุด 12 ชม. (10:00 ถึง 20:00 = 10 ชม. จึงกดได้) ก่อนหน้านั้นปุ่มจะขึ้น \"ยังไม่ถึงเวลา\"", "You may start up to 12 h before the start time (10:00 to 20:00 is 10 h, so it's allowed); earlier than that the button shows \"Not yet\".", "最多可提前 12 小时开始（10:00 到 20:00 为 10 小时，可以点）；更早则显示「未到时间」。"],
+    },
+    {
+      q: ["รอบนี้ตารางให้เลือกวิธีนับ คุณมีเวลา 30 นาที แต่มีหุ่นยนต์ดูดฝุ่นที่มี SN 40 เครื่อง และหัวหน้าอยากรู้ว่าเครื่องไหนหาย ควรเลือกอะไร", "The schedule lets you choose. You have 30 minutes, there are 40 serialised robot vacuums, and the leader wants to know which unit is missing. Which do you pick?", "本轮可选方式。您有 30 分钟，有 40 台带 SN 的扫地机器人，主管想知道是哪台丢了。选哪种？"],
+      choices: [
+        ["นับแบบกล่อง เพราะเร็วกว่า", "Box count, because it's faster", "按箱，因为更快"],
+        ["นับแบบ SN เพราะนับกล่องจะไม่ระบุเครื่องและไม่ปรับยอดสินค้ามี SN", "Serial count — a box count can't identify units and doesn't post serial items", "序列号盘点 — 按箱无法识别是哪台，也不调整 SN 商品"],
+        ["ไม่ต้องนับสินค้ามี SN", "Skip the serial items", "不盘 SN 商品"],
+        ["เลือกอะไรก็ได้ ผลเหมือนกัน", "Either — same result", "随便选，结果一样"],
+      ],
+      answer: 1,
+      explain: ["นับกล่องรู้แค่จำนวน สินค้ามี SN จะเห็นผลต่างแต่ไม่ปรับยอดอัตโนมัติ · ถ้าต้องรู้ว่าเครื่องไหนหายต้องสแกน SN ทุกเครื่อง — ถ้าไม่ทันเวลา ขอหัวหน้าขยายเวลา", "A box count only gives quantity; serial items show a variance but aren't posted. To know which unit is missing you must scan every SN — if time is short, ask for an extension.", "按箱只得到数量，SN 商品只显示差异不自动调整。要知道哪台丢失必须逐台扫 SN — 时间不够请主管延长。"],
+    },
+    {
+      q: ["รอบนี้มีป้าย \"ตารางนี้บังคับแนบรูป\" นับครบแล้วแต่ยังไม่มีรูป กด \"ส่งตรวจ\" แล้วปุ่มยืนยันกดไม่ได้ ควรทำอย่างไร", "This round shows \"Required by schedule\". You've counted everything but have no photos, and the confirm button is disabled. What now?", "本轮显示「必须附照片」。已盘完但没有照片，确认按钮无法点击，怎么办？"],
+      choices: [
+        ["ปิดหน้าต่าง กด \"ถ่ายรูป\" ในกล่องรูปหลักฐาน (หรือกล้องในแถว) แล้วส่งตรวจใหม่", "Close the window, press \"Take photo\" in the evidence box (or a row camera), then submit again", "关闭窗口，在照片证据框点「拍照」（或行内相机），再重新提交"],
+        ["ขอให้เพื่อนส่งแทน", "Ask a colleague to submit instead", "请同事代为提交"],
+        ["ยกเลิกรอบนับ", "Cancel the count", "取消盘点"],
+        ["รอให้ระบบส่งเองเมื่อครบเวลา", "Wait for the system to auto-submit", "等系统到时自动提交"],
+      ],
+      answer: 0,
+      explain: ["ตารางที่บังคับรูปต้องมีอย่างน้อย 1 รูปก่อนส่งตรวจ (เซิร์ฟเวอร์ตรวจซ้ำด้วย) · ถ่ายชั้นวาง/กล่อง/ป้าย SN ให้ชัด แล้วส่งใหม่", "Photo-required schedules need at least 1 photo before submitting (the server checks too). Photograph shelves/boxes/SN labels clearly, then submit again.", "强制拍照的计划提交前须至少 1 张照片（服务器也会检查）。拍清货架/箱子/SN 标签后重新提交。"],
+    },
+    {
+      q: ["สาขาผูก OneWarehouse: นับได้ 5 · POS 5 · คลังกลาง 4 (ช่องสีส้ม) ชี้ที่ตัวเลขเห็น \"บิลรอเข้า JST 1\" หมายความว่าอะไร", "OneWarehouse branch: counted 5 · POS 5 · central 4 (orange). Hovering shows \"pending bills 1\". What does it mean?", "绑定 OneWarehouse 的门店：实盘 5 · POS 5 · 中央仓 4（橙色），悬停显示「待同步单 1」，这代表什么？"],
+      choices: [
+        ["ของหาย 1 ชิ้น ต้องปรับสต๊อกทันที", "One unit is lost — adjust stock now", "丢了 1 件，立即调整库存"],
+        ["คอลัมน์คลังกลางผิด ให้แก้เลขเอง", "The central column is wrong — edit it", "中央仓列错了，自己改"],
+        ["มีบิลขายที่ยังไม่ถูกตัดใน JST ทำให้ยอดเทียบต่างชั่วคราว — ตรวจสาเหตุก่อน ไม่ใช่ของหายเสมอไป", "A sale hasn't been deducted in JST yet, so the comparison differs temporarily — check the cause; it isn't necessarily a loss", "有销售单尚未在 JST 扣减，造成暂时差异 — 先查原因，不一定是丢货"],
+        ["ต้องนับให้ได้ 4 ตามคลังกลาง", "Count again until you get 4", "重盘直到得到 4"],
+      ],
+      answer: 2,
+      explain: ["คลังกลาง = ยอดใน OW/JST − บิลที่ขายแล้วแต่ JST ยังไม่ตัด และอาจต่างจากของจองหรือล็อกใน JST หรือของระหว่างโอน · คอลัมน์นี้อ่านอย่างเดียว ให้แจ้งหัวหน้าไปตรวจ/ปรับที่ OneWarehouse", "Central = OW/JST on-hand − bills sold but not yet deducted in JST; it can also differ due to reserved/locked stock in JST or items in transit. The column is read-only — tell your leader to check/adjust in OneWarehouse.", "中央仓 = OW/JST 库存 − 已售但 JST 未扣减的单据，也可能因 JST 预留/锁定或调拨在途而不同。此列只读 — 请主管到 OneWarehouse 核查/调整。"],
+    },
+    {
+      q: ["กด \"ส่งตรวจ\" แล้วหน้าต่างยืนยันขึ้นชื่อ \"Beam\" แต่คุณคือ Nok (Beam ลืมออกจากระบบ) ควรทำอย่างไร", "You press \"Submit\" and the confirm window says \"Beam\", but you're Nok (Beam forgot to log out). What should you do?", "点「提交」后确认窗口显示「Beam」，但您是 Nok（Beam 忘了退出），怎么做？"],
+      choices: [
+        ["กดยืนยันไปเลย ชื่อไม่สำคัญ", "Confirm anyway — the name doesn't matter", "直接确认，名字无所谓"],
+        ["ไม่กดยืนยัน ออกจากระบบแล้วเข้าด้วยบัญชีของตัวเองก่อนส่ง", "Don't confirm — log out and sign in with your own account first", "不要确认 — 先退出并用自己的账户登录"],
+        ["เซ็นชื่อตัวเองในหมายเหตุ", "Sign your name in the note", "在备注中签自己的名字"],
+        ["ให้ Beam มาเซ็นแทน", "Have Beam sign for you", "让 Beam 代签"],
+      ],
+      answer: 1,
+      explain: ["ระบบบันทึกชื่อผู้นับ/ผู้ส่งและเวลาจากบัญชีที่ล็อกอินอยู่ (ไม่มีการเซ็นชื่อ) ถ้าส่งด้วยบัญชีคนอื่น ประวัติจะผิดคน", "Counter/submitter names and times come from the logged-in account (no signature). Submitting under someone else's account records the wrong person.", "盘点人/提交人及时间取自登录账户（无签名），用他人账户提交会记错人。"],
+    },
+    {
+      q: ["การ์ดรอบนับขึ้นป้ายสีแดง \"เลยมา 25 นาที\" และยังไม่มีใครรับ ควรทำอย่างไร", "A round card shows red \"25 min overdue\" and nobody has taken it. What do you do?", "某轮卡片红色显示「已超时 25 分钟」且无人领取，怎么做？"],
+      choices: [
+        ["ไม่ต้องทำอะไร ระบบยกเลิกให้เอง", "Nothing — the system cancels it", "不用管，系统会自动取消"],
+        ["กด \"เริ่มนับ\" ทันที (ระบบบันทึกว่าช้า) หรือแจ้งหัวหน้าให้เลื่อน/ขยายเวลา", "Press \"Start count\" now (it's flagged late) or ask the leader to move/extend it", "立即点「开始盘点」（会标记迟）或请主管改期/延长"],
+        ["เปิดรอบนับใหม่เองที่หน้านับสต๊อก", "Open a new count yourself on the count page", "在盘点页自己新开盘点"],
+        ["รอรอบหน้า", "Wait for the next round", "等下一轮"],
+      ],
+      answer: 1,
+      explain: ["รอบที่เลยเวลายังเริ่มได้ แต่จะมีป้าย \"ช้า\" ให้หัวหน้าเห็น · ถ้ามีเหตุจำเป็น หัวหน้าเลื่อนหรือขยายเวลาได้จากหลังบ้าน และทุกครั้งเก็บประวัติ", "Overdue rounds can still be started but are flagged \"late\" for the leader. If there's a reason, the leader can move or extend it in the back office — every change is logged.", "逾期轮次仍可开始，但会标记「迟」。如有原因，主管可在后台改期或延长，每次都有记录。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนนับรอบตามตารางที่หน้าร้าน", "Order the steps of a scheduled count at the store", "将门店排程盘点的步骤排序"],
+      items: [
+        ["เปิด งานของฉัน › รอบนับสต๊อก แล้วกด \"เริ่มนับ\" ที่การ์ด", "Open My work › Stock counts and press \"Start count\" on the card", "打开 我的工作 › 盘点轮次，点卡片上的「开始盘点」"],
+        ["เลือกนับแบบกล่องหรือแบบ SN (ถ้าตารางให้เลือก)", "Choose box or serial count (if the schedule allows)", "选择按箱或序列号盘点（若计划允许）"],
+        ["นับ/สแกนของจริง และถ่ายรูปหลักฐาน", "Count/scan what's really there and take photo evidence", "按实物盘点/扫码并拍照取证"],
+        ["กด \"ส่งตรวจ\" แล้วยืนยันชื่อผู้นับในหน้าต่างยืนยัน", "Press \"Submit\" and confirm your name in the confirm window", "点「提交」并在确认窗口确认盘点人"],
+        ["นับซ้ำถ้าถูกขอ แล้วรอผู้มีสิทธิ์อนุมัติ", "Recount if asked, then wait for an approver", "如需复盘则复盘，然后等待审批"],
+      ],
+      explain: ["รับรอบจากงานของฉัน → เลือกวิธี → นับพร้อมหลักฐาน → ยืนยันส่ง → นับซ้ำ/อนุมัติ · ผู้นับอนุมัติเองไม่ได้", "Take the round in My work → choose method → count with evidence → confirm submission → recount/approval. Counters can't approve their own count.", "在我的工作领取轮次 → 选方式 → 带证据盘点 → 确认提交 → 复盘/审批。盘点人不能自批。"],
+    },
+    {
+      q: ["พนักงานหน้าร้านอยากรู้ว่ารอบนับเมื่อวานของสาขาตัวเองนับตรงไหม ดูได้ที่ไหน", "A store staff member wants to know whether yesterday's count at their branch matched. Where?", "门店员工想知道自己门店昨天的盘点是否一致，在哪里看？"],
+      choices: [
+        ["งานของฉัน › รอบนับสต๊อก › ปฏิทิน — ชิปเขียว = ตรงครบ เหลือง = มีผลต่าง · กดวันแล้วกดแถวเพื่อดูรายสินค้า", "My work › Stock counts › Calendar — green = matched, amber = differences · tap the day then the row for products", "我的工作 › 盘点轮次 › 日历 — 绿 = 一致，黄 = 有差异 · 点日期再点行看商品"],
+        ["ต้องขอหัวหน้าส่งไฟล์ให้", "Ask the leader to send a file", "请主管发文件"],
+        ["หน้าขายสินค้า", "The sell screen", "销售页面"],
+        ["ดูไม่ได้เลย", "It can't be seen", "无法查看"],
+      ],
+      answer: 0,
+      explain: ["หน้าร้านเห็นปฏิทินเดียวกับหลังบ้าน (เฉพาะสาขาที่ดูแล) ดูได้อย่างเดียว — มีปุ่มเริ่ม/นับต่อเมื่อถึงเวลา ส่วนเลื่อน/ยกเลิกเป็นงานของหัวหน้า", "Stores see the same calendar as the back office (only their branches), read-only — with Start/Continue when due; moving or cancelling is for leaders.", "门店与后台看到同一日历（仅自己的门店），只读 — 到时有开始/继续按钮；改期/取消由主管操作。"],
+    },
+    {
+      q: ["AI สืบหาสาเหตุบอกว่า \"SN ขายแล้วกับบิล X แต่เครื่องยังอยู่ในร้าน\" (บิลนี้ไม่ได้รอลูกค้ามารับ) ควรทำอะไรก่อน", "The AI says \"SN sold on bill X is still in the store\" (not a pickup bill). What first?", "AI 显示「SN 已随账单 X 售出但仍在店内」（非待取货账单），首先应做什么？"],
+      choices: [
+        ["ปรับสต๊อกเพิ่มทันที", "Adjust stock up immediately", "立即调增库存"],
+        ["ตรวจบิล X ว่าส่งมอบ SN ไหนให้ลูกค้า — อาจส่งเครื่องผิดตัว", "Check bill X for which serial the customer got — the wrong unit may have been handed over", "核对账单 X 实际交付的 SN — 可能交错了机器"],
+        ["ลบ SN ออกจากระบบ", "Delete the serial", "删除该 SN"],
+        ["ไม่ต้องทำอะไร", "Nothing", "无需处理"]
+      ],
+      answer: 1,
+      explain: ["เครื่องที่ขายแล้วแต่ยังอยู่ มักแปลว่าลูกค้าได้เครื่อง SN อื่นไป (ประกัน/คืนสินค้าจะผิด) ต้องตรวจบิลและติดต่อลูกค้าก่อน", "A sold unit still on site usually means the customer got another serial (warranty/returns will be wrong) — check the bill and contact the customer first.", "已售机器仍在店通常意味着客户拿到了其他 SN（保修/退货会出错）— 先核对账单并联系客户。"],
+    },
+    {
+      q: ["นับแบบ Cut-off ที่หน้าร้าน: พนักงานนับชั้นได้ 5 ชิ้น ระหว่างนั้นขายไป 1 ชิ้น แล้วค่อยกดบันทึกยอด ผลจะเป็นอย่างไร", "Cut-off count (store): staff counted 5 on the shelf, 1 sold meanwhile, then they saved the line. What happens?", "门店 Cut-off 盘点：员工点到货架 5 件，期间售出 1 件后才保存该行，结果如何？"],
+      choices: [
+        ["ตรงพอดี เพราะระบบล็อกสต๊อกไว้", "Matches, because stock is frozen", "一致，因为库存被冻结"],
+        ["เกิน +1 เพราะยอดระบบ ณ ตอนกดบันทึกหักบิลนั้นไปแล้ว — AI จะชี้บิลนั้นเป็นหลักฐาน", "Over by +1, because the system qty at save time already deducted that bill — the AI points to that bill as evidence", "多 +1，因为保存时系统数已扣减该账单 — AI 会将该账单列为证据"],
+        ["ขาด −1", "Short by −1", "少 −1"],
+        ["ระบบไม่ให้บันทึก", "The system blocks saving", "系统不允许保存"]
+      ],
+      answer: 1,
+      explain: ["Cut-off จำยอดระบบ ณ วินาทีที่กดบันทึกรายการนั้น บิลที่เข้าระบบก่อนกดบันทึกถูกหักแล้ว แต่ของที่นับไปก่อนหน้ารวมชิ้นที่ขายไว้ จึงเกิน +1 · ควรบันทึกทันทีหลังนับแต่ละรายการ", "Cut-off captures system qty the moment the line is saved. The bill saved before that was already deducted, but the shelf count included that unit — so +1. Save each line right after counting it.", "Cut-off 在保存该行时截取系统数。保存前入系统的账单已扣减，但点货时包含该件，因此多 +1。应每盘完一行立即保存。"],
     },
   ],
   "pos-transfer-receive": [
@@ -831,6 +999,17 @@ export const BANK: QuizBank = {
       ],
       explain: ["ต้องสแกนก่อนกดรับ ระบบจึงรู้ว่า SN ไหนมาถึงจริง ส่วนที่ไม่ตรงถูกบันทึกเป็นผลต่างหลังกดรับ", "Scan before pressing Receive so the system knows which SNs arrived; mismatches are recorded as discrepancies on receipt.", "须先扫描再点收货，系统才知道哪些 SN 到货；不符项在收货后记为差异。"],
     },
+    {
+      q: ["เปิดหน้าโอนย้ายสินค้าตอนเช้า อยากรู้ว่าใบไหนเป็นงานของคุณที่ต้องทำก่อน ดูตรงไหน", "Opening Transfers in the morning, how do you see which transfers are your job first?", "早上打开调拨页，如何先看到哪些单据是您要处理的？"],
+      choices: [
+        ["ไล่อ่านทุกใบในชิป “ทั้งหมด”", "Read every transfer under “All”", "在「全部」里逐张查看"],
+        ["ชิป/กล่อง “รอฉันทำ” แล้วอ่านคอลัมน์ “ต้องทำ” ของแต่ละแถว", "The “Needs me” chip/tile, then read each row's “Next step” column", "「待我处理」标签/方块，再看每行的「下一步」列"],
+        ["หาตัวเลือกทิศทางที่มุมขวาบน", "Look for the direction select at the top right", "在右上角找方向下拉框"],
+        ["ดูเฉพาะใบที่ “เสร็จแล้ว”", "Look only at “Done” transfers", "只看「完成」的单据"],
+      ],
+      answer: 1,
+      explain: ["“รอฉันทำ” รวมใบที่ขั้นตอนตอนนี้เป็นหน้าที่ของคุณ (รับเข้า/สแกนออก/ยืนยันส่ง/อนุมัติ) และคอลัมน์ “ต้องทำ” บอกงานถัดไป · ชิปทิศทาง ขาเข้า/ขาออก อยู่ในแถวเดียวกับชิปกลุ่มงานแล้ว", "“Needs me” gathers transfers whose current step is yours (receive / scan out / dispatch / approve), and “Next step” spells out the job · the Incoming/Outgoing chips now sit in the same row as the work chips.", "「待我处理」汇集当前步骤由您负责的单据（收货/扫出/发货/审批），「下一步」列写明要做的事 · 入库/出库方向标签已与工作标签同一行。"],
+    },
   ],
   "pos-goods-receipt": [
     Q(
@@ -910,6 +1089,17 @@ export const BANK: QuizBank = {
         ["ตรวจในประวัติรับเข้าล่าสุด", "Check it in recent receipts", "在最近入库记录中核对"],
       ],
       explain: ["หัวเอกสารช่วยตรวจย้อน จำนวนต้องตรงของจริงก่อนกดรับ เพราะสต๊อกเพิ่มทันที", "The header supports traceability; quantities must match reality before receiving because stock increases at once.", "单据头便于追溯；数量须与实物一致再入库，因为库存会立即增加。"],
+    },
+    {
+      q: ["ที่หน้ารับสินค้าเข้า มีตาราง “รอรับเข้า / มีผลต่าง” แสดงใบโอนจากคลังกลาง ค้างรับ 5 ชิ้น ควรรับของชุดนี้อย่างไร", "On Goods receipt, the “Awaiting receipt / discrepancies” table shows a central-warehouse transfer with 5 units outstanding. How do you receive them?", "在入库页，「待收货 / 有差异」表显示一张中央仓调拨单待收 5 件，应如何收货？"],
+      choices: [
+        ["สร้างใบรับเข้าใหม่ในหน้านี้ 5 ชิ้น", "Create a new goods receipt here for 5 units", "在此页新建 5 件入库单"],
+        ["ไปสแกนรับที่หน้า “โอนย้ายสินค้า” (กดลิงก์หรือคลิกแถว) ตาม SN จริง", "Receive it on the “Transfers” page (tap the link or the row), scanning the real SNs", "到「调拨」页按实物扫 SN 收货（点链接或点击该行）"],
+        ["ขอปรับสต๊อกเพิ่ม 5 ชิ้น", "Request a +5 stock adjustment", "申请库存调整 +5"],
+        ["รอให้ระบบรับเองอัตโนมัติ", "Wait for the system to receive it", "等系统自动收货"],
+      ],
+      answer: 1,
+      explain: ["ของโอนจากสาขา/คลังต้องรับที่หน้าโอนสินค้า (สแกน SN ตามจริง) — ถ้ารับซ้ำในหน้ารับสินค้าเข้า สต๊อกจะเกินจริง หน้านี้ใช้รับของจากผู้จัดจำหน่ายโดยตรงเท่านั้น", "Branch/warehouse transfers are received on Transfers (scan real SNs) — receiving them again here would overstate stock. This page is only for direct supplier deliveries.", "门店/仓库调拨须在调拨页收货（按实物扫 SN）——在入库页重复收货会使库存虚高。此页仅用于供应商直送。"],
     },
   ],
   "pos-sn-gifts": [
@@ -1093,6 +1283,17 @@ export const BANK: QuizBank = {
         ["ส่งลิงก์หรือ PDF ให้ลูกค้า", "Send the link or PDF to the customer", "把链接或 PDF 发给顾客"],
       ],
       explain: ["ข้อมูลผู้ซื้อต้องถูกก่อนกดออก เพราะเลขเอกสารรันต่อเนื่องและแก้ได้ด้วยการยกเลิกออกใบใหม่เท่านั้น", "Buyer details must be right before issuing, since numbers are sequential and corrections require cancel-and-reissue.", "开具前购买方信息必须正确，因为编号连续，更正只能作废重开。"],
+    },
+    {
+      q: ["ลูกค้าโทรมาขอใบกำกับภาษีของบิลเมื่อสัปดาห์ก่อน จำเลขบิลไม่ได้ ให้มาแค่เบอร์โทร ที่หน้า “รายการบิล” ควรทำอย่างไร", "A customer phones for a tax invoice of last week's bill but only gives their phone number. On Orders, what do you do?", "顾客来电要上周单据的税票，只记得电话号码。在「账单列表」应怎么做？"],
+      choices: [
+        ["บอกว่าต้องมีเลขบิลเท่านั้น", "Say the bill number is required", "告诉对方必须有单号"],
+        ["เลือกช่วง “7 วัน” หรือ “30 วัน” แล้วพิมพ์เบอร์โทรในช่องค้นหา ตรวจคอลัมน์ “พบจาก” แล้วเปิดบิล", "Set the range to “7 days” or “30 days”, type the phone in search, check “Matched by”, then open the bill", "把范围设为「7 天」或「30 天」，在搜索框输入电话，看「匹配」列后打开单据"],
+        ["ขายบิลใหม่ให้แล้วออกใบกำกับ", "Make a new sale and issue the invoice", "重新开单再开税票"],
+        ["ค้นที่หน้าสต๊อกสินค้า", "Search on the Stock page", "在库存页搜索"],
+      ],
+      answer: 1,
+      explain: ["ช่องค้นหาหน้ารายการบิลค้นด้วยเบอร์โทรได้ (4 ตัวท้ายก็ได้) และบอกว่าเจอจากอะไร — ตรวจยอด/สินค้ากับลูกค้าก่อนออกเอกสาร", "The Orders search accepts phone numbers (even the last 4 digits) and shows what matched — confirm the amount/items with the customer before issuing.", "账单列表搜索支持电话（后 4 位也可）并显示命中原因——开票前先与顾客核对金额/商品。"],
     },
   ],
   "pos-troubleshoot": [

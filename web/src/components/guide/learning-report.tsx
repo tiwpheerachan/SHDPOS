@@ -7,6 +7,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import type { T3 } from "@/lib/guide/types";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 export type Chapter = { topic_id: string; learned: boolean; pending?: number; practice?: number | null; need_practice?: boolean; practiced?: boolean; step: string | null; best: number | null; attempts: number; last_pct: number | null; passed: boolean; pass_pct: number; due: string | null; done: boolean; overdue: boolean };
 export type ReportRow = { key?: string; name: string; role: string; branch: string; groups: string[]; chapters: Chapter[]; selfStudy?: { topic_id: string; learned: boolean; best: number | null; attempts: number }[]; required: number; done: number; learned: number; passed: number; overdue: number; avg: number | null; last: string | null };
@@ -53,6 +54,7 @@ export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report;
         <div className="relative w-60"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ / สาขา / กลุ่ม", "Search name / branch / group", "搜索")} className="w-full h-9 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" /></div>
         <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface2/70 p-0.5">{chip("all", L("ทั้งหมด", "All", "全部"), rep.rows.length)}{chip("pending", L("ยังค้าง", "Pending", "未完成"), rep.rows.filter((r) => r.done < r.required).length)}{chip("overdue", L("เลยกำหนด", "Overdue", "逾期"), rep.rows.filter((r) => r.overdue > 0).length)}{chip("done", L("ครบแล้ว", "Done", "已完成"), rep.rows.filter((r) => r.required > 0 && r.done === r.required).length)}</div>
         <button onClick={xls} disabled={!rows.length} data-guide="learn-report-excel" className="ml-auto h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+        {roleL ? <OpenInSheetButton size="sm" from={xls} disabled={!rows.length} title={L("ความคืบหน้าการเรียน", "Learning progress", "学习进度")} /> : null /* ลิงก์สาธารณะ (/share/learning) ไม่แสดง */}
       </div>
       <div className={`rounded-2xl border border-line bg-surface overflow-auto ${compact ? "" : "max-h-[66vh]"}`} data-guide="learn-report-table">
         <table className="w-full min-w-[900px] text-[12.5px] border-separate border-spacing-0">

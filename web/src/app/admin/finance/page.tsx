@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   Wallet, RotateCcw, Banknote, Clock, Receipt, Landmark, RefreshCw, Download, Database, AlertTriangle, CreditCard, Store, FileText,
-  CalendarCheck, Coins, ChevronDown, Info, ArrowUpRight, ArrowDownRight, Layers,
+  CalendarCheck, Coins, ChevronDown, Info, ArrowUpRight, ArrowDownRight, Layers, Sheet, Loader2,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -23,7 +23,8 @@ import { applyOrderFilters } from "@/lib/analytics";
 import { isLiveMode } from "@/lib/supabase/client";
 import { can } from "@/lib/permissions";
 import { formatTHB, formatCompact, formatInt } from "@/lib/money";
-import { downloadExcel, stampFilename } from "@/lib/export";
+import { downloadExcel, stampFilename, type ExcelCol } from "@/lib/export";
+import { OpenInSheetButton, useOpenInSheet } from "@/components/admin/open-in-sheet-button";
 import { isCountedSale } from "@/lib/sales-basis";
 import {
   BUCKETS, BUCKET_COLOR, NON_CASH, payRows, refundRows, finKpi, branchFin, finIssues, groupSum, terminalOwner,
@@ -210,21 +211,23 @@ export default function AdminFinancePage() {
   }, [rows, refunds]);
 
   // ── ส่งออก Excel ──
-  const exportBranches = () => downloadExcel(stampFilename("finance-branches"), [
+  const xBranches = () => ({ columns: [
     { key: "name", label: L("สาขา", "Branch", "门店"), map: (x: BranchFin) => branchName.get(x.id) ?? x.id },
     { key: "bills", label: L("บิล", "Bills", "单数") },
     ...bCols.map((b) => ({ key: b, label: bucketLabel(b), map: (x: BranchFin) => Math.round(x.byBucket[b] * 100) / 100 })),
     { key: "received", label: L("รับชำระ", "Received", "收款"), map: (x: BranchFin) => Math.round(x.received * 100) / 100 },
     { key: "refunds", label: L("คืนเงิน/ยกเลิก", "Refunds/voids", "退款/作废"), map: (x: BranchFin) => Math.round(x.refunds * 100) / 100 },
     { key: "net", label: L("สุทธิ", "Net", "净额"), map: (x: BranchFin) => Math.round(x.net * 100) / 100 },
-  ], bTable, L("การเงินรายสาขา", "Finance by branch", "按门店财务"));
-  const exportDaily = () => downloadExcel(stampFilename("finance-daily"), [
+  ] as ExcelCol<BranchFin>[], rows: bTable, title: L("การเงินรายสาขา", "Finance by branch", "按门店财务") });
+  const exportBranches = () => { const x = xBranches(); downloadExcel(stampFilename("finance-branches"), x.columns, x.rows, x.title); };
+  const xDaily = () => ({ columns: [
     { key: "day", label: L("วันที่", "Date", "日期") }, { key: "bills", label: L("บิล", "Bills", "单数"), map: (x: (typeof daily)[number]) => x.bills.size },
     ...trendBuckets.map((b) => ({ key: b, label: bucketLabel(b), map: (x: (typeof daily)[number]) => Math.round(x[b] * 100) / 100 })),
     { key: "received", label: L("รับชำระ", "Received", "收款"), map: (x: (typeof daily)[number]) => Math.round(x.received * 100) / 100 },
     { key: "refunds", label: L("คืนเงิน", "Refunds", "退款"), map: (x: (typeof daily)[number]) => Math.round(x.refunds * 100) / 100 },
-  ], daily, L("การเงินรายวัน", "Finance by day", "按日财务"));
-  const exportPayments = () => downloadExcel(stampFilename("finance-payments"), [
+  ] as ExcelCol<(typeof daily)[number]>[], rows: daily, title: L("การเงินรายวัน", "Finance by day", "按日财务") });
+  const exportDaily = () => { const x = xDaily(); downloadExcel(stampFilename("finance-daily"), x.columns, x.rows, x.title); };
+  const xPayments = () => ({ columns: [
     { key: "day", label: L("วันที่", "Date", "日期"), map: (r: PayRow) => r.day }, { key: "bill", label: L("เลขบิล", "Bill no.", "单号"), map: (r: PayRow) => r.o.order_no },
     { key: "src", label: L("แหล่ง", "Source", "来源"), map: (r: PayRow) => (r.source === "lark" ? "Lark" : "POS") }, { key: "branch", label: L("สาขา", "Branch", "门店"), map: (r: PayRow) => branchName.get(r.branch) ?? r.branch },
     { key: "ch", label: L("ช่องทาง", "Channel", "渠道"), map: (r: PayRow) => chanLabel(r.channel) }, { key: "bucket", label: L("วิธีรับเงิน", "Method", "方式"), map: (r: PayRow) => bucketLabel(r.bucket) },
@@ -232,7 +235,9 @@ export default function AdminFinancePage() {
     { key: "bank", label: L("ธนาคาร", "Bank", "银行"), map: (r: PayRow) => r.bank ?? "" }, { key: "raw", label: L("ธนาคาร (ตามที่บันทึก)", "Bank (as recorded)", "银行（原始）"), map: (r: PayRow) => r.bankRaw ?? "" },
     { key: "term", label: "EDC", map: (r: PayRow) => r.terminal ?? "" }, { key: "ref", label: L("เลขอ้างอิง", "Reference", "参考号"), map: (r: PayRow) => r.ref ?? "" },
     { key: "amount", label: L("ยอด", "Amount", "金额"), map: (r: PayRow) => Math.round(r.amount * 100) / 100 },
-  ], rows, L("รายการรับชำระ", "Payments", "收款明细"));
+  ] as ExcelCol<PayRow>[], rows, title: L("รายการรับชำระ", "Payments", "收款明细") });
+  const exportPayments = () => { const x = xPayments(); downloadExcel(stampFilename("finance-payments"), x.columns, x.rows, x.title); };
+  const sheet = useOpenInSheet();
 
   // สรุปตัวเลขสำหรับ AI — ไม่มีรายบิล/ชื่อ/เบอร์ลูกค้า (ชื่อสาขา/ธนาคาร/ช่องทางเท่านั้น)
   const aiSummary = () => {
@@ -318,6 +323,12 @@ export default function AdminFinancePage() {
               <button onClick={exportBranches} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2">{L("สรุปรายสาขา", "By branch", "按门店")}</button>
               <button onClick={exportDaily} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2">{L("สรุปรายวัน", "By day", "按日")}</button>
               <button onClick={exportPayments} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2">{L(`รายการรับชำระทุกบิล (${formatInt(rows.length)})`, `All payments (${formatInt(rows.length)})`, `全部收款（${formatInt(rows.length)}）`)}</button>
+              {sheet.can ? <div data-guide="open-in-sheet" className="border-t border-line mt-1 pt-1">
+                <p className="px-3 pt-1 pb-0.5 text-[10.5px] text-muted inline-flex items-center gap-1">{sheet.opening ? <Loader2 size={11} className="animate-spin" /> : <Sheet size={11} />}{L("เปิดใน Excel ของแอป", "Open in app Excel", "在应用 Excel 中打开")}</p>
+                <button disabled={sheet.opening || !bTable.length} onClick={() => { const x = xBranches(); void sheet.open(x.title, x.columns, x.rows, "/admin/finance"); }} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2 disabled:opacity-40">{L("สรุปรายสาขา", "By branch", "按门店")}</button>
+                <button disabled={sheet.opening || !daily.length} onClick={() => { const x = xDaily(); void sheet.open(x.title, x.columns, x.rows, "/admin/finance"); }} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2 disabled:opacity-40">{L("สรุปรายวัน", "By day", "按日")}</button>
+                <button disabled={sheet.opening || !rows.length} onClick={() => { const x = xPayments(); void sheet.open(x.title, x.columns, x.rows, "/admin/finance"); }} className="w-full text-left px-3 py-2 rounded-lg hover:bg-surface2 disabled:opacity-40">{L(`รายการรับชำระทุกบิล (${formatInt(rows.length)})`, `All payments (${formatInt(rows.length)})`, `全部收款（${formatInt(rows.length)}）`)}</button>
+              </div> : null}
             </div>
           </details>
         </div>
@@ -458,6 +469,7 @@ export default function AdminFinancePage() {
           <div className="mr-auto"><p className="font-semibold text-[14px] flex items-center gap-1.5"><Store size={15} className="text-muted" />{L("รายสาขา", "By branch", "按门店")}</p>
             <p className="text-[11.5px] text-muted">{L("กดหัวคอลัมน์เพื่อเรียง · กดแถวเพื่อเจาะดูที่มา", "Click headers to sort · click a row to drill", "点击表头排序 · 点击行下钻")}</p></div>
           <button onClick={exportBranches} className="h-8 px-3 rounded-lg border border-line text-xs inline-flex items-center gap-1.5 hover:border-ink/40"><Download size={12} />Excel</button>
+          <OpenInSheetButton size="xs" source="/admin/finance" build={xBranches} disabled={!bTable.length} />
         </div>
         <div className="overflow-auto max-h-[520px]">
           <table className="w-full text-[12.5px]">

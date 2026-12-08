@@ -92,3 +92,43 @@ export function exportExcel(view: View, dataMap: Map<string, WidgetData>, locale
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ── ชุดข้อมูลแบบแบน (1 ตาราง) สำหรับ "เปิดใน Excel ของแอป" — ตัวเลขเดียวกับไฟล์ Excel ด้านบน ──
+export type DashSheetRow = { card: string; item: string; measure: string; value: string; prev: string; change: string; qty: string; orders: string };
+export function dashboardSheet(view: View, dataMap: Map<string, WidgetData>, locale: Loc) {
+  const mL = (m: Metric) => METRIC_LABEL[m][locale];
+  const mLW = (w: Widget) => w.formula?.name || METRIC_LABEL[w.metric][locale];
+  const DAYS = L(locale, "อา,จ,อ,พ,พฤ,ศ,ส", "Sun,Mon,Tue,Wed,Thu,Fri,Sat", "日,一,二,三,四,五,六").split(",");
+  const rows: DashSheetRow[] = [];
+  const push = (r: Partial<DashSheetRow> & { card: string }) => rows.push({ item: "", measure: "", value: "", prev: "", change: "", qty: "", orders: "", ...r });
+  for (const w of view.widgets.filter((x) => x.viz === "kpi")) {
+    const d = dataMap.get(w.id);
+    push({ card: w.title || mLW(w), item: L(locale, "รวม", "Total", "合计"), measure: mLW(w), value: numW(w, d?.total ?? 0), prev: d?.totalPrev != null ? numW(w, d.totalPrev) : "", change: pct(d?.total ?? 0, d?.totalPrev) });
+  }
+  for (const w of view.widgets.filter((x) => x.viz !== "kpi")) {
+    const d = dataMap.get(w.id);
+    if (!d) continue;
+    const card = w.title || mLW(w);
+    if (w.viz === "stacked" && d.stacked) {
+      for (const r of d.stacked.data) for (const s of d.stacked.series) if (typeof r[s.key] === "number") push({ card, item: String(r.label), measure: s.label, value: numW(w, r[s.key] as number) });
+      continue;
+    }
+    if (w.viz === "scatter" && d.points) {
+      const my = d.metricY ?? w.metric;
+      for (const p of d.points) { push({ card, item: p.label, measure: `${mLW(w)} (x)`, value: numW(w, p.x), orders: String(p.z) }); push({ card, item: p.label, measure: `${mL(my)} (y)`, value: num(my, p.y), orders: String(p.z) }); }
+      continue;
+    }
+    if (w.viz === "heatmap" && d.matrix) {
+      const cols = d.cols ?? [], rowsLabel = d.rowsLabel ?? DAYS;
+      d.matrix.forEach((row, ri) => row.forEach((v, ci) => { if (v) push({ card, item: String(rowsLabel[ri] ?? ri), measure: String(cols[ci] ?? ci), value: numW(w, v) }); }));
+      continue;
+    }
+    for (const r of d.rows) push({ card, item: r.label, measure: mLW(w), value: numW(w, r.value), prev: r.prev != null ? numW(w, r.prev) : "", change: pct(r.value, r.prev), qty: String(r.qty), orders: String(r.orders) });
+  }
+  const columns: { key: keyof DashSheetRow; label: string }[] = [
+    { key: "card", label: L(locale, "การ์ด", "Card", "卡片") }, { key: "item", label: L(locale, "รายการ", "Item", "项目") }, { key: "measure", label: L(locale, "ตัวชี้วัด", "Measure", "指标") },
+    { key: "value", label: L(locale, "ค่า", "Value", "数值") }, { key: "prev", label: L(locale, "ช่วงก่อน", "Previous", "上期") }, { key: "change", label: "Δ%" },
+    { key: "qty", label: L(locale, "ชิ้น", "Units", "件") }, { key: "orders", label: L(locale, "บิล", "Bills", "单") },
+  ];
+  return { title: view.name || "Dashboard", columns, rows };
+}

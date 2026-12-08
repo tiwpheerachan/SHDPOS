@@ -13,6 +13,7 @@ import { tr } from "@/lib/i18n/tr";
 import { downloadExcel } from "@/lib/export";
 import { useToast } from "@/components/toast-host";
 import { CountUp, useArmed, EASE } from "@/components/admin/motion";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type L3 = (th: string, en: string, zh: string) => string;
 export type DrillDim = "seg4" | "rfm" | "rec_band" | "spend_band" | "bills_band" | "cohort" | "corp" | "source" | "brand" | "branch" | "month" | "staff";
@@ -173,6 +174,7 @@ export function CustomerDrill({ L, start, brandId, branchId, onClose, onOpen, sr
                 </div>
                 <span className="flex-1" />
                 <button onClick={exportXls} className="h-8 px-3 rounded-lg border border-line bg-surface text-[12.5px] inline-flex items-center gap-1.5"><FileDown size={13} />Excel</button>
+                <OpenInSheetButton size="xs" from={exportXls} disabled={!d || (tab === "groups" ? !d.groups.length : !d.people.length)} />
                 {publicView ? null : <button onClick={() => setTaskOpen((v) => !v)} disabled={!d.n} className="h-8 px-3 rounded-lg bg-ink text-surface text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40"><ListPlus size={13} />{L("สร้างงานติดตาม", "Create follow-ups", "建跟进")}</button>}
               </div>
               {taskOpen ? (

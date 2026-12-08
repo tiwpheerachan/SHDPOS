@@ -9,7 +9,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
   { th: "เมนูหลังบ้าน", en: "Back-office menus", zh: "后台菜单", keys: ["admin.access", "dashboard.view", "work.view", "sales.view", "sales.trace", "product.view", "document.view", "approval.view"] },
   { th: "ขายหน้าร้าน", en: "Store sales", zh: "门店销售", keys: ["pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pos.open_drawer", "pos.quotation", "deferred_sale.manage", "pickup.handover"] },
   { th: "คืนสินค้า", en: "Returns", zh: "退货", keys: ["return.create", "return.approve"] },
-  { th: "สต็อก", en: "Stock", zh: "库存", keys: ["inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.adjust_approve", "inventory.hold"] },
+  { th: "สต็อก", en: "Stock", zh: "库存", keys: ["inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.count_plan", "inventory.count_ai", "inventory.adjust_approve", "inventory.hold"] },
   { th: "โอนย้าย", en: "Transfers", zh: "调货", keys: ["transfer.request", "transfer.approve", "transfer.receive"] },
   { th: "กะ & เงินสด", en: "Shift & cash", zh: "班次与现金", keys: ["shift.open", "shift.close", "shift.force_close", "cash.adjust"] },
   { th: "การตลาด & ลูกค้า", en: "Marketing & customers", zh: "营销与客户", keys: ["customer.view", "customer.manage", "customer.insights", "campaign.manage", "loyalty.manage", "display.manage"] },
@@ -17,6 +17,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
   { th: "แอดมิน", en: "Admin", zh: "管理", keys: ["admin.employee_manage", "admin.permission_manage", "admin.product_manage", "product.bulk_activate", "product.sale_block", "product.cost_manage", "admin.branch_manage", "admin.settings", "integration.manage", "integration.reconcile", "audit.view", "presence.view", "sales.annotate", "guide.view", "guide.manage"] },
   { th: "ราคา & ค่าคอม", en: "Pricing & commission", zh: "价格与佣金", keys: ["price.list", "price.period", "commission.manage", "commission.view", "film.manage"] },
   { th: "เอกสารภาษี", en: "Tax documents", zh: "税务单据", keys: ["tax.issue_full", "tax.credit_note"] },
+  { th: "ชีตงาน (Excel ในแอป)", en: "Sheets (in-app Excel)", zh: "工作表（应用内 Excel）", keys: ["sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert", "sheet.ai"] },
 ];
 
 // Record<PermissionKey,…> → ถ้าเพิ่มคีย์ใหม่ใน permissions.ts แต่ลืมใส่ป้ายตรงนี้ TypeScript จะ error ทันที
@@ -56,6 +57,8 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "inventory.count": { th: "นับสต็อก", en: "Count stock", zh: "盘点" },
   "inventory.adjust_approve": { th: "อนุมัติใบขอปรับสต็อก (ของเสีย/หาย/พบเพิ่ม)", en: "Approve stock adjustment", zh: "审批库存调整" },
   "inventory.count_approve": { th: "อนุมัติผลนับสต็อก (ปรับยอด)", en: "Approve stock count", zh: "审批盘点" },
+  "inventory.count_plan": { th: "ตั้งตารางนับสต๊อก", en: "Schedule stock counts", zh: "设置盘点计划" },
+  "inventory.count_ai": { th: "AI สืบหาสาเหตุผลต่างรอบนับ", en: "AI count-variance investigation", zh: "AI 追查盘点差异原因" },
   "transfer.request": { th: "ขอโอนย้าย", en: "Request transfer", zh: "申请调货" },
   "transfer.approve": { th: "อนุมัติโอน", en: "Approve transfer", zh: "审批调货" },
   "transfer.receive": { th: "รับของโอน", en: "Receive transfer", zh: "接收调货" },
@@ -91,6 +94,12 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "film.manage": { th: "ตั้งค่างานติดฟิล์มรถ (ราคา/ม้วน/รุ่นรถ/เงื่อนไข)", en: "Car film setup (prices/rolls/models/rules)", zh: "汽车贴膜设置（价格/膜卷/车型/规则）" },
   "commission.manage": { th: "ตั้งค่าคอมมิชชัน", en: "Manage commission rules", zh: "管理佣金规则" },
   "commission.view": { th: "ดูรายงานค่าคอม", en: "View commission report", zh: "查看佣金报表" },
+  "sheet.use": { th: "ใช้ชีตงาน — เปิด/นำเข้า/สร้าง/แก้ไฟล์ของตัวเองและที่แชร์ให้", en: "Use sheets — open, import, create & edit own/shared files", zh: "使用工作表 — 打开/导入/创建/编辑自己的及共享的文件" },
+  "sheet.share": { th: "แชร์ชีตงานให้ทีม/รายคน/กลุ่ม", en: "Share sheets with team, people or groups", zh: "向团队/个人/小组共享工作表" },
+  "sheet.apply": { th: "นำข้อมูลจากชีตไปอัปเดตระบบ (ราคา/ต้นทุน — ต้องมีสิทธิ์ของข้อมูลนั้นด้วย)", en: "Apply sheet data to the system (prices/costs; also needs that data permission)", zh: "将工作表数据更新到系统（价格/成本 — 还需该数据的权限）" },
+  "sheet.history": { th: "ดูประวัติการแก้ชีตงานแบบละเอียด (ใครแก้ช่องไหน เดิม → ใหม่) — เฉพาะไฟล์ที่แก้ได้", en: "View detailed sheet change history (who changed which cell, old → new) — files you can edit", zh: "查看工作表详细修改历史（谁改了哪个单元格，原 → 新）— 仅限可编辑的文件" },
+  "sheet.ai": { th: "AI ช่วยทำในชีต — เขียน/อธิบายสูตร จัดข้อมูล ตรวจข้อผิดพลาด สรุป (เสนอเป็นตัวอย่าง ผู้ใช้กดรับเอง · ปิดบังข้อมูลส่วนบุคคล)", en: "AI assist in sheets — write/explain formulas, clean data, find errors, summarise (shown as a preview; you accept · personal data masked)", zh: "工作表 AI 助手 — 编写/解释公式、整理数据、查错、汇总（先预览后由用户确认 · 隐去个人信息）" },
+  "sheet.revert": { th: "ย้อนการแก้/กู้คืนเวอร์ชันชีตงาน + ย้อนการนำไปใช้กับระบบ (ย้อนระบบต้องมีสิทธิ์ราคา/ต้นทุนด้วย) · เจ้าของไฟล์ทำได้เสมอ", en: "Revert sheet edits / restore versions + undo applies to the system (system undo also needs price/cost permission) · file owners always can", zh: "撤销工作表修改/恢复版本 + 撤销应用到系统（撤销系统还需价格/成本权限）· 文件所有者始终可以" },
   "tax.credit_note": { th: "ออกใบลดหนี้ (ลดราคา/คืนเงินหลังขาย)", en: "Issue credit note", zh: "开具红字发票" },
 };
 

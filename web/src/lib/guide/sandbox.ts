@@ -25,7 +25,7 @@ const hit = (what: string) => useSandbox.setState((s) => ({ hits: s.hits + 1, la
 // rpc ที่เป็น "อ่านอย่างเดียว" (ผ่านได้) — ชื่ออื่นทั้งหมดถูกกัน
 const READ_RPC = /(_overview|_calc|_insights|_drill|_stats|_list|_visible|_sales|_reminders|_people|_validate_coupon|_ledger|_daily|_history|_summary|_lookup_order|_login_by_pin|_search|_acl|_page|_positions|_all|_report|_capacity|_detail|_group|_wallet|_expiring|_tier|_bills)$/;
 // /api ที่ไม่ใช่ GET แต่ไม่บันทึกข้อมูลงาน (คู่มือ/AI/ล็อกอิน/ค้นหา/พรีวิว)
-const API_PASS = /^\/api\/(ai|dev|auth|me|img)(\/|$)|\/(query|search|preview|report|lookup)(\/|$|\?)/;
+const API_PASS = /^\/api\/(ai|dev|auth|me|img)(\/|$)|\/(query|search|preview|report|lookup)(\/|$|\?)|^\/api\/pos\/(ow-stock-check|serial-lookup|order-summary|order-trace)$/;
 
 // POST ที่เป็นการคำนวณ/พรีวิวล้วน (ไม่บันทึก) — ระบุด้วย action ในเนื้อ JSON
 const GUIDE_LEARNER = new Set(["progress", "begin", "submit", "practice_submit"]);
@@ -60,6 +60,14 @@ function install() {
         const req = input instanceof Request ? input : null;
         const url = new URL(req ? req.url : String(input), location.href);
         const method = (init?.method ?? req?.method ?? "GET").toUpperCase();
+        // หน้าขาย: จำลองขั้นจอง/สถานะ/รับเงินทีละช่องทาง ให้หน้าต่างรับชำระเปิดฝึกได้ · ขั้นปิดบิล (commit) ยังกันไว้
+        if (url.origin === location.origin && url.pathname === "/api/pos/checkout" && method === "POST") {
+          let action = ""; try { action = JSON.parse(String(init?.body ?? "{}"))?.action ?? ""; } catch { /* ignore */ }
+          const fake: Record<string, unknown> | null = action === "reserve" || action === "renew" || action === "release" || action === "record" ? { ok: true, sandbox: true }
+            : action === "status" ? { status: "reserved", payments: [], sandbox: true } : null;
+          if (fake) { if (action === "record") hit("checkout:record"); return new Response(JSON.stringify(fake), { status: 200, headers: { "Content-Type": "application/json" } }); }
+          if (action === "commit") setTimeout(clearPracticeCheckout, 0); // จบบิลฝึก → ล้างรายการรับชำระค้าง ฝึกบิลใหม่ต่อได้
+        }
         if (blockedFetch(url, method, init?.body)) {
           hit(`${method} ${url.pathname.replace(/^\/rest\/v1\//, "")}`);
           // รูปแบบที่ทั้ง /api (error) และ PostgREST (message/code) แสดงผลได้
@@ -79,5 +87,21 @@ function install() {
   } catch { /* ไม่มี IndexedDB (เช่นโหมดส่วนตัวบางเบราว์เซอร์) */ }
 }
 
-export function enterSandbox() { install(); if (!isSandbox()) useSandbox.setState({ on: true, hits: 0, last: null }); }
-export function exitSandbox() { useSandbox.setState({ on: false }); }
+// กุญแจ localStorage ของการรับชำระที่ค้าง (หน้าขายเขียนก่อนจอง) — สร้างระหว่างฝึก = ลบตอนออก ไม่ให้บล็อกบิลจริงถัดไป
+const CHECKOUT_KEYS = /^shdpos\.(checkout|payment):/;
+let keysBefore: Set<string> | null = null;
+const lsKeys = () => { try { return new Set(Object.keys(localStorage).filter((k) => CHECKOUT_KEYS.test(k))); } catch { return new Set<string>(); } };
+const onExit: (() => void)[] = [];
+/** งานเก็บกวาดเมื่อออกจากโหมดพาทำ (เช่น ล้างตะกร้าตัวอย่าง) */
+export function onSandboxExit(fn: () => void) { onExit.push(fn); }
+
+function clearPracticeCheckout() { try { for (const k of lsKeys()) if (!keysBefore?.has(k)) localStorage.removeItem(k); } catch { /* ignore */ } }
+
+export function enterSandbox() { install(); if (!isSandbox()) { keysBefore = lsKeys(); useSandbox.setState({ on: true, hits: 0, last: null }); } }
+export function exitSandbox() {
+  if (!isSandbox()) return;
+  useSandbox.setState({ on: false });
+  clearPracticeCheckout();
+  keysBefore = null;
+  for (const fn of onExit.splice(0)) { try { fn(); } catch { /* ignore */ } }
+}

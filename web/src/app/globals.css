@@ -285,3 +285,11 @@ body {
 
 .dialog-panel{max-height:calc(var(--dialog-height,100dvh) - 24px)}
 @media(min-width:640px){.dialog-panel{max-height:calc(var(--dialog-height,100dvh) - 48px)}}
+
+/* =====================================================================
+   รอบนับสต๊อก (count-*.tsx) — เรียบแบบหน้ายอดขาย: พื้นทึบ ไม่ไล่สี · motion เฉพาะตัวชี้แท็บ
+   ===================================================================== */
+.cnt-seg-ind { background: rgb(var(--c-surface)); box-shadow: 0 1px 2px rgb(17 17 17 / .06), 0 0 0 1px rgb(var(--c-line) / .8); transition: left .28s cubic-bezier(.22,1,.36,1), width .28s cubic-bezier(.22,1,.36,1); }
+:root[data-theme="dark"] .cnt-seg-ind { box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 0 0 1px rgb(var(--c-line)); }
+.cnt-underline { transition: left .28s cubic-bezier(.22,1,.36,1), width .28s cubic-bezier(.22,1,.36,1); }
+@media (prefers-reduced-motion: reduce) { .cnt-seg-ind, .cnt-underline { transition: none !important; } }

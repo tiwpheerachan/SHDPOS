@@ -6,7 +6,7 @@
 //   บันทึกผ่าน /api/admin/campaigns เดิม (แคมเปญของแถมอัตโนมัติ) — ฟิลด์ที่ไม่ได้แสดง (รูปปก/กลุ่มลูกค้า/โควตา) คงค่าเดิม
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
-import { X, Loader2, Search, Plus, Minus, Trash2, Gift, ShoppingBag, CalendarClock, ChevronUp, ChevronDown, CheckCircle2, AlertTriangle, Package, Tag, Ticket, Percent, Sparkles, Info, Settings2, ArrowLeft } from "lucide-react";
+import { X, Loader2, Search, Plus, Minus, Trash2, Gift, ShoppingBag, CalendarClock, ChevronUp, ChevronDown, CheckCircle2, AlertTriangle, Package, Tag, Ticket, Percent, Sparkles, Info, Settings2, ArrowLeft, TrendingUp } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import { useDrawerWidth } from "@/components/admin/drawer-resize";
@@ -69,9 +69,10 @@ function ProdRow({ p, onRemove, children, brandName }: { p: WizProd; onRemove: (
   );
 }
 
-export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose, onSaved, onAdvanced }: {
+export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose, onSaved, onAdvanced, onUsage }: {
   initial?: WizCampaign | null; presetBuy?: WizProd[]; branches: Br[]; brands?: { id: string; name: string }[]; onClose: () => void; onSaved: () => void;
   /** เปิดฟอร์มเต็ม (ขั้นสูง) */ onAdvanced?: () => void;
+  /** แก้โปรเดิม: เปิดวิเคราะห์การใช้งานของโปรนี้ (ซ้อนบนฟอร์ม ปิดแล้วกลับมาแก้ต่อได้) */ onUsage?: (id: string) => void;
 }) {
   const { L, locale } = useI18n();
   const dw = useDrawerWidth("gift-wizard", 720, 520);
@@ -205,6 +206,7 @@ export function GiftWizard({ initial, presetBuy, branches, brands = [], onClose,
           <div className="min-w-0 mr-auto"><p className="text-[15px] font-semibold">{!kind ? L("สร้างโปร", "New promotion", "新建促销") : `${ini.id ? L("แก้", "Edit ", "编辑") : L("สร้าง", "New ", "新建")}${kindName(kind)}`}</p>
             <p className="text-[11.5px] text-white/75">{!kind ? L("เลือกแบบโปรที่ต้องการ แล้วตั้งค่าทีละขั้น", "Pick a promotion type, then set it up step by step", "选择类型后逐步设置") : kindHow(kind)}</p></div>
           {kind && !ini.id ? <button onClick={() => setKind(null)} className="h-8 px-2 rounded-lg hover:bg-white/15 text-[12px] inline-flex items-center gap-1"><ArrowLeft size={14} />{L("เปลี่ยนแบบ", "Change type", "更改类型")}</button> : null}
+          {ini.id && onUsage ? <button onClick={() => onUsage(String(ini.id))} data-guide="promo-edit-usage" title={L("ดูว่าโปรนี้ถูกใช้ไปกี่ครั้ง ที่สาขาไหน ใครขาย ยอดเท่าไร — ปิดแล้วกลับมาแก้ต่อได้", "See how often this promo was used, where, by whom and the sales — close to keep editing", "查看此促销的使用次数、门店、员工与销售额 — 关闭后可继续编辑")} className="h-8 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-[12px] font-semibold inline-flex items-center gap-1.5"><TrendingUp size={14} />{L("วิเคราะห์การใช้งาน", "Usage analytics", "使用分析")}</button> : null}
           {dw.maxButton}
           <button onClick={onClose} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/15"><X size={17} /></button>
         </div>

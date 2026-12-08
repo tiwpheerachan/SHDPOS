@@ -528,6 +528,8 @@ const BASE: QuizBank = {
   ],
 
   "promo-usage": [
+    { q: ["การ์ด \"ส่วนลดรวม\" ขึ้น ▲35% อยากรู้ว่ามาจากบิลไหนและสาขาไหนดันขึ้น ทำอย่างไร", "The \"Total discount\" card shows ▲35%. How do you find which bills and branch drove it?", "「优惠总额」显示 ▲35%，如何找出是哪些单据和门店带动的？"], choices: [["ดาวน์โหลด Excel แล้วนั่งหาเอง", "Download Excel and search manually", "下载 Excel 手动查找"], ["กดการ์ดเพื่อดูบิลจริง แล้วเลือก \"แยกตาม\" สาขา — แท่งจางคือช่วงก่อน กดแท่งสาขาที่โตเพื่อดูบิลและกรองทั้งหน้า", "Click the card for the real bills, then break down by branch — faint bars are the previous period; click the growing branch to see its bills and filter the page", "点卡片看真实单据，再按门店拆分 — 浅色为上期，点增长的门店查看单据并筛选整页"], ["รอสิ้นเดือนดูรายงาน", "Wait for the month-end report", "等月底报表"], ["ปิดโปรทันที", "Turn the promo off right away", "立即关闭促销"]], answer: 1, explain: ["▲▼ เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน ทุกตัวเลข/แท่งกดดูบิลที่มาได้ และกรองทั้งหน้าได้", "▲▼ compares with the previous period of equal length; every number/bar opens its bills and can filter the page.", "▲▼ 与等长上期对比，每个数字/条都可查看单据并筛选整页。"] },
+    { q: ["กำลังแก้โปร \"ลด 20 บาท\" อยู่ อยากรู้ว่าใช้ไปแล้วกี่ครั้ง สาขาไหนใช้เยอะ ก่อนตัดสินใจเพิ่มจำนวนสิทธิ์ ทำอย่างไรเร็วที่สุด", "You're editing a \"20 THB off\" promo and want its uses by branch before raising the quota. Fastest way?", "正在编辑「减 20 泰铢」促销，想在提高名额前看使用次数与门店，最快怎么做？"], choices: [["ปิดลิ้นชักแล้วไปหาในแท็บวิเคราะห์", "Close the drawer and search in the analytics tab", "关闭面板去分析页查找"], ["กดปุ่ม \"วิเคราะห์การใช้งาน\" ที่หัวลิ้นชักแก้โปร — รายงานเปิดซ้อน ปิดแล้วแก้ต่อได้", "Press \"Usage analytics\" in the edit drawer header — the report opens on top; close it to keep editing", "点击编辑面板顶部「使用分析」— 报表叠加打开，关闭后继续编辑"], ["ดาวน์โหลด Excel ทั้งหมด", "Download the full Excel", "下载全部 Excel"], ["ถามหน้าร้าน", "Ask the stores", "询问门店"]], answer: 1, explain: ["รายงานล็อกเฉพาะโปรนี้ แยกสาขา/แบรนด์/พนักงาน/เวลา และไม่ทำให้สิ่งที่แก้ค้างหาย", "The report is locked to this promo with breakdowns, and your unsaved edits stay.", "报表锁定该促销并按维度拆分，未保存的修改不会丢失。"] },
     {
       q: ["ข้อมูลในแท็บ \"วิเคราะห์การใช้งาน\" มาจากไหน", "Where does the \"Usage analytics\" tab get its data?", "「使用分析」标签的数据来自哪里？"],
       choices: [
@@ -559,7 +561,7 @@ const BASE: QuizBank = {
         ["เลือก \"แยกตาม\" พนักงาน", "Choose \"Group by\" staff", "选择「按员工」分组"],
       ],
       answer: 3,
-      explain: ["แยกตามมิติได้: แคมเปญ สาขา แบรนด์ พนักงาน ช่วงเวลา", "You can break down by campaign, branch, brand, staff or time.", "可按活动、门店、品牌、员工或时段拆分。"],
+      explain: ["แยกตามมิติได้: โปร สาขา แบรนด์ พนักงาน วันในสัปดาห์ ชั่วโมง — กดแถวพนักงานเพื่อดูบิลของคนนั้น", "Break down by promo, branch, brand, staff, weekday or hour — click a staff row to see their bills.", "可按促销、门店、品牌、员工、星期、小时拆分 — 点击员工行查看其单据。"],
     },
     {
       q: ["ไฟล์ Excel ที่ดาวน์โหลดจากแท็บนี้มีอะไร", "What's in the Excel file downloaded from this tab?", "从此标签下载的 Excel 包含什么？"],
@@ -2061,6 +2063,174 @@ const STOCK_MORE: QuizBank = {
       ],
       answer: 3,
       explain: ["ข้อความเตือนชี้ว่าที่อยู่ใน POS กับคลังกลางไม่ตรง ให้ตรวจใบโอนก่อนแก้ยอดใด ๆ", "The warning flags a location mismatch between POS and the central warehouse — check the transfer before changing any stock.", "提示表明 POS 与中央仓位置不一致 — 修改库存前先检查调拨单。"],
+    },
+  ],
+  "stock-count-plan": [
+    {
+      q: ["ต้องการให้ทุกสาขานับสต๊อกสิ้นเดือนทุกเดือน ควรตั้งความถี่อย่างไร", "You want every branch to count at every month-end. How should you set the frequency?", "希望每个门店每月月末盘点，频率应如何设置？"],
+      choices: [
+        ["รายเดือน เลือกวันที่ 31", "Monthly, pick the 31st", "每月，选 31 日"],
+        ["\"ทุกเดือน\" แล้วกด \"วันสุดท้าย\"", "\"Every month\", then tap \"Last day\"", "「每月」然后点「最后一天」"],
+        ["รายวัน ทุก 30 วัน", "Daily, every 30 days", "每天，每 30 天"],
+        ["รายสัปดาห์ ทุก 4 สัปดาห์", "Weekly, every 4 weeks", "每周，每 4 周"],
+      ],
+      answer: 1,
+      explain: ["เดือนที่ไม่มีวันที่ 31 (เช่น ก.พ. เม.ย.) จะถูกข้าม · \"วันสุดท้าย\" ตรงสิ้นเดือนทุกเดือน ส่วนทุก 30 วัน/4 สัปดาห์จะค่อย ๆ เลื่อนออกจากสิ้นเดือน", "Months without a 31st (Feb, Apr…) would be skipped. \"Last day\" hits every month-end, while every 30 days / 4 weeks drifts away from it.", "没有 31 日的月份（如 2 月、4 月）会被跳过。「最后一天」每月都落在月末，而每 30 天/4 周会逐渐偏离。"],
+    },
+    {
+      q: ["ตั้งตารางแบบ \"นับกล่อง\" หลังอนุมัติ สินค้ามี SN นับได้ 4 แต่ระบบมี 5 จะเกิดอะไรขึ้น", "A box-count round is approved: a serial product counted 4 but the system has 5. What happens?", "按箱盘点审批后：某 SN 商品盘到 4 台、系统有 5 台，会怎样？"],
+      choices: [
+        ["ระบบตัด SN ที่เก่าที่สุดออก 1 ตัว", "The oldest SN is removed", "系统删除最旧的一个 SN"],
+        ["ระบบสุ่มตัด SN 1 ตัว", "A random SN is removed", "随机删除一个 SN"],
+        ["เห็นผลต่าง −1 แต่ไม่ปรับยอด ต้องตามด้วยรอบนับแบบ SN เพื่อหาว่าเครื่องไหนหาย", "The −1 variance is shown but not posted — follow up with an SN count to find which unit", "显示 −1 差异但不调整 — 需再做 SN 盘点找出是哪台"],
+        ["รอบนับถูกยกเลิกอัตโนมัติ", "The round is cancelled automatically", "轮次自动取消"],
+      ],
+      answer: 2,
+      explain: ["นับกล่องรู้แค่จำนวน ไม่รู้ว่า \"เครื่องไหน\" หาย ระบบจึงแสดงผลต่างแต่ไม่ตัด SN ใด ๆ ต้องนับแบบ SN ตาม", "A box count only knows the quantity, not which unit is missing — so the variance is shown but no SN is removed; an SN count must follow.", "按箱只知道数量，不知道是哪台缺失 — 只显示差异不删除 SN，需再做 SN 盘点。"],
+    },
+    {
+      q: ["สาขาเปิดขายถึง 21:00 อยากให้นับหมวดมือถือทุกคืนโดยร้านยังขายได้ระหว่างนับ ควรเลือกโหมดใด", "A branch trades until 21:00 and you want a nightly phones count while it can still sell. Which mode?", "门店营业到 21:00，希望每晚盘点手机且盘点期间仍可销售，选哪种模式？"],
+      choices: [
+        ["Freeze — ล็อกสต๊อก", "Freeze", "冻结"],
+        ["Cut-off — ขายต่อได้ ระบบจำยอด ณ วินาทีที่นับแต่ละรายการ", "Cut-off — keep selling; qty is captured when each line is counted", "Cut-off — 可继续销售，按每行盘点时刻记录"],
+        ["ปิดตารางไว้ แล้วนับในกระดาษ", "Turn the schedule off and count on paper", "停用计划用纸盘点"],
+        ["Blind count อย่างเดียวพอ", "Blind count alone is enough", "只用盲盘即可"],
+      ],
+      answer: 1,
+      explain: ["Cut-off ปรับเฉพาะส่วนต่าง ณ เวลาที่นับ ไม่ทับการขายหลังนับ ร้านขายต่อได้ · Freeze ทำให้ลูกค้าซื้อสินค้าในรอบไม่ได้จนกว่าจะอนุมัติ", "Cut-off posts only the variance at count time and doesn't overwrite later sales, so the store keeps selling. Freeze blocks those items until approval.", "Cut-off 只按盘点时刻调整差异，不覆盖之后的销售，门店可继续营业；冻结会在审批前禁止销售这些商品。"],
+    },
+    {
+      q: ["วันนี้สาขาสยามมีลูกค้าแน่นร้าน รอบนับ 20:00–22:00 ยังไม่มีใครเริ่ม หัวหน้าอยากเลื่อนไป 1 ชั่วโมงเฉพาะวันนี้ ควรทำอย่างไร", "Siam is packed today; its 20:00–22:00 round hasn't started. The leader wants to move just today's round by 1 hour. What to do?", "今天暹罗店客流很多，20:00–22:00 轮次尚未开始。主管只想把今天这一轮推迟 1 小时，怎么做？"],
+      choices: [
+        ["แก้ตารางหลักให้เริ่ม 21:00", "Edit the schedule to start at 21:00", "把计划改为 21:00 开始"],
+        ["ยกเลิกรอบแล้วรอสัปดาห์หน้า", "Cancel the round and wait for next week", "取消本轮等下周"],
+        ["กดวันนี้ในปฏิทิน › แถวสาขาสยาม กด ⋯ › \"เลื่อน +1 ชม.\"", "Tap today on the calendar › on Siam's row press ⋯ › \"Move +1 h\"", "在日历点今天 › 暹罗店行点 ⋯ ›「顺延 1 小时」"],
+        ["บอกพนักงานให้เริ่มช้าเอง", "Tell staff to just start late", "让员工自己晚点开始"],
+      ],
+      answer: 2,
+      explain: ["การเลื่อนรายรอบเปลี่ยนเฉพาะรอบนั้น ตารางหลักไม่เปลี่ยน และบันทึกในประวัติ · แก้ตารางหลักจะกระทบทุกรอบที่ยังไม่เริ่ม · ปล่อยให้เริ่มช้าจะถูกบันทึกว่า \"ช้า\"", "Moving a single round changes only that round, keeps the schedule and is logged in history. Editing the schedule affects every unstarted round; starting late gets flagged \"late\".", "单轮改期只影响本轮、计划不变并记入历史；修改计划会影响所有未开始的轮次；迟开始会被标记「迟」。"],
+    },
+    {
+      q: ["รอบนับหนึ่งมีพนักงานกดเริ่มนับไปแล้ว หัวหน้าเปิด \"เลื่อน / ขยายเวลา\" จะเปลี่ยนอะไรได้", "Staff have already started a round. What can the leader change in \"Reschedule / extend\"?", "员工已开始某轮。主管在「改期/延长」中能改什么？"],
+      choices: [
+        ["ได้ทั้งเวลาเริ่มและเวลาที่ต้องเสร็จ", "Both start and due time", "开始和截止时间都能改"],
+        ["เฉพาะเวลาที่ต้องเสร็จ (ขยายเวลา)", "Only the due time (extend)", "只能改截止时间（延长）"],
+        ["เปลี่ยนแบบนับจากกล่องเป็น SN", "Switch the type from box to SN", "把按箱改成 SN"],
+        ["แก้อะไรไม่ได้เลย", "Nothing at all", "什么都不能改"],
+      ],
+      answer: 1,
+      explain: ["รอบที่เริ่มแล้วช่องเวลาเริ่มถูกล็อก ขยายได้เฉพาะเวลาที่ต้องเสร็จ (มีปุ่มลัด +30 นาที ถึง +1 วัน) และทุกครั้งบันทึกในประวัติ", "Once started, the start time is locked; only the due time can be extended (shortcuts +30 min to +1 day), and every change is logged.", "已开始的轮次开始时间被锁定，只能延长截止时间（快捷 +30 分钟至 +1 天），每次都会记录。"],
+    },
+    {
+      q: ["สาขาเคยมีของหายบ่อย หัวหน้าอยากได้หลักฐานว่ามีการนับจริงทุกรอบ ควรตั้งอะไรเพิ่ม", "A branch has had frequent losses; the leader wants proof every round was really counted. What should be added?", "某门店常丢货，主管希望每轮都有确实盘点的证据，应加设什么？"],
+      choices: [
+        ["ติ๊ก \"ต้องถ่ายรูปหลักฐาน\" — พนักงานต้องแนบรูปอย่างน้อย 1 รูปก่อนส่งตรวจ", "Tick \"Require photo evidence\" — staff must attach at least 1 photo before submitting", "勾选「需拍照取证」— 员工提交前须至少附 1 张照片"],
+        ["เพิ่มเกณฑ์นับซ้ำเป็น 10 ชิ้น", "Raise the recount threshold to 10 units", "把复盘阈值提高到 10 件"],
+        ["ปิด Blind count", "Turn off blind count", "关闭盲盘"],
+        ["ตั้งเวลาเสร็จ 7 วัน", "Set a 7-day window", "时限设为 7 天"],
+      ],
+      answer: 0,
+      explain: ["บังคับรูปทำให้ส่งตรวจไม่ได้จนกว่าจะมีรูป และหลังบ้านเห็นจำนวนรูปทุกรอบ (ตัวเลขแดงถ้ายังไม่มี) · ปิด Blind หรือเพิ่มเกณฑ์ทำให้ตรวจจับปัญหาได้น้อยลง", "Required photos block submission until one is attached, and the back office sees photo counts for every round (red when missing). Turning off blind or loosening thresholds catches less.", "强制拍照在附照片前无法提交，后台可看到每轮照片数（缺失显示红色）。关闭盲盘或放宽阈值会更难发现问题。"],
+    },
+    {
+      q: ["ร้านปิดวันหยุดนักขัตฤกษ์ รอบนับวันนั้นยังไม่มีใครเริ่ม ควรทำอย่างไร", "The store is closed for a public holiday and that day's round hasn't started. What should you do?", "门店公共假日休息，当天轮次无人开始，应怎么做？"],
+      choices: [
+        ["ลบตารางนับทิ้ง", "Delete the schedule", "删除盘点计划"],
+        ["ปล่อยไว้ให้ขึ้นเลยกำหนด", "Leave it to go overdue", "放着让它逾期"],
+        ["กดวันนั้นในปฏิทิน › แถวสาขา กด ⋯ › \"ยกเลิกรอบนี้…\" ใส่เหตุผล เช่น ปิดร้านวันหยุด (กู้คืนได้ภายหลัง)", "Tap that day on the calendar › on the branch row press ⋯ › \"Cancel round…\" with a reason like \"store closed\" (can be restored later)", "在日历点该日 › 门店行点 ⋯ ›「取消本轮…」并填原因如「门店休息」（之后可恢复）"],
+        ["ปิดสวิตช์ \"เปิดใช้\" ของตารางถาวร", "Switch the schedule off permanently", "永久关闭计划的「启用」开关"],
+      ],
+      answer: 2,
+      explain: ["ยกเลิกเฉพาะรอบนั้นพร้อมเหตุผล (อย่างน้อย 3 ตัวอักษร) ตารางยังทำงานตามปกติ และกู้คืนได้จากเมนูของรอบ · ลบหรือปิดตารางกระทบทุกรอบ", "Cancel just that round with a reason (min 3 characters); the schedule keeps running and the round can be restored from its menu. Deleting or disabling affects every round.", "只取消该轮并填原因（至少 3 个字），计划照常运行，可从菜单恢复；删除或停用会影响所有轮次。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนตั้งตารางนับใหม่", "Order the steps to create a count schedule", "将新建盘点计划的步骤排序"],
+      items: [
+        ["กด \"ตั้งตารางนับ\"", "Press \"New schedule\"", "点「新建计划」"],
+        ["ข้อ 1–2: เลือกนับอะไร และสาขาไหน", "Q1–2: choose what to count and which branches", "第 1–2 题：选择盘点什么和哪些门店"],
+        ["ข้อ 3–4: เลือกบ่อยแค่ไหน และเวลาไหน", "Q3–4: choose how often and what time", "第 3–4 题：选择频率和时间"],
+        ["ข้อ 5: ตรวจชื่อที่ระบบตั้งให้ (แก้ได้)", "Q5: check the suggested name (editable)", "第 5 题：检查建议名称（可修改）"],
+        ["ตรวจสรุป + 6 รอบถัดไป แล้วกด \"บันทึก\"", "Check the summary and next 6 rounds, then \"Save\"", "检查摘要与接下来 6 轮后点「保存」"],
+      ],
+      explain: ["ฟอร์มถามทีละข้อบนลงล่าง ค่าพิเศษอยู่ใน \"ตั้งค่าเพิ่มเติม\" (ไม่ต้องแตะก็ได้) และกล่องสรุปท้ายฟอร์มช่วยยืนยันว่าวันเวลาตรงที่ตั้งใจก่อนบันทึก", "The form asks one question at a time, top to bottom; special options sit in \"More settings\" (optional), and the summary at the end confirms the dates before you save.", "表单自上而下逐题提问，特殊选项在「更多设置」中（可不动），底部摘要帮助保存前确认日期。"],
+    },
+    {
+      q: ["ในปฏิทินรอบนับ (ทุกสาขา) วันที่ผ่านมาขึ้นชิปสีเหลือง \"กล่อง 30/30 · ต่าง 3 สาขา\" หมายความว่าอะไร", "On the count calendar (all branches) a past day shows an amber chip \"Box 30/30 · 3 with diff\". What does it mean?", "盘点日历（全部门店）中某过去日期显示黄色标签「按箱 30/30 · 3 店有差异」，代表什么？"],
+      choices: [
+        ["มี 3 สาขาไม่ได้นับ", "3 branches didn't count", "3 个门店没盘点"],
+        ["ทุกสาขานับเสร็จแล้ว แต่ 3 สาขานับได้ไม่ตรงกับระบบ — กดวันนั้นเพื่อดูว่าสาขาไหน ขาด/เกินเท่าไร", "Every branch finished, but 3 didn't match the system — tap the day to see which ones and by how much", "所有门店已完成，但 3 店与系统不一致 — 点该日查看是哪些门店、差多少"],
+        ["ยังไม่ถึงวันนับ", "The count day hasn't come yet", "尚未到盘点日"],
+        ["ระบบยกเลิกรอบ 3 สาขา", "The system cancelled 3 rounds", "系统取消了 3 个门店的轮次"],
+      ],
+      answer: 1,
+      explain: ["30/30 = เสร็จครบ · สีเหลือง = มีผลต่าง · สีแดงถึงจะหมายถึงพลาด/เลยกำหนด · เส้นประ = ตามแผนยังไม่ถึง", "30/30 = all finished · amber = differences · red would mean missed/overdue · dashed = planned, not yet.", "30/30 = 全部完成 · 黄色 = 有差异 · 红色才表示漏盘/逾期 · 虚线 = 计划中未到。"],
+    },
+    {
+      q: ["อยากเห็นผลต่างรายรอบของสาขาเดียวตลอดทั้งเดือน (เช่น \"ต่าง 2 รายการ −1 +0 · −฿590\") ทำอย่างไรเร็วที่สุด", "You want to see each round's variance for one branch across the month (e.g. \"2 diff −1 +0 · −฿590\"). Fastest way?", "想查看某一门店整月每轮的差异（如「差异 2 项 −1 +0 · −฿590」），最快的方法？"],
+      choices: [
+        ["ดาวน์โหลด Excel ทุกวัน", "Download Excel every day", "每天下载 Excel"],
+        ["เปิดแท็บ ตารางนับ (ตั้งค่า)", "Open the Schedules (settings) tab", "打开「盘点计划（设置）」"],
+        ["ในปฏิทิน เลือกสาขานั้นที่ช่อง \"ทุกสาขา\" — ชิปจะแสดงรายรอบพร้อมผลต่างหรือ \"✓ ตรงครบ\"", "On the calendar pick that branch in \"All branches\" — chips then show each round with its variance or \"✓ All match\"", "在日历的「全部门店」中选择该店 — 标签显示每轮差异或「✓ 全部一致」"],
+        ["แก้ตารางนับให้เหลือสาขาเดียว", "Edit the schedule down to one branch", "把计划改成只有一家门店"],
+      ],
+      answer: 2,
+      explain: ["เลือกสาขาเดียว ปฏิทินเปลี่ยนจากชิปรวมเป็นชิปรายรอบที่บอกผลต่าง (รายการ · ขาด/เกิน · มูลค่า) ทันที โดยไม่ต้องแก้ตาราง", "Choosing one branch switches the calendar from combined chips to per-round chips with the variance (lines · short/over · value) — no schedule change needed.", "选一家门店后，日历立即从汇总标签变为显示差异的单轮标签（项数 · 短少/溢余 · 金额），无需修改计划。"],
+    },
+    {
+      q: ["หัวหน้าอยากรู้ว่าสาขาที่ \"มีผลต่าง\" เมื่อวาน ขาดสินค้าตัวไหน กี่ชิ้น มูลค่าเท่าไร ทำอย่างไรเร็วที่สุด", "A leader wants to know which products a \"Differences\" branch was short yesterday, by how many and how much. Fastest way?", "主管想知道昨天「有差异」的门店缺了哪些商品、多少件、多少钱，最快的方法？"],
+      choices: [
+        ["กดเมื่อวานในปฏิทิน › แท็บ \"มีผลต่าง\" › กดแถวสาขา › กรอง \"เฉพาะที่ต่าง\" ในรายละเอียดรอบนับ", "Tap yesterday › \"Differences\" tab › tap the branch row › filter \"Differences only\" in the round detail", "点昨天 ›「有差异」标签 › 点门店行 › 在轮次详情中筛选「仅差异」"],
+        ["โทรถามพนักงานสาขา", "Phone the branch staff", "打电话问门店员工"],
+        ["ดาวน์โหลดยอดขายเมื่อวาน", "Download yesterday's sales", "下载昨天的销售"],
+        ["แก้ตารางนับเป็นนับ SN", "Change the schedule to an SN count", "把计划改成 SN 盘点"],
+      ],
+      answer: 0,
+      explain: ["แผงรายวันมีแท็บสถานะพร้อมจำนวน กดแถวจะเห็นรายสินค้า ระบบ/คลังกลาง/นับได้/ต่าง (ชิ้น · บาท) ผู้นับ และรูปหลักฐาน — กรองเฉพาะที่ต่างแล้วดาวน์โหลด Excel ได้", "The day panel has status tabs with counts; a row opens the per-product table (system/central/counted/diff qty and ฿/counted by) and photo evidence — filter to differences and export to Excel.", "当日面板有带数量的状态标签；点击行可看商品明细（系统/中央仓/实盘/差异件数与金额/盘点人）与照片 — 筛选差异后可导出 Excel。"],
+    },
+    {
+      q: ["วันนี้มี 6 สาขายังไม่เริ่มนับ ทุกสาขาขอเวลาเพิ่ม 1 ชั่วโมง ทำอย่างไรเร็วที่สุด", "Six branches haven't started today's count and all ask for one more hour. Fastest way?", "今天有 6 个门店尚未开始盘点，都要求延长 1 小时，最快的方法？"],
+      choices: [
+        ["แก้ตารางหลักให้ยาวขึ้น 1 ชม.", "Edit the schedule to be 1 h longer", "把计划时长加 1 小时"],
+        ["เปิดแผงวันนี้ › กด \"เลือกที่ยังไม่นับ\" › กด \"ขยายเวลา +1 ชม.\" ครั้งเดียว", "Open today's panel › \"Select not counted\" › press \"Extend +1 h\" once", "打开今天面板 ›「选择未盘点」› 点一次「延长 1 小时」"],
+        ["ยกเลิกทั้ง 6 รอบ", "Cancel all six rounds", "取消 6 个轮次"],
+        ["ปล่อยให้ขึ้นว่าพลาด", "Let them show as missed", "任由显示漏盘"],
+      ],
+      answer: 1,
+      explain: ["ติ๊กหลายแถวแล้วทำพร้อมกันได้ — ขยายเฉพาะรอบวันนี้ ตารางหลักไม่เปลี่ยน และทุกรอบบันทึกในประวัติ", "Tick several rows and act once — only today's rounds are extended, the schedule stays, and each round logs it in history.", "勾选多行一次操作 — 只延长今天的轮次，计划不变，每轮都会记入历史。"],
+    },
+    {
+      q: ["รอบนับแบบ Cut-off: พนักงานนับชั้นได้ 5 ชิ้น ระหว่างนั้นขายไป 1 ชิ้น แล้วค่อยกดบันทึกยอด ผลจะเป็นอย่างไร", "Cut-off count: staff counted 5 on the shelf, 1 sold meanwhile, then they saved the line. What happens?", "Cut-off 盘点：员工点到货架 5 件，期间售出 1 件后才保存该行，结果如何？"],
+      choices: [
+        ["ตรงพอดี เพราะระบบล็อกสต๊อกไว้", "Matches, because stock is frozen", "一致，因为库存被冻结"],
+        ["เกิน +1 เพราะยอดระบบ ณ ตอนกดบันทึกหักบิลนั้นไปแล้ว — AI จะชี้บิลนั้นเป็นหลักฐาน", "Over by +1, because the system qty at save time already deducted that bill — the AI points to that bill as evidence", "多 +1，因为保存时系统数已扣减该账单 — AI 会将该账单列为证据"],
+        ["ขาด −1", "Short by −1", "少 −1"],
+        ["ระบบไม่ให้บันทึก", "The system blocks saving", "系统不允许保存"]
+      ],
+      answer: 1,
+      explain: ["Cut-off จำยอดระบบ ณ วินาทีที่กดบันทึกรายการนั้น บิลที่เข้าระบบก่อนกดบันทึกถูกหักแล้ว แต่ของที่นับไปก่อนหน้ารวมชิ้นที่ขายไว้ จึงเกิน +1 · ควรบันทึกทันทีหลังนับแต่ละรายการ", "Cut-off captures system qty the moment the line is saved. The bill saved before that was already deducted, but the shelf count included that unit — so +1. Save each line right after counting it.", "Cut-off 在保存该行时截取系统数。保存前入系统的账单已扣减，但点货时包含该件，因此多 +1。应每盘完一行立即保存。"],
+    },
+    {
+      q: ["ต้องการส่งผลนับให้ผู้ตรวจสอบภายนอกดูโดยไม่ต้องล็อกอิน ควรทำอย่างไร", "You want an outside auditor to see the result without signing in. What do you do?", "希望外部审计无需登录即可查看结果，应怎么做？"],
+      choices: [
+        ["คัดลอกลิงก์ในระบบ /admin/work?view=counts&run=…", "Copy the in-app link /admin/work?view=counts&run=…", "复制系统内链接 /admin/work?view=counts&run=…"],
+        ["แชร์ › ลิงก์สาธารณะ ใส่ชื่อผู้ถือ เลือกภาพนิ่ง ตั้งวันหมดอายุ (ไม่แสดงต้นทุน/มูลค่าบาท) — ทำได้หลังส่งตรวจ", "Share › Public link with a holder name, snapshot and an expiry (no cost or baht value) — after submission", "分享 › 公开链接，填写持有人、选快照并设有效期（不显示成本/金额）— 提交后可用"],
+        ["ส่งรหัสผ่านของตัวเองให้", "Give them your password", "把自己的密码给对方"],
+        ["แคปหน้าจอระหว่าง Blind count", "Screenshot during the blind count", "盲盘期间截图"]
+      ],
+      answer: 1,
+      explain: ["ลิงก์ในระบบต้องล็อกอินและมีสิทธิ์ · ลิงก์สาธารณะเปิดได้เลย มีชื่อผู้ถือ วันหมดอายุ ปิดใช้ได้ และตัดต้นทุน/ข้อมูลลูกค้าออกเสมอ", "In-app links need sign-in and permission. Public links open directly, carry a holder name and expiry, can be disabled, and always strip cost and customer data.", "系统内链接需登录和权限。公开链接可直接打开，有持有人与有效期，可停用，并始终去除成本与客户信息。"],
+    },
+    {
+      q: ["เปิดแผง \"สาเหตุที่เป็นไปได้\" ซ้ำ ระบบเรียก AI ใหม่ทุกครั้งหรือไม่", "Reopening the \"Possible causes\" panel — does it call the AI every time?", "再次打开「可能原因」面板会每次调用 AI 吗？"],
+      choices: [
+        ["เรียกใหม่ทุกครั้ง", "Yes, every time", "每次都调用"],
+        ["ไม่ — ใช้ผลที่เก็บไว้ ถ้าผลนับเปลี่ยนจะเตือนให้กด \"วิเคราะห์ใหม่\"", "No — the saved result is shown; if the count changed you're prompted to \"Re-analyse\"", "不会 — 显示已保存结果；盘点有变会提示「重新分析」"],
+        ["ไม่เคยเก็บผล", "Results are never saved", "从不保存结果"],
+        ["ต้องลบรอบก่อน", "You must delete the round first", "必须先删除轮次"]
+      ],
+      answer: 1,
+      explain: ["ผลวิเคราะห์เก็บต่อรอบนับ เปิดซ้ำไม่เสียเวลา/ค่า AI · กด \"วิเคราะห์ใหม่\" เมื่อต้องการบังคับคำนวณใหม่", "The analysis is stored per count round, so reopening costs no time or AI fees · press \"Re-analyse\" to force a fresh run.", "分析结果按盘点轮次保存，再次打开不耗时也不产生 AI 费用 · 需要时点「重新分析」强制重新计算。"],
     },
   ],
 };

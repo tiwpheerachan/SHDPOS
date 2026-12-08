@@ -11,7 +11,7 @@ import {
   Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
   CalendarCheck,
-  Share2, GitCompareArrows, GraduationCap,
+  Share2, GitCompareArrows, GraduationCap, Sheet,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
@@ -23,7 +23,7 @@ import type { Transfer } from "@/lib/types";
 import { Avatar, LiveDot } from "@/components/ui";
 import { Clock } from "@/components/clock";
 import { ScopeTopbar } from "@/components/admin/scope-topbar";
-import { OnlinePresence } from "@/components/admin/online-presence";
+import { OnlinePresence, PagePeers, PresenceBeacon } from "@/components/admin/online-presence";
 import { WorkspaceTabs } from "@/components/admin/workspace-tabs";
 import { GuideButton } from "@/components/guide/guide";
 import { WorkNotifications } from "@/components/work/notifications";
@@ -88,7 +88,10 @@ const NAV: NavGroup[] = [
   {
     section: "documents",
     items: [
-      { href: "/admin/documents", icon: FileText, key: "documents", perm: "document.view" },
+      { hub: "docsHub", icon: FileText, children: [
+        { href: "/admin/sheets", icon: Sheet, key: "sheets", perm: "sheet.use" },
+        { href: "/admin/documents", icon: FileText, key: "documents", perm: "document.view" },
+      ] },
     ],
   },
   {
@@ -226,6 +229,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     dataverse: L("ยอดขายระบบเดิม (Lark)", "Legacy sales (Lark)", "旧系统销售 (Lark)"),
     catalogsync: L("นำเข้าแคตตาล็อก", "Catalog import", "目录导入"),
     systemstatus: L("สถานะการเชื่อมต่อ", "Connection status", "连接状态"),
+    sheets: L("Excel / ชีตงาน", "Excel / Sheets", "Excel / 工作表"),
   };
   const hubLabel: Record<string, string> = {
     salesHub: L("ยอดขาย", "Sales", "销售"),
@@ -236,6 +240,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     stock: L("สต๊อก", "Stock", "库存"),
     integration: L("เชื่อมระบบ", "Integrations", "系统对接"),
     security: L("ผู้ใช้ & ประวัติ", "Users & logs", "用户与日志"),
+    docsHub: L("เอกสาร & ชีตงาน", "Documents & sheets", "单据与工作表"),
   };
   const sectionLabel: Record<string, string> = {
     overview: t.cmd.secOverview, sales: t.cmd.secSales, operations: t.cmd.secOps,
@@ -423,6 +428,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </div>
               <h1 className="text-sm font-semibold leading-tight truncate">{label[currentKey] ?? t.admin.dashboard}</h1>
             </div>
+            {/* ใครกำลังดูหน้านี้ (คนอื่นในหน้า/เอกสารเดียวกัน) */}
+            <PagePeers className="ml-1" />
+            <Suspense fallback={null}><PresenceBeacon pageLabel={label[currentKey] ?? t.admin.dashboard} /></Suspense>
 
             {/* global search */}
             <button data-guide="global-search" onClick={() => window.dispatchEvent(new Event("shd:command"))} className="ml-3 hidden md:flex items-center gap-2 h-9 px-3 rounded-xl bg-surface2 border border-line/60 text-muted text-xs hover:text-ink transition-colors w-56 lg:w-72">
@@ -435,7 +443,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               {/* ตัวกรองแบรนด์/สาขา (ใช้งานจริง) */}
               <span data-guide="scope-filter" className="inline-flex items-center"><ScopeTopbar /></span>
 
-              <OnlinePresence pageLabel={label[currentKey] ?? t.admin.dashboard} />
+              <OnlinePresence />
 
               <Clock />
 

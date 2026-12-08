@@ -15,6 +15,7 @@ import { downloadExcel, stampFilename } from "@/lib/export";
 import { SheetViewTabs } from "@/components/admin/sheet-view-tabs";
 import { SearchSelect } from "@/components/admin/search-select";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
+import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Ref = { product_id: string | null; sku: string; name: string | null; gift_qty?: number; gift_group?: string | null; brand_id?: string | null; is_active?: boolean };
 export type SheetCampaign = {
@@ -253,6 +254,7 @@ export function CampaignSheet({ items, brands, branches, channels, brandName, on
             </div> : null}</span>
           <button onClick={toggleSum} className={`h-9 px-3 rounded-xl text-[12px] inline-flex items-center gap-1.5 ${showSum ? "bg-brand text-white" : "border border-line"}`}><PanelRight size={13} />{L("สรุปรวม", "Summary", "汇总")}</button>
           <button onClick={exportXls} disabled={!rows.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
+          <OpenInSheetButton size="sm" from={exportXls} disabled={!rows.length} title={L("แคมเปญ", "Campaigns", "活动")} />
           <button onClick={() => { setEditMode((x) => !x); setEditing(null); setCellErr(null); }} className={`h-9 px-3 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 ${editMode ? "bg-warn text-white" : "border border-line"}`}>
             {editMode ? <Unlock size={13} /> : <Lock size={13} />}{editMode ? L("กำลังแก้ไข · ปิดโหมด", "Editing · turn off", "编辑中 · 关闭") : L("เปิดโหมดแก้ไข", "Enable editing", "开启编辑")}</button>
         </span>

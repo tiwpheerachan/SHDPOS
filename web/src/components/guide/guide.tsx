@@ -9,7 +9,7 @@
 // =====================================================================
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX, Gauge, ChevronDown, Play, BookOpenText, Hand, FlaskConical } from "lucide-react";
+import { BookOpen, X, ChevronLeft, ChevronRight, Check, Search, Lightbulb, RotateCcw, PlayCircle, Clock, ListChecks, GraduationCap, ClipboardCheck, Dumbbell, Volume2, VolumeX, Gauge, ChevronDown, Play, BookOpenText, Hand, FlaskConical, Maximize2, Minimize2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { can, type PermissionKey } from "@/lib/permissions";
@@ -17,9 +17,10 @@ import { useGuide } from "@/lib/guide/store";
 import { GUIDE_TOPICS, topicById, topicsForPage } from "@/lib/guide/registry";
 import { GROUP_LABEL, type GuideTopic, type T3 } from "@/lib/guide/types";
 import { useLearning, reportProgress, topicStatus } from "@/lib/guide/learning";
-import { QuizModal } from "@/components/guide/quiz";
+import { QuizModal, AttemptReviewHost } from "@/components/guide/quiz";
 import { DEMOS } from "@/components/guide/demos";
 import { enterSandbox, exitSandbox, setSandboxMessage, useSandbox } from "@/lib/guide/sandbox";
+import { needsSellSetup, prepareSellPractice, cleanupStalePractice, practiceHints } from "@/lib/guide/practice-setup";
 import { speakGuideStep, stopVoice, voiceFor, onVoicesReady, useVoiceState } from "@/lib/guide/voice";
 import { PracticeModal } from "@/components/guide/practice/shell";
 import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
@@ -67,6 +68,8 @@ export function GuideHost() {
   const { load, quizTopic, openQuiz, practiceId, openPractice } = useLearning();
   // โหลดประวัติการเรียน/งานที่ต้องเรียนของฉัน (ล็อกอินแล้ว)
   useEffect(() => { if (employee) void load(); }, [employee?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  // กะฝึก/สาขาฝึกค้างจากการปิดแท็บกลางโหมดพาทำ → คืนค่าเดิม (ถ้าตอนนี้ไม่ได้อยู่ในโหมดพาทำ)
+  useEffect(() => { const id = setTimeout(cleanupStalePractice, 1500); return () => clearTimeout(id); }, []);
   // ลิงก์ ?guide=<id> → เริ่มสอนเรื่องนั้น · ?quiz=<id> → เปิดข้อสอบบทนั้น (ลิงก์แชร์ข้อสอบ)
   useEffect(() => {
     try {
@@ -76,7 +79,7 @@ export function GuideHost() {
       if (qz && topicById(qz)) { openQuiz(qz); u.searchParams.delete("quiz"); window.history.replaceState(null, "", u.toString()); }
     } catch { /* ไม่มี URL */ }
   }, [pathname, start, openQuiz, openPractice]);
-  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}{practiceId && exerciseById(practiceId) ? <PracticeModal exerciseId={practiceId} onClose={() => openPractice(null)} /> : null}</>;
+  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}{practiceId && exerciseById(practiceId) ? <PracticeModal exerciseId={practiceId} onClose={() => openPractice(null)} /> : null}<AttemptReviewHost /></>;
 }
 
 // ── แผงเลือกเรื่อง ─────────────────────────────────────────────────
@@ -96,6 +99,17 @@ function GuidePicker() {
     return vis.filter((x) => (group === "all" || x.group === group) && (!t || [...x.title, ...x.summary, ...x.steps.flatMap((s) => [...s.title])].join(" ").toLowerCase().includes(t)));
   }, [vis, q, group]);
   const groups = [...new Set(vis.map((x) => x.group))];
+  // ความกว้างแผง: ลากขอบซ้าย / ปุ่มขยาย · จำไว้ในเครื่อง · กว้างพอ = เรียงการ์ด 2–3 คอลัมน์
+  const maxW = typeof window !== "undefined" ? Math.round(window.innerWidth * 0.96) : 1200;
+  const [pw, setPwRaw] = useState(() => { try { return Math.max(380, Number(localStorage.getItem("shdpos.guide.pw")) || 460); } catch { return 460; } });
+  const setPw = (w: number) => { const v = Math.max(380, Math.min(maxW, Math.round(w))); setPwRaw(v); try { localStorage.setItem("shdpos.guide.pw", String(v)); } catch { /* ignore */ } };
+  const startDrag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const move = (ev: PointerEvent) => setPw(window.innerWidth - ev.clientX);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.style.userSelect = ""; };
+    document.body.style.userSelect = "none"; window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const listCls = `grid gap-2 ${pw >= 1100 ? "sm:grid-cols-3" : pw >= 720 ? "sm:grid-cols-2" : ""}`;
   const begin = (t: GuideTopic) => {
     start(t.id, 0);
     if (pageKey(pathname) !== pageKey(t.start) || (t.start.includes("?") && !window.location.search.includes(t.start.split("?")[1]))) router.push(t.start);
@@ -135,7 +149,10 @@ function GuidePicker() {
   return (
     <div className="fixed inset-0 z-[90] flex justify-end" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/30" onClick={() => setPicker(false)} />
-      <div className="relative w-full sm:w-[460px] h-full bg-bg border-l border-line shadow-2xl flex flex-col">
+      <div className="relative w-full sm:w-[var(--gp-w)] h-full bg-bg border-l border-line shadow-2xl flex flex-col transition-[width] duration-200" style={{ ["--gp-w" as string]: `${pw}px` }}>
+        {/* ลากขอบซ้ายเพื่อปรับความกว้าง (ดับเบิลคลิก = ขนาดเดิม) */}
+        <div onPointerDown={startDrag} onDoubleClick={() => setPw(460)} title={L("ลากเพื่อขยาย/ย่อ · ดับเบิลคลิก = ขนาดเดิม", "Drag to resize · double-click to reset", "拖动调整宽度 · 双击还原")}
+          className="hidden sm:block absolute left-0 top-0 bottom-0 w-2 -ml-1 cursor-col-resize z-10 group"><span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-12 w-1 rounded-full bg-line group-hover:bg-brand transition-colors" /></div>
         <div className="px-5 pt-5 pb-4 bg-gradient-to-br from-brand to-[#9B7BEA] text-white">
           <div className="flex items-start gap-3">
             <span className="h-11 w-11 rounded-2xl bg-white/15 grid place-items-center"><GraduationCap size={22} /></span>
@@ -143,6 +160,7 @@ function GuidePicker() {
               <p className="text-[18px] font-bold">{L("คู่มือการใช้งาน", "How-to guides", "使用指南")}</p>
               <p className="text-[12.5px] text-white/80">{L("เลือกเรื่องที่อยากเรียน แล้วระบบจะพาทำทีละขั้นบนหน้าจอจริง", "Pick a topic and we'll walk you through it step by step on the real screen", "选择主题，系统将在真实界面上逐步带你操作")}</p>
             </div>
+            <button onClick={() => setPw(pw >= maxW - 8 ? 460 : pw >= 760 ? maxW : 760)} className="hidden sm:inline-flex p-1.5 rounded-lg hover:bg-white/15" title={pw >= maxW - 8 ? L("ย่อกลับ", "Restore", "还原") : L("ขยาย", "Expand", "展开")}>{pw >= maxW - 8 ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
             <button onClick={() => setPicker(false)} className="p-1.5 rounded-lg hover:bg-white/15" aria-label="close"><X size={18} /></button>
           </div>
           <div className="mt-3 flex items-center gap-2 text-[12px]">
@@ -158,7 +176,7 @@ function GuidePicker() {
                 <span className="text-[11.5px] tnum text-muted">{L(`ครบ ${reqDone}/${reqIds.length}`, `${reqDone}/${reqIds.length} done`, `完成 ${reqDone}/${reqIds.length}`)}</span>
               </div>
               <p className="text-[11.5px] text-muted mb-2">{L("ผู้ดูแลกำหนดให้เรียนบทเหล่านี้ เรียนจนจบแล้วทำแบบทดสอบให้ผ่านเกณฑ์", "An admin assigned these. Finish each chapter, then pass its quiz.", "管理员指定的章节：学完后通过测验")}</p>
-              <div className="space-y-2">{reqIds.map((id) => vis.find((t) => t.id === id)!).map(card)}</div>
+              <div className={listCls}>{reqIds.map((id) => vis.find((t) => t.id === id)!).map(card)}</div>
             </section>
           ) : null}
           {!q ? (
@@ -174,7 +192,7 @@ function GuidePicker() {
           {here.length && !q ? (
             <section>
               <p className="text-[12px] font-semibold text-brand mb-2">{L("สำหรับหน้านี้", "For this page", "本页相关")}</p>
-              <div className="space-y-2">{here.map(card)}</div>
+              <div className={listCls}>{here.map(card)}</div>
             </section>
           ) : null}
           <section>
@@ -185,7 +203,7 @@ function GuidePicker() {
               <button onClick={() => setGroup("all")} className={`h-7 px-2.5 rounded-full text-[11.5px] ${group === "all" ? "bg-brand text-white" : "bg-surface2 text-muted"}`}>{L("ทั้งหมด", "All", "全部")}</button>
               {groups.map((g) => <button key={g} onClick={() => setGroup(g)} className={`h-7 px-2.5 rounded-full text-[11.5px] ${group === g ? "bg-brand text-white" : "bg-surface2 text-muted"}`}>{tx(GROUP_LABEL[g])}</button>)}
             </div>
-            <div className="space-y-2">{list.map(card)}</div>
+            <div className={listCls}>{list.map(card)}</div>
             {!list.length ? <p className="py-8 text-center text-[13px] text-muted">{L("ไม่พบเรื่องที่ค้นหา", "No matching topics", "没有匹配的主题")}</p> : null}
           </section>
         </div>
@@ -227,6 +245,9 @@ function GuideTour() {
   const topic = topicById(topicId!)!;
   const s = topic.steps[Math.min(step, topic.steps.length - 1)];
   const last = step >= topic.steps.length - 1;
+  // พาทำ + บทหน้าร้าน: เตรียมสาขา + สินค้าตัวอย่างในตะกร้าให้ (อยู่ในเครื่อง ออกโหมดแล้วล้าง)
+  const [setupNote, setSetupNote] = useState<{ branch?: string; product?: string } | null>(null);
+  useEffect(() => { if (practice && needsSellSetup(topic)) void prepareSellPractice().then((o) => { if (o && (o.branch || o.product)) setSetupNote(o); }).catch(() => {}); if (!practice) setSetupNote(null); }, [practice, topic]);
   // หน้าที่ขั้นนี้ต้องอยู่ = path ของขั้นนี้ หรือขั้นก่อนหน้าล่าสุดที่ระบุ หรือหน้าเริ่มของเรื่อง
   const wantPath = useMemo(() => { for (let i = step; i >= 0; i--) if (topic.steps[i]?.path) return topic.steps[i].path!; return topic.start; }, [topic, step]);
   const [rect, setRect] = useState<Rect | null>(null), [missing, setMissing] = useState(false);
@@ -268,7 +289,9 @@ function GuideTour() {
   const Demo = s.demo ? DEMOS[s.demo] : undefined;
   const showDemo = !!Demo && (!s.target || missing || demoOpen);
   const fieldOf = useCallback((): HTMLInputElement | HTMLTextAreaElement | null => { const el = elRef.current; if (!el) return null; return (el.matches("input,textarea") ? el : el.querySelector("input:not([type=checkbox]):not([type=radio]),textarea")) as HTMLInputElement | HTMLTextAreaElement | null; }, []);
-  const exampleText = s.expect?.example == null ? "" : typeof s.expect.example === "string" ? s.expect.example : tx(s.expect.example);
+  const baseExample = s.expect?.example == null ? "" : typeof s.expect.example === "string" ? s.expect.example : tx(s.expect.example);
+  // พาทำที่หน้าขาย: ช่องค้นหาสินค้า (ขั้นค้นทั่วไป ไม่ใช่ขั้นยิง SN) ใช้ SKU ของสินค้าตัวอย่างที่มีจริงในสาขา (ตัวอย่างตายตัวอาจค้นไม่เจอ)
+  const exampleText = practice && practiceHints.query && /^pos-search$|^pos-.*search/.test(s.target ?? "") && !s.expect?.pattern && (s.expect?.minLength ?? 1) <= 3 ? practiceHints.query : baseExample;
   const checkVal = useCallback((v: string) => {
     const e = s.expect ?? {}; let ok = v.trim().length >= (e.minLength ?? 1);
     if (ok && e.pattern) { try { ok = new RegExp(e.pattern, "i").test(v); } catch { /* pattern เสีย = ไม่ตรวจ */ } }
@@ -369,7 +392,7 @@ function GuideTour() {
           <div className="absolute inset-0 rounded-xl ring-4 ring-brand/60 animate-pulse" />
         </div>
       ) : <div className="absolute inset-0 bg-slate-900/45" />}
-      <div ref={boxRef} className={`absolute pointer-events-auto ${mobile ? "" : showDemo ? "w-[440px]" : "w-[360px]"} rounded-2xl bg-surface border border-line shadow-2xl transition-[left,top] duration-300`} style={pos} role="dialog" aria-label={tx(s.title)}>
+      <div ref={boxRef} data-guide-card className={`absolute pointer-events-auto ${mobile ? "" : showDemo ? "w-[440px]" : "w-[360px]"} rounded-2xl bg-surface border border-line shadow-2xl transition-[left,top] duration-300`} style={pos} role="dialog" aria-label={tx(s.title)}>
         <div className="px-4 pt-3.5 flex items-center gap-2">
           <span className="text-[11px] font-semibold text-brand tnum">{L(`ขั้นที่ ${step + 1} / ${topic.steps.length}`, `Step ${step + 1} of ${topic.steps.length}`, `第 ${step + 1} / ${topic.steps.length} 步`)}</span>
           <span className="text-[11px] text-muted truncate flex-1">· {tx(topic.title)}</span>
@@ -379,6 +402,7 @@ function GuideTour() {
           <button onClick={() => stop()} className="p-1 -mr-1 rounded-lg hover:bg-surface2 text-muted" title={L("ออกจากคู่มือ (Esc)", "Exit guide (Esc)", "退出指南 (Esc)")}><X size={15} /></button>
         </div>
         <ModeSwitch mode={mode} onMode={setMode} />
+        {practice && setupNote ? <p className="mx-4 mt-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/70 px-2.5 py-1.5 text-[11.5px] text-emerald-800 dark:text-emerald-300">🧪 {L("เตรียมให้ฝึกแล้ว", "Practice setup ready", "已准备练习")}{setupNote.branch ? ` · ${L("สาขา", "branch", "门店")} ${setupNote.branch}` : ""}{setupNote.product ? ` · ${L("ใส่สินค้าตัวอย่างในตะกร้า", "sample item in cart", "购物车示例商品")}: ${setupNote.product}` : ""} — {L("ออกจากโหมดพาทำแล้วจะล้างให้", "cleared when you exit practice", "退出练习后自动清除")}</p> : null}
         <div className="px-4 mt-1.5 flex gap-1">{topic.steps.map((_, i) => <button key={i} onClick={() => go(i)} className={`h-1.5 flex-1 rounded-full transition-colors ${i < step ? "bg-brand/50" : i === step ? "bg-brand" : "bg-surface2"}`} aria-label={`${i + 1}`} />)}</div>
         <div className="px-4 pt-3 pb-1">
           <p className="text-[15.5px] font-bold leading-snug flex items-start gap-2"><span className="h-6 min-w-6 px-1.5 rounded-full bg-brand text-white text-[12px] grid place-items-center tnum mt-[1px]">{step + 1}</span><span>{tx(s.title)}</span></p>
@@ -510,6 +534,7 @@ function SandboxBanner({ onExit }: { onExit: () => void }) {
 /** ปุ่มที่กดได้ของจุดที่ชี้: ตัวมันเองเป็นปุ่ม/แท็บ/ลิงก์ · หรือ (loose) ปุ่มเดียวข้างใน — ไม่กดกล่องที่มีหลายปุ่ม/มีช่องกรอก */
 function clickableOf(el: HTMLElement, loose = false): HTMLElement | null {
   const SEL = "button,[role=button],[role=tab],a[href]";
+  if (el.closest("[data-guide-card]")) return null; // ปุ่มในกล่องคู่มือเอง (ลำโพง/ภาษา/โหมด) — ห้ามกดอัตโนมัติ
   if (el.matches(SEL)) return (el as HTMLButtonElement).disabled ? null : el;
   if (el.querySelector("input,textarea,select")) return null;
   const inner = el.querySelectorAll<HTMLElement>(SEL);

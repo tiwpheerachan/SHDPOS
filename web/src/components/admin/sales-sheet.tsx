@@ -22,7 +22,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { downloadExcel } from "@/lib/export";
 import { TagChip, PersonChip } from "@/components/admin/sheet-tags";
 import { useSalesFields, fieldText, fieldIcon, FieldCell, FieldEditor, type SalesField } from "@/components/admin/sales-custom-fields";
-import { Plus, Pencil, Pin, PinOff } from "lucide-react";
+import { Plus, Pencil, Pin, PinOff, Sheet } from "lucide-react";
+import { OpenInSheetButton, useOpenInSheet } from "@/components/admin/open-in-sheet-button";
 import { SheetViewTabs, type SheetViewState } from "@/components/admin/sheet-view-tabs";
 import { LarkBillDrawer, pqLabel } from "@/components/admin/lark-bill-drawer";
 export { TagChip, PersonChip };
@@ -234,6 +235,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   const [filters, setFilters] = useState<Record<string, ColFilter>>({});
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 }>({ id: "date", dir: -1 });
   const [page, setPage] = useState(0);
+  const sheet = useOpenInSheet();
   const [openBill, setOpenBill] = useState<Order | null>(null);
   const [menu, setMenu] = useState<{ id: string; rect: DOMRect } | null>(null);
   const [colsOpen, setColsOpen] = useState(false);
@@ -397,10 +399,16 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
     else if (c.kind === "date") setF(c.id, { from: v, to: v });
     else setF(c.id, { text: v });
   };
-  const exportSel = () => {
-    if (!box) return;
+  const selData = () => {
+    if (!box) return null;
     const rs = shown.slice(box.r0, box.r1 + 1), cs = visible.slice(box.c0, box.c1 + 1);
-    downloadExcel(`sales-selection-${new Date().toISOString().slice(0, 10)}.xls`, cs.map((c) => ({ key: c.id, label: c.label() })), rs.map((r) => Object.fromEntries(cs.map((c) => [c.id, cellText(c, r)]))), tr("ยอดขาย (ส่วนที่เลือก)", "Sales (selection)", "销售（选区）"));
+    return { title: tr("ยอดขาย (ส่วนที่เลือก)", "Sales (selection)", "销售（选区）"), columns: cs.map((c) => ({ key: c.id, label: c.label() })), rows: rs.map((r) => Object.fromEntries(cs.map((c) => [c.id, cellText(c, r)]))) };
+  };
+  const openSelInSheet = () => { const x = selData(); if (x) void sheet.open(x.title, x.columns, x.rows); };
+  const exportSel = () => {
+    const x = selData(); if (!x) return;
+    const rs = x.rows, cs = x.columns;
+    downloadExcel(`sales-selection-${new Date().toISOString().slice(0, 10)}.xls`, x.columns, x.rows, x.title);
     setFlash(tr(`ส่งออก ${rs.length} แถว × ${cs.length} คอลัมน์เป็น Excel แล้ว`, `Exported ${rs.length}×${cs.length}`, "已导出"));
     setTimeout(() => setFlash(""), 1600);
   };
@@ -539,6 +547,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
             ) : null}
           </div>
           <button data-guide="sales-sheet-excel" onClick={exportXls} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1.5 hover:bg-surface2"><FileDown size={13} />Excel</button>
+          {!readOnly ? <OpenInSheetButton size="xs" className="h-8 px-2.5 rounded-lg border border-line bg-surface text-xs inline-flex items-center gap-1.5 hover:bg-surface2 disabled:opacity-40" from={exportXls} disabled={!filtered.length} /> : null}
           {onExportCsv ? <button onClick={onExportCsv} className="h-8 px-2 text-xs text-muted hover:text-ink">CSV</button> : null}
         </div>
       </div>
@@ -718,6 +727,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
             ...(canTrace && !readOnly ? [{ icon: <ExternalLink size={13} />, label: tr(`เปิดบิล ${r.o.order_no}`, `Open bill ${r.o.order_no}`, "打开单据"), run: go(() => setOpenBill(r.o)) }] : []),
             ...(!readOnly ? [{ icon: <Link2 size={13} />, label: tr("คัดลอกลิงก์บิลนี้", "Copy link to this bill", "复制单据链接"), run: go(() => void copyLink(r.o)) }] : []),
             { icon: <FileDown size={13} />, label: tr(`ส่งออก Excel เฉพาะที่เลือก (${nR} × ${nC})`, `Export selection to Excel`, "导出选区"), run: go(exportSel) },
+            ...(sheet.can && !readOnly ? [{ icon: <Sheet size={13} />, label: tr(`เปิดส่วนที่เลือกใน Excel ของแอป (${nR} × ${nC})`, `Open selection in app Excel (${nR} × ${nC})`, "在应用 Excel 中打开选区"), run: go(openSelInSheet) }] : []),
             ...(fillable && box.r1 > box.r0 ? [{ icon: <ArrowDownToLine size={13} />, label: tr("เติมลง", "Fill down", "向下填充"), kbd: "⌘D", run: go(() => { const b = { ...box }; setSel({ r0: b.r0, c0: b.c0, r1: b.r0, c1: b.c1 }); setTimeout(() => doFill(b.r1), 0); }) }] : []),
             { icon: <Rows3 size={13} />, label: tr("เลือกทั้งหมดในหน้านี้", "Select all on page", "全选"), kbd: "⌘A", run: go(() => setSel({ r0: 0, c0: 0, r1: shown.length - 1, c1: visible.length - 1 })) },
             { icon: <X size={13} />, label: tr("ล้างการเลือก", "Clear selection", "取消选择"), kbd: "Esc", run: go(() => setSel(null)) },

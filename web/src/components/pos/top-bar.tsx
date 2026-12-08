@@ -1,5 +1,6 @@
 "use client";
 
+import { PagePeers } from "@/components/admin/online-presence";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -87,13 +88,13 @@ export function PosTopBar() {
 
   return (
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur border-b border-line no-print">
-      <div className="flex items-center gap-3 px-3 sm:px-4 h-14">
-        <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 h-14">
+        <div className="flex items-center gap-2 min-w-0 sm:shrink-0">
           <Link href="/pos/sell" className="flex items-center gap-2">
             <BrandReveal className="w-8 h-8 rounded-lg" tileSize={64} />
             <p className="hidden md:block text-sm font-semibold">SHD POS</p>
           </Link>
-          <span data-guide="pos-branch" className="inline-flex"><BranchSwitcher /></span>
+          <span data-guide="pos-branch" className="inline-flex min-w-0 max-w-[42vw] sm:max-w-none overflow-hidden"><BranchSwitcher /></span>
         </div>
 
         <div ref={navWrapRef} data-guide="pos-nav" className="relative flex items-center gap-1 overflow-x-auto flex-1 min-w-0">
@@ -140,6 +141,7 @@ export function PosTopBar() {
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="hidden xl:block"><LiveClock compact /></span>
+          <PagePeers />
           <WorkNotifications/>
 
           {shift ? (

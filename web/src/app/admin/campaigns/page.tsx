@@ -14,7 +14,7 @@ import {
   Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3, Rows3, LayoutGrid,
 } from "lucide-react";
 import { EmptyState, Drawer, Segmented } from "@/components/ui";
-import { CouponAnalytics } from "@/components/admin/coupon-analytics";
+import { CouponAnalytics, DEFAULT_USAGE_STATE, type UsageState } from "@/components/admin/coupon-analytics";
 import { CampaignSheet, type SheetCampaign } from "@/components/admin/campaign-sheet";
 import { ProductPromoView } from "@/components/admin/product-promo-view";
 import { GiftWizard, type WizCampaign, type WizProd } from "@/components/admin/gift-wizard";
@@ -92,6 +92,8 @@ export default function AdminCampaignsPage() {
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"manage" | "usage">("manage");
   const [usageCampaign, setUsageCampaign] = useState<string>("");
+  // สถานะของแท็บวิเคราะห์ (ช่วงวันที่/ตัวกรอง/มิติ) — ผูกกับ "มุมมอง" ของหน้า บันทึก/แชร์ได้
+  const [usageState, setUsageState] = useState<UsageState>(DEFAULT_USAGE_STATE);
   const [expanded, setExpanded] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
@@ -252,7 +254,7 @@ export default function AdminCampaignsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold flex items-center gap-2"><Ticket size={22} /> {L("แคมเปญ / คูปอง", "Campaigns / Coupons", "活动 / 优惠券")}
-            <PageViews<{ tab: typeof tab }> report="campaigns" state={{ tab }} onApply={(v) => setTab(v.tab ?? "manage")} /></h1>
+            <PageViews<{ tab: typeof tab; usage?: UsageState }> report="campaigns" state={{ tab, usage: usageState }} onApply={(v) => { setTab(v.tab ?? "manage"); setUsageState({ ...DEFAULT_USAGE_STATE, ...(v.usage ?? {}) }); }} normalize={(v) => ({ ...v, usage: v.usage ? { ...v.usage, from: v.usage.range === "custom" ? v.usage.from : undefined, to: v.usage.range === "custom" ? v.usage.to : undefined } : undefined })} /></h1>
           <p className="text-sm text-muted mt-0.5">{L("ตั้งเงื่อนไขละเอียด — ขอบเขตแบรนด์/สาขา เลือก SKU และของแถม แล้ววัดผล", "Set detailed conditions — brand/branch scope, choose SKUs and gifts, then measure results", "设置详细条件 — 品牌/门店范围，选择SKU和赠品，然后衡量效果")}</p>
         </div>
         {tab === "manage" && (
@@ -274,7 +276,7 @@ export default function AdminCampaignsPage() {
         { value: "usage", label: <span data-guide="promo-tab-usage">{L("วิเคราะห์การใช้งาน", "Usage analytics", "使用分析")}</span> },
       ]} /></span>
 
-      {tab === "usage" ? <CouponAnalytics initialCampaign={usageCampaign} /> : loading ? (
+      {tab === "usage" ? <CouponAnalytics initialCampaign={usageCampaign} state={usageState} onState={setUsageState} /> : loading ? (
         <div className="py-20 text-center text-muted"><Loader2 className="inline animate-spin" size={20} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
       ) : shownItems.length === 0 ? (
         <EmptyState icon={<Ticket size={26} />} title={items.length ? L("ไม่ตรงกับตัวกรอง", "No match for filter", "无匹配筛选") : L("ยังไม่มีแคมเปญ", "No campaigns yet", "暂无活动")} body={items.length ? L("ลองเปลี่ยนแบรนด์/สาขาบนแถบบน", "Try changing the brand/branch on the top bar", "请尝试更改顶栏的品牌/门店") : L("กด “สร้างแคมเปญ” เพื่อเริ่ม", "Tap “Create campaign” to start", "点击“创建活动”开始")} />
@@ -333,7 +335,7 @@ export default function AdminCampaignsPage() {
         </div>
       )}
 
-      {gift ? <GiftWizard onAdvanced={() => { setGift(null); openNew(); }} initial={gift.initial} presetBuy={gift.preset} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} /> : null}
+      {gift ? <GiftWizard onAdvanced={() => { setGift(null); openNew(); }} initial={gift.initial} presetBuy={gift.preset} brands={brands} branches={branches as { id: string; code: string; name: string; name_th: string | null }[]} onClose={() => setGift(null)} onSaved={() => { setGift(null); void load(); }} onUsage={(id) => setReportId(id)} /> : null}
       {/* ฟอร์มสร้าง/แก้แคมเปญ — Drawer ด้านขวา (เห็นรายการแคมเปญด้านหลังได้) */}
       <Drawer open={open} onClose={() => setOpen(false)} width={expanded ? "xl" : "lg"}
         subtitle={L("ตั้งรูปปก ส่วนลด/ของแถม สินค้าที่ร่วม และข้อจำกัด", "Cover, discount/gifts, products and limits", "封面、折扣/赠品、商品和限制")}
