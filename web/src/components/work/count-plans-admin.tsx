@@ -289,7 +289,7 @@ export function CountPlansAdmin() {
             scope: f.scope_type === "category" ? { category_id: f.category_id } : f.scope_type === "brand" ? { brand_id: f.brand_id } : {},
             mode: f.mode, blind: f.blind, thr: { qty: num2(f.thr_qty), pct: num2(f.thr_pct), value: num2(f.thr_value), recount_other: f.recount_other },
             freq: f.freq, every: Number(f.every) || 1, weekdays: f.weekdays, monthdays: f.monthdays, start_date: f.start_date, end_date: f.end_date || null,
-            start_time: f.start_time, window_min: f.window_min, require_photo: f.require_photo, note: f.note,
+            start_time: f.start_time, window_min: f.window_min, require_photo: f.require_photo, yield_to_sn: f.count_kind === "qty" && f.yield_to_sn, note: f.note,
           } }, f.id ? L("บันทึกตารางนับแล้ว — รอบที่ยังไม่เริ่มปรับตามตารางใหม่", "Schedule saved — unstarted rounds updated", "已保存 — 未开始的轮次已更新") : L("สร้างตารางนับแล้ว", "Schedule created", "已创建"), "save");
           if (res) setForm(null);
         }} />

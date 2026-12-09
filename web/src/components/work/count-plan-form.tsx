@@ -15,7 +15,7 @@ export type Kind = "qty" | "sn" | "choose";
 export type Plan = SchedulePlan & {
   id: string; name: string; branch_ids: string[]; branch_names: string[]; count_kind: Kind; scope_type: string; scope: Record<string, string>;
   mode: "freeze" | "cutoff"; blind: boolean; thr: { qty?: number; pct?: number; value?: number; recount_other?: boolean };
-  require_photo: boolean; active: boolean; note: string | null; version: number; editable: boolean;
+  require_photo: boolean; yield_to_sn?: boolean; active: boolean; note: string | null; version: number; editable: boolean;
   next: { starts_at: string; due_at: string } | null; created_by_name: string | null; updated_by_name: string | null; updated_at: string;
 };
 export type Meta = { branches: { id: string; code: string; name: string; active: boolean; brand_id?: string | null }[]; categories: { id: string; name: string }[]; brands: { id: string; name: string }[] };
@@ -30,12 +30,12 @@ export type Form = {
   id: string | null; version: number | null; name: string; nameTouched: boolean; branch_ids: string[]; count_kind: Kind; scope_type: "full" | "category" | "brand";
   category_id: string; brand_id: string; mode: "freeze" | "cutoff"; blind: boolean; thr_qty: string; thr_pct: string; thr_value: string; recount_other: boolean;
   preset: Preset; freq: CountFreq; every: string; weekdays: number[]; monthdays: number[]; start_date: string; end_date: string; start_time: string; window_min: number;
-  require_photo: boolean; note: string;
+  require_photo: boolean; yield_to_sn: boolean; note: string;
 };
 export const blankForm = (today: string): Form => ({
   id: null, version: null, name: "", nameTouched: false, branch_ids: [], count_kind: "qty", scope_type: "full", category_id: "", brand_id: "", mode: "cutoff", blind: true,
   thr_qty: "0", thr_pct: "", thr_value: "", recount_other: true, preset: "daily", freq: "daily", every: "1", weekdays: [1], monthdays: [0], start_date: today, end_date: "",
-  start_time: "20:00", window_min: 120, require_photo: false, note: "",
+  start_time: "20:00", window_min: 120, require_photo: false, yield_to_sn: false, note: "",
 });
 const presetOf = (freq: CountFreq, every: number): Preset =>
   freq === "daily" && every === 1 ? "daily" : freq === "weekly" && every === 1 ? "weekly" : freq === "weekly" && every === 2 ? "biweekly" : freq === "monthly" && every === 1 ? "monthly" : "custom";
@@ -44,7 +44,7 @@ export const planToForm = (p: Plan, copy = false): Form => ({
   scope_type: (["full", "category", "brand"].includes(p.scope_type) ? p.scope_type : "full") as Form["scope_type"], category_id: p.scope?.category_id ?? "", brand_id: p.scope?.brand_id ?? "",
   mode: p.mode, blind: p.blind, thr_qty: String(p.thr?.qty ?? 0), thr_pct: p.thr?.pct ? String(p.thr.pct) : "", thr_value: p.thr?.value ? String(p.thr.value) : "",
   recount_other: p.thr?.recount_other !== false, preset: presetOf(p.freq, p.every), freq: p.freq, every: String(p.every), weekdays: [...p.weekdays], monthdays: [...p.monthdays],
-  start_date: p.start_date, end_date: p.end_date ?? "", start_time: p.start_time.slice(0, 5), window_min: p.window_min, require_photo: p.require_photo, note: p.note ?? "",
+  start_date: p.start_date, end_date: p.end_date ?? "", start_time: p.start_time.slice(0, 5), window_min: p.window_min, require_photo: p.require_photo, yield_to_sn: !!p.yield_to_sn, note: p.note ?? "",
 });
 export const formSchedule = (f: Form): SchedulePlan => ({
   freq: f.freq, every: Math.max(1, Math.min(52, Number(f.every) || 1)), weekdays: f.weekdays, monthdays: f.monthdays,
@@ -367,6 +367,12 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
                   <span><span className="text-[13px] font-medium flex items-center gap-1.5"><Camera size={14} />{L("ต้องถ่ายรูปหลักฐาน", "Require photo evidence", "需拍照取证")}</span><span className="block text-[11px] text-muted">{L("ต้องแนบรูปอย่างน้อย 1 รูปก่อนส่งตรวจ", "At least 1 photo before submitting", "提交前至少 1 张照片")}</span></span>
                 </label>
               </div>
+              {f.count_kind === "qty" ? (
+                <label data-guide="count-plan-yield" className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
+                  <input type="checkbox" checked={f.yield_to_sn} onChange={(e) => set({ yield_to_sn: e.target.checked })} className="mt-0.5 accent-[rgb(var(--c-brand))]" />
+                  <span><span className="text-[13px] font-medium">{L("ข้ามรอบนี้ในวันที่มีรอบนับ SN", "Skip on days with an SN round", "有 SN 盘点的日子跳过")}</span><span className="block text-[11px] text-muted">{L("สาขาเดียวกันวันเดียวกันมีรอบนับ SN อยู่แล้ว → ไม่ต้องนับกล่องซ้ำ", "Same branch already has an SN round that day → no separate box count", "同一门店当天已有 SN 盘点 → 不再按箱盘点")}</span></span>
+                </label>
+              ) : null}
               <div data-guide="count-plan-thr" className="rounded-xl border border-line p-3 space-y-2">
                 <p className="text-xs font-medium">{L("ต้องนับซ้ำเมื่อผลต่างเกิน", "Recount when variance exceeds", "差异超过时复盘")}</p>
                 <div className="grid grid-cols-3 gap-2">

@@ -105,7 +105,7 @@ function cleanPlan(raw: unknown) {
   return {
     id: typeof p.id === "string" && UUID.test(p.id) ? p.id : null, version: Number(p.version) || null,
     row: { name, branch_ids, count_kind, scope_type, scope, mode, blind: p.blind !== false, thr, freq, every, weekdays, monthdays,
-      start_date, end_date, start_time: start_time.slice(0, 5), window_min, require_photo: !!p.require_photo, note },
+      start_date, end_date, start_time: start_time.slice(0, 5), window_min, require_photo: !!p.require_photo, yield_to_sn: count_kind === "qty" && !!p.yield_to_sn, note },
   };
 }
 
@@ -123,7 +123,12 @@ async function regenerate(sb: SupabaseClient, plan: Record<string, unknown>, opt
     const d = await sb.from("pos_count_runs").delete().in("id", drop.slice(i, i + 200)).eq("status", "scheduled").is("session_id", null);
     if (d.error) throw Error(d.error.message);
   }
-  if (!plan.active) return { removed: drop.length };
+  // รอบนับกล่องที่ถูกข้ามเพราะวันเดียวกันมีรอบ SN (yield_to_sn) — ล้างของวันนี้เป็นต้นไปให้ตัวสร้างคิดใหม่ตามตารางล่าสุด
+  //   (ปิดตัวเลือก/ย้ายวันรอบ SN/เอาสาขาออก → รอบนับกล่องกลับมาเอง · ยังมีรอบ SN อยู่ → ถูกข้ามซ้ำตามเดิม)
+  const yielded = await sb.from("pos_count_runs").select("id,history").eq("status", "cancelled").is("session_id", null).gte("run_date", today);
+  const yIds = (yielded.data ?? []).filter((x) => ((x.history as { reason?: string }[]) ?? []).some((h) => h?.reason === "yield_to_sn")).map((x) => x.id as string);
+  for (let i = 0; i < yIds.length; i += 200) await sb.from("pos_count_runs").delete().in("id", yIds.slice(i, i + 200)).eq("status", "cancelled").is("session_id", null);
+  if (!plan.active) { if (yIds.length) await ensureRuns(sb); return { removed: drop.length }; }
   const t0 = new Date(Date.now() - 2000).toISOString();
   await ensureRuns(sb);
   // รอบที่เพิ่งสร้างแต่เลยเวลาต้องเสร็จไปแล้ว (ตั้งตารางย้อนหลัง/เวลาวันนี้ผ่านไปแล้ว) → ข้าม ไม่ให้ขึ้นเป็น "เลยกำหนด"

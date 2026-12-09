@@ -849,6 +849,11 @@ export const STOCK: GuideTopic[] = [
         body: ["· Blind count (ติ๊กไว้เป็นค่าเริ่มต้น) — ผู้นับไม่เห็นยอดในระบบจนกว่าจะส่งตรวจ\n· ต้องถ่ายรูปหลักฐาน — ต้องแนบรูปอย่างน้อย 1 รูปก่อนส่งตรวจ และในแผงวันจะเห็นจำนวนรูป (สีแดงถ้ายังไม่มี)", "· Blind count (on by default) — counters don't see system qty until they submit.\n· Require photo evidence — at least 1 photo before submitting; the day panel shows the photo count (red when missing).", "· 盲盘（默认开启）— 提交前看不到系统数。\n· 需拍照取证 — 提交前至少 1 张照片；日期面板显示照片数（缺失为红色）。"],
       },
       {
+        target: "count-plan-yield",
+        title: ["ข้ามนับกล่องในวันที่มีรอบนับ SN", "Skip box counts on SN days", "SN 盘点日跳过按箱盘点"],
+        body: ["(เฉพาะตารางนับกล่อง) ติ๊ก \"ข้ามรอบนี้ในวันที่มีรอบนับ SN\" — วันไหนที่สาขาเดียวกันมีรอบนับ SN อยู่แล้ว ระบบจะข้ามรอบนับกล่องของวันนั้นให้เอง พนักงานไม่ต้องนับซ้ำ 2 รอบ\nถ้าเลื่อนหรือยกเลิกรอบ SN ภายหลัง รอบนับกล่องของวันนั้นกลับมาเอง", "(Box-count schedules only) Tick \"Skip on days with an SN round\" — when the same branch already has an SN round that day, the box round is skipped automatically so staff don't count twice.\nIf the SN round is later moved or cancelled, that day's box round comes back on its own.", "（仅按箱盘点计划）勾选「有 SN 盘点的日子跳过」— 同一门店当天已有 SN 盘点时，系统自动跳过按箱盘点，员工无需盘两次。\n若之后调整或取消 SN 轮次，当天的按箱盘点会自动恢复。"],
+      },
+      {
         target: "count-plan-thr",
         action: "input",
         expect: { pattern: "^\\d+(\\.\\d+)?$", example: ["1", "1", "1"] },
