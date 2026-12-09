@@ -15,7 +15,7 @@ type Ver = { id: number; version: number; reason: string; detail: Record<string,
 type Ev = { id: number; kind: string; actor_name: string | null; detail: Record<string, unknown> | null; created_at: string };
 type Change = { id: number; version: number; kind: string; sheet_name: string | null; cell: string | null; old_value: string | null; old_formula: string | null; new_value: string | null; new_formula: string | null; detail: Record<string, unknown> | null; changed_after: { version: number; by_name: string | null } | null };
 type Perms = { history: boolean; revert: boolean; price_revert: boolean; cost_revert: boolean };
-type Apply = { id: number; template: "price" | "cost"; batch_id: string | null; sheet_name: string | null; rows_applied: number; by_name: string | null; at: string; reverted_by_name: string | null; reverted_at: string | null; batch: { title?: string; status?: string; reverted_at?: string | null } | null; revertible: boolean; not_revertible_reason: string | null };
+type Apply = { id: number; template: "price" | "cost" | "stock_count" | "campaign_sku" | "product_bulk"; server?: boolean; summary?: { message?: string } | null; batch_id: string | null; sheet_name: string | null; rows_applied: number; by_name: string | null; at: string; reverted_by_name: string | null; reverted_at: string | null; batch: { title?: string; status?: string; reverted_at?: string | null } | null; revertible: boolean; not_revertible_reason: string | null };
 type ConflictT = { kind: string; sheet: string; cell?: string; expected: string | null; current: string | null; to: string | null; reason?: string };
 type Pending = { title: string; body: string; action: Record<string, unknown>; conflicts?: ConflictT[]; count?: number };
 
@@ -131,6 +131,15 @@ export function HistoryPanel({ sheetId, dirty, onClose, onReverted }: { sheetId:
     const a = revertApply; if (!a) return;
     setBusy(true);
     try {
+      // แม่แบบที่นำไปใช้ผ่านเซิร์ฟเวอร์ (แคมเปญ/ข้อมูลสินค้า): เซิร์ฟเวอร์ย้อนผ่านเส้นทางเดิมของระบบ + บันทึกประวัติเอง
+      if (a.server) {
+        const rr = await fetch("/api/admin/sheets/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "revert", id: sheetId, apply_id: a.id, reason: applyReason.trim() }) });
+        const jj = await rr.json().catch(() => ({}));
+        if (!rr.ok && !(jj.restored > 0)) throw Error(jj.error || jj.message || `HTTP ${rr.status}`);
+        toast.push({ tone: jj.ok ? "ok" : "warn", title: L("ย้อนการนำไปใช้แล้ว", "Apply undone", "已撤销应用"), body: jj.message });
+        setRevertApply(null); setApplyReason(""); await loadApplies();
+        return;
+      }
       // เส้นทางย้อนเดิมของระบบ (ตรวจสิทธิ์ราคา/ต้นทุน + แบรนด์ + บันทึก audit เอง)
       const r = a.template === "price"
         ? await fetch("/api/admin/pricing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "revert_batch", batch_id: a.batch_id, reason: applyReason.trim() }) })
@@ -153,6 +162,7 @@ export function HistoryPanel({ sheetId, dirty, onClose, onReverted }: { sheetId:
     batch_missing: L("ไม่พบชุดนี้ในระบบ", "Batch not found in the system", "系统中未找到该批次"),
     already_reverted: L("ย้อนแล้วในระบบ", "Already undone in the system", "系统中已撤销"),
     no_sheet_revert: L("ต้องมีสิทธิ์ย้อนชีตงาน (sheet.revert)", "Needs sheet revert permission (sheet.revert)", "需要 sheet.revert 权限"),
+    count_no_revert: L("ผลนับย้อนอัตโนมัติไม่ได้ — แก้ผลนับใหม่แล้วนำไปใช้อีกครั้ง (ก่อนส่งตรวจ) หรือให้หัวหน้าสั่งนับซ้ำ", "Counts can't be auto-undone — re-enter and apply again (before submitting) or ask for a recount", "盘点结果无法自动撤销 — 请重新录入或要求复盘"),
     no_system_perm: L("ต้องมีสิทธิ์ของระบบด้วย (ราคา: price.list/price.period · ต้นทุน: report.cost + product.cost_manage)", "Also needs the system permission (price.list/price.period or report.cost + product.cost_manage)", "还需系统权限"),
   } as Record<string, string>)[w ?? ""] ?? "";
   const cellVal = (v: string | null, fm: string | null) => (
@@ -251,9 +261,10 @@ export function HistoryPanel({ sheetId, dirty, onClose, onReverted }: { sheetId:
               <li key={a.id} className="rounded-xl border border-line px-3 py-2 flex flex-wrap items-center gap-2">
                 <Upload size={14} className="text-warn" />
                 <span className="flex-1 min-w-0">
-                  <b>{a.template === "price" ? L("ราคาสินค้า", "Prices", "价格") : L("ต้นทุนสินค้า", "Costs", "成本")}</b> · {L(`${a.rows_applied} รายการ`, `${a.rows_applied} rows`, `${a.rows_applied} 项`)}{a.sheet_name ? ` · ${L("ชีต", "sheet", "工作表")} ${a.sheet_name}` : ""}
+                  <b>{({ price: L("ราคาสินค้า", "Prices", "价格"), cost: L("ต้นทุนสินค้า", "Costs", "成本"), stock_count: L("ผลนับสต๊อก", "Stock counts", "盘点结果"), campaign_sku: L("สินค้าในแคมเปญ", "Campaign SKUs", "活动商品"), product_bulk: L("ข้อมูลสินค้า", "Product fields", "商品字段") } as Record<string, string>)[a.template] ?? a.template}</b> · {L(`${a.rows_applied} รายการ`, `${a.rows_applied} rows`, `${a.rows_applied} 项`)}{a.sheet_name ? ` · ${L("ชีต", "sheet", "工作表")} ${a.sheet_name}` : ""}
                   <span className="block text-[11px] text-muted">{a.by_name ?? "?"} · {fmt(a.at)}{a.batch?.title ? ` · ${a.batch.title}` : ""}
-                    {a.batch_id ? <a className="ml-1 inline-flex items-center gap-0.5 text-brand hover:underline" href={a.template === "price" ? "/admin/products?tab=pricing&sub=history" : "/admin/products"} target="_blank" rel="noreferrer">{L("ดูชุดในระบบ", "View system batch", "查看系统批次")}<ExternalLink size={10} /></a> : null}</span>
+                    {a.server && a.summary?.message ? <span className="block">{a.summary.message}</span> : null}
+                    {a.batch_id ? <a className="ml-1 inline-flex items-center gap-0.5 text-brand hover:underline" href={a.template === "price" || a.template === "product_bulk" ? "/admin/products?tab=pricing&sub=history" : "/admin/products"} target="_blank" rel="noreferrer">{L("ดูชุดในระบบ", "View system batch", "查看系统批次")}<ExternalLink size={10} /></a> : null}</span>
                   {a.reverted_at || a.batch?.status === "reverted" ? <span className="block text-[11px] text-brand">{L(`ย้อนแล้ว${a.reverted_by_name ? ` โดย ${a.reverted_by_name}` : " (ในระบบ)"} · ${fmt(a.reverted_at ?? a.batch?.reverted_at ?? a.at)}`, `Undone${a.reverted_by_name ? ` by ${a.reverted_by_name}` : " (in system)"} · ${fmt(a.reverted_at ?? a.batch?.reverted_at ?? a.at)}`, `已撤销`)}</span> : null}
                 </span>
                 {a.revertible ? <Button size="sm" variant="danger" disabled={busy} data-guide="sheet-history-apply-revert" onClick={() => { setApplyReason(""); setRevertApply(a); }}><Undo2 size={13} />{L("ย้อนการนำไปใช้", "Undo apply", "撤销应用")}</Button>
@@ -297,7 +308,7 @@ export function HistoryPanel({ sheetId, dirty, onClose, onReverted }: { sheetId:
           footer={<div className="flex w-full justify-end gap-2"><Button variant="ghost" disabled={busy} onClick={() => setRevertApply(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button>
             <Button variant="danger" loading={busy} disabled={applyReason.trim().length < 3} onClick={() => void doRevertApply()}>{L("ยืนยันย้อน", "Confirm undo", "确认撤销")}</Button></div>}>
           <div className="space-y-2 text-[12.5px]">
-            <p>{revertApply.template === "price" ? L("คืนราคาหลักเดิม + ยกเลิกราคาช่วงเวลาที่ชุดนี้สร้าง (ผ่านการย้อนชุดของหน้าราคา)", "Restores old list prices + cancels period prices this batch created (via the price page's batch undo)", "恢复原标价并取消该批次的时段价") : L("คืนต้นทุนเดิมของทุกรายการในชุดนี้ (ผ่านการย้อนชุดของหน้านำเข้าต้นทุน)", "Restores the old cost of every item in this batch (via the cost import undo)", "恢复该批次所有商品的原成本")}</p>
+            <p>{revertApply.template === "campaign_sku" ? L("คืนรายการสินค้าร่วมรายการ/ของแถมเดิมของแคมเปญ (ผ่านตัวบันทึกแคมเปญเดิม · ถ้ารายการถูกแก้ต่อแล้วจะไม่ทับ)", "Restores the campaign's previous eligible/gift list (via the campaign save · won't overwrite later edits)", "恢复活动原商品列表") : revertApply.template === "product_bulk" ? L("ย้อนชุดราคา + คืนแบรนด์/หมวด/SN/เปิดขายเดิม (ผ่านหน้าตรวจสินค้าเดิม · ช่องที่ถูกแก้ต่อแล้วจะข้าม)", "Reverts the price batch + restores brand/category/SN/on-sale (via product review · fields edited later are skipped)", "撤销价格批次并恢复原字段") : revertApply.template === "price" ? L("คืนราคาหลักเดิม + ยกเลิกราคาช่วงเวลาที่ชุดนี้สร้าง (ผ่านการย้อนชุดของหน้าราคา)", "Restores old list prices + cancels period prices this batch created (via the price page's batch undo)", "恢复原标价并取消该批次的时段价") : L("คืนต้นทุนเดิมของทุกรายการในชุดนี้ (ผ่านการย้อนชุดของหน้านำเข้าต้นทุน)", "Restores the old cost of every item in this batch (via the cost import undo)", "恢复该批次所有商品的原成本")}</p>
             <p className="text-muted">{L("รายการที่ถูกแก้ต่อในระบบแล้วจะไม่ถูกทับ (ระบบแจ้งเป็นรายการชน)", "Items changed later in the system are not overwritten (reported as conflicts)", "之后被修改的项目不会被覆盖")}</p>
             <label className="block"><span className="text-muted">{L("เหตุผล *", "Reason *", "原因 *")}</span>
               <input autoFocus value={applyReason} onChange={(e) => setApplyReason(e.target.value)} className="input w-full" placeholder={L("เช่น ใส่ราคาผิดคอลัมน์", "e.g. wrong column mapped", "如：映射了错误的列")} /></label>

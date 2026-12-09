@@ -37,5 +37,8 @@ export function buildSsoEmployee(profile: SsoSessionProfile, authz: AppAuthz, br
     photo_url: profile.avatar_url ?? null,
     email: profile.email,
     permission_overrides: (authz.permission_overrides ?? {}) as Record<string, PermissionEffect>,
+    // สิทธิ์รายแบรนด์/คอลัมน์ตั้งแต่ล็อกอิน (เมนูที่เปิดให้เฉพาะแบรนด์ เช่น ค่าคอม/ราคา แสดงทันที ไม่ต้องรอ refreshEmployee)
+    brand_access: authz.brand_access ?? {},
+    field_access: authz.field_access ?? {},
   };
 }

@@ -11,7 +11,7 @@ import { Button, Modal, Select } from "@/components/ui";
 import { TEMPLATES, type SheetTemplate } from "@/lib/sheets/templates";
 import { createFromTemplate } from "@/lib/sheets/template-client";
 
-type Sources = { runs?: { id: string; plan_name: string; branch_name: string; run_date: string; phase: string; count_no: string | null; lines: number | null }[]; campaigns?: { id: string; name: string; code: string | null; starts_at: string | null; ends_at: string | null; active: boolean }[]; brands?: { id: string; name: string }[] };
+type Sources = { runs?: { id: string; plan_name: string; branch_name: string; run_date: string; phase: string; count_no: string | null; lines: number | null; startable?: boolean; kind_allowed?: "qty" | "sn" | "choose"; blind?: boolean }[]; campaigns?: { id: string; name: string; code: string | null; starts_at: string | null; ends_at: string | null; active: boolean }[]; brands?: { id: string; name: string }[]; plans?: { code: string; name: string; version: number; status: string; brand_id: string | null }[] };
 
 export function TemplatePicker({ allowed, onClose, onCreated }: { allowed: string[] | null; onClose: () => void; onCreated: (id: string) => void }) {
   const { L, locale } = useI18n();
@@ -20,7 +20,10 @@ export function TemplatePicker({ allowed, onClose, onCreated }: { allowed: strin
   const [src, setSrc] = useState<Sources | null>(null), [srcErr, setSrcErr] = useState("");
   const [mode, setMode] = useState("blank"), [scope, setScope] = useState<"stocked" | "all">("stocked");
   const [runId, setRunId] = useState(""), [campId, setCampId] = useState(""), [brand, setBrand] = useState(""), [status, setStatus] = useState<"all" | "active" | "inactive">("inactive"), [q, setQ] = useState("");
+  const [planCode, setPlanCode] = useState("");
   const [title, setTitle] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const [startRun, setStartRun] = useState(false), [kind, setKind] = useState<"" | "qty" | "sn">("");
+  const run = src?.runs?.find((r) => r.id === runId);
 
   useEffect(() => {
     if (!t) return;
@@ -33,13 +36,14 @@ export function TemplatePicker({ allowed, onClose, onCreated }: { allowed: strin
   }, [t]);
 
   const prefill = (): Record<string, unknown> => {
+    if (mode === "current" && t?.id === "commission") return { mode, code: planCode || undefined, brand_id: brand || undefined };
     if (mode === "current") return { mode, scope, brand_id: brand || undefined };
-    if (mode === "count_run") return { mode, run_id: runId };
+    if (mode === "count_run") return { mode, run_id: runId, ...(run?.startable ? { start: startRun, kind: kind || undefined } : {}) };
     if (mode === "campaign") return { mode, campaign_id: campId };
     if (mode === "filter") return { mode, brand_id: brand || undefined, status, q: q.trim() || undefined };
     return { mode: "blank" };
   };
-  const ready = !!t && (mode !== "count_run" || !!runId) && (mode !== "campaign" || !!campId);
+  const ready = !!t && (mode !== "count_run" || (!!runId && (!run?.startable || (startRun && (run.kind_allowed !== "choose" || !!kind))))) && (mode !== "campaign" || !!campId);
   async function create() {
     if (!t) return;
     setBusy(true); setErr("");
@@ -97,19 +101,32 @@ export function TemplatePicker({ allowed, onClose, onCreated }: { allowed: strin
             <p className="text-[12.5px] font-semibold">{L("ข้อมูลตั้งต้น", "Starting data", "初始数据")}</p>
             <div className="grid gap-2 sm:grid-cols-2">
               {opt("blank", L("ชีตว่าง (หัวตารางแม่แบบ)", "Blank (template header only)", "空白（仅模板表头）"))}
-              {t.prefill === "current" ? opt("current", t.id === "cost" ? L("ต้นทุนปัจจุบันในระบบ", "Current costs", "当前成本") : L("ราคาปัจจุบันในระบบ", "Current prices", "当前价格"), L("เฉพาะสินค้า/แบรนด์ที่คุณมีสิทธิ์เห็น · แก้คอลัมน์ใหม่แล้วนำไปใช้", "Only products/brands you may see · edit the new column, then apply", "仅限您可见的商品/品牌")) : null}
-              {t.prefill === "count_run" ? opt("count_run", L("จากรอบนับสต๊อก", "From a stock count run", "来自盘点轮次"), L("45 วันล่าสุด ในสาขาที่คุณดูแล · นับแบบปิดยอดจะซ่อนยอดระบบ", "Last 45 days in your branches · blind counts hide system qty", "近45天 · 盲盘隐藏系统数量"), src != null && !src.runs?.length) : null}
+              {t.prefill === "current" && t.id === "commission" ? opt("current", L("แผนค่าคอมปัจจุบันในระบบ", "Current commission plans", "当前佣金计划"), L("แก้แล้วนำไปใช้ = แผนรุ่นใหม่ (รุ่นเดิมเก็บไว้ ย้อนได้)", "Edit, then apply = new plan version (old kept, revertible)", "修改后应用 = 新版本"), src != null && !src.plans?.length) : null}
+              {t.prefill === "current" && t.id !== "commission" ? opt("current", t.id === "cost" ? L("ต้นทุนปัจจุบันในระบบ", "Current costs", "当前成本") : L("ราคาปัจจุบันในระบบ", "Current prices", "当前价格"), L("เฉพาะสินค้า/แบรนด์ที่คุณมีสิทธิ์เห็น · แก้คอลัมน์ใหม่แล้วนำไปใช้", "Only products/brands you may see · edit the new column, then apply", "仅限您可见的商品/品牌")) : null}
+              {t.prefill === "count_run" ? opt("count_run", L("จากรอบนับสต๊อก", "From a stock count run", "来自盘点轮次"), L("45 วันล่าสุด ในสาขาที่คุณดูแล · กรอกผลนับในชีตแล้วนำไปใช้ได้ · นับแบบปิดยอดจะซ่อนยอดระบบ", "Last 45 days in your branches · fill counts in the sheet and apply · blind counts hide system qty", "近45天 · 在表格填写后应用 · 盲盘隐藏系统数量"), src != null && !src.runs?.length) : null}
               {t.prefill === "campaign" ? opt("campaign", L("จากแคมเปญ", "From a campaign", "来自活动"), L("SKU ร่วมรายการ + ของแถม + ช่วงวันที่", "Eligible SKUs + gifts + dates", "参与 SKU + 赠品 + 日期"), src != null && !src.campaigns?.length) : null}
               {t.prefill === "filter" ? opt("filter", L("ตามตัวกรองสินค้า", "From a product filter", "按商品筛选"), L("แบรนด์ · สถานะเปิดขาย · ค้นหา", "Brand · on-sale status · search", "品牌 · 状态 · 搜索")) : null}
             </div>
             {src == null ? <p className="text-[12px] text-muted inline-flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดตัวเลือก…", "Loading options…", "加载选项…")}</p> : null}
             {srcErr ? <p className="text-[12px] text-danger">{srcErr}</p> : null}
-            {mode === "current" ? <div className="grid gap-2 sm:grid-cols-2">
+            {mode === "current" && t.id === "commission" ? <div className="grid gap-2 sm:grid-cols-2">
+              <Select value={planCode} onChange={(e) => setPlanCode(e.target.value)} className="!h-9"><option value="">{L("ทุกแผน (ตามแบรนด์)", "All plans (by brand)", "全部计划")}</option>{(src?.plans ?? []).map((p) => <option key={p.code} value={p.code}>{p.code} · {p.name} (v{p.version})</option>)}</Select>
+              {brandSel}</div> : null}
+            {mode === "current" && t.id !== "commission" ? <div className="grid gap-2 sm:grid-cols-2">
               <Select value={scope} onChange={(e) => setScope(e.target.value as "stocked" | "all")} className="!h-9"><option value="stocked">{L("สินค้าที่มีสต๊อก/เปิดขาย", "Stocked / on-sale products", "有库存/在售")}</option><option value="all">{L("สินค้าทั้งหมด", "All products", "全部商品")}</option></Select>
               {brandSel}</div> : null}
-            {mode === "count_run" ? <Select value={runId} onChange={(e) => setRunId(e.target.value)} className="!h-9">
+            {mode === "count_run" ? <div className="space-y-2">
+              <Select value={runId} onChange={(e) => { setRunId(e.target.value); setStartRun(false); setKind(""); }} className="!h-9">
               <option value="">{L("— เลือกรอบนับ —", "— choose a count run —", "— 选择盘点轮次 —")}</option>
-              {(src?.runs ?? []).map((r) => <option key={r.id} value={r.id}>{r.run_date} · {r.branch_name} · {r.plan_name}{r.count_no ? ` · ${r.count_no}` : ""}{r.lines != null ? ` (${r.lines})` : ""}</option>)}</Select> : null}
+              {(src?.runs ?? []).map((r) => <option key={r.id} value={r.id}>{r.run_date} · {r.branch_name} · {r.plan_name}{r.count_no ? ` · ${r.count_no}` : ""}{r.lines != null ? ` (${r.lines})` : ""}{r.startable ? ` · ${L("ยังไม่เริ่ม", "not started", "未开始")}` : ""}</option>)}</Select>
+              {run?.startable ? <div data-guide="sheet-template-start-run" className="rounded-xl border border-brand/30 bg-brand/5 p-2.5 space-y-1.5 text-[12.5px]">
+                <label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={startRun} onChange={(e) => setStartRun(e.target.checked)} />
+                  <span><b>{L("เริ่มรอบนับ (รับงาน) แล้วเปิดเป็นชีต", "Start the count (claim it) and open as a sheet", "开始盘点（认领）并打开为表格")}</b><span className="block text-[11.5px] text-muted">{L("ผู้รับผิดชอบรอบ = คุณ · ระบบกำหนดรายการสินค้าตามตารางนับ · ต้องมีสิทธิ์นับสาขานี้", "You become the run's owner · items come from the count plan · needs count permission for this branch", "您成为负责人 · 商品按盘点计划生成")}{run.blind ? ` · ${L("นับแบบปิดยอด", "blind count", "盲盘")}` : ""}</span></span></label>
+                {run.kind_allowed === "choose" ? <div className="flex flex-wrap gap-3 pl-6">
+                  {([["qty", L("นับแบบกล่อง (จำนวน)", "Box count (qty)", "按数量")], ["sn", L("นับแบบ SN", "SN count", "按序列号")]] as const).map(([v, lab]) => <label key={v} className="inline-flex items-center gap-1.5"><input type="radio" name="tpl-kind" checked={kind === v} onChange={() => setKind(v)} disabled={!startRun} />{lab}</label>)}
+                </div> : null}
+              </div> : null}
+            </div> : null}
             {mode === "campaign" ? <Select value={campId} onChange={(e) => setCampId(e.target.value)} className="!h-9">
               <option value="">{L("— เลือกแคมเปญ —", "— choose a campaign —", "— 选择活动 —")}</option>
               {(src?.campaigns ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.code ? ` (${c.code})` : ""}{c.active ? "" : ` · ${L("ปิดอยู่", "inactive", "未启用")}`}</option>)}</Select> : null}

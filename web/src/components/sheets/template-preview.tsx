@@ -45,7 +45,7 @@ export function TemplatePreview(p: Props) {
   const [ack, setAck] = useState(false);
   const [ai, setAi] = useState<(AiReview & { state: "done" }) | { state: "idle" | "loading" } | { state: "error"; msg: string }>({ state: "idle" });
   const [pickFix, setPickFix] = useState<Set<string>>(new Set());
-  const [rec, setRec] = useState<{ total: number; matched: number; mismatches: { sku: string; field: string; expected: number; actual: number | null }[] } | null>(null);
+  const [rec, setRec] = useState<{ total: number; matched: number; mismatches: { sku: string; field: string; expected: unknown; actual: unknown }[] } | null>(null);
 
   const run = useCallback(async () => {
     setBusy(true); setErr(""); setAi({ state: "idle" }); setAck(false);
@@ -145,8 +145,8 @@ export function TemplatePreview(p: Props) {
       {rec ? (
         <div data-guide="sheet-preview-reconcile" className={`rounded-xl border px-3 py-2 text-[13px] ${rec.matched === rec.total ? "border-ok/40 bg-ok/10" : "border-danger/40 bg-danger/5"}`}>
           <p className="font-semibold inline-flex items-center gap-1.5">{rec.matched === rec.total ? <ShieldCheck size={15} className="text-ok" /> : <AlertTriangle size={15} className="text-danger" />}{L(`ตรงตามพรีวิว ${rec.matched}/${rec.total}`, `Matches the preview ${rec.matched}/${rec.total}`, `与预览一致 ${rec.matched}/${rec.total}`)}</p>
-          <p className="text-[11.5px] text-muted">{L("อ่านราคา/ต้นทุนจากระบบจริงอีกครั้งหลังนำไปใช้ แล้วเทียบกับค่าที่พรีวิวคาดไว้", "Re-read the live system after applying and compared with the preview", "应用后重新读取系统并与预览对比")}</p>
-          {rec.mismatches.slice(0, 20).map((m, i) => <p key={i} className="text-[12px]"><span className="font-mono" translate="no">{m.sku}</span> · {m.field}: {L("คาด", "expected", "预期")} {m.expected} · {L("ระบบ", "system", "系统")} {m.actual ?? "—"}</p>)}
+          <p className="text-[11.5px] text-muted">{L("อ่านข้อมูลจากระบบจริงอีกครั้งหลังนำไปใช้ (ราคา/ต้นทุน/ผลนับ/รายการแคมเปญ/ข้อมูลสินค้า) แล้วเทียบกับค่าที่พรีวิวคาดไว้", "Re-read the live system after applying (prices/costs/counts/campaign items/product fields) and compared with the preview", "应用后重新读取系统并与预览对比")}</p>
+          {rec.mismatches.slice(0, 20).map((m, i) => <p key={i} className="text-[12px]"><span className="font-mono" translate="no">{m.sku}</span> · {m.field}: {L("คาด", "expected", "预期")} {m.expected == null ? "—" : String(m.expected)} · {L("ระบบ", "system", "系统")} {m.actual == null ? "—" : String(m.actual)}</p>)}
         </div>) : p.reconcileOf ? <p className="text-[12px] text-muted inline-flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" />{L("กำลังตรวจระบบหลังนำไปใช้…", "Checking the system after applying…", "正在核对…")}</p> : null}
 
       {pv?.notes.length ? <ul className="text-[12px] text-muted space-y-0.5">{pv.notes.map((n) => <li key={n} className="flex items-start gap-1.5"><Info size={12} className="mt-0.5 shrink-0" />{n}</li>)}</ul> : null}
@@ -226,7 +226,7 @@ export function TemplatePreview(p: Props) {
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3" data-guide="sheet-preview-apply-bar">
           {pv.review_only ? <span className="text-[12px] text-muted inline-flex items-center gap-1.5"><Info size={13} />{L("แม่แบบนี้ตรวจทานเท่านั้น — ทำรายการจริงที่หน้าของระบบนั้น", "Review-only template — act in that system's own page", "仅核对模板")}</span> : (<>
             {needAck ? <label className="text-[12px] inline-flex items-center gap-1.5"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />{L("ดูรายการเตือนแล้ว ยืนยันว่าถูกต้อง", "I reviewed the warnings", "我已查看警告")}</label> : null}
-            <span className="text-[11.5px] text-muted">{!fresh ? L("ต้องพรีวิวใหม่ก่อน", "Refresh the preview first", "请先刷新预览") : pv.blocking ? L(`แก้ ${pv.blocking} แถวที่ผิดก่อน`, `Fix ${pv.blocking} error row(s) first`, `请先修正 ${pv.blocking} 行`) : !pv.stats.changed ? L("ไม่มีอะไรเปลี่ยน", "Nothing to apply", "无变更") : ""}</span>
+            <span className="text-[11.5px] text-muted">{!fresh ? L("ต้องพรีวิวใหม่ก่อน", "Refresh the preview first", "请先刷新预览") : pv.blocking ? L(`แก้ ${pv.blocking} แถวที่ผิดก่อน`, `Fix ${pv.blocking} error row(s) first`, `请先修正 ${pv.blocking} 行`) : !pv.stats.changed ? L("ไม่มีอะไรเปลี่ยน", "Nothing to apply", "无变更") : pv.apply_opts?.blockers?.length ? pv.apply_opts.blockers[0] : ""}</span>
             <Button className="ml-auto" variant="primary" data-guide="sheet-preview-apply" disabled={!canApplyNow} onClick={() => p.onApply!(pv)}><Upload size={14} />{L(`นำไปใช้ ${formatInt(pv.stats.changed)} รายการ`, `Apply ${formatInt(pv.stats.changed)} change(s)`, `应用 ${formatInt(pv.stats.changed)} 项`)}</Button>
           </>)}
         </div>) : null}

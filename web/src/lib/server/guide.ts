@@ -282,21 +282,28 @@ export async function gradeAttempt(sb: SB, attemptId: string, grades: Record<str
 }
 
 /** รายชื่อคนในระบบ (พนักงาน + บัญชีที่ได้รับสิทธิ์) → person_key */
+export const PEOPLE_EMP_COLS = "id,email,first_name,last_name,nickname,role,home_branch_id,status,photo_url,job_title";
+export const PEOPLE_GRANT_COLS = "email,display_name,role,is_active,avatar_url";
 export async function listPeople(sb: SB) {
   const [emps, grants, brs] = await Promise.all([
-    sb.from("employees").select("id,email,first_name,last_name,nickname,role,home_branch_id,status,photo_url,job_title").limit(5000),
-    sb.from("app_user_grants").select("email,display_name,role,is_active,avatar_url").limit(5000),
+    sb.from("employees").select(PEOPLE_EMP_COLS).limit(5000),
+    sb.from("app_user_grants").select(PEOPLE_GRANT_COLS).limit(5000),
     sb.from("branches").select("id,code"),
   ]);
-  const code = new Map((brs.data ?? []).map((b) => [b.id as string, b.code as string]));
+  return peopleFromRows(emps.data ?? [], grants.data ?? [], brs.data ?? []);
+}
+/** รายชื่อคนจากแถวที่โหลดแล้ว (ใช้ร่วมกับผู้ที่โหลด employees/branches ไว้แล้ว — ไม่ต้องถามซ้ำ) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function peopleFromRows(emps: any[], grants: any[], brs: any[]) {
+  const code = new Map(brs.map((b) => [b.id as string, b.code as string]));
   const out = new Map<string, { key: string; name: string; role: string; branch: string; active: boolean; avatar: string | null; title: string | null }>();
-  for (const e of emps.data ?? []) {
+  for (const e of emps) {
     const key = e.email ? String(e.email).toLowerCase() : `emp:${e.id}`;
     const full = [e.first_name, e.last_name].filter(Boolean).join(" "), nick = String(e.nickname ?? "").trim();
     const name = (nick && full && nick !== full && !full.includes(nick) ? `${nick} · ${full}` : nick || full) || key;
     out.set(key, { key, name, role: String(e.role ?? "staff"), branch: e.home_branch_id ? code.get(e.home_branch_id as string) ?? "" : "", active: e.status !== "inactive" && e.status !== "terminated", avatar: (e.photo_url as string | null) ?? null, title: (e.job_title as string | null) ?? null });
   }
-  for (const g of grants.data ?? []) {
+  for (const g of grants) {
     const key = String(g.email).toLowerCase();
     const cur = out.get(key);
     if (!cur) out.set(key, { key, name: (g.display_name as string) || key, role: String(g.role ?? "staff"), branch: "", active: g.is_active !== false, avatar: (g.avatar_url as string | null) ?? null, title: null });

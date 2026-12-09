@@ -250,7 +250,7 @@ const colIdx = (t: ReturnType<typeof templateById>, key: string) => t!.columns.f
   const runs = (await sb.from("pos_count_runs").select("id").not("session_id", "is", null).limit(1)).data ?? [];
   const wbS = wbOf(templateSheetWithRows(sc, [{ sku: pick[0].sku, counted: 3 }, { sku: "ZZ-NOT-IN-RUN", counted: 1 }], "th").sheet);
   const pvS0 = await buildPreview(sb, OWNER, sc, newBinding(sc, wbS.sheets[0].name), wbS, "th", 1);
-  ok(pvS0.review_only && pvS0.notes.some((n) => /รอบนับ/.test(n)) && !pvS0.applyable, "ผลนับที่ไม่ได้มาจากรอบนับ → แจ้งให้สร้างจากรอบนับ · ตรวจทานเท่านั้น");
+  ok(!pvS0.review_only && pvS0.notes.some((n) => /รอบนับ/.test(n)) && !pvS0.applyable, "ผลนับที่ไม่ได้มาจากรอบนับ → แจ้งให้สร้างจากรอบนับ · นำไปใช้ไม่ได้ (นำไปใช้จริงทดสอบใน test-sheet-apply-review.ts)");
   if (runs.length) {
     const sRows = (await templateRows(sb, OWNER, sc, { mode: "count_run", run_id: runs[0].id }, "th")).rows;
     const wbS2 = wbOf(templateSheetWithRows(sc, sRows, "th").sheet); const bS2 = newBinding(sc, wbS2.sheets[0].name, { run_id: runs[0].id });

@@ -17,7 +17,7 @@ export const PERMISSION_KEYS = [
   "admin.branch_manage", "admin.settings", "audit.view",
   "customer.view", "customer.manage", "customer.insights", "tax.issue_full", "tax.credit_note",
   "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
-  "price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "film.manage", "product.bulk_activate", "product.sale_block", "product.cost_manage",
+  "price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage", "product.bulk_activate", "product.sale_block", "product.cost_manage",
   // ── สิทธิ์เข้าฟีเจอร์ (เมนูหลังบ้าน) — กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ที่นี่ + PERM_GROUPS ใน permissions-ui.ts ──
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
@@ -39,6 +39,9 @@ type Rule = { effect: PermissionEffect; limit?: number };
  */
 /** สิทธิ์ที่ตำแหน่งไม่ได้รับอัตโนมัติ (ยกเว้นเจ้าของกิจการ) — ต้องติ๊กให้รายคนที่ /admin/permissions */
 export const OWNER_ONLY: PermissionKey[] = ["finance.view"];
+/** ปิดเป็นค่าเริ่มต้นทุกตำแหน่ง (รวม HQ/เจ้าของ) — ต้องติ๊กให้รายคนเอง · ผู้ดูแลสูงสุดยังผ่านทุกสิทธิ์
+ *  commission.self: เจ้าของยืนยันว่าไม่มีใครเห็น "ค่าคอมที่คาดว่าจะได้ของฉัน" จนกว่าจะได้รับสิทธิ์ */
+export const DEFAULT_OFF: readonly PermissionKey[] = ["commission.self"];
 
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
@@ -227,11 +230,11 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
   },
   // HQ = ทุกอย่าง ยกเว้นการเงิน — หน้าการเงินเห็นเฉพาะเจ้าของกิจการ หรือคนที่ติ๊กสิทธิ์ "ดูการเงิน" ให้รายคน
   hq: Object.fromEntries(
-    PERMISSION_KEYS.filter((k) => !OWNER_ONLY.includes(k)).map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
+    PERMISSION_KEYS.filter((k) => !OWNER_ONLY.includes(k) && !DEFAULT_OFF.includes(k)).map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   // เจ้าของกิจการ — สิทธิ์เต็มทุกอย่าง เห็นทุกแบรนด์ทุกสาขา (เทียบเท่า/สูงกว่า HQ)
   owner: Object.fromEntries(
-    PERMISSION_KEYS.map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
+    PERMISSION_KEYS.filter((k) => !DEFAULT_OFF.includes(k)).map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   auditor: {
     "sheet.use": { effect: "allow" },
@@ -297,6 +300,22 @@ export function ruleFor(employee: Employee | null, key: PermissionKey): Rule {
 
 export function can(employee: Employee | null, key: PermissionKey): boolean {
   return ruleFor(employee, key).effect === "allow";
+}
+
+/** ฟีเจอร์ที่เปิดให้รายแบรนด์ได้ (employees.brand_access.perms) — ชุดเดียวกับ BRAND_KEYS ฝั่งเซิร์ฟเวอร์ (lib/sso/access) */
+export const BRAND_GRANTABLE_KEYS: readonly PermissionKey[] = ["sales.view", "report.cost", "customer.view", "customer.insights", "inventory.view", "finance.view", "commission.view", "commission.manage", "price.list", "price.period"];
+/** ฟีเจอร์ k ถูกเปิดให้เฉพาะบางแบรนด์ไหม (แบรนด์ที่ไม่ถูกซ่อน + perms[k] = allow) */
+export function brandGranted(employee: Employee | null, key: PermissionKey): boolean {
+  return !!employee && Object.values(employee.brand_access ?? {}).some((b) => b?.visible !== false && b?.perms?.[key] === "allow");
+}
+/** มีสิทธิ์ k อย่างน้อยหนึ่งทาง — สิทธิ์หลัก หรือเปิดให้รายแบรนด์ (แม้สิทธิ์หลักถูกตั้ง "ห้าม") · ตรงกับ permAnyBrand ฝั่งเซิร์ฟเวอร์
+ *  ใช้เปิดเมนู/แท็บ/ปุ่ม — ข้อมูลจริงตัดรายแบรนด์ที่ API (aclFor) */
+export function canAnyBrand(employee: Employee | null, key: PermissionKey): boolean {
+  return can(employee, key) || brandGranted(employee, key);
+}
+/** เมนู/หน้า: ผ่านเมื่อมีสิทธิ์ข้อใดข้อหนึ่ง (รวมสิทธิ์รายแบรนด์) */
+export function canAnyOf(employee: Employee | null, keys: PermissionKey | readonly PermissionKey[]): boolean {
+  return (typeof keys === "string" ? [keys] : keys).some((k) => canAnyBrand(employee, k));
 }
 
 export function needsApproval(employee: Employee | null, key: PermissionKey): boolean {

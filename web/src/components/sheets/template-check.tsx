@@ -1,7 +1,7 @@
 "use client";
 // =====================================================================
 // ตรวจตามแม่แบบ — ไฟล์ที่ผูกแม่แบบ: หัวตาราง · ชนิดข้อมูล · ช่องที่ต้องกรอก · กฎในแถว · SKU ซ้ำ · SKU ไม่พบในระบบ
-//   แม่แบบที่ยังไม่มีปลายทาง "นำไปใช้" (นับสต๊อก/แคมเปญ/ข้อมูลสินค้า) → "ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ"
+//   แม่แบบที่ไม่มีปลายทาง "นำไปใช้" → "ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ" (ตอนนี้ทุกแม่แบบนำไปใช้ได้ — นับสต๊อก/แคมเปญ/ข้อมูลสินค้าผ่าน /api/admin/sheets/apply)
 //   คลิกรายการ → ไปที่ช่องนั้น · SKU ไม่พบ ตรวจที่เซิร์ฟเวอร์ (POST sku_check · คืนเฉพาะ SKU ที่ไม่พบ)
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
@@ -58,7 +58,7 @@ export function TemplateCheckDialog({ wb, binding, sheetId, onGoto, onApply, onC
             <span><b>{L("ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ", "Review only — not imported into the system automatically", "仅供核对 — 暂不自动导入系统")}</b><br />
               <span className="text-muted">{L(t.desc.th, t.desc.en, t.desc.zh)}</span></span>
           </p>) : (
-          <p className="rounded-xl border border-line bg-surface2/60 px-3 py-2 text-[12.5px] text-muted">{L("ผ่านการตรวจแล้วกด “ไปขั้นนำไปใช้กับระบบ” — ระบบยังตรวจซ้ำด้วยหน้าเดิม (เดิม → ใหม่) ก่อนยืนยันเสมอ", "When clean, continue to apply — the original import still reviews old → new before you confirm", "通过后继续应用 — 原导入流程仍会在确认前复核")}</p>)}
+          <p className="rounded-xl border border-line bg-surface2/60 px-3 py-2 text-[12.5px] text-muted">{L("ผ่านการตรวจแล้วกด “ไปขั้นนำไปใช้กับระบบ” — เปิดพรีวิว ปัจจุบัน vs หลังแก้ และระบบตรวจซ้ำด้วยเส้นทางเดิม (เดิม → ใหม่) ก่อนยืนยันเสมอ", "When clean, continue to apply — opens the current vs after preview, and the system's own route re-checks old → new before you confirm", "通过后继续应用 — 打开预览，系统原流程在确认前复核")}</p>)}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           {[[L("แถวข้อมูล", "Data rows", "数据行"), res.rows, "text-ink"], [L("ผิด (ต้องแก้)", "Errors", "错误"), errors.length, errors.length ? "text-danger" : "text-ok"], [L("เตือน", "Warnings", "警告"), warns.length, warns.length ? "text-warn" : "text-muted"], [L("SKU ไม่พบ", "Unknown SKU", "未知 SKU"), unknown ? unknown.size : "…", unknown?.size ? "text-warn" : "text-muted"]].map(([a, n, cls]) => (
             <div key={String(a)} className="rounded-xl border border-line py-2"><b className={`block text-[18px] tnum ${cls}`}>{typeof n === "number" ? formatInt(n) : n}</b><span className="text-[11px] text-muted">{a}</span></div>))}

@@ -20,6 +20,10 @@ const FEATS: { k: PermissionKey; th: string; en: string; zh: string; hint: strin
   { k: "customer.insights", th: "วิเคราะห์ CRM", en: "CRM insights", zh: "CRM 分析", hint: "แท็บวิเคราะห์ CRM (ต้องเห็นข้อมูลลูกค้าด้วย)" },
   { k: "inventory.view", th: "สต๊อก", en: "Inventory", zh: "库存", hint: "สต๊อกคงเหลือรายสาขา" },
   { k: "finance.view", th: "การเงิน", en: "Finance", zh: "财务", hint: "หน้าการเงิน (ต้องเห็นยอดขายด้วย)" },
+  { k: "commission.view", th: "ดูค่าคอม", en: "View commission", zh: "查看佣金", hint: "แผน/ผลค่าคอมของแบรนด์นี้ (ต้องเห็นยอดขายด้วย)" },
+  { k: "commission.manage", th: "ตั้งค่าคอม", en: "Set commission", zh: "设置佣金", hint: "นำชีตแผนค่าคอมของแบรนด์นี้ไปใช้ / ย้อนรุ่น" },
+  { k: "price.list", th: "ตั้งราคาหลัก", en: "Set list prices", zh: "设置标价", hint: "ราคาหลักของสินค้าแบรนด์นี้ (นำเข้า/ชีต/แผงตั้งราคา)" },
+  { k: "price.period", th: "ตั้งราคาช่วงเวลา", en: "Set period prices", zh: "设置时段价", hint: "ราคาโปร/ช่วงเวลาของแบรนด์นี้" },
 ];
 
 export function BrandAccessEditor({ L, value, onChange, brands, branches, role, overrides, scope, scopeBrandIds, scopeBranchIds }: {

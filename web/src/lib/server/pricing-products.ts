@@ -5,6 +5,7 @@
 //   ความปลอดภัย: ต้นทุนส่งเฉพาะแบรนด์ที่ผู้ใช้เห็นต้นทุนได้ (costAccess = report.cost + ไม่ถูกซ่อนคอลัมน์ต้นทุน + ACL รายแบรนด์ report.cost)
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasPerm } from "@/lib/sso/guard";
+import { permAnyBrand } from "@/lib/sso/access";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { effectivePrices } from "@/lib/server/effective-prices";
 import { branchBrandMap } from "@/lib/server/branch-brands";
@@ -69,7 +70,8 @@ export async function pricingProductsView(sb: SupabaseClient, w: Who, brands: st
     const local = branchRules.filter((r) => r.scope === "sku" ? (r.product_ids as string[]).includes(p.id) : r.scope === "category" ? r.category_id === p.category_id && (!r.brand_id || r.brand_id === p.brand_id) : r.brand_id === p.brand_id).length;
     return { ...p, cost: ca.ok(p.brand_id) ? p.cost : null, current_price: e?.price ?? dueList.get(p.id) ?? Number(p.price), rule_id: e?.rule_id ?? null, rule_name: e?.rule_name ?? null, price_type: e?.price_type ?? null, rule_ends_at: e?.ends_at ?? null, branch_rules: local };
   });
-  const can = (k: Parameters<typeof hasPerm>[2]) => hasPerm(w.email, w.authz, k);
+  // ราคา/ค่าคอม ให้สิทธิ์รายแบรนด์ได้ (ผู้ตั้งค่ารายแบรนด์ · 0112) → เปิดแท็บเมื่อมีอย่างน้อยหนึ่งแบรนด์ · ตรวจรายแถวที่ API
+  const can = (k: Parameters<typeof hasPerm>[2]) => (/^(price\.(list|period)|commission\.(view|manage))$/.test(k) ? permAnyBrand(w.email, w.authz, k) : hasPerm(w.email, w.authz, k));
   const cost = ca.any, company = w.authz.isSuperadmin || w.authz.data_scope === "company";
   return {
     products, brands: brands === null ? brandRows.data ?? [] : (brandRows.data ?? []).filter((b) => brands.includes(b.id)), categories: (cats.data ?? []).map((x) => ({ id: x.id, name: x.name_th })), branches,

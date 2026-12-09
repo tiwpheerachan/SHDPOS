@@ -42,12 +42,14 @@ import { HistoryPanel } from "@/components/sheets/history-panel";
 import { AiPanel } from "@/components/sheets/ai-panel";
 import { useSheetCollab, type CollabPeer, type CollabStatus } from "@/lib/sheets/collab";
 import { applyOps, diffToOps, isAxis, type CollabConflict, type Op } from "@/lib/sheets/collab-ops";
-import { guardReasonText, resolveTemplate, templateFingerprint, templateGuard, templateTypeDefs, type T3 } from "@/lib/sheets/templates";
+import { guardReasonText, resolveTemplate, serverApply, templateFingerprint, templateForSheet, templateGuard, templateTypeDefs, type T3 } from "@/lib/sheets/templates";
+import { SystemApplyDialog } from "@/components/sheets/system-apply-dialog";
+import { commissionBrandHint } from "@/lib/commission/sheet";
 import { IssuesPanel, LookupPicker, PriceDiscPicker, ProductPicker, type IssueView, type LookupOpt } from "@/components/sheets/template-pickers";
 import { registerPriceTypes } from "@/lib/pricing/rules";
 import { Ribbon, ColorGrid, type RibbonTab } from "@/components/sheets/ribbon";
 import {
-  DedupeDialog, FindPanel, FormatDialog, FunctionsDialog, GotoDialog, GotoSpecialDialog, NamesDialog, PasteSpecialDialog, PeoplePicker, PersonChip, ProtectDialog, SizeDialog, SortDialog,
+  DedupeDialog, FindPanel, FormatDialog, FunctionsDialog, GotoDialog, GotoSpecialDialog, NamesDialog, PasteSpecialDialog, PeoplePicker, PeopleStack, PersonChip, ProtectDialog, SizeDialog, SortDialog,
   TableDialog, TextToColumnsDialog, ValidationAlert, type FindState, type FormatResult,
 } from "@/components/sheets/sheet-dialogs";
 import { CfDialog, ValidationDialog } from "@/components/sheets/rule-dialogs";
@@ -212,13 +214,20 @@ export function SheetEditor({ id }: { id: string }) {
   }, [lk, tplLang, wb, collab.template, tplDef]);
   /** ชนิดของช่อง: ชีตแม่แบบใช้ชนิดตามแม่แบบก่อน (ไฟล์เก่าก็ได้ตัวเลือกใหม่ทันที) · ชีตอื่นใช้ที่ตั้งเอง */
   const typeAtX = useCallback((s0: Sheet, r: number, c: number): TypeDef | undefined => {
+    // แม่แบบหลายชีต (แผนค่าคอม): ชีตเพิ่มใช้ชนิดช่องของส่วนนั้น
+    const part = tplDef?.parts?.length && collab.template && s0.name !== collab.template.sheet ? templateForSheet(wb, tplDef, collab.template, s0.name) : null;
+    if (part && c < part.t.columns.length) {
+      if (r <= part.t.headerRow) return undefined;
+      const d = templateTypeDefs(part.t, tplLang)[c]; if (!d) return undefined;
+      return d.t === "lookup" ? { ...d, opts: lookupOpts(d, c).map((o) => ({ v: o.v, ...(o.c ? { c: o.c } : {}) })) } : d;
+    }
     if (tplTypes && tplDef && collab.template && s0.name === collab.template.sheet && c < tplDef.columns.length) {
       if (r <= tplDef.headerRow) return undefined;
       const d = tplTypes[c]; if (!d) return undefined;
       return d.t === "lookup" ? { ...d, opts: lookupOpts(d, c).map((o) => ({ v: o.v, ...(o.c ? { c: o.c } : {}) })) } : d;
     }
     return typeAt(s0, r, c);
-  }, [tplTypes, tplDef, collab.template, lookupOpts]);
+  }, [tplTypes, tplDef, collab.template, lookupOpts, wb, tplLang]);
   // ── ตรวจปัญหา/คำผิด (เซิร์ฟเวอร์ · ตามสิทธิ์) หลังข้อมูลถูกบันทึก → เครื่องหมายแดง/เหลืองในช่อง + แผง "ปัญหา" ──
   const lintSeq = useRef(0), lintRetry = useRef(0);
   const runLint = useCallback(async (force = false) => {
@@ -242,11 +251,14 @@ export function SheetEditor({ id }: { id: string }) {
     return () => clearTimeout(tm);
   }, [tplFp, lintPending, collab.template]); // eslint-disable-line react-hooks/exhaustive-deps
   const lintAt = useMemo(() => {
-    if (!lint || !wb || wb.sheets[si]?.name !== lint.sheet) return null;
+    const curName = wb?.sheets[si]?.name;
+    if (!lint || !wb || !curName) return null;
+    const mine = lint.issues.filter((i) => (i.sheet ?? lint.sheet) === curName);
+    if (!mine.length && curName !== lint.sheet) return null;
     const tx = (t: T3) => (locale === "en" ? t.en : locale === "zh" ? t.zh : t.th);
     const rank = { error: 0, warn: 1, info: 2 } as const;
     const m = new Map<string, { level: IssueView["level"]; text: string }>();
-    for (const i of lint.issues) { const o = m.get(i.cell); if (!o) m.set(i.cell, { level: i.level, text: tx(i.msg) }); else m.set(i.cell, { level: rank[i.level] < rank[o.level] ? i.level : o.level, text: `${o.text}\n${tx(i.msg)}` }); }
+    for (const i of mine) { const o = m.get(i.cell); if (!o) m.set(i.cell, { level: i.level, text: tx(i.msg) }); else m.set(i.cell, { level: rank[i.level] < rank[o.level] ? i.level : o.level, text: `${o.text}\n${tx(i.msg)}` }); }
     return m;
   }, [lint, wb, si, locale]);
   useEffect(() => { if (sp.get("truncated")) toast.push({ tone: "warn", title: L("ข้อมูลยาวเกิน — ตัดแถวท้ายออก (สูงสุด 50,000 ช่อง)", "Too much data — trailing rows were cut (max 50,000 cells)", "数据过多 — 已截断末尾行（最多 50,000 个单元格）") }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1163,9 +1175,10 @@ export function SheetEditor({ id }: { id: string }) {
     const plain = <span className={wrap ? "whitespace-normal break-words leading-tight overflow-hidden max-h-full" : "whitespace-nowrap overflow-hidden text-ellipsis"} style={st?.rot ? { transform: `rotate(${-st.rot}deg)`, display: "inline-block" } : undefined}>{disp.text}</span>;
     let content: React.ReactNode = plain;
     if (showF) content = plain;
-    else if (cell?.ppl?.length) content = <span className="flex gap-1 overflow-hidden">{cell.ppl.map((p) => <PersonChip key={p.k} p={p} />)}</span>;
+    else if (cell?.ppl?.length) content = <PeopleStack ppl={cell.ppl} width={w} />;
     else if (td?.t === "check") content = <button type="button" role="checkbox" aria-checked={v === true} aria-label={addr(er, ec)} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); gridRef.current?.focus({ preventScroll: true }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: !(v === true) }); }} className={`mx-auto h-[15px] w-[15px] rounded-[4px] border grid place-items-center ${v === true ? "bg-brand border-brand text-white" : "border-muted/60 bg-surface"}`}>{v === true ? <Check size={11} /> : null}</button>;
     else if ((td?.t === "select" || td?.t === "multi" || td?.t === "lookup" || (vl?.type === "list")) && typeof v === "string" && v) content = <span className="flex gap-1 overflow-hidden">{(td?.t === "multi" || td?.many ? splitMulti(v) : [v]).map((x, i) => <OptChip key={x} opts={td?.opts} v={x} i={i} />)}</span>;
+    else if (td?.t === "product" && td.many && typeof v === "string" && v) content = <span className="flex gap-1 overflow-hidden">{splitMulti(v).map((x, i) => <span key={`${x}${i}`} className="shrink-0 h-[20px] px-1.5 rounded-full bg-brand/10 text-brand font-mono text-[11px] leading-[20px] max-w-[160px] truncate">{String(x)}</span>)}</span>;
     else if (td?.t === "product" && typeof v === "string" && v) content = <span className="font-mono text-[12px] whitespace-nowrap overflow-hidden text-ellipsis">{v}</span>;
     else if (td?.t === "rating") content = <span className="flex text-[13px] leading-none" aria-label={`${typeof v === "number" ? v : 0}/5`}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} aria-label={`${n}`} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: v === n ? 0 : n }); }} className={typeof v === "number" && v >= n ? "text-amber-400" : "text-muted/40"}>★</button>)}</span>;
     else if (td?.t === "progress" && typeof v === "number") content = <span className="flex items-center gap-1.5 w-full"><span className="flex-1 h-[7px] rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} /></span><span className="text-[11px] tnum">{Math.round(v * 100)}%</span></span>;
@@ -1249,9 +1262,10 @@ export function SheetEditor({ id }: { id: string }) {
         onMouseDown={(e) => { if (e.button !== 0 || (e.target as HTMLElement).dataset.resize) return; dragRef.current = "sel"; setExtra([]); setSel((s) => (e.shiftKey ? { a: { r: 0, c: s.a.c }, b: { r: rows - 1, c } } : { a: { r: 0, c }, b: { r: rows - 1, c } })); gridRef.current?.focus({ preventScroll: true }); }}
         onContextMenu={(e) => { e.preventDefault(); if (!(c >= rect.c1 && c <= rect.c2)) setSel({ a: { r: 0, c }, b: { r: rows - 1, c } }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "col", c }); }}
         className={`group text-[11.5px] font-semibold text-center leading-[26px] border-r border-white/10 select-none cursor-pointer ${on ? "bg-brand text-white" : "bg-[#132436] text-white/85"} ${c > 0 && hiddenC.has(c - 1) ? "border-l-2 border-l-white/60" : ""}`}>
-        {groupBtn("col", c)}{colName(c)}{f ? " ⏷" : ""}{isPersonCol(c) ? " @" : ""}
+        {groupBtn("col", c)}{colName(c)}{isPersonCol(c) ? " @" : ""}
         <button type="button" aria-label={L("เมนูคอลัมน์", "Column menu", "列菜单")} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setColMenu({ x: r.left, y: r.bottom, c }); }} data-guide={c === 0 ? "sheet-col-menu" : undefined}
-          className="absolute right-1.5 top-1 h-[18px] w-[18px] grid place-items-center rounded opacity-0 group-hover:opacity-100 hover:bg-white/20"><ChevronDown size={12} /></button>
+          title={f ? L("มีตัวกรอง · เปิดเมนูคอลัมน์", "Filtered · column menu", "已筛选 · 列菜单") : L("เมนูคอลัมน์ (เรียง/กรอง/ชนิดช่อง)", "Column menu (sort/filter/type)", "列菜单（排序/筛选/类型）")}
+          className={`absolute right-1 top-[4px] h-[18px] min-w-[18px] px-0.5 grid place-items-center rounded border transition ${f ? "bg-amber-300 text-[#132436] border-amber-200 opacity-100" : "border-white/25 bg-white/10 opacity-70 group-hover:opacity-100 hover:bg-white/25"}`}>{f ? <Filter size={11} strokeWidth={2.5} /> : <ChevronDown size={12} />}</button>
         <span data-resize="1" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); const x0 = e.clientX, w0 = cw(c); let w = w0; const mv = (ev: MouseEvent) => { w = Math.max(30, w0 + ev.clientX - x0); (e.target as HTMLElement).parentElement!.style.width = `${w}px`; }; const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); if (w !== w0 && (!can.edit || allowed("formatColumns"))) commit(setSizes(wb, si, "col", [c], w), { local: !can.edit }); }; window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); }}
           onDoubleClick={(e) => { e.stopPropagation(); autoFit(c); }}
           className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-white/30" />
@@ -1306,7 +1320,7 @@ export function SheetEditor({ id }: { id: string }) {
           {collab.template ? <Tb data-guide="sheet-template-check" icon={<ClipboardCheck size={15} />} text={tplDef?.apply ? undefined : L("ตรวจทาน", "Review", "核对")} label={tplDef?.apply ? L("ตรวจตามแม่แบบ (ชนิดข้อมูล · ช่องที่ต้องกรอก · SKU)", "Check against the template (types · required · SKUs)", "按模板检查") : L("ตรวจทานตามแม่แบบ — ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ", "Review against the template — review only, not imported automatically", "按模板核对 — 仅供核对，暂不自动导入")} onClick={() => { if (dirty) void save(); setDlg("tplcheck"); }} /> : null}
           {collab.template ? <Tb data-guide="sheet-issues-open" active={issuesOpen} icon={<AlertTriangle size={15} className={lint && lint.counts.error ? "text-danger" : lint && lint.counts.warn ? "text-warn" : undefined} />} text={L(`ปัญหา ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `Issues ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `问题 ${lint ? lint.counts.error + lint.counts.warn : "…"}`)} label={L("ปัญหา/คำผิดที่ตรวจพบ (SKU · วันที่ · ราคา · สาขา · ตัวเลือก) + คำแก้กดเดียว", "Detected issues/typos (SKU · dates · prices · branches · options) + one-click fixes", "检测到的问题/错别字 + 一键修正")} onClick={() => setIssuesOpen((x) => !x)} /> : null}
           {collab.template ? <Tb data-guide="sheet-preview-open" icon={<Eye size={15} />} text={L("พรีวิว", "Preview", "预览")} label={L("พรีวิว ปัจจุบัน vs หลังแก้ (จำลองด้วยตัวคิดของระบบ · ไม่บันทึก)", "Preview current vs after (simulated with the system's own rules · nothing saved)", "预览 当前 vs 修改后")} onClick={() => { if (dirty) void save(); setDlg("preview"); }} /> : null}
-          {can.apply && (!collab.template || tplDef?.apply) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
+          {can.apply && (!collab.template || tplDef?.apply) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={serverApply(tplDef) ? L("พรีวิว ปัจจุบัน vs หลังแก้ แล้วนำไปใช้ผ่านเส้นทางเดิมของระบบ", "Preview current vs after, then apply through the system's own route", "预览后通过系统原流程应用") : L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
           {can.share ? <Tb data-guide="sheet-share" icon={<Share2 size={15} />} text={L("แชร์", "Share", "共享")} label={L("แชร์ให้ทีม/คน/กลุ่ม", "Share with team/people/groups", "共享")} onClick={() => setDlg("share")} /> : null}
           <button data-guide="sheet-download" onClick={() => void download()} className="h-8 px-2.5 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center gap-1.5 hover:opacity-90"><Download size={14} />.xlsx</button>
         </div>} />
@@ -1433,6 +1447,13 @@ export function SheetEditor({ id }: { id: string }) {
         const keep = (o: Partial<Cell>): Cell => ({ ...(cell?.st ? { st: cell.st } : {}), ...(cell?.note ? { note: cell.note } : {}), v: null, ...o });
         if (tp.kind === "date" || tp.kind === "datetime") return <DatePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : null} withTime={tp.kind === "datetime"} be={d?.be} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind(d ?? { t: tp.kind }) }))} />;
         if (tp.kind === "time") return <TimePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : null} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind({ t: "time" }) }))} />;
+        if (tp.kind === "product" && d?.many) {
+          // หลาย SKU ในช่องเดียว (แผนค่าคอม: เลือกสินค้าจริง · เฉพาะแบรนด์ของแผน) — เลือกต่อได้โดยไม่ปิด
+          const cur = splitMulti(val).map(String).filter(Boolean);
+          const brandHint = tplDef?.id === "commission" && collab.template && wb ? commissionBrandHint(wb, tplDef, collab.template, sh.name, tp.r) : null;
+          const save = (list: string[]) => putCell({ r: tp.r, c: tp.c }, list.length ? keep({ v: list.join(", ") }) : (cell?.st ? { v: null, st: cell.st } : null));
+          return <ProductPicker x={tp.x} y={tp.y} q0={tp.q} onClose={close} chosen={cur} brand={brandHint} onUnpick={(sku) => save(cur.filter((x) => x !== sku))} onPick={(p) => { if (!cur.some((x) => x.toUpperCase() === p.sku.toUpperCase())) save([...cur, p.sku]); }} />;
+        }
         if (tp.kind === "product") return <ProductPicker x={tp.x} y={tp.y} q0={tp.q} onClose={close} onPick={(p) => {
           const base = wbRef.current ?? wb; const up: Record<string, Cell | null> = { [addr(tp.r, tp.c)]: keep({ v: p.sku }) };
           if (d?.fill != null) { const a = addr(tp.r, d.fill), o = sh.cells[a]; up[a] = { v: p.name, st: { ...(o?.st ?? {}), fc: "#6b7280" } }; }
@@ -1483,7 +1504,9 @@ export function SheetEditor({ id }: { id: string }) {
 
       {dlg === "share" ? <ShareDialog sheetId={id} initial={share} onClose={() => setDlg(null)} onSaved={(s) => { setShare(s); setMeta({ ...meta, visibility: s.visibility, share_mode: s.share_mode }); toast.push({ tone: "ok", title: L("บันทึกการแชร์แล้ว", "Sharing saved", "共享已保存") }); }} /> : null}
       {dlg === "history" ? (can.edit ? <HistoryPanel sheetId={id} dirty={dirty} onClose={() => setDlg(null)} onReverted={() => void load()} /> : <HistoryDialog sheetId={id} onClose={() => setDlg(null)} />) : null}
-      {dlg === "apply" ? <ApplyDialog wb={wb} si={tplSi >= 0 ? tplSi : si} sheetId={id} title={meta.title} initialTpl={tplDef?.apply?.target} binding={collab.template} onClose={() => setDlg(null)}
+      {dlg === "apply" && serverApply(tplDef) && appliedPv && tplDef ? <SystemApplyDialog sheetId={id} pv={appliedPv} templateName={L(tplDef.th, tplDef.en, tplDef.zh)} onClose={() => setDlg(null)}
+        onApplied={(pv) => { setAppliedPv(pv); setDlg("reconcile"); }} /> : null}
+      {dlg === "apply" && !serverApply(tplDef) ? <ApplyDialog wb={wb} si={tplSi >= 0 ? tplSi : si} sheetId={id} title={meta.title} initialTpl={tplDef?.apply?.target === "price" || tplDef?.apply?.target === "cost" ? tplDef.apply.target : undefined} binding={collab.template} onClose={() => setDlg(null)}
         onApplied={collab.template && appliedPv ? () => setDlg("reconcile") : undefined} /> : null}
       {(dlg === "preview" || dlg === "reconcile") && collab.template && tplDef ? (
         <Modal open size="xl" onClose={() => setDlg(null)} title={<span className="inline-flex items-center gap-2"><Eye size={16} />{dlg === "reconcile" ? L("ผลหลังนำไปใช้", "After applying", "应用后结果") : L("พรีวิว ปัจจุบัน vs หลังแก้", "Preview: current vs after", "预览：当前 vs 修改后")} · {L(tplDef.th, tplDef.en, tplDef.zh)}</span>}>

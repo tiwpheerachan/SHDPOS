@@ -61,6 +61,7 @@ const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "film.manage": { th: "ตั้งค่างานติดฟิล์มรถ", en: "Car film setup", zh: "汽车贴膜设置" },
   "commission.manage": { th: "ตั้งค่าคอมมิชชัน", en: "Manage commission", zh: "管理佣金" },
   "commission.view": { th: "ดูรายงานค่าคอม", en: "View commission", zh: "查看佣金" },
+  "commission.self": { th: "ดูค่าคอมของตัวเอง (ค่าเริ่มต้นปิด)", en: "Own commission (off by default)", zh: "本人佣金（默认关闭）" },
   "tax.credit_note": { th: "ออกใบลดหนี้", en: "Issue credit note", zh: "开具红字发票" },
   "edc.manage": { th: "จัดการเครื่อง EDC", en: "Manage EDC", zh: "管理EDC" },
   "edc.mdr_manage": { th: "ตั้งอัตรา MDR", en: "Manage MDR", zh: "设置MDR" },

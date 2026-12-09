@@ -15,6 +15,7 @@ import type { BranchLite } from "@/lib/pricing/import-parse";
 import { brandsFor, costAccess } from "@/lib/server/sheet-preview";
 import { loadPriceTypes } from "@/lib/server/price-types";
 import type { Who } from "@/lib/server/sheet-templates";
+import { commissionCtx } from "@/lib/server/commission";
 
 const NONE = "00000000-0000-0000-0000-000000000000";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,7 +28,9 @@ export type LintIssueOut = Omit<LintIssue, "fixes"> & { fixes?: { label: T3; ops
 export type LintOut = { fp: string; sheet: string; issues: LintIssueOut[]; counts: { error: number; warn: number; info: number }; rows: number; truncated: boolean };
 
 /** บริบทการตรวจ (สินค้า/สาขา/กฎราคา/รายการแบรนด์-หมวด-ชื่อโปร) ตามสิทธิ์ผู้ใช้ */
-export async function lintContext(sb: SupabaseClient, w: Who, t: SheetTemplate): Promise<LintCtx> {
+export async function lintContext(sb: SupabaseClient, w: Who, t: SheetTemplate, sheet?: { wb: Workbook; b: TemplateBinding }): Promise<LintCtx> {
+  // แม่แบบค่าคอม: ตัวตรวจใช้เฉพาะบริบทค่าคอม (ไม่ใช้แคตตาล็อก/บาร์โค้ดทั่วไป) · มีชีต = โหลดเฉพาะสินค้าที่ชีตอ้าง · จำผลต่อคำขอ (พรีวิวใช้ชุดเดียวกัน)
+  if (t.id === "commission") return { today: bkkToday(), products: [], be: true, commission: await commissionCtx(sb, w, sheet ? { wb: sheet.wb, t, b: sheet.b } : undefined) };
   await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง → ตัวอ่าน enum รู้จัก
   const brands = t.id === "stock_count" || t.id === "campaign_sku" ? null : await brandsFor(w, t.id === "cost" ? "report.cost" : "sales.view");
   const cost = await costAccess(w);
@@ -69,6 +72,6 @@ export async function lintContext(sb: SupabaseClient, w: Who, t: SheetTemplate):
 export async function lintSheet(sb: SupabaseClient, w: Who, t: SheetTemplate, b: TemplateBinding, wb: Workbook, ctx0?: LintCtx, cap = 1500): Promise<LintOut> {
   const ctx = ctx0 ?? (await lintContext(sb, w, t));
   const res = lintTemplate(wb, t, b, ctx);
-  const issues: LintIssueOut[] = res.issues.slice(0, cap).map((i) => ({ ...i, fixes: i.fixes?.map((f) => ({ label: f.label, ops: fixOps(wb, b.sheet, f) })).filter((f) => f.ops.length) }));
+  const issues: LintIssueOut[] = res.issues.slice(0, cap).map((i) => ({ ...i, fixes: i.fixes?.map((f) => ({ label: f.label, ops: fixOps(wb, i.sheet ?? b.sheet, f) })).filter((f) => f.ops.length) }));
   return { fp: templateFingerprint(wb, t, b), sheet: b.sheet, issues, counts: res.counts, rows: res.rows, truncated: res.issues.length > cap };
 }

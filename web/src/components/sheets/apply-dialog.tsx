@@ -10,7 +10,7 @@ import { AlertTriangle, ArrowRight, Check, CircleDollarSign, Loader2, Tags, Uplo
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, Modal, Select } from "@/components/ui";
 import { useSession } from "@/lib/store/session";
-import { can } from "@/lib/permissions";
+import { can, canAnyBrand } from "@/lib/permissions";
 import { Engine, FErr, formatValue } from "@/lib/sheets/formula";
 import { colName, dateFromSerial, extent, type Workbook } from "@/lib/sheets/model";
 import { HEADERS, type ColKey } from "@/lib/pricing/import-parse";
@@ -19,6 +19,7 @@ import { formatInt, formatTHB } from "@/lib/money";
 import { useToast } from "@/components/toast-host";
 import { resolveTemplate, templateColumnMap, templateRecords, type TemplateBinding } from "@/lib/sheets/templates";
 import { priceTemplateGrid } from "@/lib/sheets/template-grid";
+import { CommissionApplyDialog } from "@/components/sheets/commission-apply";
 
 type Tpl = "price" | "cost";
 type Field = { key: string; th: string; en: string; zh: string; required?: boolean };
@@ -56,7 +57,12 @@ function detect(tpl: Tpl, heads: string[]): Record<string, number> {
 }
 
 /** initialTpl = ไฟล์ผูกแม่แบบราคา/ต้นทุน → เลือกปลายทาง + จับคู่คอลัมน์ให้ทันที (si = ชีตแม่แบบ) */
-export function ApplyDialog({ wb, si, sheetId, title, onClose, initialTpl, binding, onApplied }: { wb: Workbook; si: number; sheetId: string; title: string; onClose: () => void; initialTpl?: Tpl;
+/** แม่แบบแผนค่าคอม → นำไปใช้ผ่านเซิร์ฟเวอร์ (/api/admin/commission) · อื่น ๆ = ราคา/ต้นทุนตามเดิม */
+export function ApplyDialog(props: Parameters<typeof ApplyDialogBase>[0]) {
+  if (props.binding?.id === "commission") return <CommissionApplyDialog sheetId={props.sheetId} onClose={props.onClose} />;
+  return <ApplyDialogBase {...props} />;
+}
+function ApplyDialogBase({ wb, si, sheetId, title, onClose, initialTpl, binding, onApplied }: { wb: Workbook; si: number; sheetId: string; title: string; onClose: () => void; initialTpl?: Tpl;
   /** ไฟล์ผูกแม่แบบ → จับคอลัมน์ตามแม่แบบ (ไม่เดาจากหัวตาราง) · ราคาใช้ตารางเดียวกับพรีวิว (priceTemplateGrid) */ binding?: TemplateBinding | null;
   /** นำไปใช้สำเร็จ (ใช้เปิดผล "ตรงตามพรีวิว n/n") */ onApplied?: () => void }) {
   const boundT = binding ? resolveTemplate(binding) : null;
@@ -75,7 +81,7 @@ export function ApplyDialog({ wb, si, sheetId, title, onClose, initialTpl, bindi
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [costPv, setCostPv] = useState<(CostPreview & { issues: Issue[]; dupes: Issue[] }) | null>(null), [reason, setReason] = useState("");
   const [priceCtx, setPriceCtx] = useState<{ data: PData; grid: unknown[][] } | null>(null);
-  const permHint = tpl === "price" ? (can(employee, "price.list") || can(employee, "price.period")) : tpl === "cost" ? can(employee, "product.cost_manage") && can(employee, "report.cost") : true;
+  const permHint = tpl === "price" ? (canAnyBrand(employee, "price.list") || canAnyBrand(employee, "price.period")) : tpl === "cost" ? can(employee, "product.cost_manage") && can(employee, "report.cost") : true;
 
   // แถวข้อมูล (ใต้หัวตาราง) — ใช้ค่าที่คำนวณแล้ว (สูตรได้ผลลัพธ์)
   const rowsIdx = useMemo(() => { const out: number[] = []; for (let r = headerRow + 1; r < ex.rows; r++) out.push(r); return out; }, [headerRow, ex.rows]);

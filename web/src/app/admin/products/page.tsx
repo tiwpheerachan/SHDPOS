@@ -13,6 +13,7 @@ import { isLiveMode } from "@/lib/supabase/client";
 import { ProductsLegacy } from "@/components/admin/products-legacy";
 import { ProductReviewDrawer } from "@/components/admin/product-review-drawer";
 import { CommissionTab } from "@/components/admin/commission-tab";
+import { PriceSourceBar } from "@/components/admin/brand-settings";
 import { FilmSettingsTab } from "@/components/admin/film-settings-tab";
 import { Badge, Button, Drawer, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
@@ -56,6 +57,8 @@ function ProductsLive() {
   const sub: Sub = rawTab === "prices" ? "period" : rawTab === "history" ? "history" : rawSub === "period" || rawSub === "history" ? rawSub : "sheet";
   const setTab = (t: Tab, s?: Sub) => { const u = new URLSearchParams(sp.toString()); u.set("tab", t); if (s) u.set("sub", s); else u.delete("sub"); window.history.replaceState(null, "", `/admin/products?${u}`); }; // เปลี่ยน URL ในเครื่อง (Next 14.1+ อัปเดต useSearchParams) — ไม่วิ่งไปเซิร์ฟเวอร์
   // แท็บที่เคยเปิดแล้วไม่ถูกทำลาย (ซ่อนไว้) — สลับกลับมาเห็นทันที ไม่โหลดใหม่
+  // ค่าคอมย้ายไปกลุ่มยอดขาย (/admin/commission) — ลิงก์เดิม ?tab=commission พาไปที่ใหม่ (ยกเว้น &legacy=1 = กฎแบบเดิม 0082)
+  useEffect(() => { if (rawTab === "commission" && sp.get("legacy") !== "1") router.replace(`/admin/commission${sp.get("plan") ? `?plan=${encodeURIComponent(sp.get("plan")!)}` : ""}`); }, [rawTab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [seen, setSeen] = useState<Set<Tab>>(() => new Set([tab]));
   useEffect(() => { setSeen((x) => (x.has(tab) ? x : new Set([...x, tab]))); }, [tab]);
   const toast = useToast();
@@ -121,7 +124,7 @@ function ProductsLive() {
         <div data-guide="prod-more-tabs" className="ml-auto flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="text-muted mr-1">{L("เพิ่มเติม", "More", "更多")}:</span>
           <button onClick={() => setTab("stock")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "stock" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Warehouse size={13} />{L("สต๊อกสาขา", "Branch stock", "门店库存")}</button>
-          {data?.perms.commission || data?.perms.commission_view ? <button onClick={() => setTab("commission")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "commission" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Coins size={13} />{L("ค่าคอมมิชชัน", "Commission", "佣金")}</button> : null}
+          {/* ค่าคอม → เมนู ยอดขาย › ค่าคอมมิชชัน (/admin/commission) */}
           <button onClick={() => setTab("film")} className={`h-8 px-3 rounded-lg border inline-flex items-center gap-1.5 ${tab === "film" ? "border-ink bg-ink text-surface" : "border-line hover:border-ink/40"}`}><Car size={13} />{L("งานติดฟิล์ม", "Car film", "汽车贴膜")}</button>
         </div>
       </div>
@@ -132,7 +135,7 @@ function ProductsLive() {
       {!data && !err ? <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div> : null}
       {view && seen.has("products") ? <div className={tab === "products" ? "" : "hidden"}><CatalogTable brands={view.brands} posProducts={view.products} branches={view.branches} categories={view.categories} perms={{ list: view.perms.list, period: view.perms.period, review: view.perms.review, cost: view.perms.cost, bulk: view.perms.bulk, block: view.perms.block, hold: view.perms.hold, gift: view.perms.gift }}
         onSaved={() => void load()} onReload={load} onExport={(ids) => { setExportPicked(ids); setExportOpen(true); }} onImport={() => setImportOpen(true)} onSheet={(ids) => { setSheetIds(ids); setTab("pricing", "sheet"); }} /></div> : null}
-      {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PricingWorkspace
+      {view && seen.has("pricing") ? <div className={tab === "pricing" ? "space-y-3" : "hidden"}><PriceSourceBar brands={view.brands} /><PricingWorkspace
         sub={sub} onSub={(x) => setTab("pricing", x)}
         sheetView={<PriceSheet data={view} initialIds={sheetIds} initialDraft={sp.get("draft")} canEdit={view.perms.list || view.perms.period} doneSignal={sheetDone} onSubmit={(g) => { setSheetGrid(g); setImportOpen(true); }} />}
         periodView={<PeriodTab data={view} onEdit={(r) => setRuleDraft({ ...r, locked: r.scope === "sku" && r.product_ids?.length === 1 })} onChanged={load} />}

@@ -416,7 +416,7 @@ export const TABS: GuideTopic[] = [
     id: "tabs-products",
     group: "product",
     title: ["แท็บในหน้าสินค้าและราคา", "Products & pricing tabs", "商品与价格标签"],
-    summary: ["สินค้า · ตั้งราคา (ตาราง Excel / ราคาช่วงเวลา / ประวัติ) · เพิ่มเติม: สต๊อกสาขา ค่าคอมมิชชัน งานติดฟิล์ม", "Products · Pricing (sheet / period / history) · More: branch stock, commission, car film", "商品 · 定价（表格/时段/历史）· 更多：门店库存、佣金、贴膜"],
+    summary: ["สินค้า · ตั้งราคา (ตาราง Excel / ราคาช่วงเวลา / ประวัติ) · เพิ่มเติม: สต๊อกสาขา งานติดฟิล์ม (ค่าคอมย้ายไป ยอดขาย › ค่าคอมมิชชัน)", "Products · Pricing (sheet / period / history) · More: branch stock, car film (commission moved to Sales › Commission)", "商品 · 定价（表格/时段/历史）· 更多：门店库存、贴膜（佣金移至 销售 › 佣金）"],
     pages: ["/admin/products"],
     start: "/admin/products?tab=products",
     minutes: 6,

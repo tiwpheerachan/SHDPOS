@@ -6,7 +6,7 @@ import { useEffect, useState, Suspense } from "react";
 import { motion } from "framer-motion";
 import clsx from "clsx";
 import {
-  LayoutDashboard, TrendingUp, Users, Package, Boxes, ArrowLeftRight, ScanLine,
+  LayoutDashboard, TrendingUp, Coins, Users, Package, Boxes, ArrowLeftRight, ScanLine,
   ShieldCheck, ScrollText, Settings2, Store, Sun, Moon, Menu, X, Bell,
   Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
@@ -17,7 +17,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
 import { useSession } from "@/lib/store/session";
 import { LanguageMenu } from "@/components/i18n/auto-translate";
-import { ROLE_LABEL, can, visibleBranchIds, type PermissionKey } from "@/lib/permissions";
+import { ROLE_LABEL, can, canAnyOf, visibleBranchIds, type PermissionKey } from "@/lib/permissions";
 import { listAllTransfers, listBranches } from "@/lib/data/repo";
 import type { Transfer } from "@/lib/types";
 import { Avatar, LiveDot } from "@/components/ui";
@@ -31,7 +31,7 @@ import { BrandReveal } from "@/components/brand-reveal";
 
 // ทุกเมนูต้องมี perm (กฎ: ทุกฟีเจอร์ต้องติ๊กสิทธิ์ได้ในหน้า ผู้ใช้ & สิทธิ์) — ดู scripts/check-permissions.cjs
 //   เมนูที่เกี่ยวกันรวมเป็น "กลุ่ม" (hub): เมนูซ้ายแสดง 1 รายการ · เข้าไปแล้วมีแท็บย่อยด้านบน · หน้าเดิมยังอยู่ที่ลิงก์เดิม (สิทธิ์แยกรายหน้าเหมือนเดิม)
-type NavItem = { href: string; icon: typeof LayoutDashboard; key: string; perm: PermissionKey };
+type NavItem = { href: string; icon: typeof LayoutDashboard; key: string; /** สิทธิ์ข้อใดข้อหนึ่ง (รวมสิทธิ์ที่เปิดให้รายแบรนด์) */ perm: PermissionKey | PermissionKey[] };
 type NavHub = { hub: string; icon: typeof LayoutDashboard; children: NavItem[] };
 type NavEntry = NavItem | NavHub;
 type NavGroup = { section: string; items: NavEntry[] };
@@ -58,6 +58,7 @@ const NAV: NavGroup[] = [
       { hub: "salesHub", icon: TrendingUp, children: [
         { href: "/admin/sales", icon: TrendingUp, key: "sales", perm: "sales.view" },
         { href: "/admin/compare", icon: GitCompareArrows, key: "compare", perm: "report.compare" },
+        { href: "/admin/commission", icon: Coins, key: "commission", perm: ["commission.view", "commission.manage", "commission.self"] },
       ] },
       { hub: "promo", icon: Ticket, children: [
         { href: "/admin/campaigns", icon: Ticket, key: "campaigns", perm: "campaign.manage" },
@@ -220,6 +221,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     activity: L("บันทึกการแก้ไข", "Activity log", "操作日志"),
     shares: L("ลิงก์ที่แชร์", "Shared links", "共享链接"),
     compare: L("เปรียบเทียบ", "Compare", "对比"),
+    commission: L("ค่าคอมมิชชัน", "Commission", "佣金"),
     payments: L("รับชำระ / EDC", "Payments / EDC", "收款/EDC"),
     org: L("ผังสาขา", "Branch map", "门店地图"),
     finance: L("การเงิน", "Finance", "财务"),
@@ -247,7 +249,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     documents: t.cmd.secDocuments, control: t.cmd.secControl,
   };
 
-  const allowed = (n: NavItem) => !n.perm || !employee || can(employee, n.perm);
+  const allowed = (n: NavItem) => !n.perm || !employee || canAnyOf(employee, n.perm);
   // กรองตามสิทธิ์ · กลุ่มที่เหลือหน้าเดียวแสดงเป็นเมนูธรรมดา
   const groups = NAV.map((g) => ({
     ...g,

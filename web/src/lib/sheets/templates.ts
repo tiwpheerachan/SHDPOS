@@ -9,9 +9,10 @@ import { addr, colName, parseAddr, type Cell, type LookupSrc, type TypeDef, type
 import type { Guard, Op } from "./collab-ops";
 import { parseDateCell, parsePriceValue } from "../pricing/import-parse";
 import { customPriceTypes } from "../pricing/rules";
+import { COMMISSION_TEMPLATE } from "./commission-template";
 
 export type T3 = { th: string; en: string; zh: string };
-export type ColType = "sku" | "text" | "money" | "price_or_discount" | "int" | "number" | "percent" | "date" | "enum" | "bool" | "branch_list";
+export type ColType = "sku" | "text" | "money" | "price_or_discount" | "int" | "number" | "percent" | "date" | "enum" | "bool" | "branch_list" | "person" | "person_list" | "sku_list";
 /** ตัวเลือกของคอลัมน์ enum: v = ค่าที่ระบบเก็บจริง (เช่น monthly) · ป้าย 3 ภาษา — พิมพ์/เลือกได้ทั้งค่าและป้าย */
 export type TplOpt = T3 & { v: string };
 export type TplCol = T3 & {
@@ -49,7 +50,12 @@ export type SheetTemplate = T3 & {
   rowRules?: { id: string; msg: T3; test: (row: Record<string, unknown>) => boolean; level?: "error" | "warn" }[];
   tools: TplTools;
   /** ปลายทาง "นำไปใช้กับระบบ" (ใช้เส้นทางเดิม — แม่แบบไม่เขียนระบบเอง) · null = เก็บ/แชร์/ดาวน์โหลดเท่านั้น */
-  apply: { target: "price" | "cost"; route: string; perms: string[]; perm_mode: "any" | "all" } | null;
+  apply: { target: "price" | "cost" | "commission"; route: string; perms: string[]; perm_mode: "any" | "all" }
+    /** นำไปใช้ฝั่งเซิร์ฟเวอร์ (/api/admin/sheets/apply): พรีวิวสดซ้ำ → เรียกเส้นทางเดิมของระบบ (สิทธิ์/ตัวตรวจ/audit ของระบบนั้น) → บันทึกประวัติ + ย้อนได้ (ถ้าระบบรองรับ) */
+    | { target: "stock_count" | "campaign_sku" | "product_bulk"; route: string; perms: string[]; perm_mode: "any" | "all"; server: true }
+    /** แม่แบบค่าคอม (0154): นำไปใช้ผ่าน /api/admin/commission apply_sheet (ตรวจซ้ำ · สร้างแผนรุ่นใหม่ · ย้อนได้) */
+    | { target: "commission"; route: string; perms: string[]; perm_mode: "any" | "all" }
+    | null;
   /** ใครสร้างชีตจากแม่แบบนี้ได้ (นอกจาก sheet.use) — ใช้คีย์สิทธิ์เดิมของระบบปลายทาง · ตรวจซ้ำที่เซิร์ฟเวอร์ทุกครั้ง */
   access: { perms: string[]; mode: "any" | "all" };
   /** เติมข้อมูลตั้งต้นได้จากไหน: current = ค่าปัจจุบันในระบบ · count_run = รอบนับ · campaign = แคมเปญ · filter = ตัวกรองสินค้า */
@@ -57,7 +63,13 @@ export type SheetTemplate = T3 & {
   /** ระบบที่ข้อมูลชุดนี้เกี่ยวข้อง (แสดงในเมนูสร้างจากแม่แบบ) */
   system: T3;
   maxRows: number;
+  /** ชีตแม่แบบเพิ่มในไฟล์เดียวกัน (ล็อกหัวตารางเหมือนกัน · หาชีตจากชื่อ 3 ภาษา) — เช่น แผนค่าคอม: เป้าและขั้น · ส่วนแบ่ง */
+  parts?: TplPart[];
+  /** คอลัมน์หลักซ้ำได้ (เช่น รหัสแผนในชีตเป้า) */
+  keyDupOk?: boolean;
 };
+/** ชีตแม่แบบเพิ่ม (ส่วนของแม่แบบหลายชีต) */
+export type TplPart = T3 & { key: string; columns: TplCol[]; keyCol: string; keyDupOk?: boolean; maxRows: number; rowRules?: SheetTemplate["rowRules"] };
 /** การผูกแม่แบบของไฟล์: id + ชีต · v = รุ่นคอลัมน์ (ไม่มี = รุ่น 1) · src = ที่มาของข้อมูลตั้งต้น (รอบนับ/แคมเปญ) ใช้ในพรีวิว */
 export type TemplateBinding = { id: string; sheet: string; v?: number; src?: { run_id?: string; campaign_id?: string } };
 export type TplIssue = { sheet: string; cell: string; col: string | null; row: number; code: string; level: "error" | "warn"; msg: T3 };
@@ -137,24 +149,24 @@ export const TEMPLATES: SheetTemplate[] = [
   },
   {
     id: "stock_count", ...t3("ผลนับสต๊อก", "Stock count results", "盘点结果"),
-    desc: t3("ผลนับรายสินค้า (ยอดระบบ / นับได้ / SN) — ใช้ตรวจทานและแชร์ ส่วนการปรับยอดจริงทำในหน้านับสต๊อก", "Counted quantities per item — for review/sharing; actual adjustment stays in the count page", "按商品的盘点数量 — 用于核对与共享；实际调整仍在盘点页完成"),
+    desc: t3("กรอกจำนวนนับ / SN ในชีต → บันทึกเข้ารอบนับ (ผู้นับ = คุณ) และส่งตรวจได้ · การอนุมัติ/ปรับสต๊อกยังทำที่หน้านับสต๊อก", "Fill counted qty / SNs in the sheet → saved into the count session (counter = you), optionally submitted for review · approval/stock adjustment stays in the count screen", "在表格中填写实盘数量/序列号 → 保存到盘点（盘点人=您），可提交审核 · 审批/调整库存仍在盘点页"),
     headerRow: 0, keyCol: "sku", maxRows: 50_000, version: 1,
     columns: [
       { key: "sku", type: "sku", required: true, sys: "pos_count_lines.sku", ...t3("SKU", "SKU", "SKU") },
       { key: "name", type: "text", info: true, sys: "pos_count_lines.name", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
       { key: "system", type: "int", info: true, sys: "pos_count_lines.final_sys ?? sys2 ?? sys1 ?? snapshot_qty", ...t3("ยอดในระบบ", "System qty", "系统数量") },
-      { key: "counted", type: "int", min: 0, sys: "pos_count_lines.final_qty ?? count2 ?? count1 (เทียบเท่านั้น)", ...t3("นับได้", "Counted", "实盘数量") },
-      { key: "serial", type: "text", sys: "pos_count_lines.count1_sns (คั่นด้วย ,)", ...t3("SN", "Serial no.", "序列号") },
+      { key: "counted", type: "int", min: 0, sys: "pos_count_lines.count1 (นับซ้ำ = count2) ← /api/pos/count record (ว่าง = ไม่เปลี่ยน)", hint: t3("ว่าง = ไม่เปลี่ยน · สินค้ามี SN ใส่ SN แทน", "Blank = unchanged · SN items: list SNs instead", "留空=不变 · 序列号商品请填序列号"), ...t3("นับได้", "Counted", "实盘数量") },
+      { key: "serial", type: "text", sys: "pos_count_lines.count1_sns (นับซ้ำ = count2_sns) ← /api/pos/count record (คั่นด้วย ,)", hint: t3("สินค้ามี SN: ใส่ SN ทุกตัว คั่นด้วย , (จำนวน = จำนวน SN)", "SN items: list every SN, comma separated (qty = number of SNs)", "序列号商品：逗号分隔填写全部序列号"), ...t3("SN", "Serial no.", "序列号") },
       { key: "note", type: "text", sys: "— (หมายเหตุในชีต)", ...t3("หมายเหตุ", "Note", "备注") },
     ],
     tools: { ...BASE_TOOLS, insertRows: false, deleteRows: false },
-    apply: null,
-    access: { perms: ["inventory.count_plan", "inventory.count_approve"], mode: "any" }, prefill: "count_run",
-    system: t3("นับสต๊อก (ตรวจทานเท่านั้น)", "Stock counts (review only)", "盘点（仅核对）"),
+    apply: { target: "stock_count", route: "/api/pos/count", perms: ["inventory.count"], perm_mode: "all", server: true },
+    access: { perms: ["inventory.count", "inventory.count_plan", "inventory.count_approve"], mode: "any" }, prefill: "count_run",
+    system: t3("นับสต๊อก (บันทึกผลนับ · ส่งตรวจ — อนุมัติที่หน้านับ)", "Stock counts (save counts · submit — approve in the count screen)", "盘点（保存结果 · 提交 — 在盘点页审批）"),
   },
   {
     id: "campaign_sku", ...t3("สินค้าในแคมเปญ", "Campaign SKUs", "活动商品"),
-    desc: t3("รายการ SKU ร่วมแคมเปญ + ของแถม (กลุ่มเลือก 1 · ลำดับสำรอง) — ตรวจก่อนกรอกในหน้าแคมเปญ (ยังไม่นำเข้าอัตโนมัติ)", "Campaign SKUs + gifts (choice groups · backup order) — checked before entering in the campaign page (no auto-import yet)", "活动 SKU + 赠品（任选组 · 备选顺序）— 在活动页录入前核对"),
+    desc: t3("รายการ SKU ร่วมแคมเปญ + ของแถม (กลุ่มเลือก 1 · ลำดับสำรอง) → บันทึกเข้าแคมเปญผ่านตัวบันทึกแคมเปญเดิม · เอาออกต้องยืนยัน · ย้อนได้", "Campaign SKUs + gifts (choice groups · backup order) → saved into the campaign via the existing campaign save · removals need confirmation · revertible", "活动 SKU + 赠品（任选组 · 备选顺序）→ 通过原活动保存流程写入 · 移除需确认 · 可撤销"),
     headerRow: 0, keyCol: "sku", maxRows: 400, version: 2,
     columns: [
       { key: "sku", type: "sku", required: true, sys: "campaign_products.sku → product_id", ...t3("SKU", "SKU", "SKU") },
@@ -175,13 +187,13 @@ export const TEMPLATES: SheetTemplate[] = [
       { id: "group_len", msg: t3("ชื่อกลุ่มยาวเกิน 40 ตัวอักษร", "Group name over 40 characters", "组名超过 40 个字符"), test: (r) => typeof r.gift_group !== "string" || r.gift_group.trim().length <= 40 },
     ],
     tools: { ...BASE_TOOLS },
-    apply: null,
+    apply: { target: "campaign_sku", route: "/api/admin/campaigns", perms: ["campaign.manage", "admin.permission_manage"], perm_mode: "all", server: true },
     access: { perms: ["campaign.manage"], mode: "any" }, prefill: "campaign",
-    system: t3("แคมเปญ (ตรวจทานเท่านั้น)", "Campaigns (review only)", "活动（仅核对）"),
+    system: t3("แคมเปญ (สินค้าร่วมรายการ/ของแถม · ย้อนได้)", "Campaigns (eligible/gift products · revertible)", "活动（参与/赠品商品 · 可撤销）"),
   },
   {
     id: "product_bulk", ...t3("ข้อมูลสินค้าหลายรายการ", "Product bulk fields", "批量商品字段"),
-    desc: t3("ราคาขาย / แบรนด์ / หมวด / ต้องสแกน SN / เปิดขาย ราย SKU — ตรวจความพร้อมก่อน \"ตรวจและเปิดขายหลายรายการ\"", "Price / brand / category / serial tracking / on-sale per SKU — readiness review before bulk activation", "按 SKU 的售价/品牌/类别/序列号/上架 — 批量上架前核对"),
+    desc: t3("ราคาขาย / แบรนด์ / หมวด / ต้องสแกน SN / เปิดขาย ราย SKU → นำไปใช้ผ่าน \"ตรวจและเปิดขายหลายรายการ\" (ผลรายตัว · ย้อนได้)", "Price / brand / category / serial tracking / on-sale per SKU → applied via bulk review & activate (per-row result · revertible)", "按 SKU 的售价/品牌/类别/序列号/上架 → 通过批量审核上架应用（逐行结果 · 可撤销）"),
     headerRow: 0, keyCol: "sku", maxRows: 10_000, version: 2,
     columns: [
       { key: "sku", type: "sku", required: true, sys: "products.sku", ...t3("SKU", "SKU", "SKU") },
@@ -191,17 +203,20 @@ export const TEMPLATES: SheetTemplate[] = [
       { key: "brand", type: "text", src: "brand", sys: "products.brand_id ← ชื่อแบรนด์ (product-review/bulk)", ...t3("แบรนด์", "Brand", "品牌") },
       { key: "category", type: "text", src: "category", sys: "products.category_id ← ชื่อหมวด (product-review/bulk)", ...t3("หมวด", "Category", "类别") },
       { key: "track_serial", type: "bool", sys: "products.track_serial (pos_review_product · มีสต๊อก/SN แล้วเปลี่ยนไม่ได้)", ...t3("ต้องสแกน SN", "Track serial", "需扫序列号") },
-      { key: "activate", type: "bool", sys: "products.is_active ← product-review/bulk activate (ต้องมีราคา>0 · แบรนด์ · หมวด · VAT 7%)", ...t3("เปิดขาย", "On sale", "上架") },
+      { key: "activate", type: "bool", sys: "products.is_active ← product-review/bulk activate (ต้องมีราคา>0 · แบรนด์ · หมวด · VAT 7%) · ปิดขาย ← product-review", ...t3("เปิดขาย", "On sale", "上架") },
       { key: "unit_condition", type: "enum", info: true, opts: CONDITION_OPTS, sys: "products.unit_condition (มาจากคลังกลาง · หน้านี้ไม่เขียน)", ...t3("สภาพสินค้า", "Unit condition", "商品状态") },
     ],
     legacy: { 1: ["sku", "name", "price", "track_serial", "unit_condition"] },
     rowRules: [{ id: "price_pos", msg: t3("ราคาขายใหม่ต้องมากกว่า 0", "New price must be above 0", "新售价必须大于 0"), test: (r) => r.price == null || Number(r.price) > 0 }],
     tools: { ...BASE_TOOLS },
-    apply: null,
+    apply: { target: "product_bulk", route: "/api/admin/product-review/bulk", perms: ["product.bulk_activate", "admin.product_manage", "report.cost"], perm_mode: "all", server: true },
     access: { perms: ["product.bulk_activate", "admin.product_manage"], mode: "any" }, prefill: "filter",
-    system: t3("ข้อมูลสินค้า (ตรวจทานเท่านั้น)", "Product data (review only)", "商品资料（仅核对）"),
+    system: t3("ข้อมูลสินค้า (ตรวจและเปิดขายหลายรายการ · ย้อนได้)", "Product data (bulk review & activate · revertible)", "商品资料（批量审核上架 · 可撤销）"),
   },
 ];
+/** แม่แบบที่นำไปใช้ผ่านเซิร์ฟเวอร์ (/api/admin/sheets/apply) — ไม่ใช่ ImportPricesModal/ต้นทุน */
+export const serverApply = (t: SheetTemplate | null | undefined): boolean => !!t?.apply && "server" in t.apply && t.apply.server === true;
+TEMPLATES.push(COMMISSION_TEMPLATE);
 /** ผู้ใช้คนนี้สร้างชีตจากแม่แบบนี้ได้ไหม (has = ตัวตรวจสิทธิ์ของฝั่งที่เรียก: can() ในเบราว์เซอร์ / hasPerm() ที่เซิร์ฟเวอร์) */
 export const templateAllowed = (t: SheetTemplate, has: (k: string) => boolean) => (t.access.mode === "all" ? t.access.perms.every(has) : t.access.perms.some(has));
 export const templateById = (id: string | null | undefined) => TEMPLATES.find((t) => t.id === id) ?? null;
@@ -250,7 +265,9 @@ export function templateTypeDefs(t: SheetTemplate, lang: keyof T3 = "th"): Recor
   const idx = (k: string) => t.columns.findIndex((c) => c.key === k);
   t.columns.forEach((c, i) => {
     let d: TypeDef | null = null;
-    if (c.type === "sku") { const n = idx("name"); d = { t: "product", ...(n >= 0 ? { fill: n } : {}) }; }
+    if (c.type === "person" || c.type === "person_list") d = { t: "person" };
+    else if (c.type === "sku_list") d = { t: "product", many: true };
+    else if (c.type === "sku") { const n = idx("name"); d = { t: "product", ...(n >= 0 ? { fill: n } : {}) }; }
     else if (c.info) {
       if (c.type === "money") d = { t: "money", ro: true };
       else if (c.type === "int" || c.type === "number") d = { t: "number", ...(c.type === "int" ? { int: true } : {}), ro: true };
@@ -288,6 +305,7 @@ export function templateSheetWithRows(t: SheetTemplate, rows: Record<string, unk
   for (let i = 0; i < max; i++) t.columns.forEach((c, ci) => {
     let v = rows[i][c.key];
     if (v == null || v === "") return;
+    if ((c.type === "person" || c.type === "person_list") && Array.isArray(v)) { const ppl = (v as { k: string; n: string }[]).filter((p) => p && p.k && p.n).slice(0, 20); if (ppl.length) sh.cells[addr(t.headerRow + 1 + i, ci)] = { v: ppl.map((p) => p.n).join(", "), ppl }; return; }
     if (c.opts) v = optLabel(c, v, lang);
     sh.cells[addr(t.headerRow + 1 + i, ci)] = { v: typeof v === "number" || typeof v === "boolean" ? v : String(v), ...(c.info ? { st: { fc: "#6b7280" } } : {}) };
   });
@@ -306,7 +324,13 @@ export function readTplValue(col: TplCol, c: Cell | undefined | null): { value: 
   const v = c!.v;
   const s = typeof v === "string" ? v.trim() : v;
   switch (col.type) {
-    case "sku": case "text": case "branch_list": return { value: String(s) };
+    case "sku": case "text": case "branch_list": case "sku_list": return { value: String(s) };
+    case "person": case "person_list": {
+      // ช่องบุคคล (@ เลือกคน) → [{k, n}] · พิมพ์ชื่อเอง (ยังไม่ผูกคน) → ข้อความ (ตัวตรวจเตือน/เซิร์ฟเวอร์หาคนจากชื่อ)
+      const ppl = (c!.ppl ?? []).filter((p) => p.k && p.n).map((p) => ({ k: p.k, n: p.n }));
+      if (ppl.length) return { value: col.type === "person" ? ppl.slice(0, 1) : ppl };
+      return { value: String(s) };
+    }
     case "money": case "number": case "int": case "percent": {
       const n = typeof s === "number" ? s : Number(String(s).replace(/[,\s฿%]|บาท/g, ""));
       if (!Number.isFinite(n)) return { error: L3(`"${String(s).slice(0, 30)}" ไม่ใช่ตัวเลข`, `"${String(s).slice(0, 30)}" is not a number`, `"${String(s).slice(0, 30)}" 不是数字`) };
@@ -349,6 +373,7 @@ export function readTplValue(col: TplCol, c: Cell | undefined | null): { value: 
 export type ValidateCtx = { skuExists?: (sku: string) => boolean | undefined; maxIssues?: number };
 /** ตรวจทั้งชีตตามแม่แบบ → รายช่องที่ผิด (error = ห้ามนำไปใช้/ห้ามบันทึกเพิ่ม · warn = เตือน) */
 export function validateAgainstTemplate(wb: Workbook, t: SheetTemplate, b: TemplateBinding, ctx: ValidateCtx = {}): { issues: TplIssue[]; rows: number; structureOk: boolean } {
+  if (t.parts?.length) return validateParts(wb, t, b, ctx);
   const out: TplIssue[] = [];
   const max = ctx.maxIssues ?? 2000;
   const sh = wb.sheets.find((s) => s.name === b.sheet);
@@ -383,9 +408,9 @@ export function validateAgainstTemplate(wb: Workbook, t: SheetTemplate, b: Templ
     if (typeof key === "string" && key) {
       const kk = key.trim().toUpperCase();
       const prev = keySeen.get(kk);
-      if (prev != null && t.id !== "stock_count" && t.id !== "campaign_sku") push({ cell: addr(r, keyIdx), col: t.keyCol, row: r, code: "duplicate", level: "error", msg: L3(`ซ้ำกับแถว ${prev + 1}`, `Duplicate of row ${prev + 1}`, `与第 ${prev + 1} 行重复`) });
+      if (prev != null && t.id !== "stock_count" && t.id !== "campaign_sku" && !t.keyDupOk) push({ cell: addr(r, keyIdx), col: t.keyCol, row: r, code: "duplicate", level: "error", msg: L3(`ซ้ำกับแถว ${prev + 1}`, `Duplicate of row ${prev + 1}`, `与第 ${prev + 1} 行重复`) });
       else keySeen.set(kk, r);
-      if (ctx.skuExists && ctx.skuExists(key.trim()) === false) push({ cell: addr(r, keyIdx), col: t.keyCol, row: r, code: "sku_unknown", level: "warn", msg: L3(`ไม่พบ SKU "${key}" ในระบบ`, `SKU "${key}" not found`, `系统中找不到 SKU "${key}"`) });
+      if (ctx.skuExists && t.columns[keyIdx]?.type === "sku" && ctx.skuExists(key.trim()) === false) push({ cell: addr(r, keyIdx), col: t.keyCol, row: r, code: "sku_unknown", level: "warn", msg: L3(`ไม่พบ SKU "${key}" ในระบบ`, `SKU "${key}" not found`, `系统中找不到 SKU "${key}"`) });
     }
     for (const rule of t.rowRules ?? []) if (!rule.test(rec)) push({ cell: addr(r, 0), col: null, row: r, code: `rule:${rule.id}`, level: rule.level ?? "error", msg: rule.msg });
   }
@@ -395,6 +420,7 @@ export function validateAgainstTemplate(wb: Workbook, t: SheetTemplate, b: Templ
 export function templateKeys(wb: Workbook, t: SheetTemplate, b: TemplateBinding): string[] {
   const sh = wb.sheets.find((s) => s.name === b.sheet); if (!sh) return [];
   const ci = t.columns.findIndex((c) => c.key === t.keyCol);
+  if (t.columns[ci]?.type !== "sku") return [];
   const out = new Set<string>();
   for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.c === ci && p.r > t.headerRow && typeof c.v === "string" && c.v.trim()) out.add(c.v.trim()); }
   return [...out];
@@ -402,6 +428,7 @@ export function templateKeys(wb: Workbook, t: SheetTemplate, b: TemplateBinding)
 
 // ── กติกาสำหรับคำสั่งแก้ (ตรวจที่เซิร์ฟเวอร์ใน /api/admin/sheets/ops และฝั่งตัวแก้เพื่อปิดปุ่ม) ──
 export function templateGuard(t: SheetTemplate, b: TemplateBinding): Guard {
+  if (t.parts?.length) return partsGuard(t, b);
   const isTpl = (s: string) => s.toLowerCase() === b.sheet.toLowerCase();
   const width = t.columns.length;
   return (op: Op, wb: Workbook) => {
@@ -467,6 +494,7 @@ export function templateRecords(wb: Workbook, t: SheetTemplate, b: TemplateBindi
 }
 /** ลายนิ้วมือของข้อมูลในคอลัมน์แม่แบบ (เบราว์เซอร์ = เซิร์ฟเวอร์) — พรีวิว "สด" เมื่อเท่ากับข้อมูลตอนนี้ */
 export function templateFingerprint(wb: Workbook, t: SheetTemplate, b: TemplateBinding): string {
+  if (t.parts?.length) return templateSheetsOf(wb, t, b).map((x) => templateFingerprint(wb, x.t, x.b)).join("+");
   const sh = wb.sheets.find((s) => s.name === b.sheet); if (!sh) return "none";
   const parts: string[] = [];
   for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c)) parts.push(`${k}=${c.f ? `=${c.f}` : JSON.stringify(c.v)}`); }
@@ -478,3 +506,45 @@ export function templateFingerprint(wb: Workbook, t: SheetTemplate, b: TemplateB
 }
 /** ตำแหน่งคอลัมน์ตามคีย์ (ชีตที่ผูกแม่แบบ) */
 export const templateColumnMap = (t: SheetTemplate) => Object.fromEntries(t.columns.map((c, i) => [c.key, i])) as Record<string, number>;
+
+// ── แม่แบบหลายชีต (parts) — ชีตหลัก = binding.sheet · ชีตเพิ่มหาจากชื่อ 3 ภาษา ─────────────────
+/** แม่แบบของชีตเพิ่ม (ใช้ตัวตรวจ/ตัวกันแก้/ลายนิ้วมือเดิมได้ทุกตัว) */
+export function partTemplate(t: SheetTemplate, p: TplPart): SheetTemplate {
+  return { ...t, th: p.th, en: p.en, zh: p.zh, columns: p.columns, keyCol: p.keyCol, keyDupOk: p.keyDupOk, maxRows: p.maxRows, rowRules: p.rowRules, parts: undefined, legacy: undefined, legacyCols: undefined };
+}
+/** ชื่อชีตของส่วนในไฟล์นี้ (ตามชื่อ 3 ภาษา) · ไม่พบ = ชื่อตามภาษาของชีตหลัก */
+export function partSheetName(wb: Workbook | null | undefined, t: SheetTemplate, b: TemplateBinding, p: TplPart): string {
+  const names = [p.th, p.en, p.zh].map((x) => x.toLowerCase());
+  const hit = wb?.sheets.find((s) => names.includes(s.name.toLowerCase()));
+  if (hit) return hit.name;
+  const lang: keyof T3 = b.sheet === t.en ? "en" : b.sheet === t.zh ? "zh" : "th";
+  return p[lang];
+}
+/** ทุกชีตของแม่แบบ: [หลัก, ...ส่วน] พร้อมแม่แบบ/binding ของแต่ละชีต */
+export function templateSheetsOf(wb: Workbook | null | undefined, t: SheetTemplate, b: TemplateBinding): { t: SheetTemplate; b: TemplateBinding; part: string | null }[] {
+  const main = { t: { ...t, parts: undefined }, b, part: null as string | null };
+  return [main, ...(t.parts ?? []).map((p) => ({ t: partTemplate(t, p), b: { ...b, sheet: partSheetName(wb, t, b, p) }, part: p.key }))];
+}
+/** แม่แบบของชีตชื่อนี้ (หลักหรือส่วน) · ไม่ใช่ชีตแม่แบบ = null */
+export function templateForSheet(wb: Workbook | null | undefined, t: SheetTemplate | null | undefined, b: TemplateBinding | null | undefined, sheet: string): { t: SheetTemplate; b: TemplateBinding; part: string | null } | null {
+  if (!t || !b) return null;
+  return templateSheetsOf(wb, t, b).find((x) => x.b.sheet.toLowerCase() === sheet.toLowerCase()) ?? null;
+}
+function validateParts(wb: Workbook, t: SheetTemplate, b: TemplateBinding, ctx: ValidateCtx) {
+  const out: TplIssue[] = []; let rows = 0, structureOk = true;
+  for (const x of templateSheetsOf(wb, t, b)) {
+    const v = validateAgainstTemplate(wb, x.t, x.b, ctx);
+    out.push(...v.issues); if (x.part == null) rows = v.rows; if (!v.structureOk) structureOk = false;
+  }
+  return { issues: out, rows, structureOk };
+}
+function partsGuard(t: SheetTemplate, b: TemplateBinding): Guard {
+  return (op: Op, wb: Workbook) => {
+    for (const x of templateSheetsOf(wb, t, b)) { const why = templateGuard(x.t, x.b)(op, wb); if (why) return why; }
+    return null;
+  };
+}
+/** ชีตเพิ่มพร้อมข้อมูล (สร้างไฟล์จากแม่แบบหลายชีต) — rows ตามคีย์ของส่วน */
+export function templatePartSheets(t: SheetTemplate, partRows: Record<string, Record<string, unknown>[]> = {}, lang: keyof T3 = "th") {
+  return (t.parts ?? []).map((p) => templateSheetWithRows(partTemplate(t, p), partRows[p.key] ?? [], lang).sheet);
+}

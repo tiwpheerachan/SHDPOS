@@ -1,5 +1,6 @@
 // =====================================================================
 // สร้างชีตจากแม่แบบ — ฝั่งเซิร์ฟเวอร์: ใครสร้างแม่แบบไหนได้ · แหล่งข้อมูลตั้งต้น (รอบนับ/แคมเปญ/แบรนด์) · เติมข้อมูลตั้งต้น
+//   รอบนับที่ยังไม่เริ่ม: เริ่ม/รับงานผ่าน /api/pos/count-runs {start} (ext.startRun) เมื่อผู้ใช้ติ๊กเริ่มเอง — สิทธิ์ inventory.count + สาขา
 //   ตรวจสิทธิ์ทุกครั้งด้วยคีย์เดิมของระบบปลายทาง (TEMPLATES[].access) + สิทธิ์รายแบรนด์ (aclFor) + ขอบเขตสาขา
 //   ต้นทุน: ต้องมี report.cost + product.cost_manage · แบรนด์ = ACL report.cost ∩ ขอบเขตแบรนด์ · ซ่อนคอลัมน์ต้นทุน (field_access.pricing) = ไม่เติมให้
 //   ถูกจำกัดแบรนด์ → ไม่เห็นสินค้าที่ไม่มีแบรนด์ (ตรงกับ /api/admin/catalog)
@@ -63,8 +64,11 @@ export async function templateSources(sb: SupabaseClient, w: Who, t: SheetTempla
   if (t.prefill === "count_run") {
     const vb = await visibleBranchIds(w.authz), today = bkkToday();
     const runs = await loadRuns(sb, { branchIds: vb ?? undefined, from: dayStr(dayNum(today) - 45), to: today });
-    return { runs: runs.filter((r) => r.session_id).sort((a, b) => b.run_date.localeCompare(a.run_date)).slice(0, 200)
-      .map((r) => ({ id: r.id, plan_name: r.plan_name, branch_name: r.branch_name, run_date: r.run_date, phase: r.phase, count_no: r.count_no, lines: r.progress?.total ?? null })) };
+    // รอบที่ยังไม่เริ่ม (ถึงเวลาแล้ว/ก่อนเวลา ≤ 12 ชม.) → "เริ่มรอบนับ" ได้ถ้ามีสิทธิ์นับสาขานั้น (inventory.count + ผูกพนักงาน · ตรงกับ /api/pos/count-runs start)
+    const canStart = !!w.authz.employee_id && hasPerm(w.email, w.authz, "inventory.count"), soon = Date.now() + 12 * 3600_000;
+    const startable = (r: (typeof runs)[number]) => canStart && !r.session_id && (r.phase === "open" || r.phase === "overdue" || (r.phase === "upcoming" && Date.parse(r.starts_at) <= soon));
+    return { can_start: canStart, runs: runs.filter((r) => r.session_id || startable(r)).sort((a, b) => b.run_date.localeCompare(a.run_date)).slice(0, 200)
+      .map((r) => ({ id: r.id, plan_name: r.plan_name, branch_name: r.branch_name, run_date: r.run_date, phase: r.phase, count_no: r.count_no, lines: r.progress?.total ?? null, startable: !r.session_id, kind_allowed: r.kind_allowed, blind: r.blind, mode: r.mode })) };
   }
   if (t.prefill === "campaign") {
     const scope = visibleBrandIds(w.authz);
@@ -72,6 +76,14 @@ export async function templateSources(sb: SupabaseClient, w: Who, t: SheetTempla
     if (r.error) throw Error(r.error.message);
     const ok = (b: string[] | null) => scope === null || !b?.length || b.some((x) => scope.includes(x));
     return { campaigns: (r.data ?? []).filter((c) => ok(c.brand_ids as string[] | null)).map((c) => ({ id: c.id, name: c.name, code: c.code, starts_at: c.starts_at, ends_at: c.ends_at, active: c.active })) };
+  }
+  if (t.id === "commission") {
+    // แผนค่าคอม: แผนปัจจุบันตามแบรนด์ที่เห็น (เลือกแผน / ทั้งแบรนด์)
+    const { currentPlans, commissionBrands } = await import("@/lib/server/commission");
+    const [plans, cb] = await Promise.all([currentPlans(sb, w), commissionBrands(w)]);
+    let qb = sb.from("brands").select("id,name").order("name").limit(500);
+    if (cb !== null) qb = qb.in("id", cb.length ? cb : [NONE]);
+    return { brands: (await qb).data ?? [], plans: plans.filter((p) => p.status !== "cancelled").map((p) => ({ code: p.code, name: p.name, version: p.version, status: p.status, brand_id: p.brand_id, starts_at: p.starts_at })) };
   }
   // ราคา/ต้นทุน/ข้อมูลสินค้า → แบรนด์ที่เลือกกรองได้
   const brands = await brandsFor(w, t.id === "cost" ? "report.cost" : "sales.view");
@@ -82,9 +94,12 @@ export async function templateSources(sb: SupabaseClient, w: Who, t: SheetTempla
 }
 
 /** เติมข้อมูลตั้งต้น → { rows (คีย์ตามคอลัมน์แม่แบบ), title } — ไม่เคยส่งค่าที่ผู้ใช้ไม่มีสิทธิ์เห็น */
-export async function templateRows(sb: SupabaseClient, w: Who, t: SheetTemplate, prefill: Record<string, unknown>, lang: Lang): Promise<{ rows: Record<string, unknown>[]; title: string | null }> {
+/** ext.startRun = เริ่มรอบนับตามตาราง (รับงาน) ผ่านเส้นทางเดิม POST /api/pos/count-runs {start} — ผู้เรียก (route) ส่งให้ */
+export type TemplateRowsExt = { startRun?: (runId: string, kind: "qty" | "sn" | null) => Promise<void> };
+export async function templateRows(sb: SupabaseClient, w: Who, t: SheetTemplate, prefill: Record<string, unknown>, lang: Lang, ext: TemplateRowsExt = {}): Promise<{ rows: Record<string, unknown>[]; title: string | null; /** แม่แบบหลายชีต: แถวของชีตเพิ่มตามคีย์ส่วน */ parts?: Record<string, Record<string, unknown>[]> }> {
   const mode = String(prefill.mode ?? "blank");
   if (mode === "blank") return { rows: [], title: null };
+  if (t.id === "commission" && mode === "current") return commissionRows(sb, w, prefill, lang);
   const L = (th: string, en: string, zh: string) => (lang === "en" ? en : lang === "zh" ? zh : th);
   const brandOpt = typeof prefill.brand_id === "string" && UUID.test(prefill.brand_id) ? prefill.brand_id : undefined;
 
@@ -112,9 +127,19 @@ export async function templateRows(sb: SupabaseClient, w: Who, t: SheetTemplate,
     const vb = await visibleBranchIds(w.authz);
     if (vb !== null && !vb.includes(br)) throw new PosError("รอบนี้อยู่นอกสาขาที่คุณดูแล", 403);
     // Blind count: ยอดระบบ/ผลนับถูกซ่อนตามกฎเดิมของหน้านับ (loadRunDetail)
-    const d = await loadRunDetail(sb, runId, { actorId: w.authz.employee_id ?? null, canApprove: hasPerm(w.email, w.authz, "inventory.count_approve") });
+    const viewer = { actorId: w.authz.employee_id ?? null, canApprove: hasPerm(w.email, w.authz, "inventory.count_approve") };
+    let d = await loadRunDetail(sb, runId, viewer);
     if (!d) throw new PosError("ไม่พบรอบนับ", 404);
-    if (!d.lines.length) throw new PosError("รอบนี้ยังไม่มีรายการสินค้า (ยังไม่เริ่มนับ)");
+    // ยังไม่มีใครเริ่ม → เริ่ม/รับงานก่อน (เส้นทางเดิมตรวจสิทธิ์นับ + สาขา + เวลา + ชนิดการนับ)
+    if (!d.run.session_id && prefill.start === true) {
+      if (!ext.startRun) throw new PosError("เริ่มรอบนับจากที่นี่ไม่ได้");
+      const kind = prefill.kind === "qty" || prefill.kind === "sn" ? prefill.kind : null;
+      if (d.run.kind_allowed === "choose" && !kind) throw new PosError("เลือกวิธีนับก่อน (นับแบบกล่อง หรือ นับแบบ SN)");
+      await ext.startRun(runId, kind);
+      d = await loadRunDetail(sb, runId, viewer);
+      if (!d) throw new PosError("ไม่พบรอบนับ", 404);
+    }
+    if (!d.lines.length) throw new PosError(d.run.session_id ? "รอบนี้ไม่มีรายการสินค้า" : "รอบนี้ยังไม่เริ่มนับ — ติ๊ก “เริ่มรอบนับ (รับงาน)” หรือเริ่มที่หน้านับ");
     const rows = d.lines.map((l) => ({
       sku: l.sku, name: l.name, system: l.sys, counted: l.counted,
       note: l.skipped ? `${L("ข้าม", "Skipped", "跳过")}${l.skip_reason ? `: ${l.skip_reason}` : ""}` : l.needs_recount ? L("ต้องนับซ้ำ", "Needs recount", "需复盘") : null,
@@ -157,4 +182,48 @@ export async function templateRows(sb: SupabaseClient, w: Who, t: SheetTemplate,
     return { rows, title: L("ข้อมูลสินค้าหลายรายการ", "Product bulk fields", "批量商品字段") };
   }
   throw new PosError("แม่แบบนี้เติมข้อมูลแบบนี้ไม่ได้");
+}
+
+/** แผนค่าคอมในระบบ → แถวของ 3 ชีต (เลือกแผนด้วย code · หรือทุกแผนของแบรนด์) — ตามแบรนด์ที่เห็นเท่านั้น */
+async function commissionRows(sb: SupabaseClient, w: Who, prefill: Record<string, unknown>, lang: Lang) {
+  const { currentPlans } = await import("@/lib/server/commission");
+  const { planToRows } = await import("@/lib/commission/sheet");
+  const code = typeof prefill.code === "string" ? prefill.code.trim().slice(0, 40) : "";
+  const brand = typeof prefill.brand_id === "string" && UUID.test(prefill.brand_id) ? prefill.brand_id : undefined;
+  const plans = (await currentPlans(sb, w, { code: code || undefined, brand })).filter((p) => code || p.status !== "cancelled");
+  if (code && !plans.length) throw new PosError("ไม่พบแผน หรือแผนอยู่นอกแบรนด์ที่คุณเห็น", 404);
+  if (!code && brand && !plans.length) return commissionStarter(sb, w, brand, lang); // แบรนด์ที่ยังไม่มีแผน → แผนตั้งต้น 1 แผน (กรอกต่อได้เลย)
+  const ids = { b: [...new Set(plans.map((p) => p.brand_id).filter(Boolean))] as string[], c: [...new Set(plans.flatMap((p) => p.lines.map((l) => l.category_id)).filter(Boolean))] as string[], p: [...new Set(plans.flatMap((p) => p.lines.flatMap((l) => l.product_ids)))], br: [...new Set(plans.flatMap((p) => [...p.branch_ids, ...p.lines.flatMap((l) => l.branch_ids)]))] };
+  const [bn, cn, pn, brn] = await Promise.all([
+    ids.b.length ? sb.from("brands").select("id,name").in("id", ids.b) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    ids.c.length ? sb.from("categories").select("id,name_th").in("id", ids.c) : Promise.resolve({ data: [] as { id: string; name_th: string }[] }),
+    ids.p.length ? sb.from("products").select("id,sku").in("id", ids.p.slice(0, 2000)) : Promise.resolve({ data: [] as { id: string; sku: string }[] }),
+    ids.br.length ? sb.from("branches").select("id,code").in("id", ids.br) : Promise.resolve({ data: [] as { id: string; code: string }[] }),
+  ]);
+  const m = <T extends { id: string }>(rows: T[] | null, k: keyof T) => new Map((rows ?? []).map((x) => [x.id, String(x[k])]));
+  const B = m(bn.data, "name"), C = m(cn.data, "name_th"), P = m(pn.data, "sku"), BR = m(brn.data, "code");
+  const r = planToRows(plans, { brand: (id) => (id ? B.get(id) ?? "" : ""), category: (id) => (id ? C.get(id) ?? "" : ""), sku: (id) => P.get(id) ?? id, branch: (id) => BR.get(id) ?? id });
+  const L = (th: string, en: string, zh: string) => (lang === "en" ? en : lang === "zh" ? zh : th);
+  return { rows: r.P, parts: { targets: r.T, splits: r.S }, title: code && plans[0] ? `${L("แผนค่าคอม", "Commission plan", "佣金计划")} · ${plans[0].code} ${plans[0].name}` : L("แผนค่าคอมมิชชัน", "Commission plans", "佣金计划") };
+}
+
+/** แผนตั้งต้นของแบรนด์ที่ยังไม่มีแผน (ปุ่ม "ตั้งค่าคอมแบรนด์นี้") — ร่าง · รายเดือนเริ่มต้นเดือนนี้ · ผู้รับผิดชอบ = ผู้สร้าง · รายการ "ทั้งแบรนด์" 1% · คนขาย 100%
+ *  ตรวจสิทธิ์แบรนด์เหมือนแผนจริง (แบรนด์ที่เห็นแผนค่าคอม) */
+async function commissionStarter(sb: SupabaseClient, w: Who, brand: string, lang: Lang) {
+  const { commissionBrands } = await import("@/lib/server/commission");
+  const cb = await commissionBrands(w);
+  if (cb !== null && !cb.includes(brand)) throw new PosError("แบรนด์นี้อยู่นอกสิทธิ์ของคุณ", 403);
+  const [b, me] = await Promise.all([
+    sb.from("brands").select("id,name").eq("id", brand).maybeSingle(),
+    sb.from("employees").select("first_name,last_name,nickname").ilike("email", w.email.replace(/[\\%_]/g, (c) => `\\${c}`)).maybeSingle(),
+  ]);
+  if (!b.data) throw new PosError("ไม่พบแบรนด์", 404);
+  const L = (th: string, en: string, zh: string) => (lang === "en" ? en : lang === "zh" ? zh : th);
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), start = `${today.slice(0, 8)}01`;
+  const code = `${String(b.data.name).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "PLAN"}-${start.slice(2, 4)}${start.slice(5, 7)}`;
+  const nm = me.data ? (String(me.data.nickname ?? "").trim() || [me.data.first_name, me.data.last_name].filter(Boolean).join(" ")) : "";
+  const P = [{ code, name: `${b.data.name} ${start.slice(0, 7)}`, brand: b.data.name, period: "monthly", start, status: "draft", owner: [{ k: w.email.toLowerCase(), n: nm || w.email }], legacy: true }];
+  const T = [{ plan: code, line: L("ทั้งแบรนด์", "Whole brand", "全品牌"), scope: "brand", metric: "sales", credit: "seller", pay: "percent", t1_min: 0, t1_rate: 1 }];
+  const S = [{ plan: code, role: "seller", share: "pool_pct", value: 100, stake: L("คนขายหน้าร้าน", "Store sellers", "门店销售") }];
+  return { rows: P, parts: { targets: T, splits: S }, title: `${L("แผนค่าคอม", "Commission plan", "佣金计划")} · ${b.data.name}` };
 }

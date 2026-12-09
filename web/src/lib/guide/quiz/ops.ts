@@ -1273,15 +1273,26 @@ export const BANK: QuizBank = {
       explain: ["พรีวิวจำลองด้วยตัวคิดราคาเดียวกับหน้าร้าน — กฎที่เริ่มทีหลัง (ระดับ SKU) ชนะ ทำให้ราคาใหม่ไม่มีผล และ ×10 มักเป็นพิมพ์ศูนย์เกิน · แก้ชีตแล้วพรีวิวเดิมไม่สด ต้องพรีวิวใหม่ ปุ่มนำไปใช้จึงจะกดได้ (หน้าแท็บที่สองไว้ดูเทียบเท่านั้น)", "The preview uses the same price engine as the POS — a later-starting SKU rule wins so the new price wouldn't apply, and ×10 is usually an extra zero · editing makes the old preview stale; refresh it to re-enable Apply (the second-tab page is view-only).", "预览使用与门店相同的计价规则 — 较晚开始的 SKU 规则优先，新价格不会生效；×10 通常是多输了一个 0 · 修改后旧预览失效，需重新预览才能应用（第二个标签页仅供查看）。"],
     },
     {
-      q: ["คุณสร้างชีตจากแม่แบบ \"ผลนับสต๊อก\" โดยเลือกรอบนับของสาขา แล้วแก้ยอดนับในชีต ผลคืออะไร", "You create a sheet from the \"Stock count results\" template using a count run and edit counted quantities in it. What happens?", "您用盘点轮次从「盘点结果」模板创建工作表并修改实盘数量，结果如何？"],
+      q: ["คุณสร้างชีตจากแม่แบบ \"ผลนับสต๊อก\" โดยเลือกรอบนับของสาขา กรอกยอดนับในชีต พรีวิวผ่าน แล้วกด \"นำไปใช้\" พร้อมติ๊ก \"ส่งตรวจหลังบันทึก\" ผลคืออะไร", "You create a sheet from the \"Stock count results\" template using a count run, fill in the counts, the preview is clean, and you apply with \"Submit for review after saving\" ticked. What happens?", "您用盘点轮次从「盘点结果」模板创建工作表，填写数量，预览无误后勾选「保存后提交审核」并应用，结果如何？"],
       choices: [
         ["สต๊อกในระบบถูกปรับตามชีตทันที", "System stock is adjusted from the sheet immediately", "系统库存立即按表格调整"],
-        ["ชีตเป็นแบบตรวจทานเท่านั้น — ใช้ตรวจ/แชร์ ส่วนการปรับยอดจริงทำในหน้านับสต๊อก", "The sheet is review-only — use it to check/share; the real adjustment is done in the stock count page", "该表仅供核对 — 用于检查/共享，实际调整在盘点页完成"],
-        ["กด \"นำไปใช้กับระบบ\" แล้วเลือกแม่แบบต้นทุน", "Press \"Apply to system\" and choose the cost template", "点「应用到系统」并选择成本模板"],
+        ["ผลนับถูกบันทึกเข้ารอบนับโดยมีชื่อคุณเป็นผู้นับ แล้วส่งตรวจ — ระบบอาจสั่งนับซ้ำตามเกณฑ์ ส่วนการอนุมัติ/ปรับสต๊อกยังทำที่หน้านับโดยผู้มีสิทธิ์อนุมัติ", "Counts are saved into the count session with you as the counter and submitted — a recount may be required by the thresholds; approval/stock adjustment still happens in the count screen by an approver", "数量以您为盘点人保存并提交 — 可能按阈值要求复盘；审批/调整库存仍由审批人在盘点页完成"],
+        ["ระบบอนุมัติรอบนับให้อัตโนมัติเพราะพรีวิวผ่านแล้ว", "The count is approved automatically because the preview passed", "因预览通过，系统自动审批"],
         ["ระบบลบรอบนับเดิมแล้วสร้างใหม่จากชีต", "The count run is replaced by the sheet", "系统删除原盘点轮次并按表格重建"],
       ],
       answer: 1,
-      explain: ["แม่แบบผลนับ/แคมเปญ/ข้อมูลสินค้ามีป้าย \"ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ\" — ปุ่มในชีตคือ \"ตรวจทาน\" (ตรวจชนิดข้อมูล ช่องที่ต้องกรอก SKU) ไม่มีการเขียนเข้าระบบ", "Count/campaign/product templates are marked \"Review only — not imported automatically\" — the sheet's button is \"Review\" (checks types, required cells, SKUs) and nothing is written to the system.", "盘点/活动/商品模板标有「仅供核对 — 暂不自动导入」— 表格中的按钮是「核对」（检查类型、必填项、SKU），不会写入系统。"],
+      explain: ["แม่แบบผลนับนำไปใช้ผ่าน /api/pos/count เดิม: บันทึกผลนับ (ผู้นับ = ผู้ใช้ชีต) และส่งตรวจถ้าเลือก — ไม่มีการอนุมัติจากชีตเด็ดขาด หัวหน้าที่มีสิทธิ์ inventory.count_approve อนุมัติและปรับสต๊อกที่หน้านับสต๊อก", "The count template applies through the existing /api/pos/count: saves counts (counter = the sheet user) and submits if chosen — the sheet never approves; a supervisor with inventory.count_approve approves and adjusts stock in the count screen.", "盘点模板通过原 /api/pos/count 应用：保存数量（盘点人=表格用户），可选提交 — 表格绝不审批；有 inventory.count_approve 的主管在盘点页审批并调整库存。"],
+    },
+    {
+      q: ["ชีตแม่แบบ \"สินค้าในแคมเปญ\" ไม่มี 3 SKU ที่อยู่ในแคมเปญตอนนี้ (ลบแถวออกไป) พรีวิวแสดง \"จะเอาออก 3\" ข้อใดถูก", "Your \"Campaign SKUs\" sheet no longer has 3 SKUs that are in the campaign now; the preview shows \"3 removed\". Which is true?", "「活动商品」表格中删掉了活动里现有的 3 个 SKU，预览显示「移除 3」。哪项正确？"],
+      choices: [
+        ["นำไปใช้ได้ทันที ระบบเอาออกเงียบ ๆ", "Apply right away; they're removed silently", "可直接应用，系统静默移除"],
+        ["ต้องติ๊ก \"ยืนยันเอาสินค้าออกจากแคมเปญ 3 รายการ\" ก่อนปุ่มยืนยันจะกดได้ และย้อนได้ที่ประวัติ › การนำไปใช้ (ถ้ารายการยังไม่ถูกแก้ต่อ)", "You must tick \"Confirm removing 3 product(s)\" before you can confirm, and it can be undone from History › Applies (if the list wasn't edited since)", "必须勾选「确认移除 3 项」才能确认，且可在历史 › 应用中撤销（若之后未被修改）"],
+        ["ระบบไม่ยอมเอาออก ต้องไปลบที่หน้าแคมเปญเท่านั้น", "Removals are refused; only the campaign page can remove", "系统拒绝移除，只能在活动页删除"],
+        ["SKU ที่หายจากชีตจะถูกปิดขายด้วย", "The missing SKUs are also taken off sale", "缺少的 SKU 也会被下架"],
+      ],
+      answer: 1,
+      explain: ["การเอาออกจากแคมเปญต้องยืนยันชัดเจนเสมอ ระบบบันทึกผ่านตัวบันทึกแคมเปญเดิม (ตรวจสินค้า/สิทธิ์/ประวัติ) และเก็บรายการเดิมไว้ — กด \"ย้อนการนำไปใช้\" ได้ถ้ารายการในแคมเปญยังเป็นแบบที่ชีตตั้งไว้", "Removals always need an explicit confirmation; the existing campaign save is used (product/permission checks, audit) and the previous list is kept — \"Undo apply\" works while the campaign list is still what the sheet set.", "移除始终需要明确确认；使用原活动保存流程并保留原列表 — 只要活动列表仍为表格设置的内容，即可「撤销应用」。"],
     },
     {
       q: ["คุณกรองหน้ารายงานไว้เฉพาะสาขาเดียว และไม่มีสิทธิ์เห็นต้นทุน แล้วกด \"เปิดใน Excel ของแอป\" ชีตที่ได้จะมีข้อมูลอะไร", "You filtered a report to one branch and you can't see costs, then press \"Open in app Excel\". What does the new sheet contain?", "您把报表筛选为一个门店，且无权查看成本，然后点「在应用 Excel 中打开」。新工作表包含什么？"],

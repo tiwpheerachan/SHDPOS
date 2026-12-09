@@ -18,6 +18,7 @@ import { buildPreview, reconcile, type Lang, type PvExpect } from "@/lib/server/
 import { aiReviewPreview } from "@/lib/server/sheet-preview-ai";
 import { lintContext, lintSheet } from "@/lib/server/sheet-lint";
 import { loadPriceTypes } from "@/lib/server/price-types";
+import { withCompression } from "@/lib/server/with-compression";
 import type { PermissionKey } from "@/lib/permissions";
 
 export const runtime = "nodejs";
@@ -25,7 +26,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 
-export async function POST(req: NextRequest) {
+export const POST = withCompression(postHandler);
+async function postHandler(req: NextRequest) {
   try {
     requireSameOrigin(req);
     const sb = supabaseAdmin();
@@ -51,7 +53,8 @@ export async function POST(req: NextRequest) {
     }
     const fp = templateFingerprint(wb, t, bind);
     if (typeof b.fp === "string" && b.fp && b.fp !== fp) return reply({ stale: true, fp, error: "ข้อมูลในชีตยังบันทึกไม่เสร็จ — รอสักครู่แล้วพรีวิวใหม่" }, 409);
-    const lctx = await lintContext(sb, who, t);
+    // AI ตรวจ = ลองคำแก้ที่อาจเพิ่ม SKU ใหม่ → บริบทเต็ม · นอกนั้นโหลดเฉพาะที่ชีตอ้าง (ค่าคอม)
+    const lctx = await lintContext(sb, who, t, b.action === "ai_review" ? undefined : { wb, b: bind });
     const lint = await lintSheet(sb, who, t, bind, wb, lctx);
     if (b.action === "lint") return reply(lint);
     const pv = await buildPreview(sb, who, t, bind, wb, lang, Number(row.version));
@@ -59,7 +62,9 @@ export async function POST(req: NextRequest) {
       if (!c.can.ai) throw new PosError("ไม่มีสิทธิ์ใช้ AI ช่วยทำในชีต (sheet.ai)", 403);
       return reply({ fp: pv.fp, ...(await aiReviewPreview(pv, t, bind, wb, lang, { ctx: lctx, issues: lint.issues })) });
     }
-    return reply({ ...pv, lint });
+    // แผนนำไปใช้ใช้เฉพาะฝั่งเซิร์ฟเวอร์ (/api/admin/sheets/apply สร้างใหม่ทุกครั้ง) — ไม่ส่งออกหน้าเว็บ
+    const { plan: _plan, ...pub } = pv; void _plan;
+    return reply({ ...pub, lint });
   } catch (e) {
     return reply({ error: e instanceof Error ? e.message : "พรีวิวไม่สำเร็จ" }, e instanceof PosError ? e.status : 503);
   }

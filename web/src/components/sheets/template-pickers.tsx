@@ -24,7 +24,8 @@ export type ProductHit = { sku: string; name: string; price: number | null; acti
 export type LookupOpt = { v: string; label?: string; c?: string };
 
 /** ค้นสินค้าแบบพิมพ์แล้วขึ้น (SKU · ชื่อ · บาร์โค้ด) */
-export function ProductPicker({ x, y, q0, onPick, onClose }: { x: number; y: number; q0?: string; onPick: (p: ProductHit) => void; onClose: () => void }) {
+/** เลือกสินค้า · chosen = เลือกหลายตัว (ชิปด้านบน กด × เอาออก · เลือกต่อได้โดยไม่ปิด) · brand = ค้นเฉพาะแบรนด์นี้ (เช่น แบรนด์ของแผนค่าคอม) */
+export function ProductPicker({ x, y, q0, onPick, onClose, chosen, onUnpick, brand }: { x: number; y: number; q0?: string; onPick: (p: ProductHit) => void; onClose: () => void; chosen?: string[]; onUnpick?: (sku: string) => void; brand?: string | null }) {
   const { L } = useI18n();
   const [q, setQ] = useState(q0 ?? ""), [items, setItems] = useState<ProductHit[]>([]), [busy, setBusy] = useState(false), [hi, setHi] = useState(0);
   const seq = useRef(0);
@@ -32,13 +33,15 @@ export function ProductPicker({ x, y, q0, onPick, onClose }: { x: number; y: num
     const s = q.trim(); if (!s) { setItems([]); return; }
     const my = ++seq.current; setBusy(true);
     const tm = setTimeout(async () => {
-      try { const r = await fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "product", q: s }) }); const j = await r.json(); if (my === seq.current) { setItems(Array.isArray(j.items) ? j.items : []); setHi(0); } }
+      try { const r = await fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "product", q: s, ...(brand ? { brand } : {}) }) }); const j = await r.json(); if (my === seq.current) { setItems(Array.isArray(j.items) ? j.items : []); setHi(0); } }
       catch { if (my === seq.current) setItems([]); } finally { if (my === seq.current) setBusy(false); }
     }, 180);
     return () => clearTimeout(tm);
-  }, [q]);
+  }, [q, brand]);
   return (
     <Pop x={x} y={y} w={340} onClose={onClose} guide="sheet-product-picker">
+      {chosen ? <div className="mb-1.5 flex flex-wrap gap-1" data-guide="sheet-product-chosen">{chosen.map((s) => <span key={s} className="inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-full bg-brand/10 text-brand text-[11px] font-mono max-w-full"><span className="truncate">{s}</span>{onUnpick ? <button type="button" aria-label="remove" onClick={() => onUnpick(s)} className="h-4 w-4 grid place-items-center rounded-full hover:bg-brand/20">×</button> : null}</span>)}
+        {brand ? <span className="text-[10.5px] text-muted self-center">{L(`เฉพาะแบรนด์ ${brand}`, `${brand} only`, `仅 ${brand}`)}</span> : null}</div> : null}
       <label className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2"><Search size={13} className="text-muted shrink-0" />
         <input autoFocus aria-label={L("ค้นหาสินค้า", "Search products", "搜索商品")} value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("พิมพ์ SKU ชื่อ หรือสแกนบาร์โค้ด", "Type SKU, name or scan a barcode", "输入 SKU、名称或扫码")}
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(items.length - 1, h + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); } else if (e.key === "Enter") { e.preventDefault(); if (items[hi]) onPick(items[hi]); } else if (e.key === "Escape") { e.preventDefault(); onClose(); } }}
@@ -141,7 +144,7 @@ export function PriceDiscPicker({ x, y, value, list, onPick, onClose }: { x: num
 }
 
 // ═══ แผง "ปัญหา" ═══
-export type IssueView = { cell: string; r: number; col: string | null; level: "error" | "warn" | "info"; code: string; msg: T3; src?: string; fixes?: { label: T3; ops: Op[] }[] };
+export type IssueView = { cell: string; r: number; col: string | null; level: "error" | "warn" | "info"; code: string; msg: T3; src?: string; fixes?: { label: T3; ops: Op[] }[]; /** แม่แบบหลายชีต: ชีตของปัญหา */ sheet?: string };
 export function IssuesPanel({ issues, counts, busy, stale, err, canEdit, onGoto, onFix, onRefresh, onClose }: {
   issues: IssueView[]; counts: { error: number; warn: number; info: number }; busy: boolean; stale: boolean; err?: string; canEdit: boolean;
   onGoto: (cell: string) => void; onFix: (ops: Op[], label: string) => void; onRefresh: () => void; onClose: () => void;
@@ -171,7 +174,7 @@ export function IssuesPanel({ issues, counts, busy, stale, err, canEdit, onGoto,
           <div key={`${i.cell}${i.code}${k}`} data-guide={k === 0 ? "sheet-issue-item" : undefined} className={`rounded-xl border px-2.5 py-2 text-[12px] ${i.level === "error" ? "border-danger/30 bg-danger/[0.04]" : i.level === "warn" ? "border-warn/30 bg-warn/[0.05]" : "border-line"}`}>
             <div className="flex items-start gap-1.5">{icon(i.level)}
               <div className="min-w-0 flex-1">
-                <button type="button" onClick={() => onGoto(i.cell)} className="font-mono text-[11px] text-brand hover:underline mr-1">{i.cell}</button>
+                <button type="button" onClick={() => onGoto(i.sheet ? `'${i.sheet}'!${i.cell}` : i.cell)} className="font-mono text-[11px] text-brand hover:underline mr-1">{i.sheet ? `${i.sheet}!${i.cell}` : i.cell}</button>
                 <span className="text-ink">{tx(i.msg)}</span>
               </div>
             </div>

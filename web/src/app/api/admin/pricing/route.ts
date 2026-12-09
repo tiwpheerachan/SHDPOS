@@ -13,6 +13,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { effectivePrices } from "@/lib/server/effective-prices";
 import { aiJson, aiProvider } from "@/lib/server/ai-text";
 import { brandsFor, costAccess } from "@/lib/server/cost-access";
+import { permAnyBrand } from "@/lib/sso/access";
 import { pricingProductsView } from "@/lib/server/pricing-products";
 import { withCompression } from "@/lib/server/with-compression";
 import { priceTypeCodes } from "@/lib/server/price-types";
@@ -260,21 +261,28 @@ export async function POST(req: NextRequest) {
   if (!c || !c.authz.employee_id) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   const sb = supabaseAdmin();
-  const inScope = async (brandId: string | null, productIds: string[] = []) => {
-    if (c.brands === null) return true;
+  // ผู้ตั้งราคารายแบรนด์ (0112 brand_access · price.list / price.period): แบรนด์ที่เขียนได้ = แบรนด์ที่เห็น ∩ แบรนด์ที่สิทธิ์นั้นอนุญาต
+  const who = { email: c.profile.email, authz: c.authz };
+  const [wList, wPer] = await Promise.all([brandsFor(who, "price.list"), brandsFor(who, "price.period")]);
+  const and = (a: string[] | null, x: string[] | null) => (a === null ? x : x === null ? a : a.filter((y) => x.includes(y)));
+  const writeAny = and(c.brands, wList === null || wPer === null ? null : [...new Set([...wList, ...wPer])]);
+  const canP = (k: "price.list" | "price.period") => permAnyBrand(c.profile.email, c.authz, k);
+  const inScope = async (brandId: string | null, productIds: string[] = [], key?: "price.list" | "price.period") => {
+    const allow = key ? and(c.brands, key === "price.list" ? wList : wPer) : writeAny;
+    if (allow === null) return true;
     if (productIds.length) {
       const { data } = await sb.from("products").select("brand_id").in("id", productIds);
-      return (data ?? []).length === productIds.length && (data ?? []).every((p) => c.brands!.includes(p.brand_id as string));
+      return (data ?? []).length === productIds.length && (data ?? []).every((p) => allow.includes(p.brand_id as string));
     }
-    return !!brandId && c.brands.includes(brandId);
+    return !!brandId && allow.includes(brandId);
   };
   if (b?.action === "save_rule") {
-    if (!hasPerm(c.profile.email, c.authz, "price.period")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาช่วงเวลา" }, 403);
+    if (!canP("price.period")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาช่วงเวลา" }, 403);
     const r = (b.rule ?? {}) as Record<string, unknown>;
     const ids = Array.isArray(r.product_ids) ? (r.product_ids as unknown[]).filter((x): x is string => typeof x === "string" && UUID.test(x)) : [];
     if (!["sku", "category", "brand"].includes(String(r.scope))) return reply({ error: "เลือกขอบเขตของราคา" }, 400);
     if (r.scope !== "sku" && !(typeof r.brand_id === "string" && UUID.test(r.brand_id)) && c.brands !== null) return reply({ error: "เลือกแบรนด์" }, 400);
-    if (!(await inScope((r.brand_id as string) ?? null, r.scope === "sku" ? ids : []))) return reply({ error: "ตั้งราคาได้เฉพาะสินค้าในแบรนด์ที่คุณดูแล" }, 403);
+    if (!(await inScope((r.brand_id as string) ?? null, r.scope === "sku" ? ids : [], "price.period"))) return reply({ error: "ตั้งราคาช่วงเวลาได้เฉพาะแบรนด์ที่คุณได้รับสิทธิ์ตั้งราคา (ผู้ตั้งค่ารายแบรนด์)" }, 403);
     // แก้กฎเดิม: กฎเดิมต้องอยู่ในขอบเขตด้วย
     if (typeof r.id === "string" && UUID.test(r.id) && c.brands !== null) {
       const old = (await sb.from("pos_price_rules").select("scope,brand_id,product_ids").eq("id", r.id).maybeSingle()).data;
@@ -289,11 +297,20 @@ export async function POST(req: NextRequest) {
     const rows = Array.isArray(b.rows) ? (b.rows as Record<string, unknown>[]) : [];
     if (!rows.length || rows.length > 5000) return reply({ error: "ไม่มีรายการที่จะนำเข้า (สูงสุด 5,000 แถว)" }, 400);
     const wantsList = rows.some((r) => typeof r.list_price === "number"), wantsRule = rows.some((r) => r.rule && typeof r.rule === "object");
-    if (wantsList && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไฟล์มีการเปลี่ยนราคาหลัก แต่คุณไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
-    if (wantsRule && !hasPerm(c.profile.email, c.authz, "price.period")) return reply({ error: "ไฟล์มีราคาช่วงเวลา แต่คุณไม่มีสิทธิ์ตั้งราคาช่วงเวลา" }, 403);
+    if (wantsList && !canP("price.list")) return reply({ error: "ไฟล์มีการเปลี่ยนราคาหลัก แต่คุณไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (wantsRule && !canP("price.period")) return reply({ error: "ไฟล์มีราคาช่วงเวลา แต่คุณไม่มีสิทธิ์ตั้งราคาช่วงเวลา" }, 403);
     const ids = rows.map((r) => String(r.product_id));
     if (ids.some((id) => !UUID.test(id)) || new Set(ids).size !== ids.length) return reply({ error: "สินค้าในไฟล์ซ้ำหรือไม่ถูกต้อง" }, 400);
     if (!(await inScope(null, ids))) return reply({ error: "มีสินค้านอกแบรนด์ที่คุณดูแลในไฟล์" }, 403);
+    // รายแถว: ราคาหลัก → ต้องเป็นแบรนด์ที่ตั้งราคาหลักได้ · ราคาช่วงเวลา → แบรนด์ที่ตั้งราคาช่วงเวลาได้
+    const listIds = rows.filter((r) => typeof r.list_price === "number").map((r) => String(r.product_id)), ruleIds = rows.filter((r) => r.rule && typeof r.rule === "object").map((r) => String(r.product_id));
+    for (const [k, list, what] of [["price.list", listIds, "ราคาหลัก"], ["price.period", ruleIds, "ราคาช่วงเวลา"]] as const) {
+      const allow = and(c.brands, k === "price.list" ? wList : wPer);
+      if (allow === null || !list.length) continue;
+      const { data: pb } = await sb.from("products").select("sku,brand_id").in("id", list);
+      const bad = (pb ?? []).filter((p) => !allow.includes(p.brand_id as string));
+      if (bad.length) return reply({ error: `ไม่มีสิทธิ์ตั้ง${what}ของแบรนด์นี้: ${bad.slice(0, 5).map((p) => p.sku).join(", ")}${bad.length > 5 ? ` และอีก ${bad.length - 5}` : ""} — ขอสิทธิ์ผู้ตั้งค่ารายแบรนด์ที่หน้า ผู้ใช้ & สิทธิ์` }, 403);
+    }
     const ptypes = await priceTypeCodes(sb); // 6 ค่าเดิม + ประเภทที่เพิ่มเอง (0150)
     const clean = rows.map((r) => {
       const out: Record<string, unknown> = { product_id: r.product_id };
@@ -313,7 +330,7 @@ export async function POST(req: NextRequest) {
   }
   if (b?.action === "ai_review") {
     // AI ให้ความเห็นไฟล์ราคาก่อนนำเข้า — ส่งเฉพาะ SKU/ราคา/สถิติ (ไม่มีข้อมูลส่วนบุคคล) · ไม่มีคีย์/ล้ม → source "none" (หน้าจอใช้ผลตรวจจากกฎ)
-    if (!hasPerm(c.profile.email, c.authz, "price.period") && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+    if (!canP("price.period") && !canP("price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
     const sample = (Array.isArray(b.sample) ? b.sample : []).slice(0, 60) as { sku?: string }[];
     // ความรู้เพิ่มจากระบบ: ราคาอ้างอิง Dataverse · ราคาขายจริงเฉลี่ย 90 วัน · ชิ้นที่ขาย · ขายล่าสุด (ไม่มีข้อมูลลูกค้า)
     const skus = [...new Set(sample.map((r) => String(r.sku ?? "")).filter(Boolean))].slice(0, 60);
@@ -341,7 +358,7 @@ market = ความรู้จากยอดขายจริงของ�
   }
   if (b?.action === "ai_map_columns") {
     // ไฟล์ที่ไม่ใช่เทมเพลตของระบบ (เช่น ใบราคาจากแบรนด์) → AI อ่านว่าแต่ละคอลัมน์คืออะไร (ราคาหลัก/ราคาโปร/ทุน/ไม่ใช้) — ส่งเฉพาะ 15 แถวแรก
-    if (!hasPerm(c.profile.email, c.authz, "price.period") && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+    if (!canP("price.period") && !canP("price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
     const grid = (Array.isArray(b.rows) ? b.rows : []).slice(0, 15).map((r) => (Array.isArray(r) ? r : []).slice(0, 30).map((x) => String(x ?? "").slice(0, 60)));
     if (!grid.length) return reply({ error: "ไฟล์ว่าง" }, 400);
     const ROLES = ["sku", "name", "new_list", "special", "start", "end", "branches", "type", "promo", "rounding", "cost", "ref", "ignore"];
@@ -361,7 +378,7 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
     return reply({ source: "ai", header_row: hr, file_meaning: String(out.file_meaning ?? "").slice(0, 300), percent_hint: !!out.percent_hint, columns, cautions: (out.cautions ?? []).map(String).slice(0, 6) });
   }
   if (b?.action === "revert_batch") {
-    if (!hasPerm(c.profile.email, c.authz, "price.period") && !hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
+    if (!canP("price.period") && !canP("price.list")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
     if (!UUID.test(String(b.batch_id))) return reply({ error: "ระบุชุดไม่ถูกต้อง" }, 400);
     if (c.brands !== null) {
       const pids = [...new Set(((await sb.from("pos_price_events").select("product_ids").eq("batch_id", b.batch_id)).data ?? []).flatMap((e) => e.product_ids as string[]))];
@@ -372,7 +389,7 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
     return reply(data);
   }
   if (b?.action === "set_list_price") {
-    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (!canP("price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
     if (!UUID.test(String(b.product_id))) return reply({ error: "ระบุสินค้าไม่ถูกต้อง" }, 400);
     if (!(await inScope(null, [String(b.product_id)]))) return reply({ error: "ตั้งราคาได้เฉพาะสินค้าในแบรนด์ที่คุณดูแล" }, 403);
     const { data, error } = await sb.rpc("pos_set_list_price", { p_actor: c.authz.employee_id, p_product: b.product_id, p_price: Number(b.price), p_reason: String(b.reason ?? "").slice(0, 500) });
@@ -381,7 +398,7 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
   }
   if (b?.action === "schedule_list_price") {
     // ราคาปกติแบบกำหนดวันเริ่ม (ถึงเวลาแล้ว = เปลี่ยนทันที)
-    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (!canP("price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
     if (!UUID.test(String(b.product_id))) return reply({ error: "ระบุสินค้าไม่ถูกต้อง" }, 400);
     if (!(await inScope(null, [String(b.product_id)]))) return reply({ error: "ตั้งราคาได้เฉพาะสินค้าในแบรนด์ที่คุณดูแล" }, 403);
     const at = typeof b.effective_at === "string" && !Number.isNaN(Date.parse(b.effective_at)) ? new Date(b.effective_at).toISOString() : null;
@@ -390,7 +407,7 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
     return reply(data);
   }
   if (b?.action === "cancel_list_schedule") {
-    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (!canP("price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
     if (!UUID.test(String(b.id))) return reply({ error: "ระบุรายการไม่ถูกต้อง" }, 400);
     const s = (await sb.from("price_list_schedules").select("product_id").eq("id", String(b.id)).maybeSingle()).data;
     if (!s || !(await inScope(null, [s.product_id as string]))) return reply({ error: "ไม่พบรายการ หรืออยู่นอกแบรนด์ที่คุณดูแล" }, 403);
@@ -400,7 +417,7 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
   }
   if (b?.action === "prepare_dv_products") {
     // หลายรายการ (ตั้งราคาหลายรายการ/ตาราง Excel) — เฉพาะแบรนด์ที่ดูแล · สูงสุด 1,000 ต่อครั้ง
-    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก — สร้างสินค้าใน POS ไม่ได้" }, 403);
+    if (!canP("price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก — สร้างสินค้าใน POS ไม่ได้" }, 403);
     const ids = [...new Set((Array.isArray(b.sku_ids) ? b.sku_ids : []).map((x) => String(x).slice(0, 100)).filter(Boolean))].slice(0, 1000);
     if (!ids.length) return reply({ results: [] });
     const rows = (await sb.from("dv_skus").select("sku_id,brand_id").in("sku_id", ids)).data ?? [];
@@ -411,7 +428,7 @@ role ที่ใช้ได้: sku (รหัสสินค้า/SKU/รห
   }
   if (b?.action === "prepare_dv_product") {
     // สินค้าคลังกลางที่ยังไม่อยู่ใน POS → สร้างใน POS (ยังไม่เปิดขาย) เพื่อตั้งราคา
-    if (!hasPerm(c.profile.email, c.authz, "price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
+    if (!canP("price.list")) return reply({ error: "ไม่มีสิทธิ์ตั้งราคาหลัก" }, 403);
     const skuId = String(b.sku_id ?? "").slice(0, 100);
     const d = skuId ? (await sb.from("dv_skus").select("brand_id").eq("sku_id", skuId).maybeSingle()).data : null;
     if (!d) return reply({ error: "ไม่พบสินค้าในคลังกลาง" }, 404);

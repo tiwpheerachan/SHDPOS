@@ -3280,5 +3280,55 @@ const SALES_MORE: QuizBank = {
   ],
 };
 
+// ───────────── แผนค่าคอม (0154) ─────────────
+const COMMISSION: QuizBank = {
+  "commission-plans": [
+    {
+      q: ["หัวหน้าทีมควรได้ 10% ของค่าคอม คนขายได้ 90% ตั้งในชีต “ส่วนแบ่ง” อย่างไร", "The team leader should get 10% of the commission and sellers 90%. How do you set it in the Splits sheet?", "组长得佣金 10%、销售员 90%，在「分配」表怎么设？"],
+      choices: [
+        ["2 แถว: บทบาท “คนขาย” % ของก้อน 90 · บทบาท “หัวหน้า/ซุปฯ” (หรือบุคคลที่ระบุ) % ของก้อน 10", "2 rows: role “Seller” pool % 90 · role “Supervisor” (or a named person) pool % 10", "2 行：角色「销售员」佣金池 90 ·「主管」（或指定人员）佣金池 10"],
+        ["1 แถว: คนขาย 100 แล้วให้หัวหน้าไปขอส่วนแบ่งเอง", "1 row: seller 100 and the leader asks for a cut", "1 行：销售员 100，组长自行索取"],
+        ["ใส่ 10 ในช่องเป้า", "Put 10 in the target column", "在目标列填 10"],
+        ["แก้ในหน้าค่าคอมโดยตรง", "Edit directly on the commission page", "直接在佣金页修改"],
+      ],
+      answer: 0,
+      explain: ["ส่วนแบ่งแบบ % ของก้อนรวมกันต้องไม่เกิน 100% (ไม่ถึง 100% ระบบเตือน) · หน้าค่าคอมเป็นหน้าดู แก้ผ่านชีตเท่านั้น", "Pool-% splits must total ≤ 100% (warned when below) · the commission page is a viewer; edits go through the sheet.", "佣金池比例合计不得超过 100%（不足会提醒）· 佣金页只用于查看，修改须通过表格。"],
+    },
+    {
+      q: ["นำแผนไปใช้แล้วพบว่าตั้งอัตราผิด ต้องการกลับไปใช้แบบเดิมทันที ทำอย่างไร", "After applying, you find a wrong rate and want the previous plan back immediately. What do you do?", "应用后发现费率错了，想立即恢复原计划，怎么做？"],
+      choices: [
+        ["ลบแผนทิ้งแล้วสร้างใหม่", "Delete the plan and recreate it", "删除计划后重建"],
+        ["เปิดรายละเอียดแผน › รุ่นและการเปลี่ยนแปลง › “ย้อนเป็นรุ่นนี้” ที่รุ่นก่อน (หรือ “ย้อนทั้งชุด”)", "Open plan details › Versions & changes › “Restore” on the previous version (or “Revert batch”)", "打开计划详情 › 版本与变更 › 在上一版本点「恢复」（或「整批撤销」）"],
+        ["รอให้รอบจบก่อน", "Wait until the period ends", "等周期结束"],
+        ["แก้ยอดขายของพนักงาน", "Edit the staff's sales", "修改员工销售额"],
+      ],
+      answer: 1,
+      explain: ["ทุกการเปลี่ยนเป็นรุ่นใหม่ รุ่นเก่าไม่หาย — ย้อน = สร้างรุ่นใหม่ที่เนื้อหาเท่ารุ่นเดิม พร้อมบันทึกว่าใครย้อนเมื่อไร", "Every change is a new version and old ones are kept — restoring creates a new version equal to the old one, logged with who and when.", "每次变更都是新版本，旧版本保留 — 恢复会生成与旧版相同的新版本，并记录操作人和时间。"],
+    },
+    {
+      q: ["อยากรู้ว่าสินค้า X ในแบรนด์ Anker ใครได้ค่าคอมเท่าไร และขายที่สาขาไหน ทำอย่างไรเร็วที่สุด", "You want to know who earned how much from product X in Anker, and at which branch. Fastest way?", "想知道 Anker 的商品 X 谁获佣多少、在哪个门店售出，最快怎么做？"],
+      choices: [
+        ["ดาวน์โหลดยอดขายทั้งเดือนแล้วคำนวณเอง", "Download the month's sales and calculate yourself", "下载整月销售自行计算"],
+        ["กดการ์ด Anker › มองจาก “สินค้า” › กดสินค้า X — ตารางคนแสดงค่าคอมรายคน (รวมผู้จัดการ/หัวหน้า) และสาขา · กดคน = บรรทัดบิล", "Open the Anker card › view by “Products” › click X — the people table shows each earner (incl. managers/supervisors) and branches · click a person for bill lines", "点 Anker 卡片 › 按“商品”查看 › 点 X — 人员表显示每人佣金（含店长/主管）与门店 · 点人员看单据明细"],
+        ["เปิดชีตแผนแล้วดูช่องเป้า", "Open the plan sheet and read the target column", "打开计划表看目标列"],
+        ["ถามผู้จัดการสาขา", "Ask the branch manager", "问店长"],
+      ],
+      answer: 1,
+      explain: ["หน้าค่าคอมแบ่งค่าคอมลงบรรทัดบิลด้วยตัวคิดเดียวกับแผน ผลรวมลูกเท่าพ่อเสมอ — เจาะได้ทุกลำดับ แบรนด์ › สาขา › คน › สินค้า › บิล", "The commission page splits commission to bill lines with the same engine as the plan, so children always sum to the parent — drill in any order brand › branch › person › product › bill.", "佣金页用与计划相同的引擎把佣金分摊到单据行，子项合计始终等于上级 — 可按任意顺序钻取。"],
+    },
+    {
+      q: ["ผู้จัดการคนหนึ่งไม่เคยได้รับสิทธิ์อะไรเพิ่ม เขาจะเห็นการ์ด “ค่าคอมที่คาดว่าจะได้ของฉัน” ไหม", "A manager has no extra grants. Will they see the “My expected commission” card?", "一位店长没有额外授权，会看到“我的预计佣金”卡片吗？"],
+      choices: [
+        ["เห็น เพราะผู้จัดการเห็นค่าคอมอยู่แล้ว", "Yes, managers already see commission", "会，店长本来就能看佣金"],
+        ["ไม่เห็น — “ดูค่าคอมของตัวเอง” ปิดเป็นค่าเริ่มต้นทุกตำแหน่ง (รวมเจ้าของ/HQ) ต้องติ๊กให้รายคนที่ ผู้ใช้ & สิทธิ์", "No — “View own commission” is off by default for every role (incl. owner/HQ); grant it per person under Users & permissions", "不会 —“查看本人佣金”所有职位默认关闭（含企业主/总部），需在用户与权限中逐人开启"],
+        ["เห็นเฉพาะวันสิ้นเดือน", "Only at month end", "仅月底可见"],
+        ["เห็นถ้าขายเกินเป้า", "Only if above target", "超过目标才可见"],
+      ],
+      answer: 1,
+      explain: ["เจ้าของยืนยันให้ปิดเป็นค่าเริ่มต้น — เปิดให้เฉพาะคนที่ต้องการให้เห็นค่าคอมที่คาดว่าจะได้", "The owner chose off-by-default — grant it only to people who should see their expected commission.", "企业主确认默认关闭 — 仅对需要的人开启。"],
+    },
+  ],
+};
+
 export const BANK: QuizBank = {};
-for (const b of [BASE, PRODUCT_PROMO_MORE, STOCK_MORE, TRANSFER_MORE, SALES_MORE]) for (const [k, v] of Object.entries(b)) BANK[k] = [...(BANK[k] ?? []), ...v];
+for (const b of [BASE, COMMISSION, PRODUCT_PROMO_MORE, STOCK_MORE, TRANSFER_MORE, SALES_MORE]) for (const [k, v] of Object.entries(b)) BANK[k] = [...(BANK[k] ?? []), ...v];

@@ -5,11 +5,17 @@
 // =====================================================================
 import type { AppAuthz } from "./types";
 import { supabaseAdmin } from "../supabase/admin";
+import { reqMemo } from "../req-memo";
 
 export async function visibleBranchIds(authz: AppAuthz): Promise<string[] | null> {
   if (authz.isSuperadmin || authz.data_scope === "company") return null; // เห็นทุกสาขา
 
-  if (authz.data_scope === "brand") {
+  if (authz.data_scope === "brand") return reqMemo(authz, "visibleBranchIds", async () => [...(await brandScopeBranches(authz))]); // จำต่อคำขอ (สำเนาใหม่ทุกครั้ง กันผู้เรียกแก้อาร์เรย์)
+  // branch / own → เฉพาะสาขาที่ผูกไว้
+  return authz.branch_ids;
+}
+async function brandScopeBranches(authz: AppAuthz): Promise<string[]> {
+  {
     const sb = supabaseAdmin();
     const brandIds = authz.brand_ids;
     const set = new Set<string>(authz.branch_ids);
@@ -23,9 +29,6 @@ export async function visibleBranchIds(authz: AppAuthz): Promise<string[] | null
     }
     return [...set];
   }
-
-  // branch / own → เฉพาะสาขาที่ผูกไว้
-  return authz.branch_ids;
 }
 
 /** แบรนด์ที่เห็นได้ (จาก brand_ids โดยตรง) — null = ทุกแบรนด์ */

@@ -39,6 +39,8 @@ export async function POST(req: NextRequest) {
       const qs = [...new Set([raw, thaiLayoutToEn(raw)])].map((x) => x.replace(/[,()*%\\:"]/g, "_"));
       let q = sb.from("products").select("id,sku,name_th,price,is_active,brand_id").order("sku").limit(b.exact ? 5 : 20);
       if (brands !== null) q = q.in("brand_id", brands.length ? brands : [NONE]);
+      // เฉพาะแบรนด์ (เช่น แบรนด์ของแผนค่าคอม) — ยังอยู่ใต้สิทธิ์แบรนด์ของผู้ใช้
+      if (typeof b.brand === "string" && b.brand.trim()) { const br = await sb.from("brands").select("id").ilike("name", b.brand.trim().replace(/[\\%_]/g, (m) => `\\${m}`)).limit(1).maybeSingle(); q = q.eq("brand_id", (br.data?.id as string | undefined) ?? NONE); }
       q = b.exact ? q.ilike("sku", qs[0]) : q.or(qs.flatMap((x) => [`sku.ilike.*${x}*`, `name_th.ilike.*${x}*`]).join(","));
       const [r, bc] = await Promise.all([q, /^\d{6,}$/.test(raw) ? sb.from("product_barcodes").select("product_id,barcode").eq("barcode", raw).limit(3) : Promise.resolve({ data: [] as { product_id: string }[] })]);
       if (r.error) throw Error(r.error.message);

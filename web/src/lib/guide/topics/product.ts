@@ -913,4 +913,54 @@ export const PRODUCT: GuideTopic[] = [
       },
     ],
   },
+  {
+    id: "commission-plans",
+    group: "product",
+    title: ["ค่าคอม: ดูรายแบรนด์ เจาะถึงบิล และตั้งค่าในชีต", "Commission: by brand, drill to bills, set up in a sheet", "佣金：按品牌查看、钻取到单据、在表格中设置"],
+    summary: ["หน้าแรกเป็นการ์ดรายแบรนด์ → กดแบรนด์แล้วเจาะ สาขา › คน › สินค้า › บรรทัดบิล ได้ทุกลำดับ (มองจาก คน/สินค้า/สาขา · ตาราง/กราฟ/เส้นใย) · ตั้งค่าคอม 3 ขั้น: กดปุ่ม → กรอกชีต 3 แท็บ → พรีวิวแล้วนำไปใช้ (เก็บรุ่น ย้อนได้)", "The first screen shows one card per brand → open a brand and drill branch › person › product › bill lines in any order (view by person/product/branch · table/chart/flow) · Set up in 3 steps: press the button → fill the 3-tab sheet → preview and apply (versions kept, revertible)", "首页为品牌卡片 → 进入品牌后可按任意顺序钻取 门店 › 人员 › 商品 › 单据明细（按人员/商品/门店 · 表格/图表/流向）· 设置 3 步：点按钮 → 填写 3 个分页 → 预览后应用（保留版本可回滚）"],
+    pages: ["/admin/commission"],
+    start: "/admin/commission",
+    minutes: 8,
+    perm: "commission.view",
+    steps: [
+      {
+        target: "commission-brands",
+        title: ["เริ่มจากแบรนด์", "Start from a brand", "从品牌开始"],
+        body: ["การ์ด 1 ใบ = 1 แบรนด์: ค่าคอมถึงวันนี้ · ยอดที่เข้าเงื่อนไข · คนที่ได้ค่าคอม · จำนวนแผน · ความคืบหน้าเป้า\nกดการ์ด (“ดูว่าใครได้เท่าไร”) เพื่อเจาะต่อ · ตัวเลขคิดจากยอดจริง (POS + ยอด Lark ก่อนสาขาเปิด POS) ทุกครั้งที่เปิด", "One card per brand: commission to date · qualifying sales · people earning · plans · target progress.\nClick a card (“See who earns”) to drill in · figures use real sales (POS + Lark before go-live), recalculated on open.", "每张卡片一个品牌：至今佣金 · 符合条件销售 · 获佣人数 · 计划数 · 目标进度。\n点击卡片（“查看谁获佣”）继续钻取 · 数字来自真实销售，每次打开重新计算。"],
+        tip: ["เห็นเฉพาะแบรนด์/สาขาที่มีสิทธิ์ · มีแค่สิทธิ์ “ดูค่าคอมของตัวเอง” จะเห็นเฉพาะของตัวเอง", "You only see brands/branches you can access · with only “own commission” you see only yours.", "仅显示有权限的品牌/门店 · 仅有“本人佣金”权限时只看到自己的。"],
+      },
+      {
+        target: "commission-setup",
+        title: ["ตั้งค่าคอม 3 ขั้น", "Set up in 3 steps", "3 步设置"],
+        body: ["① กด “ตั้งค่าคอม” เลือกแบรนด์ (หรือ “ตั้งค่าคอมแบรนด์นี้” บนการ์ด) — ระบบเปิดชีตที่เติมแผนเดิมของแบรนด์ไว้ (ยังไม่มีแผน = แผนตั้งต้น)\n② กรอก 3 แท็บ: แผน (ชื่อ วันที่ ผู้รับผิดชอบ) · เป้าและขั้น (ขายอะไร ถึงเท่าไร ได้กี่ %) · ส่วนแบ่ง (คนขาย/ผู้จัดการ/หัวหน้า/บุคคล)\n③ กด “พรีวิว” ดูค่าคอมจำลองจากยอดจริงเดือนก่อน แล้ว “นำไปใช้”", "① Press “Set up commission” and pick a brand (or “Set up this brand” on a card) — a sheet opens prefilled with the brand's plans (none = a starter plan)\n② Fill 3 tabs: Plan (name, dates, owner) · Targets & tiers (what, how much, what %) · Splits (seller/manager/supervisor/person)\n③ Press “Preview” to simulate on last month's real sales, then “Apply”", "① 点“设置佣金”选择品牌（或卡片上的“设置此品牌”）— 打开预填该品牌计划的表格（无计划=起始计划）\n② 填写 3 个分页：计划 · 目标与档位 · 分配\n③ 点“预览”用上月真实销售模拟，然后“应用”"],
+        tip: ["ไม่แน่ใจ กด “ตั้งค่าคอมทำยังไง” บนหน้า จะเห็น 3 ขั้นนี้พร้อมปุ่มเริ่ม · ต้องมีสิทธิ์ตั้งค่าคอม (ทั้งระบบหรือรายแบรนด์)", "Unsure? Press “How to set up” on the page for these 3 steps with a start button · needs the manage-commission right (global or per brand).", "不确定时点页面上的“如何设置” · 需要佣金管理权限（全局或按品牌）。"],
+      },
+      {
+        target: "commission-howto-btn",
+        title: ["ตรวจและพรีวิวก่อนใช้จริง", "Check and preview before applying", "应用前检查与预览"],
+        body: ["แผง “ปัญหา” ในชีตเตือนทันที: ส่วนแบ่งรวมเกิน 100% · ขั้นไม่เรียง · % สูงผิดปกติ · ไม่มีผู้รับผิดชอบ · แผนซ้อนกัน · คนนอกสาขา · ปี พ.ศ./ค.ศ.\nพรีวิวแสดง ปัจจุบัน vs หลังแก้ และจำลองค่าคอมรายคนด้วยยอดจริงของรอบเต็มล่าสุด", "The Issues panel flags right away: splits over 100% · tiers out of order · unusual % · no responsible person · overlapping plans · people outside the branches · BE/CE years.\nThe preview shows current vs after and simulates payouts per person on the last full period's real sales.", "“问题”面板即时提示：分配超过 100% · 档位未递增 · 比例异常 · 无负责人 · 计划重叠 · 门店外人员 · 佛历/公历。\n预览显示当前 vs 修改后，并用最近完整周期的真实销售模拟每人佣金。"],
+        tip: ["นำไปใช้ต้องมีสิทธิ์ตั้งค่าคอม + นำชีตไปใช้ และใส่เหตุผล — ระบบตรวจซ้ำที่เซิร์ฟเวอร์ทุกครั้ง", "Applying needs commission-manage + sheet-apply rights and a reason — the server re-checks everything.", "应用需佣金管理 + 表格应用权限并填写原因 — 服务器每次重新校验。"],
+      },
+      {
+        title: ["เจาะดู: เส้นทาง + ตัวกรอง", "Drill: path + filters", "钻取：路径 + 筛选"],
+        body: ["ในแบรนด์ แถบด้านบนคือเส้นทาง แบรนด์ › สาขา › คน › สินค้า — ทุกชิปกด × เพื่อเอาออก · ตัวกรอง แผน · สาขา · คน · บทบาท · ช่วงวันที่\n“มองจาก” คน | สินค้า | สาขา: กดคน = สินค้าที่คนนั้นขาย/ได้ค่าคอม · กดสินค้า = ใครได้ค่าคอมจากสินค้านี้เท่าไร (รวมผู้จัดการ/หัวหน้า) ขายที่สาขาไหน · กดสาขา = คนในสาขา", "Inside a brand the top bar is the path brand › branch › person › product — press × on a chip to remove it · filters: plan · branch · person · role · dates.\n“View by” people | products | branches: click a person = their products · click a product = who earned how much from it (incl. managers/supervisors) and where · click a branch = its people.", "进入品牌后顶部为路径 品牌 › 门店 › 人员 › 商品 — 点 × 移除 · 筛选：计划 · 门店 · 人员 · 角色 · 日期。\n“查看维度”人员 | 商品 | 门店：点人员=其商品 · 点商品=谁从中获佣多少、在哪个门店 · 点门店=门店人员。"],
+        tip: ["ตัวเลขรวมใต้ตาราง = ตัวเลขบนการ์ดด้านบนเสมอ (ค่าคอมแบ่งลงบรรทัดบิลแบบสตางค์ลงตัว)", "The total under each table always equals the cards above (commission is split to bill lines to the satang).", "表格下方合计始终等于上方卡片（佣金按分精确分摊到单据行）。"],
+      },
+      {
+        title: ["บรรทัดบิล: ค่าคอมจากแต่ละบิล", "Bill lines: commission per bill", "单据明细：每张单据的佣金"],
+        body: ["กด “ดูบรรทัดบิล” (หรือเลือกทั้งคนและสินค้า) = วันที่ · เลขบิล (กดดูที่มาของบิล) · สาขา · คนขาย · สินค้า · ชิ้น · ยอด · ค่าคอม · ใครได้ (บทบาท) · รายการและขั้นที่ถึง — โหลดเพิ่มทีละ 100 · Excel ได้ทั้งหมด", "Press “Bill lines” (or pick both a person and a product) = date · bill no. (click for its trace) · branch · seller · product · qty · net · commission · who earned (role) · line and tier — loads 100 at a time · Excel exports all.", "点“单据明细”（或同时选人员和商品）= 日期 · 单号（可查看来源）· 门店 · 销售员 · 商品 · 数量 · 金额 · 佣金 · 获佣人（角色）· 条目与档位 — 每次加载 100 行 · Excel 导出全部。"],
+      },
+      {
+        title: ["เส้นใย (Sankey)", "Flow view (Sankey)", "流向图（桑基图）"],
+        body: ["สลับเป็น “เส้นใย” เห็นเงินค่าคอมไหลจาก แบรนด์ → สาขา → คน → สินค้า (ความหนา = บาท) · กดโหนดเพื่อกรองต่อ · แสดงอันดับต้น ๆ ที่เหลือรวมเป็น “อื่น ๆ”", "Switch to “Flow” to see commission flow brand → branch → person → product (width = baht) · click a node to filter · top items shown, the rest grouped as “Others”.", "切换到“流向”查看佣金从 品牌 → 门店 → 人员 → 商品 的流动（宽度=金额）· 点击节点筛选 · 其余归为“其他”。"],
+        tip: ["ทุกระดับมี Excel · เปิดใน Excel ของแอป · มุมมอง/แชร์ (เก็บแบรนด์ + ตัวกรอง + มุมมอง)", "Every level has Excel · open in app Excel · views/share (keeps brand + filters + view).", "每层都有 Excel · 在应用 Excel 中打开 · 视图/分享。"],
+      },
+      {
+        target: "commission-tab-plans",
+        title: ["แผนทั้งหมด: รุ่น ย้อน ปิดรอบ", "All plans: versions, restore, close", "全部计划：版本、回滚、关闭"],
+        body: ["แท็บ “แผนทั้งหมด” = ตารางแผน 1 แถว = 1 แผน · กดแผนดูเป้า/ขั้น/ส่วนแบ่ง/รุ่น · “แก้ไขผ่านชีต” = รุ่นใหม่ (รุ่นเดิมเก็บไว้) · “ย้อนเป็นรุ่นนี้” / “ย้อนทั้งชุด” / “ปิดรอบ”", "The “All plans” tab lists one row per plan · open a plan for targets/tiers/splits/versions · “Edit in sheet” = new version (old kept) · “Restore” / “Revert batch” / “Close”.", "“全部计划”分页每行一个计划 · 打开查看目标/档位/分配/版本 ·“在表格中编辑”=新版本 ·“恢复”/“整批撤销”/“关闭”。"],
+        tip: ["กฎค่าคอมแบบเดิม (ตั้งทีละกฎ ก่อนมีแผน) ยังคิดเหมือนเดิม — ลิงก์อยู่ท้ายแท็บแผนทั้งหมด", "Legacy one-by-one rules still pay as before — the link is at the bottom of All plans.", "旧版逐条规则照旧计算 — 链接在“全部计划”底部。"],
+      },
+    ],
+  },
 ];

@@ -18,6 +18,7 @@ import { colOpts, templateColumnMap, templateRecords, validateAgainstTemplate, t
 import { normText } from "./typed";
 import { parseDateCell, parsePriceType, parsePriceValue, parseRounding, type BranchLite } from "../pricing/import-parse";
 import { ruleValue, type PriceMode, type Rounding } from "../pricing/rules";
+import { analyzeCommission, type CommissionCtx } from "../commission/sheet";
 
 export type LintProduct = { id: string; sku: string; name_th: string; price: number | null; cost?: number | null; brand_id?: string | null; category_id?: string | null; is_active?: boolean; track_serial?: boolean | null };
 export type LintRule = { name: string; scope: string; product_ids: string[]; brand_id: string | null; category_id: string | null; branch_ids: string[]; starts_at: string; ends_at: string; status?: string };
@@ -36,10 +37,12 @@ export type LintCtx = {
   /** ปีในช่องวันที่ที่เสนอแก้แสดงแบบ พ.ศ. */
   be?: boolean;
   maxIssues?: number;
+  /** แม่แบบค่าคอม: แบรนด์/หมวด/สินค้า/สาขา/คน/แผนในระบบ ตามสิทธิ์ (lib/server/commission) */
+  commission?: CommissionCtx;
 };
 export type LintFix = { label: T3; set: Record<string, Cell | null> };
 export type LintLevel = "error" | "warn" | "info";
-export type LintIssue = { cell: string; r: number; col: string | null; level: LintLevel; code: string; msg: T3; fixes?: LintFix[]; src: "tpl" | "lint" };
+export type LintIssue = { cell: string; r: number; col: string | null; level: LintLevel; code: string; msg: T3; fixes?: LintFix[]; src: "tpl" | "lint"; /** แม่แบบหลายชีต: ชีตของปัญหา (ไม่มี = ชีตหลัก) */ sheet?: string };
 export type LintResult = { issues: LintIssue[]; counts: Record<LintLevel, number>; rows: number };
 
 const L3 = (th: string, en: string, zh: string): T3 => ({ th, en, zh });
@@ -170,6 +173,7 @@ const thDate = (iso: string, be = true) => { const [y, m, d] = iso.split("-").ma
 
 // ───────────────────────── ตรวจทั้งชีต ─────────────────────────
 export function lintTemplate(wb: Workbook, t: SheetTemplate, b: TemplateBinding, ctx: LintCtx): LintResult {
+  if (t.id === "commission") return lintCommission(wb, t, b, ctx);
   const max = ctx.maxIssues ?? 3000;
   const sh = wb.sheets.find((s) => s.name === b.sheet);
   const base = validateAgainstTemplate(wb, t, b, { maxIssues: max });
@@ -525,7 +529,7 @@ const RANK: Record<LintLevel, number> = { error: 0, warn: 1, info: 2 };
 function finish(list: LintIssue[], rows: number): LintResult {
   // ข้อเดียวกันในช่องเดียวกันซ้ำ → เก็บตัวแรก
   const seen = new Set<string>(); const issues: LintIssue[] = [];
-  for (const i of list) { const k = `${i.cell}|${i.code}|${i.msg.th}`; if (seen.has(k)) continue; seen.add(k); issues.push(i); }
+  for (const i of list) { const k = `${i.sheet ?? ""}|${i.cell}|${i.code}|${i.msg.th}`; if (seen.has(k)) continue; seen.add(k); issues.push(i); }
   issues.sort((a, z) => RANK[a.level] - RANK[z.level] || a.r - z.r || a.cell.localeCompare(z.cell));
   const counts = { error: 0, warn: 0, info: 0 }; for (const i of issues) counts[i.level]++;
   return { issues, counts, rows };
@@ -543,3 +547,13 @@ export function applyFixes(wb: Workbook, sheet: string, sets: Record<string, Cel
   return { ...wb, sheets: wb.sheets.map((x, i) => (i === si ? { ...x, cells } : x)) };
 }
 export type { TplCol };
+
+/** แม่แบบค่าคอม (3 ชีต): ตัวตรวจแม่แบบ (ชนิด/ช่องบังคับ/กฎแถว ทุกชีต) + ตัวตรวจความหมาย (lib/commission/sheet) */
+function lintCommission(wb: Workbook, t: SheetTemplate, b: TemplateBinding, ctx: LintCtx): LintResult {
+  const base = validateAgainstTemplate(wb, t, b, { maxIssues: ctx.maxIssues ?? 3000 });
+  const out: LintIssue[] = base.issues.map((i) => ({ cell: i.cell, r: i.row, col: i.col, level: i.level === "warn" ? "warn" : "error", code: `tpl:${i.code}`, msg: i.msg, src: "tpl", ...(i.sheet !== b.sheet ? { sheet: i.sheet } : {}) }));
+  if (!ctx.commission) return finish(out, base.rows);
+  const a = analyzeCommission(wb, t, b, ctx.commission);
+  for (const i of a.issues) out.push({ cell: i.cell, r: i.r, col: i.col, level: i.level, code: i.code, msg: i.msg, src: "lint", ...(i.sheet !== b.sheet ? { sheet: i.sheet } : {}), ...(i.fixes?.length ? { fixes: i.fixes.map((f) => ({ label: f.label, set: f.set })) } : {}) });
+  return finish(out, base.rows);
+}

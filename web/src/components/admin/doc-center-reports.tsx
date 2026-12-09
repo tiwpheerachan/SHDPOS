@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { TrendingUp, Landmark, CreditCard, CalendarCheck, Boxes, Activity, ScanLine, ArrowLeftRight, Contact, Ticket, BadgePercent, Star, Coins, Users, GitCompareArrows, GraduationCap, ClipboardCheck, Package, History, FileText, Sheet, Share2, Wand2, Search, ExternalLink } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
-import { can, type PermissionKey } from "@/lib/permissions";
+import { canAnyOf, type PermissionKey } from "@/lib/permissions";
 
 type Fmt = "excel" | "sheet" | "pdf" | "share";
 type Card = { key: string; href: string; perm: PermissionKey | PermissionKey[]; icon: typeof FileText; title: [string, string, string]; desc: [string, string, string]; fmts: Fmt[]; group: "sales" | "money" | "stock" | "crm" | "people" | "other" };
@@ -18,7 +18,7 @@ const CARDS: Card[] = [
   { key: "finance", href: "/admin/finance", perm: "finance.view", icon: Landmark, group: "money", title: ["การเงิน", "Finance", "财务"], desc: ["เงินเข้าตามสาขา ช่องทาง วิธีรับเงิน", "Money in by branch, channel and payment method", "按门店、渠道、收款方式的收入"], fmts: ["excel", "sheet", "share"] },
   { key: "payments", href: "/admin/payments", perm: "finance.view", icon: CreditCard, group: "money", title: ["รับชำระ / EDC", "Payments / EDC", "收款 / EDC"], desc: ["รายการรับชำระ เครื่อง EDC ค่าธรรมเนียม MDR", "Payments, EDC terminals and MDR fees", "收款、EDC 终端、MDR 手续费"], fmts: ["excel", "sheet"] },
   { key: "periods", href: "/admin/periods", perm: ["period.close", "period.reopen", "finance.view"], icon: CalendarCheck, group: "money", title: ["ปิดงวด / VAT", "Period close / VAT", "期间结账 / 增值税"], desc: ["สรุปงวดรายเดือน รายสาขา ทุกฉบับ", "Monthly period summary per branch, every version", "按门店每月期间汇总（全部版本）"], fmts: ["excel", "sheet", "pdf"] },
-  { key: "commission", href: "/admin/products?tab=commission", perm: ["commission.view", "commission.manage"], icon: Coins, group: "people", title: ["ค่าคอมมิชชัน", "Commission", "佣金"], desc: ["อัตราค่าคอมและขั้นยอด", "Commission rates and tiers", "佣金比例与阶梯"], fmts: ["excel", "sheet"] },
+  { key: "commission", href: "/admin/commission", perm: ["commission.view", "commission.manage", "commission.self"], icon: Coins, group: "people", title: ["ค่าคอมมิชชัน", "Commission", "佣金"], desc: ["แผนค่าคอม เป้า ขั้น ค่าคอมรายคน/รายสาขา", "Commission plans, targets, tiers, payouts per person/branch", "佣金计划、目标、档位、每人/门店佣金"], fmts: ["excel", "sheet"] },
   { key: "inventory", href: "/admin/inventory", perm: "inventory.view", icon: Boxes, group: "stock", title: ["สต๊อก", "Stock", "库存"], desc: ["ยอดคงเหลือรายสาขา คำแนะนำเติมของ", "On-hand per branch and restock advice", "各门店库存与补货建议"], fmts: ["excel", "sheet", "share"] },
   { key: "movement", href: "/admin/movement", perm: "inventory.view", icon: Activity, group: "stock", title: ["ความเคลื่อนไหวสต๊อก", "Stock movement", "库存变动"], desc: ["สมุดสต๊อกทุกการเปลี่ยนยอด", "Stock ledger of every change", "所有库存变动台账"], fmts: ["excel", "sheet"] },
   { key: "serials", href: "/admin/serials", perm: "inventory.view", icon: ScanLine, group: "stock", title: ["ตามรอย SN", "Serial tracking", "序列号追踪"], desc: ["เส้นทางรายเครื่องตั้งแต่รับเข้าถึงขาย", "Per-unit journey from receipt to sale", "单台从入库到销售的轨迹"], fmts: ["excel"] },
@@ -40,7 +40,7 @@ export function DocCenterReports() {
   const { L } = useI18n();
   const { employee } = useSession();
   const [q, setQ] = useState("");
-  const list = useMemo(() => CARDS.filter((c) => (Array.isArray(c.perm) ? c.perm : [c.perm]).some((p) => can(employee, p)))
+  const list = useMemo(() => CARDS.filter((c) => canAnyOf(employee, c.perm))
     .filter((c) => !q || [...c.title, ...c.desc].some((s) => s.toLowerCase().includes(q.toLowerCase()))), [employee, q]);
   const fmtLabel = (f: Fmt) => f === "excel" ? "Excel" : f === "sheet" ? L("Excel ของแอป", "App Excel", "应用 Excel") : f === "pdf" ? "PDF" : L("แชร์ลิงก์", "Share link", "分享链接");
   const groups: [Card["group"], string][] = [["sales", L("ยอดขาย", "Sales", "销售")], ["money", L("การเงิน", "Finance", "财务")], ["stock", L("สต๊อก / โอน / นับ", "Stock / transfer / count", "库存 / 调拨 / 盘点")], ["crm", L("ลูกค้า / แคมเปญ", "Customers / campaigns", "客户 / 活动")], ["people", L("พนักงาน / การเรียนรู้", "Staff / learning", "员工 / 学习")], ["other", L("อื่น ๆ", "Other", "其他")]];

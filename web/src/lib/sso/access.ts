@@ -16,13 +16,14 @@ import type { PermissionKey } from "../permissions";
 import { hasPerm } from "./guard";
 import { visibleBranchIds } from "./scope";
 import { supabaseAdmin } from "../supabase/admin";
+import { reqMemo } from "../req-memo";
 
 export type BrandAccess = Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, "allow" | "deny"> }>;
 export type AclPair = { b: string; r: "all" | string[] };
 export type Acl = null | { pairs: AclPair[]; nb: "all" | "none" | string[] };
 
 /** ฟีเจอร์ที่กำหนดรายแบรนด์ได้ (บังคับจริงที่ API) */
-export const BRAND_KEYS = ["sales.view", "report.cost", "customer.view", "customer.insights", "inventory.view", "finance.view"] as const satisfies readonly PermissionKey[];
+export const BRAND_KEYS = ["sales.view", "report.cost", "customer.view", "customer.insights", "inventory.view", "finance.view", "commission.view", "commission.manage", "price.list", "price.period"] as const satisfies readonly PermissionKey[];
 export type BrandKey = (typeof BRAND_KEYS)[number];
 
 let brandCache: { at: number; ids: string[] } | null = null;
@@ -46,6 +47,12 @@ async function brandsAtBranches(branchIds: string[]): Promise<string[]> {
   return [...new Set([...(a.data ?? []), ...(b.data ?? [])].map((r) => r.brand_id as string).filter(Boolean))];
 }
 
+/** มีสิทธิ์ k อย่างน้อยหนึ่งทาง: สิทธิ์หลัก หรือเปิดให้รายแบรนด์ (ผู้ตั้งค่าเฉพาะแบรนด์) — ใช้เปิดปุ่ม/เส้นทาง แล้วตรวจรายแถวด้วย aclFor */
+export function permAnyBrand(email: string | undefined, authz: AppAuthz, key: PermissionKey): boolean {
+  if (hasPerm(email, authz, key)) return true;
+  return Object.values(authz.brand_access ?? {}).some((v) => v.visible !== false && v.perms?.[key] === "allow");
+}
+
 /** สิทธิ์ฟีเจอร์ k ของแบรนด์ b (ไม่ดูขอบเขต) */
 export function brandPerm(email: string | undefined, authz: AppAuthz, brandId: string, key: PermissionKey): boolean {
   if (authz.isSuperadmin) return true;
@@ -54,9 +61,12 @@ export function brandPerm(email: string | undefined, authz: AppAuthz, brandId: s
   return hasPerm(email, authz, key);
 }
 
-/** คำนวณ ACL ของฟีเจอร์ k สำหรับผู้ใช้คนนี้ */
-export async function aclFor(email: string | undefined, authz: AppAuthz, key: PermissionKey): Promise<Acl> {
-  if (authz.isSuperadmin) return null;
+/** คำนวณ ACL ของฟีเจอร์ k สำหรับผู้ใช้คนนี้ — จำผลต่อคำขอ (ผูกกับออบเจกต์ authz ที่ resolveAuthz สร้างใหม่ทุกคำขอ) */
+export function aclFor(email: string | undefined, authz: AppAuthz, key: PermissionKey): Promise<Acl> {
+  if (authz.isSuperadmin) return Promise.resolve(null);
+  return reqMemo(authz, `acl:${(email ?? "").toLowerCase()}:${key}`, () => aclCompute(email, authz, key));
+}
+async function aclCompute(email: string | undefined, authz: AppAuthz, key: PermissionKey): Promise<Acl> {
   if (!authz.allowed) return { pairs: [], nb: "none" };
   const ba = authz.brand_access ?? {};
   const globalOk = hasPerm(email, authz, key);

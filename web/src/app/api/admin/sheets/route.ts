@@ -42,8 +42,9 @@ import { searchDirectory } from "@/lib/sso/central";
 import { SheetDataError, sanitizeWorkbook, sheetFromTable, LIMITS } from "@/lib/sheets/model";
 import { access, canHistory, canRevert } from "@/lib/sheets/access";
 import { applyPatch, diffWorkbooks, revertCells, revertVersion, SNAPSHOT_EVERY, type AnyCell, type AnyWb, type Conflict, type RevertMode, type VersionReason, type WbPatch } from "@/lib/sheets/history";
-import { newBinding, parseBinding, resolveTemplate, templateSheetWithRows, validateAgainstTemplate } from "@/lib/sheets/templates";
+import { newBinding, parseBinding, resolveTemplate, templatePartSheets, templateSheetWithRows, validateAgainstTemplate } from "@/lib/sheets/templates";
 import { allowedTemplates, requireTemplate, templateRows, templateSources, type Who } from "@/lib/server/sheet-templates";
+import { internalCaller } from "@/lib/server/internal-route";
 import type { Workbook } from "@/lib/sheets/model";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -251,7 +252,7 @@ export async function GET(req: NextRequest) {
         if (!r.data) throw new PosError("ไม่พบรายการ", 404);
         return reply({ items: r.data.items ?? [] });
       }
-      const r = await sb.from("app_sheet_apply_log").select("id,template,batch_id,sheet_version,sheet_name,rows_applied,summary,by_key,by_name,at,reverted_by,reverted_by_name,reverted_at,revert_result").eq("sheet_id", row.id).order("at", { ascending: false }).limit(200);
+      const r = await sb.from("app_sheet_apply_log").select("id,template,batch_id,sheet_version,sheet_name,rows_applied,summary,by_key,by_name,at,reverted_by,reverted_by_name,reverted_at,revert_result,target_id,has_snapshot:snapshot->>campaign_id,snap_kind:snapshot->>reason").eq("sheet_id", row.id).order("at", { ascending: false }).limit(200);
       if (r.error) throw Error(r.error.message);
       const ids = (t: string) => (r.data ?? []).filter((x) => x.template === t && x.batch_id).map((x) => x.batch_id as string);
       const [pb, cb] = await Promise.all([
@@ -260,6 +261,13 @@ export async function GET(req: NextRequest) {
       ]);
       const sys = new Map<string, Record<string, unknown>>(); for (const b of [...(pb.data ?? []), ...(cb.data ?? [])]) sys.set(String(b.id), b);
       const applies = (r.data ?? []).map((x) => {
+        // แม่แบบที่นำไปใช้ผ่านเซิร์ฟเวอร์ (0153): ย้อนด้วยค่าก่อนนำไปใช้ผ่านเส้นทางเดิม (/api/admin/sheets/apply revert) · ผลนับย้อนอัตโนมัติไม่ได้
+        if (x.template === "stock_count" || x.template === "campaign_sku" || x.template === "product_bulk") {
+          const { has_snapshot, snap_kind, ...rest } = x as typeof x & { has_snapshot?: unknown; snap_kind?: unknown };
+          const snap = x.template === "campaign_sku" ? !!has_snapshot : x.template === "product_bulk" ? snap_kind != null : false;
+          const why = x.reverted_at ? "already_reverted" : x.template === "stock_count" ? "count_no_revert" : !snap ? "no_batch" : !perms.revert ? "no_sheet_revert" : null;
+          return { ...rest, batch: null, revertible: !why, not_revertible_reason: why, server: true };
+        }
         const b = x.batch_id ? sys.get(x.batch_id as string) ?? null : null;
         const sysPerm = x.template === "price" ? c.can.priceRevert : c.can.costRevert;
         const why = !x.batch_id ? "no_batch" : !b ? "batch_missing" : b.status === "reverted" ? "already_reverted" : !perms.revert ? "no_sheet_revert" : !sysPerm ? "no_system_perm" : null;
@@ -350,9 +358,11 @@ export async function POST(req: NextRequest) {
       const t = requireTemplate(c.who, b.template);
       const lang = b.lang === "en" || b.lang === "zh" ? b.lang : "th";
       const prefill = b.prefill && typeof b.prefill === "object" ? (b.prefill as Record<string, unknown>) : { mode: "blank" };
-      const { rows, title: auto } = await templateRows(sb, c.who, t, prefill, lang);
+      // รอบนับที่ยังไม่เริ่ม + ผู้ใช้ติ๊ก "เริ่มรอบนับ" → เส้นทางเดิม /api/pos/count-runs {start} (คุกกี้เดิม · ตรวจสิทธิ์นับ/สาขาเอง)
+      const startRun = async (run_id: string, kind: "qty" | "sn" | null) => { const r = await internalCaller(req)("count_runs", "POST", { action: "start", run_id, kind }); if (r.status !== 200) throw new PosError(String(r.json.error ?? "เริ่มรอบนับไม่สำเร็จ"), r.status); };
+      const { rows, title: auto, parts } = await templateRows(sb, c.who, t, prefill, lang, { startRun });
       const built = templateSheetWithRows(t, rows, lang);
-      const { wb, cells } = sanitizeWorkbook({ sheets: [built.sheet] });
+      const { wb, cells } = sanitizeWorkbook({ sheets: [built.sheet, ...templatePartSheets(t, parts ?? {}, lang)] }); // แม่แบบหลายชีต (แผนค่าคอม) = ชีตเพิ่มล็อกหัวตาราง
       const title = cleanTitle(b.title || `${auto ?? t[lang]} · ${lang === "th" ? "แม่แบบ" : lang === "zh" ? "模板" : "template"}`);
       const src = { run_id: typeof prefill.run_id === "string" ? prefill.run_id : undefined, campaign_id: typeof prefill.campaign_id === "string" ? prefill.campaign_id : undefined };
       const binding = newBinding(t, wb.sheets[0].name, src.run_id || src.campaign_id ? src : undefined);

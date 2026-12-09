@@ -19,7 +19,18 @@ type Rule = { id: string; name: string; scope: "sku" | "category" | "brand"; bra
 type Row = { rule_id: string; employee_id: string; branch_id: string | null; tier_units: number; tier_sales: number; units: number; sales: number; bills: number; tier_min: number | null; rate: number | null; commission: number; next_min: number | null };
 const baht = (n: number) => formatTHB(n, false);
 
-export function CommissionTab({ products, brands, categories, branches, canManage }: { products: Prod[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; canManage: boolean }) {
+/** กฎค่าคอมแบบเดิม (0082 · ตั้งทีละกฎ · ยังคิดเหมือนเดิม) — เปิดจาก /admin/products?tab=commission&legacy=1 · แผนใหม่อยู่ที่ /admin/commission */
+export function CommissionTab(props: { products: Prod[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; canManage: boolean }) {
+  const { L } = useI18n();
+  return (
+    <div className="space-y-3">
+      <a href="/admin/commission" className="card px-4 py-2.5 text-[13px] flex items-center gap-2 hover:border-brand/40"><Coins size={14} />{L("แผนค่าคอมใหม่ (ตั้งผ่านชีต) อยู่ที่ ยอดขาย › ค่าคอมมิชชัน", "New commission plans (set via sheets) are under Sales › Commission", "新佣金计划在 销售 › 佣金")}<ChevronRight size={14} className="ml-auto" /></a>
+      <LegacyCommission {...props} />
+    </div>
+  );
+}
+
+function LegacyCommission({ products, brands, categories, branches, canManage }: { products: Prod[]; brands: Ref[]; categories: Ref[]; branches: BranchRef[]; canManage: boolean }) {
   const { L, locale } = useI18n();
   const toast = useToast();
   const [month, setMonth] = useState(() => { const d = new Date(Date.now() + 7 * 3600000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });

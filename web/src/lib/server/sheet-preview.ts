@@ -4,9 +4,10 @@
 //            ปัจจุบัน = pos_effective_prices จริง (สาขา/เวลาเดียวกับกฎใหม่) · หลังแก้ = simulateEffective (สูตรเดียวกับ SQL) + กฎใหม่
 //            เตือน: ต่ำกว่าทุน · เปลี่ยนแรง · พิมพ์ผิดหลัก · ช่วงเวลาทับ/กฎเดิมชนะ · สินค้าปิดขาย · ปัดเศษเปลี่ยนค่า · สาขานอกสิทธิ์ · ราคาตั้งล่วงหน้าทับ
 //   ต้นทุน : matchCostRows (ตัวเดียวกับ /api/admin/costs preview) + กำไรขั้นต้นก่อน/หลัง (ราคาขายจริงจากตัวคิดกลาง)
-//   นับสต๊อก: รอบนับต้นทาง (binding.src.run_id) — ยอดระบบ/นับในระบบ vs ในชีต · มูลค่าผลต่างเฉพาะผู้มีสิทธิ์ต้นทุน
-//   แคมเปญ : campaign_products ปัจจุบัน vs ชีต + campaignReferences (ตัวตรวจเดียวกับตอนบันทึกแคมเปญ)
-//   สินค้า : ราคา/แบรนด์/หมวด/SN/เปิดขาย ปัจจุบัน vs ชีต + ความพร้อมเปิดขาย (กติกาเดียวกับ pos_review_product)
+//   นับสต๊อก: รอบนับต้นทาง (binding.src.run_id) — ผลนับในระบบ vs ในชีต (Blind ซ่อนตามกฎเดิม) + แผนบันทึก (/api/pos/count record) · มูลค่าผลต่างเฉพาะผู้มีสิทธิ์ต้นทุน
+//   แคมเปญ : campaign_products ปัจจุบัน vs ชีต (เพิ่ม/แก้/เอาออก) + campaignReferences (ตัวตรวจเดียวกับตอนบันทึกแคมเปญ) + แผนบันทึก (/api/admin/campaigns)
+//   สินค้า : ราคา/แบรนด์/หมวด/SN/เปิดขาย ปัจจุบัน vs ชีต + ความพร้อมเปิดขาย (กติกาเดียวกับ pos_review_product) + แผน (/api/admin/product-review/bulk)
+//   แผนนำไปใช้ (plan) ใช้ใน lib/server/sheet-apply เท่านั้น — ไม่ส่งออกหน้าเว็บ
 //   ต้นทุน/กำไรส่งเฉพาะผู้มีสิทธิ์ report.cost (+ สิทธิ์รายแบรนด์ · ไม่ถูกซ่อนคอลัมน์ต้นทุน) — ทดสอบระดับฟังก์ชันใน scripts/test-sheet-template-preview.ts
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -36,7 +37,19 @@ export type PvCell = { cur: unknown; next: unknown; changed?: boolean; pct?: num
 export type PvMsg = { level: "error" | "warn" | "info"; code: string; text: string };
 export type PvRow = { r: number | null; cell: string | null; sku: string; name: string | null; product_id: string | null; status: "ok" | "warn" | "error" | "skip" | "remove"; msgs: PvMsg[]; cells: Record<string, PvCell> };
 export type PvFinding = { id: string; severity: "high" | "medium" | "info"; title: string; detail: string; skus: string[] };
-export type PvExpect = { product_id: string; sku: string; list?: number; eff?: number; cost?: number; at?: string; branch?: string };
+export type PvExpect = { product_id: string; sku: string; list?: number; eff?: number; cost?: number; at?: string; branch?: string;
+  /** แม่แบบนำไปใช้ฝั่งเซิร์ฟเวอร์: ref = รอบนับ (session) / แคมเปญ · qty/sns/round = ผลนับที่คาด · vals = ค่าฟิลด์ที่คาด */
+  ref?: string; qty?: number; sns?: string[]; round?: 1 | 2; vals?: Record<string, unknown> };
+/** แผนนำไปใช้ (สร้างตอนพรีวิว · ใช้เฉพาะฝั่งเซิร์ฟเวอร์ — /api/admin/sheets/preview ตัดออกก่อนส่งหน้าเว็บ) */
+export type CountPlanLine = { product_id: string; sku: string; qty?: number; sns?: string[] };
+export type CampaignPlanItem = { product_id: string; sku: string; role: "eligible" | "gift"; gift_qty: number; gift_group: string | null; gift_priority: number };
+export type ProductPlanItem = { product_id: string; sku: string; price?: number; brand_id?: string | null; category_id?: string | null; track_serial?: boolean; activate?: true; deactivate?: true };
+export type ApplyPlan =
+  | { kind: "stock_count"; session_id: string; run_id: string; branch_id: string; round: 1 | 2; lines: CountPlanLine[] }
+  | { kind: "campaign_sku"; campaign_id: string; version: number; eligible: CampaignPlanItem[]; gifts: CampaignPlanItem[]; removed: number }
+  | { kind: "product_bulk"; items: ProductPlanItem[] };
+/** ตัวเลือก/เงื่อนไขตอนนำไปใช้ (ส่งให้หน้าเว็บ): ส่งตรวจรอบนับ · ยืนยันการเอาออก · ต้องมีเหตุผล · เหตุที่นำไปใช้ไม่ได้ */
+export type ApplyOpts = { submit?: { available: boolean; blockers: string[] }; confirm_remove?: number; needs_reason?: boolean; blockers?: string[] };
 export type Preview = {
   template: string; fp: string; sheet_version: number; generated_at: string; lang: Lang;
   columns: PvCol[]; rows: PvRow[]; findings: PvFinding[]; notes: string[];
@@ -44,6 +57,7 @@ export type Preview = {
   blocking: number; can_cost: boolean; applyable: boolean; review_only: boolean; context?: Record<string, unknown>; expect?: PvExpect[];
   /** ปัญหา/คำผิดจากการตรวจด้วยกฎ (lib/sheets/template-lint) — แนบโดย /api/admin/sheets/preview */
   lint?: import("./sheet-lint").LintOut;
+  plan?: ApplyPlan; apply_opts?: ApplyOpts;
 };
 
 const NONE = "00000000-0000-0000-0000-000000000000";
@@ -73,7 +87,7 @@ async function productsIn(sb: SupabaseClient, brands: string[] | null, cols = "i
 }
 function finish(pv: Omit<Preview, "stats" | "blocking">, extraBlocking = 0): Preview {
   const st = { rows: pv.rows.length, changed: 0, ok: 0, warn: 0, error: 0, skip: 0, remove: 0 };
-  for (const r of pv.rows) { st[r.status]++; if (r.status !== "skip" && r.status !== "error" && Object.values(r.cells).some((c) => c.changed)) st.changed++; if (r.status === "remove") st.changed++; }
+  for (const r of pv.rows) { st[r.status]++; if (r.status !== "skip" && r.status !== "error" && r.status !== "remove" && Object.values(r.cells).some((c) => c.changed)) st.changed++; if (r.status === "remove") st.changed++; }
   const blocking = st.error + extraBlocking;
   return { ...pv, stats: st, blocking, applyable: pv.applyable && blocking === 0 && st.changed > 0 };
 }
@@ -258,84 +272,163 @@ export async function previewCost(sb: SupabaseClient, w: Who, t: SheetTemplate, 
 }
 
 // ═════════════════════ ผลนับสต๊อก ═════════════════════
+//   แถวชีต → บรรทัดรอบนับ (ตาม SKU · สินค้ามี SN → รายการ SN) · ว่าง = ไม่เปลี่ยน · SKU นอกรอบ = ผิด
+//   นำไปใช้ = POST /api/pos/count record (ผู้นับ = ผู้ใช้ชีต) [+ submit ถ้าเลือก] — ไม่อนุมัติให้เด็ดขาด (inventory.count_approve ที่หน้านับ)
+//   Blind: ไม่ส่งยอดระบบ/ผลนับของคนอื่นที่ถูกซ่อนออกไป (กติกาเดียวกับ loadRunDetail / GET /api/pos/count)
+type CountSess = { id: string; status: string; blind: boolean; mode: string; assignees: string[] | null; created_by: string | null; recount_other: boolean | null; branch_id: string; ow_linked: boolean | null };
+type CountLineRaw = { product_id: string; sku: string | null; track_serial: boolean; needs_recount: boolean; skipped: boolean; count1: number | null; count2: number | null; count1_sns: string[] | null; count2_sns: string[] | null; count1_by: string | null; count2_by: string | null };
+const snNorm = (a: string[] | null | undefined) => [...new Set((a ?? []).map((x) => String(x).trim().toUpperCase()).filter(Boolean))].sort();
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 export async function previewCount(sb: SupabaseClient, w: Who, t: SheetTemplate, b: TemplateBinding, wb: Workbook, lang: Lang, sheetVersion: number): Promise<Preview> {
-  const L = pick(lang);
+  const L = pick(lang), can = has(w);
   const now = new Date().toISOString();
   const recs = templateRecords(wb, t, b), tpl = templateIssues(wb, t, b, L);
   const cost = await costAccess(w);
-  const base = { template: t.id, fp: templateFingerprint(wb, t, b), sheet_version: sheetVersion, generated_at: now, lang, findings: [] as PvFinding[], can_cost: cost.any, applyable: false, review_only: true };
+  const base = { template: t.id, fp: templateFingerprint(wb, t, b), sheet_version: sheetVersion, generated_at: now, lang, findings: [] as PvFinding[], can_cost: cost.any, applyable: false, review_only: false };
   const cols: PvCol[] = [{ key: "sys", fmt: "num", ...L3("ยอดในระบบ", "System qty", "系统数量") }, { key: "counted", fmt: "num", ...L3("นับได้", "Counted", "实盘") }, { key: "diff", fmt: "num", ...L3("ผลต่าง", "Variance", "差异") },
     ...(cost.any ? [{ key: "value", fmt: "money" as const, cost: true, ...L3("มูลค่าผลต่าง", "Variance value", "差异金额") }] : []), { key: "sn", fmt: "text", ...L3("SN", "SN", "序列号") }];
   const runId = b.src?.run_id;
-  if (!runId) return finish({ ...base, columns: cols, rows: [], notes: [L("ไฟล์นี้ไม่ได้สร้างจากรอบนับ — สร้างจากแม่แบบโดยเลือก “จากรอบนับสต๊อก” เพื่อเทียบกับระบบ", "Not created from a count run — create it “From a stock count run” to compare", "非盘点轮次创建 — 无法对比")] });
+  if (!runId) return finish({ ...base, columns: cols, rows: [], notes: [L("ไฟล์นี้ไม่ได้สร้างจากรอบนับ — สร้างจากแม่แบบโดยเลือก “จากรอบนับสต๊อก” เพื่อบันทึกเข้ารอบนับ", "Not created from a count run — create it “From a stock count run” to save into a count", "非盘点轮次创建 — 无法写入盘点")] }, 1);
   const br = await runBranch(sb, runId);
   const vb = await visibleBranchIds(w.authz);
   if (!br || (vb !== null && !vb.includes(br))) throw new PosError("รอบนี้อยู่นอกสาขาที่คุณดูแล", 403);
-  const d = await loadRunDetail(sb, runId, { actorId: w.authz.employee_id ?? null, canApprove: hasPerm(w.email, w.authz, "inventory.count_approve") });
+  const actor = w.authz.employee_id ?? null;
+  const d = await loadRunDetail(sb, runId, { actorId: actor, canApprove: hasPerm(w.email, w.authz, "inventory.count_approve") });
   if (!d) throw new PosError("ไม่พบรอบนับ", 404);
+  const notes = [L(`รอบนับ ${d.run.run_date} · ${d.run.branch_name}${d.session ? ` · ${d.session.count_no} (${d.session.status})` : ""}`, `Count run ${d.run.run_date} · ${d.run.branch_name}${d.session ? ` · ${d.session.count_no} (${d.session.status})` : ""}`, `盘点 ${d.run.run_date} · ${d.run.branch_name}`)];
+  if (!d.session) return finish({ ...base, columns: cols, rows: [], notes: [...notes, L("รอบนี้ยังไม่เริ่มนับ — สร้างชีตใหม่โดยเลือกรอบนี้แล้วกด “เริ่มรอบนับ” หรือเริ่มที่หน้านับ", "This run hasn't started — create the sheet with “Start count” or start it in the count screen", "该轮次尚未开始")] }, 1);
+  const [sR, lR, phR] = await Promise.all([
+    sb.from("pos_count_sessions").select("id,status,blind,mode,assignees,created_by,recount_other,branch_id,ow_linked").eq("id", d.session.id).single(),
+    sb.from("pos_count_lines").select("product_id,sku,track_serial,needs_recount,skipped,count1,count2,count1_sns,count2_sns,count1_by,count2_by").eq("session_id", d.session.id).limit(6000),
+    sb.from("pos_count_photos").select("id", { count: "exact", head: true }).eq("session_id", d.session.id).is("deleted_at", null),
+  ]);
+  if (sR.error || lR.error) throw Error((sR.error ?? lR.error)!.message);
+  const s = sR.data as CountSess, raw = (lR.data ?? []) as CountLineRaw[];
+  const rawBy = new Map(raw.map((l) => [l.product_id, l]));
+  const round2 = s.status === "recount";
+  // ใครบันทึกได้ (ตรงกับ /api/pos/count record: posContext inventory.count + สาขา + pos_count_record: ผู้รับผิดชอบ)
+  const blockers: string[] = [];
+  if (!["counting", "recount"].includes(s.status)) blockers.push(L(`รอบนับอยู่สถานะ “${s.status}” — แก้ผลนับไม่ได้แล้ว (ส่งตรวจ/อนุมัติ/ยกเลิกแล้ว)`, `The count is “${s.status}” — counts can no longer be changed`, `盘点状态为“${s.status}” — 不能再修改`));
+  if (!actor) blockers.push(L("บัญชีนี้ไม่ได้ผูกพนักงาน — บันทึกผลนับไม่ได้ (ต้องรู้ว่าใครนับ)", "This account isn't linked to an employee — can't record counts", "账号未关联员工 — 无法记录"));
+  if (!can("inventory.count")) blockers.push(L("ไม่มีสิทธิ์นับสต๊อก (inventory.count)", "No stock count permission (inventory.count)", "无盘点权限"));
+  if (actor && (s.assignees ?? []).length && !(s.assignees ?? []).includes(actor) && s.created_by !== actor) blockers.push(L("คุณไม่ได้อยู่ในรายชื่อผู้รับผิดชอบรอบนับนี้", "You are not an assignee of this count", "您不是该盘点的负责人"));
   const lines = new Map(d.lines.map((l) => [String(l.sku ?? "").toUpperCase(), l]));
-  // มูลค่าผลต่าง = ต้นทุนต่อหน่วย → เฉพาะแบรนด์ที่ผู้ใช้ดูต้นทุนได้
   const brandOf = new Map<string, string | null>();
   if (cost.any) { const pids = d.lines.map((l) => l.product_id); for (let i = 0; i < pids.length; i += 300) { const r = await sb.from("products").select("id,brand_id").in("id", pids.slice(i, i + 300)); for (const p of r.data ?? []) brandOf.set(p.id as string, (p.brand_id as string | null) ?? null); } }
   // แถวซ้ำ SKU (เช่น แยกแถวตาม SN) → รวมจำนวน
   const agg = new Map<string, { rows: TplRecord[]; counted: number | null; sns: string[] }>();
-  for (const x of recs) { const k = String(x.rec.sku ?? "").trim().toUpperCase(); if (!k) continue; const a = agg.get(k) ?? { rows: [], counted: null, sns: [] }; a.rows.push(x); if (typeof x.rec.counted === "number") a.counted = (a.counted ?? 0) + x.rec.counted; if (typeof x.rec.serial === "string") a.sns.push(...x.rec.serial.split(/[,\s]+/).filter(Boolean)); agg.set(k, a); }
-  const out: PvRow[] = [];
+  for (const x of recs) { const k = String(x.rec.sku ?? "").trim().toUpperCase(); if (!k) continue; const a = agg.get(k) ?? { rows: [], counted: null, sns: [] }; a.rows.push(x); if (typeof x.rec.counted === "number") a.counted = (a.counted ?? 0) + x.rec.counted; if (typeof x.rec.serial === "string") a.sns.push(...x.rec.serial.split(/[,\s;]+/).map((z) => z.trim().toUpperCase()).filter(Boolean)); agg.set(k, a); }
+  const snOwner = new Map<string, string>();
+  const out: PvRow[] = [], expect: PvExpect[] = [], plan: CountPlanLine[] = [];
   for (const [k, a] of agg) {
     const l = lines.get(k), x0 = a.rows[0], msgs: PvMsg[] = a.rows.flatMap((x) => tpl.byRow.get(x.r) ?? []);
-    if (!l) { out.push({ r: x0.r, cell: addr(x0.r, 0), sku: String(x0.rec.sku), name: null, product_id: null, status: "error", msgs: [...msgs, { level: "error", code: "not_in_run", text: L("SKU นี้ไม่อยู่ในรอบนับ", "SKU is not in this count run", "SKU 不在本次盘点中") }], cells: {} }); continue; }
-    const sys = d.hidden ? null : l.sys, nextDiff = sys != null && a.counted != null ? a.counted - sys : null;
-    if (a.counted != null && l.counted != null && a.counted !== l.counted) msgs.push({ level: "warn", code: "count_differs", text: L(`ชีตนับได้ ${a.counted} แต่ในระบบบันทึก ${l.counted}`, `Sheet says ${a.counted}, system recorded ${l.counted}`, `表格 ${a.counted} / 系统 ${l.counted}`) });
-    if (nextDiff != null && sys != null && (Math.abs(nextDiff) >= 5 || (sys > 0 && Math.abs(nextDiff) / sys >= 0.2))) msgs.push({ level: "warn", code: "big_variance", text: L(`ผลต่างมาก ${nextDiff > 0 ? "+" : ""}${nextDiff}`, `Large variance ${nextDiff}`, `差异较大 ${nextDiff}`) });
-    if (l.track_serial && a.counted != null && a.sns.length && a.sns.length !== a.counted) msgs.push({ level: "warn", code: "sn_count", text: L(`SN ${a.sns.length} ตัว ไม่เท่ากับจำนวนนับ ${a.counted}`, `${a.sns.length} SNs vs counted ${a.counted}`, `序列号 ${a.sns.length} ≠ 数量 ${a.counted}`) });
-    if (l.skipped) msgs.push({ level: "info", code: "skipped", text: L(`ในระบบ: ข้าม${l.skip_reason ? ` (${l.skip_reason})` : ""}`, "Skipped in system", "系统中已跳过") });
+    if (!l) { out.push({ r: x0.r, cell: addr(x0.r, 0), sku: String(x0.rec.sku), name: null, product_id: null, status: "error", msgs: [...msgs, { level: "error", code: "not_in_run", text: L("SKU นี้ไม่อยู่ในรอบนับ — ลบแถวหรือแก้ SKU", "SKU is not in this count — remove the row or fix the SKU", "SKU 不在本次盘点中") }], cells: {} }); continue; }
+    const rl = rawBy.get(l.product_id)!;
+    const sns = snNorm(a.sns);
+    if (sns.length !== a.sns.length) msgs.push({ level: "error", code: "sn_dup", text: L("SN ซ้ำในรายการเดียวกัน", "Duplicate SN in this item", "同一商品序列号重复") });
+    for (const sn of sns) { const o = snOwner.get(sn); if (o && o !== k) msgs.push({ level: "error", code: "sn_twice", text: L(`SN ${sn} อยู่ในสินค้า ${o} ด้วย`, `SN ${sn} is also under ${o}`, `序列号 ${sn} 也在 ${o}`) }); else snOwner.set(sn, k); }
+    // ค่าที่ชีตจะบันทึก (null = ไม่เปลี่ยน)
+    let nextQty: number | null = null, nextSns: string[] | null = null;
+    if (l.track_serial) {
+      if (sns.length) { nextSns = sns; nextQty = sns.length; if (a.counted != null && a.counted !== sns.length) msgs.push({ level: "error", code: "sn_count", text: L(`SN ${sns.length} ตัว ไม่เท่ากับจำนวนนับ ${a.counted} — ระบบนับจากจำนวน SN`, `${sns.length} SNs vs counted ${a.counted} — the system counts SNs`, `序列号 ${sns.length} ≠ 数量 ${a.counted}`) }); }
+      else if (a.counted != null && a.counted > 0) msgs.push({ level: "error", code: "serial_scan_required", text: L("สินค้ามี SN — ต้องใส่ SN ทุกตัวในคอลัมน์ SN (กรอกจำนวนอย่างเดียวไม่ได้)", "SN item — list every SN in the SN column (qty alone isn't accepted)", "序列号商品 — 需填写全部序列号") });
+      else if (a.counted === 0) { nextSns = []; nextQty = 0; }
+    } else {
+      nextQty = a.counted;
+      if (sns.length) msgs.push({ level: "warn", code: "sn_ignored", text: L("สินค้านี้ไม่ติดตาม SN — ระบบใช้จำนวนนับ ไม่เก็บ SN", "Not an SN item — the count is used, SNs are ignored", "非序列号商品 — 忽略序列号") });
+    }
+    const curQ = round2 ? rl.count2 : rl.count1, curS = snNorm(round2 ? rl.count2_sns : rl.count1_sns);
+    const curBy = round2 ? rl.count2_by : rl.count1_by;
+    const hideMine = d.hidden && round2 && rl.needs_recount && rl.count1_by !== actor; // ผลรอบแรกของคนอื่น (Blind นับซ้ำ) ห้ามส่งออก
+    const curShow = hideMine ? null : curQ == null ? null : Number(curQ);
+    const willChange = nextQty != null && (curQ == null || Number(curQ) !== nextQty || (l.track_serial && nextSns != null && !sameSet(nextSns, curS)) || rl.skipped);
+    if (willChange) {
+      if (round2 && !rl.needs_recount) msgs.push({ level: "error", code: "not_in_recount", text: L("รอบนี้อยู่ขั้นนับซ้ำ — รายการนี้ไม่ต้องนับซ้ำ แก้ไม่ได้", "This count is in recount — this item isn't in the recount list", "该商品不在复盘清单") });
+      if (round2 && rl.needs_recount && s.recount_other !== false && actor && rl.count1_by === actor) msgs.push({ level: "error", code: "recount_other", text: L("รายการนับซ้ำต้องให้คนอื่น (ไม่ใช่ผู้นับรอบแรก) เป็นผู้นับ", "Recount must be done by someone other than the first counter", "复盘须由其他人完成") });
+      if (curQ != null && curBy && actor && curBy !== actor) msgs.push({ level: "warn", code: "overwrite_other", text: L("จะบันทึกทับผลนับของพนักงานคนอื่น (ผู้นับจะเป็นคุณ)", "Overwrites another employee's count (you become the counter)", "将覆盖其他员工的盘点结果") });
+      if (rl.skipped) msgs.push({ level: "info", code: "unskip", text: L(`ในระบบ: ข้าม${l.skip_reason ? ` (${l.skip_reason})` : ""} — บันทึกจำนวนแล้วจะเลิกข้าม`, "Skipped in system — recording a count un-skips it", "系统中已跳过 — 记录后取消跳过") });
+    } else if (l.skipped) msgs.push({ level: "info", code: "skipped", text: L(`ในระบบ: ข้าม${l.skip_reason ? ` (${l.skip_reason})` : ""}`, "Skipped in system", "系统中已跳过") });
+    const sys = d.hidden ? null : l.sys;
+    const effQ = nextQty ?? curShow, nextDiff = sys != null && effQ != null ? effQ - sys : null;
+    if (willChange && nextDiff != null && sys != null && (Math.abs(nextDiff) >= 5 || (sys > 0 && Math.abs(nextDiff) / sys >= 0.2))) msgs.push({ level: "warn", code: "big_variance", text: L(`ผลต่างมาก ${nextDiff > 0 ? "+" : ""}${nextDiff} — อาจถูกสั่งนับซ้ำตามเกณฑ์ของตารางนับ`, `Large variance ${nextDiff} — may trigger a recount`, `差异较大 ${nextDiff}`) });
     const uc = cost.ok(brandOf.get(l.product_id) ?? null) ? l.unit_cost : null;
     const cells: Record<string, PvCell> = {
-      sys: { cur: sys, next: sys }, counted: { cur: l.counted, next: a.counted, changed: a.counted !== l.counted },
-      diff: { cur: l.diff, next: nextDiff, changed: nextDiff !== l.diff }, sn: { cur: l.sn ? `✓${l.sn.match} ✗${l.sn.missing}` : null, next: a.sns.length ? `${a.sns.length}` : null },
+      sys: { cur: sys, next: sys }, counted: { cur: curShow, next: effQ, changed: willChange },
+      diff: { cur: d.hidden ? null : l.diff, next: nextDiff, changed: willChange && !d.hidden }, sn: { cur: l.track_serial ? (hideMine ? null : curS.length ? `${curS.length}` : null) : null, next: nextSns ? `${nextSns.length}` : null, changed: willChange && !!nextSns },
     };
-    if (cost.any) cells.value = uc == null ? { cur: null, next: null } : { cur: l.diff_value, next: nextDiff != null ? r2(nextDiff * uc) : null, changed: nextDiff !== l.diff };
-    out.push({ r: x0.r, cell: addr(x0.r, 0), sku: l.sku ?? k, name: l.name, product_id: l.product_id, status: statusOf(msgs, a.counted == null ? "skip" : "ok"), msgs, cells });
+    if (cost.any) cells.value = uc == null ? { cur: null, next: null } : { cur: l.diff_value, next: nextDiff != null ? r2(nextDiff * uc) : null, changed: willChange && !d.hidden };
+    const st = statusOf(msgs, willChange ? "ok" : "skip");
+    out.push({ r: x0.r, cell: addr(x0.r, 0), sku: l.sku ?? k, name: l.name, product_id: l.product_id, status: st, msgs, cells });
+    if (willChange && st !== "error") {
+      plan.push(l.track_serial ? { product_id: l.product_id, sku: l.sku ?? k, sns: nextSns ?? [] } : { product_id: l.product_id, sku: l.sku ?? k, qty: nextQty! });
+      expect.push({ product_id: l.product_id, sku: l.sku ?? k, ref: s.id, qty: nextQty!, ...(l.track_serial ? { sns: nextSns ?? [] } : {}), round: round2 ? 2 : 1 });
+    }
   }
   const inSheet = new Set(agg.keys());
   const missing = d.lines.filter((l) => !inSheet.has(String(l.sku ?? "").toUpperCase()));
-  const notes = [L(`รอบนับ ${d.run.run_date} · ${d.run.branch_name}${d.session ? ` · ${d.session.count_no} (${d.session.status})` : ""}`, `Count run ${d.run.run_date} · ${d.run.branch_name}`, `盘点 ${d.run.run_date} · ${d.run.branch_name}`)];
+  const planned = new Set(plan.map((p) => p.product_id));
+  const pendingAfter = raw.filter((l) => !l.skipped && !planned.has(l.product_id) && (round2 ? l.needs_recount && l.count2 == null : l.count1 == null)).length;
+  const photos = phR.count ?? 0;
+  const submitBlock: string[] = [];
+  if (pendingAfter) submitBlock.push(L(`ยังเหลือ ${pendingAfter} รายการที่ไม่ได้นับ (ข้ามได้ที่หน้านับพร้อมเหตุผล)`, `${pendingAfter} item(s) still uncounted (skip them in the count screen with a reason)`, `还有 ${pendingAfter} 项未盘点`));
+  if (d.run.require_photo && !photos) submitBlock.push(L("ตารางนับนี้ต้องแนบรูปหลักฐาน — แนบที่หน้านับก่อนส่งตรวจ", "This plan requires photo evidence — attach it in the count screen first", "需在盘点页附照片"));
   if (d.hidden) notes.push(L("นับแบบปิดยอด — ซ่อนยอดระบบตามกฎของหน้านับ", "Blind count — system qty hidden", "盲盘 — 隐藏系统数量"));
-  if (missing.length) notes.push(L(`${missing.length} รายการในรอบนับไม่อยู่ในชีต`, `${missing.length} run item(s) missing from the sheet`, `${missing.length} 个盘点项不在表格中`));
-  notes.push(L("ตรวจทานเท่านั้น — ปรับยอดจริงที่หน้านับสต๊อก (อนุมัติรอบนับ)", "Review only — post adjustments from the count page", "仅核对 — 请在盘点页审批调整"));
-  return finish({ ...base, columns: cols, rows: out, notes, context: { run_id: runId, hidden: d.hidden, missing: missing.slice(0, 50).map((l) => l.sku) } });
+  notes.push(s.mode === "freeze" ? L("โหมดล็อกสต๊อก (Freeze): ยอดระบบคงที่ระหว่างนับ", "Freeze mode: stock is locked while counting", "冻结模式：盘点期间库存锁定") : L("โหมด Cut-off: ยอดระบบถูกจับ ณ เวลาที่บันทึก — นำไปใช้ทันทีหลังนับเสร็จ", "Cut-off mode: system qty is captured when saved — apply right after counting", "截止模式：保存时记录系统数量"));
+  if (round2) notes.push(L("ขั้นนับซ้ำ — บันทึกได้เฉพาะรายการที่ต้องนับซ้ำ", "Recount stage — only recount items can be saved", "复盘阶段 — 仅可保存复盘项"));
+  if (missing.length) notes.push(L(`${missing.length} รายการในรอบนับไม่อยู่ในชีต (ไม่เปลี่ยน)`, `${missing.length} count item(s) not in the sheet (unchanged)`, `${missing.length} 个盘点项不在表格中`));
+  notes.push(L("นำไปใช้ = บันทึกผลนับ (ผู้นับ = คุณ) · ส่งตรวจได้ถ้าเลือก · การอนุมัติและปรับสต๊อกทำที่หน้านับสต๊อกเท่านั้น", "Apply = save counts (counter = you) · optional submit for review · approval and stock adjustment only in the count screen", "应用=保存盘点（盘点人=您）· 可选提交 · 审批与调整仅在盘点页"));
+  for (const x of blockers) notes.push(`⛔ ${x}`);
+  const hardBlock = !["counting", "recount"].includes(s.status) ? 1 : 0;
+  return finish({ ...base, columns: cols, rows: out, notes, applyable: !blockers.length && tpl.structureOk, expect, plan: { kind: "stock_count", session_id: s.id, run_id: runId, branch_id: s.branch_id, round: round2 ? 2 : 1, lines: plan },
+    apply_opts: { submit: { available: !submitBlock.length, blockers: submitBlock }, blockers },
+    context: { run_id: runId, session_id: s.id, hidden: d.hidden, status: s.status, missing: missing.slice(0, 50).map((l) => l.sku), pending_after: pendingAfter } }, hardBlock + (tpl.structureOk ? 0 : tpl.structural.length));
 }
 
 // ═════════════════════ สินค้าในแคมเปญ ═════════════════════
+//   นำไปใช้ = POST /api/admin/campaigns (ตัวบันทึกเดิม: campaignReferences + pos_save_campaign · สิทธิ์ admin.permission_manage + ระดับบริษัท) ด้วยข้อมูลแคมเปญเดิมทุกช่อง + รายการสินค้าจากชีต
+//   เอาออก = ต้องยืนยัน · แคมเปญที่เปิดอยู่: สินค้าต้องเปิดขาย (กติกาเดิม) · เก็บรายการเดิมไว้ย้อน
 export async function previewCampaign(sb: SupabaseClient, w: Who, t: SheetTemplate, b: TemplateBinding, wb: Workbook, lang: Lang, sheetVersion: number): Promise<Preview> {
-  const L = pick(lang);
+  const L = pick(lang), can = has(w);
   const now = new Date().toISOString();
   const recs = templateRecords(wb, t, b), tpl = templateIssues(wb, t, b, L);
   const cols: PvCol[] = [{ key: "role", fmt: "text", ...L3("บทบาท", "Role", "角色") }, { key: "qty", fmt: "int", ...L3("จำนวนแถม", "Gift qty", "赠送数量") }, { key: "group", fmt: "text", ...L3("กลุ่มของแถม", "Gift group", "赠品组") }, { key: "priority", fmt: "int", ...L3("ลำดับสำรอง", "Backup order", "备选顺序") }, { key: "active", fmt: "bool", ...L3("สินค้าเปิดขาย", "Product on sale", "商品在售") }];
-  const base = { template: t.id, fp: templateFingerprint(wb, t, b), sheet_version: sheetVersion, generated_at: now, lang, can_cost: false, applyable: false, review_only: true, columns: cols };
+  const base = { template: t.id, fp: templateFingerprint(wb, t, b), sheet_version: sheetVersion, generated_at: now, lang, can_cost: false, applyable: false, review_only: false, columns: cols };
   const cid = b.src?.campaign_id;
   const roleTxt = (r: unknown) => (r === "gift" ? L("ของแถม", "Gift", "赠品") : r === "eligible" ? L("ร่วมรายการ", "Eligible", "参与") : r == null ? null : String(r));
-  const camp = cid ? (await sb.from("campaigns").select("id,name,active,promo_type,eligible_scope,starts_at,ends_at,brand_ids,gift_mode").eq("id", cid).maybeSingle()).data : null;
-  if (camp) { const scope = visibleBrandIds(w.authz), bids = (camp.brand_ids as string[] | null) ?? []; if (scope !== null && bids.length && !bids.some((x) => scope.includes(x))) throw new PosError("แคมเปญนี้อยู่นอกแบรนด์ที่คุณดูแล", 403); }
+  const camp = cid ? (await sb.from("campaigns").select("id,name,active,promo_type,eligible_scope,starts_at,ends_at,brand_ids,gift_mode,version,archived_at").eq("id", cid).maybeSingle()).data : null;
+  const brands = await brandsFor(w, "campaign.manage");
+  const blockers: string[] = [];
+  if (camp) {
+    const scope = visibleBrandIds(w.authz), bids = (camp.brand_ids as string[] | null) ?? [];
+    if (scope !== null && bids.length && !bids.some((x) => scope.includes(x))) throw new PosError("แคมเปญนี้อยู่นอกแบรนด์ที่คุณดูแล", 403);
+    if (brands !== null && bids.some((x) => !brands.includes(x))) blockers.push(L("แคมเปญนี้มีแบรนด์นอกสิทธิ์แคมเปญของคุณ — แก้ได้เฉพาะผู้ดูแลทุกแบรนด์ของแคมเปญ", "This campaign includes brands outside your campaign access", "活动包含您无权的品牌"));
+  }
+  if (!can("campaign.manage")) blockers.push(L("ไม่มีสิทธิ์จัดการแคมเปญ (campaign.manage)", "No campaign.manage permission", "无活动管理权限"));
+  if (!can("admin.permission_manage")) blockers.push(L("ตัวบันทึกแคมเปญของระบบต้องมีสิทธิ์ผู้ดูแล (admin.permission_manage) — ขอให้ผู้ดูแลนำไปใช้", "The campaign save requires admin.permission_manage — ask an admin to apply", "活动保存需要 admin.permission_manage"));
+  if (!w.authz.employee_id) blockers.push(L("บัญชีนี้ไม่ได้ผูกพนักงาน — บันทึกแคมเปญไม่ได้", "Account not linked to an employee", "账号未关联员工"));
+  if (!w.authz.isSuperadmin && w.authz.data_scope !== "company") blockers.push(L("ตัวบันทึกแคมเปญต้องเป็นขอบเขตระดับบริษัท", "Campaign save requires company scope", "需公司级范围"));
   const curRows = cid ? ((await sb.from("campaign_products").select("product_id,sku,name,role,gift_qty,gift_group,gift_priority").eq("campaign_id", cid)).data ?? []) : [];
   const skus = [...new Set([...recs.map((x) => String(x.rec.sku ?? "").trim()).filter(Boolean), ...curRows.map((x) => String(x.sku))])];
-  const prods: CampaignProduct[] = [];
-  for (let i = 0; i < skus.length; i += 200) { const r = await sb.from("products").select("id,sku,name_th,is_active").in("sku", skus.slice(i, i + 200)); prods.push(...((r.data ?? []) as CampaignProduct[])); }
+  const prods: (CampaignProduct & { brand_id: string | null })[] = [];
+  for (let i = 0; i < skus.length; i += 200) { const r = await sb.from("products").select("id,sku,name_th,is_active,brand_id").in("sku", skus.slice(i, i + 200)); prods.push(...((r.data ?? []) as (CampaignProduct & { brand_id: string | null })[])); }
   const bySku = new Map(prods.map((p) => [p.sku.toUpperCase(), p]));
   const curBy = new Map(curRows.map((x) => [`${x.role}|${String(x.sku).toUpperCase()}`, x]));
   const out: PvRow[] = [], seen = new Map<string, number>();
   const groups = new Map<string, number[]>();
+  const eligible: CampaignPlanItem[] = [], gifts: CampaignPlanItem[] = [];
   for (const x of recs) {
     const sku = String(x.rec.sku ?? "").trim(), role = x.rec.role as string | null, p = bySku.get(sku.toUpperCase());
     const msgs: PvMsg[] = [...(tpl.byRow.get(x.r) ?? [])];
     if (!p) msgs.push({ level: "error", code: "unknown_sku", text: L("ไม่พบ SKU ในแคตตาล็อก POS", "SKU not in the POS catalog", "POS 目录中无此 SKU") });
+    else if (brands !== null && !(p.brand_id && brands.includes(p.brand_id))) msgs.push({ level: "error", code: "brand_scope", text: L("สินค้านี้อยู่นอกแบรนด์ที่คุณจัดการแคมเปญได้", "Product is outside your campaign brands", "商品不在您的品牌范围") });
     const k = `${role}|${sku.toUpperCase()}`;
     if (seen.has(k)) msgs.push({ level: "error", code: "duplicate", text: L(`ซ้ำกับแถว ${seen.get(k)! + 1} (บทบาทเดียวกัน) — ระบบไม่ยอมบันทึก`, `Duplicate of row ${seen.get(k)! + 1} (same role)`, `与第 ${seen.get(k)! + 1} 行重复`) }); else seen.set(k, x.r);
     if (p && camp?.active && !p.is_active) msgs.push({ level: "error", code: "inactive", text: L(`แคมเปญเปิดอยู่ แต่สินค้า ${p.sku} ยังปิดขาย — ระบบไม่ยอมบันทึก`, `Campaign is active but ${p.sku} is not on sale — save will fail`, `活动启用中但商品未上架`) });
     else if (p && !p.is_active) msgs.push({ level: "warn", code: "inactive", text: L("สินค้ายังปิดขาย — เปิดแคมเปญไม่ได้จนกว่าจะเปิดขาย", "Product not on sale — campaign can't be activated", "商品未上架") });
     if (role === "gift" && typeof x.rec.gift_group === "string" && x.rec.gift_group.trim()) { const g = x.rec.gift_group.trim(); groups.set(g, [...(groups.get(g) ?? []), x.r]); }
-    if (role === "eligible" && camp && camp.eligible_scope !== "selected") msgs.push({ level: "warn", code: "scope_all", text: L("แคมเปญตั้งเป็น “ทุกสินค้า” — ระบบไม่ใช้รายการร่วมรายการนี้", "Campaign applies to all products — eligible list is ignored", "活动适用全部商品 — 此列表被忽略") });
-    if (role === "gift" && camp && camp.promo_type !== "gift") msgs.push({ level: "warn", code: "not_gift_promo", text: L("แคมเปญนี้ไม่ใช่แบบของแถม — ระบบไม่ใช้ของแถม", "Not a gift campaign — gifts are ignored", "非赠品活动 — 赠品被忽略") });
+    // แถวที่ระบบจะทิ้งเมื่อบันทึก (ขอบเขต “ทุกสินค้า” / ไม่ใช่แคมเปญของแถม) → ผิด เพื่อไม่ให้หายเงียบ ๆ
+    if (role === "eligible" && camp && camp.eligible_scope !== "selected") msgs.push({ level: "error", code: "scope_all", text: L("แคมเปญตั้งเป็น “ทุกสินค้า” — ระบบไม่เก็บรายการร่วมรายการ ลบแถวนี้ หรือเปลี่ยนเป็น “เลือกสินค้า” ที่หน้าแคมเปญก่อน", "Campaign applies to all products — the eligible list isn't stored; remove the row or switch to selected products first", "活动适用全部商品 — 请删除此行") });
+    if (role === "gift" && camp && camp.promo_type !== "gift") msgs.push({ level: "error", code: "not_gift_promo", text: L("แคมเปญนี้ไม่ใช่แบบของแถม — ระบบไม่เก็บของแถม ลบแถวนี้ หรือเปลี่ยนรูปแบบที่หน้าแคมเปญก่อน", "Not a gift campaign — gifts aren't stored; remove the row or change the campaign type first", "非赠品活动 — 请删除此行") });
     const cur = curBy.get(k);
     const qtyN = role === "gift" ? (typeof x.rec.qty === "number" ? x.rec.qty : 1) : null, grpN = role === "gift" && typeof x.rec.gift_group === "string" && x.rec.gift_group.trim() ? x.rec.gift_group.trim() : null, priN = role === "gift" ? (typeof x.rec.gift_priority === "number" ? x.rec.gift_priority : 0) : null;
     const cells: Record<string, PvCell> = {
@@ -346,31 +439,41 @@ export async function previewCampaign(sb: SupabaseClient, w: Who, t: SheetTempla
       active: { cur: p?.is_active ?? null, next: p?.is_active ?? null },
     };
     if (!cur) msgs.push({ level: "info", code: "added", text: L("เพิ่มใหม่ในแคมเปญ", "New in campaign", "新增") });
-    out.push({ r: x.r, cell: addr(x.r, 0), sku: p?.sku ?? sku, name: p?.name_th ?? null, product_id: p?.id ?? null, status: statusOf(msgs), msgs, cells });
+    const st = statusOf(msgs);
+    out.push({ r: x.r, cell: addr(x.r, 0), sku: p?.sku ?? sku, name: p?.name_th ?? null, product_id: p?.id ?? null, status: st, msgs, cells });
+    if (p && st !== "error" && (role === "eligible" || role === "gift")) (role === "gift" ? gifts : eligible).push({ product_id: p.id, sku: p.sku, role, gift_qty: qtyN ?? 1, gift_group: grpN, gift_priority: priN ?? 0 });
   }
   for (const [g, rs] of groups) if (rs.length === 1) { const row = out.find((o) => o.r === rs[0]); row?.msgs.push({ level: "info", code: "group_single", text: L(`กลุ่ม “${g}” มีตัวเลือกเดียว — เท่ากับแถมแน่นอน`, `Group “${g}” has one option`, `组“${g}”只有一个选项`) }); }
   const inSheet = new Set(out.map((o) => `${recs.find((x) => x.r === o.r)?.rec.role}|${o.sku.toUpperCase()}`));
-  for (const c of curRows) if (!inSheet.has(`${c.role}|${String(c.sku).toUpperCase()}`)) out.push({ r: null, cell: null, sku: String(c.sku), name: String(c.name ?? ""), product_id: c.product_id as string, status: "remove", msgs: [{ level: "warn", code: "removed", text: L("อยู่ในแคมเปญตอนนี้ แต่ไม่อยู่ในชีต — ถ้าบันทึกตามชีตจะถูกเอาออก", "In the campaign now but not in the sheet — would be removed", "活动中有但表格中没有 — 将被移除") }], cells: { role: { cur: roleTxt(c.role), next: null, changed: true }, qty: { cur: c.role === "gift" ? Number(c.gift_qty) : null, next: null } } });
+  for (const c of curRows) if (!inSheet.has(`${c.role}|${String(c.sku).toUpperCase()}`)) out.push({ r: null, cell: null, sku: String(c.sku), name: String(c.name ?? ""), product_id: c.product_id as string, status: "remove", msgs: [{ level: "warn", code: "removed", text: L("อยู่ในแคมเปญตอนนี้ แต่ไม่อยู่ในชีต — นำไปใช้แล้วจะถูกเอาออก (ต้องยืนยัน)", "In the campaign now but not in the sheet — applying removes it (needs confirmation)", "活动中有但表格中没有 — 应用后将移除（需确认）") }], cells: { role: { cur: roleTxt(c.role), next: null, changed: true }, qty: { cur: c.role === "gift" ? Number(c.gift_qty) : null, next: null } } });
   // ตัวตรวจเดียวกับตอนบันทึกแคมเปญ (ยอดรวม ≤ 200/บทบาท · ซ้ำ · ปิดขาย · ต้องมีของแถม/สินค้าร่วมรายการ)
   const notes: string[] = [];
   const findings: PvFinding[] = [];
+  let extra = 0;
   if (camp) {
     notes.push(L(`แคมเปญ “${camp.name}” · ${camp.active ? "เปิดอยู่" : "ปิดอยู่"} · ${camp.starts_at ?? "…"} – ${camp.ends_at ?? "…"} (วันที่อยู่ระดับแคมเปญ)`, `Campaign “${camp.name}” · ${camp.active ? "active" : "inactive"} · ${camp.starts_at ?? "…"} – ${camp.ends_at ?? "…"}`, `活动“${camp.name}”`));
-    const valid = recs.filter((x) => bySku.has(String(x.rec.sku ?? "").trim().toUpperCase()));
-    const elig = valid.filter((x) => x.rec.role === "eligible").map((x) => ({ sku: String(x.rec.sku).trim() }));
-    const gifts = valid.filter((x) => x.rec.role === "gift").map((x) => ({ sku: String(x.rec.sku).trim(), gift_qty: typeof x.rec.qty === "number" ? x.rec.qty : 1, gift_group: x.rec.gift_group ?? null, gift_priority: x.rec.gift_priority ?? 0 }));
+    if (camp.archived_at) { extra++; notes.push(L("⛔ แคมเปญนี้ถูกเก็บถาวรแล้ว — แก้ไม่ได้", "⛔ Campaign is archived — can't be edited", "⛔ 活动已归档")); }
+    if (camp.active) notes.push(L("แคมเปญเปิดใช้อยู่ — บันทึกแล้วมีผลกับบิลถัดไปทันที", "Campaign is live — changes affect the next bills immediately", "活动进行中 — 保存后立即影响后续账单"));
     try {
-      if (elig.length > 200 || gifts.length > 200) throw Error(L("เกิน 200 รายการต่อบทบาท", "More than 200 per role", "每个角色超过 200 项"));
-      const refs = campaignReferences(camp.eligible_scope === "selected" ? elig : [], camp.promo_type === "gift" ? gifts : [], prods, !!camp.active, camp.eligible_scope === "selected");
+      if (eligible.length > 200 || gifts.length > 200) throw Error(L("เกิน 200 รายการต่อบทบาท", "More than 200 per role", "每个角色超过 200 项"));
+      const refs = campaignReferences(camp.eligible_scope === "selected" ? eligible : [], camp.promo_type === "gift" ? gifts : [], prods, !!camp.active, camp.eligible_scope === "selected");
       if (camp.promo_type === "gift" && !refs.some((x) => x.role === "gift")) throw Error("กรุณาเลือกสินค้าของแถม");
       findings.push({ id: "system_ok", severity: "info", title: L("ตัวตรวจของหน้าแคมเปญ: ผ่าน", "Campaign validator: passes", "活动校验：通过"), detail: L(`ร่วมรายการ ${refs.filter((x) => x.role === "eligible").length} · ของแถม ${refs.filter((x) => x.role === "gift").length}`, `${refs.filter((x) => x.role === "eligible").length} eligible · ${refs.filter((x) => x.role === "gift").length} gifts`, ""), skus: [] });
-    } catch (e) { findings.push({ id: "system_fail", severity: "high", title: L("ตัวตรวจของหน้าแคมเปญ: ไม่ผ่าน", "Campaign validator: fails", "活动校验：未通过"), detail: e instanceof Error ? e.message : String(e), skus: [] }); }
-  } else notes.push(L("ไฟล์นี้ไม่ได้สร้างจากแคมเปญ — ตรวจเฉพาะ SKU/บทบาท/ซ้ำ (เทียบแคมเปญไม่ได้)", "Not created from a campaign — only SKU/role/duplicate checks", "非活动创建 — 仅基础校验"));
-  notes.push(L("ตรวจทานเท่านั้น — กรอกจริงที่หน้าแคมเปญ", "Review only — enter in the campaign page", "仅核对 — 请在活动页录入"));
-  return finish({ ...base, rows: out, notes, findings, context: { campaign_id: cid ?? null } }, findings.some((f) => f.id === "system_fail") ? 1 : 0);
+    } catch (e) { extra++; findings.push({ id: "system_fail", severity: "high", title: L("ตัวตรวจของหน้าแคมเปญ: ไม่ผ่าน", "Campaign validator: fails", "活动校验：未通过"), detail: e instanceof Error ? e.message : String(e), skus: [] }); }
+  } else { extra++; notes.push(L("ไฟล์นี้ไม่ได้สร้างจากแคมเปญ — สร้างใหม่โดยเลือก “จากแคมเปญ” เพื่อนำไปใช้", "Not created from a campaign — recreate it “From a campaign” to apply", "非活动创建 — 无法应用")); }
+  const removed = out.filter((o) => o.status === "remove").length;
+  if (removed) notes.push(L(`จะเอาออกจากแคมเปญ ${removed} รายการ — ต้องติ๊กยืนยันก่อนนำไปใช้`, `${removed} item(s) will be removed — confirm before applying`, `将移除 ${removed} 项 — 应用前需确认`));
+  notes.push(L("นำไปใช้ผ่านตัวบันทึกแคมเปญเดิม (ตรวจสินค้า/สิทธิ์/ประวัติของระบบ) · เก็บรายการเดิมไว้ย้อนได้", "Applied via the existing campaign save (system checks/permissions/audit) · the previous list is kept for undo", "通过原活动保存流程应用 · 保留原列表可撤销"));
+  for (const x of blockers) notes.push(`⛔ ${x}`);
+  const expect: PvExpect[] = [...eligible, ...gifts].map((i) => ({ product_id: i.product_id, sku: i.sku, ref: cid ?? undefined, vals: { role: i.role, gift_qty: i.role === "gift" ? i.gift_qty : 1, gift_group: i.role === "gift" ? i.gift_group : null, gift_priority: i.role === "gift" ? i.gift_priority : 0 } }));
+  return finish({ ...base, rows: out, notes, findings, applyable: !!camp && !blockers.length && tpl.structureOk, expect,
+    plan: camp ? { kind: "campaign_sku", campaign_id: camp.id as string, version: Number(camp.version), eligible: camp.eligible_scope === "selected" ? eligible : [], gifts: camp.promo_type === "gift" ? gifts : [], removed } : undefined,
+    apply_opts: { confirm_remove: removed, blockers }, context: { campaign_id: cid ?? null } }, extra + (tpl.structureOk ? 0 : tpl.structural.length));
 }
 
 // ═════════════════════ ข้อมูลสินค้าหลายรายการ ═════════════════════
+//   นำไปใช้ = POST /api/admin/product-review/bulk (ราคา → ชุดราคา pos_import_prices · ทีละตัวผ่าน pos_review_product) · ปิดขาย = PATCH /api/admin/product-review
+//   สิทธิ์เดิมของระบบ: product.bulk_activate + admin.product_manage + report.cost + ระดับบริษัท (+ price.list เมื่อเปลี่ยนราคา)
 export async function previewProducts(sb: SupabaseClient, w: Who, t: SheetTemplate, b: TemplateBinding, wb: Workbook, lang: Lang, sheetVersion: number): Promise<Preview> {
   const L = pick(lang), can = has(w);
   const now = new Date().toISOString();
@@ -387,7 +490,11 @@ export async function previewProducts(sb: SupabaseClient, w: Who, t: SheetTempla
     for (const l of lv.data ?? []) if (Number(l.qty_on_hand) !== 0 || Number(l.qty_otwo ?? 0) !== 0 || Number(l.qty_reserved ?? 0) !== 0) inv.add(l.product_id as string);
     for (const s of sn.data ?? []) inv.add(s.product_id as string);
   }
-  const out: PvRow[] = [], seen = new Set<string>();
+  const blockers: string[] = [];
+  if (!can("product.bulk_activate")) blockers.push(L("ไม่มีสิทธิ์ตรวจและเปิดขายหลายรายการ (product.bulk_activate)", "No product.bulk_activate permission", "缺少批量上架权限"));
+  if (!can("admin.product_manage") || !can("report.cost") || (!w.authz.isSuperadmin && w.authz.data_scope !== "company")) blockers.push(L("ต้องมีสิทธิ์จัดการสินค้าและต้นทุนระดับบริษัท (เส้นทางเดิมของระบบ)", "Requires company-level product + cost management (the system's own rule)", "需公司级商品与成本管理权限"));
+  if (!w.authz.employee_id) blockers.push(L("บัญชีนี้ไม่ได้ผูกพนักงาน", "Account not linked to an employee", "账号未关联员工"));
+  const out: PvRow[] = [], seen = new Set<string>(), plan: ProductPlanItem[] = [], expect: PvExpect[] = [];
   for (const x of recs) {
     const sku = String(x.rec.sku ?? "").trim(), p = bySku.get(sku.toUpperCase());
     const msgs: PvMsg[] = [...(tpl.byRow.get(x.r) ?? [])];
@@ -406,8 +513,8 @@ export async function previewProducts(sb: SupabaseClient, w: Who, t: SheetTempla
       if (Number(p.vat_rate ?? 7) !== 7) msgs.push({ level: "error", code: "vat", text: L("อัตรา VAT ไม่ใช่ 7% — หน้าร้านยังขายไม่ได้", "VAT is not 7% — POS can't sell it", "增值税非 7%") });
       if (p.kind === "bundle") msgs.push({ level: "error", code: "bundle", text: L("สินค้าชุด — ต้องตั้งส่วนประกอบ (BOM) ก่อน", "Bundle — needs a BOM first", "套装需先设置 BOM") });
     }
-    if (!actN && p.is_active) msgs.push({ level: "warn", code: "deactivate", text: L("จะปิดขายสินค้านี้ — แต่ “ตรวจและเปิดขาย” ปิดขายให้ไม่ได้ ต้องทำที่หน้าสินค้า", "This would take the product off sale — bulk activation can't do that", "批量上架无法下架") });
-    if (priceN !== price0 && !can("price.list")) msgs.push({ level: "warn", code: "no_price_perm", text: L("ไม่มีสิทธิ์ตั้งราคาหลัก (price.list) — ระบบจะไม่ยอมบันทึกราคา", "No price.list permission — price change will be refused", "无标价权限") });
+    if (!actN && p.is_active) msgs.push({ level: "warn", code: "deactivate", text: L("จะปิดขายสินค้านี้ (ผ่านหน้าตรวจสินค้า · หน้าร้านขายไม่ได้ทันที)", "This takes the product off sale (via product review · POS stops selling it)", "将下架此商品") });
+    if (priceN !== price0 && !can("price.list")) msgs.push({ level: "error", code: "no_price_perm", text: L("ไม่มีสิทธิ์ตั้งราคาหลัก (price.list) — ระบบจะไม่ยอมบันทึกทั้งชุด เอาราคาออกหรือขอสิทธิ์", "No price.list permission — the whole batch would be refused; remove the price or get the permission", "无标价权限") });
     if (priceN !== price0 && price0 > 0 && typoRatio(price0, priceN)) msgs.push({ level: "warn", code: "typo_digits", text: L(`ราคาใหม่ต่างจากเดิมราว 10 เท่า — พิมพ์ผิดหรือไม่?`, "New price ~10× the old — typo?", "新价格约为原价10倍") });
     const ucRaw = x.raw.unit_condition?.v;
     if (ucRaw != null && ucRaw !== "" && typeof x.rec.unit_condition === "string" && x.rec.unit_condition !== (p.unit_condition ?? null)) msgs.push({ level: "warn", code: "ignored_col", text: L("สภาพสินค้ามาจากคลังกลาง — ระบบไม่นำค่าในชีตไปใช้", "Unit condition comes from the central catalog — the sheet value is ignored", "商品状态来自中央目录 — 表格值不会使用") });
@@ -420,13 +527,26 @@ export async function previewProducts(sb: SupabaseClient, w: Who, t: SheetTempla
       unit_condition: { cur: p.unit_condition ?? null, next: p.unit_condition ?? null },
     };
     const changed = Object.values(cells).some((c) => c.changed);
-    out.push({ r: x.r, cell: addr(x.r, 0), sku: p.sku, name: p.name_th, product_id: p.id, status: statusOf(msgs, changed ? "ok" : "skip"), msgs, cells });
+    const st = statusOf(msgs, changed ? "ok" : "skip");
+    out.push({ r: x.r, cell: addr(x.r, 0), sku: p.sku, name: p.name_th, product_id: p.id, status: st, msgs, cells });
+    if (changed && st !== "error") {
+      const it: ProductPlanItem = { product_id: p.id, sku: p.sku };
+      if (priceN !== price0) it.price = priceN;
+      if (brandN !== p.brand_id) it.brand_id = brandN;
+      if (catN !== p.category_id) it.category_id = catN;
+      if (tsN !== !!p.track_serial) it.track_serial = tsN;
+      if (actN && !p.is_active) it.activate = true;
+      if (!actN && p.is_active) it.deactivate = true;
+      plan.push(it);
+      expect.push({ product_id: p.id, sku: p.sku, vals: { price: priceN, brand_id: brandN, category_id: catN, track_serial: tsN, is_active: actN } });
+    }
   }
-  const notes = [L("ตรวจทานเท่านั้น — ทำจริงที่ สินค้าและราคา › ตรวจและเปิดขายหลายรายการ (ราคาเข้าเป็นชุดราคา ย้อนได้)", "Review only — act in Products › Bulk review & activate", "仅核对 — 请在商品页批量上架")];
-  if (!can("product.bulk_activate")) notes.push(L("คุณยังไม่มีสิทธิ์ตรวจและเปิดขายหลายรายการ (product.bulk_activate)", "You lack product.bulk_activate", "缺少批量上架权限"));
-  return finish({ template: t.id, fp: templateFingerprint(wb, t, b), sheet_version: sheetVersion, generated_at: now, lang, can_cost: false, applyable: false, review_only: true,
+  const notes = [L("นำไปใช้ผ่าน “ตรวจและเปิดขายหลายรายการ” (ตัวตรวจเดียวกับหน้าสินค้า) · ราคาเข้าเป็นชุดราคา ย้อนได้ · ผลรายตัว", "Applied via bulk review & activate (same validator as the product page) · prices go in as a revertible price batch · per-row results", "通过批量审核上架应用 · 价格为可撤销批次 · 逐行结果")];
+  if (plan.length > 500) notes.push(L(`${plan.length} รายการ — ระบบจะส่งทีละ 500`, `${plan.length} items — sent in chunks of 500`, `${plan.length} 项 — 每批 500`));
+  for (const x of blockers) notes.push(`⛔ ${x}`);
+  return finish({ template: t.id, fp: templateFingerprint(wb, t, b), sheet_version: sheetVersion, generated_at: now, lang, can_cost: false, applyable: !blockers.length && tpl.structureOk, review_only: false,
     columns: [{ key: "price", fmt: "money", ...L3("ราคาขาย", "Price", "售价") }, { key: "brand", fmt: "text", ...L3("แบรนด์", "Brand", "品牌") }, { key: "category", fmt: "text", ...L3("หมวด", "Category", "类别") }, { key: "track_serial", fmt: "bool", ...L3("ต้องสแกน SN", "Track serial", "需扫序列号") }, { key: "activate", fmt: "bool", ...L3("เปิดขาย", "On sale", "上架") }, { key: "unit_condition", fmt: "text", ...L3("สภาพสินค้า", "Unit condition", "商品状态") }],
-    rows: out, findings: [], notes }, tpl.structureOk ? 0 : tpl.structural.length);
+    rows: out, findings: [], notes, expect, plan: { kind: "product_bulk", items: plan }, apply_opts: { needs_reason: true, blockers } }, tpl.structureOk ? 0 : tpl.structural.length);
 }
 
 /** พรีวิวตามแม่แบบของไฟล์ */
@@ -437,18 +557,21 @@ export async function buildPreview(sb: SupabaseClient, w: Who, t: SheetTemplate,
     case "stock_count": return previewCount(sb, w, t, b, wb, lang, sheetVersion);
     case "campaign_sku": return previewCampaign(sb, w, t, b, wb, lang, sheetVersion);
     case "product_bulk": return previewProducts(sb, w, t, b, wb, lang, sheetVersion);
+    case "commission": return (await import("@/lib/server/commission-preview")).previewCommission(sb, w, t, b, wb, lang, sheetVersion);
   }
   throw new PosError("แม่แบบนี้ยังไม่มีพรีวิว");
 }
 
 /** หลังนำไปใช้: อ่านระบบจริงอีกครั้งแล้วเทียบกับที่พรีวิวคาดไว้ → "ตรงตามพรีวิว n/n" */
-export async function reconcile(sb: SupabaseClient, w: Who, template: string, expect: PvExpect[]): Promise<{ total: number; matched: number; mismatches: { sku: string; field: string; expected: number; actual: number | null }[] }> {
+export type ReconcileOut = { total: number; matched: number; mismatches: { sku: string; field: string; expected: unknown; actual: unknown }[] };
+export async function reconcile(sb: SupabaseClient, w: Who, template: string, expect: PvExpect[]): Promise<ReconcileOut> {
   const items = expect.filter((e) => typeof e.product_id === "string" && /^[0-9a-f-]{36}$/i.test(e.product_id)).slice(0, 20_000);
+  if (template === "stock_count" || template === "campaign_sku" || template === "product_bulk") return reconcileServer(sb, w, template, items);
   const ids = [...new Set(items.map((e) => e.product_id))];
   const brands = template === "cost" ? await brandsFor(w, "report.cost") : await brandsFor(w, "sales.view");
   const prods = new Map<string, { price: number; cost: number | null; brand_id: string | null }>();
   for (let i = 0; i < ids.length; i += 300) { const r = await sb.from("products").select("id,price,cost,brand_id").in("id", ids.slice(i, i + 300)); for (const p of r.data ?? []) if (inBrands(brands, p.brand_id as string | null)) prods.set(p.id as string, { price: Number(p.price), cost: p.cost == null ? null : Number(p.cost), brand_id: p.brand_id as string | null }); }
-  const mism: { sku: string; field: string; expected: number; actual: number | null }[] = [];
+  const mism: { sku: string; field: string; expected: unknown; actual: unknown }[] = [];
   if (template === "cost") {
     if (!(await costAccess(w)).any) throw new PosError("ไม่มีสิทธิ์ดูต้นทุน", 403);
     for (const e of items) { const a = prods.get(e.product_id)?.cost ?? null; if (e.cost != null && (a == null || Math.abs(a - e.cost) > 0.00005)) mism.push({ sku: e.sku, field: "cost", expected: e.cost, actual: a }); }
@@ -466,4 +589,65 @@ export async function reconcile(sb: SupabaseClient, w: Who, template: string, ex
     if (e.eff != null && (ef == null || Math.abs(ef - e.eff) > 0.004)) mism.push({ sku: e.sku, field: "eff", expected: e.eff, actual: ef });
   }
   return { total: items.length, matched: items.length - new Set(mism.map((m) => m.sku)).size, mismatches: mism.slice(0, 200) };
+}
+
+/** หลังนำไปใช้ (นับสต๊อก/แคมเปญ/ข้อมูลสินค้า): อ่านระบบอีกครั้ง — ตรวจสิทธิ์เดิม (สาขาของรอบนับ / แบรนด์แคมเปญ / แบรนด์สินค้า) ก่อนอ่าน */
+async function reconcileServer(sb: SupabaseClient, w: Who, template: string, items: PvExpect[]): Promise<ReconcileOut> {
+  const mism: ReconcileOut["mismatches"] = [];
+  const done = () => ({ total: items.length, matched: items.length - new Set(mism.map((m) => m.sku)).size, mismatches: mism.slice(0, 200) });
+  if (!items.length) return done();
+  const ref = items[0].ref;
+  if (template === "stock_count") {
+    if (!ref || !/^[0-9a-f-]{36}$/i.test(ref) || items.some((e) => e.ref !== ref)) throw new PosError("ข้อมูลเทียบไม่ถูกต้อง");
+    const s = (await sb.from("pos_count_sessions").select("branch_id").eq("id", ref).maybeSingle()).data;
+    const vb = await visibleBranchIds(w.authz);
+    if (!s || (vb !== null && !vb.includes(s.branch_id as string))) throw new PosError("รอบนับนี้อยู่นอกสาขาที่คุณดูแล", 403);
+    const ls = new Map<string, Record<string, unknown>>();
+    const ids = items.map((e) => e.product_id);
+    for (let i = 0; i < ids.length; i += 300) { const r = await sb.from("pos_count_lines").select("product_id,count1,count2,count1_sns,count2_sns,count1_by,count2_by,skipped").eq("session_id", ref).in("product_id", ids.slice(i, i + 300)); for (const l of r.data ?? []) ls.set(l.product_id as string, l); }
+    const me = w.authz.employee_id ?? null;
+    for (const e of items) {
+      const l = ls.get(e.product_id);
+      const r2n = e.round === 2;
+      const q = l ? (r2n ? l.count2 : l.count1) : null, by = l ? (r2n ? l.count2_by : l.count1_by) : null;
+      if (q == null || Number(q) !== e.qty) mism.push({ sku: e.sku, field: "qty", expected: e.qty, actual: q == null ? null : Number(q) });
+      if (e.sns) { const got = snNorm((l ? (r2n ? l.count2_sns : l.count1_sns) : null) as string[] | null); if (!sameSet(got, snNorm(e.sns))) mism.push({ sku: e.sku, field: "sn", expected: e.sns.length, actual: got.length }); }
+      if (me && by !== me) mism.push({ sku: e.sku, field: "counted_by", expected: "me", actual: by ? "other" : null });
+    }
+    return done();
+  }
+  if (template === "campaign_sku") {
+    if (!ref || !/^[0-9a-f-]{36}$/i.test(ref) || items.some((e) => e.ref !== ref)) throw new PosError("ข้อมูลเทียบไม่ถูกต้อง");
+    const c = (await sb.from("campaigns").select("brand_ids").eq("id", ref).maybeSingle()).data;
+    const scope = visibleBrandIds(w.authz), bids = (c?.brand_ids as string[] | null) ?? [];
+    if (!c || (scope !== null && bids.length && !bids.some((x) => scope.includes(x)))) throw new PosError("แคมเปญนี้อยู่นอกแบรนด์ที่คุณดูแล", 403);
+    const cur = (await sb.from("campaign_products").select("product_id,sku,role,gift_qty,gift_group,gift_priority").eq("campaign_id", ref)).data ?? [];
+    const key = (pid: string, role: unknown) => `${pid}|${role}`;
+    const got = new Map(cur.map((x) => [key(x.product_id as string, x.role), x]));
+    const want = new Set<string>();
+    for (const e of items) {
+      const v = e.vals ?? {}; const k = key(e.product_id, v.role); want.add(k);
+      const x = got.get(k);
+      if (!x) { mism.push({ sku: e.sku, field: "missing", expected: v.role, actual: null }); continue; }
+      if (v.role === "gift") for (const f of ["gift_qty", "gift_group", "gift_priority"] as const) { const a = x[f] ?? null, b = v[f] ?? null; if (String(a) !== String(b)) mism.push({ sku: e.sku, field: f, expected: b, actual: a }); }
+    }
+    for (const x of cur) if (!want.has(key(x.product_id as string, x.role))) mism.push({ sku: String(x.sku), field: "extra", expected: null, actual: x.role });
+    const extra = cur.filter((x) => !want.has(key(x.product_id as string, x.role))).length;
+    return { total: items.length + extra, matched: items.length + extra - new Set(mism.map((m) => `${m.sku}`)).size, mismatches: mism.slice(0, 200) };
+  }
+  // product_bulk
+  const brands = await brandsFor(w, "sales.view");
+  const ids = items.map((e) => e.product_id);
+  const ps = new Map<string, Record<string, unknown>>();
+  for (let i = 0; i < ids.length; i += 300) { const r = await sb.from("products").select("id,price,brand_id,category_id,track_serial,is_active").in("id", ids.slice(i, i + 300)); for (const p of r.data ?? []) if (inBrands(brands, p.brand_id as string | null)) ps.set(p.id as string, p); }
+  for (const e of items) {
+    const p = ps.get(e.product_id), v = e.vals ?? {};
+    if (!p) { mism.push({ sku: e.sku, field: "product", expected: "visible", actual: null }); continue; }
+    for (const f of ["price", "brand_id", "category_id", "track_serial", "is_active"] as const) {
+      if (!(f in v)) continue;
+      const a = f === "price" ? Number(p[f]) : p[f] ?? null, b = v[f] ?? null;
+      if (f === "price" ? Math.abs(Number(a) - Number(b)) > 0.004 : a !== b) mism.push({ sku: e.sku, field: f, expected: b, actual: a });
+    }
+  }
+  return done();
 }

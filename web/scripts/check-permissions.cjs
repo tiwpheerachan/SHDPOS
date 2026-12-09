@@ -16,13 +16,14 @@ const keys = [...perms.slice(perms.indexOf("PERMISSION_KEYS"), perms.indexOf("] 
 const ui = read("src/lib/permissions-ui.ts");
 const grouped = new Set([...ui.slice(ui.indexOf("PERM_GROUPS"), ui.indexOf("PERM_LABEL")).matchAll(/"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]));
 const shell = read("src/components/admin/shell.tsx");
-const nav = [...shell.matchAll(/\{ href: "([^"]+)",[^}]*?key: "([^"]+)"(?:, perm: "([^"]+)")?[^}]*\}/g)].map((m) => ({ href: m[1], key: m[2], perm: m[3] }));
+// perm: "a.b" หรือ ["a.b", "c.d"] (ข้อใดข้อหนึ่ง รวมสิทธิ์รายแบรนด์ — canAnyOf)
+const nav = [...shell.matchAll(/\{ href: "([^"]+)",[^}]*?key: "([^"]+)"(?:, perm: (?:"([^"]+)"|\[([^\]]+)\]))?[^}]*\}/g)].map((m) => ({ href: m[1], key: m[2], perms: m[3] ? [m[3]] : m[4] ? [...m[4].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [] }));
 
 const errors = [];
 for (const k of keys) if (!grouped.has(k)) errors.push(`สิทธิ์ ${k} ยังไม่อยู่ในกลุ่มใดใน PERM_GROUPS (ติ๊กในหน้าไม่ได้)`);
 for (const n of nav) {
-  if (!n.perm) errors.push(`เมนู ${n.href} ไม่มี perm`);
-  else if (!keys.includes(n.perm)) errors.push(`เมนู ${n.href} ใช้ perm "${n.perm}" ที่ไม่มีใน PERMISSION_KEYS`);
+  if (!n.perms.length) errors.push(`เมนู ${n.href} ไม่มี perm`);
+  else for (const k of n.perms) if (!keys.includes(k)) errors.push(`เมนู ${n.href} ใช้ perm "${k}" ที่ไม่มีใน PERMISSION_KEYS`);
 }
 const navHrefs = new Set(nav.map((n) => n.href));
 const adminDir = path.join(root, "src/app/admin");

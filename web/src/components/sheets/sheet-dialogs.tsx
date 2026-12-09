@@ -375,6 +375,18 @@ export function Avatar({ p, size = 18 }: { p: { n: string; a?: string }; size?: 
 export function PersonChip({ p, onRemove }: { p: Person; onRemove?: () => void }) {
   return <span className="inline-flex items-center gap-1 h-[20px] max-w-full pl-0.5 pr-2 rounded-full bg-brand/10 text-brand dark:text-[rgb(var(--c-ink))] text-[11.5px] leading-none whitespace-nowrap" title={p.k}><Avatar p={p} size={16} /><span className="truncate">{p.n}</span>{onRemove ? <button type="button" aria-label="remove" onMouseDown={(e) => e.preventDefault()} onClick={onRemove} className="-mr-1 ml-0.5 opacity-60 hover:opacity-100"><X size={11} /></button> : null}</span>;
 }
+/** หลายคนในช่อง: คนเดียว = ป้ายชื่อ · หลายคน = รูปซ้อนกันแบบ Lark (+n ถ้าไม่พอ) — ชี้ดูรายชื่อทั้งหมด */
+export function PeopleStack({ ppl, width }: { ppl: Person[]; width: number }) {
+  if (ppl.length === 1) return <span className="flex overflow-hidden"><PersonChip p={ppl[0]} /></span>;
+  const size = 20, step = 13, room = Math.max(1, Math.floor((width - 14 - size) / step) + 1);
+  const shown = ppl.length > room ? ppl.slice(0, Math.max(1, room - 1)) : ppl, more = ppl.length - shown.length;
+  return (
+    <span className="flex items-center" title={ppl.map((p) => p.n).join("\n")} aria-label={ppl.map((p) => p.n).join(", ")}>
+      {shown.map((p, i) => <span key={p.k} className="rounded-full ring-2 ring-surface shrink-0" style={{ marginLeft: i ? -(size - step) : 0, zIndex: shown.length - i }}><Avatar p={p} size={size} /></span>)}
+      {more > 0 ? <span className="rounded-full ring-2 ring-surface bg-surface2 text-muted grid place-items-center shrink-0 font-semibold" style={{ width: size, height: size, marginLeft: -(size - step), fontSize: 9.5 }}>+{more}</span> : null}
+    </span>
+  );
+}
 /** ตัวเลือกคนแบบ Lark: พิมพ์ชื่อ/ชื่อเล่น/อีเมล/รหัส → ↑↓ Enter เลือก · Esc ปิด · หลายคนต่อช่องได้ */
 export function PeoplePicker({ x, y, initial, q0, onSave, onClose }: { x: number; y: number; initial: Person[]; q0: string; onSave: (ppl: Person[]) => void; onClose: () => void }) {
   const { L } = useI18n();

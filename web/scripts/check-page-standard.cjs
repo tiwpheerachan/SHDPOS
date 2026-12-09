@@ -14,7 +14,7 @@ const compDir = path.join(root, "src/components/admin");
 
 // หน้าที่แสดงตัวเลข/รายงาน → บังคับมุมมอง + แชร์ + เจาะที่มา
 // (coupons/employees = หน้าพาไปที่อื่น · serials = เครื่องมือสแกนรายชิ้น มีลิงก์ ?sn= แทนมุมมอง)
-const REPORT_PAGES = new Set([".", "sales", "insights", "finance", "customers", "inventory", "campaigns", "payments", "movement", "transfers", "loyalty", "activity", "compare"]);
+const REPORT_PAGES = new Set([".", "sales", "insights", "finance", "customers", "inventory", "campaigns", "payments", "movement", "transfers", "loyalty", "activity", "compare", "commission"]);
 const CHECKS = {
   padding: /p-4 sm:p-6|p-3 sm:p-5/,
   views: /PageViews|viewsReport=|SheetViewTabs|DashboardView|\/api\/admin\/ai-dashboards/,

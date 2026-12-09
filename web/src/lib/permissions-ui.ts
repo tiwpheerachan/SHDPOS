@@ -15,7 +15,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
   { th: "การตลาด & ลูกค้า", en: "Marketing & customers", zh: "营销与客户", keys: ["customer.view", "customer.manage", "customer.insights", "campaign.manage", "loyalty.manage", "display.manage"] },
   { th: "รายงาน & การเงิน", en: "Reports & finance", zh: "报表与财务", keys: ["report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount", "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage"] },
   { th: "แอดมิน", en: "Admin", zh: "管理", keys: ["admin.employee_manage", "admin.permission_manage", "admin.product_manage", "product.bulk_activate", "product.sale_block", "product.cost_manage", "admin.branch_manage", "admin.settings", "integration.manage", "integration.reconcile", "audit.view", "presence.view", "sales.annotate", "guide.view", "guide.manage"] },
-  { th: "ราคา & ค่าคอม", en: "Pricing & commission", zh: "价格与佣金", keys: ["price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "film.manage"] },
+  { th: "ราคา & ค่าคอม", en: "Pricing & commission", zh: "价格与佣金", keys: ["price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage"] },
   { th: "เอกสารภาษี", en: "Tax documents", zh: "税务单据", keys: ["tax.issue_full", "tax.credit_note"] },
   { th: "ชีตงาน (Excel ในแอป)", en: "Sheets (in-app Excel)", zh: "工作表（应用内 Excel）", keys: ["sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert", "sheet.ai"] },
 ];
@@ -95,6 +95,7 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "film.manage": { th: "ตั้งค่างานติดฟิล์มรถ (ราคา/ม้วน/รุ่นรถ/เงื่อนไข)", en: "Car film setup (prices/rolls/models/rules)", zh: "汽车贴膜设置（价格/膜卷/车型/规则）" },
   "commission.manage": { th: "ตั้งค่าคอมมิชชัน", en: "Manage commission rules", zh: "管理佣金规则" },
   "commission.view": { th: "ดูรายงานค่าคอม", en: "View commission report", zh: "查看佣金报表" },
+  "commission.self": { th: "ดูค่าคอมของตัวเอง — ค่าเริ่มต้นปิด (ทุกตำแหน่ง รวมเจ้าของ/HQ · ติ๊กให้รายคน)", en: "View own commission — off by default (every role incl. owner/HQ · grant per person)", zh: "查看本人佣金 — 默认关闭（所有职位含企业主/总部 · 需逐人开启）" },
   "sheet.use": { th: "ใช้ชีตงาน — เปิด/นำเข้า/สร้าง/แก้ไฟล์ของตัวเองและที่แชร์ให้", en: "Use sheets — open, import, create & edit own/shared files", zh: "使用工作表 — 打开/导入/创建/编辑自己的及共享的文件" },
   "sheet.share": { th: "แชร์ชีตงานให้ทีม/รายคน/กลุ่ม", en: "Share sheets with team, people or groups", zh: "向团队/个人/小组共享工作表" },
   "sheet.apply": { th: "นำข้อมูลจากชีตไปอัปเดตระบบ (ราคา/ต้นทุน — ต้องมีสิทธิ์ของข้อมูลนั้นด้วย)", en: "Apply sheet data to the system (prices/costs; also needs that data permission)", zh: "将工作表数据更新到系统（价格/成本 — 还需该数据的权限）" },
