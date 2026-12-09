@@ -92,6 +92,7 @@ export function SheetEditor({ id }: { id: string }) {
   const [dlgArg, setDlgArg] = useState<unknown>(null);
   const [colMenu, setColMenu] = useState<{ x: number; y: number; c: number } | null>(null);
   const [ctx, setCtx] = useState<{ x: number; y: number; items: CtxItem[] } | null>(null);
+  const [ctxReq, setCtxReq] = useState<{ x: number; y: number; kind: "cell" | "row" | "col"; c?: number } | null>(null);
   const [tabEdit, setTabEdit] = useState<{ i: number; name: string } | null>(null);
   const [tabColor, setTabColor] = useState<{ i: number; x: number; y: number } | null>(null);
   const [dragTab, setDragTab] = useState<number | null>(null);
@@ -987,6 +988,9 @@ export function SheetEditor({ id }: { id: string }) {
   const trackCaret = (e: React.SyntheticEvent<HTMLInputElement>) => { const c = e.currentTarget.selectionStart ?? 0; setEdit((x) => (x && x.caret !== c ? { ...x, caret: c } : x)); };
 
   // ── แสดงผล ─────────────────────────────────────────────────
+  // เมนูคลิกขวาสร้างหลังเลือกช่วงใหม่แล้ว (เดิมสร้างด้วยการเลือกก่อนหน้า → "แทรกแถว" ไปแทรกผิดแถว)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!ctxReq) return; setCtx({ x: ctxReq.x, y: ctxReq.y, items: ctxReq.kind === "row" ? rowCtx() : ctxReq.kind === "col" ? colCtx(ctxReq.c ?? 0, ctxReq.x, ctxReq.y) : cellCtx() }); setCtxReq(null); }, [ctxReq]);
   if (loadErr) return <div className="p-4 sm:p-6"><EmptyState icon={<CloudOff size={28} />} title={L("เปิดไฟล์ไม่ได้", "Couldn't open the file", "无法打开文件")} body={loadErr} /><div className="text-center"><Link href="/admin/sheets" className="text-brand text-sm">{L("← กลับไปรายการไฟล์", "← Back to files", "← 返回文件列表")}</Link></div></div>;
   if (!wb || !sh || !eng || !meta) return <div className="p-4 sm:p-6 flex items-center gap-2 text-muted text-sm"><Loader2 size={16} className="animate-spin" />{L("กำลังเปิดไฟล์…", "Opening…", "正在打开…")}</div>;
 
@@ -1068,7 +1072,7 @@ export function SheetEditor({ id }: { id: string }) {
     else if (cell?.link) content = <span onMouseDown={linkOpen} title={L(`${cell.link} · Ctrl+คลิกเพื่อเปิด`, `${cell.link} · Ctrl+click to open`, `${cell.link} · Ctrl+单击打开`)} className="whitespace-nowrap overflow-hidden text-ellipsis text-blue-600 dark:text-blue-400 underline">{disp.text}</span>;
     return (
       <div key={c} data-cell={k} onMouseDown={(e) => onCellDown(e, { r: er, c: ec })} onMouseEnter={() => onCellEnter({ r, c })} onDoubleClick={() => startEdit({ r: er, c: ec })}
-        onContextMenu={(e) => { e.preventDefault(); if (!inR(rect, er, ec)) select({ r: er, c: ec }); setCtx({ x: e.clientX, y: e.clientY, items: cellCtx() }); }}
+        onContextMenu={(e) => { e.preventDefault(); if (!inR(rect, er, ec)) select({ r: er, c: ec }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "cell" }); }}
         title={v instanceof FErr ? errHint(v.code, L) : cell?.f ? `=${cell.f}` : disp.text.length > 18 ? disp.text : undefined}
         style={css}
         className={`${grid} text-[12.5px] select-none ${m ? "z-[3]" : ""} ${v instanceof FErr ? "text-danger" : ""} ${!st?.bg ? (r < fr ? "font-semibold bg-surface2" : "bg-surface") : ""} ${painter ? "cursor-copy" : ""}`}>
@@ -1125,7 +1129,7 @@ export function SheetEditor({ id }: { id: string }) {
     return (
       <div key={r} style={sticky ? { position: "sticky", top: HEAD_H + lay.frozenTop[frozenIdx], height: h, width: W, zIndex: 15 } : { position: "absolute", top: top!, height: h, width: W }} className="flex">
         <div onMouseDown={(e) => { if (e.button !== 0 || (e.target as HTMLElement).dataset.resize) return; dragRef.current = "sel"; setExtra([]); setSel((s) => (e.shiftKey ? { a: { r: s.a.r, c: 0 }, b: { r, c: cols - 1 } } : { a: { r, c: 0 }, b: { r, c: cols - 1 } })); gridRef.current?.focus({ preventScroll: true }); }}
-          onContextMenu={(e) => { e.preventDefault(); if (!(r >= rect.r1 && r <= rect.r2)) setSel({ a: { r, c: 0 }, b: { r, c: cols - 1 } }); setCtx({ x: e.clientX, y: e.clientY, items: rowCtx() }); }}
+          onContextMenu={(e) => { e.preventDefault(); if (!(r >= rect.r1 && r <= rect.r2)) setSel({ a: { r, c: 0 }, b: { r, c: cols - 1 } }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "row" }); }}
           style={{ position: "sticky", left: 0, width: RN_W, height: h, zIndex: 12 }}
           className={`relative shrink-0 border-r border-b border-line text-[10.5px] text-center tnum cursor-pointer select-none flex items-center justify-center ${r >= rect.r1 && r <= rect.r2 ? "bg-brand/15 text-brand font-semibold" : "bg-surface2 text-muted"} ${r > 0 && hiddenR.has(r - 1) && !hid?.filtered.has(r - 1) ? "border-t-2 border-t-brand/40" : ""}`}>
           {groupBtn("row", r)}{r + 1}
@@ -1142,7 +1146,7 @@ export function SheetEditor({ id }: { id: string }) {
     return (
       <div key={c} style={{ position: "absolute", left: inFrozen ? colLeft[c] : RN_W + colLeft[c], width: cw(c), height: HEAD_H }}
         onMouseDown={(e) => { if (e.button !== 0 || (e.target as HTMLElement).dataset.resize) return; dragRef.current = "sel"; setExtra([]); setSel((s) => (e.shiftKey ? { a: { r: 0, c: s.a.c }, b: { r: rows - 1, c } } : { a: { r: 0, c }, b: { r: rows - 1, c } })); gridRef.current?.focus({ preventScroll: true }); }}
-        onContextMenu={(e) => { e.preventDefault(); if (!(c >= rect.c1 && c <= rect.c2)) setSel({ a: { r: 0, c }, b: { r: rows - 1, c } }); setCtx({ x: e.clientX, y: e.clientY, items: colCtx(c, e.clientX, e.clientY) }); }}
+        onContextMenu={(e) => { e.preventDefault(); if (!(c >= rect.c1 && c <= rect.c2)) setSel({ a: { r: 0, c }, b: { r: rows - 1, c } }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "col", c }); }}
         className={`group text-[11.5px] font-semibold text-center leading-[26px] border-r border-white/10 select-none cursor-pointer ${on ? "bg-brand text-white" : "bg-[#132436] text-white/85"} ${c > 0 && hiddenC.has(c - 1) ? "border-l-2 border-l-white/60" : ""}`}>
         {groupBtn("col", c)}{colName(c)}{f ? " ⏷" : ""}{isPersonCol(c) ? " @" : ""}
         <button type="button" aria-label={L("เมนูคอลัมน์", "Column menu", "列菜单")} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setColMenu({ x: r.left, y: r.bottom, c }); }} data-guide={c === 0 ? "sheet-col-menu" : undefined}

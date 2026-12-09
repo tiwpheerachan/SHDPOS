@@ -10,7 +10,8 @@ import { LIMITS, addr, cellFromInput, colIndex, colName, extent, parseRange, peo
 import { applyStyle, removeDuplicates, setNumFormat, setSheetProps, sortRange } from "./ops";
 import { applyOps, diffToOps, isAxis, sheetIndex, type Guard, type Op } from "./collab-ops";
 import { headerRowOf, parseTyped, typeAt } from "./typed";
-import { pivotOps, readGrid } from "./ai-tools";
+import { dateIso, phoneTh, pivotOps, readGrid } from "./ai-tools";
+import { parseDateText } from "./model";
 
 export type AgentPerson = { id: string; k: string; n: string; a?: string; title?: string | null; branch?: string | null };
 export type AgentEnv = { people: (q: string) => Promise<Omit<AgentPerson, "id">[]>; includePii: boolean; guard?: Guard | null; selection?: { sheet: string; range: string; active: string } };
@@ -198,9 +199,39 @@ export class SheetAgent {
         const { sh } = this.sheet(input.sheet); const g = this.range(sh, input.range); this.cap(g);
         const f0 = String(input.formula ?? "").replace(/^=/, "").trim(); if (!f0) throw Error("formula required");
         if (f0.length > LIMITS.formula) throw Error("formula too long");
+        // สูตรอ้างช่องตัวเอง = วนซ้ำ (เช่น A2 = UPPER(TRIM(A2))) → ใช้ transform_text แก้ค่าในที่ หรือใส่สูตรในคอลัมน์ใหม่
+        const self = addr(g.r1, g.c1);
+        if (new RegExp(`(^|[^A-Z$0-9!])\\$?${self.replace(/\d+$/, "")}\\$?${g.r1 + 1}(?![0-9])`).test(f0.toUpperCase())) throw Error(`circular: the formula for ${self} refers to ${self} itself. To clean/convert values in place use transform_text; otherwise put the formula in a new column`);
         const ops: Op[] = [];
         for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) { const a = addr(r, c), old = sh.cells[a]; const f = shiftFormula(f0, r - g.r1, c - g.c1); ops.push({ t: "cell", s: sh.name, a, v: { v: null, f, ...(old?.st ? { st: old.st } : {}), ...(old?.nf ? { nf: old.nf } : {}), ...(old?.fmt ? { fmt: old.fmt } : {}) }, b: old ?? null }); }
         return this.commit(String(input.title ?? `สูตร =${f0}`), ops);
+      }
+      case "transform_text": {
+        const { si, sh } = this.sheet(input.sheet); const g = this.range(sh, input.range); this.cap(g);
+        const steps = (Array.isArray(input.steps) ? input.steps : [input.steps]).map(String).filter(Boolean);
+        const OK = ["trim", "upper", "lower", "title", "remove_spaces", "phone_th", "to_date", "to_number", "sku"];
+        const badS = steps.filter((x) => !OK.includes(x)); if (badS.length || !steps.length) throw Error(`steps must be from ${OK.join(", ")}`);
+        const eng = new Engine(this.draft); const ops: Op[] = []; const fail: string[] = [];
+        for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+          const a = addr(r, c), old = sh.cells[a]; if (!old || old.f || old.ppl?.length) continue;
+          let v: Val = eng.value(si, r, c); if (v == null || v === "" || v instanceof FErr) continue;
+          let cell: Cell = { ...old };
+          for (const st of steps) {
+            const sv: string = typeof v === "string" ? v : String(v);
+            if (st === "trim") v = sv.replace(/\s+/g, " ").trim();
+            else if (st === "upper") v = sv.toUpperCase();
+            else if (st === "lower") v = sv.toLowerCase();
+            else if (st === "title") v = sv.toLowerCase().replace(/(^|\s)\S/g, (x: string) => x.toUpperCase());
+            else if (st === "remove_spaces") v = sv.replace(/\s+/g, "");
+            else if (st === "sku") v = sv.replace(/\s+/g, "").toUpperCase();
+            else if (st === "phone_th") v = phoneTh(sv) ?? sv;
+            else if (st === "to_number") { const n = Number(sv.replace(/[,\s฿]|บาท/g, "")); if (Number.isFinite(n) && sv.trim()) v = n; else if (fail.length < 5) fail.push(a); }
+            else if (st === "to_date") { if (typeof v === "number") { cell = { ...cell, fmt: "date", nf: cell.nf ?? "dd/mm/yyyy" }; continue; } const iso = dateIso(sv) ?? null; const ser = iso ? parseDateText(iso) : parseDateText(sv); if (ser != null) { v = ser; cell = { ...cell, fmt: "date", nf: cell.nf ?? "dd/mm/yyyy" }; } else if (fail.length < 5) fail.push(a); }
+          }
+          if (v === old.v && cell.fmt === old.fmt) continue;
+          ops.push({ t: "cell", s: sh.name, a, v: { ...cell, v: v as Cell["v"] }, b: old });
+        }
+        return this.commit(String(input.title ?? `จัดข้อความ (${steps.join(", ")})`), ops) + (fail.length ? ` · could not convert ${fail.join(", ")}` : "");
       }
       case "set_column_type": {
         const { si, sh } = this.sheet(input.sheet);
@@ -211,7 +242,15 @@ export class SheetAgent {
         const add = Array.isArray(input.options) ? (input.options as unknown[]).map((x) => String(x).trim()).filter(Boolean) : [];
         const opts = [...prevOpts, ...add.filter((x) => !prevOpts.some((o) => o.v.toLowerCase() === x.toLowerCase())).map((v) => ({ v }))];
         const def: TypeDef = { t, ...(t === "select" || t === "multi" ? { opts } : {}) };
-        return this.viaDiff(String(input.title ?? `ตั้งคอลัมน์ ${colName(c)} เป็น${KIND_TH[t]}`), setSheetProps(this.draft, si, { colTypes: { ...(sh.colTypes ?? {}), [c]: def } }));
+        let next = setSheetProps(this.draft, si, { colTypes: { ...(sh.colTypes ?? {}), [c]: def } });
+        // เปลี่ยนชนิดแล้วแปลงค่าข้อความเดิมให้เป็นชนิดนั้น (วันที่/ตัวเลข/ติ๊ก…) แบบ Lark — แปลงไม่ได้ปล่อยไว้และรายงาน
+        let conv = 0; const bad: string[] = [];
+        if (["date", "datetime", "time", "number", "money", "percent", "check", "rating"].includes(t)) {
+          const tb = tableOf(sh); const s2 = next.sheets[si]; const cells = { ...s2.cells };
+          for (let r = tb.head + 1; r <= tb.last; r++) { const a = addr(r, c), old = cells[a]; if (!old || old.f || typeof old.v !== "string" || !old.v.trim()) continue; const res = parseTyped(def, old.v, old); if ("err" in res) { if (bad.length < 5) bad.push(a); continue; } if (res.cell) { cells[a] = res.cell; conv++; } }
+          next = { ...next, sheets: next.sheets.map((x, i) => (i === si ? { ...x, cells } : x)) };
+        }
+        return this.viaDiff(String(input.title ?? `ตั้งคอลัมน์ ${colName(c)} เป็น${KIND_TH[t]}`), next) + (conv ? ` · converted ${conv} existing value(s)` : "") + (bad.length ? ` · could not convert ${bad.join(", ")}` : "");
       }
       case "set_style": {
         const { si, sh } = this.sheet(input.sheet); const g = this.range(sh, input.range); this.cap(g);
@@ -343,6 +382,7 @@ export const AGENT_TOOLS: { name: string; description: string; input_schema: Rec
   { name: "list_people", description: "Search people (staff) in the company directory by name/nickname/email. Returns ids (p1, p2…) to use in set_values.people. Required for PERSON columns — never type names as text into a person column.", input_schema: { type: "object", properties: { query: { type: "string", description: "part of a name, e.g. 'Mhom' or 'Usadej'" } }, required: ["query"] } },
   { name: "set_values", description: "Write values into every cell of a range. Use `value` to fill the whole range with one value, `values` (2D rows×cols) for different values, or `people` (ids from list_people) for PERSON columns (each cell gets all listed people). Values are converted to the column type automatically (dates: give YYYY-MM-DD; select: must be an existing option; check: true/false). Use only_empty=true to fill blanks only.", input_schema: { type: "object", properties: { ...sheetP, range: { type: "string", description: "e.g. G2:G41, or a column letter G for all its data rows" }, value: { description: "single value for all cells" }, values: { type: "array", items: { type: "array", items: {} } }, people: { type: "array", items: S }, only_empty: { type: "boolean" }, ...titleP }, required: ["range"] } },
   { name: "set_formula", description: "Put an Excel formula into the first cell of the range and fill it relatively across the whole range (like dragging the fill handle). Write the formula for the FIRST cell (e.g. range D2:D41, formula =B2*C2). Supports SUM, SUMIF(S), COUNTIF(S), AVERAGEIF, IF, IFS, AND, OR, VLOOKUP, XLOOKUP, INDEX/MATCH, TEXT, DATE, TODAY, DATEDIF, LEFT/RIGHT/MID, FIND, SEARCH, SUBSTITUTE, TRIM, UPPER, CONCAT, TEXTJOIN, ROUND, IFERROR, UNIQUE, FILTER, SORT and cross-sheet refs 'Sheet Name'!A1.", input_schema: { type: "object", properties: { ...sheetP, range: S, formula: S, ...titleP }, required: ["range", "formula"] } },
+  { name: "transform_text", description: "Clean/convert existing values IN PLACE (no formula): steps in order from trim, upper, lower, title, remove_spaces, sku (remove spaces + upper), phone_th (0xx-xxx-xxxx), to_date (text like 5/12/2569 or 2026-12-05 → real date), to_number ('1,200 บาท' → 1200). Use this instead of a self-referencing formula.", input_schema: { type: "object", properties: { ...sheetP, range: S, steps: { type: "array", items: S }, ...titleP }, required: ["range", "steps"] } },
   { name: "set_column_type", description: "Set a column's type (Lark-style): person, date, time, datetime, check, select, multi, number, money, percent, url, rating, progress, email, phone. For select/multi pass options (they are added to existing ones) — this makes a dropdown.", input_schema: { type: "object", properties: { ...sheetP, column: { type: "string", description: "column letter" }, type: S, options: { type: "array", items: S }, ...titleP }, required: ["column", "type"] } },
   { name: "set_style", description: "Format cells: style {b,i,u,s,wrap: boolean; bg, fc: '#rrggbb'; ha: left|center|right} and/or number_format (Excel code e.g. '#,##0.00', '0%', 'dd/mm/yyyy').", input_schema: { type: "object", properties: { ...sheetP, range: S, style: { type: "object" }, number_format: S, ...titleP }, required: ["range"] } },
   { name: "add_validation", description: "Add a dropdown list validation to a range (prefer set_column_type select for whole columns).", input_schema: { type: "object", properties: { ...sheetP, range: S, list: { type: "array", items: S }, ...titleP }, required: ["range", "list"] } },
@@ -368,7 +408,8 @@ export const AGENT_SYSTEM = `คุณคือ "AI ช่วยทำ" ผู�
 3. ชนิดคอลัมน์: คอลัมน์บุคคล (person) ต้องใช้ list_people หา id แล้วส่ง set_values.people — ห้ามพิมพ์ชื่อเป็นข้อความหรือเป็นสูตร · ถ้าผู้ใช้พิมพ์ชื่อหลายคนคั่นด้วย "," ให้หาแต่ละคน (ค้นด้วยส่วนชื่อก่อนวงเล็บ) · ไม่พบ/พบหลายคนที่ไม่แน่ใจ → submit.question ถามผู้ใช้ (ไม่แก้อะไร)
    วันที่ส่งเป็น YYYY-MM-DD · ตัวเลือก (select) ต้องเป็นค่าที่มี ถ้าผู้ใช้ขอค่าใหม่ให้ set_column_type เพิ่ม options ก่อน · ถูก/ผิด ส่ง true/false
 4. คอลัมน์ที่คำนวณได้ ให้ใช้สูตรแล้วเติมทั้งคอลัมน์ (set_formula ช่วงทั้งคอลัมน์ เขียนสูตรของแถวแรก) แทนการคำนวณค่าเอง · อ้างชีตอื่นแบบ 'ชื่อชีต'!A:B
-5. "ทำเป็นสีแดง/ไฮไลต์แถวที่…" = add_conditional_format (type formula ล็อกคอลัมน์ด้วย $ เพื่อทาทั้งแถว) · "ดรอปดาวน์/ให้เลือก" = set_column_type select + options · "สรุป/ไพวอต" = pivot · "กราฟ" = create_chart หรือ pivot
-6. ห้ามแต่งข้อมูลที่ไม่มี · ค่า *** คือข้อมูลส่วนบุคคลที่ถูกปิดบัง ห้ามเดา · ใช้เครื่องมือให้น้อยที่สุดที่ทำงานได้ครบ
-7. คำถาม/ขออธิบาย (ไม่ต้องแก้) → อ่านข้อมูลที่จำเป็นแล้ว submit.message ตอบให้ชัด เป็นภาษาของผู้ใช้
-8. จบด้วย submit เสมอ: summary 1 ประโยค + plan เป็นขั้นสั้น ๆ`;
+5. แก้/แปลงค่าเดิมในที่ (ตัดช่องว่าง ตัวพิมพ์ SKU เบอร์โทร ข้อความ→วันที่/ตัวเลข) = transform_text — ห้ามเขียนสูตรที่อ้างช่องตัวเอง · ตั้งชนิดคอลัมน์ (set_column_type) จะแปลงค่าข้อความเดิมให้อัตโนมัติ
+6. "ทำเป็นสีแดง/ไฮไลต์แถวที่…" = add_conditional_format (type formula ล็อกคอลัมน์ด้วย $ เพื่อทาทั้งแถว) · "ดรอปดาวน์/ให้เลือก" = set_column_type select + options · "สรุป/ไพวอต" = pivot · "กราฟ" = create_chart หรือ pivot
+7. ห้ามแต่งข้อมูลที่ไม่มี · ค่า *** คือข้อมูลส่วนบุคคลที่ถูกปิดบัง ห้ามเดา · ใช้เครื่องมือให้น้อยที่สุดที่ทำงานได้ครบ
+8. คำถาม/ขออธิบาย (ไม่ต้องแก้) → อ่านข้อมูลที่จำเป็นแล้ว submit.message ตอบให้ชัด เป็นภาษาของผู้ใช้
+9. จบด้วย submit เสมอ: summary 1 ประโยค + plan เป็นขั้นสั้น ๆ`;

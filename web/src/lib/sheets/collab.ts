@@ -69,7 +69,7 @@ export function useSheetCollab(sheetId: string | null, opts: CollabOptions): She
   const cursorRef = useRef<CollabCursor | null>(null);
   const pushAiSegmentRef = useRef<() => void>(() => undefined);
   const cursorDirty = useRef(false);
-  const timers = useRef<{ flush?: ReturnType<typeof setTimeout>; sync?: ReturnType<typeof setTimeout> }>({});
+  const timers = useRef<{ flush?: ReturnType<typeof setTimeout>; sync?: ReturnType<typeof setTimeout>; loop?: ReturnType<typeof setTimeout> }>({});
   const busy = useRef({ send: false, sync: false });
   const [status, setStatus] = useState<CollabStatus>("connecting");
   const [peers, setPeers] = useState<CollabPeer[]>([]);
@@ -187,7 +187,7 @@ export function useSheetCollab(sheetId: string | null, opts: CollabOptions): She
       if (stop) return;
       const hidden = typeof document !== "undefined" && document.visibilityState !== "visible";
       const ms = hidden ? 15_000 : peers.length || doc.current?.pendingCount ? 1200 : 4000;
-      timers.current.sync = setTimeout(async () => { if (!hidden || Math.random() < 0.5) await sync(); loop(); }, ms);
+      timers.current.loop = setTimeout(async () => { if (!hidden || Math.random() < 0.5) await sync(); loop(); }, ms);
     };
     loop();
     const sb = supabase();
@@ -200,7 +200,7 @@ export function useSheetCollab(sheetId: string | null, opts: CollabOptions): She
     const leave = () => { try { navigator.sendBeacon?.(API, new Blob([JSON.stringify({ action: "leave", id: sheetId, client_id: clientId })], { type: "application/json" })); } catch { /* ไม่เป็นไร */ } };
     window.addEventListener("pagehide", leave);
     return () => {
-      stop = true; clearTimeout(timers.current.sync);
+      stop = true; clearTimeout(timers.current.loop); clearTimeout(timers.current.sync);
       window.removeEventListener("online", online); window.removeEventListener("offline", offline); document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", leave);
       if (ch && sb) void sb.removeChannel(ch);
       leave();

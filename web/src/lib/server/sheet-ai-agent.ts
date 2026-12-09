@@ -127,7 +127,7 @@ export async function ruleAgent(agent: SheetAgent, prompt: string, sel: { sheet:
         const names = after.split(/\s*,\s*(?![^()]*\))/).map((x) => x.trim()).filter(Boolean);
         const ids: string[] = [], missing: string[] = [];
         for (const n of names) {
-          const q = n.replace(/\(.*?\)/g, "").replace(/มันควร.*$|ควรเป็น.*$/, "").trim();
+          const q = n.replace(/\(.*?\)/g, "").replace(/มันควร.*$|ควรเป็น.*$/, "").replace(new RegExp(ALL_ROWS.source, "gi"), "").replace(/\s+(ใน|ของ)คอลัมน์.*$/, "").trim();
           const out = await agent.run("list_people", { query: q.slice(0, 60) }).catch(() => "");
           const lines = out.split("\n").filter((x) => /^p\d+:/.test(x));
           const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
