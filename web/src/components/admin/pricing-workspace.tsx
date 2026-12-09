@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { History, TrendingDown, Sheet } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 
-export type PP = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; image_url: string | null;
+export type PP = { id: string; sku: string; name_th: string; name_en?: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
 type Sub = "sheet" | "period" | "history";
 

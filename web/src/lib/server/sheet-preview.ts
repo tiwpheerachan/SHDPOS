@@ -12,8 +12,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PermissionKey } from "@/lib/permissions";
 import { hasPerm } from "@/lib/sso/guard";
-import { aclBrands, aclFor } from "@/lib/sso/access";
 import { visibleBranchIds, visibleBrandIds } from "@/lib/sso/scope";
+import { brandsFor, costAccess } from "@/lib/server/cost-access";
 import { PosError } from "@/lib/server/pos-context";
 import { effectivePrices } from "@/lib/server/effective-prices";
 import { loadRunDetail, runBranch } from "@/lib/server/count-runs";
@@ -62,18 +62,8 @@ async function pageAll<T>(q: (f: number, t: number) => any, cap = 200_000): Prom
   for (let f = 0; f < cap; f += 1000) { const r = (await q(f, f + 999)) as { data: T[] | null; error: { message: string } | null }; if (r.error) throw Error(r.error.message); out.push(...(r.data ?? [])); if ((r.data ?? []).length < 1000) break; }
   return out;
 }
-/** แบรนด์ที่เห็นได้สำหรับฟีเจอร์ k = ACL รายแบรนด์ ∩ ขอบเขตแบรนด์หลัก · null = ทุกแบรนด์ (ตรงกับ /api/admin/pricing · costs) */
-export async function brandsFor(w: Who, k: PermissionKey): Promise<string[] | null> {
-  const a = aclBrands(await aclFor(w.email, w.authz, k)), s = visibleBrandIds(w.authz);
-  return a === null ? s : s === null ? a : a.filter((b) => s.includes(b));
-}
-/** ผู้ใช้นี้เห็นต้นทุนได้ไหม (สิทธิ์ report.cost + ไม่ถูกซ่อนคอลัมน์ต้นทุน) และเห็นแบรนด์ไหน */
-export async function costAccess(w: Who): Promise<{ any: boolean; ok: (brand: string | null) => boolean }> {
-  const hidden = !w.authz.isSuperadmin && (w.authz.field_access?.pricing ?? []).includes("cost");
-  if (hidden || !hasPerm(w.email, w.authz, "report.cost")) return { any: false, ok: () => false };
-  const b = await brandsFor(w, "report.cost");
-  return { any: b === null || b.length > 0, ok: (x) => b === null || (!!x && b.includes(x)) };
-}
+// brandsFor / costAccess ย้ายไปตัวกลาง lib/server/cost-access (ใช้ร่วมกับ /api/admin/pricing) — คง export เดิมไว้
+export { brandsFor, costAccess } from "@/lib/server/cost-access";
 const inBrands = (brands: string[] | null, b: string | null) => brands === null || (!!b && brands.includes(b));
 
 type Prod = { id: string; sku: string; name_th: string; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; kind?: string | null; vat_rate?: number | null; track_serial?: boolean | null; unit_condition?: string | null };

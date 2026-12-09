@@ -1,5 +1,5 @@
 // /api/admin/pricing — สินค้าและราคา (ราคาหลัก + ราคาช่วงเวลา)
-//   GET  ?view=products              → สินค้า (ตามขอบเขตแบรนด์) + ราคาที่ใช้ขายตอนนี้ (กฎทุกสาขา) + ข้อมูลกฎ · แบรนด์/หมวด/สาขา
+//   GET  ?view=products              → สินค้า (ตามขอบเขตแบรนด์) + ราคาที่ใช้ขายตอนนี้ (กฎทุกสาขา) + ข้อมูลกฎ · แบรนด์/หมวด/สาขา (lib/server/pricing-products · ต้นทุนเฉพาะแบรนด์ที่เห็นต้นทุนได้)
 //   GET  ?view=rules&from=&to=       → กฎที่ทับช่วงเวลา (ตามขอบเขตแบรนด์)
 //   POST {action:"save_rule", rule}  → สร้าง/แก้กฎ (สิทธิ์ price.period + ต้องอยู่ในแบรนด์ของตัวเอง)
 //   POST {action:"set_list_price", product_id, price, reason} → ตั้งราคาหลัก (สิทธิ์ price.list + แบรนด์ของตัวเอง)
@@ -8,12 +8,13 @@ import { isSameOrigin } from "@/lib/server/same-origin";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
-import { visibleBrandIds, visibleBranchIds } from "@/lib/sso/scope";
+import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { effectivePrices } from "@/lib/server/effective-prices";
 import { aiJson, aiProvider } from "@/lib/server/ai-text";
-import { aclFor, aclBrands } from "@/lib/sso/access";
-import { branchBrandMap } from "@/lib/server/branch-brands";
+import { brandsFor, costAccess } from "@/lib/server/cost-access";
+import { pricingProductsView } from "@/lib/server/pricing-products";
+import { withCompression } from "@/lib/server/with-compression";
 import { priceTypeCodes } from "@/lib/server/price-types";
 
 export const runtime = "nodejs";
@@ -42,11 +43,12 @@ async function ctx(req: NextRequest) {
   const authz = await resolveAuthz(profile);
   if (!authz.allowed) return null;
   // แบรนด์ที่เห็น/แก้ได้ = สิทธิ์รายแบรนด์ (brand_access) ∩ ขอบเขตแบรนด์หลัก — กันบัญชีที่จำกัดแบรนด์เห็นสินค้า/ราคาแบรนด์อื่น
-  const aclB = aclBrands(await aclFor(profile.email, authz, "sales.view")), scopeB = visibleBrandIds(authz);
-  return { profile, authz, brands: aclB === null ? scopeB : scopeB === null ? aclB : aclB.filter((b) => scopeB.includes(b)) };
+  //   (ตัวกลางเดียวกับพรีวิวชีต/ต้นทุน — lib/server/cost-access)
+  return { profile, authz, brands: await brandsFor({ email: profile.email, authz }, "sales.view") };
 }
 
-export async function GET(req: NextRequest) {
+// บีบอัดคำตอบ (สินค้า ~2 MB → ~0.2 MB บนสาย) — ข้อมูลเหมือนเดิมทุกไบต์หลังเบราว์เซอร์คลาย
+export const GET = withCompression(async (req: NextRequest) => {
   const c = await ctx(req);
   if (!c) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   if (!hasPerm(c.profile.email, c.authz, "product.view")) return reply({ error: "ไม่มีสิทธิ์" }, 403);
@@ -81,11 +83,23 @@ export async function GET(req: NextRequest) {
       return reply({ schedules: data ?? [] });
     }
     if (view === "batches") {
-      const { data, error } = await sb.from("pos_price_batches").select("*").order("created_at", { ascending: false }).limit(100);
+      const { data: raw, error } = await sb.from("pos_price_batches").select("*").order("created_at", { ascending: false }).limit(100);
       if (error) throw Error("อ่านประวัติการนำเข้าไม่สำเร็จ — ตรวจ migration 0084");
-      const ids = [...new Set((data ?? []).flatMap((b) => [b.created_by, b.reverted_by]).filter(Boolean))] as string[];
+      let data = raw ?? [];
+      if (c.brands !== null && data.length) {
+        // ถูกจำกัดแบรนด์ → เห็นเฉพาะชุดที่สินค้าทุกตัวอยู่ในแบรนด์ของตัวเอง (ชุดที่ไม่มีสินค้า = เฉพาะที่ตัวเองนำเข้า) — ไม่เห็นชื่อไฟล์/จำนวนของแบรนด์อื่น
+        const evs = (await sb.from("pos_price_events").select("batch_id,product_ids").in("batch_id", data.map((b) => b.id))).data ?? [];
+        const byBatch = new Map<string, string[]>();
+        for (const e of evs) byBatch.set(e.batch_id as string, [...(byBatch.get(e.batch_id as string) ?? []), ...((e.product_ids as string[]) ?? [])]);
+        const pids = [...new Set([...byBatch.values()].flat())];
+        const pb = new Map<string, string | null>();
+        for (let i = 0; i < pids.length; i += 500) for (const x of (await sb.from("products").select("id,brand_id").in("id", pids.slice(i, i + 500))).data ?? []) pb.set(x.id as string, x.brand_id as string | null);
+        const ok = new Set(c.brands);
+        data = data.filter((b) => { const ps = byBatch.get(b.id as string) ?? []; return ps.length ? ps.every((id) => ok.has(pb.get(id) as string)) : b.created_by === c.authz.employee_id; });
+      }
+      const ids = [...new Set(data.flatMap((b) => [b.created_by, b.reverted_by]).filter(Boolean))] as string[];
       const emps = ids.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", ids)).data ?? []) : [];
-      return reply({ batches: data ?? [], names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])) });
+      return reply({ batches: data, names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])) });
     }
     if (view === "product_rules") {
       // ราคาช่วงเวลาที่ใช้กับสินค้าชุดนี้ (ยังไม่ยกเลิก · ยังไม่หมด) — รายการ SKU / ทั้งแบรนด์ / ทั้งหมวด ที่ครอบสินค้าเหล่านี้
@@ -123,7 +137,8 @@ export async function GET(req: NextRequest) {
       const nowIso = new Date().toISOString(), d7 = new Date(Date.now() - 7 * 86400_000).toISOString(), d30 = new Date(Date.now() - 30 * 86400_000).toISOString();
       const prods = await allRows<{ id: string; brand_id: string | null; price: number; cost: number | null; is_active: boolean }>((f, t) => { let pq = sb.from("products").select("id,brand_id,price,cost,is_active").order("id").range(f, t); if (c.brands !== null) pq = pq.in("brand_id", c.brands.length ? c.brands : [NO_BRANCH]); return pq; });
       const ids = new Set(prods.map((p) => p.id as string));
-      const showCost = hasPerm(c.profile.email, c.authz, "report.cost") && !(c.authz.field_access?.pricing ?? []).includes("cost");
+      // ต้นทุน: report.cost + ไม่ถูกซ่อนคอลัมน์ต้นทุน + แบรนด์ที่ report.cost อนุญาต (ตัวกลางเดียวกับพรีวิวชีต)
+      const ca = await costAccess({ email: c.profile.email, authz: c.authz });
       const vb = await visibleBranchIds(c.authz);
       let oq = sb.from("orders").select("id,created_at", { count: "exact" }).gte("created_at", d7).order("created_at", { ascending: false }).limit(1);
       if (vb !== null) oq = oq.in("branch_id", vb.length ? vb : [NO_BRANCH]);
@@ -156,7 +171,7 @@ export async function GET(req: NextRequest) {
         health: {
           total: prods.length, active: prods.filter((p) => p.is_active).length, priced: priced.length,
           active_noprice: prods.filter((p) => p.is_active && !(Number(p.price) > 0)).length, noprice: prods.length - priced.length,
-          below_cost: showCost ? priced.filter((p) => Number(p.cost) > 0 && Number(p.price) / 1.07 < Number(p.cost)).length : null,
+          below_cost: ca.any ? priced.filter((p) => ca.ok(p.brand_id) && Number(p.cost) > 0 && Number(p.price) / 1.07 < Number(p.cost)).length : null,
           promo_now: promoNow, schedules: sched.length, schedules_overdue: sched.filter((x) => Date.parse(x.effective_at as string) < t - 5 * 60_000).length,
           changes_7d: ev7.count ?? 0, changes_30d: ev30.count ?? 0,
         },
@@ -191,6 +206,8 @@ export async function GET(req: NextRequest) {
       const events = (data ?? []).filter((e) => {
         const ps = ((e.product_ids as string[]) ?? []).map((id) => pm.get(id)).filter(Boolean);
         if (c.brands !== null && ps.some((p) => !c.brands!.includes(p!.brand_id as string))) return false;
+        // กฎที่ไม่มีสินค้าเข้าเงื่อนไข (product_ids ว่าง) → ดูแบรนด์ของกฎแทน · ไม่มีแบรนด์ = ไม่ให้บัญชีที่ถูกจำกัดแบรนด์เห็น
+        if (c.brands !== null && !ps.length) { const bid = ((e.after ?? e.before) as { brand_id?: string | null } | null)?.brand_id; if (!bid || !c.brands.includes(bid)) return false; }
         if (!term) return true;
         return ps.some((p) => `${p!.sku} ${p!.name_th}`.toLowerCase().includes(term)) || JSON.stringify(e.after ?? {}).toLowerCase().includes(term);
       });
@@ -232,33 +249,10 @@ export async function GET(req: NextRequest) {
       const brs = brIds.length ? ((await sb.from("branches").select("id,code,name_th,name").in("id", brIds)).data ?? []) : [];
       return reply({ rules, stats, branch_names: Object.fromEntries(brs.map((b) => [b.id, `${b.code} ${b.name_th ?? b.name}`])), names: Object.fromEntries(emps.map((e) => [e.id, [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname])) });
     }
-    if (c.brands !== null && !c.brands.length) return reply({ products: [], brands: [], categories: [], branches: [], perms: {} });
-    const prodsAll = allRows<Record<string, unknown> & { id: string }>((f, t) => { let q = sb.from("products").select("id,sku,name_th,name_en,brand_id,category_id,price,cost,is_active,track_serial,image_url,kind,updated_at").order("sku").order("id").range(f, t); if (c.brands !== null) q = q.in("brand_id", c.brands); return q; })
-      .then((data) => ({ data, error: null as null | { message: string } }), (e: Error) => ({ data: null, error: { message: e.message } }));
-    const [prods, brands, cats, branchesAllowed] = await Promise.all([prodsAll, sb.from("brands").select("id,name,origin").order("name"), sb.from("categories").select("id,name_th").order("name_th"), visibleBranchIds(c.authz)]);
-    if (prods.error) throw Error("อ่านสินค้าไม่สำเร็จ");
-    let bq = sb.from("branches").select("id,code,name,name_th,brand_id").eq("is_active", true).order("code");
-    if (branchesAllowed !== null) bq = bq.in("id", branchesAllowed.length ? branchesAllowed : [NO_BRANCH]);
-    const branchRows = (await bq).data ?? [];
-    // แบรนด์ที่แต่ละสาขาขาย — ใช้เลือก "สาขานี้เอาแบรนด์ไหน" ตอนดาวน์โหลดเทมเพลต
-    const bbm = await branchBrandMap(branchRows.map((b) => b.id));
-    const branches = branchRows.map((b) => ({ ...b, brand_ids: bbm.map[b.id] ?? (b.brand_id ? [b.brand_id] : []) }));
-    const eff = await effectivePrices(sb, NO_BRANCH, (prods.data ?? []).map((p) => p.id));
-    // กฎที่จำกัดเฉพาะบางสาขา (ไม่โชว์ในราคากลาง) → บอกจำนวนไว้
-    const now = new Date().toISOString();
-    const branchRules = (await sb.from("pos_price_rules").select("scope,product_ids,category_id,brand_id").eq("status", "active").lte("starts_at", now).gt("ends_at", now).neq("branch_ids", "{}")).data ?? [];
-    const cost = hasPerm(c.profile.email, c.authz, "report.cost");
-    const products = (prods.data ?? []).map((p) => {
-      const e = eff.get(p.id);
-      const local = branchRules.filter((r) => r.scope === "sku" ? (r.product_ids as string[]).includes(p.id) : r.scope === "category" ? r.category_id === p.category_id && (!r.brand_id || r.brand_id === p.brand_id) : r.brand_id === p.brand_id).length;
-      return { ...p, cost: cost ? p.cost : null, current_price: e?.price ?? Number(p.price), rule_id: e?.rule_id ?? null, rule_name: e?.rule_name ?? null, price_type: e?.price_type ?? null, rule_ends_at: e?.ends_at ?? null, branch_rules: local };
-    });
-    return reply({
-      products, brands: c.brands === null ? brands.data ?? [] : (brands.data ?? []).filter((b) => c.brands!.includes(b.id)), categories: (cats.data ?? []).map((x) => ({ id: x.id, name: x.name_th })), branches,
-      perms: { list: hasPerm(c.profile.email, c.authz, "price.list"), period: hasPerm(c.profile.email, c.authz, "price.period"), cost, review: hasPerm(c.profile.email, c.authz, "admin.product_manage") && cost && (c.authz.isSuperadmin || c.authz.data_scope === "company"), gift: hasPerm(c.profile.email, c.authz, "campaign.manage"), block: hasPerm(c.profile.email, c.authz, "product.sale_block"), hold: hasPerm(c.profile.email, c.authz, "inventory.hold"), bulk: hasPerm(c.profile.email, c.authz, "product.bulk_activate") && hasPerm(c.profile.email, c.authz, "admin.product_manage") && cost && (c.authz.isSuperadmin || c.authz.data_scope === "company"), commission: hasPerm(c.profile.email, c.authz, "commission.manage"), commission_view: hasPerm(c.profile.email, c.authz, "commission.view") },
-    });
+    // สินค้า + ราคาที่ใช้ขายตอนนี้ — lib/server/pricing-products (ยิงพร้อมกัน · ต้นทุนเฉพาะแบรนด์ที่เห็นต้นทุนได้)
+    return reply(await pricingProductsView(sb, { email: c.profile.email, authz: c.authz }, c.brands));
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "ผิดพลาด" }, 503); }
-}
+});
 
 export async function POST(req: NextRequest) {
   if (!isSameOrigin(req)) return reply({ error: "origin" }, 403);

@@ -26,7 +26,7 @@ import { PriceLogTab } from "@/components/admin/price-log-tab";
 import { invalidateCache } from "@/lib/client-cache";
 import { PriceTypesDialog, usePriceTypes } from "@/components/admin/price-types-dialog";
 
-type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
+type P = { id: string; sku: string; name_th: string; name_en?: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
 type Ref = { id: string; name: string; origin?: string | null };
 type BranchRef = { id: string; code: string; name: string; name_th: string | null; brand_id: string | null };

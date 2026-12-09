@@ -8,6 +8,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBrandIds } from "@/lib/sso/scope";
 import { aclFor, aclBrands } from "@/lib/sso/access";
+import { costAccess } from "@/lib/server/cost-access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { withCompression } from "@/lib/server/with-compression";
 
@@ -27,13 +28,18 @@ async function getHandler(req: NextRequest) {
   // แบรนด์ที่เห็นได้ = สิทธิ์รายแบรนด์ (brand_access — เช่นบัญชี Brand Shop เห็นแค่แบรนด์ตัวเอง) ∩ ขอบเขตแบรนด์หลัก · null = ทุกแบรนด์
   const aclB = aclBrands(await aclFor(profile.email, authz, "sales.view")), scopeB = visibleBrandIds(authz);
   const brands = aclB === null ? scopeB : scopeB === null ? aclB : aclB.filter((b) => scopeB.includes(b));
-  const showCost = hasPerm(profile.email, authz, "report.cost");
+  // ต้นทุน = report.cost + ไม่ถูกซ่อนคอลัมน์ + ACL รายแบรนด์ของ report.cost (ตัวกลางเดียวกับ /api/admin/pricing · พรีวิวชีต)
+  const ca = await costAccess({ email: profile.email, authz });
+  const showCost = ca.any;
   const sp = req.nextUrl.searchParams, sb = supabaseAdmin();
   // สิทธิ์รายคอลัมน์ "สินค้าและราคา" (field_access.pricing) — ตัดข้อมูลที่ห้ามเห็นออกก่อนส่ง
   const hideP = new Set(authz.isSuperadmin ? [] : authz.field_access?.pricing ?? []);
   const DROP: Record<string, string[]> = { cost: ["cost"], ref_price: ["ref_price", "ref_price_at"], actual_price: ["avg_price_90d"], sales: ["units_90d", "revenue_90d", "bills_90d", "units_all", "revenue_all", "branches_90d", "last_sold", "bills_all"], stock: ["on_hand", "stock_branches"] };
   const drop = [...(showCost ? [] : ["cost"]), ...[...hideP].flatMap((k) => DROP[k] ?? [])];
-  const strip = <T extends Record<string, unknown> | null>(r: T): T => { if (r) for (const k of drop) delete (r as Record<string, unknown>)[k]; return r; };
+  const strip = <T extends Record<string, unknown> | null>(r: T, brandOf?: string | null): T => {
+    if (r) { for (const k of drop) delete (r as Record<string, unknown>)[k]; if (!ca.ok(brandOf !== undefined ? brandOf : ((r as Record<string, unknown>).brand_id as string | null))) delete (r as Record<string, unknown>).cost; }
+    return r;
+  };
   try {
     const ph = sp.get("price_history"), phPos = sp.get("pos_id");
     if (ph || phPos) {
@@ -64,7 +70,7 @@ async function getHandler(req: NextRequest) {
       if (!d.dv && !d.pos) return reply({ error: "ไม่พบสินค้า" }, 404);
       const brand = (d.pos?.brand_id as string | null) ?? d.dv?.brand_id ?? null;
       if (brands !== null && (!brand || !brands.includes(brand))) return reply({ error: "สินค้านี้อยู่นอกแบรนด์ที่คุณเห็นได้" }, 403);
-      strip(d.pos); strip(d.stats as Record<string, unknown> | null);
+      strip(d.pos, brand); strip(d.stats as Record<string, unknown> | null, brand);
       if (hideP.has("sales")) { d.monthly = []; d.by_branch = []; d.price_quality = null; }
       if (hideP.has("stock")) d.stock = [];
       return reply({ ...d, show_cost: showCost });
