@@ -77,8 +77,9 @@ export function TemplatePreview(p: Props) {
       && (!t || `${r.sku} ${r.name ?? ""}`.toLowerCase().includes(t)));
   }, [pv, tab, filter, q]);
   const warnCount = pv?.rows.filter((r) => r.status === "warn").length ?? 0;
-  const needAck = warnCount > 0 || (pv?.findings.some((f) => f.severity !== "info") ?? false) || (ai.state === "done" && ai.verdict !== "ok");
-  const canApplyNow = !!p.canApply && !!pv && pv.applyable && fresh && (!needAck || ack) && !p.reconcileOf;
+  const lintErrors = pv?.lint?.counts.error ?? 0;
+  const needAck = warnCount > 0 || (pv?.lint?.counts.warn ?? 0) > 0 || (pv?.findings.some((f) => f.severity !== "info") ?? false) || (ai.state === "done" && ai.verdict !== "ok");
+  const canApplyNow = !!p.canApply && !!pv && pv.applyable && lintErrors === 0 && fresh && (!needAck || ack) && !p.reconcileOf;
 
   const side = (r: PvRow, col: PvCol): "cur" | "next" => {
     const base = tab === "current" ? "cur" : "next";
@@ -154,6 +155,21 @@ export function TemplatePreview(p: Props) {
           <p className="text-[12px] font-semibold">{L("ข้อสังเกตทั้งชีต (ตรวจด้วยกฎ)", "Sheet-wide findings (rules)", "全表发现（规则）")}</p>
           {pv.findings.map((f) => <p key={f.id} className="text-[12px] flex items-start gap-1.5">{f.severity === "high" ? <XCircle size={12} className="text-danger mt-0.5 shrink-0" /> : f.severity === "medium" ? <AlertTriangle size={12} className="text-warn mt-0.5 shrink-0" /> : <Info size={12} className="text-muted mt-0.5 shrink-0" />}<span><b>{f.title}</b>{f.detail ? <span className="text-muted"> — {f.detail}</span> : null}</span></p>)}
         </div>) : null}
+
+      {pv?.lint && pv.lint.issues.length ? (
+        <details data-guide="sheet-preview-issues" open={pv.lint.counts.error > 0} className={`rounded-xl border p-2.5 ${pv.lint.counts.error ? "border-danger/40 bg-danger/[0.03]" : "border-warn/30 bg-warn/[0.03]"}`}>
+          <summary className="cursor-pointer text-[12.5px] font-semibold">{L(`ปัญหา ${pv.lint.counts.error + pv.lint.counts.warn} (ผิด ${pv.lint.counts.error} · เตือน ${pv.lint.counts.warn} · ข้อมูล ${pv.lint.counts.info})`, `Issues ${pv.lint.counts.error + pv.lint.counts.warn} (errors ${pv.lint.counts.error} · warnings ${pv.lint.counts.warn} · info ${pv.lint.counts.info})`, `问题 ${pv.lint.counts.error + pv.lint.counts.warn}（错误 ${pv.lint.counts.error} · 警告 ${pv.lint.counts.warn}）`)}{pv.lint.counts.error ? <span className="ml-2 text-[11.5px] font-normal text-danger">{L("แก้ข้อผิดก่อนจึงนำไปใช้ได้", "Fix errors before applying", "请先修正错误")}</span> : null}</summary>
+          <ul className="mt-1.5 max-h-56 overflow-y-auto space-y-1">
+            {pv.lint.issues.filter((i) => i.level !== "info").slice(0, 200).map((i, k) => (
+              <li key={`${i.cell}${i.code}${k}`} className="text-[12px] flex items-start gap-1.5">
+                {i.level === "error" ? <XCircle size={12} className="text-danger mt-0.5 shrink-0" /> : <AlertTriangle size={12} className="text-warn mt-0.5 shrink-0" />}
+                <span className="min-w-0">{p.onGoto ? <button type="button" onClick={() => p.onGoto!(i.cell)} className="font-mono text-[11px] text-brand hover:underline mr-1">{i.cell}</button> : <span className="font-mono text-[11px] mr-1">{i.cell}</span>}
+                  {L(i.msg.th, i.msg.en, i.msg.zh)}
+                  {i.fixes?.length && p.onAcceptOps && p.canEdit ? <span className="ml-1 inline-flex flex-wrap gap-1">{i.fixes.slice(0, 2).map((f, j) => <button type="button" key={j} onClick={() => p.onAcceptOps!(f.ops, L(f.label.th, f.label.en, f.label.zh))} className="h-5 px-1.5 rounded-full bg-brand/10 text-brand text-[10.5px] hover:bg-brand/20">{L(f.label.th, f.label.en, f.label.zh)}</button>)}</span> : null}
+                </span>
+              </li>))}
+          </ul>
+        </details>) : null}
 
       {ai.state === "done" ? (
         <div data-guide="sheet-preview-ai-result" className={`rounded-xl border p-2.5 space-y-1.5 ${ai.verdict === "stop" ? "border-danger/40 bg-danger/[0.04]" : ai.verdict === "review" ? "border-warn/40 bg-warn/[0.05]" : "border-ok/40 bg-ok/[0.05]"}`}>

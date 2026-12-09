@@ -42,7 +42,9 @@ import { HistoryPanel } from "@/components/sheets/history-panel";
 import { AiPanel } from "@/components/sheets/ai-panel";
 import { useSheetCollab, type CollabPeer, type CollabStatus } from "@/lib/sheets/collab";
 import { applyOps, diffToOps, isAxis, type CollabConflict, type Op } from "@/lib/sheets/collab-ops";
-import { guardReasonText, resolveTemplate, templateFingerprint, templateGuard } from "@/lib/sheets/templates";
+import { guardReasonText, resolveTemplate, templateFingerprint, templateGuard, templateTypeDefs, type T3 } from "@/lib/sheets/templates";
+import { IssuesPanel, LookupPicker, PriceDiscPicker, ProductPicker, type IssueView, type LookupOpt } from "@/components/sheets/template-pickers";
+import { registerPriceTypes } from "@/lib/pricing/rules";
 import { Ribbon, ColorGrid, type RibbonTab } from "@/components/sheets/ribbon";
 import {
   DedupeDialog, FindPanel, FormatDialog, FunctionsDialog, GotoDialog, GotoSpecialDialog, NamesDialog, PasteSpecialDialog, PeoplePicker, PersonChip, ProtectDialog, SizeDialog, SortDialog,
@@ -50,7 +52,8 @@ import {
 } from "@/components/sheets/sheet-dialogs";
 import { CfDialog, ValidationDialog } from "@/components/sheets/rule-dialogs";
 import { ChartBox, DatePicker, KIND_META, OptChip, PageSetupDialog, SelectPicker, TextPromptDialog, TimePicker, TypeDialog } from "@/components/sheets/typed-pickers";
-import { PICKER_KINDS, headerRowOf, nfOfKind, parseTyped, splitMulti, typeAt } from "@/lib/sheets/typed";
+import { PICKER_KINDS, TYPEAHEAD_KINDS, headerRowOf, nfOfKind, parseTyped, splitMulti, typeAt } from "@/lib/sheets/typed";
+import type { TypeDef } from "@/lib/sheets/model";
 
 const ROW_H = 26, DEF_W = 104, OVER = 6;
 type Pos = { r: number; c: number };
@@ -58,7 +61,10 @@ type Meta = { title: string; owner_name: string | null; mine: boolean; source: s
 type Can = { edit: boolean; share: boolean; rename: boolean; delete: boolean; apply: boolean };
 type Edit = { si: number; r: number; c: number; text: string; from: "cell" | "bar"; caret?: number };
 type Dlg = "share" | "history" | "apply" | "tplcheck" | "preview" | "reconcile" | "funcs" | "format" | "sort" | "dedupe" | "t2c" | "goto" | "gotoSpecial" | "pasteSpecial" | "names" | "protect" | "protectWb" | "table" | "size" | "valid" | "cf" | "type" | "note" | "link" | "pageSetup" | "viewName";
-type TPick = { kind: "date" | "time" | "datetime" | "select" | "multi"; r: number; c: number; x: number; y: number; q?: string };
+type TPick = { kind: "date" | "time" | "datetime" | "select" | "multi" | "product" | "lookup" | "pricedisc"; r: number; c: number; x: number; y: number; q?: string };
+/** ตัวเลือกจากระบบของชีตแม่แบบ (/api/admin/sheets/lookup) */
+type Lookups = { branches: { code: string; name: string }[]; brands: string[]; categories: string[]; promos: string[]; price_types: { code: string; th: string; en: string; zh: string; color: string | null; builtin: boolean }[]; can_add_price_type: boolean; price_types_ready: boolean };
+type LintState = { fp: string; issues: IssueView[]; counts: { error: number; warn: number; info: number }; sheet: string } | null;
 type Mention = { r: number; c: number; x: number; y: number; q: string };
 
 const CELL_STYLES: Record<string, CellStyle | null> = {
@@ -124,6 +130,8 @@ export function SheetEditor({ id }: { id: string }) {
   //   shownRef = ข้อมูลที่หน้าจอรอบนี้ใช้สร้างการแก้ (ฐานของส่วนต่าง — กันย้อนงานคนอื่นที่เพิ่งเข้ามาระหว่างรอบ)
   const shownRef = useRef<Workbook | null>(null); shownRef.current = wb;
   const [aiOpen, setAiOpen] = useState(false), [aiCells, setAiCells] = useState<Set<string> | null>(null), [structBusy, setStructBusy] = useState(false);
+  const [lk, setLk] = useState<Lookups | null>(null);
+  const [lint, setLint] = useState<LintState>(null), [lintBusy, setLintBusy] = useState(false), [lintErr, setLintErr] = useState(""), [issuesOpen, setIssuesOpen] = useState(false);
 
   // ── โหลด ────────────────────────────────────────────────────
   const load = useCallback(async () => {
@@ -171,6 +179,76 @@ export function SheetEditor({ id }: { id: string }) {
   // พรีวิว "ปัจจุบัน vs หลังแก้": ลายนิ้วมือข้อมูลแม่แบบในเครื่อง (พรีวิวสด = ตรงกับที่เซิร์ฟเวอร์คำนวณ) · พรีวิวที่ใช้ตอนนำไปใช้ (ไว้เทียบหลังบันทึก)
   const tplFp = useMemo(() => (collab.template && tplDef && wb ? templateFingerprint(wb, tplDef, collab.template) : null), [wb, tplDef, collab.template]);
   const [appliedPv, setAppliedPv] = useState<Preview | null>(null);
+  // ── ชนิดช่องของแม่แบบ (ซ้อนทับตอนเปิด — ไม่แก้ค่าในช่อง/ไม่บันทึกอะไร): ตัวเลือกสินค้า · ปฏิทิน · dropdown จากระบบ · ราคา/ส่วนลด · ระบบเติมให้ ──
+  const tplLang = useMemo<"th" | "en" | "zh">(() => {
+    const t = tplDef, s0 = collab.template && wb ? wb.sheets.find((x) => x.name === collab.template!.sheet) : null;
+    if (!t || !s0) return "th";
+    const h = String(s0.cells[addr(t.headerRow, 0)]?.v ?? ""), h1 = String(s0.cells[addr(t.headerRow, 1)]?.v ?? "");
+    return t.columns[1] && h1 === t.columns[1].en ? "en" : t.columns[1] && h1 === t.columns[1].zh ? "zh" : (void h, "th");
+  }, [tplDef, collab.template, wb]);
+  const tplTypes = useMemo(() => (tplDef ? templateTypeDefs(tplDef, tplLang) : null), [tplDef, tplLang]);
+  useEffect(() => {
+    if (!collab.template) return;
+    let dead = false;
+    void fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "lists" }) }).then((r) => r.json()).then((j) => {
+      if (dead || !j || j.error) return;
+      registerPriceTypes((j.price_types ?? []).filter((x: { builtin: boolean }) => !x.builtin).map((x: { code: string; th: string; en: string; zh: string; color: string | null }) => ({ code: x.code, th: x.th, en: x.en, zh: x.zh, color: x.color })));
+      setLk(j as Lookups);
+    }).catch(() => undefined);
+    return () => { dead = true; };
+  }, [collab.template]);
+  /** ตัวเลือกของ lookup ตามที่มา (สาขา = รหัส · ประเภทราคา = ป้ายภาษาของไฟล์ · กลุ่มของแถม = ค่าที่มีในคอลัมน์) */
+  const lookupOpts = useCallback((d: TypeDef, c: number): LookupOpt[] => {
+    if (!lk && d.src !== "gift_group") return [];
+    switch (d.src) {
+      case "branch": return lk!.branches.map((b) => ({ v: b.code, label: b.name }));
+      case "brand": return lk!.brands.map((v) => ({ v }));
+      case "category": return lk!.categories.map((v) => ({ v }));
+      case "promo": return lk!.promos.map((v) => ({ v }));
+      case "price_type": return lk!.price_types.map((x) => ({ v: x[tplLang] || x.th, label: x.builtin ? undefined : x.code, ...(x.color ? { c: x.color } : {}) }));
+      case "gift_group": { const s0 = wb?.sheets.find((x) => x.name === collab.template?.sheet); const set = new Set<string>(); for (const [k, cell] of Object.entries(s0?.cells ?? {})) { const p = parseAddr(k); if (p && p.c === c && p.r > (tplDef?.headerRow ?? 0) && typeof cell.v === "string" && cell.v.trim()) set.add(cell.v.trim()); } return [...set].sort().map((v) => ({ v })); }
+    }
+    return [];
+  }, [lk, tplLang, wb, collab.template, tplDef]);
+  /** ชนิดของช่อง: ชีตแม่แบบใช้ชนิดตามแม่แบบก่อน (ไฟล์เก่าก็ได้ตัวเลือกใหม่ทันที) · ชีตอื่นใช้ที่ตั้งเอง */
+  const typeAtX = useCallback((s0: Sheet, r: number, c: number): TypeDef | undefined => {
+    if (tplTypes && tplDef && collab.template && s0.name === collab.template.sheet && c < tplDef.columns.length) {
+      if (r <= tplDef.headerRow) return undefined;
+      const d = tplTypes[c]; if (!d) return undefined;
+      return d.t === "lookup" ? { ...d, opts: lookupOpts(d, c).map((o) => ({ v: o.v, ...(o.c ? { c: o.c } : {}) })) } : d;
+    }
+    return typeAt(s0, r, c);
+  }, [tplTypes, tplDef, collab.template, lookupOpts]);
+  // ── ตรวจปัญหา/คำผิด (เซิร์ฟเวอร์ · ตามสิทธิ์) หลังข้อมูลถูกบันทึก → เครื่องหมายแดง/เหลืองในช่อง + แผง "ปัญหา" ──
+  const lintSeq = useRef(0), lintRetry = useRef(0);
+  const runLint = useCallback(async (force = false) => {
+    if (!collab.template || !tplFp) return;
+    const my = ++lintSeq.current; setLintBusy(true); setLintErr("");
+    try {
+      const r = await fetch("/api/admin/sheets/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "lint", id, lang: locale, fp: tplFp }) });
+      const j = await r.json().catch(() => ({}));
+      if (my !== lintSeq.current) return;
+      if (r.status === 409 && j.stale) { if (lintRetry.current++ < 6) setTimeout(() => { if (my === lintSeq.current) void runLint(force); }, 1500); return; }
+      if (!r.ok) throw Error(j.error || `HTTP ${r.status}`);
+      lintRetry.current = 0;
+      setLint({ fp: j.fp, issues: j.issues ?? [], counts: j.counts ?? { error: 0, warn: 0, info: 0 }, sheet: j.sheet });
+    } catch (e) { if (my === lintSeq.current) setLintErr(e instanceof Error ? e.message : String(e)); }
+    finally { if (my === lintSeq.current) setLintBusy(false); }
+  }, [collab.template, tplFp, id, locale]);
+  const lintPending = live ? collab.pending : dirty ? 1 : 0;
+  useEffect(() => {
+    if (!collab.template || !tplFp || lintPending || lint?.fp === tplFp) return;
+    const tm = setTimeout(() => void runLint(), 900);
+    return () => clearTimeout(tm);
+  }, [tplFp, lintPending, collab.template]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lintAt = useMemo(() => {
+    if (!lint || !wb || wb.sheets[si]?.name !== lint.sheet) return null;
+    const tx = (t: T3) => (locale === "en" ? t.en : locale === "zh" ? t.zh : t.th);
+    const rank = { error: 0, warn: 1, info: 2 } as const;
+    const m = new Map<string, { level: IssueView["level"]; text: string }>();
+    for (const i of lint.issues) { const o = m.get(i.cell); if (!o) m.set(i.cell, { level: i.level, text: tx(i.msg) }); else m.set(i.cell, { level: rank[i.level] < rank[o.level] ? i.level : o.level, text: `${o.text}\n${tx(i.msg)}` }); }
+    return m;
+  }, [lint, wb, si, locale]);
   useEffect(() => { if (sp.get("truncated")) toast.push({ tone: "warn", title: L("ข้อมูลยาวเกิน — ตัดแถวท้ายออก (สูงสุด 50,000 ช่อง)", "Too much data — trailing rows were cut (max 50,000 cells)", "数据过多 — 已截断末尾行（最多 50,000 个单元格）") }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sh: Sheet | null = wb?.sheets[si] ?? null;
@@ -354,7 +432,7 @@ export function SheetEditor({ id }: { id: string }) {
     commit(setCells(wb, si, { [addr(m.r, m.c)]: cell }));
     setTimeout(() => gridRef.current?.focus({ preventScroll: true }), 0);
   };
-  const tAt = (r: number, c: number) => (sh ? typeAt(sh, r, c) : undefined);
+  const tAt = (r: number, c: number) => (sh ? typeAtX(sh, r, c) : undefined);
   const isPersonCol = (c: number) => { const t = sh?.colTypes?.[c]; return t === "person" || (typeof t === "object" && t.t === "person"); };
   /** เปิดตัวเลือกในช่องตามชนิด (คืน true ถ้าเปิด) */
   const openPicker = (p: Pos, q0 = ""): boolean => {
@@ -369,15 +447,27 @@ export function SheetEditor({ id }: { id: string }) {
     return true;
   };
   const putCell = (p: Pos, cell: Cell | null) => { if (!wb) return; commit(setCells(wb, si, { [addr(p.r, p.c)]: cell })); };
-  const typedErr = (e: string) => ({ date: L("ต้องเป็นวันที่ เช่น 31/12/2026 หรือ 2026-12-31", "Must be a date, e.g. 31/12/2026 or 2026-12-31", "必须是日期，如 31/12/2026"), time: L("ต้องเป็นเวลา เช่น 13:30", "Must be a time, e.g. 13:30", "必须是时间，如 13:30"), number: L("ต้องเป็นตัวเลข", "Must be a number", "必须是数字"), url: L("ต้องเป็นลิงก์ เช่น https://…", "Must be a link, e.g. https://…", "必须是链接"), email: L("ต้องเป็นอีเมล", "Must be an email address", "必须是邮箱"), phone: L("ต้องเป็นเบอร์โทร", "Must be a phone number", "必须是电话号码"), option: L("ต้องเลือกจากตัวเลือกของคอลัมน์", "Must be one of the column's options", "必须是该列的选项之一"), rating: L("ต้องเป็นตัวเลข 0–5", "Must be a number 0–5", "必须是 0–5") }[e] ?? e);
+  /** พิมพ์ SKU เอง → หาให้ตรงตัวแล้วเติมชื่อสินค้า (ไม่พบ = ปล่อยไว้ ให้แผงปัญหาเสนอ SKU ที่ใกล้สุด) */
+  const autofillName = async (sIdx: number, r: number, fillC: number, sku: string) => {
+    try {
+      const j = await (await fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "product", q: sku, exact: true }) })).json();
+      const hit = (j.items ?? []).find((x: { sku: string }) => x.sku.toUpperCase() === sku.trim().toUpperCase());
+      const base = wbRef.current; if (!hit || !base) return;
+      const a = addr(r, fillC), old = base.sheets[sIdx]?.cells[a];
+      if (old?.v === hit.name) return;
+      commit(setCells(base, sIdx, { [a]: { v: hit.name, st: { ...(old?.st ?? {}), fc: "#6b7280" } } }));
+    } catch { /* ไม่มีเน็ต — ข้าม */ }
+  };
+  const typedErr = (e: string) => ({ date: L("ต้องเป็นวันที่ เช่น 31/12/2026 หรือ 2026-12-31", "Must be a date, e.g. 31/12/2026 or 2026-12-31", "必须是日期，如 31/12/2026"), time: L("ต้องเป็นเวลา เช่น 13:30", "Must be a time, e.g. 13:30", "必须是时间，如 13:30"), number: L("ต้องเป็นตัวเลข", "Must be a number", "必须是数字"), url: L("ต้องเป็นลิงก์ เช่น https://…", "Must be a link, e.g. https://…", "必须是链接"), email: L("ต้องเป็นอีเมล", "Must be an email address", "必须是邮箱"), phone: L("ต้องเป็นเบอร์โทร", "Must be a phone number", "必须是电话号码"), option: L("ต้องเลือกจากตัวเลือกของคอลัมน์", "Must be one of the column's options", "必须是该列的选项之一"), range: L("ค่าอยู่นอกช่วงที่ระบบรับ", "Value is outside the allowed range", "超出允许范围"), int: L("ต้องเป็นจำนวนเต็ม", "Must be a whole number", "必须为整数"), pricedisc: L("อ่านไม่ได้ — ใช้ 1490 (ตั้งราคา) · -100 (ลดบาท) · 15% (ลด %)", "Can't read — use 1490 (price) · -100 (baht off) · 15% (percent off)", "无法读取 — 用 1490 / -100 / 15%"), readonly: L("ช่องนี้ระบบเติมให้ (อ่านอย่างเดียว)", "System-filled (read-only)", "只读"), rating: L("ต้องเป็นตัวเลข 0–5", "Must be a number 0–5", "必须是 0–5") }[e] ?? e);
   const startEdit = (p: Pos, text?: string, from: Edit["from"] = "cell") => {
     if (!can.edit || !sh) return;
     const m = mergeAt(p.r, p.c); if (m) p = { r: m.r1, c: m.c1 };
     if (!canEditCells([{ r1: p.r, c1: p.c, r2: p.r, c2: p.c }])) return;
     const cur = sh.cells[addr(p.r, p.c)];
     const td = tAt(p.r, p.c);
-    if (from === "cell" && td && (td.t === "select" || td.t === "multi") && text !== undefined && text.length === 1) { openPicker(p, text); return; }
-    if (from === "cell" && text === undefined && td && (PICKER_KINDS as string[]).includes(td.t) && td.t !== "person") { openPicker(p); return; }
+    if (td && (td.ro || td.t === "info")) { toast.push({ tone: "info", title: L("ช่องนี้ระบบเติมให้ (อ่านอย่างเดียว) — เลือก SKU แล้วชื่อสินค้าจะเติมเอง", "System-filled (read-only) — pick a SKU and the name fills itself", "系统自动填写（只读）") }); return; }
+    if (from === "cell" && td && (TYPEAHEAD_KINDS as string[]).includes(td.t) && text !== undefined && text.length === 1) { openPicker(p, text); return; }
+    if (from === "cell" && text === undefined && td && (PICKER_KINDS as string[]).includes(td.t) && td.t !== "person" && !(td.t === "product" && cur?.v)) { openPicker(p); return; }
     if (from === "cell" && td?.t === "check" && (text === undefined || text === " ")) { putCell(p, { ...(cur ?? { v: null }), v: !(cur?.v === true) }); return; }
     if ((text === "@" || (text === undefined && cur?.ppl?.length) || (isPersonCol(p.c) && (text === undefined || text.length === 1))) && from === "cell") { openMention(p, text && text !== "@" ? text : ""); return; }
     const t = text ?? editText(cur);
@@ -409,7 +499,7 @@ export function SheetEditor({ id }: { id: string }) {
       return;
     }
     if (edit.text === editText(old)) { setEdit(null); if (move) select(move); setTimeout(() => gridRef.current?.focus({ preventScroll: true }), 0); return; }
-    const td = typeAt(s0, edit.r, edit.c);
+    const td = typeAtX(s0, edit.r, edit.c);
     let typed: Cell | null | undefined;
     if (td && td.t !== "person") {
       const res = parseTyped(td, edit.text, old);
@@ -417,6 +507,7 @@ export function SheetEditor({ id }: { id: string }) {
       typed = res.cell;
     }
     const next = setCells(wb, edit.si, { [k]: typed !== undefined ? typed : buildCell(edit.text, old) });
+    if (td?.t === "product" && td.fill != null && typed && typeof typed.v === "string") void autofillName(edit.si, edit.r, td.fill, typed.v);
     const v = validationAt(s0, edit.r, edit.c);
     if (v) {
       const e2 = new Engine(next);
@@ -1074,14 +1165,15 @@ export function SheetEditor({ id }: { id: string }) {
     if (showF) content = plain;
     else if (cell?.ppl?.length) content = <span className="flex gap-1 overflow-hidden">{cell.ppl.map((p) => <PersonChip key={p.k} p={p} />)}</span>;
     else if (td?.t === "check") content = <button type="button" role="checkbox" aria-checked={v === true} aria-label={addr(er, ec)} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); gridRef.current?.focus({ preventScroll: true }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: !(v === true) }); }} className={`mx-auto h-[15px] w-[15px] rounded-[4px] border grid place-items-center ${v === true ? "bg-brand border-brand text-white" : "border-muted/60 bg-surface"}`}>{v === true ? <Check size={11} /> : null}</button>;
-    else if ((td?.t === "select" || td?.t === "multi" || (vl?.type === "list")) && typeof v === "string" && v) content = <span className="flex gap-1 overflow-hidden">{(td?.t === "multi" ? splitMulti(v) : [v]).map((x, i) => <OptChip key={x} opts={td?.opts} v={x} i={i} />)}</span>;
+    else if ((td?.t === "select" || td?.t === "multi" || td?.t === "lookup" || (vl?.type === "list")) && typeof v === "string" && v) content = <span className="flex gap-1 overflow-hidden">{(td?.t === "multi" || td?.many ? splitMulti(v) : [v]).map((x, i) => <OptChip key={x} opts={td?.opts} v={x} i={i} />)}</span>;
+    else if (td?.t === "product" && typeof v === "string" && v) content = <span className="font-mono text-[12px] whitespace-nowrap overflow-hidden text-ellipsis">{v}</span>;
     else if (td?.t === "rating") content = <span className="flex text-[13px] leading-none" aria-label={`${typeof v === "number" ? v : 0}/5`}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} aria-label={`${n}`} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: v === n ? 0 : n }); }} className={typeof v === "number" && v >= n ? "text-amber-400" : "text-muted/40"}>★</button>)}</span>;
     else if (td?.t === "progress" && typeof v === "number") content = <span className="flex items-center gap-1.5 w-full"><span className="flex-1 h-[7px] rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} /></span><span className="text-[11px] tnum">{Math.round(v * 100)}%</span></span>;
     else if (cell?.link) content = <span onMouseDown={linkOpen} title={L(`${cell.link} · Ctrl+คลิกเพื่อเปิด`, `${cell.link} · Ctrl+click to open`, `${cell.link} · Ctrl+单击打开`)} className="whitespace-nowrap overflow-hidden text-ellipsis text-blue-600 dark:text-blue-400 underline">{disp.text}</span>;
     return (
       <div key={c} data-cell={k} onMouseDown={(e) => onCellDown(e, { r: er, c: ec })} onMouseEnter={() => onCellEnter({ r, c })} onDoubleClick={() => startEdit({ r: er, c: ec })}
         onContextMenu={(e) => { e.preventDefault(); if (!inR(rect, er, ec)) select({ r: er, c: ec }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "cell" }); }}
-        title={v instanceof FErr ? errHint(v.code, L) : cell?.f ? `=${cell.f}` : disp.text.length > 18 ? disp.text : undefined}
+        title={lintAt?.has(k) ? lintAt.get(k)!.text : v instanceof FErr ? errHint(v.code, L) : cell?.f ? `=${cell.f}` : disp.text.length > 18 ? disp.text : undefined}
         style={css}
         className={`${grid} text-[12.5px] select-none ${m ? "z-[3]" : ""} ${v instanceof FErr ? "text-danger" : ""} ${!st?.bg ? (r < fr ? "font-semibold bg-surface2" : "bg-surface") : ""} ${painter ? "cursor-copy" : ""}`}>
         {cf?.bar ? <span className="pointer-events-none absolute left-[2px] top-[4px] bottom-[4px] rounded-sm opacity-60" style={{ width: Math.max(0, (w - 4) * cf.bar.pct), background: cf.bar.color }} /> : null}
@@ -1109,6 +1201,7 @@ export function SheetEditor({ id }: { id: string }) {
               {pr.name}{pr.editing ? L(` · กำลังแก้ ${k}`, ` · editing ${k}`, ` · 正在编辑 ${k}`) : ""}</span>
           </span>); })() : null}
         {aiCells?.has(k) ? <span className="pointer-events-none absolute inset-0 z-[5] bg-amber-300/25 outline-dashed outline-1 outline-amber-500 -outline-offset-1" /> : null}
+        {lintAt?.has(k) ? (() => { const lv = lintAt.get(k)!; return <span data-lint={lv.level} className={`pointer-events-none absolute inset-0 z-[4] ${lv.level === "error" ? "bg-red-500/[0.07] shadow-[inset_0_-2px_0_0_rgb(239_68_68)]" : lv.level === "warn" ? "bg-amber-400/[0.08] shadow-[inset_0_-2px_0_0_rgb(245_158_11)]" : "shadow-[inset_0_-2px_0_0_rgb(56_189_248/0.6)]"}`} />; })() : null}
         {head && !isEdit ? <button type="button" aria-label={L("ตัวกรอง", "Filter", "筛选")} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); setColMenu({ x: b.left, y: b.bottom, c: ec }); }}
           className={`absolute right-0.5 top-1/2 -translate-y-1/2 h-[18px] w-[18px] grid place-items-center rounded border z-[5] ${filters[ec] ? "bg-brand text-white border-brand" : "bg-surface border-line text-muted"}`}>{filters[ec] ? <Filter size={10} /> : <ChevronDown size={11} />}</button> : null}
         {cell?.note ? <span title={cell.note} className="absolute right-0 top-0 w-0 h-0 border-l-[7px] border-l-transparent border-t-[7px] border-t-red-500 z-[5]" /> : null}
@@ -1211,6 +1304,7 @@ export function SheetEditor({ id }: { id: string }) {
         <div className="ml-auto flex items-center gap-1">
           <Tb data-guide="sheet-history" icon={<History size={15} />} label={L("ประวัติไฟล์", "History", "历史")} onClick={() => setDlg("history")} />
           {collab.template ? <Tb data-guide="sheet-template-check" icon={<ClipboardCheck size={15} />} text={tplDef?.apply ? undefined : L("ตรวจทาน", "Review", "核对")} label={tplDef?.apply ? L("ตรวจตามแม่แบบ (ชนิดข้อมูล · ช่องที่ต้องกรอก · SKU)", "Check against the template (types · required · SKUs)", "按模板检查") : L("ตรวจทานตามแม่แบบ — ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ", "Review against the template — review only, not imported automatically", "按模板核对 — 仅供核对，暂不自动导入")} onClick={() => { if (dirty) void save(); setDlg("tplcheck"); }} /> : null}
+          {collab.template ? <Tb data-guide="sheet-issues-open" active={issuesOpen} icon={<AlertTriangle size={15} className={lint && lint.counts.error ? "text-danger" : lint && lint.counts.warn ? "text-warn" : undefined} />} text={L(`ปัญหา ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `Issues ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `问题 ${lint ? lint.counts.error + lint.counts.warn : "…"}`)} label={L("ปัญหา/คำผิดที่ตรวจพบ (SKU · วันที่ · ราคา · สาขา · ตัวเลือก) + คำแก้กดเดียว", "Detected issues/typos (SKU · dates · prices · branches · options) + one-click fixes", "检测到的问题/错别字 + 一键修正")} onClick={() => setIssuesOpen((x) => !x)} /> : null}
           {collab.template ? <Tb data-guide="sheet-preview-open" icon={<Eye size={15} />} text={L("พรีวิว", "Preview", "预览")} label={L("พรีวิว ปัจจุบัน vs หลังแก้ (จำลองด้วยตัวคิดของระบบ · ไม่บันทึก)", "Preview current vs after (simulated with the system's own rules · nothing saved)", "预览 当前 vs 修改后")} onClick={() => { if (dirty) void save(); setDlg("preview"); }} /> : null}
           {can.apply && (!collab.template || tplDef?.apply) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
           {can.share ? <Tb data-guide="sheet-share" icon={<Share2 size={15} />} text={L("แชร์", "Share", "共享")} label={L("แชร์ให้ทีม/คน/กลุ่ม", "Share with team/people/groups", "共享")} onClick={() => setDlg("share")} /> : null}
@@ -1267,6 +1361,12 @@ export function SheetEditor({ id }: { id: string }) {
         </div>
         {filterOn && (hid?.filtered.size ?? 0) > 0 && (hid?.filtered.size ?? 0) >= Math.max(0, ex.rows - fStart) ? <p className="absolute left-1/2 top-24 -translate-x-1/2 text-sm text-muted">{L("ไม่มีแถวตรงตัวกรอง", "No rows match the filters", "没有符合筛选的行")}</p> : null}
       </div>
+      {issuesOpen && collab.template ? (
+        <IssuesPanel issues={lint?.issues ?? []} counts={lint?.counts ?? { error: 0, warn: 0, info: 0 }} busy={lintBusy} stale={!!lint && lint.fp !== tplFp} err={lintErr} canEdit={can.edit && live}
+          onGoto={(cell) => { if (tplSi >= 0 && tplSi !== si) setSi(tplSi); setTimeout(() => gotoRef(cell), 0); }}
+          onFix={(ops, label) => { if (!wb) return; if (tplGuard) { for (const o of ops) { const why = tplGuard(o, wb); if (why) { const t = guardReasonText(why); toast.push({ tone: "warn", title: L(t.th, t.en, t.zh) }); return; } } } undoRef.current.push(wb); redoRef.current = []; collab.applyAi(ops, `แก้: ${label}`.slice(0, 120)); toast.push({ tone: "ok", title: L(`แก้แล้ว: ${label}`, `Fixed: ${label}`, `已修正：${label}`) }); }}
+          onRefresh={() => void runLint(true)} onClose={() => setIssuesOpen(false)} />
+      ) : null}
       {aiOpen && collab.canAi ? (
         <AiPanel sheetId={id} sheet={sh.name} range={rangeText(rect)} activeCell={addr(active.r, active.c)} canEdit={can.edit && live} hasTemplate={!!collab.template} pending={collab.pending}
           onApplyOps={(ops, action) => { if (tplGuard) { for (const o of ops) { const why = tplGuard(o, wb); if (why) { const t = guardReasonText(why); toast.push({ tone: "warn", title: L(t.th, t.en, t.zh) }); return; } } } undoRef.current.push(wb); redoRef.current = []; collab.applyAi(ops, action); toast.push({ tone: "ok", title: L(`ใช้การแก้จาก AI แล้ว ${ops.length} รายการ`, `Applied ${ops.length} AI edit(s)`, `已应用 ${ops.length} 项 AI 修改`) }); }}
@@ -1333,9 +1433,38 @@ export function SheetEditor({ id }: { id: string }) {
         const keep = (o: Partial<Cell>): Cell => ({ ...(cell?.st ? { st: cell.st } : {}), ...(cell?.note ? { note: cell.note } : {}), v: null, ...o });
         if (tp.kind === "date" || tp.kind === "datetime") return <DatePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : null} withTime={tp.kind === "datetime"} be={d?.be} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind(d ?? { t: tp.kind }) }))} />;
         if (tp.kind === "time") return <TimePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : null} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind({ t: "time" }) }))} />;
+        if (tp.kind === "product") return <ProductPicker x={tp.x} y={tp.y} q0={tp.q} onClose={close} onPick={(p) => {
+          const base = wbRef.current ?? wb; const up: Record<string, Cell | null> = { [addr(tp.r, tp.c)]: keep({ v: p.sku }) };
+          if (d?.fill != null) { const a = addr(tp.r, d.fill), o = sh.cells[a]; up[a] = { v: p.name, st: { ...(o?.st ?? {}), fc: "#6b7280" } }; }
+          commit(setCells(base, si, up)); close(); }} />;
+        if (tp.kind === "pricedisc") {
+          const list = (d?.base ?? []).map((bc) => eng.value(si, tp.r, bc)).find((v) => typeof v === "number" && v > 0) as number | undefined;
+          return <PriceDiscPicker x={tp.x} y={tp.y} value={val == null ? "" : String(val)} list={list ?? null} onClose={close} onPick={(v) => put(v == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v }))} />;
+        }
+        if (tp.kind === "lookup" && d) {
+          const lo = lookupOpts(d, tp.c);
+          const cur = d.many ? splitMulti(val) : val == null || val === "" ? [] : [String(val)];
+          const isPT = d.src === "price_type";
+          const add: "free" | "api" | "locked" = d.free ? "free" : isPT && lk?.can_add_price_type ? "api" : "locked";
+          const reason = isPT ? (lk && !lk.price_types_ready ? L("ระบบยังไม่พร้อมเพิ่มประเภท (ต้องรัน migration 0150)", "Adding types needs migration 0150", "需要先运行迁移 0150") : L("ต้องมีสิทธิ์ \"เพิ่ม/ปิดประเภทราคา\" (price.type_manage)", "Needs the \"price.type_manage\" permission", "需要 price.type_manage 权限"))
+            : d.src === "branch" ? L("ใช้ได้เฉพาะสาขาที่มีในระบบและอยู่ในสิทธิ์ของคุณ (เพิ่มสาขาที่หน้าสาขา)", "Only existing branches you manage (add branches on the Branches page)", "仅限系统中您负责的门店")
+            : d.src === "brand" ? L("ต้องเป็นแบรนด์ที่มีในระบบ — แบรนด์ใหม่มาจากคลังกลาง", "Must be an existing brand — new brands come from the central catalog", "必须是系统中已有的品牌")
+            : L("ต้องเป็นหมวดที่มีในระบบ", "Must be an existing category", "必须是系统中已有的类别");
+          return <LookupPicker x={tp.x} y={tp.y} q0={tp.q} opts={lo} value={cur} many={d.many} allOpt={d.src === "branch" ? L("ทุกสาขา", "ทุกสาขา", "ทุกสาขา") : undefined} add={add} lockReason={reason} onClose={close}
+            onCreate={isPT ? async (label) => {
+              const r = await fetch("/api/admin/price-types", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "add", th: label, ...(tplLang === "en" ? { en: label } : tplLang === "zh" ? { zh: label } : {}) }) });
+              const j = await r.json(); if (!r.ok) throw Error(j.error || `HTTP ${r.status}`);
+              const types = (j.types ?? []) as Lookups["price_types"];
+              registerPriceTypes(types.filter((x) => !x.builtin).map((x) => ({ code: x.code, th: x.th, en: x.en, zh: x.zh, color: x.color })));
+              setLk((o) => (o ? { ...o, price_types: types.filter((x) => (x as { active?: boolean }).active !== false).map((x) => ({ ...x, en: x.en || x.th, zh: x.zh || x.en || x.th })) } : o));
+              toast.push({ tone: "ok", title: L(`เพิ่มประเภทราคา "${label}" แล้ว`, `Price type "${label}" added`, `已添加价格类型“${label}”`) });
+              return label;
+            } : undefined}
+            onPick={(vs) => { const base = wbRef.current ?? wb; const c2: Cell | null = vs.length ? keep({ v: vs.join(", ") }) : cell?.st ? { v: null, st: cell.st } : null; commit(setCells(base, si, { [addr(tp.r, tp.c)]: c2 })); close(); }} />;
+        }
         const vrule = validationAt(sh, tp.r, tp.c);
         const opts = d?.opts ?? (vrule?.type === "list" ? listItems(eng, si, vrule).map((x) => ({ v: x })) : []);
-        return <SelectPicker x={tp.x} y={tp.y} q0={tp.q} opts={opts} multi={tp.kind === "multi"} value={d?.t === "multi" ? splitMulti(val) : val == null || val === "" ? [] : [String(val)]} canAdd={!!d && !prot} onClose={close}
+        return <SelectPicker lockReason={d?.lock ? L("ค่านี้ผูกกับการทำงานของระบบ (คิดราคา/ของแถม/สต๊อก) — เพิ่มเองไม่ได้ เลือกตัวที่ใกล้ที่สุด", "Tied to system logic (pricing/gifts/stock) — can't add; pick the closest option", "与系统逻辑绑定 — 不能新增") : undefined} x={tp.x} y={tp.y} q0={tp.q} opts={opts} multi={tp.kind === "multi"} value={d?.t === "multi" ? splitMulti(val) : val == null || val === "" ? [] : [String(val)]} canAdd={!!d && !prot && !d.lock && !d.ro} onClose={close}
           onAddOpt={(o) => { const nwb = updateTypeOpts(tp.r, tp.c, [...opts, o]); if (nwb) commit(nwb); }}
           onPick={(vs) => { const base = wbRef.current ?? wb; const c2: Cell | null = vs.length ? keep({ v: vs.join(", ") }) : cell?.st ? { v: null, st: cell.st } : null; commit(setCells(base, si, { [addr(tp.r, tp.c)]: c2 })); close(); }} />;
       })() : null}

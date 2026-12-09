@@ -3,7 +3,15 @@ import { tr } from "@/lib/i18n/tr";
 
 export type PriceMode = "price" | "amount" | "percent";
 export type Rounding = "none" | "baht" | "down10" | "end9";
-export type PriceType = "monthly" | "launch" | "clearance" | "event" | "member" | "other";
+export type BuiltinPriceType = "monthly" | "launch" | "clearance" | "event" | "member" | "other";
+/** ประเภทราคา = ป้ายล้วน (ตัวคิดราคา pos_effective_prices ไม่ใช้ค่านี้ในการคำนวณ) → เพิ่มประเภทเองได้ (0150 pos_price_types) */
+export type PriceType = BuiltinPriceType | (string & {});
+export const BUILTIN_PRICE_TYPES: BuiltinPriceType[] = ["monthly", "launch", "clearance", "event", "member", "other"];
+/** ประเภทราคาที่เพิ่มเอง (โหลดจาก pos_price_types · ทั้งเบราว์เซอร์และเซิร์ฟเวอร์) */
+export type CustomPriceType = { code: string; th: string; en?: string | null; zh?: string | null; color?: string | null; active?: boolean };
+let CUSTOM: CustomPriceType[] = [];
+export function registerPriceTypes(list: CustomPriceType[]) { CUSTOM = list.filter((x) => x && typeof x.code === "string" && !(BUILTIN_PRICE_TYPES as string[]).includes(x.code)); }
+export const customPriceTypes = () => CUSTOM;
 export type PriceScope = "sku" | "category" | "brand";
 export type PriceRule = {
   id: string; name: string; price_type: PriceType; scope: PriceScope; brand_id: string | null; category_id: string | null; product_ids: string[];
@@ -28,7 +36,14 @@ export function ruleValue(mode: PriceMode, value: number, list: number, rounding
   return Math.round(raw * 100) / 100;
 }
 
-export const PRICE_TYPE = (): Record<PriceType, { label: string; cls: string }> => ({
+const PT_FALLBACK_CLS = "bg-violet-500/12 text-violet-600 dark:text-violet-300";
+/** ป้าย/สีของประเภทราคา — รวมประเภทที่เพิ่มเอง · รหัสที่ไม่รู้จักคืนป้าย = รหัส (ไม่ทำให้หน้าพัง) */
+export const PRICE_TYPE = (): Record<PriceType, { label: string; cls: string }> => {
+  const base: Record<string, { label: string; cls: string }> = { ...BUILTIN_PT() };
+  for (const c of CUSTOM) if (c.active !== false) base[c.code] = { label: tr(c.th, c.en || c.th, c.zh || c.en || c.th), cls: PT_FALLBACK_CLS };
+  return new Proxy(base, { get: (o, k) => (typeof k === "string" && !(k in o) && /^[a-z][a-z0-9_]{1,39}$/.test(k) && !["then", "toJSON", "constructor", "valueOf", "toString"].includes(k) ? (() => { const c = CUSTOM.find((x) => x.code === k); return { label: c ? tr(c.th, c.en || c.th, c.zh || c.en || c.th) : k, cls: PT_FALLBACK_CLS }; })() : o[k as string]) });
+};
+const BUILTIN_PT = (): Record<BuiltinPriceType, { label: string; cls: string }> => ({
   monthly: { label: tr("ราคาประจำเดือน", "Monthly price", "月度价格"), cls: "bg-brand/12 text-brand" },
   launch: { label: tr("ราคาเปิดตัว", "Launch price", "上市价"), cls: "bg-sky-500/12 text-sky-600" },
   clearance: { label: tr("ราคาเคลียร์สต๊อก", "Clearance", "清仓价"), cls: "bg-amber-500/15 text-amber-700" },

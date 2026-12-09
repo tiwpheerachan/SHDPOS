@@ -3,17 +3,21 @@
 // ชีตงาน — ตัวเลือกในช่องแบบมีชนิด (ปฏิทิน · เวลา · ตัวเลือกสีแบบ Lark) · หน้าต่างตั้งชนิดคอลัมน์ · หมายเหตุ/ลิงก์
 //   แผนภูมิจากช่วงที่เลือก (แท่ง/เส้น/วงกลม) · ตั้งค่าหน้ากระดาษ/พิมพ์ · มุมมองที่บันทึกไว้
 // =====================================================================
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Trash2, X, Check, Calendar, Clock, CheckSquare, List, ListChecks, UserRound, Hash, Banknote, Percent, Link2, Star, Gauge, Mail, Phone, CalendarClock } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, Modal } from "@/components/ui";
 import { dateFromSerial, serialFromDate, type ChartDef, type ColKind, type SelectOpt, type TypeDef } from "@/lib/sheets/model";
 import { OPT_COLORS, optStyle } from "@/lib/sheets/typed";
+import { editDist } from "@/lib/sheets/template-lint";
 
 const inputCls = "h-8 w-full rounded-lg border border-line bg-surface px-2 text-[12.5px]";
 const MON_TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 const MON_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-function Pop({ x, y, w = 280, onClose, children, guide }: { x: number; y: number; w?: number; onClose: () => void; children: React.ReactNode; guide?: string }) {
+export function Pop({ x, y, w = 280, onClose, children, guide }: { x: number; y: number; w?: number; onClose: () => void; children: React.ReactNode; guide?: string }) {
+  // Esc ปิดได้แม้โฟกัสไม่อยู่ในกล่อง (เช่น ปฏิทินที่ไม่มีช่องพิมพ์)
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => { const h = (e: KeyboardEvent) => { if (e.key === "Escape") closeRef.current(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, []);
   const left = Math.max(8, Math.min(x, (typeof window !== "undefined" ? window.innerWidth : 1200) - w - 8)), top = Math.max(8, Math.min(y, (typeof window !== "undefined" ? window.innerHeight : 800) - 360));
   return <><div className="fixed inset-0 z-[90]" onMouseDown={onClose} /><div data-guide={guide} role="dialog" style={{ left, top, width: w }} className="fixed z-[91] rounded-xl border border-line bg-surface shadow-pop p-2 text-[12.5px]" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>{children}</div></>;
 }
@@ -65,10 +69,12 @@ export function OptChip({ opts, v, i = 0 }: { opts?: SelectOpt[]; v: string; i?:
   return <span className="inline-flex items-center h-[19px] px-2 rounded-full text-[11.5px] leading-none whitespace-nowrap max-w-full truncate" style={{ background: s.bg, color: s.fg }}>{v}</span>;
 }
 /** ตัวเลือกเดียว/หลายตัวเลือก แบบ Lark (ใช้ร่วมกับรายการของ \"ตรวจสอบข้อมูล\") */
-export function SelectPicker({ x, y, q0, opts, value, multi, canAdd, onPick, onAddOpt, onClose }: { x: number; y: number; q0?: string; opts: SelectOpt[]; value: string[]; multi: boolean; canAdd: boolean; onPick: (v: string[]) => void; onAddOpt?: (o: SelectOpt) => void; onClose: () => void }) {
+export function SelectPicker({ x, y, q0, opts, value, multi, canAdd, lockReason, onPick, onAddOpt, onClose }: { x: number; y: number; q0?: string; opts: SelectOpt[]; value: string[]; multi: boolean; canAdd: boolean; lockReason?: string; onPick: (v: string[]) => void; onAddOpt?: (o: SelectOpt) => void; onClose: () => void }) {
   const { L } = useI18n();
   const [q, setQ] = useState(q0 ?? ""), [cur, setCur] = useState<string[]>(value), [hi, setHi] = useState(0);
-  const list = opts.filter((o) => !q || o.v.toLowerCase().includes(q.toLowerCase()));
+  const list0 = opts.filter((o) => !q || o.v.toLowerCase().includes(q.toLowerCase()));
+  // ไม่พบ → เสนอตัวเลือกที่สะกดใกล้ที่สุด (เช่น "ของแถท" → "ของแถม")
+  const list = list0.length || !q.trim() ? list0 : opts.map((o) => ({ o, d: editDist(q.trim().toLowerCase(), o.v.toLowerCase(), 4) })).filter((x) => x.d <= Math.max(2, Math.floor(q.trim().length / 3))).sort((a, z) => a.d - z.d).slice(0, 3).map((x) => x.o);
   const toggle = (v: string) => { if (!multi) { onPick([v]); return; } setCur((c) => (c.includes(v) ? c.filter((x) => x !== v) : [...c, v])); };
   const exact = opts.some((o) => o.v.toLowerCase() === q.trim().toLowerCase());
   return (
@@ -81,7 +87,8 @@ export function SelectPicker({ x, y, q0, opts, value, multi, canAdd, onPick, onA
         {list.map((o, i) => <button type="button" role="option" aria-selected={cur.includes(o.v)} key={o.v} onMouseEnter={() => setHi(i)} onClick={() => toggle(o.v)} className={`flex items-center gap-2 px-2 py-1 rounded-lg text-left ${i === hi ? "bg-surface2" : ""}`}>
           {multi ? <span className={`h-3.5 w-3.5 rounded border grid place-items-center ${cur.includes(o.v) ? "bg-brand border-brand text-white" : "border-line"}`}>{cur.includes(o.v) ? <Check size={10} /> : null}</span> : null}<OptChip opts={opts} v={o.v} i={i} /></button>)}
         {canAdd && q.trim() && !exact && onAddOpt ? <button type="button" onClick={() => { const o = { v: q.trim(), c: OPT_COLORS[opts.length % OPT_COLORS.length] }; onAddOpt(o); toggle(o.v); setQ(""); }} className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-left text-brand hover:bg-surface2"><Plus size={12} />{L(`เพิ่มตัวเลือก "${q.trim()}"`, `Add option "${q.trim()}"`, `添加选项“${q.trim()}”`)}</button> : null}
-        {!list.length && !(canAdd && q.trim()) ? <p className="px-2 py-1.5 text-muted">{L("ไม่มีตัวเลือก", "No options", "无选项")}</p> : null}
+        {!canAdd && lockReason && q.trim() && !exact ? <span title={lockReason} aria-disabled="true" className="flex items-start gap-1.5 px-2 py-1.5 rounded-lg text-muted opacity-70 cursor-not-allowed"><Plus size={12} className="mt-0.5 shrink-0" /><span><b className="font-medium">{L(`เพิ่ม "${q.trim()}" ไม่ได้`, `Can't add "${q.trim()}"`, `无法添加“${q.trim()}”`)}</b><span className="block text-[11px]">{lockReason}</span></span></span> : null}
+        {!list.length && !(canAdd && q.trim()) && !lockReason ? <p className="px-2 py-1.5 text-muted">{L("ไม่มีตัวเลือก", "No options", "无选项")}</p> : null}
       </div>
       <div className="flex justify-between pt-1.5 mt-1 border-t border-line"><Button size="sm" variant="ghost" onClick={() => onPick([])}>{L("ล้าง", "Clear", "清除")}</Button>{multi ? <Button size="sm" variant="primary" onClick={() => onPick(cur)}>{L("เสร็จ", "Done", "完成")}</Button> : null}</div>
     </Pop>

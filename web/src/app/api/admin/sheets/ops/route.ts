@@ -15,6 +15,7 @@
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { SheetDataError, sanitizeWorkbook } from "@/lib/sheets/model";
 import { integrate, isStructural, sanitizeOp, stableJson, type LogEntry, type Op } from "@/lib/sheets/collab-ops";
@@ -51,6 +52,7 @@ async function peersOf(sb: SupabaseClient, sheetId: string, clientId: string) {
 export async function GET(req: NextRequest) {
   try {
     const sb = supabaseAdmin();
+    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
     const c = await collabCtx(req, sb);
     const sp = req.nextUrl.searchParams, kind = sp.get("kind") ?? "ops";
     const row = await loadRow(sb, String(sp.get("id") ?? ""), kind === "state" || kind === "validate");
@@ -78,6 +80,7 @@ export async function POST(req: NextRequest) {
     requireSameOrigin(req);
     if (Number(req.headers.get("content-length") ?? 0) > 6 * 1024 * 1024) throw new PosError("ข้อมูลใหญ่เกินไป — แบ่งส่งเป็นหลายครั้ง", 413);
     const sb = supabaseAdmin();
+    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
     const c = await collabCtx(req, sb);
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const id = String(b.id ?? ""), clientId = String(b.client_id ?? "");

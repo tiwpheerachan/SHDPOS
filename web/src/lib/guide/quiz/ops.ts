@@ -1251,6 +1251,17 @@ export const BANK: QuizBank = {
   ],
   "ops-sheets": [
     {
+      q: ["ในชีตแม่แบบราคา คุณพิมพ์ประเภทราคาว่า \"ราคาพนักงาน\" ซึ่งไม่มีในรายการ และช่องปัดเศษพิมพ์ว่า \"ปัดขึ้น\" ระบบจะทำอย่างไร", "In the price template you typed the price type \"Staff price\" (not in the list) and rounding \"round up\". What does the system do?", "在价格模板中输入了列表中没有的价格类型「员工价」和取整「向上取整」，系统会怎样？"],
+      choices: [
+        ["รับค่าตามที่พิมพ์ทั้งสองช่อง", "Accepts both as typed", "两个都按输入接受"],
+        ["ประเภทราคาเพิ่มเป็นประเภทใหม่ได้ (ถ้ามีสิทธิ์ เพราะเป็นแค่ป้าย) แต่ปัดเศษเพิ่มไม่ได้ — แผงปัญหาเสนอตัวเลือกที่ใกล้ที่สุดให้กดแก้", "The price type can be added as a new type (with permission — it's only a label) but rounding can't be extended — the Issues panel suggests the closest option to apply", "价格类型可新增（有权限，仅为标签），取整不能新增 — 问题面板会建议最接近的选项"],
+        ["ระบบแก้เป็น \"ราคาพิเศษอื่น ๆ\" และ \"ปัดเป็นบาท\" ให้เองโดยไม่บอก", "Silently changes them to \"Other\" and \"Round to baht\"", "系统悄悄改为「其他」和「取整到元」"],
+        ["ลบแถวนั้นทิ้ง", "Deletes the row", "删除该行"],
+      ],
+      answer: 1,
+      explain: ["ประเภทราคาไม่มีผลกับการคิดราคา (ตัวคิดดู SKU > หมวด > แบรนด์ และวันเริ่ม) จึงเพิ่มได้ผ่าน \"+ เพิ่มประเภทใหม่\" เมื่อมีสิทธิ์ price.type_manage · ปัดเศษเปลี่ยนราคาที่คิดได้จริง จึงล็อกไว้ 4 แบบ — ค่าที่พิมพ์ผิดถูกขีดแดง และไม่มีอะไรถูกแก้เองจนกว่าคุณจะกดคำแก้", "Price types don't affect the computed price, so \"+ Add new type\" works with price.type_manage · rounding changes the actual price, so it's locked to 4 options — the typo is underlined red and nothing changes until you click a fix", "价格类型不影响计价，可在有权限时新增 · 取整会改变实际价格，因此锁定为 4 种 — 输错会标红，点修正前不会自动修改"],
+    },
+    {
       q: ["พรีวิวชีตแม่แบบราคาแสดงแถวหนึ่งว่า \"ราคาพิเศษใหม่จะไม่มีผล — กฎเดิมมีลำดับเหนือกว่า\" และอีกแถวเตือนราคาหลัก 1,990 → 19,900 ควรทำอย่างไร", "The price-template preview says one row's \"new special price won't apply — an existing rule wins\" and warns another row's list price 1,990 → 19,900. What should you do?", "价格模板预览提示一行「新特价不会生效 — 原规则优先」，另一行标价 1,990 → 19,900 被警告。应该怎么做？"],
       choices: [
         ["กดนำไปใช้เลย เพราะเป็นแค่คำเตือน", "Apply right away — they're only warnings", "直接应用，只是警告"],

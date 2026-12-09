@@ -2,6 +2,7 @@
 // /api/admin/sheets/preview — พรีวิว "ปัจจุบัน vs หลังแก้" ของชีตแม่แบบ (จำลองด้วยตัวตรวจ/ตัวคิดของระบบจริง · ไม่เขียนอะไร)
 //   POST (same-origin) {action:"preview", id, lang, fp?}   → Preview (lib/server/sheet-preview) · fp ไม่ตรงข้อมูลที่บันทึก = stale (ยังบันทึกไม่เสร็จ)
 //        {action:"ai_review", id, lang}                    → AI ตรวจผลพรีวิว + คำสั่งแก้ (สิทธิ์ sheet.ai)
+//        {action:"lint", id, fp?}                          → ปัญหา/คำผิดที่ตรวจด้วยกฎ + คำแก้กดเดียว (แผง "ปัญหา" + เครื่องหมายในช่อง)
 //        {action:"reconcile", id, template, expect[]}      → หลังนำไปใช้: อ่านระบบอีกครั้ง "ตรงตามพรีวิว n/n"
 //   สิทธิ์: sheet.use + เปิดไฟล์นี้ได้ + สิทธิ์ของระบบปลายทางตามแม่แบบ (TEMPLATES[].access) · ต้นทุน/กำไรเฉพาะ report.cost (+ แบรนด์)
 // =====================================================================
@@ -15,6 +16,8 @@ import { asWorkbook, collabCtx, loadRow, needAccess } from "@/lib/server/sheet-c
 import { parseBinding, resolveTemplate, templateAllowed, templateFingerprint } from "@/lib/sheets/templates";
 import { buildPreview, reconcile, type Lang, type PvExpect } from "@/lib/server/sheet-preview";
 import { aiReviewPreview } from "@/lib/server/sheet-preview-ai";
+import { lintContext, lintSheet } from "@/lib/server/sheet-lint";
+import { loadPriceTypes } from "@/lib/server/price-types";
 import type { PermissionKey } from "@/lib/permissions";
 
 export const runtime = "nodejs";
@@ -39,6 +42,7 @@ export async function POST(req: NextRequest) {
     if (!bind || !t) throw new PosError("ไฟล์นี้ไม่ได้ผูกแม่แบบ — พรีวิวได้เฉพาะชีตแม่แบบ");
     if (!templateAllowed(t, (k) => hasPerm(profile.email, authz, k as PermissionKey))) throw new PosError(`ไม่มีสิทธิ์ดูข้อมูลระบบของแม่แบบ “${t.th}” (ต้องมี ${t.access.perms.join(t.access.mode === "all" ? " + " : " หรือ ")})`, 403);
     const wb = asWorkbook(row.data);
+    await loadPriceTypes(sb);
 
     if (b.action === "reconcile") {
       const expect = (Array.isArray(b.expect) ? b.expect : []).slice(0, 20_000) as PvExpect[];
@@ -47,12 +51,15 @@ export async function POST(req: NextRequest) {
     }
     const fp = templateFingerprint(wb, t, bind);
     if (typeof b.fp === "string" && b.fp && b.fp !== fp) return reply({ stale: true, fp, error: "ข้อมูลในชีตยังบันทึกไม่เสร็จ — รอสักครู่แล้วพรีวิวใหม่" }, 409);
+    const lctx = await lintContext(sb, who, t);
+    const lint = await lintSheet(sb, who, t, bind, wb, lctx);
+    if (b.action === "lint") return reply(lint);
     const pv = await buildPreview(sb, who, t, bind, wb, lang, Number(row.version));
     if (b.action === "ai_review") {
       if (!c.can.ai) throw new PosError("ไม่มีสิทธิ์ใช้ AI ช่วยทำในชีต (sheet.ai)", 403);
-      return reply({ fp: pv.fp, ...(await aiReviewPreview(pv, t, bind, wb, lang)) });
+      return reply({ fp: pv.fp, ...(await aiReviewPreview(pv, t, bind, wb, lang, { ctx: lctx, issues: lint.issues })) });
     }
-    return reply(pv);
+    return reply({ ...pv, lint });
   } catch (e) {
     return reply({ error: e instanceof Error ? e.message : "พรีวิวไม่สำเร็จ" }, e instanceof PosError ? e.status : 503);
   }

@@ -14,6 +14,7 @@ import { effectivePrices } from "@/lib/server/effective-prices";
 import { aiJson, aiProvider } from "@/lib/server/ai-text";
 import { aclFor, aclBrands } from "@/lib/sso/access";
 import { branchBrandMap } from "@/lib/server/branch-brands";
+import { priceTypeCodes } from "@/lib/server/price-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers
 const ERR: [string, string][] = [
   ["price_rule_version_conflict", "มีคนแก้กฎนี้ไปก่อนแล้ว — รีเฟรชแล้วลองใหม่"], ["price_rule_products_required", "เลือกสินค้าอย่างน้อย 1 รายการ"],
   ["price_rule_product_not_found", "ไม่พบสินค้าบางรายการ"], ["price_rule_not_found", "ไม่พบกฎราคา"],
-  ["pos_price_rules_check", "ข้อมูลกฎไม่ถูกต้อง (ช่วงวันที่/ค่าที่ลด/ขอบเขต)"], ["violates check constraint", "ข้อมูลกฎไม่ถูกต้อง (ช่วงวันที่ต้องถูกลำดับ · ลด % ต้องน้อยกว่า 100 · ต้องเลือกขอบเขต)"],
+  ["pos_price_rules_price_type_fkey", "ไม่มีประเภทราคานี้ในระบบ (หรือถูกปิดใช้งาน) — เพิ่มที่ \"ประเภทราคา\" ก่อน"], ["pos_price_rules_check", "ข้อมูลกฎไม่ถูกต้อง (ช่วงวันที่/ค่าที่ลด/ขอบเขต)"], ["violates check constraint", "ข้อมูลกฎไม่ถูกต้อง (ช่วงวันที่ต้องถูกลำดับ · ลด % ต้องน้อยกว่า 100 · ต้องเลือกขอบเขต)"],
   ["price_revert_reason_required", "กรุณาระบุเหตุผลที่ย้อนกลับ"], ["price_import_", "ข้อมูลนำเข้าไม่ถูกต้อง"],
   ["list_price_reason_required", "กรุณาระบุเหตุผลที่เปลี่ยนราคาหลัก"], ["list_price_invalid", "ราคาไม่ถูกต้อง"], ["list_schedule_too_far", "ตั้งล่วงหน้าได้ไม่เกิน 1 ปี"], ["list_schedule_duplicate", "มีราคาที่ตั้งไว้เวลาเดียวกันอยู่แล้ว"], ["list_schedule_already_due", "ถึงเวลาใช้ราคานี้แล้ว — ยกเลิกไม่ได้ ให้ตั้งราคาใหม่แทน"], ["list_schedule_not_pending", "รายการนี้ใช้แล้วหรือยกเลิกแล้ว"], ["dv_sku_conflict", "SKU นี้ใน POS ผูกกับสินค้าคลังกลางตัวอื่นอยู่ — ตรวจที่หน้าเชื่อมคลังกลาง"], ["dv_sku_not_found", "ไม่พบสินค้าในคลังกลาง"], ["employee_access_revoked", "บัญชีถูกระงับ"],
 ];
@@ -299,12 +300,13 @@ export async function POST(req: NextRequest) {
     const ids = rows.map((r) => String(r.product_id));
     if (ids.some((id) => !UUID.test(id)) || new Set(ids).size !== ids.length) return reply({ error: "สินค้าในไฟล์ซ้ำหรือไม่ถูกต้อง" }, 400);
     if (!(await inScope(null, ids))) return reply({ error: "มีสินค้านอกแบรนด์ที่คุณดูแลในไฟล์" }, 403);
+    const ptypes = await priceTypeCodes(sb); // 6 ค่าเดิม + ประเภทที่เพิ่มเอง (0150)
     const clean = rows.map((r) => {
       const out: Record<string, unknown> = { product_id: r.product_id };
       if (typeof r.list_price === "number" && r.list_price > 0) out.list_price = Math.round(r.list_price * 100) / 100;
       const x = r.rule as Record<string, unknown> | undefined;
       if (x && ["price", "amount", "percent"].includes(String(x.mode)) && Number(x.value) > 0) out.rule = {
-        name: String(x.name ?? "").slice(0, 120), price_type: ["monthly", "launch", "clearance", "event", "member", "other"].includes(String(x.price_type)) ? x.price_type : "monthly",
+        name: String(x.name ?? "").slice(0, 120), price_type: ptypes.has(String(x.price_type)) ? x.price_type : "monthly",
         mode: x.mode, value: Number(x.value), rounding: ["none", "baht", "down10", "end9"].includes(String(x.rounding)) ? x.rounding : "baht",
         starts_at: x.starts_at, ends_at: x.ends_at, branch_ids: Array.isArray(x.branch_ids) ? (x.branch_ids as unknown[]).filter((v) => typeof v === "string" && UUID.test(v)) : [],
       };

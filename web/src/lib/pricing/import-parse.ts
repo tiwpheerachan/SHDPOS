@@ -2,7 +2,7 @@
 //   ราคาพิเศษ/ส่วนลด: "1490" = ตั้งราคา · "-100" / "ลด 100" / "100 บาท" = ลดเป็นบาท · "15%" / "ลด15%" / "0.15" (เมื่อหัวคอลัมน์มี %) = ลดเป็น %
 //   วันที่: Date ของ Excel · 2026-12-01 · 1/12/2026 · 1/12/2569 (พ.ศ.) · 1/12/69 · "1 ธ.ค. 69" · "Dec 1 2026"
 //   สาขา: ว่าง/ทุกสาขา/all = ทุกสาขา · รหัสหรือชื่อ คั่นด้วย , ; / ขึ้นบรรทัด
-import type { PriceMode, PriceType, Rounding } from "./rules";
+import { BUILTIN_PRICE_TYPES, customPriceTypes, type PriceMode, type PriceType, type Rounding } from "./rules";
 
 export type ParsedValue = { mode: PriceMode; value: number } | { error: string } | null;
 
@@ -87,6 +87,11 @@ const PT: [RegExp, PriceType][] = [[/ประจำเดือน|monthly|mont
 export function parsePriceType(raw: unknown): PriceType | null {
   const s = raw == null ? "" : String(raw).trim();
   if (!s) return null;
+  // รหัสระบบตรง ๆ (รวมประเภทที่เพิ่มเอง 0150) หรือป้ายของประเภทที่เพิ่มเอง → ค่านั้นเลย
+  const low = s.toLowerCase();
+  if ((BUILTIN_PRICE_TYPES as string[]).includes(low)) return low as PriceType;
+  const c = customPriceTypes().find((x) => x.active !== false && [x.code, x.th, x.en, x.zh].some((y) => y && y.toLowerCase() === low));
+  if (c) return c.code;
   for (const [re, t] of PT) if (re.test(s)) return t;
   return "other";
 }

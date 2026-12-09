@@ -5,9 +5,10 @@
 //   หลัก: แม่แบบ = ข้อมูลที่จะเข้าระบบ → ห้ามเพิ่ม/ลบ/เปลี่ยนชื่อคอลัมน์แม่แบบ, ห้ามสูตรในคอลัมน์แม่แบบ (ค่าต้องนิ่ง),
 //         เพิ่มคอลัมน์ "ช่วยคิด/หมายเหตุ" ทางขวาได้ถ้าแม่แบบอนุญาต (ระบบไม่อ่าน) · เรียง/กรอง/ค้นหา/สูตรในคอลัมน์ช่วย ใช้ได้
 // =====================================================================
-import { addr, colName, parseAddr, type Cell, type TypeDef, type Workbook } from "./model";
+import { addr, colName, parseAddr, type Cell, type LookupSrc, type TypeDef, type Workbook } from "./model";
 import type { Guard, Op } from "./collab-ops";
 import { parseDateCell, parsePriceValue } from "../pricing/import-parse";
+import { customPriceTypes } from "../pricing/rules";
 
 export type T3 = { th: string; en: string; zh: string };
 export type ColType = "sku" | "text" | "money" | "price_or_discount" | "int" | "number" | "percent" | "date" | "enum" | "bool" | "branch_list";
@@ -25,6 +26,10 @@ export type TplCol = T3 & {
   sys?: string;
   /** วิธีกรอก/ความหมาย (แสดงเป็น tooltip) */
   hint?: T3;
+  /** ตัวเลือกในช่องจากรายการของระบบ (สาขา/แบรนด์/หมวด/ชื่อโปร/ประเภทราคา/กลุ่มของแถม) · free = พิมพ์ค่าใหม่ได้ */
+  src?: LookupSrc; free?: boolean;
+  /** ตัวเลือก enum ที่ขยายได้จากระบบ (ประเภทราคาที่เพิ่มเอง · 0150 pos_price_types) */
+  dyn?: "price_type";
 };
 export type TplTools = { sort: boolean; filter: boolean; find: boolean; helperFormulas: boolean; insertRows: boolean; deleteRows: boolean; extraCols: boolean; format: boolean };
 export type SheetTemplate = T3 & {
@@ -98,9 +103,9 @@ export const TEMPLATES: SheetTemplate[] = [
       { key: "special", type: "price_or_discount", sys: "pos_price_rules.mode + value (scope=sku)", hint: t3("1490 = ขายราคา 1,490 · -100 / ลด 100 = ลดบาท · 15% = ลด %", "1490 = sell at 1,490 · -100 = baht off · 15% = percent off", "1490=售价 · -100=减额 · 15%=折扣"), ...t3("ราคาพิเศษ / ส่วนลด", "Special price / discount", "特价 / 折扣") },
       { key: "start", type: "date", sys: "pos_price_rules.starts_at (00:00 เวลาไทย)", hint: t3("ว่าง = วันนี้", "Blank = today", "留空=今天"), ...t3("วันเริ่ม", "Start date", "开始日期") },
       { key: "end", type: "date", sys: "pos_price_rules.ends_at (สิ้นวัน เวลาไทย)", hint: t3("ว่าง = สิ้นเดือนนี้", "Blank = end of this month", "留空=本月底"), ...t3("วันสิ้นสุด", "End date", "结束日期") },
-      { key: "branches", type: "branch_list", sys: "pos_price_rules.branch_ids (ว่าง = ทุกสาขา)", hint: t3("รหัส/ชื่อสาขา คั่นด้วย , · ว่าง = ทุกสาขา", "Branch codes/names, comma separated · blank = all", "门店代码，逗号分隔 · 留空=全部"), ...t3("สาขา", "Branches", "门店") },
-      { key: "type", type: "enum", opts: PRICE_TYPE_OPTS, sys: "pos_price_rules.price_type", hint: t3("ว่าง = ราคาประจำเดือน", "Blank = monthly", "留空=月度价格"), ...t3("ประเภทราคา", "Price type", "价格类型") },
-      { key: "promo", type: "text", sys: "pos_price_rules.name (≤120 ตัวอักษร · ว่าง = ชื่อชุดนำเข้า)", ...t3("ชื่อโปร", "Promo name", "促销名称") },
+      { key: "branches", type: "branch_list", src: "branch", sys: "pos_price_rules.branch_ids (ว่าง = ทุกสาขา)", hint: t3("รหัส/ชื่อสาขา คั่นด้วย , · ว่าง = ทุกสาขา", "Branch codes/names, comma separated · blank = all", "门店代码，逗号分隔 · 留空=全部"), ...t3("สาขา", "Branches", "门店") },
+      { key: "type", type: "enum", opts: PRICE_TYPE_OPTS, dyn: "price_type", src: "price_type", sys: "pos_price_rules.price_type → pos_price_types.code", hint: t3("ว่าง = ราคาประจำเดือน", "Blank = monthly", "留空=月度价格"), ...t3("ประเภทราคา", "Price type", "价格类型") },
+      { key: "promo", type: "text", src: "promo", free: true, sys: "pos_price_rules.name (≤120 ตัวอักษร · ว่าง = ชื่อชุดนำเข้า)", ...t3("ชื่อโปร", "Promo name", "促销名称") },
       { key: "rounding", type: "enum", opts: ROUNDING_OPTS, sys: "pos_price_rules.rounding (ใช้กับลดบาท/ลด % เท่านั้น)", hint: t3("ว่าง = ปัดเป็นบาท", "Blank = round to baht", "留空=取整到元"), ...t3("ปัดเศษ", "Rounding", "取整") },
     ],
     legacy: { 1: ["sku", "name", "new_list", "special", "start", "end", "branches", "type", "promo", "rounding"] },
@@ -156,7 +161,7 @@ export const TEMPLATES: SheetTemplate[] = [
       { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
       { key: "role", type: "enum", required: true, opts: ROLE_OPTS, sys: "campaign_products.role", ...t3("บทบาท", "Role", "角色") },
       { key: "qty", type: "int", min: 1, sys: "campaign_products.gift_qty (ของแถมเท่านั้น · ว่าง = 1)", ...t3("จำนวนแถม", "Gift qty", "赠送数量") },
-      { key: "gift_group", type: "text", sys: "campaign_products.gift_group (≤40 · กลุ่มเดียวกัน = ลูกค้าได้ 1 ตัว)", hint: t3("ว่าง = แถมแน่นอน · ชื่อกลุ่มเดียวกัน = เลือกได้ 1 ตัว", "Blank = always given · same group = choose one", "留空=必送 · 同组=任选一"), ...t3("กลุ่มของแถม", "Gift group", "赠品组") },
+      { key: "gift_group", type: "text", src: "gift_group", free: true, sys: "campaign_products.gift_group (≤40 · กลุ่มเดียวกัน = ลูกค้าได้ 1 ตัว)", hint: t3("ว่าง = แถมแน่นอน · ชื่อกลุ่มเดียวกัน = เลือกได้ 1 ตัว", "Blank = always given · same group = choose one", "留空=必送 · 同组=任选一"), ...t3("กลุ่มของแถม", "Gift group", "赠品组") },
       { key: "gift_priority", type: "int", min: 0, max: 999, sys: "campaign_products.gift_priority (น้อย = ใช้ก่อน · สำรองเมื่อของหมด)", ...t3("ลำดับสำรอง", "Backup order", "备选顺序") },
     ],
     legacy: { 1: ["sku", "name", "role", "qty", "start", "end"] },
@@ -183,8 +188,8 @@ export const TEMPLATES: SheetTemplate[] = [
       { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
       { key: "cur_price", type: "money", info: true, sys: "products.price", ...t3("ราคาปัจจุบัน", "Current price", "当前价格") },
       { key: "price", type: "money", min: 0, max: 10_000_000, sys: "products.price ← pos_import_prices (product-review/bulk · ย้อนได้)", hint: t3("ว่าง = ไม่เปลี่ยน", "Blank = unchanged", "留空=不变"), ...t3("ราคาขายใหม่", "New price", "新售价") },
-      { key: "brand", type: "text", sys: "products.brand_id ← ชื่อแบรนด์ (product-review/bulk)", ...t3("แบรนด์", "Brand", "品牌") },
-      { key: "category", type: "text", sys: "products.category_id ← ชื่อหมวด (product-review/bulk)", ...t3("หมวด", "Category", "类别") },
+      { key: "brand", type: "text", src: "brand", sys: "products.brand_id ← ชื่อแบรนด์ (product-review/bulk)", ...t3("แบรนด์", "Brand", "品牌") },
+      { key: "category", type: "text", src: "category", sys: "products.category_id ← ชื่อหมวด (product-review/bulk)", ...t3("หมวด", "Category", "类别") },
       { key: "track_serial", type: "bool", sys: "products.track_serial (pos_review_product · มีสต๊อก/SN แล้วเปลี่ยนไม่ได้)", ...t3("ต้องสแกน SN", "Track serial", "需扫序列号") },
       { key: "activate", type: "bool", sys: "products.is_active ← product-review/bulk activate (ต้องมีราคา>0 · แบรนด์ · หมวด · VAT 7%)", ...t3("เปิดขาย", "On sale", "上架") },
       { key: "unit_condition", type: "enum", info: true, opts: CONDITION_OPTS, sys: "products.unit_condition (มาจากคลังกลาง · หน้านี้ไม่เขียน)", ...t3("สภาพสินค้า", "Unit condition", "商品状态") },
@@ -229,8 +234,41 @@ export function resolveTemplate(b: TemplateBinding | null | undefined): SheetTem
 }
 /** binding ใหม่ของไฟล์ที่สร้างจากแม่แบบรุ่นล่าสุด */
 export const newBinding = (t: SheetTemplate, sheet: string, src?: TemplateBinding["src"]): TemplateBinding => ({ id: t.id, sheet, v: t.version, ...(src && Object.keys(src).length ? { src } : {}) });
+/** ตัวเลือกของคอลัมน์ enum ตอนนี้ (รวมประเภทราคาที่เพิ่มเองเมื่อคอลัมน์ขยายได้) */
+export function colOpts(col: TplCol): TplOpt[] | undefined {
+  if (!col.opts || col.dyn !== "price_type") return col.opts;
+  const extra = customPriceTypes().filter((c) => c.active !== false).map((c) => ({ v: c.code, th: c.th, en: c.en || c.th, zh: c.zh || c.en || c.th }));
+  return extra.length ? [...col.opts, ...extra.filter((x) => !col.opts!.some((o) => o.v === x.v))] : col.opts;
+}
 /** ป้ายของค่า enum ตามภาษา (ค่าที่ไม่มีในตัวเลือก → คืนค่าเดิม) */
-export const optLabel = (col: TplCol, v: unknown, lang: keyof T3 = "th") => { const o = col.opts?.find((x) => x.v === v); return o ? o[lang] : v == null ? "" : String(v); };
+export const optLabel = (col: TplCol, v: unknown, lang: keyof T3 = "th") => { const o = colOpts(col)?.find((x) => x.v === v); return o ? o[lang] : v == null ? "" : String(v); };
+
+/** ชนิดช่องของทุกคอลัมน์แม่แบบ (ตัวเลือกสินค้า · ปฏิทิน · dropdown จากระบบ · เงินพร้อมช่วงค่า · ราคา/ส่วนลด · ติ๊ก · ระบบเติมให้)
+ *   ใช้ตอนสร้างชีต (เก็บในไฟล์) และตอนเปิดไฟล์ที่ผูกแม่แบบ (ซ้อนทับในตัวแก้ — ไม่แก้ค่าในช่อง) · ตัวเลือกของ lookup โหลดจากระบบตอนเปิด */
+export function templateTypeDefs(t: SheetTemplate, lang: keyof T3 = "th"): Record<number, TypeDef> {
+  const out: Record<number, TypeDef> = {};
+  const idx = (k: string) => t.columns.findIndex((c) => c.key === k);
+  t.columns.forEach((c, i) => {
+    let d: TypeDef | null = null;
+    if (c.type === "sku") { const n = idx("name"); d = { t: "product", ...(n >= 0 ? { fill: n } : {}) }; }
+    else if (c.info) {
+      if (c.type === "money") d = { t: "money", ro: true };
+      else if (c.type === "int" || c.type === "number") d = { t: "number", ...(c.type === "int" ? { int: true } : {}), ro: true };
+      else if (c.opts) d = { t: "select", opts: (colOpts(c) ?? []).map((o) => ({ v: o[lang] })), ro: true, lock: true };
+      else if (c.type === "date") d = { t: "date", ro: true, ...(lang === "th" ? { be: true } : {}) };
+      else d = { t: "info" };
+    }
+    else if (c.src) d = { t: "lookup", src: c.src, ...(c.type === "branch_list" ? { many: true } : {}), ...(c.free ? { free: true } : {}) };
+    else if (c.opts) d = { t: "select", opts: c.opts.map((o) => ({ v: o[lang] })), lock: true };
+    else if (c.type === "date") d = { t: "date", ...(lang === "th" ? { be: true } : {}) };
+    else if (c.type === "bool") d = { t: "check" };
+    else if (c.type === "money") d = { t: "money", ...(c.min != null ? { min: c.min } : {}), ...(c.max != null ? { max: c.max } : {}) };
+    else if (c.type === "int" || c.type === "number") d = { t: "number", ...(c.type === "int" ? { int: true } : {}), ...(c.min != null ? { min: c.min } : {}), ...(c.max != null ? { max: c.max } : {}) };
+    else if (c.type === "price_or_discount") { const base = ["new_list", "cur_list", "cur_price", "price"].map(idx).filter((x) => x >= 0); d = { t: "pricedisc", ...(base.length ? { base } : {}) }; }
+    if (d) out[i] = d;
+  });
+  return out;
+}
 
 /** สร้างชีตเปล่าตามแม่แบบ (หัวตาราง + ตรึงแถวหัว + ความกว้าง + ชนิดคอลัมน์ dropdown/วันที่/ติ๊ก/เงิน + โน้ตหัวคอลัมน์ = ปลายทางในระบบ) */
 export function templateSheet(t: SheetTemplate, name?: string, lang: keyof T3 = "th") {
@@ -239,13 +277,7 @@ export function templateSheet(t: SheetTemplate, name?: string, lang: keyof T3 = 
     const note = [c.info ? "" : c.required ? "*" : `(${OPT[lang]})`, c.hint?.[lang], c.sys ? `→ ${c.sys}` : ""].filter(Boolean).join(" ");
     cells[addr(t.headerRow, i)] = { v: c[lang], st: { b: true, bg: c.info ? "#e5e7eb" : "#ede7fb" }, ...(note ? { note } : {}) };
   });
-  const colTypes: Record<string, TypeDef> = {};
-  t.columns.forEach((c, i) => {
-    if (c.info) return;
-    if (c.opts) colTypes[i] = { t: "select", opts: c.opts.map((o) => ({ v: o[lang] })) };
-    else if (c.type === "date") colTypes[i] = { t: "date" };
-    else if (c.type === "bool") colTypes[i] = { t: "check" };
-  });
+  const colTypes: Record<string, TypeDef> = templateTypeDefs(t, lang);
   return { name: name ?? t[lang], cells, frozen: t.headerRow + 1, rows: 200, cols: Math.max(10, t.columns.length + 3), colWidths: Object.fromEntries(t.columns.map((c, i) => [i, c.type === "text" ? 220 : 120])), ...(Object.keys(colTypes).length ? { colTypes } : {}) };
 }
 
@@ -295,10 +327,11 @@ export function readTplValue(col: TplCol, c: Cell | undefined | null): { value: 
     }
     case "enum": {
       const k = String(s).trim().toLowerCase();
-      if (col.opts) {
+      const opts = colOpts(col);
+      if (opts) {
         // ค่าระบบ (monthly) หรือป้ายภาษาใดก็ได้ → คืนค่าระบบเสมอ
-        const o = col.opts.find((x) => [x.v, x.th, x.en, x.zh].some((y) => y.toLowerCase() === k));
-        return o ? { value: o.v } : { error: L3(`เลือกได้เฉพาะ: ${col.opts.map((x) => x.th).join(", ")}`, `Allowed: ${col.opts.map((x) => x.en).join(", ")}`, `允许值：${col.opts.map((x) => x.zh).join(", ")}`) };
+        const o = opts.find((x) => [x.v, x.th, x.en, x.zh].some((y) => y.toLowerCase() === k));
+        return o ? { value: o.v } : { error: L3(`เลือกได้เฉพาะ: ${opts.map((x) => x.th).join(", ")}`, `Allowed: ${opts.map((x) => x.en).join(", ")}`, `允许值：${opts.map((x) => x.zh).join(", ")}`) };
       }
       const ok = (col.values ?? []).some((x) => x.toLowerCase() === k);
       return ok ? { value: String(s) } : { error: L3(`ใช้ได้เฉพาะ: ${(col.values ?? []).join(", ")}`, `Allowed: ${(col.values ?? []).join(", ")}`, `允许值：${(col.values ?? []).join(", ")}`) };

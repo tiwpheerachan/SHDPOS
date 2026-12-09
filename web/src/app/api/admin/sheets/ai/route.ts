@@ -10,6 +10,7 @@
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { aiJson, aiProvider } from "@/lib/server/ai-text";
 import { asWorkbook, collabCtx, loadRow, needAccess } from "@/lib/server/sheet-collab";
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
   try {
     requireSameOrigin(req);
     const sb = supabaseAdmin();
+    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
     const c = await collabCtx(req, sb);
     if (!c.can.ai) throw new PosError("ไม่มีสิทธิ์ใช้ AI ช่วยทำในชีต (sheet.ai)", 403);
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;

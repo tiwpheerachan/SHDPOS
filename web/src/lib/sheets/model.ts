@@ -22,10 +22,27 @@ export type CellStyle = {
 export type Person = { k: string; n: string; a?: string };
 export type Cell = { v: CellValue; f?: string; fmt?: NumFmt; nf?: string; st?: CellStyle; /** แท็กคน — v เก็บชื่อคั่นด้วย ", " ให้สูตร/กรอง/เรียง/ส่งออกเห็นเป็นข้อความ */ ppl?: Person[]; /** หมายเหตุ */ note?: string; /** ลิงก์ */ link?: string };
 /** ชนิดช่องแบบ Lark (ตั้งต่อคอลัมน์หรือช่วง) */
-export type ColKind = "person" | "date" | "time" | "datetime" | "check" | "select" | "multi" | "number" | "money" | "percent" | "url" | "rating" | "progress" | "email" | "phone";
-export const COL_KINDS: ColKind[] = ["person", "date", "time", "datetime", "check", "select", "multi", "number", "money", "percent", "url", "rating", "progress", "email", "phone"];
+export type ColKind = "person" | "date" | "time" | "datetime" | "check" | "select" | "multi" | "number" | "money" | "percent" | "url" | "rating" | "progress" | "email" | "phone"
+  /** ชนิดของชีตแม่แบบ (ระบบตั้งให้): ตัวเลือกสินค้า · ตัวเลือกจากรายการของระบบ · ราคา/ส่วนลด · ระบบเติมให้ (อ่านอย่างเดียว) */
+  | "product" | "lookup" | "pricedisc" | "info";
+export const COL_KINDS: ColKind[] = ["person", "date", "time", "datetime", "check", "select", "multi", "number", "money", "percent", "url", "rating", "progress", "email", "phone", "product", "lookup", "pricedisc", "info"];
 export type SelectOpt = { v: string; c?: string };
-export type TypeDef = { t: ColKind; opts?: SelectOpt[]; be?: boolean };
+/** ที่มาของตัวเลือกแบบ lookup (โหลดจากระบบตอนเปิดไฟล์ — ไม่เก็บรายการในไฟล์) */
+export type LookupSrc = "branch" | "brand" | "category" | "promo" | "price_type" | "gift_group";
+export const LOOKUP_SRCS: LookupSrc[] = ["branch", "brand", "category", "promo", "price_type", "gift_group"];
+export type TypeDef = {
+  t: ColKind; opts?: SelectOpt[]; be?: boolean;
+  /** lookup: ที่มาของตัวเลือก · many = หลายค่า (คั่นด้วย ", ") · free = พิมพ์ค่าใหม่ได้ */
+  src?: LookupSrc; many?: boolean; free?: boolean;
+  /** select ที่ผูกค่าในระบบ (มีตรรกะ) — เพิ่มตัวเลือกใหม่ไม่ได้ */
+  lock?: boolean;
+  /** อ่านอย่างเดียว (ระบบเติมให้) */
+  ro?: boolean;
+  /** number/money: ช่วงค่า + จำนวนเต็ม */
+  min?: number; max?: number; int?: boolean;
+  /** product: คอลัมน์ชื่อสินค้าที่เติมให้อัตโนมัติ · pricedisc: คอลัมน์ราคาหลักที่ใช้คิดราคาหลังลด (ตัวแรกที่มีค่า) */
+  fill?: number; base?: number[];
+};
 export type ChartDef = { id: string; ref: string; type: "bar" | "line" | "pie"; title?: string; r: number; c: number; w: number; h: number };
 export type SavedView = { name: string; filters?: Record<string, ColFilterLite>; hiddenRows?: number[]; hiddenCols?: number[]; zoom?: number; frozen?: number; frozenCols?: number };
 export type PrintSetup = { area?: string; titles?: number; landscape?: boolean; fitWidth?: boolean };
@@ -300,6 +317,11 @@ function sTypeDef(x: unknown): TypeDef | undefined {
   const d: TypeDef = { t: x.t as ColKind };
   if (Array.isArray(x.opts)) { const o = x.opts.slice(0, 200).filter(isObj).map((y) => ({ v: sStr(y.v, 120) ?? "", ...(sColor(y.c) ? { c: sColor(y.c) } : {}) })).filter((y) => y.v); if (o.length) d.opts = o; }
   if (x.be === true) d.be = true;
+  if (typeof x.src === "string" && (LOOKUP_SRCS as string[]).includes(x.src)) d.src = x.src as LookupSrc;
+  for (const k of ["many", "free", "lock", "ro", "int"] as const) if (x[k] === true) d[k] = true;
+  for (const k of ["min", "max"] as const) if (typeof x[k] === "number" && Number.isFinite(x[k])) d[k] = x[k] as number;
+  if (Number.isInteger(x.fill) && (x.fill as number) >= 0 && (x.fill as number) < LIMITS.cols) d.fill = x.fill as number;
+  if (Array.isArray(x.base)) { const b = x.base.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < LIMITS.cols).slice(0, 4); if (b.length) d.base = b; }
   return d;
 }
 const sHash = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{64}$/.test(x) ? x : undefined);

@@ -42,6 +42,8 @@ export type Preview = {
   columns: PvCol[]; rows: PvRow[]; findings: PvFinding[]; notes: string[];
   stats: { rows: number; changed: number; ok: number; warn: number; error: number; skip: number; remove: number };
   blocking: number; can_cost: boolean; applyable: boolean; review_only: boolean; context?: Record<string, unknown>; expect?: PvExpect[];
+  /** ปัญหา/คำผิดจากการตรวจด้วยกฎ (lib/sheets/template-lint) — แนบโดย /api/admin/sheets/preview */
+  lint?: import("./sheet-lint").LintOut;
 };
 
 const NONE = "00000000-0000-0000-0000-000000000000";

@@ -35,6 +35,7 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { listPeople, personOf } from "@/lib/server/guide";
 import { searchDirectory } from "@/lib/sso/central";
@@ -174,6 +175,7 @@ const publicRow = (r: Row, c: Ctx) => ({ ...r, data: undefined, deleted_at: unde
 export async function GET(req: NextRequest) {
   try {
     const sb = supabaseAdmin();
+    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
     const c = await ctx(req, sb);
     const sp = req.nextUrl.searchParams, kind = sp.get("kind"), id = sp.get("id");
     if (kind === "people") {
@@ -321,6 +323,7 @@ export async function POST(req: NextRequest) {
   try {
     requireSameOrigin(req);
     const sb = supabaseAdmin();
+    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
     const c = await ctx(req, sb);
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const now = new Date().toISOString();

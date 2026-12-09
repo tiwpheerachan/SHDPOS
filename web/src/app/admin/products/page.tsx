@@ -24,6 +24,7 @@ import { PricingWorkspace } from "@/components/admin/pricing-workspace";
 import { PriceSheet } from "@/components/admin/price-sheet";
 import { PriceLogTab } from "@/components/admin/price-log-tab";
 import { invalidateCache } from "@/lib/client-cache";
+import { PriceTypesDialog, usePriceTypes } from "@/components/admin/price-types-dialog";
 
 type P = { id: string; sku: string; name_th: string; name_en: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };
@@ -174,6 +175,8 @@ function PeriodTab({ data, onEdit, onChanged }: { data: Data; onEdit: (r: Partia
   const [month, setMonth] = useState(() => { const d = new Date(Date.now() + 7 * 3600000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
   const [rules, setRules] = useState<PriceRule[] | null>(null), [names, setNames] = useState<Record<string, string>>({}), [stats, setStats] = useState<Record<string, RuleStat>>({}), [brNames, setBrNames] = useState<Record<string, string>>({});
   const [ph, setPh] = useState<"all" | "live" | "upcoming" | "paused" | "ended">("all"), [type, setType] = useState(""), [q, setQ] = useState(""), [open, setOpen] = useState<string | null>(null);
+  const pt = usePriceTypes(); // ประเภทราคาที่เพิ่มเอง (0150) → ป้าย/ตัวกรองแสดงถูก
+  const [ptOpen, setPtOpen] = useState(false);
   const range = useMemo(() => { const [y, m] = month.split("-").map(Number); const last = new Date(Date.UTC(y, m, 0)).getUTCDate(); return { from: bkkStart(`${month}-01`), to: bkkEndExclusive(`${month}-${String(last).padStart(2, "0")}`) }; }, [month]);
   const load = useCallback(async () => {
     setRules(null);
@@ -230,6 +233,8 @@ function PeriodTab({ data, onEdit, onChanged }: { data: Data; onEdit: (r: Partia
         <button onClick={() => shift(1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronRight size={15} /></button>
         <div className="relative ml-2"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อโปร", "Search promo", "搜索促销")} className="w-44 h-8 pl-7 pr-2 rounded-lg border border-line bg-surface text-[12px]" /></div>
         <select value={type} onChange={(e) => setType(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-[12px]"><option value="">{L("ทุกประเภท", "All types", "全部类型")}</option>{(Object.keys(PRICE_TYPE()) as PriceType[]).map((k) => <option key={k} value={k}>{PRICE_TYPE()[k].label}</option>)}</select>
+        <button type="button" data-guide="prod-price-types" onClick={() => setPtOpen(true)} className="h-8 px-2.5 inline-flex items-center gap-1 rounded-lg border border-line bg-surface text-[12px] hover:bg-surface2"><Tag size={13} />{L("ประเภทราคา", "Price types", "价格类型")}</button>
+        {ptOpen ? <PriceTypesDialog onClose={() => setPtOpen(false)} onChanged={() => void pt.reload()} /> : null}
         <span className="text-[11px] text-muted ml-auto">{L("กติกา: SKU > หมวด > แบรนด์ · ระดับเดียวกันเริ่มทีหลังชนะ · ราคาหลัก 0 = กฎคิดไม่ได้", "Rule: SKU > category > brand · same level: later start wins · list price 0 = can't apply", "规则：SKU > 类别 > 品牌")}</span>
       </div>
       {rules === null ? <Skeleton className="h-24" /> : !list.length ? (
