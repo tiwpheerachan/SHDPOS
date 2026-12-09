@@ -36,6 +36,7 @@ import { isLiveMode } from "@/lib/supabase/client";
 import { isCountedSale, saleAt, bkkDay, bkkHour, bkkWeekday } from "@/lib/sales-basis";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
 import { SkuImage } from "@/components/sku-image";
+import { pollWhileVisible } from "@/lib/poll";
 
 type Metric = "revenue" | "orders" | "profit" | "units";
 type Gran = "daily" | "weekly" | "monthly";
@@ -114,7 +115,7 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
   useEffect(() => {
     if (shared || !isLiveMode()) return;
     const load = () => void fetch("/api/admin/data-freshness", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => j && setFresh(j)).catch(() => {});
-    load(); const id = setInterval(load, 5 * 60_000); return () => clearInterval(id);
+    load(); return pollWhileVisible(load, 5 * 60_000);
   }, [nonce]);
 
   const branches = useMemo(() => [...sales.branches, ...scope.branches.filter((b) => !sales.branches.some((x) => x.id === b.id))], [sales.branches, scope.branches]);

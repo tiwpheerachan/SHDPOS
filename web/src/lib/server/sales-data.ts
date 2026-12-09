@@ -96,11 +96,15 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   // แบรนด์ = ของสาขา + ของสินค้าที่ขายจริง (สาขาคลัง/ร้านรวมหลายแบรนด์ไม่มี brand_id ที่สาขา)
   const brandOk = aclBrands(acl);
   const brandIds = [...new Set([...branches.map((b) => b.brand_id), ...orders.flatMap((o) => o.items.map((i: { brand_id: string | null }) => i.brand_id)), ...(legacy?.skus ?? []).map((k) => k[3])].filter(Boolean))].filter((b) => !brandOk || brandOk.includes(b as string)) as string[];
-  const brands = brandIds.length ? ((await sb.from("brands").select("id,code,name,name_th,name_zh,logo_url").in("id", brandIds)).data ?? []) : [];
+  // แบรนด์ + พนักงาน อ่านพร้อมกัน (เดิมรอทีละคำถาม)
+  const brandsP = brandIds.length ? Promise.resolve(sb.from("brands").select("id,code,name,name_th,name_zh,logo_url").in("id", brandIds)).then((r) => r.data ?? []) : Promise.resolve([]);
   // ตำแหน่งในผังองค์กร (ข้อมูลจริง ตามสาขาที่เห็นได้) — ใช้เทียบผลงานตามตำแหน่ง รวมคนที่ยังไม่มียอดขาย
   const positions = ((await posP).data ?? []).filter((r) => r.title && (acl === null || aclOk(acl, null, r.branch_id as string)));
   const people = [...new Set([...orders.flatMap((o) => [o.cashier_id, o.salesperson_id, ...o.items.map((i: Row) => i.salesperson_id)]), ...positions.map((r) => r.employee_id), ...(legacy?.persons ?? []).map((p) => p[2])].filter(Boolean))] as string[];
-  const employees = people.length ? ((await sb.from("employees").select("id,employee_code,first_name,last_name,nickname,role,home_branch_id,photo_url,status").in("id", people.slice(0, 1000))).data ?? []) : [];
+  const [brands, employees] = await Promise.all([
+    brandsP,
+    people.length ? Promise.resolve(sb.from("employees").select("id,employee_code,first_name,last_name,nickname,role,home_branch_id,photo_url,status").in("id", people.slice(0, 1000))).then((r) => r.data ?? []) : Promise.resolve([]),
+  ]);
   // ยอดหักออก (ลงตามวันที่เกิด): คืนเงินจากรับคืน · ยกเลิกบิล · ใบลดหนี้ส่วนลด → ยอดสุทธิ
   const [rets, cns] = await adjP;
   const adjustmentsAll = [

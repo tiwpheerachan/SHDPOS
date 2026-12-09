@@ -5,18 +5,26 @@
 //   หลัก: แม่แบบ = ข้อมูลที่จะเข้าระบบ → ห้ามเพิ่ม/ลบ/เปลี่ยนชื่อคอลัมน์แม่แบบ, ห้ามสูตรในคอลัมน์แม่แบบ (ค่าต้องนิ่ง),
 //         เพิ่มคอลัมน์ "ช่วยคิด/หมายเหตุ" ทางขวาได้ถ้าแม่แบบอนุญาต (ระบบไม่อ่าน) · เรียง/กรอง/ค้นหา/สูตรในคอลัมน์ช่วย ใช้ได้
 // =====================================================================
-import { addr, colName, parseAddr, type Cell, type Workbook } from "./model";
+import { addr, colName, parseAddr, type Cell, type TypeDef, type Workbook } from "./model";
 import type { Guard, Op } from "./collab-ops";
 import { parseDateCell, parsePriceValue } from "../pricing/import-parse";
 
 export type T3 = { th: string; en: string; zh: string };
 export type ColType = "sku" | "text" | "money" | "price_or_discount" | "int" | "number" | "percent" | "date" | "enum" | "bool" | "branch_list";
+/** ตัวเลือกของคอลัมน์ enum: v = ค่าที่ระบบเก็บจริง (เช่น monthly) · ป้าย 3 ภาษา — พิมพ์/เลือกได้ทั้งค่าและป้าย */
+export type TplOpt = T3 & { v: string };
 export type TplCol = T3 & {
   key: string; type: ColType; required?: boolean; min?: number; max?: number;
-  /** ค่าที่ใช้ได้ (enum) — เทียบแบบไม่สนตัวพิมพ์ */
+  /** ค่าที่ใช้ได้ (enum แบบเดิม) — เทียบแบบไม่สนตัวพิมพ์ */
   values?: string[];
+  /** ตัวเลือก enum ตรงกับค่าของระบบ (ใช้แทน values) → ช่องเป็น dropdown + อ่านเป็นค่าระบบ */
+  opts?: TplOpt[];
   /** ระบบเติมให้ (ชื่อสินค้า/ยอดเดิม) — ผู้ใช้แก้ได้แต่ระบบไม่อ่าน · แสดงเป็นสีเทา */
   info?: boolean;
+  /** ปลายทางในระบบจริง (ตาราง.คอลัมน์ / ฟิลด์ API) — แสดงในเมนูแม่แบบ/พรีวิว และใช้ในรายงานตรวจการเชื่อม */
+  sys?: string;
+  /** วิธีกรอก/ความหมาย (แสดงเป็น tooltip) */
+  hint?: T3;
 };
 export type TplTools = { sort: boolean; filter: boolean; find: boolean; helperFormulas: boolean; insertRows: boolean; deleteRows: boolean; extraCols: boolean; format: boolean };
 export type SheetTemplate = T3 & {
@@ -24,120 +32,235 @@ export type SheetTemplate = T3 & {
   desc: T3;
   /** แถวหัวตาราง (0-based) — ข้อมูลเริ่มแถวถัดไป */
   headerRow: number;
+  /** คอลัมน์ของรุ่นล่าสุด (version) */
   columns: TplCol[];
+  /** รุ่นของคอลัมน์ — ไฟล์เก่าที่ผูกรุ่นก่อน (binding.v) ยังใช้ชุดคอลัมน์เดิมได้ (legacy) */
+  version: number;
+  /** คีย์คอลัมน์ของรุ่นก่อน ๆ (เรียงตามตำแหน่ง) · คอลัมน์ที่ไม่มีในรุ่นล่าสุดอยู่ใน legacyCols */
+  legacy?: Record<number, string[]>;
+  legacyCols?: TplCol[];
   keyCol: string;
   /** กฎข้ามคอลัมน์ในแถวเดียว (เช่น วันสิ้นสุด ≥ วันเริ่ม) */
-  rowRules?: { id: string; msg: T3; test: (row: Record<string, unknown>) => boolean }[];
+  rowRules?: { id: string; msg: T3; test: (row: Record<string, unknown>) => boolean; level?: "error" | "warn" }[];
   tools: TplTools;
   /** ปลายทาง "นำไปใช้กับระบบ" (ใช้เส้นทางเดิม — แม่แบบไม่เขียนระบบเอง) · null = เก็บ/แชร์/ดาวน์โหลดเท่านั้น */
   apply: { target: "price" | "cost"; route: string; perms: string[]; perm_mode: "any" | "all" } | null;
+  /** ใครสร้างชีตจากแม่แบบนี้ได้ (นอกจาก sheet.use) — ใช้คีย์สิทธิ์เดิมของระบบปลายทาง · ตรวจซ้ำที่เซิร์ฟเวอร์ทุกครั้ง */
+  access: { perms: string[]; mode: "any" | "all" };
+  /** เติมข้อมูลตั้งต้นได้จากไหน: current = ค่าปัจจุบันในระบบ · count_run = รอบนับ · campaign = แคมเปญ · filter = ตัวกรองสินค้า */
+  prefill: "current" | "count_run" | "campaign" | "filter";
+  /** ระบบที่ข้อมูลชุดนี้เกี่ยวข้อง (แสดงในเมนูสร้างจากแม่แบบ) */
+  system: T3;
   maxRows: number;
 };
-export type TemplateBinding = { id: string; sheet: string };
+/** การผูกแม่แบบของไฟล์: id + ชีต · v = รุ่นคอลัมน์ (ไม่มี = รุ่น 1) · src = ที่มาของข้อมูลตั้งต้น (รอบนับ/แคมเปญ) ใช้ในพรีวิว */
+export type TemplateBinding = { id: string; sheet: string; v?: number; src?: { run_id?: string; campaign_id?: string } };
 export type TplIssue = { sheet: string; cell: string; col: string | null; row: number; code: string; level: "error" | "warn"; msg: T3 };
 
 const t3 = (th: string, en: string, zh: string): T3 => ({ th, en, zh });
 const BASE_TOOLS: TplTools = { sort: true, filter: true, find: true, helperFormulas: true, insertRows: true, deleteRows: true, extraCols: true, format: true };
 
+// ── ค่าที่ระบบเก็บจริง (enum) — ตรงกับ CHECK/ตัวตรวจของระบบปลายทาง ─────────
+//   ประเภทราคา = pos_price_rules.price_type (/api/admin/pricing import ตัดค่าอื่นเป็น monthly) · ปัดเศษ = pos_price_rules.rounding (pos_price_rule_value)
+export const PRICE_TYPE_OPTS: TplOpt[] = [
+  { v: "monthly", ...t3("ราคาประจำเดือน", "Monthly price", "月度价格") }, { v: "launch", ...t3("ราคาเปิดตัว", "Launch price", "上市价") },
+  { v: "clearance", ...t3("ราคาเคลียร์สต๊อก", "Clearance", "清仓价") }, { v: "event", ...t3("ราคาอีเวนต์", "Event price", "活动价") },
+  { v: "member", ...t3("ราคาสมาชิก", "Member price", "会员价") }, { v: "other", ...t3("ราคาพิเศษอื่น ๆ", "Other special price", "其他特价") },
+];
+export const ROUNDING_OPTS: TplOpt[] = [
+  { v: "baht", ...t3("ปัดเป็นบาท", "Round to baht", "取整到元") }, { v: "down10", ...t3("ปัดลงหลักสิบ", "Round down to 10", "向下取整到十") },
+  { v: "end9", ...t3("ลงท้ายด้วย 9", "End with 9", "尾数为9") }, { v: "none", ...t3("ไม่ปัด", "No rounding", "不取整") },
+];
+/** campaign_products.role */
+export const ROLE_OPTS: TplOpt[] = [{ v: "eligible", ...t3("ร่วมรายการ", "Eligible", "参与") }, { v: "gift", ...t3("ของแถม", "Gift", "赠品") }];
+/** products.unit_condition (CHECK products_unit_condition_check) */
+export const CONDITION_OPTS: TplOpt[] = [
+  { v: "normal", ...t3("ปกติ", "Normal", "正常") }, { v: "display", ...t3("ตัวโชว์", "Display", "展示机") }, { v: "damaged", ...t3("ชำรุด", "Damaged", "损坏") },
+  { v: "spare", ...t3("อะไหล่", "Spare part", "配件") }, { v: "sample", ...t3("ตัวอย่าง", "Sample", "样品") }, { v: "unreviewed", ...t3("รอตรวจ", "Unreviewed", "待检") },
+];
+const OPT = t3("ไม่บังคับ", "optional", "可选");
+const dateOrder = { id: "date_order", msg: t3("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม", "End date is before start date", "结束日期早于开始日期"), test: (r: Record<string, unknown>) => !(typeof r.start === "string" && typeof r.end === "string") || r.end >= r.start };
+
 // ── ทะเบียนแม่แบบ ───────────────────────────────────────────
-//   หัวคอลัมน์ราคา/ต้นทุนตรงกับตัวจับหัวตารางเดิม (lib/pricing/import-parse HEADERS, apply-dialog detect) → "นำไปใช้" จับคอลัมน์ได้เองทันที
+//   ทุกคอลัมน์มี sys = ปลายทางจริงในระบบ (ตาราง.คอลัมน์ ← เส้นทาง/ฟังก์ชันที่เขียน) · info = ระบบเติมให้ดู ไม่อ่านกลับ
+//   คีย์ราคา/ต้นทุนส่งเข้าเส้นทางนำเข้าเดิม (lib/pricing/import-rows · /api/admin/costs) — ตัวตรวจเดียวกัน ไม่มีทางต่างกัน
 export const TEMPLATES: SheetTemplate[] = [
   {
     id: "price", ...t3("ตั้งราคาสินค้า", "Product prices", "商品定价"),
     desc: t3("ราคาหลักใหม่ / ราคาพิเศษช่วงเวลา ราย SKU → นำไปใช้ผ่านหน้าตั้งราคาเดิม", "New list price / period special price per SKU → applied via the existing pricing flow", "按 SKU 设置新标价/时段特价 → 通过现有定价流程应用"),
-    headerRow: 0, keyCol: "sku", maxRows: 20_000,
+    headerRow: 0, keyCol: "sku", maxRows: 20_000, version: 2,
     columns: [
-      { key: "sku", type: "sku", required: true, ...t3("SKU", "SKU", "SKU") },
-      { key: "name", type: "text", info: true, ...t3("ชื่อสินค้า", "Product name", "商品名称") },
-      { key: "new_list", type: "money", min: 0, ...t3("ราคาหลักใหม่", "New list price", "新标价") },
-      { key: "special", type: "price_or_discount", ...t3("ราคาพิเศษ / ส่วนลด", "Special price / discount", "特价 / 折扣") },
-      { key: "start", type: "date", ...t3("วันเริ่ม", "Start date", "开始日期") },
-      { key: "end", type: "date", ...t3("วันสิ้นสุด", "End date", "结束日期") },
-      { key: "branches", type: "branch_list", ...t3("สาขา", "Branches", "门店") },
-      // ประเภท/ปัดเศษ: รับป้ายได้หลายภาษา — ตัวนำเข้าราคาเดิม (ImportPricesModal) เป็นผู้แปลงและตรวจตอน "นำไปใช้"
-      { key: "type", type: "text", ...t3("ประเภทราคา", "Price type", "价格类型") },
-      { key: "promo", type: "text", ...t3("ชื่อโปร", "Promo name", "促销名称") },
-      { key: "rounding", type: "text", ...t3("ปัดเศษ", "Rounding", "取整") },
+      { key: "sku", type: "sku", required: true, sys: "products.sku (จับคู่ · ไม่สนตัวพิมพ์)", ...t3("SKU", "SKU", "SKU") },
+      { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
+      { key: "cur_list", type: "money", info: true, sys: "products.price", ...t3("ราคาหลักปัจจุบัน", "Current list price", "当前标价") },
+      { key: "cur_now", type: "money", info: true, sys: "pos_effective_prices(ทุกสาขา, ตอนนี้).price", ...t3("ราคาขายตอนนี้", "Selling now", "当前售价") },
+      { key: "new_list", type: "money", min: 0, max: 10_000_000, sys: "products.price ← pos_import_prices.list_price (รวม VAT · 2 ตำแหน่ง)", hint: t3("ว่าง = ไม่เปลี่ยน · รวม VAT", "Blank = unchanged · incl. VAT", "留空=不变 · 含税"), ...t3("ราคาหลักใหม่", "New list price", "新标价") },
+      { key: "special", type: "price_or_discount", sys: "pos_price_rules.mode + value (scope=sku)", hint: t3("1490 = ขายราคา 1,490 · -100 / ลด 100 = ลดบาท · 15% = ลด %", "1490 = sell at 1,490 · -100 = baht off · 15% = percent off", "1490=售价 · -100=减额 · 15%=折扣"), ...t3("ราคาพิเศษ / ส่วนลด", "Special price / discount", "特价 / 折扣") },
+      { key: "start", type: "date", sys: "pos_price_rules.starts_at (00:00 เวลาไทย)", hint: t3("ว่าง = วันนี้", "Blank = today", "留空=今天"), ...t3("วันเริ่ม", "Start date", "开始日期") },
+      { key: "end", type: "date", sys: "pos_price_rules.ends_at (สิ้นวัน เวลาไทย)", hint: t3("ว่าง = สิ้นเดือนนี้", "Blank = end of this month", "留空=本月底"), ...t3("วันสิ้นสุด", "End date", "结束日期") },
+      { key: "branches", type: "branch_list", sys: "pos_price_rules.branch_ids (ว่าง = ทุกสาขา)", hint: t3("รหัส/ชื่อสาขา คั่นด้วย , · ว่าง = ทุกสาขา", "Branch codes/names, comma separated · blank = all", "门店代码，逗号分隔 · 留空=全部"), ...t3("สาขา", "Branches", "门店") },
+      { key: "type", type: "enum", opts: PRICE_TYPE_OPTS, sys: "pos_price_rules.price_type", hint: t3("ว่าง = ราคาประจำเดือน", "Blank = monthly", "留空=月度价格"), ...t3("ประเภทราคา", "Price type", "价格类型") },
+      { key: "promo", type: "text", sys: "pos_price_rules.name (≤120 ตัวอักษร · ว่าง = ชื่อชุดนำเข้า)", ...t3("ชื่อโปร", "Promo name", "促销名称") },
+      { key: "rounding", type: "enum", opts: ROUNDING_OPTS, sys: "pos_price_rules.rounding (ใช้กับลดบาท/ลด % เท่านั้น)", hint: t3("ว่าง = ปัดเป็นบาท", "Blank = round to baht", "留空=取整到元"), ...t3("ปัดเศษ", "Rounding", "取整") },
     ],
+    legacy: { 1: ["sku", "name", "new_list", "special", "start", "end", "branches", "type", "promo", "rounding"] },
     rowRules: [
-      { id: "need_price", msg: t3("ต้องมีราคาหลักใหม่หรือราคาพิเศษอย่างน้อย 1 ช่อง", "Enter a new list price or a special price", "需填写新标价或特价"), test: (r) => r.sku == null || r.new_list != null || r.special != null },
-      { id: "special_dates", msg: t3("ราคาพิเศษต้องมีวันเริ่มและวันสิ้นสุด", "Special price needs start and end dates", "特价需要开始和结束日期"), test: (r) => r.special == null || (r.start != null && r.end != null) },
-      { id: "date_order", msg: t3("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม", "End date is before start date", "结束日期早于开始日期"), test: (r) => !(typeof r.start === "string" && typeof r.end === "string") || r.end >= r.start },
+      { id: "new_list_pos", msg: t3("ราคาหลักใหม่ต้องมากกว่า 0", "New list price must be above 0", "新标价必须大于 0"), test: (r) => r.new_list == null || Number(r.new_list) > 0 },
+      { id: "special_dates", msg: t3("ราคาพิเศษควรมีวันเริ่มและวันสิ้นสุด (ว่าง = วันนี้ ถึง สิ้นเดือน)", "Special price should have start and end dates (blank = today to month end)", "特价应填写开始和结束日期"), level: "warn", test: (r) => r.special == null || (r.start != null && r.end != null) },
+      dateOrder,
+      { id: "promo_len", msg: t3("ชื่อโปรต้องยาว 2–120 ตัวอักษร (หรือเว้นว่าง)", "Promo name must be 2–120 characters (or blank)", "促销名称需 2–120 个字符（或留空）"), test: (r) => typeof r.promo !== "string" || !r.promo.trim() || (r.promo.trim().length >= 2 && r.promo.trim().length <= 120) },
     ],
     tools: { ...BASE_TOOLS },
     apply: { target: "price", route: "/api/admin/pricing", perms: ["price.list", "price.period"], perm_mode: "any" },
+    access: { perms: ["price.list", "price.period"], mode: "any" }, prefill: "current",
+    system: t3("ราคาสินค้า (หน้าตั้งราคา)", "Product prices (pricing page)", "商品价格（定价页）"),
   },
   {
     id: "cost", ...t3("ต้นทุนสินค้า", "Product costs", "商品成本"),
     desc: t3("ต้นทุนใหม่ราย SKU → นำไปใช้ผ่านหน้าต้นทุนเดิม (มีเหตุผล + ย้อนได้)", "New cost per SKU → applied via the existing cost flow (with reason, revertible)", "按 SKU 设置新成本 → 通过现有成本流程应用（可撤销）"),
-    headerRow: 0, keyCol: "sku", maxRows: 20_000,
+    headerRow: 0, keyCol: "sku", maxRows: 20_000, version: 1,
     columns: [
-      { key: "sku", type: "sku", required: true, ...t3("SKU", "SKU", "SKU") },
-      { key: "name", type: "text", info: true, ...t3("ชื่อสินค้า", "Product name", "商品名称") },
-      { key: "current", type: "money", info: true, ...t3("ต้นทุนปัจจุบัน", "Current cost", "当前成本") },
-      { key: "cost", type: "money", required: true, min: 0, ...t3("ต้นทุนใหม่", "New cost", "新成本") },
+      { key: "sku", type: "sku", required: true, sys: "products.sku (จับคู่ · ไม่สนตัวพิมพ์)", ...t3("SKU", "SKU", "SKU") },
+      { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
+      { key: "current", type: "money", info: true, sys: "products.cost", ...t3("ต้นทุนปัจจุบัน", "Current cost", "当前成本") },
+      { key: "cost", type: "money", required: true, min: 0, max: 100_000_000, sys: "products.cost ← pos_import_costs (ทศนิยม 4 ตำแหน่ง · ย้อนได้ทั้งชุด)", hint: t3("ต้นทุนต่อหน่วย ไม่รวม VAT", "Unit cost excl. VAT", "单位成本（不含税）"), ...t3("ต้นทุนใหม่", "New cost", "新成本") },
     ],
     tools: { ...BASE_TOOLS },
     apply: { target: "cost", route: "/api/admin/costs", perms: ["product.cost_manage", "report.cost"], perm_mode: "all" },
+    access: { perms: ["product.cost_manage", "report.cost"], mode: "all" }, prefill: "current",
+    system: t3("ต้นทุนสินค้า (นำเข้าต้นทุน · ย้อนได้)", "Product costs (cost import · revertible)", "商品成本（成本导入 · 可撤销）"),
   },
   {
     id: "stock_count", ...t3("ผลนับสต๊อก", "Stock count results", "盘点结果"),
     desc: t3("ผลนับรายสินค้า (ยอดระบบ / นับได้ / SN) — ใช้ตรวจทานและแชร์ ส่วนการปรับยอดจริงทำในหน้านับสต๊อก", "Counted quantities per item — for review/sharing; actual adjustment stays in the count page", "按商品的盘点数量 — 用于核对与共享；实际调整仍在盘点页完成"),
-    headerRow: 0, keyCol: "sku", maxRows: 50_000,
+    headerRow: 0, keyCol: "sku", maxRows: 50_000, version: 1,
     columns: [
-      { key: "sku", type: "sku", required: true, ...t3("SKU", "SKU", "SKU") },
-      { key: "name", type: "text", info: true, ...t3("ชื่อสินค้า", "Product name", "商品名称") },
-      { key: "system", type: "int", info: true, ...t3("ยอดในระบบ", "System qty", "系统数量") },
-      { key: "counted", type: "int", min: 0, ...t3("นับได้", "Counted", "实盘数量") },
-      { key: "serial", type: "text", ...t3("SN", "Serial no.", "序列号") },
-      { key: "note", type: "text", ...t3("หมายเหตุ", "Note", "备注") },
+      { key: "sku", type: "sku", required: true, sys: "pos_count_lines.sku", ...t3("SKU", "SKU", "SKU") },
+      { key: "name", type: "text", info: true, sys: "pos_count_lines.name", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
+      { key: "system", type: "int", info: true, sys: "pos_count_lines.final_sys ?? sys2 ?? sys1 ?? snapshot_qty", ...t3("ยอดในระบบ", "System qty", "系统数量") },
+      { key: "counted", type: "int", min: 0, sys: "pos_count_lines.final_qty ?? count2 ?? count1 (เทียบเท่านั้น)", ...t3("นับได้", "Counted", "实盘数量") },
+      { key: "serial", type: "text", sys: "pos_count_lines.count1_sns (คั่นด้วย ,)", ...t3("SN", "Serial no.", "序列号") },
+      { key: "note", type: "text", sys: "— (หมายเหตุในชีต)", ...t3("หมายเหตุ", "Note", "备注") },
     ],
     tools: { ...BASE_TOOLS, insertRows: false, deleteRows: false },
     apply: null,
+    access: { perms: ["inventory.count_plan", "inventory.count_approve"], mode: "any" }, prefill: "count_run",
+    system: t3("นับสต๊อก (ตรวจทานเท่านั้น)", "Stock counts (review only)", "盘点（仅核对）"),
   },
   {
     id: "campaign_sku", ...t3("สินค้าในแคมเปญ", "Campaign SKUs", "活动商品"),
-    desc: t3("รายการ SKU ร่วมแคมเปญ + ของแถม — ตรวจก่อนกรอกในหน้าแคมเปญ (ยังไม่นำเข้าอัตโนมัติ)", "Campaign SKUs + gifts — checked before entering in the campaign page (no auto-import yet)", "活动 SKU + 赠品 — 在活动页录入前核对（暂不自动导入）"),
-    headerRow: 0, keyCol: "sku", maxRows: 400,
+    desc: t3("รายการ SKU ร่วมแคมเปญ + ของแถม (กลุ่มเลือก 1 · ลำดับสำรอง) — ตรวจก่อนกรอกในหน้าแคมเปญ (ยังไม่นำเข้าอัตโนมัติ)", "Campaign SKUs + gifts (choice groups · backup order) — checked before entering in the campaign page (no auto-import yet)", "活动 SKU + 赠品（任选组 · 备选顺序）— 在活动页录入前核对"),
+    headerRow: 0, keyCol: "sku", maxRows: 400, version: 2,
     columns: [
-      { key: "sku", type: "sku", required: true, ...t3("SKU", "SKU", "SKU") },
-      { key: "name", type: "text", info: true, ...t3("ชื่อสินค้า", "Product name", "商品名称") },
-      { key: "role", type: "enum", required: true, values: ["eligible", "gift", "ร่วมรายการ", "ของแถม"], ...t3("บทบาท", "Role", "角色") },
-      { key: "qty", type: "int", min: 1, ...t3("จำนวนแถม", "Gift qty", "赠送数量") },
-      { key: "start", type: "date", ...t3("วันเริ่ม", "Start date", "开始日期") },
-      { key: "end", type: "date", ...t3("วันสิ้นสุด", "End date", "结束日期") },
+      { key: "sku", type: "sku", required: true, sys: "campaign_products.sku → product_id", ...t3("SKU", "SKU", "SKU") },
+      { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
+      { key: "role", type: "enum", required: true, opts: ROLE_OPTS, sys: "campaign_products.role", ...t3("บทบาท", "Role", "角色") },
+      { key: "qty", type: "int", min: 1, sys: "campaign_products.gift_qty (ของแถมเท่านั้น · ว่าง = 1)", ...t3("จำนวนแถม", "Gift qty", "赠送数量") },
+      { key: "gift_group", type: "text", sys: "campaign_products.gift_group (≤40 · กลุ่มเดียวกัน = ลูกค้าได้ 1 ตัว)", hint: t3("ว่าง = แถมแน่นอน · ชื่อกลุ่มเดียวกัน = เลือกได้ 1 ตัว", "Blank = always given · same group = choose one", "留空=必送 · 同组=任选一"), ...t3("กลุ่มของแถม", "Gift group", "赠品组") },
+      { key: "gift_priority", type: "int", min: 0, max: 999, sys: "campaign_products.gift_priority (น้อย = ใช้ก่อน · สำรองเมื่อของหมด)", ...t3("ลำดับสำรอง", "Backup order", "备选顺序") },
     ],
-    rowRules: [{ id: "date_order", msg: t3("วันสิ้นสุดต้องไม่ก่อนวันเริ่ม", "End date is before start date", "结束日期早于开始日期"), test: (r) => !(typeof r.start === "string" && typeof r.end === "string") || r.end >= r.start }],
+    legacy: { 1: ["sku", "name", "role", "qty", "start", "end"] },
+    legacyCols: [
+      { key: "start", type: "date", info: true, sys: "— (ระบบใช้วันของแคมเปญ campaigns.starts_at ไม่ใช่รายแถว)", ...t3("วันเริ่ม", "Start date", "开始日期") },
+      { key: "end", type: "date", info: true, sys: "— (ระบบใช้วันของแคมเปญ campaigns.ends_at ไม่ใช่รายแถว)", ...t3("วันสิ้นสุด", "End date", "结束日期") },
+    ],
+    rowRules: [
+      { id: "qty_gift_only", msg: t3("จำนวนแถมใช้กับของแถมเท่านั้น — ระบบไม่อ่านค่านี้ในแถวร่วมรายการ", "Gift qty applies to gifts only — ignored for eligible rows", "赠送数量仅适用于赠品"), level: "warn", test: (r) => r.role !== "eligible" || r.qty == null },
+      { id: "group_gift_only", msg: t3("กลุ่ม/ลำดับใช้กับของแถมเท่านั้น", "Group/order applies to gifts only", "组/顺序仅适用于赠品"), level: "warn", test: (r) => r.role !== "eligible" || (r.gift_group == null && r.gift_priority == null) },
+      { id: "group_len", msg: t3("ชื่อกลุ่มยาวเกิน 40 ตัวอักษร", "Group name over 40 characters", "组名超过 40 个字符"), test: (r) => typeof r.gift_group !== "string" || r.gift_group.trim().length <= 40 },
+    ],
     tools: { ...BASE_TOOLS },
     apply: null,
+    access: { perms: ["campaign.manage"], mode: "any" }, prefill: "campaign",
+    system: t3("แคมเปญ (ตรวจทานเท่านั้น)", "Campaigns (review only)", "活动（仅核对）"),
   },
   {
     id: "product_bulk", ...t3("ข้อมูลสินค้าหลายรายการ", "Product bulk fields", "批量商品字段"),
-    desc: t3("ราคาขาย / ต้องสแกน SN / สภาพสินค้า ราย SKU — ตรวจทานก่อน \"ตรวจและเปิดขายหลายรายการ\"", "Selling price / serial tracking / unit condition per SKU — review before bulk activation", "按 SKU 的售价/序列号/商品状态 — 批量上架前核对"),
-    headerRow: 0, keyCol: "sku", maxRows: 10_000,
+    desc: t3("ราคาขาย / แบรนด์ / หมวด / ต้องสแกน SN / เปิดขาย ราย SKU — ตรวจความพร้อมก่อน \"ตรวจและเปิดขายหลายรายการ\"", "Price / brand / category / serial tracking / on-sale per SKU — readiness review before bulk activation", "按 SKU 的售价/品牌/类别/序列号/上架 — 批量上架前核对"),
+    headerRow: 0, keyCol: "sku", maxRows: 10_000, version: 2,
     columns: [
-      { key: "sku", type: "sku", required: true, ...t3("SKU", "SKU", "SKU") },
-      { key: "name", type: "text", info: true, ...t3("ชื่อสินค้า", "Product name", "商品名称") },
-      { key: "price", type: "money", min: 0, ...t3("ราคาขาย", "Price", "售价") },
-      { key: "track_serial", type: "bool", ...t3("ต้องสแกน SN", "Track serial", "需扫序列号") },
-      { key: "unit_condition", type: "enum", values: ["normal", "display", "damaged", "spare", "sample", "unreviewed", "ปกติ", "ตัวโชว์", "ชำรุด", "อะไหล่", "ตัวอย่าง", "รอตรวจ"], ...t3("สภาพสินค้า", "Unit condition", "商品状态") },
+      { key: "sku", type: "sku", required: true, sys: "products.sku", ...t3("SKU", "SKU", "SKU") },
+      { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
+      { key: "cur_price", type: "money", info: true, sys: "products.price", ...t3("ราคาปัจจุบัน", "Current price", "当前价格") },
+      { key: "price", type: "money", min: 0, max: 10_000_000, sys: "products.price ← pos_import_prices (product-review/bulk · ย้อนได้)", hint: t3("ว่าง = ไม่เปลี่ยน", "Blank = unchanged", "留空=不变"), ...t3("ราคาขายใหม่", "New price", "新售价") },
+      { key: "brand", type: "text", sys: "products.brand_id ← ชื่อแบรนด์ (product-review/bulk)", ...t3("แบรนด์", "Brand", "品牌") },
+      { key: "category", type: "text", sys: "products.category_id ← ชื่อหมวด (product-review/bulk)", ...t3("หมวด", "Category", "类别") },
+      { key: "track_serial", type: "bool", sys: "products.track_serial (pos_review_product · มีสต๊อก/SN แล้วเปลี่ยนไม่ได้)", ...t3("ต้องสแกน SN", "Track serial", "需扫序列号") },
+      { key: "activate", type: "bool", sys: "products.is_active ← product-review/bulk activate (ต้องมีราคา>0 · แบรนด์ · หมวด · VAT 7%)", ...t3("เปิดขาย", "On sale", "上架") },
+      { key: "unit_condition", type: "enum", info: true, opts: CONDITION_OPTS, sys: "products.unit_condition (มาจากคลังกลาง · หน้านี้ไม่เขียน)", ...t3("สภาพสินค้า", "Unit condition", "商品状态") },
     ],
+    legacy: { 1: ["sku", "name", "price", "track_serial", "unit_condition"] },
+    rowRules: [{ id: "price_pos", msg: t3("ราคาขายใหม่ต้องมากกว่า 0", "New price must be above 0", "新售价必须大于 0"), test: (r) => r.price == null || Number(r.price) > 0 }],
     tools: { ...BASE_TOOLS },
     apply: null,
+    access: { perms: ["product.bulk_activate", "admin.product_manage"], mode: "any" }, prefill: "filter",
+    system: t3("ข้อมูลสินค้า (ตรวจทานเท่านั้น)", "Product data (review only)", "商品资料（仅核对）"),
   },
 ];
+/** ผู้ใช้คนนี้สร้างชีตจากแม่แบบนี้ได้ไหม (has = ตัวตรวจสิทธิ์ของฝั่งที่เรียก: can() ในเบราว์เซอร์ / hasPerm() ที่เซิร์ฟเวอร์) */
+export const templateAllowed = (t: SheetTemplate, has: (k: string) => boolean) => (t.access.mode === "all" ? t.access.perms.every(has) : t.access.perms.some(has));
 export const templateById = (id: string | null | undefined) => TEMPLATES.find((t) => t.id === id) ?? null;
+const UUIDRE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function parseBinding(x: unknown): TemplateBinding | null {
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
-  return typeof o.id === "string" && templateById(o.id) && typeof o.sheet === "string" && o.sheet ? { id: o.id, sheet: o.sheet.slice(0, 100) } : null;
+  const t = typeof o.id === "string" ? templateById(o.id) : null;
+  if (!t || typeof o.sheet !== "string" || !o.sheet) return null;
+  const out: TemplateBinding = { id: t.id, sheet: o.sheet.slice(0, 100) };
+  const v = Number(o.v);
+  if (Number.isInteger(v) && v >= 1 && v <= t.version) out.v = v;
+  const src = o.src && typeof o.src === "object" ? (o.src as Record<string, unknown>) : null;
+  if (src) {
+    const s: NonNullable<TemplateBinding["src"]> = {};
+    if (typeof src.run_id === "string" && UUIDRE.test(src.run_id)) s.run_id = src.run_id;
+    if (typeof src.campaign_id === "string" && UUIDRE.test(src.campaign_id)) s.campaign_id = src.campaign_id;
+    if (Object.keys(s).length) out.src = s;
+  }
+  return out;
 }
+/** แม่แบบตามรุ่นที่ไฟล์ผูกไว้ (ไม่มี v = รุ่น 1) — คอลัมน์เรียงตามรุ่นนั้น · ใช้ทุกที่ที่รู้ binding (ตรวจ/กันแก้/พรีวิว) */
+export function resolveTemplate(b: TemplateBinding | null | undefined): SheetTemplate | null {
+  const t = b ? templateById(b.id) : null;
+  if (!t || !b) return null;
+  const v = b.v ?? 1;
+  if (v >= t.version || !t.legacy?.[v]) return t;
+  const all = [...t.columns, ...(t.legacyCols ?? [])];
+  return { ...t, columns: t.legacy[v].map((k) => all.find((c) => c.key === k)).filter((c): c is TplCol => !!c) };
+}
+/** binding ใหม่ของไฟล์ที่สร้างจากแม่แบบรุ่นล่าสุด */
+export const newBinding = (t: SheetTemplate, sheet: string, src?: TemplateBinding["src"]): TemplateBinding => ({ id: t.id, sheet, v: t.version, ...(src && Object.keys(src).length ? { src } : {}) });
+/** ป้ายของค่า enum ตามภาษา (ค่าที่ไม่มีในตัวเลือก → คืนค่าเดิม) */
+export const optLabel = (col: TplCol, v: unknown, lang: keyof T3 = "th") => { const o = col.opts?.find((x) => x.v === v); return o ? o[lang] : v == null ? "" : String(v); };
 
-/** สร้างชีตเปล่าตามแม่แบบ (หัวตาราง + ตรึงแถวหัว + ความกว้าง) — ใช้ตอนสร้างไฟล์ใหม่จากแม่แบบ */
+/** สร้างชีตเปล่าตามแม่แบบ (หัวตาราง + ตรึงแถวหัว + ความกว้าง + ชนิดคอลัมน์ dropdown/วันที่/ติ๊ก/เงิน + โน้ตหัวคอลัมน์ = ปลายทางในระบบ) */
 export function templateSheet(t: SheetTemplate, name?: string, lang: keyof T3 = "th") {
   const cells: Record<string, Cell> = {};
-  t.columns.forEach((c, i) => { cells[addr(t.headerRow, i)] = { v: c[lang], st: { b: true, bg: c.info ? "#e5e7eb" : "#ede7fb" } }; });
-  return { name: name ?? t[lang], cells, frozen: t.headerRow + 1, rows: 200, cols: Math.max(10, t.columns.length + 3), colWidths: Object.fromEntries(t.columns.map((c, i) => [i, c.type === "text" ? 220 : 120])) };
+  t.columns.forEach((c, i) => {
+    const note = [c.info ? "" : c.required ? "*" : `(${OPT[lang]})`, c.hint?.[lang], c.sys ? `→ ${c.sys}` : ""].filter(Boolean).join(" ");
+    cells[addr(t.headerRow, i)] = { v: c[lang], st: { b: true, bg: c.info ? "#e5e7eb" : "#ede7fb" }, ...(note ? { note } : {}) };
+  });
+  const colTypes: Record<string, TypeDef> = {};
+  t.columns.forEach((c, i) => {
+    if (c.info) return;
+    if (c.opts) colTypes[i] = { t: "select", opts: c.opts.map((o) => ({ v: o[lang] })) };
+    else if (c.type === "date") colTypes[i] = { t: "date" };
+    else if (c.type === "bool") colTypes[i] = { t: "check" };
+  });
+  return { name: name ?? t[lang], cells, frozen: t.headerRow + 1, rows: 200, cols: Math.max(10, t.columns.length + 3), colWidths: Object.fromEntries(t.columns.map((c, i) => [i, c.type === "text" ? 220 : 120])), ...(Object.keys(colTypes).length ? { colTypes } : {}) };
+}
+
+/** ชีตแม่แบบพร้อมข้อมูล (แถว = { คีย์คอลัมน์: ค่า }) — ใช้ทั้งเบราว์เซอร์ (template-client) และเซิร์ฟเวอร์ (สร้างจากแม่แบบ) · ค่า enum แสดงเป็นป้ายภาษาของไฟล์ */
+export function templateSheetWithRows(t: SheetTemplate, rows: Record<string, unknown>[], lang: keyof T3 = "th", name?: string) {
+  const sh = templateSheet(t, name, lang);
+  const max = Math.min(rows.length, t.maxRows, Math.floor(45_000 / t.columns.length));
+  for (let i = 0; i < max; i++) t.columns.forEach((c, ci) => {
+    let v = rows[i][c.key];
+    if (v == null || v === "") return;
+    if (c.opts) v = optLabel(c, v, lang);
+    sh.cells[addr(t.headerRow + 1 + i, ci)] = { v: typeof v === "number" || typeof v === "boolean" ? v : String(v), ...(c.info ? { st: { fc: "#6b7280" } } : {}) };
+  });
+  sh.rows = Math.max(200, max + 50);
+  return { sheet: sh, rows: max, truncated: rows.length > max };
 }
 
 // ── ตรวจค่าในช่อง ───────────────────────────────────────────
@@ -171,7 +294,13 @@ export function readTplValue(col: TplCol, c: Cell | undefined | null): { value: 
       return { value: d };
     }
     case "enum": {
-      const ok = (col.values ?? []).some((x) => x.toLowerCase() === String(s).toLowerCase());
+      const k = String(s).trim().toLowerCase();
+      if (col.opts) {
+        // ค่าระบบ (monthly) หรือป้ายภาษาใดก็ได้ → คืนค่าระบบเสมอ
+        const o = col.opts.find((x) => [x.v, x.th, x.en, x.zh].some((y) => y.toLowerCase() === k));
+        return o ? { value: o.v } : { error: L3(`เลือกได้เฉพาะ: ${col.opts.map((x) => x.th).join(", ")}`, `Allowed: ${col.opts.map((x) => x.en).join(", ")}`, `允许值：${col.opts.map((x) => x.zh).join(", ")}`) };
+      }
+      const ok = (col.values ?? []).some((x) => x.toLowerCase() === k);
       return ok ? { value: String(s) } : { error: L3(`ใช้ได้เฉพาะ: ${(col.values ?? []).join(", ")}`, `Allowed: ${(col.values ?? []).join(", ")}`, `允许值：${(col.values ?? []).join(", ")}`) };
     }
     case "bool": {
@@ -225,7 +354,7 @@ export function validateAgainstTemplate(wb: Workbook, t: SheetTemplate, b: Templ
       else keySeen.set(kk, r);
       if (ctx.skuExists && ctx.skuExists(key.trim()) === false) push({ cell: addr(r, keyIdx), col: t.keyCol, row: r, code: "sku_unknown", level: "warn", msg: L3(`ไม่พบ SKU "${key}" ในระบบ`, `SKU "${key}" not found`, `系统中找不到 SKU "${key}"`) });
     }
-    for (const rule of t.rowRules ?? []) if (!rule.test(rec)) push({ cell: addr(r, 0), col: null, row: r, code: `rule:${rule.id}`, level: "error", msg: rule.msg });
+    for (const rule of t.rowRules ?? []) if (!rule.test(rec)) push({ cell: addr(r, 0), col: null, row: r, code: `rule:${rule.id}`, level: rule.level ?? "error", msg: rule.msg });
   }
   return { issues: out, rows: rows.size, structureOk };
 }
@@ -289,3 +418,30 @@ export function guardReasonText(reason: string): T3 {
   }
   return L3(reason, reason, reason);
 }
+
+// ── อ่านแถวแม่แบบเป็นข้อมูล (พรีวิว/นำไปใช้) ────────────────────────────
+export type TplRecord = { r: number; rec: Record<string, unknown>; raw: Record<string, Cell | undefined>; errors: Record<string, T3> };
+/** แถวข้อมูลทั้งหมดของชีตแม่แบบ (ข้ามแถวว่าง) — rec = ค่าที่ระบบจะใช้ (enum เป็นค่าระบบ · วันที่ YYYY-MM-DD) */
+export function templateRecords(wb: Workbook, t: SheetTemplate, b: TemplateBinding): TplRecord[] {
+  const sh = wb.sheets.find((s) => s.name === b.sheet); if (!sh) return [];
+  const rows = new Set<number>();
+  for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c)) rows.add(p.r); }
+  return [...rows].sort((a, z) => a - z).map((r) => {
+    const rec: Record<string, unknown> = {}, raw: Record<string, Cell | undefined> = {}, errors: Record<string, T3> = {};
+    t.columns.forEach((col, ci) => { const c = sh.cells[addr(r, ci)]; raw[col.key] = c; const v = readTplValue(col, c); if ("error" in v) errors[col.key] = v.error; else rec[col.key] = v.value; });
+    return { r, rec, raw, errors };
+  });
+}
+/** ลายนิ้วมือของข้อมูลในคอลัมน์แม่แบบ (เบราว์เซอร์ = เซิร์ฟเวอร์) — พรีวิว "สด" เมื่อเท่ากับข้อมูลตอนนี้ */
+export function templateFingerprint(wb: Workbook, t: SheetTemplate, b: TemplateBinding): string {
+  const sh = wb.sheets.find((s) => s.name === b.sheet); if (!sh) return "none";
+  const parts: string[] = [];
+  for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c)) parts.push(`${k}=${c.f ? `=${c.f}` : JSON.stringify(c.v)}`); }
+  parts.sort();
+  let h = 0x811c9dc5;
+  const str = parts.join("|");
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return `${parts.length}:${h.toString(16)}`;
+}
+/** ตำแหน่งคอลัมน์ตามคีย์ (ชีตที่ผูกแม่แบบ) */
+export const templateColumnMap = (t: SheetTemplate) => Object.fromEntries(t.columns.map((c, i) => [c.key, i])) as Record<string, number>;

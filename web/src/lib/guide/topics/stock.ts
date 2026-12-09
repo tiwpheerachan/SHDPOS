@@ -394,6 +394,11 @@ export const STOCK: GuideTopic[] = [
         tip: ["ใช้ไฟล์ \"สินค้าที่มีสต๊อก/เปิดขาย\" — สั้นกว่า กรอกพลาดน้อยกว่า", "Use the \"In stock / on sale\" file — shorter, fewer mistakes.", "用「有库存/在售商品」文件 — 更短，更不易出错。"],
       },
       {
+        target: "stock-cost-sheet",
+        title: ["หรือเปิดเป็นชีตในแอป (แม่แบบต้นทุน)", "Or open it as an in-app sheet (cost template)", "或以应用内表格打开（成本模板）"],
+        body: ["\"เปิดเป็นชีต (แม่แบบต้นทุน)\" สร้างชีตงานที่มี SKU · ชื่อ · ต้นทุนปัจจุบัน · ต้นทุนใหม่ เฉพาะแบรนด์ที่คุณมีสิทธิ์ดูต้นทุน — แก้คอลัมน์ \"ต้นทุนใหม่\" พร้อมทีมได้ (คอลัมน์ล็อก ค่าผิดถูกปฏิเสธทันที)\nเสร็จแล้วกด \"นำไปใช้กับระบบ\" ในชีต → ระบบใช้ขั้นตรวจและบันทึกเดียวกับหน้านี้ (เดิม → ใหม่ · เหตุผล) และชุดนั้นย้อนกลับได้ในแท็บ \"ประวัติ / ย้อนกลับ\"", "\"Open as a sheet (cost template)\" creates a sheet with SKU · name · current cost · new cost for the brands whose costs you may see — edit \"New cost\" together with your team (locked columns, bad values rejected at once).\nThen press \"Apply to system\" in the sheet → it uses the same review and save as this panel (old → new · reason) and the batch can be reverted in \"History / revert\".", "「以表格打开（成本模板）」会创建包含 SKU · 名称 · 当前成本 · 新成本的工作表（仅限您可查看成本的品牌）— 可与团队一起编辑「新成本」列（列锁定，错误值立即拒绝）。\n完成后在表格中点「应用到系统」→ 使用与本面板相同的审核与保存（原 → 新 · 原因），该批次可在「历史 / 撤销」中撤销。"],
+      },
+      {
         title: ["กรอกไฟล์ให้ถูก", "Fill the file correctly", "正确填写文件"],
         body: ["• กรอกเฉพาะคอลัมน์ \"ต้นทุนใหม่ (ไม่รวม VAT)\" เป็นตัวเลขต่อชิ้น เช่น 12500\n• ไม่ต้องแก้คอลัมน์ \"ต้นทุนปัจจุบัน\" — ระบบไม่อ่านคอลัมน์นี้\n• แถวที่ไม่ต้องการเปลี่ยน ปล่อยว่างไว้ — ระบบข้ามให้\n• อย่าเปลี่ยน SKU ในไฟล์", "• Fill only \"New cost (ex VAT)\" with a per-unit number, e.g. 12500.\n• Don't edit \"Current cost\" — it isn't read.\n• Leave rows you don't want changed blank — they're skipped.\n• Don't change SKUs in the file.", "• 只填「新成本（不含税）」，每件数字，如 12500。\n• 不要修改「当前成本」— 系统不读取此列。\n• 不想改的行留空 — 系统会跳过。\n• 不要改动文件中的 SKU。"],
         tip: ["ผิดบ่อยที่สุด: ใส่ราคารวม VAT หรือใส่ราคาขายแทนต้นทุน → กำไรในรายงานจะต่ำ/สูงผิดจริง", "Most common mistake: entering a VAT-inclusive price or the selling price instead of cost → reported profit becomes wrong.", "最常见错误：填了含税价或售价而非成本 → 报表毛利失真。"],

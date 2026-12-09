@@ -18,7 +18,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { SheetDataError, sanitizeWorkbook } from "@/lib/sheets/model";
 import { integrate, isStructural, sanitizeOp, stableJson, type LogEntry, type Op } from "@/lib/sheets/collab-ops";
-import { parseBinding, templateById, templateGuard, templateKeys, validateAgainstTemplate } from "@/lib/sheets/templates";
+import { parseBinding, resolveTemplate, templateGuard, templateKeys, validateAgainstTemplate } from "@/lib/sheets/templates";
 import { asWorkbook, collabCommit, collabCtx, loadRow, needAccess, peerColor, pingRealtime, type CollabCtx } from "@/lib/server/sheet-collab";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
     const acc = needAccess(c, row, "view");
     if (kind === "state") return reply({ data: row.data, seq: Number(row.op_seq), version: row.version, template: parseBinding(row.template), access: acc, can_ai: c.can.ai });
     if (kind === "validate") {
-      const b = parseBinding(row.template), t = b ? templateById(b.id) : null;
+      const b = parseBinding(row.template), t = resolveTemplate(b);
       if (!b || !t) return reply({ template: null, issues: [] });
       const wb = asWorkbook(row.data);
       const keys = templateKeys(wb, t, b), found = new Set<string>();
@@ -109,8 +109,9 @@ export async function POST(req: NextRequest) {
         await sb.from("app_sheet_events").insert({ sheet_id: row.id, kind: "edited", actor_key: c.key, actor_name: c.name, detail: { template: null } });
         return reply({ ok: true, template: null });
       }
-      const bind = parseBinding(b.template), t = bind ? templateById(bind.id) : null;
+      const bind = parseBinding(b.template), t = resolveTemplate(bind);
       if (!bind || !t) throw new PosError("แม่แบบไม่ถูกต้อง");
+      if (!c.templates.includes(t.id)) throw new PosError(`ไม่มีสิทธิ์ใช้แม่แบบ "${t.th}"`, 403);
       const v = validateAgainstTemplate(asWorkbook(row.data), t, bind);
       if (!v.structureOk) return reply({ error: "หัวตารางไม่ตรงแม่แบบ — สร้างจากแม่แบบหรือแก้หัวตารางก่อนผูก", issues: v.issues.slice(0, 50) }, 422);
       await sb.from("app_sheets").update({ template: bind }).eq("id", row.id);
@@ -141,7 +142,7 @@ export async function POST(req: NextRequest) {
       if (baseSeq > Number(row.op_seq)) return reply({ error: "ข้อมูลในเครื่องไม่ตรงกับเซิร์ฟเวอร์ — โหลดใหม่", resync: true }, 409);
       const conc = await entriesSince(sb, row.id, baseSeq, 5000);
       if (conc.truncated) return reply({ error: "ออฟไลน์นานเกินไป — โหลดไฟล์ใหม่แล้วส่งการแก้อีกครั้ง", resync: true }, 409);
-      const bind = parseBinding(row.template), tpl = bind ? templateById(bind.id) : null;
+      const bind = parseBinding(row.template), tpl = resolveTemplate(bind);
       const r = integrate(asWorkbook(row.data), conc.entries, ops, tpl && bind ? templateGuard(tpl, bind) : undefined);
       if (!r.applied.length) return reply({ noop: true, seq: Number(row.op_seq), version: row.version, entries: conc.entries, conflicts: r.conflicts });
       const { wb, cells } = sanitizeWorkbook(r.wb);

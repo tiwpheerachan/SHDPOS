@@ -115,6 +115,8 @@ export const HEADERS: [ColKey, RegExp][] = [
   ["rounding", /ปัดเศษ|rounding|取整/i],
   ["name", /^(ชื่อสินค้า|ชื่อ|product|name|สินค้า|商品名称)$/i],
 ];
+/** หัวคอลัมน์ไทยมาตรฐานของเทมเพลตราคา (ใช้สร้างตาราง → detectHeader จับได้แน่นอน · หน้านำเข้า/ชีตแม่แบบ/พรีวิวใช้ร่วมกัน) */
+export const MAP_HEAD: Record<ColKey, string> = { sku: "SKU", name: "ชื่อสินค้า", new_list: "ราคาหลักใหม่", special: "ราคาพิเศษ / ส่วนลด", start: "เริ่ม", end: "ถึง", branches: "สาขา", type: "ประเภทราคา", promo: "ชื่อโปร", rounding: "ปัดเศษ" };
 /** หาแถวหัวตาราง (ภายใน 15 แถวแรก) แล้วจับคอลัมน์ */
 export function detectHeader(rows: unknown[][]): { row: number; map: Partial<Record<ColKey, number>>; percentHint: boolean } | null {
   for (let r = 0; r < Math.min(rows.length, 15); r++) {

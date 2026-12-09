@@ -19,6 +19,7 @@ import { processSaleOutbox, patchSaleSerials, followUpSales, resubmitFailedSale 
 import { owReconcileBranch } from "@/lib/server/ow-reconcile";
 import { syncSaleIssues } from "@/lib/server/ow-issues";
 import { OwTransferError } from "@/lib/server/ow-transfers";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ async function ctx(req: NextRequest) {
 }
 const fail = (e: unknown) => reply({ error: e instanceof Error ? e.message : "ทำรายการไม่สำเร็จ" }, e instanceof PosError ? e.status : 503);
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     await ctx(req);
     const sb = supabaseAdmin(), source = owConfig().source;
@@ -133,3 +134,6 @@ export async function POST(req: NextRequest) {
     }
   } catch (e) { return fail(e); }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

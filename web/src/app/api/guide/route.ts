@@ -26,6 +26,7 @@ import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
 import { exerciseById, pxKey } from "@/lib/guide/practice/registry";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const dynamic = "force-dynamic";
 const reply = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store" } });
@@ -46,7 +47,7 @@ async function ctx(req: NextRequest) {
   return { profile, authz, me, sb, scope } as const;
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const c = await ctx(req); if ("err" in c) return c.err;
     const { sb, me, authz, scope } = c;
@@ -390,3 +391,5 @@ export async function POST(req: NextRequest) {
   } catch (e) { return reply({ error: e instanceof Error ? e.message : String(e) }, 500); }
 }
 
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

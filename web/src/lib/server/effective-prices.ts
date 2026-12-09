@@ -6,13 +6,16 @@ export type EffectivePrice = { product_id: string; list_price: number; price: nu
 
 // PostgREST คืนผลได้สูงสุด 1,000 แถวต่อครั้ง (max-rows) → ดึงทีละหน้า/ทีละชุดจนครบ (เดิมสินค้าเกิน 1,000 ตัวไม่ได้ราคาโปร)
 const PAGE = 1000;
-export async function effectivePrices(sb: SupabaseClient, branchId: string, ids: string[] | null, at?: string): Promise<Map<string, EffectivePrice>> {
+/** opts.onlyRules = คืนเฉพาะสินค้าที่มีกฎราคาช่วงเวลามีผล (rule_id ไม่ว่าง) — กรองในฐานข้อมูล ไม่ต้องไล่ทุกหน้าของสินค้าทั้งหมด */
+export async function effectivePrices(sb: SupabaseClient, branchId: string, ids: string[] | null, at?: string, opts: { onlyRules?: boolean } = {}): Promise<Map<string, EffectivePrice>> {
   const out = new Map<string, EffectivePrice>();
   const t = at ?? new Date().toISOString();
   const put = (rows: EffectivePrice[] | null) => { for (const r of rows ?? []) out.set(r.product_id, { ...r, price: Number(r.price), list_price: Number(r.list_price) }); };
   if (ids === null) {
     for (let from = 0; from < 200_000; from += PAGE) {
-      const { data, error } = await sb.rpc("pos_effective_prices", { p_branch: branchId, p_ids: null, p_at: t }).order("product_id").range(from, from + PAGE - 1);
+      let q = sb.rpc("pos_effective_prices", { p_branch: branchId, p_ids: null, p_at: t });
+      if (opts.onlyRules) q = q.not("rule_id", "is", null);
+      const { data, error } = await q.order("product_id").range(from, from + PAGE - 1);
       if (error) throw new Error("อ่านราคาขายไม่สำเร็จ");
       put(data as EffectivePrice[]);
       if (!data || data.length < PAGE) break;

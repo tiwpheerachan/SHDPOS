@@ -5,12 +5,15 @@ import { useEffect, useState } from "react";
 import { isLiveMode } from "@/lib/supabase/client";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
+import { pollWhileVisible } from "@/lib/poll";
 
 export type OwSaleStatus = { event_id?: string; state: string; reason: string | null; ow_status: string | null; sale_no: string | null; jst_order_no: string | null; sent_at: string | null };
 
+const OW_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** ดึงสถานะคลังกลางของบิลหลายใบในครั้งเดียว (รีเฟรชทุก 30 วิ) */
 export function useOwSaleStatus(clientUuids: (string | null | undefined)[], intervalMs = 30_000, nonce = 0) {
-  const key = [...new Set(clientUuids.filter((x): x is string => !!x))].sort().join(",");
+  // เฉพาะ UUID (บิล POS) — บิลระบบเดิม (lark:…) ไม่มีสถานะคลังกลาง เซิร์ฟเวอร์ก็ตัดทิ้งอยู่แล้ว → ไม่ต้องยิงคำขอ
+  const key = [...new Set(clientUuids.filter((x): x is string => !!x && OW_UUID.test(x)))].sort().join(",");
   const [map, setMap] = useState<Record<string, OwSaleStatus>>({});
   useEffect(() => {
     if (!isLiveMode() || !key) return;
@@ -28,8 +31,8 @@ export function useOwSaleStatus(clientUuids: (string | null | undefined)[], inte
       } catch { /* ออฟไลน์: คงค่าเดิม */ }
     };
     void load();
-    const t = setInterval(() => void load(), intervalMs);
-    return () => { alive = false; clearInterval(t); };
+    const stopPoll = pollWhileVisible(load, intervalMs);
+    return () => { alive = false; stopPoll(); };
   }, [key, intervalMs, nonce]);
   return map;
 }

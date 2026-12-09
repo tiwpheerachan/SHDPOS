@@ -15,6 +15,11 @@
 //     "share"     id, visibility, share_mode, shared_with[], shared_groups[]   (เจ้าของ + sheet.share) → audit_logs
 //     "event"     id, kind: "applied"|"downloaded", detail   (applied ต้องมี sheet.apply) → audit_logs เมื่อ applied
 //   สิทธิ์: sheet.use ทุกคำสั่ง · ไม่เขียนตารางสินค้า/ราคาเอง — "นำไปใช้กับระบบ" เรียกเส้นทางเดิม (/api/admin/pricing, /api/admin/costs) จากหน้าเว็บ
+//   ── แม่แบบ (0148) ──
+//   GET  ?kind=template_sources&template=  → แหล่งข้อมูลตั้งต้น (รอบนับ/แคมเปญ/แบรนด์) ตามสิทธิ์
+//   POST "create_from_template"  template, prefill{mode,...}, title?, lang?  → สร้าง + ผูกแม่แบบในครั้งเดียว (เซิร์ฟเวอร์เติมข้อมูลเอง · ตรวจสิทธิ์/แบรนด์)
+//        "sku_check"             id, skus[]  → SKU ที่ไม่พบในระบบ (ตรวจทานชีตแม่แบบ)
+//   รายการ (?kind=list) ส่ง template ของแต่ละไฟล์ + templates = แม่แบบที่ฉันสร้างได้
 //   ── ประวัติละเอียด + ย้อน (0147) — ส่วนต่างคำนวณที่เซิร์ฟเวอร์ทุกครั้งที่บันทึก (ตัวแก้ส่งข้อมูลเหมือนเดิม) ──
 //   GET  ?kind=history&id=[&person=&sheet=&q=&from=&to=]  → เวอร์ชัน (ใคร/เมื่อไร/กี่ช่อง) + กิจกรรมอื่น + สิทธิ์   (sheet.history + แก้ไฟล์นี้ได้)
 //   GET  ?kind=changes&id=&version=                      → รายช่องของเวอร์ชันนั้น เดิม → ใหม่ (+ ถูกแก้ต่อภายหลังไหม)
@@ -36,7 +41,8 @@ import { searchDirectory } from "@/lib/sso/central";
 import { SheetDataError, sanitizeWorkbook, sheetFromTable, LIMITS } from "@/lib/sheets/model";
 import { access, canHistory, canRevert } from "@/lib/sheets/access";
 import { applyPatch, diffWorkbooks, revertCells, revertVersion, SNAPSHOT_EVERY, type AnyCell, type AnyWb, type Conflict, type RevertMode, type VersionReason, type WbPatch } from "@/lib/sheets/history";
-import { parseBinding, templateById, validateAgainstTemplate } from "@/lib/sheets/templates";
+import { newBinding, parseBinding, resolveTemplate, templateSheetWithRows, validateAgainstTemplate } from "@/lib/sheets/templates";
+import { allowedTemplates, requireTemplate, templateRows, templateSources, type Who } from "@/lib/server/sheet-templates";
 import type { Workbook } from "@/lib/sheets/model";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -46,10 +52,10 @@ const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers
 const fail = (e: unknown) => reply({ error: e instanceof Error ? e.message : "ทำรายการไม่สำเร็จ" }, e instanceof PosError ? e.status : e instanceof SheetDataError ? 400 : 503);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_LIST = 2500;
-const LIST_COLS = "id,title,owner_key,owner_name,source,visibility,share_mode,shared_with,shared_groups,cell_count,version,created_at,updated_at,updated_by_name";
+const LIST_COLS = "id,title,owner_key,owner_name,source,visibility,share_mode,shared_with,shared_groups,cell_count,version,created_at,updated_at,updated_by_name,template";
 
-type Ctx = { key: string; name: string; email: string; actor: string | null; groups: string[]; can: { share: boolean; apply: boolean; history: boolean; revert: boolean; revertDenied: boolean; priceRevert: boolean; costRevert: boolean } };
-type Row = { id: string; title: string; owner_key: string; owner_name: string | null; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; shared_with: string[]; shared_groups: string[]; cell_count: number; version: number; created_at: string; updated_at: string; updated_by_name: string | null; data?: unknown; deleted_at?: string | null };
+type Ctx = { key: string; name: string; email: string; actor: string | null; groups: string[]; who: Who; can: { share: boolean; apply: boolean; history: boolean; revert: boolean; revertDenied: boolean; priceRevert: boolean; costRevert: boolean } };
+type Row = { id: string; title: string; owner_key: string; owner_name: string | null; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; shared_with: string[]; shared_groups: string[]; cell_count: number; version: number; created_at: string; updated_at: string; updated_by_name: string | null; template?: unknown; data?: unknown; deleted_at?: string | null };
 
 async function ctx(req: NextRequest, sb: SupabaseClient): Promise<Ctx> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -60,7 +66,7 @@ async function ctx(req: NextRequest, sb: SupabaseClient): Promise<Ctx> {
   if (!me) throw new PosError("ไม่พบตัวตนผู้ใช้", 401);
   const g = await sb.from("guide_group_members").select("group_id").eq("person_key", me.key);
   return {
-    key: me.key, name: me.name, email: profile.email, actor: authz.employee_id ?? null, groups: (g.data ?? []).map((x) => x.group_id as string),
+    key: me.key, name: me.name, email: profile.email, actor: authz.employee_id ?? null, groups: (g.data ?? []).map((x) => x.group_id as string), who: { email: profile.email, authz },
     can: {
       share: hasPerm(profile.email, authz, "sheet.share"), apply: hasPerm(profile.email, authz, "sheet.apply"),
       history: hasPerm(profile.email, authz, "sheet.history"), revert: hasPerm(profile.email, authz, "sheet.revert"),
@@ -154,7 +160,7 @@ async function logApply(sb: SupabaseClient, c: Ctx, row: Row, detail: Record<str
 /** ไฟล์ที่ผูกแม่แบบ (0148 app_sheets.template) — บันทึกทั้งไฟล์ต้องไม่ทำให้โครงสร้างพัง หรือเพิ่มช่องผิดใหม่ (ผิดเดิมที่มีอยู่แล้วยังบันทึกได้) */
 async function enforceTemplate(sb: SupabaseClient, row: Row, wb: Workbook) {
   const t0 = await sb.from("app_sheets").select("template").eq("id", row.id).maybeSingle();
-  const bind = parseBinding(t0.data?.template), tpl = bind ? templateById(bind.id) : null;
+  const bind = parseBinding(t0.data?.template), tpl = resolveTemplate(bind);
   if (!bind || !tpl) return;
   const now = validateAgainstTemplate(wb, tpl, bind);
   if (!now.structureOk) throw new PosError("ไฟล์นี้ผูกแม่แบบ — หัวตาราง/ชีตแม่แบบเปลี่ยนไม่ได้", 422);
@@ -186,6 +192,10 @@ export async function GET(req: NextRequest) {
         else items.set(key, { key, name: d.name || key, email: d.email, avatar: d.avatar_url ?? null, title: d.job_title ?? null, branch: "", in_app: people.some((p) => p.key === key) });
       }
       return reply({ items: [...items.values()].slice(0, 30) });
+    }
+    if (kind === "template_sources") {
+      const t = requireTemplate(c.who, sp.get("template"));
+      return reply(await templateSources(sb, c.who, t));
     }
     if (kind === "groups") {
       const r = await sb.from("guide_groups").select("id,name").eq("active", true).order("name").limit(500);
@@ -303,7 +313,7 @@ export async function GET(req: NextRequest) {
     let list = [...seen.values()].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
     const q = (sp.get("q") ?? "").trim().toLowerCase();
     if (q) list = list.filter((x) => `${x.title} ${x.owner_name ?? ""} ${x.source ?? ""}`.toLowerCase().includes(q));
-    return reply({ items: list.map((x) => publicRow(x, c)), me: c.key, can: c.can, limits: LIMITS });
+    return reply({ items: list.map((x) => publicRow(x, c)), me: c.key, can: c.can, templates: allowedTemplates(c.who), limits: LIMITS });
   } catch (e) { return fail(e); }
 }
 
@@ -331,6 +341,24 @@ export async function POST(req: NextRequest) {
       await event(sb, c, ins.data.id, b.imported ? "imported" : "created", { source: b.source ?? null, sheets: wb.sheets.length, cells, rows: Array.isArray(b.rows) ? (b.rows as unknown[]).length : undefined });
       await sb.from("app_sheet_versions").insert({ sheet_id: ins.data.id, version: ins.data.version, data: wb, reason: b.imported ? "import" : "create", detail: { source: b.source ?? null }, cells_changed: cells, saved_by: c.key, saved_by_name: c.name });
       return reply({ id: ins.data.id, version: ins.data.version });
+    }
+
+    if (b.action === "create_from_template") {
+      const t = requireTemplate(c.who, b.template);
+      const lang = b.lang === "en" || b.lang === "zh" ? b.lang : "th";
+      const prefill = b.prefill && typeof b.prefill === "object" ? (b.prefill as Record<string, unknown>) : { mode: "blank" };
+      const { rows, title: auto } = await templateRows(sb, c.who, t, prefill, lang);
+      const built = templateSheetWithRows(t, rows, lang);
+      const { wb, cells } = sanitizeWorkbook({ sheets: [built.sheet] });
+      const title = cleanTitle(b.title || `${auto ?? t[lang]} · ${lang === "th" ? "แม่แบบ" : lang === "zh" ? "模板" : "template"}`);
+      const src = { run_id: typeof prefill.run_id === "string" ? prefill.run_id : undefined, campaign_id: typeof prefill.campaign_id === "string" ? prefill.campaign_id : undefined };
+      const binding = newBinding(t, wb.sheets[0].name, src.run_id || src.campaign_id ? src : undefined);
+      const ins = await sb.from("app_sheets").insert({ title, owner_key: c.key, owner_email: c.email || null, owner_name: c.name, data: wb, source: b.source ? String(b.source).slice(0, 300) : "/admin/sheets", cell_count: cells, updated_by: c.key, updated_by_name: c.name, template: binding }).select("id,version").single();
+      if (ins.error) throw Error(ins.error.message);
+      const detail = { template: t.id, prefill: String(prefill.mode ?? "blank"), rows: built.rows, truncated: built.truncated || undefined, run_id: prefill.run_id ?? undefined, campaign_id: prefill.campaign_id ?? undefined };
+      await event(sb, c, ins.data.id, "created", detail);
+      await sb.from("app_sheet_versions").insert({ sheet_id: ins.data.id, version: ins.data.version, data: wb, reason: "create", detail, cells_changed: cells, saved_by: c.key, saved_by_name: c.name });
+      return reply({ id: ins.data.id, version: ins.data.version, rows: built.rows, truncated: built.truncated });
     }
 
     const row = await load(sb, String(b.id ?? ""));
@@ -363,6 +391,19 @@ export async function POST(req: NextRequest) {
       const last = await sb.from("app_sheet_events").select("created_at").eq("sheet_id", row.id).eq("kind", "edited").eq("actor_key", c.key).order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (!last.data || Date.now() - new Date(last.data.created_at as string).getTime() > 10 * 60_000) await event(sb, c, row.id, "edited", { cells, sheets: wb.sheets.length });
       return reply({ version: up.version, saved_at: now });
+    }
+    if (b.action === "sku_check") {
+      // ตรวจทานชีตแม่แบบ: SKU ไหนไม่มีในระบบ (คืนเฉพาะ SKU ที่ไม่พบ — ไม่ส่งข้อมูลสินค้า)
+      const skus = Array.isArray(b.skus) ? [...new Set((b.skus as unknown[]).map((x) => String(x ?? "").trim()).filter((x) => x && x.length <= 80))].slice(0, 20_000) : [];
+      // SKU ยาว/มีช่องว่าง → ตัวกรอง in() ยาวเกิน URL · อ่านรหัสสินค้าทั้งหมดทีละ 1,000 แล้วเทียบในหน่วยความจำ (ไม่สนตัวพิมพ์)
+      const found = new Set<string>();
+      if (skus.length) for (let f = 0; f < 200_000; f += 1000) {
+        const r = await sb.from("products").select("sku").order("sku").range(f, f + 999);
+        if (r.error) throw Error(r.error.message);
+        for (const x of r.data ?? []) found.add(String(x.sku).toUpperCase());
+        if ((r.data ?? []).length < 1000) break;
+      }
+      return reply({ unknown: skus.filter((x) => !found.has(x.toUpperCase())) });
     }
     if (b.action === "rename") {
       if (!owner) throw new PosError("เปลี่ยนชื่อได้เฉพาะเจ้าของไฟล์", 403);

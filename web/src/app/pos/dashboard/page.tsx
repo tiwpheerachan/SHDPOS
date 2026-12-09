@@ -19,6 +19,7 @@ import { Columns, Donut, RadialGauge, Sparkline } from "@/components/charts";
 import { summarize, hourlySeries, topProducts, paymentMix, byEmployee } from "@/lib/analytics";
 import { formatTHB, formatCompact, formatInt } from "@/lib/money";
 import { can } from "@/lib/permissions";
+import { pollWhileVisible } from "@/lib/poll";
 
 type Range = "today" | "yesterday" | "7d" | "mtd";
 const REFRESH_MS = 45000;
@@ -72,8 +73,7 @@ export default function PosDashboard() {
 
   useEffect(() => {
     void reload();
-    const id = setInterval(() => void reload(), REFRESH_MS);
-    return () => clearInterval(id);
+    return pollWhileVisible(reload, REFRESH_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branchId]);
 

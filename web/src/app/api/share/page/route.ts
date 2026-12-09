@@ -15,13 +15,14 @@ import { visibleBrandIds } from "@/lib/sso/scope";
 import { effectivePrices } from "@/lib/server/effective-prices";
 import { stockReport } from "@/lib/server/stock-trace";
 import { visibleBranchIds as visibleBranchIdsScope } from "@/lib/sso/scope";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   const sb = supabaseAdmin();
   const part = req.nextUrl.searchParams.get("part");
   const o = await openShareLink(sb, req.nextUrl.searchParams.get("token") ?? "", "page_view", !part);
@@ -131,3 +132,6 @@ export async function GET(req: NextRequest) {
     return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503);
   }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

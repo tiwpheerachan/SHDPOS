@@ -11,13 +11,14 @@ import { hasPerm } from "@/lib/sso/guard";
 import { PosError } from "@/lib/server/pos-context";
 import { COUNTED_SALE_STATUSES } from "@/lib/sales-basis";
 import { aclFor, aclOk } from "@/lib/sso/access";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const dynamic = "force-dynamic";
 const MAX_ORDERS = 20000;
 const PAGE = 1000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const c = await workContext(req);
     if (!["pos.sell", "report.employee_perf", "finance.view"].some((p) => hasPerm(c.profile.email, c.authz, p as never)))
@@ -139,3 +140,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "อ่านไม่สำเร็จ" }, { status: e instanceof PosError ? e.status : 503 });
   }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

@@ -3,7 +3,7 @@
 //   หลักฐานจากกฎตายตัว (สมุดสต๊อก · ใบโอน · ขายรอออกบิล · รอลูกค้ารับ · SN · คลังกลาง · ผลนับครั้งก่อน) + สรุป/จัดอันดับจาก AI (ถ้ามีคีย์)
 import { AlertTriangle, ExternalLink, RefreshCw } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
-import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
+import { VoicePoweredOrb } from "@/components/ui/voice-orb-lazy"; // โหลด WebGL ทีหลัง
 import { OrderTraceButton } from "@/components/order-trace";
 import type { CountAi, Evidence, Severity, T3 } from "@/lib/server/count-ai";
 import { useCountText } from "./count-shared";

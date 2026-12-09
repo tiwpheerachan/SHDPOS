@@ -25,7 +25,7 @@ import { Clock } from "@/components/clock";
 import { ScopeTopbar } from "@/components/admin/scope-topbar";
 import { OnlinePresence, PagePeers, PresenceBeacon } from "@/components/admin/online-presence";
 import { WorkspaceTabs } from "@/components/admin/workspace-tabs";
-import { GuideButton } from "@/components/guide/guide";
+import { GuideButton } from "@/components/guide/lazy";
 import { WorkNotifications } from "@/components/work/notifications";
 import { BrandReveal } from "@/components/brand-reveal";
 

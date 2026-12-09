@@ -4,11 +4,12 @@
 //   ไฟล์ของฉัน + ที่แชร์ให้ · นำเข้าไฟล์ (ลากวาง .xlsx/.xls/.csv หลายไฟล์) · สร้างชีตใหม่ · เลือกหลายไฟล์ ดาวน์โหลด/ลบ
 //   คอลัมน์ "กำลังเปิดอยู่" = ใครอยู่ในชีตนั้นตอนนี้ (/api/admin/sheets?kind=presence · ทุก 15 วิ ขณะเห็นหน้า)
 //   แชร์รายไฟล์ = กล่องแชร์เดิมของชีต (เจ้าของ + sheet.share) · แชร์/ดาวน์โหลดรายการทั้งหน้า = ExportShareBar
+//   สร้างจากแม่แบบ (TemplatePicker) — เฉพาะแม่แบบที่มีสิทธิ์ (templates จาก ?kind=list) · คอลัมน์ "แม่แบบ" = ไฟล์ผูกแม่แบบไหน
 //   สิทธิ์ sheet.use (เมนู + API)
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileSpreadsheet, FilePlus2, Upload, Search, Users, Lock, Eye, MoreHorizontal, Copy, Trash2, Pencil, Loader2, CloudOff, UserCheck, Download, Share2, PanelTop, ExternalLink, X, FilterX } from "lucide-react";
+import { FileSpreadsheet, FilePlus2, LayoutTemplate, Upload, Search, Users, Lock, Eye, MoreHorizontal, Copy, Trash2, Pencil, Loader2, CloudOff, UserCheck, Download, Share2, PanelTop, ExternalLink, X, FilterX } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, EmptyState, Segmented } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
@@ -16,6 +17,8 @@ import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActi
 import { ExportShareBar } from "@/components/admin/export-share";
 import { PeerStack, type Peer } from "@/components/admin/online-presence";
 import { ShareDialog, type ShareState } from "@/components/sheets/share-dialog";
+import { TemplatePicker } from "@/components/sheets/template-picker";
+import { templateById } from "@/lib/sheets/templates";
 import { importFile, exportXlsx, saveBlob, safeFileName } from "@/lib/sheets/io";
 import type { Workbook } from "@/lib/sheets/model";
 import { useWorkspaceTabs } from "@/lib/store/workspace-tabs";
@@ -23,7 +26,7 @@ import { stampFilename, type ExcelCol } from "@/lib/export";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
 
-type Item = { id: string; title: string; owner_key: string; owner_name: string | null; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; cell_count: number; version: number; updated_at: string; updated_by_name: string | null; mine: boolean; access: "view" | "edit"; shared_count: number };
+type Item = { id: string; title: string; owner_key: string; owner_name: string | null; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; cell_count: number; version: number; updated_at: string; updated_by_name: string | null; template: { id: string; sheet: string } | null; mine: boolean; access: "view" | "edit"; shared_count: number };
 type Col = { key: string; label: string; type: ColType; w: number; right?: boolean };
 const POLL_MS = 15_000;
 
@@ -35,6 +38,7 @@ export default function SheetsPage() {
   const openTab = useWorkspaceTabs((s) => s.open);
   const [items, setItems] = useState<Item[] | null>(null), [err, setErr] = useState("");
   const [canShare, setCanShare] = useState(false);
+  const [tplAllowed, setTplAllowed] = useState<string[]>([]), [tplOpen, setTplOpen] = useState(false);
   const [q, setQ] = useState(""), [scope, setScope] = useState<"all" | "mine" | "shared">("all");
   const [busy, setBusy] = useState<string | null>(null), [drag, setDrag] = useState(false);
   const [ctx, setCtx] = useState<{ x: number; y: number; it: Item } | null>(null);
@@ -51,7 +55,7 @@ export default function SheetsPage() {
 
   const load = useCallback(async () => {
     setErr("");
-    try { const r = await fetch("/api/admin/sheets?kind=list", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setItems(j.items); setCanShare(!!j.can?.share); }
+    try { const r = await fetch("/api/admin/sheets?kind=list", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setItems(j.items); setCanShare(!!j.can?.share); setTplAllowed(j.templates ?? []); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); setItems([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -136,13 +140,15 @@ export default function SheetsPage() {
   const COLS: Col[] = useMemo(() => [
     { key: "title", label: L("ชื่อไฟล์", "File name", "文件名"), type: "text", w: 250 },
     { key: "viewers", label: L("กำลังเปิดอยู่", "Open now", "正在查看"), type: "text", w: 112 },
+    { key: "template", label: L("แม่แบบ", "Template", "模板"), type: "text", w: 150 },
     { key: "source", label: L("ที่มา", "Source", "来源"), type: "text", w: 140 },
     { key: "owner", label: L("เจ้าของ", "Owner", "所有者"), type: "text", w: 120 },
     { key: "share", label: L("การแชร์", "Sharing", "共享"), type: "text", w: 132 },
     { key: "cells", label: L("ขนาด (ช่อง)", "Size (cells)", "大小（单元格）"), type: "number", w: 92, right: true },
     { key: "updated", label: L("แก้ล่าสุด", "Last edited", "最近编辑"), type: "date", w: 196 },
   ], [L]);
-  const text = (it: Item, k: string): string => k === "title" ? it.title : k === "source" ? it.source ?? "" : k === "owner" ? ownerLabel(it) : k === "share" ? shareLabel(it)
+  const tplName = (it: Item) => { const t = it.template ? templateById(it.template.id) : null; return t ? L(t.th, t.en, t.zh) : ""; };
+  const text = (it: Item, k: string): string => k === "title" ? it.title : k === "template" ? tplName(it) : k === "source" ? it.source ?? "" : k === "owner" ? ownerLabel(it) : k === "share" ? shareLabel(it)
     : k === "cells" ? String(it.cell_count) : k === "updated" ? it.updated_at.slice(0, 10) : k === "viewers" ? (viewers[it.id] ?? []).map((p) => p.name).join(", ") : "";
   const shownCols = COLS.filter((c) => !hidden.includes(c.key));
   const W = (c: Col) => widths[c.key] ?? c.w;
@@ -180,6 +186,7 @@ export default function SheetsPage() {
 
   const xcols: ExcelCol<Item>[] = [
     { key: "title", label: L("ชื่อไฟล์", "File name", "文件名") },
+    { key: "template", label: L("แม่แบบ", "Template", "模板"), map: tplName },
     { key: "source", label: L("ที่มา", "Source", "来源"), map: (r) => r.source ?? "" },
     { key: "owner", label: L("เจ้าของ", "Owner", "所有者"), map: (r) => r.owner_name ?? "" },
     { key: "share", label: L("การแชร์", "Sharing", "共享"), map: shareLabel },
@@ -207,6 +214,7 @@ export default function SheetsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <ExportShareBar size="sm" className="flex-wrap [&>button]:whitespace-nowrap" filename={stampFilename("sheets")} title={L("รายการชีตงาน", "Sheet list", "工作表列表")} columns={xcols} rows={rows} />
           <Button data-guide="sheet-import" variant="soft" loading={busy === "import"} onClick={() => fileRef.current?.click()}><Upload size={15} />{L("นำเข้าไฟล์", "Import file", "导入文件")}</Button>
+          <Button data-guide="sheet-template-new" variant="soft" onClick={() => setTplOpen(true)}><LayoutTemplate size={15} />{L("สร้างจากแม่แบบ", "New from template", "从模板创建")}</Button>
           <Button data-guide="sheet-new" variant="primary" loading={busy === "new"} onClick={() => void createBlank()}><FilePlus2 size={15} />{L("สร้างชีตใหม่", "New sheet", "新建工作表")}</Button>
         </div>
       </div>
@@ -279,6 +287,7 @@ export default function SheetsPage() {
                                 {it.access === "view" ? <span className="shrink-0 inline-flex items-center gap-0.5 h-[18px] px-1.5 rounded-full bg-warn/10 text-warn text-[10.5px]"><Eye size={10} />{L("ดูอย่างเดียว", "View only", "仅查看")}</span> : null}
                               </span>
                               : c.key === "viewers" ? (v.length ? <span className="inline-flex items-center gap-1.5"><PeerStack peers={v} max={3} size={22} />{v.length > 1 ? <span className="text-[11px] text-muted tnum">{v.length}</span> : <span className="text-[11px] text-muted truncate max-w-[60px]" translate="no">{v[0].name.split(/\s+/)[0]}</span>}</span> : <span className="text-muted/50">—</span>)
+                              : c.key === "template" ? (it.template ? <span data-guide="sheet-template-col" className={`inline-flex items-center gap-1 h-5 px-1.5 rounded-full text-[11px] max-w-full ${templateById(it.template.id)?.apply ? "bg-brand/10 text-brand" : "bg-warn/15 text-warn"}`} title={templateById(it.template.id)?.apply ? L("ผูกแม่แบบ — นำไปใช้กับระบบได้", "Template-bound — can apply", "已绑定模板 — 可应用") : L("ผูกแม่แบบ — ตรวจทานเท่านั้น", "Template-bound — review only", "已绑定模板 — 仅核对")}><Lock size={10} className="shrink-0" /><span className="truncate">{tplName(it)}</span></span> : <span className="text-muted/50">—</span>)
                               : c.key === "source" ? (it.source ? <span className="text-muted" translate="no">{it.source}</span> : <span className="text-muted/50">—</span>)
                               : c.key === "owner" ? <span translate="no" className={it.mine ? "font-medium" : ""}>{ownerLabel(it)}</span>
                               : c.key === "share" ? (it.visibility === "private" ? <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-surface2 text-muted text-[11px]"><Lock size={10} />{shareLabel(it)}</span>
@@ -300,6 +309,7 @@ export default function SheetsPage() {
           onSort={(d) => setColSort(d ? { key: col.key, dir: d } : null)} onFilter={(f) => setFilter(col.key, f)} onHide={() => setHidden((h) => [...h, col.key])}
           onAutoFit={() => setWidths((w) => ({ ...w, [col.key]: fitWidth(rows.map((r) => text(r, col.key)), col.label) }))} onClose={() => setMenu(null)} />); })() : null}
       {ctx ? <ContextMenu x={ctx.x} y={ctx.y} items={actions(ctx.it)} onClose={() => setCtx(null)} /> : null}
+      {tplOpen ? <TemplatePicker allowed={items == null ? null : tplAllowed} onClose={() => setTplOpen(false)} onCreated={(id) => { setTplOpen(false); router.push(`/admin/sheets/${id}`); }} /> : null}
       {share ? <ShareDialog sheetId={share.id} initial={share.initial} onClose={() => setShare(null)} onSaved={() => { toast.push({ tone: "ok", title: L("บันทึกการแชร์แล้ว", "Sharing saved", "共享已保存") }); void load(); }} /> : null}
     </div>
   );

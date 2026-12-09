@@ -49,11 +49,24 @@ export function useMoveTypes() {
 const card = "rounded-2xl border border-line bg-surface";
 const fmtDay = (d: string, th: boolean) => new Date(d + "T00:00:00").toLocaleDateString(th ? "th-TH" : "en-GB", { day: "numeric", month: "short" });
 
+// คำขอ GET เดียวกัน (url + รอบรีเฟรช) ภายใน 5 วิ ใช้ผลเดียวกัน — แท็บภาพรวมกับภาพนิ่งสำหรับแชร์เคยยิง overview ซ้ำ 2 ครั้ง
+const RECENT = new Map<string, { at: number; p: Promise<unknown> }>();
+function getJsonShared(url: string, tick: number): Promise<unknown> {
+  const key = `${url}#${tick}`, now = Date.now();
+  for (const [k, v] of RECENT) if (now - v.at > 5000) RECENT.delete(k);
+  const hit = RECENT.get(key);
+  if (hit) return hit.p;
+  const p = fetch(url, { cache: "no-store" }).then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error || r.statusText); return j; });
+  RECENT.set(key, { at: now, p });
+  p.catch(() => RECENT.delete(key));
+  return p;
+}
+
 function useJson<T>(url: string | null, tick: number) {
   const [d, setD] = useState<T | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!url) return; let alive = true; setBusy(true); setErr("");
-    void fetch(url, { cache: "no-store" }).then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error || r.statusText); if (alive) setD(j); })
+    void getJsonShared(url, tick).then((j) => { if (alive) setD(j as T); })
       .catch((e) => alive && setErr(e instanceof Error ? e.message : String(e))).finally(() => alive && setBusy(false));
     return () => { alive = false; };
   }, [url, tick]);
@@ -291,7 +304,8 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
   const snap = useRef<{ overview: unknown; branches: unknown } | null>(null);
   useEffect(() => {
     let alive = true; const q = `days=${days}${branch ? `&branch=${branch}` : ""}`;
-    void Promise.all([fetch(`/api/admin/stock-report?kind=overview&${q}`).then((r) => r.json()), fetch(`/api/admin/stock-report?kind=branches&${q}`).then((r) => r.json())])
+    // overview ใช้คำขอเดียวกับแท็บภาพรวม (getJsonShared) แล้วคัดลอกก่อนแก้ — ไม่กระทบข้อมูลที่แท็บแสดง
+    void Promise.all([getJsonShared(`/api/admin/stock-report?kind=overview&${q}`, tick).then((x) => JSON.parse(JSON.stringify(x)) as Record<string, unknown>), getJsonShared(`/api/admin/stock-report?kind=branches&${q}`, tick) as Promise<{ rows?: unknown[] }>])
       .then(([o, b]) => { if (!alive) return; const strip = (x: Record<string, unknown>) => { const { cost: _c, ...rest } = x; void _c; return rest; };
         const ov = strip(o); if (ov.kpi) (ov.kpi as Record<string, number>).value = 0;
         snap.current = { overview: ov, branches: { rows: ((b.rows ?? []) as Record<string, unknown>[]).filter((r) => !branch || r.id === branch).map((r) => ({ ...r, value: null })) } }; }).catch(() => {});

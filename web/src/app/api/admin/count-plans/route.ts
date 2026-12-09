@@ -31,6 +31,7 @@ import { owCentral } from "@/lib/server/count-central";
 import { analyzeCount, cachedCountAi } from "@/lib/server/count-ai";
 import { bkkToday, dayNum, dayStr, matchesDate, type SchedulePlan } from "@/lib/count-schedule";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { withCompression } from "@/lib/server/with-compression";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -138,7 +139,7 @@ async function regenerate(sb: SupabaseClient, plan: Record<string, unknown>, opt
 const isAutoSkip = (h: unknown[]) => h.some((e) => (e as Record<string, unknown>)?.event === AUTO_SKIP);
 
 // ── GET ──────────────────────────────────────────────────────────
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const c = await ctx(req);
     if (!c.can.plan && !c.can.approve) throw new PosError("ไม่มีสิทธิ์ดูตารางนับสต๊อก", 403);
@@ -349,3 +350,6 @@ export async function POST(req: NextRequest) {
     }
   } catch (e) { return fail(e); }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

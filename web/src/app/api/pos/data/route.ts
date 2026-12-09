@@ -13,6 +13,8 @@ import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { stripCustomerFields } from "@/lib/server/customer-anon";
 import type { PermissionKey } from "@/lib/permissions";
+import { compressedJson } from "@/lib/server/compressed-json";
+import { toColumnar } from "@/lib/catalog-wire";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,11 +47,36 @@ export async function POST(req: NextRequest) {
       const [brands, branches, terminals, employees] = await Promise.all([sb.from("brands").select("*"), sb.from("branches").select("*"), sb.from("terminals").select("*"), sb.from("pos_employees").select("*")]);
       // รายชื่อพนักงาน: เห็นทั้งหมดถ้าดูทั้งบริษัท ไม่งั้นเฉพาะคนในสาขาที่เห็น (+ตัวเอง)
       const emps = (employees.data ?? []).filter((e: Any) => vb === null || e.id === authz.employee_id || inScope(e.home_branch_id) || (e.branch_ids ?? []).some((b: string) => inScope(b)));
-      return reply({ brands: brands.data ?? [], branches: branches.data ?? [], terminals: terminals.data ?? [], employees: emps });
+      return compressedJson(req, { brands: brands.data ?? [], branches: branches.data ?? [], terminals: terminals.data ?? [], employees: emps });
     }
     case "catalog": {
       if (!any("pos.sell", "inventory.view", "product.view")) return reply({ error: "ไม่มีสิทธิ์ดูสินค้า" }, 403);
       const showCost = can("report.cost");
+      // แบบแบ่งหน้า (หน้าขายรุ่นใหม่): section=products ทีละ 1000 แถว (page) · section=meta = หมวด+สต๊อก
+      //   ข้อมูลแต่ละแถวเหมือนแบบเดิมทุกฟิลด์ แค่ส่งเป็นคอลัมน์ + บีบอัด · หน้าไหนพังลองใหม่เฉพาะหน้านั้นได้
+      if (a.section === "products") {
+        // page = หน้าที่ (0,1,2,…) เรียงตาม id เหมือนแบบเดิม · หน้า 0 ส่งจำนวนทั้งหมดมาด้วย → ไคลเอนต์ขอหน้าที่เหลือพร้อมกันได้
+        const page = Number(a.page ?? 0);
+        if (!Number.isInteger(page) || page < 0 || page > 1000) return reply({ error: "bad page" }, 400);
+        const r = await sb.from("products").select("*, product_barcodes(barcode)", page === 0 ? { count: "exact" } : undefined).order("id").range(page * 1000, page * 1000 + 999);
+        if (r.error) return reply({ error: r.error.message }, 500);
+        const rows = (r.data ?? []) as Any[];
+        if (!showCost) for (const x of rows) { x.cost = 0; if ("cost_price" in x) x.cost_price = 0; }
+        return compressedJson(req, { products: toColumnar(rows), page, page_size: 1000, total: page === 0 ? r.count ?? null : null });
+      }
+      if (a.section === "meta") {
+        const stock: Any[] = [];
+        for (let p = 0; ; p++) {
+          let q = sb.from("stock_levels").select("*").order("branch_id").order("product_id").range(p * 1000, p * 1000 + 999);
+          if (vb !== null) q = q.in("branch_id", vb.length ? vb : ["00000000-0000-0000-0000-000000000000"]);
+          const r = await q; if (r.error) return reply({ error: r.error.message }, 500);
+          stock.push(...(r.data ?? []));
+          if ((r.data ?? []).length < 1000) break;
+        }
+        const cats = await sb.from("categories").select("*");
+        if (cats.error) return reply({ error: cats.error.message }, 500);
+        return compressedJson(req, { categories: cats.data ?? [], stock: toColumnar(stock) });
+      }
       const products: Any[] = [];
       for (let p = 0; ; p++) {
         const r = await sb.from("products").select("*, product_barcodes(barcode)").order("id").range(p * 1000, p * 1000 + 999);
@@ -67,7 +94,7 @@ export async function POST(req: NextRequest) {
         if ((r.data ?? []).length < 1000) break;
       }
       const categories = (await sb.from("categories").select("*")).data ?? [];
-      return reply({ products, categories, stock });
+      return compressedJson(req, { products, categories, stock });
     }
     case "employee_self": {
       if (!authz.employee_id) return reply({ data: null });

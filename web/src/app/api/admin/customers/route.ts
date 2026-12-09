@@ -6,6 +6,7 @@ import { aclFor, aclOk, aclAny, aclAnd, aclBranches } from "@/lib/sso/access";
 import { stripCustomerFields } from "@/lib/server/customer-anon";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { visibleBranchIds } from "@/lib/sso/scope";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ interface OrderStat {
 // ---------------------------------------------------------------------
 // GET — รายชื่อ (ค้นหา/ล่าสุด) พร้อมสถิติ หรือ ?id= → โปรไฟล์ + ประวัติ
 // ---------------------------------------------------------------------
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   // อ่านข้อมูลลูกค้า: ต้องมี customer.view อย่างน้อยหนึ่งแบรนด์ — เห็นเฉพาะลูกค้า/บิลของแบรนด์×สาขาที่อนุญาต (lib/sso/access)
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
   if (!profile) return NextResponse.json({ error: "กรุณาเข้าสู่ระบบ" }, { status: 401 });
@@ -55,7 +56,7 @@ export async function GET(req: NextRequest) {
 
   // ---------- โปรไฟล์ลูกค้าคนเดียว + ประวัติทุกสาขา/แบรนด์ ----------
   if (id) {
-    const [{ data: customer, error: cErr }, { data: orders, error: oErr }, { data: ledger }, { data: tasks }, { data: branches }, { data: brands }, { data: wallets }] = await Promise.all([
+    const [{ data: customer, error: cErr }, { data: orders, error: oErr }, { data: ledger }, { data: tasks }, { data: branches }, { data: brands }, { data: wallets }, legacyResP] = await Promise.all([
       sb.from("customers").select("*").eq("id", id).maybeSingle(),
       sb
         .from("orders")
@@ -79,9 +80,10 @@ export async function GET(req: NextRequest) {
       sb.from("branches").select("id,name,name_th,brand_id,branch_type"),
       sb.from("brands").select("id,name,name_th"),
       sb.from("brand_wallets").select("brand_id,points,store_credit,tier").eq("customer_id", id),
+      // บิลจากระบบเดิม (Lark) ของลูกค้าคนนี้ — รวมในประวัติ/สถิติ/แยกแบรนด์-สาขา (ยิงพร้อมกับคำถามอื่น เดิมรอต่อท้าย)
+      sb.rpc("legacy_customer_bills", { p_customer: id }),
     ]);
-    // บิลจากระบบเดิม (Lark) ของลูกค้าคนนี้ — รวมในประวัติ/สถิติ/แยกแบรนด์-สาขา
-    const legacyRes = await sb.rpc("legacy_customer_bills", { p_customer: id });
+    const legacyRes = legacyResP;
     type LBill = { place_key: string | null; sale_date: string; bill_no: string; branch_id: string | null; place_name: string | null; ev: boolean; ret: boolean; total: number;
       items: { sku: string | null; name: string | null; qty: number; line_total: number; brand_id: string | null; product_id: string | null }[] };
     const legacyBills = ((legacyRes.data ?? []) as LBill[])
@@ -393,3 +395,6 @@ export async function POST(req: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true, balance: data });
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

@@ -1251,6 +1251,28 @@ export const BANK: QuizBank = {
   ],
   "ops-sheets": [
     {
+      q: ["พรีวิวชีตแม่แบบราคาแสดงแถวหนึ่งว่า \"ราคาพิเศษใหม่จะไม่มีผล — กฎเดิมมีลำดับเหนือกว่า\" และอีกแถวเตือนราคาหลัก 1,990 → 19,900 ควรทำอย่างไร", "The price-template preview says one row's \"new special price won't apply — an existing rule wins\" and warns another row's list price 1,990 → 19,900. What should you do?", "价格模板预览提示一行「新特价不会生效 — 原规则优先」，另一行标价 1,990 → 19,900 被警告。应该怎么做？"],
+      choices: [
+        ["กดนำไปใช้เลย เพราะเป็นแค่คำเตือน", "Apply right away — they're only warnings", "直接应用，只是警告"],
+        ["แก้ในชีต (ปรับวันเริ่ม/หยุดกฎเดิมที่หน้าตั้งราคา · แก้ 19,900 เป็น 1,990 หรือใช้คำแก้จาก AI ตรวจ) แล้วกดพรีวิวใหม่ก่อนนำไปใช้", "Fix it in the sheet (adjust the start date / pause the old rule in Pricing · correct 19,900 to 1,990 or accept the AI check's fix), then refresh the preview before applying", "在表格中修正（调整开始日期/在定价页暂停原规则 · 把 19,900 改为 1,990 或采用 AI 建议），重新预览后再应用"],
+        ["ลบไฟล์แล้วตั้งราคาทีละตัว", "Delete the file and set prices one by one", "删除文件逐个定价"],
+        ["เปิด 2 แท็บเทียบแล้วกดนำไปใช้จากแท็บหลังแก้", "Open the two tabs and apply from the After tab", "打开两个标签页并从修改后标签应用"],
+      ],
+      answer: 1,
+      explain: ["พรีวิวจำลองด้วยตัวคิดราคาเดียวกับหน้าร้าน — กฎที่เริ่มทีหลัง (ระดับ SKU) ชนะ ทำให้ราคาใหม่ไม่มีผล และ ×10 มักเป็นพิมพ์ศูนย์เกิน · แก้ชีตแล้วพรีวิวเดิมไม่สด ต้องพรีวิวใหม่ ปุ่มนำไปใช้จึงจะกดได้ (หน้าแท็บที่สองไว้ดูเทียบเท่านั้น)", "The preview uses the same price engine as the POS — a later-starting SKU rule wins so the new price wouldn't apply, and ×10 is usually an extra zero · editing makes the old preview stale; refresh it to re-enable Apply (the second-tab page is view-only).", "预览使用与门店相同的计价规则 — 较晚开始的 SKU 规则优先，新价格不会生效；×10 通常是多输了一个 0 · 修改后旧预览失效，需重新预览才能应用（第二个标签页仅供查看）。"],
+    },
+    {
+      q: ["คุณสร้างชีตจากแม่แบบ \"ผลนับสต๊อก\" โดยเลือกรอบนับของสาขา แล้วแก้ยอดนับในชีต ผลคืออะไร", "You create a sheet from the \"Stock count results\" template using a count run and edit counted quantities in it. What happens?", "您用盘点轮次从「盘点结果」模板创建工作表并修改实盘数量，结果如何？"],
+      choices: [
+        ["สต๊อกในระบบถูกปรับตามชีตทันที", "System stock is adjusted from the sheet immediately", "系统库存立即按表格调整"],
+        ["ชีตเป็นแบบตรวจทานเท่านั้น — ใช้ตรวจ/แชร์ ส่วนการปรับยอดจริงทำในหน้านับสต๊อก", "The sheet is review-only — use it to check/share; the real adjustment is done in the stock count page", "该表仅供核对 — 用于检查/共享，实际调整在盘点页完成"],
+        ["กด \"นำไปใช้กับระบบ\" แล้วเลือกแม่แบบต้นทุน", "Press \"Apply to system\" and choose the cost template", "点「应用到系统」并选择成本模板"],
+        ["ระบบลบรอบนับเดิมแล้วสร้างใหม่จากชีต", "The count run is replaced by the sheet", "系统删除原盘点轮次并按表格重建"],
+      ],
+      answer: 1,
+      explain: ["แม่แบบผลนับ/แคมเปญ/ข้อมูลสินค้ามีป้าย \"ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ\" — ปุ่มในชีตคือ \"ตรวจทาน\" (ตรวจชนิดข้อมูล ช่องที่ต้องกรอก SKU) ไม่มีการเขียนเข้าระบบ", "Count/campaign/product templates are marked \"Review only — not imported automatically\" — the sheet's button is \"Review\" (checks types, required cells, SKUs) and nothing is written to the system.", "盘点/活动/商品模板标有「仅供核对 — 暂不自动导入」— 表格中的按钮是「核对」（检查类型、必填项、SKU），不会写入系统。"],
+    },
+    {
       q: ["คุณกรองหน้ารายงานไว้เฉพาะสาขาเดียว และไม่มีสิทธิ์เห็นต้นทุน แล้วกด \"เปิดใน Excel ของแอป\" ชีตที่ได้จะมีข้อมูลอะไร", "You filtered a report to one branch and you can't see costs, then press \"Open in app Excel\". What does the new sheet contain?", "您把报表筛选为一个门店，且无权查看成本，然后点「在应用 Excel 中打开」。新工作表包含什么？"],
       choices: [
         ["ทุกสาขา รวมต้นทุน", "All branches, including costs", "所有门店，包括成本"],

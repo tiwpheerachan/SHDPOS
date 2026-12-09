@@ -2,10 +2,15 @@
 // =====================================================================
 // นำเข้าต้นทุนสินค้า — แผงขวา (ปรับกว้าง/เต็มจอได้)
 //   ① ดาวน์โหลดแม่แบบ (SKU · ชื่อ · แบรนด์ · คงเหลือ · ต้นทุนปัจจุบัน · ต้นทุนใหม่) ② อัปโหลด .xlsx/.csv (หาหัวคอลัมน์อัตโนมัติ)
+//   ①ข เปิดเป็นชีต (แม่แบบต้นทุน) — เซิร์ฟเวอร์เติม SKU/ต้นทุนปัจจุบันตามสิทธิ์รายแบรนด์ · แก้พร้อมทีม · "นำไปใช้กับระบบ" ใช้เส้นทางนำเข้าเดิม (มีเลขชุด ย้อนได้)
 //   ③ ตรวจก่อนบันทึก: เดิม → ใหม่ · % เปลี่ยน · เตือนเปลี่ยนแรง · SKU ไม่พบ · ค่าไม่ถูกต้อง ④ บันทึกพร้อมเหตุผล · ประวัติ + ย้อนกลับทั้งชุด
 // =====================================================================
 import { useEffect, useState } from "react";
-import { X, Upload, Download, Loader2, CheckCircle2, AlertTriangle, History, Undo2, Calculator } from "lucide-react";
+import { X, Upload, Download, Loader2, CheckCircle2, AlertTriangle, History, Undo2, Calculator, LayoutTemplate } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/store/session";
+import { can } from "@/lib/permissions";
+import { createFromTemplate } from "@/lib/sheets/template-client";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt, formatTHB } from "@/lib/money";
 import { useDrawerWidth } from "@/components/admin/drawer-resize";
@@ -33,6 +38,14 @@ function findCols(grid: string[][]) {
 export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onDone?: () => void }) {
   const { L, locale } = useI18n();
   const dw = useDrawerWidth("cost-import", 880, 520);
+  const router = useRouter();
+  const { employee } = useSession();
+  const canSheet = can(employee, "sheet.use");
+  const openSheet = async (scope: "stocked" | "all") => {
+    setBusy("sheet"); setErr("");
+    try { await createFromTemplate("cost", { mode: "current", scope }, { title: `${L("ต้นทุนสินค้า", "Product costs", "商品成本")} · ${scope === "all" ? L("ทั้งหมด", "all", "全部") : L("มีสต๊อก/เปิดขาย", "stocked", "有库存")} · ${new Date().toLocaleDateString(locale === "th" ? "th-TH" : "en-GB")}`, source: "/admin/inventory", lang: locale as "th", navigate: (h) => router.push(h) }); }
+    catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(""); }
+  };
   const [tab, setTab] = useState<"import" | "history">("import");
   const [busy, setBusy] = useState(""), [err, setErr] = useState(""), [msg, setMsg] = useState("");
   const [file, setFile] = useState(""), [pv, setPv] = useState<Preview | null>(null), [reason, setReason] = useState("");
@@ -116,6 +129,11 @@ export function CostImportDrawer({ onClose, onDone }: { onClose: () => void; onD
                 <button disabled={!!busy} onClick={() => void template("stocked")} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5">{busy === "tpl" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{L("สินค้าที่มีสต๊อก/เปิดขาย", "Stocked / on-sale products", "有库存/在售")}</button>
                 <button disabled={!!busy} onClick={() => void template("all")} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><Download size={14} />{L("สินค้าทั้งหมด", "All products", "全部商品")}</button>
               </div>
+              {canSheet ? <div data-guide="stock-cost-sheet" className="flex flex-wrap items-center gap-2 pt-1">
+                <button disabled={!!busy} onClick={() => void openSheet("stocked")} className="h-9 px-3 rounded-xl bg-brand/10 text-brand text-[12.5px] font-medium inline-flex items-center gap-1.5 hover:bg-brand/15 disabled:opacity-40">{busy === "sheet" ? <Loader2 size={14} className="animate-spin" /> : <LayoutTemplate size={14} />}{L("เปิดเป็นชีต (แม่แบบต้นทุน)", "Open as a sheet (cost template)", "以表格打开（成本模板）")}</button>
+                <button disabled={!!busy} onClick={() => void openSheet("all")} className="h-9 px-2 rounded-xl text-[12px] text-muted hover:text-ink hover:bg-surface2 disabled:opacity-40">{L("ทุกสินค้า", "all products", "全部商品")}</button>
+                <span className="text-[11.5px] text-muted basis-full">{L("แก้ในแอปพร้อมทีม คอลัมน์ล็อก ตรวจค่าทันที แล้วกด “นำไปใช้กับระบบ” ในชีต — บันทึกผ่านขั้นตอนนี้ (เหตุผล + ย้อนกลับทั้งชุดได้ในแท็บประวัติ)", "Co-edit in the app with locked columns and live checks, then “Apply to system” from the sheet — saved through this same flow (reason + batch revert in History)", "在应用内协同编辑，然后在表格中“应用到系统” — 通过此流程保存（可在历史中整批撤销）")}</span>
+              </div> : null}
               <p className="text-[11.5px] text-muted">{L("ใช้ไฟล์ของตัวเองก็ได้ ขอแค่มีคอลัมน์ SKU และคอลัมน์ต้นทุน (ระบบหาหัวคอลัมน์ให้) · แถวที่เว้นว่างจะไม่ถูกแก้", "Your own file works too — just a SKU column and a cost column · blank rows are ignored", "自有文件亦可")}</p>
             </section>
             <section className="card p-4 space-y-2">

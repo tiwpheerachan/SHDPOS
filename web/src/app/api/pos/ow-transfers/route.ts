@@ -23,6 +23,7 @@ import {
   owCreateTransfer, owApproveTransfer, owCancelTransfer, owScanOut, owDispatch, owScanIn, owCloseShort, owResume,
   owListCopies, owGetCopy, owSyncInbound, OwTransferError,
 } from "@/lib/server/ow-transfers";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ const strs = (v: unknown, max = 500) => (Array.isArray(v) ? v.map((x) => String(
 
 const inboundPulledAt = new Map<string, number>();
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
     if (!profile) throw new PosError("กรุณาเข้าสู่ระบบ", 401);
@@ -187,3 +188,6 @@ async function owTimelineOf(source: string, posId: string) {
   rows.sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)));
   return { rows, partial: failed > 0, ow_ids: ids.length };
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

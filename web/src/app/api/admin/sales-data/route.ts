@@ -11,13 +11,14 @@ import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { aclFor, aclAnd, aclAny, aclBranches } from "@/lib/sso/access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);
@@ -37,3 +38,6 @@ export async function GET(req: NextRequest) {
   try { return reply(await loadSalesData(sb, { from, to, allowed, showCost, own, legacy: req.nextUrl.searchParams.get("legacy") !== "0", acl, costAcl, custAcl, hidden: authz.isSuperadmin ? [] : authz.field_access?.sales ?? [], financeDetail: finance })); }
   catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503); }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

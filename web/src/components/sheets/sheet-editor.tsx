@@ -13,12 +13,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowLeft, Download, Share2, Upload, History, Loader2, Check, AlertTriangle, Rows3, Columns3, Trash2, Plus,
+  ArrowLeft, Download, Share2, Upload, History, Loader2, Check, AlertTriangle, Rows3, Columns3, Trash2, Plus, ClipboardCheck,
   ArrowDownAZ, ArrowUpZA, Lock, Copy, Scissors, ClipboardPaste, Eraser, ChevronDown, Pencil, CloudOff, FunctionSquare, EyeOff, Eye, Palette, Shield,
   Filter, Ruler, TableCellsMerge, ListChecks, Highlighter, Tags, AtSign, Group, ArrowLeft as MoveL, ArrowRight as MoveR, Paintbrush,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { Button, EmptyState } from "@/components/ui";
+import { Button, EmptyState, Modal } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { ColumnMenu, ContextMenu, type CtxItem, type ColFilter } from "@/components/admin/xgrid";
 import { Engine, FErr, FUNC_NAMES, displayCell, editText, shiftFormula, type Val } from "@/lib/sheets/formula";
@@ -35,11 +35,14 @@ import { checkValidation, describeValidation, listItems, makeCf, validationAt } 
 import { FN_DOCS, formulaContext } from "@/lib/sheets/funcdocs";
 import { ShareDialog, HistoryDialog, type ShareState } from "@/components/sheets/share-dialog";
 import { ApplyDialog } from "@/components/sheets/apply-dialog";
+import { TemplateCheckDialog } from "@/components/sheets/template-check";
+import { TemplatePreview } from "@/components/sheets/template-preview";
+import type { Preview } from "@/lib/server/sheet-preview";
 import { HistoryPanel } from "@/components/sheets/history-panel";
 import { AiPanel } from "@/components/sheets/ai-panel";
 import { useSheetCollab, type CollabPeer, type CollabStatus } from "@/lib/sheets/collab";
 import { applyOps, diffToOps, isAxis, type CollabConflict, type Op } from "@/lib/sheets/collab-ops";
-import { guardReasonText, templateById, templateGuard } from "@/lib/sheets/templates";
+import { guardReasonText, resolveTemplate, templateFingerprint, templateGuard } from "@/lib/sheets/templates";
 import { Ribbon, ColorGrid, type RibbonTab } from "@/components/sheets/ribbon";
 import {
   DedupeDialog, FindPanel, FormatDialog, FunctionsDialog, GotoDialog, GotoSpecialDialog, NamesDialog, PasteSpecialDialog, PeoplePicker, PersonChip, ProtectDialog, SizeDialog, SortDialog,
@@ -54,7 +57,7 @@ type Pos = { r: number; c: number };
 type Meta = { title: string; owner_name: string | null; mine: boolean; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; updated_by_name: string | null; updated_at: string };
 type Can = { edit: boolean; share: boolean; rename: boolean; delete: boolean; apply: boolean };
 type Edit = { si: number; r: number; c: number; text: string; from: "cell" | "bar"; caret?: number };
-type Dlg = "share" | "history" | "apply" | "funcs" | "format" | "sort" | "dedupe" | "t2c" | "goto" | "gotoSpecial" | "pasteSpecial" | "names" | "protect" | "protectWb" | "table" | "size" | "valid" | "cf" | "type" | "note" | "link" | "pageSetup" | "viewName";
+type Dlg = "share" | "history" | "apply" | "tplcheck" | "preview" | "reconcile" | "funcs" | "format" | "sort" | "dedupe" | "t2c" | "goto" | "gotoSpecial" | "pasteSpecial" | "names" | "protect" | "protectWb" | "table" | "size" | "valid" | "cf" | "type" | "note" | "link" | "pageSetup" | "viewName";
 type TPick = { kind: "date" | "time" | "datetime" | "select" | "multi"; r: number; c: number; x: number; y: number; q?: string };
 type Mention = { r: number; c: number; x: number; y: number; q: string };
 
@@ -162,7 +165,12 @@ export function SheetEditor({ id }: { id: string }) {
   // ใช้โหมดแก้พร้อมกันเมื่อเชื่อมได้ (0148) — ไม่ได้ → บันทึกทั้งไฟล์แบบเดิม
   const live = collab.ready && collab.status !== "error";
   const liveRef = useRef(false); liveRef.current = live;
-  const tplGuard = useMemo(() => { const b = collab.template, t = b ? templateById(b.id) : null; return t && b ? templateGuard(t, b) : null; }, [collab.template]);
+  const tplDef = resolveTemplate(collab.template);
+  const tplSi = collab.template && wb ? wb.sheets.findIndex((x) => x.name === collab.template!.sheet) : -1;
+  const tplGuard = useMemo(() => { const b = collab.template, t = resolveTemplate(b); return t && b ? templateGuard(t, b) : null; }, [collab.template]);
+  // พรีวิว "ปัจจุบัน vs หลังแก้": ลายนิ้วมือข้อมูลแม่แบบในเครื่อง (พรีวิวสด = ตรงกับที่เซิร์ฟเวอร์คำนวณ) · พรีวิวที่ใช้ตอนนำไปใช้ (ไว้เทียบหลังบันทึก)
+  const tplFp = useMemo(() => (collab.template && tplDef && wb ? templateFingerprint(wb, tplDef, collab.template) : null), [wb, tplDef, collab.template]);
+  const [appliedPv, setAppliedPv] = useState<Preview | null>(null);
   useEffect(() => { if (sp.get("truncated")) toast.push({ tone: "warn", title: L("ข้อมูลยาวเกิน — ตัดแถวท้ายออก (สูงสุด 50,000 ช่อง)", "Too much data — trailing rows were cut (max 50,000 cells)", "数据过多 — 已截断末尾行（最多 50,000 个单元格）") }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sh: Sheet | null = wb?.sheets[si] ?? null;
@@ -1177,7 +1185,7 @@ export function SheetEditor({ id }: { id: string }) {
         {live ? <span className="ml-auto" /> : null}
         {live ? <PeerStack peers={collab.peers} L={L} onJump={(pr) => { const i = wb.sheets.findIndex((x) => x.name === pr.sheet); const pos = pr.cell ? parseAddr(pr.cell) : null; if (i >= 0) setSi(i); if (pos) select(pos); }} /> : null}
         {live ? <CollabChip status={collab.status} pending={collab.pending} busy={structBusy} viewOnly={!can.edit} L={L} /> : null}
-        {collab.template ? <span data-guide="sheet-template-badge" className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-brand/10 text-brand text-[11px]" title={L("ไฟล์ผูกแม่แบบ — หัวตาราง/คอลัมน์แม่แบบล็อก · เพิ่มคอลัมน์ช่วยทางขวาได้", "Bound to a template — header/template columns are locked · helper columns on the right are OK", "已绑定模板 — 标题/模板列锁定 · 可在右侧加辅助列")}><Lock size={11} />{L("แม่แบบ", "Template", "模板")}: {(() => { const t = templateById(collab.template.id); return t ? L(t.th, t.en, t.zh) : collab.template.id; })()}</span> : null}
+        {collab.template ? <span data-guide="sheet-template-badge" className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-brand/10 text-brand text-[11px]" title={L("ไฟล์ผูกแม่แบบ — หัวตาราง/คอลัมน์แม่แบบล็อก · เพิ่มคอลัมน์ช่วยทางขวาได้", "Bound to a template — header/template columns are locked · helper columns on the right are OK", "已绑定模板 — 标题/模板列锁定 · 可在右侧加辅助列")}><Lock size={11} />{L("แม่แบบ", "Template", "模板")}: {(() => { const t = tplDef; return t ? L(t.th, t.en, t.zh) : collab.template.id; })()}</span> : null}
         <span data-guide="sheet-save-status" className={`${live ? "" : "ml-auto"} text-[11.5px] inline-flex items-center gap-1 ${saveErr ? "text-danger" : "text-muted"}`}>
           {readonly || live ? null : saving ? <><Loader2 size={12} className="animate-spin" />{L("กำลังบันทึก…", "Saving…", "保存中…")}</>
             : saveErr ? <><AlertTriangle size={12} />{L("บันทึกไม่สำเร็จ — จะลองใหม่", "Save failed — retrying", "保存失败 — 将重试")}</>
@@ -1202,7 +1210,9 @@ export function SheetEditor({ id }: { id: string }) {
         right={
         <div className="ml-auto flex items-center gap-1">
           <Tb data-guide="sheet-history" icon={<History size={15} />} label={L("ประวัติไฟล์", "History", "历史")} onClick={() => setDlg("history")} />
-          {can.apply ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg("apply"); }} /> : null}
+          {collab.template ? <Tb data-guide="sheet-template-check" icon={<ClipboardCheck size={15} />} text={tplDef?.apply ? undefined : L("ตรวจทาน", "Review", "核对")} label={tplDef?.apply ? L("ตรวจตามแม่แบบ (ชนิดข้อมูล · ช่องที่ต้องกรอก · SKU)", "Check against the template (types · required · SKUs)", "按模板检查") : L("ตรวจทานตามแม่แบบ — ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ", "Review against the template — review only, not imported automatically", "按模板核对 — 仅供核对，暂不自动导入")} onClick={() => { if (dirty) void save(); setDlg("tplcheck"); }} /> : null}
+          {collab.template ? <Tb data-guide="sheet-preview-open" icon={<Eye size={15} />} text={L("พรีวิว", "Preview", "预览")} label={L("พรีวิว ปัจจุบัน vs หลังแก้ (จำลองด้วยตัวคิดของระบบ · ไม่บันทึก)", "Preview current vs after (simulated with the system's own rules · nothing saved)", "预览 当前 vs 修改后")} onClick={() => { if (dirty) void save(); setDlg("preview"); }} /> : null}
+          {can.apply && (!collab.template || tplDef?.apply) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
           {can.share ? <Tb data-guide="sheet-share" icon={<Share2 size={15} />} text={L("แชร์", "Share", "共享")} label={L("แชร์ให้ทีม/คน/กลุ่ม", "Share with team/people/groups", "共享")} onClick={() => setDlg("share")} /> : null}
           <button data-guide="sheet-download" onClick={() => void download()} className="h-8 px-2.5 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center gap-1.5 hover:opacity-90"><Download size={14} />.xlsx</button>
         </div>} />
@@ -1344,7 +1354,19 @@ export function SheetEditor({ id }: { id: string }) {
 
       {dlg === "share" ? <ShareDialog sheetId={id} initial={share} onClose={() => setDlg(null)} onSaved={(s) => { setShare(s); setMeta({ ...meta, visibility: s.visibility, share_mode: s.share_mode }); toast.push({ tone: "ok", title: L("บันทึกการแชร์แล้ว", "Sharing saved", "共享已保存") }); }} /> : null}
       {dlg === "history" ? (can.edit ? <HistoryPanel sheetId={id} dirty={dirty} onClose={() => setDlg(null)} onReverted={() => void load()} /> : <HistoryDialog sheetId={id} onClose={() => setDlg(null)} />) : null}
-      {dlg === "apply" ? <ApplyDialog wb={wb} si={si} sheetId={id} title={meta.title} onClose={() => setDlg(null)} /> : null}
+      {dlg === "apply" ? <ApplyDialog wb={wb} si={tplSi >= 0 ? tplSi : si} sheetId={id} title={meta.title} initialTpl={tplDef?.apply?.target} binding={collab.template} onClose={() => setDlg(null)}
+        onApplied={collab.template && appliedPv ? () => setDlg("reconcile") : undefined} /> : null}
+      {(dlg === "preview" || dlg === "reconcile") && collab.template && tplDef ? (
+        <Modal open size="xl" onClose={() => setDlg(null)} title={<span className="inline-flex items-center gap-2"><Eye size={16} />{dlg === "reconcile" ? L("ผลหลังนำไปใช้", "After applying", "应用后结果") : L("พรีวิว ปัจจุบัน vs หลังแก้", "Preview: current vs after", "预览：当前 vs 修改后")} · {L(tplDef.th, tplDef.en, tplDef.zh)}</span>}>
+          <TemplatePreview key={dlg} sheetId={id} templateName={L(tplDef.th, tplDef.en, tplDef.zh)} mode="dialog" fp={tplFp} pending={live ? collab.pending : dirty ? 1 : 0}
+            canApply={can.apply && !!tplDef.apply} canAi={collab.canAi} canEdit={can.edit && live} reconcileOf={dlg === "reconcile" ? appliedPv : null}
+            onApply={(pv) => { setAppliedPv(pv); setDlg("apply"); }}
+            onAcceptOps={(ops, action) => { if (tplGuard) { for (const o of ops) { const why = tplGuard(o, wb); if (why) { const t = guardReasonText(why); toast.push({ tone: "warn", title: L(t.th, t.en, t.zh) }); return; } } } undoRef.current.push(wb); redoRef.current = []; collab.applyAi(ops, action); toast.push({ tone: "ok", title: L(`ใช้คำแก้ ${ops.length} ช่องแล้ว — กดพรีวิวใหม่`, `Applied ${ops.length} fix(es) — refresh the preview`, `已应用 ${ops.length} 处修正`) }); }}
+            onGoto={(cell) => { if (tplSi >= 0 && tplSi !== si) setSi(tplSi); setDlg(null); setTimeout(() => gotoRef(cell), 0); }} />
+        </Modal>) : null}
+      {dlg === "tplcheck" && collab.template ? <TemplateCheckDialog wb={wb} binding={collab.template} sheetId={id} onClose={() => setDlg(null)}
+        onApply={can.apply && tplDef?.apply ? () => setDlg("preview") : undefined}
+        onGoto={(name, cell) => { const i = wb.sheets.findIndex((x) => x.name === name); if (i >= 0 && i !== si) setSi(i); setTimeout(() => gotoRef(cell), 0); }} /> : null}
       {dlg === "funcs" ? <FunctionsDialog onClose={() => setDlg(null)} onPick={(n) => { if (can.edit) run("insertFn", n); else setDlg(null); }} /> : null}
       {dlg === "format" ? <FormatDialog init={(dlgArg as string) ?? undefined} st0={st0} nf0={activeCell?.nf} fmt0={activeCell?.fmt} sample={(() => { const v = eng.value(si, active.r, active.c); return typeof v === "number" || typeof v === "string" ? v : null; })()}
         onClose={() => setDlg(null)} onApply={(res: FormatResult) => {

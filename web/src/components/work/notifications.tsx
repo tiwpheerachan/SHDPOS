@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, ArrowUpRight } from "lucide-react";
 import { Modal, Button } from "@/components/ui";
 import { useL } from "@/lib/i18n/provider";
+import { pollWhileVisible } from "@/lib/poll";
 export function WorkNotifications({ admin = false }: { admin?: boolean }) {
   const L = useL();
   const router = useRouter(),
@@ -26,13 +27,11 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
   }
   useEffect(() => {
     void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 20000);
+    const stopPoll = pollWhileVisible(load, 20000);
     const refresh = () => void load();
     window.addEventListener("shd:work-changed", refresh);
     return () => {
-      clearInterval(timer);
+      stopPoll();
       window.removeEventListener("shd:work-changed", refresh);
     };
   }, []);

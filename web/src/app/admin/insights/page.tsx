@@ -30,7 +30,7 @@ import { BizInsights } from "@/components/admin/ai-studio/biz-insights";
 import { DataGrid, type GridState } from "@/components/admin/ai-studio/data-grid";
 import { DashFilterBar } from "@/components/admin/ai-studio/dash-filter-bar";
 import { BorderBeam } from "@/components/ui/border-beam";
-import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
+import { VoicePoweredOrb } from "@/components/ui/voice-orb-lazy"; // โหลด WebGL ทีหลัง
 import { ShareCenter } from "@/components/admin/share-center";
 import { downloadExcel } from "@/lib/export";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";

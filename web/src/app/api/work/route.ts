@@ -3,6 +3,7 @@ import { workContext, workBranch } from "@/lib/server/work-context";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { requireSameOrigin, PosError } from "@/lib/server/pos-context";
 import { object, UUID } from "@/lib/server/sale-validation";
+import { withCompression } from "@/lib/server/with-compression";
 export const dynamic = "force-dynamic";
 const messages: Record<string, string> = {
   work_version_conflict: "งานถูกแก้จากอีกเครื่อง กรุณาโหลดใหม่",
@@ -29,7 +30,7 @@ async function visible(sb: any, actor: string, id: string) {
   if (r.error) throw new PosError("ตรวจสิทธิ์งานไม่สำเร็จ", 503);
   if (!r.data) throw new PosError("ไม่มีสิทธิ์งานนี้", 403);
 }
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const ctx = await workContext(req),
       sb = supabaseAdmin(),
@@ -262,3 +263,6 @@ export async function POST(req: NextRequest) {
     return fail(e);
   }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

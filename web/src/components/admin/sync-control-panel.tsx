@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Card, Button, Badge } from "@/components/ui";
 import { Activity, RefreshCw, Clock3, AlertTriangle } from "lucide-react";
 import { useL } from "@/lib/i18n/provider";
+import { pollWhileVisible } from "@/lib/poll";
 
 export function SyncControlPanel() {
   const L = useL();
@@ -20,7 +21,7 @@ export function SyncControlPanel() {
       setError("");
     } catch (e) { setError(e instanceof Error ? e.message : L("อ่านสถานะไม่สำเร็จ", "Couldn't load status", "读取状态失败")); }
   }
-  useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 15000); return () => clearInterval(timer); }, []);
+  useEffect(() => { void load(); return pollWhileVisible(load, 15000); }, []);
   async function save(enabled: boolean) {
     setBusy(true); setError("");
     try {

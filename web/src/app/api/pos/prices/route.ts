@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
     const branch = req.nextUrl.searchParams.get("branch_id") ?? "";
     if (!UUID.test(branch)) throw new PosError("ระบุสาขาไม่ถูกต้อง");
     await posContext(req, "inventory.view", branch);
-    const m = await effectivePrices(supabaseAdmin(), branch, null);
+    const m = await effectivePrices(supabaseAdmin(), branch, null, undefined, { onlyRules: true }); // ใช้แค่สินค้าที่มีกฎ (กรองด้านล่างเหมือนเดิม)
     const items = [...m.values()].filter((r) => r.rule_id && r.price !== r.list_price)
       .map((r) => ({ product_id: r.product_id, price: r.price, list_price: r.list_price, rule_name: r.rule_name, price_type: r.price_type, ends_at: r.ends_at }));
     return NextResponse.json({ branch_id: branch, at: new Date().toISOString(), items }, { headers: { "Cache-Control": "no-store" } });

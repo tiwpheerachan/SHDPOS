@@ -13,6 +13,7 @@ import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { branchDetail, productDetail, serialJourney, serialRegister, snProducts, billDetail, stockAdvice, stockReport } from "@/lib/server/stock-trace";
 import { requireSameOrigin } from "@/lib/server/pos-context";
+import { withCompression } from "@/lib/server/with-compression";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +27,7 @@ async function pageAll<T>(q: (f: number, t: number) => any): Promise<T[]> {
   return out;
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
     if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
@@ -102,3 +103,6 @@ export async function POST(req: NextRequest) {
     return reply({ ok: true, id: r.data.id });
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "สร้างงานไม่สำเร็จ" }, 503); }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

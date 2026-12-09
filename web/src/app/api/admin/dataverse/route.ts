@@ -12,6 +12,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { dataverseReady, monthRange, syncLegacyRange } from "@/lib/server/dataverse";
+import { withCompression } from "@/lib/server/with-compression";
+import { clearLegacyCache } from "@/lib/server/legacy-sales";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +28,7 @@ async function guard(req: NextRequest) {
   return hasPerm(profile.email, authz, "integration.manage") ? { profile, authz } : null;
 }
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   if (!(await guard(req))) return reply({ error: "ไม่มีสิทธิ์" }, 403);
   const sb = supabaseAdmin();
   const [months, places, branches, runs, people, emps] = await Promise.all([
@@ -64,6 +66,7 @@ export async function POST(req: NextRequest) {
     if (r.error) return reply({ error: r.error.message }, 500);
     const u = await sb.from("legacy_sales_lines").update({ branch_id: bid }).eq("place_key", key); // บรรทัดที่ดึงมาแล้วเปลี่ยนตาม
     if (u.error) return reply({ error: u.error.message }, 500);
+    clearLegacyCache(); // สาขาของบรรทัดเปลี่ยน → ไม่ใช้ยอดในแคช
     return reply({ ok: true });
   }
   if (b.action === "person_map") {
@@ -84,3 +87,6 @@ export async function POST(req: NextRequest) {
   }
   return reply({ error: "action ไม่ถูกต้อง" }, 400);
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

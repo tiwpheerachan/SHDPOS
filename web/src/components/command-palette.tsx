@@ -10,7 +10,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { isLiveMode } from "@/lib/supabase/client";
 import { listOrders, listProducts } from "@/lib/data/repo";
 import { DocViewer } from "@/components/doc-viewer";
-import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
+import { VoicePoweredOrb } from "@/components/ui/voice-orb-lazy"; // โหลด WebGL ทีหลัง
 import type { OrderDocItem } from "@/lib/doc-types";
 import { formatTHB } from "@/lib/money";
 import { tr } from "@/lib/i18n/tr";

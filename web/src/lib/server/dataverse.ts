@@ -5,6 +5,7 @@
 //   ระบบเดิมยังใช้อยู่ → งานอัตโนมัติดึงเดือนนี้ + เดือนก่อนซ้ำทุกชั่วโมง
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { clearLegacyCache } from "@/lib/server/legacy-sales";
 
 const BASE = () => (process.env.DATAVERSE_API_BASE || "https://api.dataverse.shd-technology.co.th/v1").replace(/\/$/, "");
 export const dataverseReady = () => !!process.env.DATAVERSE_API_KEY;
@@ -240,6 +241,7 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
     { const rr = await sb.rpc("legacy_refresh_customer_agg"); if (rr.error) console.error("[legacy] refresh customer agg", rr.error.message);
     }
     if (runId) await sb.from("legacy_sync_runs").update({ status: "ok", fetched: lines.length, upserted, removed: gone.length, finished_at: new Date().toISOString() }).eq("id", runId);
+    clearLegacyCache(); // ยอดระบบเดิมเปลี่ยน → หน้ายอดขายเห็นของใหม่ทันที (lib/server/legacy-sales แคช 60 วิ)
     return { fetched: lines.length, upserted, removed: gone.length, places: placeRows.length, customers };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

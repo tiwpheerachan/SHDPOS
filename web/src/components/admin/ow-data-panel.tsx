@@ -7,6 +7,7 @@ import { Card, Button, Drawer, Badge } from "@/components/ui";
 import type { OwSnapshot, OwResource } from "@/lib/ow-sync/model";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
+import { pollWhileVisible } from "@/lib/poll";
 
 const names = (): Record<string, string> => ({ contract: tr("ข้อกำหนด API", "API spec", "API 规范"), warehouses: tr("คลัง", "Warehouses", "仓库"), carriers: tr("ขนส่ง", "Carriers", "物流"), inventory_raw: tr("สต๊อกไม่ระบุ SKU", "Stock without SKU", "未指定 SKU 的库存"), product_page: tr("รายการสินค้า", "Product list", "商品列表"), product: tr("รายละเอียดสินค้า", "Product details", "商品详情"), stock: tr("สต๊อกแยกคลัง", "Stock by warehouse", "按仓库库存"), dashboard: "Dashboard", transfer_page: tr("รายการใบโอน", "Transfer list", "调拨单列表"), transfer: tr("รายละเอียดใบโอน", "Transfer details", "调拨单详情"), timeline: tr("ประวัติใบโอน", "Transfer history", "调拨记录"), serial: "SN", bom: tr("ส่วนประกอบชุด", "Bundle components", "套装组成") });
 const STATE: Record<string, { label: string; tone: "ok" | "neutral" | "warn" | "danger" }> = { ok: { get label() { return tr("ดึงสำเร็จ", "Fetched", "获取成功"); }, tone: "ok" }, empty: { get label() { return tr("ไม่มีรายการ", "No items", "无条目"); }, tone: "neutral" }, unavailable: { get label() { return tr("ยังอ่านไม่ได้", "Not readable yet", "暂无法读取"); }, tone: "warn" }, error: { get label() { return tr("อ่านล้มเหลว", "Read failed", "读取失败"); }, tone: "danger" } };
@@ -23,7 +24,7 @@ export function OwDataPanel() {
       setSnapshot(data.snapshot);
     } catch (e) { setError(e instanceof Error ? e.message : tr("อ่านไม่สำเร็จ", "Load failed", "读取失败")); } finally { setLoading(false); }
   }
-  useEffect(() => { void load(); const timer = window.setInterval(() => void load(), 30000); return () => clearInterval(timer); }, []);
+  useEffect(() => { void load(); return pollWhileVisible(load, 30000); }, []);
   async function pull() {
     setBusy(true); setError("");
     try {

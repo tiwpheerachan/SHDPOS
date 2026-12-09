@@ -10,13 +10,14 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { PosError } from "@/lib/server/pos-context";
 import { personOf } from "@/lib/server/guide";
+import { allowedTemplates } from "@/lib/server/sheet-templates";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
 import { diffWorkbooks, SNAPSHOT_EVERY, type AnyWb } from "@/lib/sheets/history";
 import type { Workbook } from "@/lib/sheets/model";
 import type { CollabConflict, Op } from "@/lib/sheets/collab-ops";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export type CollabCtx = { key: string; name: string; email: string; avatar: string | null; actor: string | null; groups: string[]; can: { history: boolean; revert: boolean; revertDenied: boolean; ai: boolean } };
+export type CollabCtx = { key: string; name: string; email: string; avatar: string | null; actor: string | null; groups: string[]; templates: string[]; can: { history: boolean; revert: boolean; revertDenied: boolean; ai: boolean } };
 export type CollabRow = SheetAccessRow & { id: string; title: string; version: number; op_seq: number; data?: unknown; template: unknown; deleted_at: string | null };
 export const ROW_COLS = "id,title,owner_key,visibility,share_mode,shared_with,shared_groups,version,op_seq,template,deleted_at";
 
@@ -31,6 +32,7 @@ export async function collabCtx(req: NextRequest, sb: SupabaseClient): Promise<C
   const revert = hasPerm(profile.email, authz, "sheet.revert");
   return {
     key: me.key, name: me.name, email: profile.email, avatar: profile.avatar_url ?? null, actor: authz.employee_id ?? null, groups: (g.data ?? []).map((x) => x.group_id as string),
+    templates: allowedTemplates({ email: profile.email, authz }),
     can: { history: hasPerm(profile.email, authz, "sheet.history"), revert, revertDenied: !revert && authz.permission_overrides?.["sheet.revert"] === "deny", ai: hasPerm(profile.email, authz, "sheet.ai") },
   };
 }

@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PERMISSION_KEYS } from "@/lib/permissions";
 import { BRAND_KEYS } from "@/lib/sso/access";
 import { cleanFieldAccess } from "@/lib/field-access";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ interface UpsertBody {
 }
 
 // รายชื่อผู้ใช้ทั้งหมด (จาก employees) + PIN + สิทธิ์ละเอียด + สาขา
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   const ctx = await requireAdmin(req);
   if (!ctx) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const sb = supabaseAdmin();
@@ -181,3 +182,6 @@ function cleanOverrides(input: Record<string, string>): Record<string, string> {
   for (const [k, v] of Object.entries(input ?? {})) if (valid.has(k) && (v === "allow" || v === "deny" || v === "approval")) out[k] = v;
   return out;
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

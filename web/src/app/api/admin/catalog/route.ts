@@ -9,6 +9,7 @@ import { hasPerm } from "@/lib/sso/guard";
 import { visibleBrandIds } from "@/lib/sso/scope";
 import { aclFor, aclBrands } from "@/lib/sso/access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ const CONDS = new Set(["normal", "not_normal", "display", "damaged", "spare", "s
 const POS = new Set(["all", "in", "active", "not_in", "noprice", "selling"]);
 const SORT = new Set(["revenue", "units", "name", "price", "last_sold", "stock"]);
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);
@@ -81,3 +82,6 @@ export async function GET(req: NextRequest) {
     return reply({ ...d, show_cost: showCost });
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านแคตตาล็อกไม่สำเร็จ" }, 503); }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

@@ -15,7 +15,9 @@ export type PriceRule = {
 
 /** ราคาจริงจากกฎ 1 ข้อ — สูตรเดียวกับ SQL (null = ใช้ไม่ได้ เช่นลดจนติดลบ) */
 export function ruleValue(mode: PriceMode, value: number, list: number, rounding: Rounding): number | null {
-  const raw = mode === "price" ? value : mode === "amount" ? list - value : list * (1 - value / 100);
+  const r0 = mode === "price" ? value : mode === "amount" ? list - value : list * (1 - value / 100);
+  // SQL ใช้ numeric (ทศนิยมแม่นยำ) — ตัดเศษทศนิยมของ float (เช่น 1990×0.85 = 1691.4999…) ก่อนปัด ให้ได้ผลเท่ากับ SQL ทุกครั้ง
+  const raw = Math.round(r0 * 1e6) / 1e6;
   if (!Number.isFinite(raw) || raw <= 0) return null;
   if (mode === "price") return Math.round(raw * 100) / 100;
   // ปัดครึ่งขึ้นแบบ SQL round()

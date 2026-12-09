@@ -7,6 +7,7 @@ import { Button, Badge, Drawer } from "@/components/ui";
 import { formatTHB } from "@/lib/money";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
+import { pollWhileVisible } from "@/lib/poll";
 
 interface Ev {
   id: string; state: string; reason: string | null; attempts: number; available_at: string; created_at: string;
@@ -28,7 +29,7 @@ export function OwSalesPanel() {
     try { const r = await fetch("/api/admin/ow-outbox", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setData(j); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : L("อ่านคิวไม่สำเร็จ", "Couldn't load queue", "读取队列失败")); }
   }
-  useEffect(() => { void load(); const t = setInterval(() => void load(), 20000); return () => clearInterval(t); }, []);
+  useEffect(() => { void load(); return pollWhileVisible(load, 20000); }, []);
   async function post(body: Record<string, unknown>) {
     setBusy(true); setError("");
     try { const r = await fetch("/api/admin/ow-outbox", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Error(j.error); await load(); return j; }

@@ -10,6 +10,7 @@ import { visibleBrandIds, visibleBranchIds } from "@/lib/sso/scope";
 import { aclFor, aclOk, aclAny, aclBrands, aclBranches } from "@/lib/sso/access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { branchBrandMap } from "@/lib/server/branch-brands";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ async function readAll<T>(build: (from: number, to: number) => PromiseLike<{ dat
 
 const chunks = <T,>(a: T[], n = CHUNK) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);
@@ -51,6 +52,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const sb: Sb = supabaseAdmin();
+    // แบรนด์/หมวด ไม่ขึ้นกับขั้นอื่น — เริ่มอ่านพร้อมกันตั้งแต่ต้น (เดิมรอจนจบขั้น 1–4)
+    const brandsCatsP = Promise.all([sb.from("brands").select("id,name").order("name"), sb.from("categories").select("id,name_th").order("name_th")]);
+    brandsCatsP.catch(() => undefined); // กัน unhandled rejection ถ้าออกก่อนถึงจุด await
     const branchScope = acl === null ? await visibleBranchIds(authz) : aclBranches(acl);
     if (branchScope !== null && !branchScope.length) return reply(empty);
 
@@ -59,6 +63,7 @@ export async function GET(req: NextRequest) {
     if (branchScope !== null) bq = bq.in("id", branchScope);
     const br = await bq;
     if (br.error) throw Error("อ่านสาขาไม่สำเร็จ");
+    const owP = Promise.resolve(sb.from("pos_warehouse_links").select("branch_id,warehouse_id,source").in("branch_id", (br.data ?? []).map((b) => b.id as string)));
     const bbm = await branchBrandMap((br.data ?? []).map((b) => b.id as string));
     const branches = (br.data ?? []).map((b) => ({ ...b, brand_ids: bbm.map[b.id as string] ?? (b.brand_id ? [b.brand_id] : []) })); // แบรนด์ที่สาขาขาย
     const branchIds = branches.map((b) => b.id as string);
@@ -101,11 +106,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 5) แบรนด์ / หมวด / ลิงก์คลัง OneWarehouse
-    const [brandsRes, catsRes, owRes] = await Promise.all([
-      sb.from("brands").select("id,name").order("name"),
-      sb.from("categories").select("id,name_th").order("name_th"),
-      sb.from("pos_warehouse_links").select("branch_id,warehouse_id,source").in("branch_id", branchIds),
-    ]);
+    const [[brandsRes, catsRes], owRes] = await Promise.all([brandsCatsP, owP]);
     const usedBrands = new Set(products.map((p) => p.brand_id as string));
     const usedCats = new Set(products.map((p) => p.category_id as string));
     const brands = (brandsRes.data ?? []).filter((b) => usedBrands.has(b.id) && (brandOk === null || brandOk.has(b.id)));
@@ -134,3 +135,6 @@ export async function GET(req: NextRequest) {
     return reply({ error: e instanceof Error ? e.message : "ผิดพลาด" }, 503);
   }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

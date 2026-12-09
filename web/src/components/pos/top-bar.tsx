@@ -19,7 +19,7 @@ import { Badge } from "@/components/ui";
 import { Clock as LiveClock } from "@/components/clock";
 import { BrandReveal } from "@/components/brand-reveal";
 import { BranchSwitcher } from "@/components/pos/branch-switcher";
-import { GuideButton } from "@/components/guide/guide";
+import { GuideButton } from "@/components/guide/lazy";
 import { openDisplayWindow } from "@/lib/customer-display";
 import { WorkNotifications } from "@/components/work/notifications";
 import { formatTHB } from "@/lib/money";

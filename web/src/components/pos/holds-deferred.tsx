@@ -19,6 +19,7 @@ import { listEmployees } from "@/lib/data/repo";
 import { AgeChip, MissingChecklist, FilterChip, relTime, useNow, HOUR, type CheckItem } from "./holds-shared";
 import { PosGrid, MissingCell, type GridCol } from "./holds-grid";
 import { copyText, type CtxItem } from "@/components/admin/xgrid";
+import { pollWhileVisible } from "@/lib/poll";
 
 type Filter = "all" | "overdue" | "sn" | "pay" | "deliver" | "data";
 const DATA_CODES = ["inactive", "price_override", "master_data", "stock_uninitialized", "stock_short", "bundle", "sn_policy_unknown"];
@@ -86,10 +87,10 @@ export function HoldsDeferred({ branchId, onCount }: { branchId: string; onCount
     setItems([]);
     setLoading(true);
     void load();
-    const t = setInterval(() => void load(), 30000);
+    const stopPoll = pollWhileVisible(load, 30000);
     return () => {
       scopeRef.current = "";
-      clearInterval(t);
+      stopPoll();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branchId, history]);

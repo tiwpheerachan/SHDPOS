@@ -27,6 +27,7 @@ import { can } from "@/lib/permissions";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { StoreGrid, KpiStrip, CountChip, RowAction, type StoreCol } from "@/components/pos/transfers-grid";
 import { copyText, type CtxItem } from "@/components/admin/xgrid";
+import { pollWhileVisible } from "@/lib/poll";
 
 type Tab = "overview" | "timeline";
 type Bucket = "mine" | "active" | "issue" | "done" | "all";
@@ -77,8 +78,7 @@ export default function PosTransfersPage() {
   // poll รายการเงียบ ๆ (แทน Pub/Sub จนกว่า events จะพร้อม) — โชว์ของเข้ามาใหม่โดยไม่ต้องรีเฟรช
   useEffect(() => {
     if (!branchId) return;
-    const id = setInterval(() => { void owList(branchId).then((x) => { setList(x); setSyncedAt(new Date()); }).catch(() => {}); }, 15000);
-    return () => clearInterval(id);
+    return pollWhileVisible(() => owList(branchId).then((x) => { setList(x); setSyncedAt(new Date()); }).catch(() => {}), 15000);
   }, [branchId]);
 
   // เปิด detail → เตรียม state ตามทิศ/สถานะ

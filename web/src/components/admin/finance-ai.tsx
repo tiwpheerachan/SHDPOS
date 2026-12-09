@@ -5,7 +5,7 @@
 // =====================================================================
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, CheckCircle2, Lightbulb, RefreshCw, Sparkles } from "lucide-react";
-import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
+import { VoicePoweredOrb } from "@/components/ui/voice-orb-lazy"; // โหลด WebGL ทีหลัง
 
 type L3 = (th: string, en: string, zh: string) => string;
 type Analysis = { headline: string; why: string[]; actions: string[]; risks: string[]; followups: string[] };

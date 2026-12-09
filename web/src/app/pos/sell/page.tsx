@@ -47,6 +47,7 @@ import { buildReceipt } from "@/lib/printing/receipt";
 import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
+import { pollWhileVisible } from "@/lib/poll";
 
 const COMPANY = {
   name_th: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
@@ -224,8 +225,8 @@ export default function SellPage() {
     // แก้แบนเนอร์จากหน้าตั้งค่า/หลังบ้านในเครื่องนี้ → โหลดใหม่ทันที · เครื่องอื่นได้ภายใน 5 นาที
     const onStorage = (e: StorageEvent) => { if (e.key === "shdpos.banners-updated") load(); };
     window.addEventListener("storage", onStorage);
-    const timer = setInterval(load, 5 * 60_000);
-    return () => { alive = false; window.removeEventListener("storage", onStorage); clearInterval(timer); };
+    const stopPoll = pollWhileVisible(load, 5 * 60_000);
+    return () => { alive = false; window.removeEventListener("storage", onStorage); stopPoll(); };
   }, [branch?.brand_id]);
 
   // โหลดยอดกระเป๋าแบรนด์ของสาขา เมื่อผูกลูกค้า (แต้ม/เครดิตแยกตามแบรนด์)
@@ -243,8 +244,8 @@ export default function SellPage() {
     if (!branchId) { setGiftCampaigns([]); setGiftProducts([]); setBranchBrandIds(null); return; }
     let alive = true;
     const load=()=>void fetchActiveGiftCampaigns(branchId,session.channel,cart.customerId).then(r=>{if(alive){setGiftCampaigns(r.campaigns);setGiftProducts(r.giftProducts);setBranchBrandIds(r.branchBrandIds);setGiftLoadError("");}}).catch(error=>{if(alive)setGiftLoadError(error instanceof Error?error.message:L("อ่านสิทธิ์ของแถมไม่สำเร็จ", "Failed to load gift eligibility", "读取赠品资格失败"))});
-    load();const timer=window.setInterval(()=>{if(!checkoutId.current)load()},30000);
-    return () => { alive = false;clearInterval(timer); };
+    load();const stopPoll=pollWhileVisible(()=>{if(!checkoutId.current)load()},30000);
+    return () => { alive = false;stopPoll(); };
   }, [branchId, session.channel,cart.customerId,giftReload]);
 
   // ประเมินตะกร้า → เติม/ปรับของแถมอัตโนมัติ (บรรทัดของแถม = gift_source 'campaign')
@@ -369,8 +370,8 @@ export default function SellPage() {
     let alive = true;
     const load = () => void fetch(`/api/pos/sale-blocks?branch_id=${branchId}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
       .then((j: { blocks?: { product_id: string; reason: string }[] } | null) => { if (alive && j?.blocks) setBlocked(new Map(j.blocks.map((b) => [b.product_id, b.reason]))); }).catch(() => {});
-    load(); const timer = window.setInterval(load, 60000);
-    return () => { alive = false; clearInterval(timer); };
+    load(); const stopPoll = pollWhileVisible(load, 60000);
+    return () => { alive = false; stopPoll(); };
   }, [branchId]);
   const addProduct = useCallback(
     (p: Product) => {

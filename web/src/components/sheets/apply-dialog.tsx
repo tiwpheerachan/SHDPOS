@@ -17,6 +17,8 @@ import { HEADERS, type ColKey } from "@/lib/pricing/import-parse";
 import { ImportPricesModal, MAP_HEAD, type PData } from "@/components/admin/price-import";
 import { formatInt, formatTHB } from "@/lib/money";
 import { useToast } from "@/components/toast-host";
+import { resolveTemplate, templateColumnMap, templateRecords, type TemplateBinding } from "@/lib/sheets/templates";
+import { priceTemplateGrid } from "@/lib/sheets/template-grid";
 
 type Tpl = "price" | "cost";
 type Field = { key: string; th: string; en: string; zh: string; required?: boolean };
@@ -53,17 +55,21 @@ function detect(tpl: Tpl, heads: string[]): Record<string, number> {
   return m;
 }
 
-export function ApplyDialog({ wb, si, sheetId, title, onClose }: { wb: Workbook; si: number; sheetId: string; title: string; onClose: () => void }) {
+/** initialTpl = ไฟล์ผูกแม่แบบราคา/ต้นทุน → เลือกปลายทาง + จับคู่คอลัมน์ให้ทันที (si = ชีตแม่แบบ) */
+export function ApplyDialog({ wb, si, sheetId, title, onClose, initialTpl, binding, onApplied }: { wb: Workbook; si: number; sheetId: string; title: string; onClose: () => void; initialTpl?: Tpl;
+  /** ไฟล์ผูกแม่แบบ → จับคอลัมน์ตามแม่แบบ (ไม่เดาจากหัวตาราง) · ราคาใช้ตารางเดียวกับพรีวิว (priceTemplateGrid) */ binding?: TemplateBinding | null;
+  /** นำไปใช้สำเร็จ (ใช้เปิดผล "ตรงตามพรีวิว n/n") */ onApplied?: () => void }) {
+  const boundT = binding ? resolveTemplate(binding) : null;
   const { L } = useI18n();
   const toast = useToast();
   const { employee } = useSession();
   const eng = useMemo(() => new Engine(wb), [wb]);
   const sh = wb.sheets[si];
   const ex = useMemo(() => extent(sh), [sh]);
-  const [tpl, setTpl] = useState<Tpl | null>(null);
-  const [headerRow, setHeaderRow] = useState(0);
+  const [tpl, setTpl] = useState<Tpl | null>(initialTpl ?? null);
+  const [headerRow, setHeaderRow] = useState(binding ? resolveTemplate(binding)?.headerRow ?? 0 : 0);
   const heads = useMemo(() => Array.from({ length: ex.cols }, (_, c) => { const v = eng.value(si, headerRow, c); return v == null || v instanceof FErr ? "" : formatValue(v); }), [eng, si, headerRow, ex.cols]);
-  const [map, setMap] = useState<Record<string, number>>({});
+  const [map, setMap] = useState<Record<string, number>>(() => (boundT ? templateColumnMap(boundT) : initialTpl ? detect(initialTpl, heads) : {}));
   const fields = tpl === "price" ? PRICE_FIELDS : COST_FIELDS;
   const choose = (t: Tpl) => { setTpl(t); setMap(detect(t, heads)); setCostPv(null); setErr(""); };
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
@@ -109,12 +115,21 @@ export function ApplyDialog({ wb, si, sheetId, title, onClose }: { wb: Workbook;
       const j = await res.json(); if (!res.ok) throw Error(j.error);
       await log({ template: "cost", changed: costPv.matched.length, unknown: costPv.unknown.length, invalid: costPv.invalid.length + costPv.issues.length, duplicates: costPv.dupes.length, unchanged: costPv.unchanged, batch_id: j?.batch_id ?? null, sheet: sh.name });
       toast.push({ tone: "ok", title: L(`บันทึกต้นทุน ${costPv.matched.length} รายการแล้ว`, `Saved ${costPv.matched.length} costs`, `已保存 ${costPv.matched.length} 项成本`), body: L("ย้อนกลับทั้งชุดได้ที่หน้าสินค้า → นำเข้าต้นทุน → ประวัติ", "Undo the batch from Products → Import costs → History", "可在商品 → 导入成本 → 历史中撤销") });
-      onClose();
+      if (onApplied) onApplied(); else onClose();
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   async function previewPrice() {
     setBusy(true); setErr("");
     try {
+      if (boundT && binding) {
+        // ชีตแม่แบบ: ตารางเดียวกับที่พรีวิวที่เซิร์ฟเวอร์ใช้ → ผลตรวจในหน้านำเข้า = ผลพรีวิว
+        const { grid } = priceTemplateGrid(boundT, templateRecords(wb, boundT, binding));
+        if (grid.length < 2) throw Error(L("ไม่มีแถวข้อมูล", "No data rows", "没有数据行"));
+        const res = await fetch("/api/admin/pricing?view=products", { cache: "no-store" });
+        const j = await res.json(); if (!res.ok) throw Error(j.error);
+        setPriceCtx({ data: j as PData, grid });
+        return;
+      }
       const use = PRICE_FIELDS.filter((f) => map[f.key] != null && map[f.key] >= 0);
       const head = use.map((f) => MAP_HEAD[f.key as ColKey]);
       const body: unknown[][] = [];
@@ -138,7 +153,7 @@ export function ApplyDialog({ wb, si, sheetId, title, onClose }: { wb: Workbook;
 
   if (priceCtx) return (
     <ImportPricesModal data={priceCtx.data} initialGrid={{ grid: priceCtx.grid, name: title }} onClose={() => setPriceCtx(null)}
-      onDone={(r) => { void log({ template: "price", list_changed: r?.list_changed ?? 0, rules_created: r?.rules_created ?? 0, rows: r?.rows ?? 0, batch_id: r?.batch_id ?? null, sheet: sh.name }); onClose(); }} />
+      onDone={(r) => { void log({ template: "price", list_changed: r?.list_changed ?? 0, rules_created: r?.rules_created ?? 0, rows: r?.rows ?? 0, batch_id: r?.batch_id ?? null, sheet: sh.name }); if (onApplied) onApplied(); else onClose(); }} />
   );
 
   const mappedOk = tpl === "price" ? map.sku != null && map.sku >= 0 && ((map.new_list ?? -1) >= 0 || (map.special ?? -1) >= 0) : tpl === "cost" ? (map.sku ?? -1) >= 0 && (map.cost ?? -1) >= 0 : false;
@@ -155,7 +170,7 @@ export function ApplyDialog({ wb, si, sheetId, title, onClose }: { wb: Workbook;
         <div className="grid gap-2 sm:grid-cols-2">
           {([["price", Tags, L("ราคาสินค้า", "Product prices", "商品价格"), L("SKU + ราคาหลักใหม่ และ/หรือ ราคาพิเศษ (+ วันเริ่ม–สิ้นสุด, สาขา)", "SKU + new list price and/or special price (+ dates, branches)", "SKU + 新标价和/或特价（+ 日期、门店）")],
             ["cost", CircleDollarSign, L("ต้นทุนสินค้า", "Product costs", "商品成本"), L("SKU + ต้นทุนใหม่", "SKU + new cost", "SKU + 新成本")]] as const).map(([k, Icon, t, d]) => (
-            <button key={k} onClick={() => choose(k)} className={`text-left rounded-xl border p-3 transition-colors ${tpl === k ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-line hover:bg-surface2"}`}>
+            <button key={k} onClick={() => choose(k)} disabled={!!initialTpl && initialTpl !== k} title={initialTpl && initialTpl !== k ? L("ไฟล์นี้ผูกแม่แบบอื่น", "This file is bound to another template", "此文件绑定了其他模板") : undefined} className={`text-left rounded-xl border p-3 transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${tpl === k ? "border-brand bg-brand/5 ring-2 ring-brand/20" : "border-line hover:bg-surface2"}`}>
               <span className="flex items-center gap-2 font-semibold"><Icon size={16} className="text-brand" />{t}</span>
               <span className="block text-[12px] text-muted mt-1">{d}</span>
             </button>))}

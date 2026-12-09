@@ -10,8 +10,9 @@ import { MultiSelect } from "@/components/ui/multi-select";
 import { reviewImport, type ReviewRow, type Finding, type Verdict } from "@/lib/pricing/review";
 import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
-import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, ruleValue, toBkkYmd, type PriceMode, type PriceType, type Rounding } from "@/lib/pricing/rules";
-import { detectHeader, parseBranches, parseDateCell, parsePriceType, parsePriceValue, parseRounding, shortLabel, templateHeads, type ColKey } from "@/lib/pricing/import-parse";
+import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, toBkkYmd, type PriceMode, type PriceType, type Rounding } from "@/lib/pricing/rules";
+import { MAP_HEAD, detectHeader, shortLabel, templateHeads, type ColKey } from "@/lib/pricing/import-parse";
+import { parsePriceRows, pctOff, skuMatcher, type ImportRow } from "@/lib/pricing/import-rows";
 import { tr } from "@/lib/i18n/tr";
 
 type Ref = { id: string; name: string };
@@ -194,13 +195,12 @@ export function ExportTemplateModal({ data, onClose, initialPicked }: { data: PD
 }
 
 // ═════════════ นำเข้า + พรีวิว ═════════════
-type PreviewRow = { line: number; sku: string; product?: PProd; status: "ok" | "warn" | "error" | "skip"; msgs: string[];
-  newList: number | null; rule: { mode: PriceMode; value: number; rounding: Rounding; from: string; to: string; branch_ids: string[]; type: PriceType; name: string } | null; finalPrice: number | null };
+type PreviewRow = ImportRow<PProd>;
 
 type MapRole = ColKey | "cost" | "ref" | "ignore";
 type ColMap = { index: number; head: string; samples: string[]; role: MapRole; meaning: string };
 // MAP_HEAD = หัวคอลัมน์ไทยของเทมเพลต (ใช้จับหัวตาราง/ส่งออก — คงไทย) · แสดงผลใช้ mapHeadL
-export const MAP_HEAD: Record<ColKey, string> = { sku: "SKU", name: "ชื่อสินค้า", new_list: "ราคาหลักใหม่", special: "ราคาพิเศษ / ส่วนลด", start: "เริ่ม", end: "ถึง", branches: "สาขา", type: "ประเภทราคา", promo: "ชื่อโปร", rounding: "ปัดเศษ" };
+export { MAP_HEAD };
 const mapHeadL = (k: ColKey): string => ({ sku: "SKU", name: tr("ชื่อสินค้า", "Product name", "商品名称"), new_list: tr("ราคาหลักใหม่", "New list price", "新标价"), special: tr("ราคาพิเศษ / ส่วนลด", "Special price / discount", "特价 / 折扣"), start: tr("เริ่ม", "Start", "开始"), end: tr("ถึง", "End", "结束"), branches: tr("สาขา", "Branches", "门店"), type: tr("ประเภทราคา", "Price type", "价格类型"), promo: tr("ชื่อโปร", "Promo name", "促销名称"), rounding: tr("ปัดเศษ", "Rounding", "取整") } as Record<ColKey, string>)[k] ?? MAP_HEAD[k];
 /** แปลงไฟล์ที่หัวตารางไม่ตรง → ตารางรูปแบบเทมเพลต ตามการจับคอลัมน์ (AI หรือผู้ใช้) */
 function remapGrid(grid: unknown[][], headerRow: number, cols: ColMap[], percent: boolean): unknown[][] {
@@ -222,11 +222,7 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
   const [defaults, setDefaults] = useState({ from: todayYmd(), to: monthEnd(todayYmd()) });
   const [raw, setRaw] = useState<{ grid: unknown[][]; hdr: NonNullable<ReturnType<typeof detectHeader>> } | null>(null);
   const [filter, setFilter] = useState<"all" | "ok" | "warn" | "error">("all"), [title, setTitle] = useState(""), [busy, setBusy] = useState(false);
-  const bySku = useMemo(() => new Map(data.products.map((p) => [p.sku.trim().toLowerCase().replace(/\s+/g, " "), p])), [data.products]);
-  // จับคู่สำรองเมื่อ SKU ไม่ตรงเป๊ะ: (1) สะกดต่างแค่ช่องว่าง/ขีด/จุด (2) ชื่อสินค้าตรงกันพอดี — ต้องมีตัวเดียวเท่านั้น ไม่งั้นแค่เสนอ
-  const loose = (x: string) => x.toLowerCase().replace(/[\s\-_./]/g, "");
-  const byLoose = useMemo(() => { const m = new Map<string, PProd[]>(); for (const p of data.products) for (const k of new Set([loose(p.sku), loose(p.name_th)])) m.set(k, [...(m.get(k) ?? []), p]); return m; }, [data.products]);
-  const suggest = (raw: string) => { const k = loose(raw); if (k.length < 3) return []; return data.products.filter((p) => loose(p.sku).includes(k) || k.includes(loose(p.sku)) || loose(p.name_th).includes(k)).slice(0, 3); };
+  const matcher = useMemo(() => skuMatcher(data.products), [data.products]);
   const [ack, setAck] = useState(false), [focus, setFocus] = useState<Finding | null>(null);
   const [ai, setAi] = useState<{ state: "idle" | "loading" | "done" | "none"; verdict?: Verdict; summary?: string; findings?: Finding[]; notes?: Record<string, string> }>({ state: "idle" });
   // ไฟล์ที่หัวตารางไม่ตรงเทมเพลต → จับคอลัมน์ (AI ช่วย + แก้เองได้)
@@ -283,68 +279,11 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
       setLastGrid(grid); setRaw({ grid, hdr });
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setParsing(false); }
   }
-  // แปลงทุกครั้งที่ค่าเริ่มต้นวันที่เปลี่ยน
+  // แปลงทุกครั้งที่ค่าเริ่มต้นวันที่เปลี่ยน — ตัวตรวจรายแถวกลาง (lib/pricing/import-rows) ใช้ร่วมกับพรีวิวชีตแม่แบบที่เซิร์ฟเวอร์
   useEffect(() => {
     if (!raw) return;
-    const { grid, hdr } = raw; const col = (k: ColKey, r: unknown[]) => (hdr.map[k] != null ? r[hdr.map[k]!] : undefined);
-    const seen = new Set<string>(); const out: PreviewRow[] = [];
-    for (let i = hdr.row + 1; i < grid.length; i++) {
-      const r = grid[i]; const skuRaw = String(col("sku", r) ?? "").trim();
-      if (!skuRaw) continue;
-      const row: PreviewRow = { line: i + 1, sku: skuRaw, status: "ok", msgs: [], newList: null, rule: null, finalPrice: null };
-      let p = bySku.get(skuRaw.toLowerCase().replace(/\s+/g, " "));
-      if (!p) {
-        const cand = byLoose.get(loose(skuRaw)) ?? [];
-        if (cand.length === 1) { p = cand[0]; row.status = "warn"; row.msgs.push(L(`จับคู่กับ ${p.sku} (สะกด/ชื่อต่างเล็กน้อย) — ตรวจว่าถูกตัว`, `Matched to ${p.sku} (slightly different spelling) — check`, `匹配到 ${p.sku}（拼写略有不同）— 请核对`)); }
-        else {
-          const sg = cand.length ? cand : suggest(skuRaw);
-          row.status = "error"; row.msgs.push(L("ไม่พบ SKU นี้ (หรืออยู่นอกแบรนด์ที่คุณดูแล)", "SKU not found (or outside your brands)", "未找到 SKU（或不在您负责的品牌）") + (sg.length ? L(` — หมายถึง ${sg.map((x) => x.sku).join(" / ")} ไหม? แก้ในไฟล์แล้วนำเข้าใหม่`, ` — did you mean ${sg.map((x) => x.sku).join(" / ")}?`, ` — 是否指 ${sg.map((x) => x.sku).join(" / ")}？`) : ""));
-          out.push(row); continue;
-        }
-      }
-      row.product = p;
-      if (seen.has(p.id)) { row.status = "error"; row.msgs.push(L("SKU ซ้ำในไฟล์ — ใช้แถวแรก", "Duplicate SKU — first row used", "SKU 重复 — 使用第一行")); out.push(row); continue; }
-      seen.add(p.id);
-      const nl = col("new_list", r);
-      if (nl != null && String(nl).trim() !== "") {
-        const v = typeof nl === "number" ? nl : Number(String(nl).replace(/[,\s฿]|บาท/g, ""));
-        if (!Number.isFinite(v) || v <= 0) { row.status = "error"; row.msgs.push(L(`ราคาหลักใหม่ “${nl}” ไม่ถูกต้อง`, `Invalid new list price “${nl}”`, `新标价“${nl}”无效`)); }
-        else if (Math.round(v * 100) / 100 === Number(p.price)) row.msgs.push(L("ราคาหลักเท่าเดิม — ข้าม", "List price unchanged — skipped", "标价未变 — 跳过"));
-        else row.newList = Math.round(v * 100) / 100;
-      }
-      const sp = parsePriceValue(col("special", r), hdr.percentHint);
-      if (sp && "error" in sp) { row.status = "error"; row.msgs.push(sp.error); }
-      else if (sp) {
-        const f = parseDateCell(col("start", r)), t = parseDateCell(col("end", r)), br = parseBranches(col("branches", r), data.branches);
-        const from = f && typeof f === "object" ? null : (f ?? defaults.from), to = t && typeof t === "object" ? null : (t ?? defaults.to);
-        if (f && typeof f === "object") { row.status = "error"; row.msgs.push(f.error); }
-        if (t && typeof t === "object") { row.status = "error"; row.msgs.push(t.error); }
-        if (!Array.isArray(br)) { row.status = "error"; row.msgs.push(br.error); }
-        if (from && to && to < from) { row.status = "error"; row.msgs.push(L("วันสิ้นสุดก่อนวันเริ่ม", "End before start", "结束早于开始")); }
-        if (to && to < todayYmd()) { row.status = row.status === "error" ? "error" : "warn"; row.msgs.push(L("ช่วงนี้หมดไปแล้ว — จะไม่มีผล", "Period already ended — no effect", "时段已结束 — 不会生效")); }
-        if (!col("start", r) || !col("end", r)) row.msgs.push(L("ใช้วันที่ตั้งต้น", "Default dates used", "使用默认日期"));
-        if (from && to && Array.isArray(br)) {
-          row.rule = { mode: sp.mode, value: sp.value, rounding: parseRounding(col("rounding", r)) ?? "baht", from, to, branch_ids: br, type: parsePriceType(col("type", r)) ?? "monthly", name: String(col("promo", r) ?? "").trim() };
-        }
-      }
-      if (row.newList == null && !row.rule && row.status !== "error") { row.status = "skip"; if (!row.msgs.length) row.msgs.push(L("ไม่มีการเปลี่ยน", "No change", "无变化")); }
-      const list = row.newList ?? Number(p.price);
-      if (row.rule) {
-        row.finalPrice = ruleValue(row.rule.mode, row.rule.value, list, row.rule.rounding);
-        if (row.finalPrice == null) { row.status = "error"; row.msgs.push(L("ราคาหลังลดติดลบ/เป็นศูนย์", "Price would be ≤ 0", "价格将≤0")); }
-        else {
-          if (row.rule.mode === "price" && row.rule.value > list) { row.status = row.status === "error" ? "error" : "warn"; row.msgs.push(L("ราคาพิเศษสูงกว่าราคาหลัก", "Special price above list price", "特价高于标价")); }
-          if (row.rule.mode === "price" && hdr.percentHint === false && row.rule.value < 1) { row.status = row.status === "error" ? "error" : "warn"; row.msgs.push(L("ราคาต่ำผิดปกติ — ตั้งใจใส่ % หรือไม่?", "Unusually low — did you mean %?", "价格异常低 — 是否应为%？")); }
-          if (data.perms.cost && p.cost != null && row.finalPrice / 1.07 < p.cost) { row.status = row.status === "error" ? "error" : "warn"; row.msgs.push(L("ต่ำกว่าต้นทุน", "Below cost", "低于成本")); }
-          if (pctOff(list, row.finalPrice) > 50) { row.status = row.status === "error" ? "error" : "warn"; row.msgs.push(L("ลดเกิน 50% — ตรวจอีกครั้ง", "More than 50% off — double-check", "折扣超过50% — 请复核")); }
-        }
-        if (row.rule && !data.perms.period) { row.status = "error"; row.msgs.push(L("ไม่มีสิทธิ์ตั้งราคาช่วงเวลา", "No permission for period prices", "无时段价格权限")); }
-      }
-      if (row.newList != null && !data.perms.list) { row.status = "error"; row.msgs.push(L("ไม่มีสิทธิ์ตั้งราคาหลัก", "No permission for list price", "无标价权限")); }
-      out.push(row);
-    }
-    setRows(out);
-  }, [raw, defaults, bySku, byLoose]); // eslint-disable-line react-hooks/exhaustive-deps
+    setRows(parsePriceRows({ grid: raw.grid, hdr: raw.hdr, products: data.products, matcher, branches: data.branches, defaults, perms: data.perms, today: todayYmd(), L }));
+  }, [raw, defaults, matcher]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => ({ ok: rows?.filter((r) => r.status === "ok").length ?? 0, warn: rows?.filter((r) => r.status === "warn").length ?? 0, error: rows?.filter((r) => r.status === "error").length ?? 0, skip: rows?.filter((r) => r.status === "skip").length ?? 0 }), [rows]);
   // ตรวจทั้งไฟล์ (กฎ) — หาความผิดปกติ/ตกหล่นที่การตรวจรายแถวมองไม่เห็น
   const review = useMemo(() => {
@@ -503,7 +442,6 @@ export function ImportPricesModal({ data, onClose, onDone, initialGrid }: { data
     </Modal>
   );
 }
-const pctOff = (list: number, price: number) => (list > 0 ? Math.round(((list - price) / list) * 1000) / 10 : 0);
 function sheetGrid(ws: import("exceljs").Worksheet, max: number): unknown[][] {
   const out: unknown[][] = [];
   ws.eachRow({ includeEmpty: true }, (row, n) => {

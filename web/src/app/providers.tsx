@@ -13,8 +13,9 @@ import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { startSyncWorker } from "@/lib/offline/sync";
 import { AiLoader } from "@/components/ui/ai-loader";
 import { CommandPalette } from "@/components/command-palette";
-import { GuideHost } from "@/components/guide/guide";
+import { GuideHost } from "@/components/guide/lazy";
 import { useSession } from "@/lib/store/session";
+import { pollWhileVisible } from "@/lib/poll";
 
 // แยกออกมาเป็นคอมโพเนนต์ลูกเพื่อให้เรียก useI18n ได้ (อยู่ภายใน I18nProvider แล้ว)
 function BootGate({ ready, error, children }: { ready: boolean; error: string | null; children: React.ReactNode }) {
@@ -81,10 +82,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const unsubscribe=useSession.subscribe((state,previous)=>{
       if(state.employee?.id!==previous.employee?.id || state.branchId!==previous.branchId)void refresh();
     });
-    const timer=setInterval(()=>void refresh(),60_000);
-    document.addEventListener("visibilitychange",visible);
+    // ทุก 60 วิ เฉพาะตอนเห็นจอ · กลับมาเปิดแท็บหลังเกินรอบ = รีเฟรชทันที (lib/poll) · รอบก่อนยังไม่จบ = ไม่ซ้อน
+    const stopPoll=pollWhileVisible(()=>refresh(),60_000);
     window.addEventListener("online",visible);
-    return ()=>{unsubscribe();clearInterval(timer);document.removeEventListener("visibilitychange",visible);window.removeEventListener("online",visible);};
+    return ()=>{unsubscribe();stopPoll();window.removeEventListener("online",visible);};
   },[]);
 
   return (

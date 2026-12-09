@@ -14,7 +14,7 @@ import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { aiJson, aiProvider } from "@/lib/server/ai-text";
 import { asWorkbook, collabCtx, loadRow, needAccess } from "@/lib/server/sheet-collab";
 import { chartOps, dateIso, findIssues, guessClean, guessTask, maskedForAi, piiColumns, pivotOps, readGrid, ruleFormula, transformOps, txt, LIMIT, type AiResult, type Grid, type PreviewRow, type TransformFn, type TransformSpec } from "@/lib/sheets/ai-tools";
-import { parseBinding, templateById, validateAgainstTemplate } from "@/lib/sheets/templates";
+import { parseBinding, resolveTemplate, validateAgainstTemplate } from "@/lib/sheets/templates";
 import { addr, colName, parseAddr, type Workbook } from "@/lib/sheets/model";
 import { sheetIndex, type Op } from "@/lib/sheets/collab-ops";
 import { SheetAgent, type AgentPerson } from "@/lib/sheets/ai-agent";
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
         for (const d of dir) { const k = d.email?.toLowerCase(); if (!k || seen.has(k)) continue; seen.add(k); local.push({ k, n: d.name || k, ...(d.avatar_url ? { a: d.avatar_url } : {}), title: d.job_title ?? null, branch: null }); }
         return local.slice(0, 10);
       };
-      const bind = parseBinding(row.template), tpl = bind ? templateById(bind.id) : null;
+      const bind = parseBinding(row.template), tpl = resolveTemplate(bind);
       const selRange = String(b.range ?? "A1").toUpperCase().replace(/\$/g, "");
       const selection = { sheet, range: selRange, active: typeof b.target === "string" ? b.target.toUpperCase() : selRange.split(":")[0] };
       const agent = new SheetAgent(wb, { people, includePii: b.include_pii === true, guard: tpl && bind ? (await import("@/lib/sheets/templates")).templateGuard(tpl, bind) : null, selection });
@@ -190,7 +190,7 @@ export async function POST(req: NextRequest) {
         break;
       }
       case "template": {
-        const bind = parseBinding(row.template), t = bind ? templateById(bind.id) : null;
+        const bind = parseBinding(row.template), t = resolveTemplate(bind);
         if (!bind || !t) { result = { kind: "text", answer: "ไฟล์นี้ยังไม่ได้ผูกแม่แบบ — ใช้ \"ตรวจข้อผิดพลาด\" แทน", findings }; break; }
         const v = validateAgainstTemplate(wb, t, bind);
         const tsh = wb.sheets[sheetIndex(wb, bind.sheet)];

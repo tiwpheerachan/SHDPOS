@@ -27,8 +27,15 @@ function fromCache(from: Date, to: Date, need: string): (Loaded & { exact: boole
 function remember(x: Loaded) { CACHE.unshift(x); if (CACHE.length > 4) CACHE.length = 4; }
 
 async function loadLive(from: Date, to: Date, need?: string): Promise<Loaded> {
-  const r = await fetch(`/api/admin/sales-data?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${need ? `&need=${need}` : ""}`, { cache: "no-store" });
-  const j = await r.json();
+  // ตั้งเวลาหมด 90 วิ (เซิร์ฟเวอร์ค้าง/เน็ตหลุด) → แสดงข้อผิดพลาดให้กดรีเฟรชได้ แทนการหมุน "กำลังโหลด" ไม่จบ
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90_000);
+  let r: Response, j: { error?: string } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    r = await fetch(`/api/admin/sales-data?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${need ? `&need=${need}` : ""}`, { cache: "no-store", signal: ctl.signal });
+    j = await r.json();
+  } catch (e) {
+    throw Error(ctl.signal.aborted ? tr("โหลดยอดขายนานเกินไป — ลองกดรีเฟรชอีกครั้ง", "Loading sales took too long — please refresh", "加载销售数据超时 — 请刷新重试") : e instanceof Error ? e.message : String(e));
+  } finally { clearTimeout(timer); }
   if (!r.ok) throw Error(j.error);
   const lk = j.legacy ? expandLegacy(j.legacy as LegacyCompact) : { orders: [], pseudoBranches: [], pseudoEmployees: [] };
   const lp = j.legacy_prev ? expandLegacyDaily(j.legacy_prev as LegacyDaily) : [];

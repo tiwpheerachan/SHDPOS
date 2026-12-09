@@ -1,3 +1,4 @@
+import Dexie from "dexie";
 import { can } from "../permissions";
 // =====================================================================
 // Repository — ชั้นเดียวที่ UI คุยด้วย
@@ -25,7 +26,8 @@ import type {
   CountType, StockCountSession, Transfer, TransferStatus, TransferAttachment, TransferReceipt, TransferDiscrepancy, TransferReturn, RtnLine, RtnOutcome, RtnReason, RtnShipStage, SerialLocated, SerialOutcome,
 } from "../types";
 
-import { posData, posRpc } from "./pos-data";
+import { posData, posDataRetry, posRpc } from "./pos-data";
+import { fromColumnar, type Columnar } from "../catalog-wire";
 
 const CATALOG_VERSION = "2026-11-19.1";
 // เวอร์ชันข้อมูลจำลอง (orders/audit/stock/customers/org) — เปลี่ยนเพื่อรีเฟรช demo ให้เป็นวันที่ล่าสุด
@@ -103,7 +105,8 @@ async function purgeDemoDataOnce(): Promise<void> {
   // live: ล้างแคตตาล็อก/สต๊อกที่ค้าง (รวม demo products) แล้วโหลดจาก Supabase ใหม่ → เหลือแต่ของจริง
   if (isLiveMode() && supabase()) {
     // Stage and validate the response before replacing any cached catalog.
-    try { await loadCatalogFromSupabase(true); } catch { return; }
+    // เพิ่งโหลดแบบแทนที่ทั้งชุดในรอบเปิดแอปนี้ (เช่น เครื่องใหม่/ow reset) → ของจำลองถูกล้างไปแล้ว ไม่ต้องโหลด ~5 MB ซ้ำ
+    if (!catalogReplacedThisBoot) { try { await loadCatalogFromSupabase(true); } catch { return; } }
   }
   await kvSet("demo_purged_version", DEMO_PURGE_VERSION);
 }
@@ -209,31 +212,71 @@ async function seedDemo(): Promise<void> {
 /** หลังล็อกอิน (PIN/SSO): ถ้าตอนเปิดแอปยังไม่ได้โหลดแคตตาล็อกเต็ม → โหลดตอนนี้ */
 export async function ensureCatalogAfterLogin(): Promise<void> {
   if (!isLiveMode()) return;
+  if (catalogInFlight) { try { await catalogInFlight; } catch { /* ตรวจซ้ำด้านล่าง */ } }
   if (!(await kvGet<boolean>("catalog_needs_login", false)) && (await db().products.count()) > 0) return;
   try { await loadCatalogFromSupabase(false); await kvSet("catalog_version", CATALOG_VERSION); } catch { /* ลองใหม่รอบหน้า */ }
 }
 
-async function loadCatalogFromSupabase(replaceCatalog = false): Promise<void> {
+// โหลดแคตตาล็อกพร้อมกันได้ทีละงานเดียว (บูต + หลังล็อกอิน + ล้าง demo เคยยิงซ้ำ 2-3 รอบ ~5 MB/รอบ)
+let catalogInFlight: Promise<void> | null = null;
+// โหลดแบบแทนที่ทั้งชุด (replaceCatalog) สำเร็จแล้วในรอบเปิดแอปนี้ → purgeDemoDataOnce ไม่ต้องโหลดซ้ำ
+let catalogReplacedThisBoot = false;
+function loadCatalogFromSupabase(replaceCatalog = false): Promise<void> {
+  if (catalogInFlight) {
+    // งานที่ค้างอยู่เป็นแบบไม่แทนที่ แต่ผู้เรียกต้องการแทนที่ → รอให้จบแล้วค่อยโหลดแบบแทนที่ต่อ
+    if (!replaceCatalog) return catalogInFlight;
+    return catalogInFlight.catch(() => undefined).then(() => loadCatalogFromSupabase(true));
+  }
+  const run = doLoadCatalog(replaceCatalog).then((wrote) => { if (replaceCatalog && wrote) catalogReplacedThisBoot = true; });
+  catalogInFlight = run.finally(() => { catalogInFlight = null; });
+  return catalogInFlight;
+}
+
+type CatalogPage = { products: Columnar; page: number; page_size: number; total: number | null };
+type CatalogMeta = { categories: Category[]; stock: Columnar };
+
+/** คืน true เมื่อเขียนแคตตาล็อกจริงลงเครื่องแล้ว (false = ยังไม่ล็อกอิน/โหมดจำลอง) */
+async function doLoadCatalog(replaceCatalog = false): Promise<boolean> {
   const sb = supabase();
-  if (!sb) return seedDemo();
+  if (!sb) { await seedDemo(); return false; }
   const d = db();
 
   // ผ่าน /api/pos/data (ตรวจล็อกอิน/สิทธิ์ · ซ่อนต้นทุนถ้าไม่มีสิทธิ์ · สต๊อกเฉพาะสาขาที่เห็น)
-  const [dir, cat] = await Promise.all([
-    posData<{ brands: unknown[]; branches: unknown[]; terminals: unknown[]; employees: unknown[] }>("directory"),
-    posData<{ products: unknown[]; categories: unknown[]; stock: unknown[] }>("catalog"),
+  //   แบ่งหน้า (สินค้าทีละ 1000) + บีบอัด + ลองใหม่รายหน้า · เก็บทุกหน้าไว้ในหน่วยความจำก่อน ครบแล้วค่อยเขียนลงเครื่องครั้งเดียว
+  const [dir, first, meta] = await Promise.all([
+    posDataRetry<{ brands: unknown[]; branches: unknown[]; terminals: unknown[]; employees: unknown[] }>("directory"),
+    posDataRetry<CatalogPage>("catalog", { section: "products", page: 0 }),
+    posDataRetry<CatalogMeta>("catalog", { section: "meta" }),
   ]);
-  if (dir.error?.status === 401 || cat.error?.status === 401) {
+  if (dir.error?.status === 401 || first.error?.status === 401 || meta.error?.status === 401) {
     // ยังไม่ล็อกอิน (หน้า PIN): โหลดแค่แบรนด์/สาขา/เครื่อง แล้วโหลดแคตตาล็อกเต็มหลังล็อกอิน (ensureCatalogAfterLogin)
     const pub = await posData<{ brands: Brand[]; branches: Branch[]; terminals: Terminal[] }>("directory_public");
     if (pub.data) await d.transaction("rw", [d.brands, d.branches, d.terminals], async () => { await d.brands.bulkPut(pub.data!.brands); await d.branches.bulkPut(pub.data!.branches); await d.terminals.bulkPut(pub.data!.terminals); });
     await kvSet("catalog_needs_login", true);
-    return;
+    return false;
   }
-  if (dir.error || !dir.data || cat.error || !cat.data) throw new Error(tl("โหลดแคตตาล็อกไม่ครบ เก็บข้อมูลเดิมไว้ก่อน", "Catalog load incomplete — keeping existing data", "目录加载不完整 — 暂保留原有数据"));
+  const incomplete = () => new Error(tl("โหลดแคตตาล็อกไม่ครบ เก็บข้อมูลเดิมไว้ก่อน", "Catalog load incomplete — keeping existing data", "目录加载不完整 — 暂保留原有数据"));
+  if (dir.error || !dir.data || first.error || !first.data || meta.error || !meta.data) throw incomplete();
+  let productRows: Record<string, unknown>[];
+  let stockRows: StockLevel[];
+  try {
+    productRows = fromColumnar(first.data.products);
+    const total = first.data.total, size = first.data.page_size;
+    if (typeof total !== "number" || !(size > 0)) throw incomplete();
+    // หน้าที่เหลือขอพร้อมกันครั้งละ 3 หน้า (แต่ละหน้าลองใหม่เองได้ 3 ครั้ง) · หน้าไหนพังสุดท้าย = ไม่เขียนอะไรเลย
+    const rest = Array.from({ length: Math.max(0, Math.ceil(total / size) - 1) }, (_, i) => i + 1);
+    for (let i = 0; i < rest.length; i += 3) {
+      const got = await Promise.all(rest.slice(i, i + 3).map((page) => posDataRetry<CatalogPage>("catalog", { section: "products", page })));
+      for (const pg of got) { if (pg.error || !pg.data) throw incomplete(); productRows.push(...fromColumnar(pg.data.products)); }
+    }
+    // หน้าเลื่อนระหว่างโหลด (มีสินค้าเพิ่ม) อาจได้แถวซ้ำ → เก็บตัวล่าสุดต่อ id
+    productRows = [...new Map(productRows.map((p) => [String(p.id), p])).values()];
+    stockRows = fromColumnar<StockLevel>(meta.data.stock);
+  } catch { throw incomplete(); }
+  const cat = { products: productRows, categories: meta.data.categories, stock: stockRows };
   await kvSet("catalog_needs_login", false);
   const brands = { data: dir.data.brands }, branches = { data: dir.data.branches }, terminals = { data: dir.data.terminals }, employees = { data: dir.data.employees };
-  const products = { data: cat.data.products }, categories = { data: cat.data.categories }, stock = { data: cat.data.stock };
+  const products = { data: cat.products }, categories = { data: cat.categories }, stock = { data: cat.stock };
   const pendingWrites = await d.pending.where("status").notEqual("done").count();
   // ใบโอน OneWarehouse (ow_owned) เซิร์ฟเวอร์เป็นเจ้าของ — sync_state คือสถานะ JST ไม่ใช่งานค้างในเครื่อง → ไม่นับ
   const localTransfers = (await d.transfers.toArray()).some(t => t.sync_state !== "synced" && !t.ow_owned);
@@ -270,6 +313,10 @@ async function loadCatalogFromSupabase(replaceCatalog = false): Promise<void> {
       );
     }
   });
+  // แคตตาล็อกถูกเขียนทั้งชุดจากทางนี้ → รอบรีเฟรชถัดไป (/api/pos/catalog) ต้องดึงทั้งชุด ไม่ใช่ส่วนต่าง
+  //   (ทางนี้ไม่กรองแบรนด์/ไม่ซ่อน review_note เหมือนทางนั้น — ให้ผลสุดท้ายในเครื่องเหมือนเดิมทุกประการ)
+  await kvSet("catalog_delta_ck", null);
+  return true;
 }
 
 /** ล้างข้อมูลในเครื่องทั้งหมดแล้ว bootstrap ใหม่ (สลับ demo↔live ได้สะอาด) */
@@ -1592,18 +1639,15 @@ export async function listOrders(opts: {
   to?: Date;
   limit?: number;
 } = {}): Promise<Order[]> {
-  let rows = await db().orders.orderBy("created_at").reverse().toArray();
+  // ช่วงวันที่ใช้ดัชนี created_at ของ Dexie (เดิมอ่านบิลทั้งเครื่องแล้วค่อยกรอง) — ลำดับ/ผลเหมือนเดิม
+  const f = opts.from?.toISOString(), t = opts.to?.toISOString();
+  const coll = f !== undefined || t !== undefined
+    ? db().orders.where("created_at").between(f ?? Dexie.minKey, t ?? Dexie.maxKey, true, true)
+    : db().orders.orderBy("created_at");
+  let rows = await coll.reverse().toArray();
   if (opts.branchIds?.length) {
     const set = new Set(opts.branchIds);
     rows = rows.filter((o) => set.has(o.branch_id));
-  }
-  if (opts.from) {
-    const f = opts.from.toISOString();
-    rows = rows.filter((o) => o.created_at >= f);
-  }
-  if (opts.to) {
-    const t = opts.to.toISOString();
-    rows = rows.filter((o) => o.created_at <= t);
   }
   return opts.limit ? rows.slice(0, opts.limit) : rows;
 }

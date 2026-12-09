@@ -31,6 +31,7 @@ import { personOf } from "@/lib/server/guide";
 import { loadRuns } from "@/lib/server/count-runs";
 import type { DocKind } from "@/lib/server/doc-token";
 import { DC_TYPES, type DcRow, type DcType } from "@/lib/doc-center";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -355,7 +356,7 @@ async function finalize(c: Ctx, rows: IRow[]): Promise<DcRow[]> {
 }
 
 // ── GET ────────────────────────────────────────────────────────
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const c = await ctx(req);
     const sp = req.nextUrl.searchParams;
@@ -534,3 +535,6 @@ async function detail(c: Ctx, type: DcType, id: string): Promise<unknown> {
   // มุมมอง/แดชบอร์ด/ลิงก์/ชีต — รายละเอียดอยู่ในแถวแล้ว (ไม่มีข้อมูลยอดเพิ่ม)
   return { type };
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

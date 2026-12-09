@@ -31,6 +31,7 @@ import { workList, workWrite, personName, type WorkItem } from "@/lib/work";
 import { WorkTaskDialog } from "@/components/work/task-dialog";
 import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { useL } from "@/lib/i18n/provider";
+import { pollWhileVisible } from "@/lib/poll";
 export function DeferredSalesPanel({
   branchId,
   focusId,
@@ -86,10 +87,10 @@ export function DeferredSalesPanel({
     setItems([]);
     setLoading(true);
     void load();
-    const t = setInterval(() => void load(), 30000);
+    const stopPoll = pollWhileVisible(load, 30000);
     return () => {
       scopeRef.current = "";
-      clearInterval(t);
+      stopPoll();
     };
   }, [branchId, history]);
   async function loadWork() {

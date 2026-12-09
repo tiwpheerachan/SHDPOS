@@ -19,6 +19,7 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
+import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ const friendly = (m: string) => { const hit = MSG.find(([k]) => m.includes(k)); 
 const BKK = 7 * 3600_000;
 const bkkDate = (t: number) => new Date(t + BKK).toISOString().slice(0, 10);
 
-export async function GET(req: NextRequest) {
+async function getHandler(req: NextRequest) {
   try {
     const sb = supabaseAdmin();
     const sp = req.nextUrl.searchParams;
@@ -142,3 +143,6 @@ export async function POST(req: NextRequest) {
     return reply({ error: e instanceof Error ? friendly(e.message) : "ทำรายการไม่สำเร็จ" }, e instanceof PosError ? e.status : 400);
   }
 }
+
+// คำตอบใหญ่ (JSON) ส่งแบบบีบอัด br/gzip — ข้อมูลเหมือนเดิม (lib/server/with-compression)
+export const GET = withCompression(getHandler);

@@ -3,7 +3,7 @@
 //   ลูกแก้ว AI ขยับตลอด (แรงขึ้นตอนกำลังคิด) · ประเด็นที่มีชื่อขั้นตรงกับ stages กดแล้วกระโดดไปขั้นนั้น
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { VoicePoweredOrb } from "@/components/ui/voice-powered-orb";
+import { VoicePoweredOrb } from "@/components/ui/voice-orb-lazy"; // โหลด WebGL ทีหลัง
 import { tr } from "@/lib/i18n/tr";
 
 type Status = "ok" | "warn" | "error" | "info" | "none";
