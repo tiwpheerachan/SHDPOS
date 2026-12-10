@@ -2467,6 +2467,17 @@ export const BANK: QuizBank = {
       3,
       ["กด \"ส่งคำขอ → รอต้นทางอนุมัติ\" สาขาต้นทางจะเห็นใบใน \"รอฉันทำ\" และกดอนุมัติเพื่อเริ่มโอน", "After \"send request\", the source sees it in \"Waiting on me\" and approves to start the transfer.", "提交后，来源门店会在「待我处理」看到并审批，调拨才开始。"],
     ),
+    {
+      q: ["คุณใช้ชีต “ขอโอนสินค้าเข้าสาขา” 12 แถว เว้นช่องจากสาขาว่าง 5 แถว แล้วกดนำไปใช้หลังพรีวิวผ่าน ผลคืออะไร", "You fill a “Transfer requests” sheet with 12 rows, leave “From branch” blank on 5, and apply after a clean preview. What happens?", "您在“调拨申请”表填了 12 行，其中 5 行调出门店留空，预览通过后应用。结果是？"],
+      choices: [
+        ["ของถูกตัดจากต้นทางและส่งออกทันที", "Stock is deducted at the source and shipped immediately", "调出门店立即扣库存并发货"],
+        ["แถวที่ว่างใช้สาขาแนะนำ (ใกล้สุดที่มีของพร้อมโอนพอ) ตามที่เห็นในพรีวิว แล้วระบบสร้างคำขอโอน “รออนุมัติ” แยกใบตาม ต้นทาง → ปลายทาง — ต้นทาง/สายอนุมัติต้องอนุมัติเองที่หน้าโอนย้าย", "Blank rows use the suggested branch (nearest with enough available stock) shown in the preview, then “awaiting approval” requests are created, one per source → destination — the source/approval chain approves on the transfers page", "留空行使用预览中推荐的门店（最近且可用足够），然后按 调出 → 调入 分单创建“待审批”申请 — 由调出方/审批链在调拨页审批"],
+        ["ใบโอนถูกอนุมัติอัตโนมัติถ้าคุณมีสิทธิ์อนุมัติ", "Transfers are auto-approved if you have approve rights", "若您有审批权限则自动审批"],
+        ["แถวที่ว่างถูกข้ามไป", "Blank rows are skipped", "留空行被跳过"],
+      ],
+      answer: 1,
+      explain: ["ชีตขอโอนสร้างแค่ “คำขอ” ผ่านเส้นทางโอนย้ายเดิมโดยไม่อนุมัติอัตโนมัติเสมอ (แม้คุณมีสิทธิ์อนุมัติ) · ไม่สแกน ไม่ส่งของ ไม่ตัดสต๊อก · ต้นทางว่าง = ใช้สาขาแนะนำที่แสดงในพรีวิว (ข้อมูลเปลี่ยนหลังพรีวิว = ต้องพรีวิวใหม่)", "The request sheet only creates “requests” through the existing transfer route and never auto-approves (even if you can approve) · no scanning, shipping or stock movement · a blank source uses the suggestion shown in the preview (data changed after preview = preview again)", "调拨申请表只通过原流程创建“申请”，从不自动审批（即使您有权限）· 不扫描、不发货、不动库存 · 调出留空 = 使用预览中的推荐（预览后数据变化须重新预览）"],
+    },
   ],
 
   "tf-create": [

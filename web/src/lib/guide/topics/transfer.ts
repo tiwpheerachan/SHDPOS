@@ -88,6 +88,11 @@ export const TRANSFER: GuideTopic[] = [
         title: ["พร้อมโอนของแล้ว!", "Ready to transfer!", "可以调货了！"],
         body: ["ต่อไปลองดูเรื่อง “ขอสินค้าเข้าสาขา” “อนุมัติและส่งของ” “รับของเข้าสาขา” และ “รับโอนแล้ว SN ไม่ตรงใบโอน”", "Next, try “Request stock in”, “Approve & ship”, “Receive goods” and “Received serials don't match the transfer”.", "接下来可看「申请调入」「审批并发货」「收货入库」和「收货 SN 与调拨单不符」。"],
       },
+      {
+        target: "tf-lines-sheet",
+        title: ["ตารางใบโอน + เปิดราย SKU ในชีต", "Transfer table + per-SKU sheet", "调拨表 + 按 SKU 表格"],
+        body: ["รายการใบโอนเป็นตารางแบบ Excel: กดหัวคอลัมน์เพื่อเรียง/กรอง/ซ่อน · คอลัมน์ ขอ/ส่งแล้ว/รับแล้ว · SN · ผู้สร้างคำขอ/ผู้อนุมัติ · ปุ่ม ↗ เปิดลิ้นชักใบโอน\n“เปิดใน Excel ของแอป (ครบ)” และ “ดาวน์โหลด .xlsx (ครบ)” ได้ไฟล์เดียวกัน 4 แท็บ: รายการ (1 แถว/สินค้าในใบ — สถานะ ขั้นขนส่ง คนทุกขั้นเป็นป้าย @ เวลาแต่ละขั้น ขนส่ง/เลขพัสดุ เลข OneWarehouse/JST ซิงก์ แบรนด์/หมวด ขอ/ส่ง/รับ/ขาด/ชำรุด/ส่งคืน SN ที่ส่ง/รับ/นอกใบ/ขาด ผลต่าง ใบส่งคืน ไฟล์แนบ ระยะเวลา ลิงก์ใบโอน) · SN (1 แถว/SN พร้อมสถานะการเดินทาง) · ผลต่าง · ใบส่งคืน\nต้นทุน/มูลค่าขึ้นเฉพาะผู้มีสิทธิ์ดูต้นทุน — เหมือนกันทั้งไฟล์และชีต · ชีตเป็นภาพนิ่ง แก้แล้วไม่กระทบใบโอนจริง", "The transfer list is an Excel-style table: click headers to sort/filter/hide · requested/shipped/received · SN · requester/approver · ↗ opens the transfer drawer\n“Open in app Excel (full)” and “Download .xlsx (full)” give the same 4-tab file: Lines (one row per product line — status, shipping stage, people at every step as @ chips, step times, carrier/tracking, OneWarehouse/JST refs and sync, brand/category, requested/shipped/received/short/damaged/returned, SNs shipped/received/unexpected/missing, discrepancies, return docs, attachments, durations, transfer link) · SN (one row per serial with its journey state) · Discrepancies · Returns\nCost/value appear only for users allowed to see cost — identical in the file and the sheet · the sheet is a snapshot: editing it never changes the real transfer", "调拨列表为 Excel 式表格：点表头排序/筛选/隐藏 · 申请/已发/已收 · SN · 申请人/审批人 · ↗ 打开调拨单\n“在应用 Excel 打开（完整）”与“下载 .xlsx（完整）”得到相同的 4 个标签：明细（每个商品行一行 — 状态、运输阶段、各步骤人员 @、各步骤时间、承运/运单、OneWarehouse/JST 单号与同步、品牌/类别、申请/已发/已收/短缺/损坏/退回、发/收/单外/缺失 SN、差异、退回单、附件、时长、链接）· SN（每个序列号一行及流转状态）· 差异 · 退回单\n成本/价值仅对有成本权限的人显示 — 文件与表格一致 · 表格为快照，修改不影响真实调拨单"],
+      },
     ],
   },
   {
@@ -178,6 +183,12 @@ export const TRANSFER: GuideTopic[] = [
       {
         title: ["ส่งคำขอแล้ว!", "Request sent!", "申请已发送！"],
         body: ["ต้นทางอนุมัติ → สแกนออก → ส่งมอบ แล้วใบจะมาอยู่ใน “รอฉันทำ” ของคุณ ให้ทำตามเรื่อง “รับของเข้าสาขา (สแกน SN เข้า)”", "Source approves → scans out → hands over, then it lands in your “My queue”. Follow “Receive goods (scan SN in)”.", "调出方审批 → 扫描出库 → 交付后，单据会进入你的「待我处理」，请按「收货入库（扫描 SN）」操作。"],
+      },
+      {
+        target: "tf-request-sheet",
+        title: ["ขอหลายรายการด้วยชีต", "Request many items with a sheet", "用表格批量申请"],
+        body: ["กด “ขอโอนหลายรายการ (ชีต)” → ได้ชีตแม่แบบ “ขอโอนสินค้าเข้าสาขา”: SKU · จำนวน · จากสาขา · ไปสาขา · เหตุผล · ต้องการภายใน\nเว้น “จากสาขา” ว่าง = ระบบแนะนำสาขาใกล้สุดที่มีของพร้อมโอนพอ · กด “พรีวิว” เห็นของพร้อมโอนที่ต้นทาง → หลังขอ และระยะทาง\nนำไปใช้ = สร้างคำขอโอน “รออนุมัติ” แยกใบตาม ต้นทาง → ปลายทาง ผ่านเส้นทางโอนย้ายเดิม — ชีตไม่อนุมัติ ไม่สแกน ไม่ส่งของ และไม่ตัดสต๊อก", "Press “Bulk request (sheet)” → a “Transfer requests” template: SKU · qty · from branch · to branch · reason · needed by\nLeave “From branch” blank to get the nearest branch with enough available stock · “Preview” shows availability at the source → after, and the distance\nApplying creates “awaiting approval” requests, one per source → destination, through the existing transfer route — the sheet never approves, scans, ships or moves stock", "点“批量申请（表格）”→ 得到“调拨申请”模板：SKU · 数量 · 调出门店 · 调入门店 · 原因 · 需要日期\n调出门店留空 = 系统推荐最近且可用库存足够的门店 · “预览”显示调出门店可用 → 申请后及距离\n应用 = 按 调出 → 调入 分单，通过原调拨流程创建“待审批”申请 — 表格不审批/不扫描/不发货/不动库存"],
+        tip: ["ระบบตรวจสิทธิ์ขอโอนที่สาขาต้นทาง (เหมือนฟอร์มเดิม) · สาขาที่ยังไม่ผูกคลัง OneWarehouse ขอผ่านชีตไม่ได้ ให้ใช้ฟอร์มนี้แทน", "Transfer rights are checked at the source branch (same as the form) · branches not linked to OneWarehouse can't be requested from the sheet — use this form instead", "在调出门店检查调拨权限（与表单相同）· 未关联 OneWarehouse 的门店不能用表格申请，请用此表单"],
       },
     ],
   },

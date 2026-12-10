@@ -47,7 +47,8 @@ export type ProductPlanItem = { product_id: string; sku: string; price?: number;
 export type ApplyPlan =
   | { kind: "stock_count"; session_id: string; run_id: string; branch_id: string; round: 1 | 2; lines: CountPlanLine[] }
   | { kind: "campaign_sku"; campaign_id: string; version: number; eligible: CampaignPlanItem[]; gifts: CampaignPlanItem[]; removed: number }
-  | { kind: "product_bulk"; items: ProductPlanItem[] };
+  | { kind: "product_bulk"; items: ProductPlanItem[] }
+  | import("./transfer-request-sheet").TransferPlan;
 /** ตัวเลือก/เงื่อนไขตอนนำไปใช้ (ส่งให้หน้าเว็บ): ส่งตรวจรอบนับ · ยืนยันการเอาออก · ต้องมีเหตุผล · เหตุที่นำไปใช้ไม่ได้ */
 export type ApplyOpts = { submit?: { available: boolean; blockers: string[] }; confirm_remove?: number; needs_reason?: boolean; blockers?: string[] };
 export type Preview = {
@@ -558,6 +559,7 @@ export async function buildPreview(sb: SupabaseClient, w: Who, t: SheetTemplate,
     case "campaign_sku": return previewCampaign(sb, w, t, b, wb, lang, sheetVersion);
     case "product_bulk": return previewProducts(sb, w, t, b, wb, lang, sheetVersion);
     case "commission": return (await import("@/lib/server/commission-preview")).previewCommission(sb, w, t, b, wb, lang, sheetVersion);
+    case "transfer_request": return (await import("@/lib/server/transfer-request-sheet")).previewTransferRequest(sb, w, t, b, wb, lang, sheetVersion);
   }
   throw new PosError("แม่แบบนี้ยังไม่มีพรีวิว");
 }

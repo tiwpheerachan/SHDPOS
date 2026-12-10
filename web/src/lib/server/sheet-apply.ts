@@ -16,7 +16,7 @@ export type ApplyOptions = { submit?: boolean; confirm_remove?: boolean; reason?
 export type ApplyItem = { sku: string; name?: string | null; field: string; old: unknown; new: unknown };
 export type ApplyRowResult = { sku: string; ok: boolean; error?: string };
 export type ApplyResult = {
-  template: "stock_count" | "campaign_sku" | "product_bulk"; ok: boolean; partial: boolean; message: string;
+  template: "stock_count" | "campaign_sku" | "product_bulk" | "transfer_request"; ok: boolean; partial: boolean; message: string;
   rows_applied: number; rows: ApplyRowResult[]; items: ApplyItem[]; batch_id: string | null; target_id: string | null;
   snapshot: Record<string, unknown> | null; summary: Record<string, unknown>;
 };
@@ -117,6 +117,26 @@ export async function applyPlan(sb: SupabaseClient, call: Caller, plan: ApplyPla
     };
   }
 
+  if (plan.kind === "transfer_request") {
+    // คำขอโอน (แม่แบบ transfer_request): ทีละใบผ่าน POST /api/pos/ow-transfers {create} — auto_approve:false เสมอ (รออนุมัติ · ไม่ส่ง/ไม่ตัดสต๊อก)
+    if (!plan.groups.length) throw new PosError("ไม่มีคำขอที่จะสร้าง");
+    const rows: ApplyRowResult[] = [], items: ApplyItem[] = [], made: { id: string; no: string; from: string; to: string; lines: number }[] = [];
+    for (const g of plan.groups) {
+      const r = await call("ow_transfers", "POST", { action: "create", from_branch_id: g.from, to_branch_id: g.to, note: g.note, auto_approve: false, lines: g.lines.map((l) => ({ product_id: l.product_id, qty: l.qty, serials: [] })) });
+      const tr = (r.json.transfer ?? null) as { id?: string; transfer_no?: string; status?: string } | null;
+      if (r.status !== 200 || !tr?.id) { for (const l of g.lines) rows.push({ sku: l.sku, ok: false, error: String(r.json.error ?? `HTTP ${r.status}`) }); continue; }
+      made.push({ id: tr.id, no: String(tr.transfer_no ?? ""), from: g.from, to: g.to, lines: g.lines.length });
+      for (const l of g.lines) { rows.push({ sku: l.sku, ok: true }); items.push({ sku: l.sku, field: "transfer_request", old: null, new: `${tr.transfer_no ?? tr.id} ×${l.qty}${r.json.warning ? " ⚠" : ""}` }); }
+    }
+    const okN = rows.filter((x) => x.ok).length;
+    return {
+      template: "transfer_request", ok: okN === rows.length, partial: okN > 0 && okN < rows.length, target_id: made[0]?.id ?? null, batch_id: null,
+      snapshot: { transfers: made }, rows_applied: okN, rows, items,
+      message: okN === rows.length ? `สร้างคำขอโอน ${made.length} ใบ (${okN} รายการ) — รออนุมัติจากต้นทาง` : `สร้างได้ ${made.length} ใบ · สำเร็จ ${okN} / ${rows.length} รายการ — ดูเหตุผลรายตัว`,
+      summary: { transfers: made, failed: rows.length - okN },
+    };
+  }
+
   // product_bulk
   const reason = (o.reason ?? "").trim();
   if (reason.length < 3 || reason.length > 500) throw new PosError("กรุณาระบุเหตุผล (อย่างน้อย 3 ตัวอักษร)");
@@ -204,6 +224,7 @@ export async function revertApply(sb: SupabaseClient, call: Caller, log: { templ
     }
     return { ok: !errors.length, message: `ย้อนข้อมูลสินค้า ${restored} รายการ${priceOut.length ? ` · ย้อนชุดราคา ${priceOut.length} ชุด` : ""}${conflicts.length ? ` · ข้าม ${conflicts.length} ช่องที่ถูกแก้ต่อ` : ""}${errors.length ? ` · ไม่สำเร็จ ${errors.length}` : ""}`, restored, conflicts, errors, result: { price: priceOut, reason: why } };
   }
+  if (log.template === "transfer_request") throw new PosError("คำขอโอนย้อนผ่านชีตไม่ได้ — ให้ต้นทางปฏิเสธ/ยกเลิกคำขอที่หน้าโอนย้าย", 409);
   throw new PosError("แม่แบบนี้ย้อนผ่านชีตไม่ได้", 400);
 }
 export type { CampaignPlanItem };

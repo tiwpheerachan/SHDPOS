@@ -7,8 +7,9 @@
 //   ค่าในช่องยังเป็นข้อความ/ตัวเลขเดิมเสมอ → ดาวน์โหลด .xlsx ได้ค่าเดิมทุกตัว
 // =====================================================================
 
-export type SheetHint = "bill" | "person" | "date" | "datetime" | "money" | "number" | "branch" | "brand" | "text";
-export const SHEET_HINTS: SheetHint[] = ["bill", "person", "date", "datetime", "money", "number", "branch", "brand", "text"];
+/** url = ลิงก์ (ค่า = https://… · ช่องกดเปิดได้ เช่น ลิงก์ใบโอนที่เปิดลิ้นชักใบโอน) */
+export type SheetHint = "bill" | "person" | "date" | "datetime" | "money" | "number" | "branch" | "brand" | "text" | "url";
+export const SHEET_HINTS: SheetHint[] = ["bill", "person", "date", "datetime", "money", "number", "branch", "brand", "text", "url"];
 
 /** ที่มาของบิลในช่อง: s = pos | lark · u = client_uuid (POS) · d = วันที่ขาย YYYY-MM-DD (ใช้เปิดในหน้ายอดขาย/หาบิลระบบเดิม) */
 export type BillRef = { s: "pos" | "lark"; u?: string; d?: string };

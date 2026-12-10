@@ -548,7 +548,7 @@ function ExpiringReport({ brand }: { brand: string | null }) {
   }, [days, brand]);
   const total = res?.rows.reduce((n, r) => n + Math.min(r.expiring, r.points), 0) ?? 0;
   const d = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
-  const exportExpiring = () => res && exportCsv(stampFilename("points-expiring"), res.rows.map((r) => ({ name: r.name, phone: r.phone ?? "", points: r.points, expiring: Math.min(r.expiring, r.points), expires_on: r.next_at.slice(0, 10) })));
+  const exportExpiring = () => res && exportCsv(stampFilename("points-expiring"), res.rows.map((r) => ({ name: r.name, phone: r.phone ? String(r.phone).replace(/\D/g, "").replace(/^(\d{3})\d+(\d{4})$/, "$1-xxx-$2") : "", /* ปิดเลขกลางเหมือนตารางยอดขาย */ points: r.points, expiring: Math.min(r.expiring, r.points), expires_on: r.next_at.slice(0, 10) })));
   return (
     <section className="card overflow-hidden">
       <div className="p-4 flex flex-wrap items-center gap-3 border-b border-line">

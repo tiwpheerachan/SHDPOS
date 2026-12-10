@@ -115,6 +115,8 @@ function buildCols(mode: Mode, ref: Ref, catName: Map<string, string>, showCost:
       { id: "vat", label: () => "VAT", kind: "money", get: (r) => r.o.vat_amount, sum: true },
       { id: "total", label: () => tr("ยอดสุทธิ", "Net total", "净额"), kind: "money", get: (r) => r.o.grand_total, sum: true, def: true },
       { id: "payment", label: () => tr("วิธีชำระ", "Payment", "付款方式"), kind: "enum", get: (r) => pay(r.o), def: true },
+      // ยอดรับรายวิธีชำระ (บิลแยกจ่ายหลายวิธี) — ส่งออก Excel/ชีตได้ครบ
+      { id: "pay_split", label: () => tr("ยอดรับแยกวิธีชำระ", "Payment split", "分付款金额"), kind: "text", get: (r) => r.o.payments.map((p) => `${PAY()[p.method] ?? p.method} ${Number(p.amount ?? 0).toLocaleString("th-TH", { maximumFractionDigits: 2 })}`).join(" + "), def: true },
       // จากระบบเดิม (Lark) — ข้อความตามที่พิมพ์
       { id: "sale_type", label: () => tr("ประเภทการขาย", "Sale type", "销售类型"), kind: "enum", get: (r) => [...new Set(r.o.items.map((i) => i.sale_type).filter(Boolean))].join(" + ") },
       { id: "order_source", label: () => tr("ช่องทางออเดอร์", "Order source", "订单来源"), kind: "enum", get: (r) => r.o.order_source ?? "", noTr: true },

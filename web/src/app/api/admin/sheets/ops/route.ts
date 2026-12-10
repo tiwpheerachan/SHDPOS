@@ -21,6 +21,7 @@ import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { SheetDataError, sanitizeWorkbook } from "@/lib/sheets/model";
 import { integrate, isStructural, sanitizeOp, stableJson, type LogEntry, type Op } from "@/lib/sheets/collab-ops";
 import { parseBinding, resolveTemplate, templateGuard, templateKeys, validateAgainstTemplate } from "@/lib/sheets/templates";
+import { assertBind } from "@/lib/server/sheet-source-policy";
 import { asWorkbook, collabCommit, collabCtx, loadRow, needAccess, peerColor, pingRealtime, type CollabCtx } from "@/lib/server/sheet-collab";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -116,6 +117,9 @@ export async function POST(req: NextRequest) {
       const bind = parseBinding(b.template), t = resolveTemplate(bind);
       if (!bind || !t) throw new PosError("แม่แบบไม่ถูกต้อง");
       if (!c.templates.includes(t.id)) throw new PosError(`ไม่มีสิทธิ์ใช้แม่แบบ "${t.th}"`, 403);
+      // ที่มาของชีต (lib/sheets/source-policy): ภาพนิ่งรายงานผูกแม่แบบไม่ได้ · เป้าหมาย (แคมเปญ/รอบนับ) ผูกได้ตอนเซิร์ฟเวอร์สร้างเท่านั้น
+      const src = await sb.from("app_sheets").select("source").eq("id", row.id).maybeSingle();
+      assertBind({ source: (src.data?.source as string | null) ?? null, template: row.template }, bind);
       const v = validateAgainstTemplate(asWorkbook(row.data), t, bind);
       if (!v.structureOk) return reply({ error: "หัวตารางไม่ตรงแม่แบบ — สร้างจากแม่แบบหรือแก้หัวตารางก่อนผูก", issues: v.issues.slice(0, 50) }, 422);
       await sb.from("app_sheets").update({ template: bind }).eq("id", row.id);

@@ -264,7 +264,7 @@ export function BranchStockTab() {
           ]} />
           <Button size="icon" onClick={() => void load()} title={L("รีเฟรช", "Refresh", "刷新")}><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></Button>
           <Button size="sm" onClick={exportXlsx} disabled={!matrix.length}><Download size={13} />Excel</Button>
-          <OpenInSheetButton size="xs" from={exportXlsx} disabled={!matrix.length} />
+          <OpenInSheetButton size="xs" from={exportXlsx} disabled={!matrix.length} source="/admin/products#stock" />
         </div>
         {sel.size ? (
           <div className="w-full flex flex-wrap gap-1">

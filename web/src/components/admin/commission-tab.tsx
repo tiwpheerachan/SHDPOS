@@ -88,7 +88,7 @@ function LegacyCommission({ products, brands, categories, branches, canManage }:
         <button onClick={() => shift(1)} className="h-8 w-8 grid place-items-center rounded-lg border border-line hover:bg-surface2"><ChevronRight size={15} /></button>
         <div className="ml-auto flex gap-2">
           {people.length ? <Button variant="ghost" onClick={exportXls}><FileDown size={14} />Excel</Button> : null}
-          {people.length ? <OpenInSheetButton size="sm" from={exportXls} /> : null}
+          {people.length ? <OpenInSheetButton size="sm" from={exportXls} source="/admin/products#commission" /> : null}
           {canManage ? <Button variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("ตั้งกฎค่าคอม", "New commission rule", "新建佣金规则")}</Button> : null}
         </div>
       </div>

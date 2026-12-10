@@ -10,7 +10,7 @@ import clsx from "clsx";
 import { Columns3, Download, FilterX, MoreHorizontal } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActive, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
-import { downloadExcel, stampFilename } from "@/lib/export";
+import { downloadExcel, stampFilename, type ExcelCol } from "@/lib/export";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 export interface StoreCol<T> {
@@ -32,6 +32,8 @@ export interface StoreCol<T> {
   tone?: string;
   /** ช่องนี้มีปุ่ม/ช่องกรอก — ไม่ตัดข้อความ ไม่ใส่ title */
   interactive?: boolean;
+  /** ชนิดคอลัมน์ตอน "เปิดใน Excel ของแอป" (คน = ป้าย @ · สาขา/วันที่ · ลิงก์) — ไฟล์ดาวน์โหลดได้ข้อความเดิม */
+  sheet?: Pick<ExcelCol<T>, "type" | "ref">;
 }
 
 /** จอแคบ (มือถือ) — ใช้แสดงเป็นการ์ดแทนตาราง */
@@ -99,7 +101,7 @@ export function StoreGrid<T>({
   const totalW = shown.reduce((s, c) => s + W(c), 0) + 36 + (actions ? 44 : 0) + (primary?.w ?? 0);
   const setFilter = (k: string, f: ColFilter | null) => setColFilters((x) => { const n = { ...x }; if (f) n[k] = f; else delete n[k]; return n; });
   const hasTotals = cols.some((c) => c.total !== undefined);
-  const exportCols = shown.filter((c) => !c.noExport).map((c) => ({ key: c.key, label: c.label, map: (r: T) => (c.type === "number" ? Number(c.text(r)) || 0 : c.text(r)) }));
+  const exportCols: ExcelCol<T>[] = shown.filter((c) => !c.noExport).map((c) => ({ key: c.key, label: c.label, map: (r: T) => (c.type === "number" ? Number(c.text(r)) || 0 : c.text(r)), ...(c.sheet ?? {}) }));
 
   return (
     <div className="space-y-2 min-w-0">

@@ -11,8 +11,9 @@ import { POST as campaignsPOST } from "@/app/api/admin/campaigns/route";
 import { PATCH as productReviewPATCH } from "@/app/api/admin/product-review/route";
 import { POST as productBulkPOST } from "@/app/api/admin/product-review/bulk/route";
 import { POST as pricingPOST } from "@/app/api/admin/pricing/route";
+import { POST as owTransfersPOST } from "@/app/api/pos/ow-transfers/route";
 
-export type RouteKey = "count" | "count_runs" | "campaigns" | "product_review" | "product_review_bulk" | "pricing";
+export type RouteKey = "count" | "count_runs" | "campaigns" | "product_review" | "product_review_bulk" | "pricing" | "ow_transfers";
 export type CallOut = { status: number; json: Record<string, unknown> };
 export type Caller = (k: RouteKey, method: "POST" | "PATCH", body: unknown) => Promise<CallOut>;
 
@@ -24,6 +25,7 @@ const ROUTES: Record<RouteKey, { path: string; POST?: H; PATCH?: H }> = {
   product_review: { path: "/api/admin/product-review", PATCH: productReviewPATCH },
   product_review_bulk: { path: "/api/admin/product-review/bulk", POST: productBulkPOST },
   pricing: { path: "/api/admin/pricing", POST: pricingPOST },
+  ow_transfers: { path: "/api/pos/ow-transfers", POST: owTransfersPOST },
 };
 
 export function internalCaller(req: NextRequest): Caller {

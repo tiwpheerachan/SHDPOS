@@ -25,6 +25,7 @@ import { TransferDocsButton } from "@/components/transfer-docs-button";
 import { TransferFiles } from "@/components/transfer-files";
 import { can } from "@/lib/permissions";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
+import { TransferExportButtons } from "@/components/admin/transfer-export-buttons";
 import { StoreGrid, KpiStrip, CountChip, RowAction, type StoreCol } from "@/components/pos/transfers-grid";
 import { copyText, type CtxItem } from "@/components/admin/xgrid";
 import { pollWhileVisible } from "@/lib/poll";
@@ -288,6 +289,7 @@ export default function PosTransfersPage() {
             rowKey={(r) => r.tr.id}
             cols={cols}
             defaultHidden={["lines", "carrier", "sync", "note"]}
+            extraRight={<TransferExportButtons transfers={rows.map((r) => r.tr)} branches={branches} carriers={carriers} statusLabel={(x) => sMeta(x.status).label} compact />}
             actions={actions}
             onRowClick={(r) => setDetail(r.tr)}
             data-guide="pos-transfer-row"

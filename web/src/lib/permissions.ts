@@ -22,7 +22,7 @@ export const PERMISSION_KEYS = [
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
   "campaign.manage", "display.manage", "integration.manage", "integration.reconcile",
-  "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "guide.view", "guide.manage",
+  "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "sales.annotate_own", "guide.view", "guide.manage",
   // ชีตงาน (Excel ในแอป) — เปิด/สร้าง/แก้ · แชร์ · นำไปใช้กับระบบ (ยังต้องมีสิทธิ์ของข้อมูลปลายทาง เช่น price.list)
   "sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert",
   // AI ช่วยทำในชีต (เสนอการแก้เป็นตัวอย่างก่อน-หลัง ผู้ใช้กดรับเอง · ไม่ส่งข้อมูลส่วนบุคคล)

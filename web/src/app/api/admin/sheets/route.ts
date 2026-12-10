@@ -7,7 +7,9 @@
 //   GET  ?kind=groups                 → กลุ่ม (จากการเรียนรู้ guide_groups) สำหรับแชร์ทั้งกลุ่ม
 //   GET  ?kind=presence               → ใครกำลังเปิดไฟล์ไหนอยู่ (เฉพาะไฟล์ที่ฉันเปิดได้ · จาก admin_presence)
 //   POST (same-origin) {action:
-//     "create"    title, data? | columns+rows?, source?, imported?   → {id, version}
+//     "create"    title, data? | columns+rows? (v:2 = แถวเป็นอาร์เรย์), id?, source?, imported?   → {id, version}
+//                 จากตาราง (เปิดใน Excel ของแอป) + id จากหน้าเว็บ → คืน open (ข้อมูลเปิดหน้าแก้) + links (บิล/คนที่ผูก) + hash
+//                 ให้หน้าเว็บประกอบชีตเองได้ตรงทุกไบต์ (hash ไม่ตรง = หน้าเว็บโหลดจากเซิร์ฟเวอร์) · ตัวคำขอ gzip ได้ (Content-Encoding)
 //     "save"      id, version, data          → {version} · 409 {error, current:{version, updated_by_name, updated_at}} เมื่อมีคนบันทึกก่อน
 //     "rename"    id, title                  (เจ้าของ)
 //     "duplicate" id                         → สำเนาเป็นของฉัน
@@ -40,13 +42,15 @@ import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { listPeople, personOf } from "@/lib/server/guide";
 import { searchDirectory } from "@/lib/sso/central";
-import { SheetDataError, sanitizeWorkbook, sheetFromTable, LIMITS, type TableColumn } from "@/lib/sheets/model";
-import { SHEET_HINTS, type SheetHint } from "@/lib/sheets/table-types";
+import { SheetDataError, sanitizeWorkbook, sheetFromTable, LIMITS } from "@/lib/sheets/model";
+import { decodeTable, wbHash, type RefLinks } from "@/lib/sheets/table-payload";
 import { resolveTableRefs, type RefStats } from "@/lib/server/sheet-table-refs";
+import { readJsonBody } from "@/lib/server/read-body";
 import { access, canHistory, canRevert } from "@/lib/sheets/access";
 import { applyPatch, diffWorkbooks, revertCells, revertVersion, SNAPSHOT_EVERY, type AnyCell, type AnyWb, type Conflict, type RevertMode, type VersionReason, type WbPatch } from "@/lib/sheets/history";
 import { newBinding, parseBinding, resolveTemplate, templatePartSheets, templateSheetWithRows, validateAgainstTemplate } from "@/lib/sheets/templates";
 import { allowedTemplates, requireTemplate, templateRows, templateSources, type Who } from "@/lib/server/sheet-templates";
+import { assertGenericApply, bindAtOpen, needsBinding } from "@/lib/server/sheet-source-policy";
 import { internalCaller } from "@/lib/server/internal-route";
 import type { Workbook } from "@/lib/sheets/model";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -60,7 +64,7 @@ const MAX_LIST = 2500;
 const LIST_COLS = "id,title,owner_key,owner_name,source,visibility,share_mode,shared_with,shared_groups,cell_count,version,created_at,updated_at,updated_by_name,template";
 
 type Ctx = { key: string; name: string; email: string; actor: string | null; groups: string[]; who: Who; can: { share: boolean; apply: boolean; history: boolean; revert: boolean; revertDenied: boolean; priceRevert: boolean; costRevert: boolean } };
-type Row = { id: string; title: string; owner_key: string; owner_name: string | null; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; shared_with: string[]; shared_groups: string[]; cell_count: number; version: number; created_at: string; updated_at: string; updated_by_name: string | null; template?: unknown; data?: unknown; deleted_at?: string | null };
+type Row = { id: string; title: string; owner_key: string; owner_name: string | null; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; shared_with: string[]; shared_groups: string[]; cell_count: number; version: number; created_at: string; updated_at: string; updated_by_name: string | null; template?: unknown; data?: unknown; deleted_at?: string | null; op_seq?: number };
 
 async function ctx(req: NextRequest, sb: SupabaseClient): Promise<Ctx> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -84,7 +88,7 @@ async function ctx(req: NextRequest, sb: SupabaseClient): Promise<Ctx> {
   };
 }
 
-async function load(sb: SupabaseClient, id: string, cols = `${LIST_COLS},data,deleted_at`): Promise<Row> {
+async function load(sb: SupabaseClient, id: string, cols = `${LIST_COLS},data,deleted_at,op_seq`): Promise<Row> {
   if (!UUID.test(id)) throw new PosError("รหัสไฟล์ไม่ถูกต้อง");
   const r = await sb.from("app_sheets").select(cols).eq("id", id).maybeSingle();
   if (r.error) throw Error(r.error.message);
@@ -174,7 +178,12 @@ async function enforceTemplate(sb: SupabaseClient, row: Row, wb: Workbook) {
   if (fresh.length) throw new PosError(`ค่าไม่ตรงแม่แบบ ${fresh.length} ช่อง เช่น ${fresh[0].cell}: ${fresh[0].msg.th}`, 422);
 }
 const cleanTitle = (t: unknown) => { const s = String(t ?? "").replace(/\s+/g, " ").trim().slice(0, 200); if (!s) throw new PosError("กรุณาตั้งชื่อไฟล์"); return s; };
-const publicRow = (r: Row, c: Ctx) => ({ ...r, data: undefined, deleted_at: undefined, mine: r.owner_key === c.key, access: access(c, r), shared_count: r.visibility === "people" ? (r.shared_with?.length ?? 0) + (r.shared_groups?.length ?? 0) : 0 });
+const publicRow = (r: Row, c: Ctx) => ({ ...r, data: undefined, deleted_at: undefined, op_seq: undefined, mine: r.owner_key === c.key, access: access(c, r), shared_count: r.visibility === "people" ? (r.shared_with?.length ?? 0) + (r.shared_groups?.length ?? 0) : 0 });
+
+/** สิทธิ์ต่อไฟล์ที่หน้าแก้ใช้ (GET ?id และตอนสร้างจากตาราง — สูตรเดียวกัน) */
+const canOf = (c: Ctx, row: Row, acc: string) => ({ edit: acc === "edit", share: row.owner_key === c.key && c.can.share, rename: row.owner_key === c.key, delete: row.owner_key === c.key, apply: c.can.apply && acc === "edit", history: canHistory(c, row), revert: canRevert(c, row) });
+/** ข้อมูลเริ่มต้นของโหมดแก้พร้อมกัน (= GET /ops?kind=state) — data กับ seq มาจากแถวเดียวกัน หน้าแก้จึงไม่ต้องโหลดทั้งไฟล์ซ้ำ */
+const collabSeed = (c: Ctx, row: Row, acc: string) => ({ seq: Number(row.op_seq ?? 0), version: row.version, template: parseBinding(row.template), access: acc, can_ai: hasPerm(c.email, c.who.authz, "sheet.ai") });
 
 export const GET = withCompression(getHandler);
 async function getHandler(req: NextRequest) {
@@ -317,7 +326,7 @@ async function getHandler(req: NextRequest) {
         if (row.shared_with?.length) { const ppl = await listPeople(sb); const nm = new Map(ppl.map((p) => [p.key, p.name])); shared = row.shared_with.map((k) => ({ key: k, name: nm.get(k) ?? k })); }
         if (row.shared_groups?.length) { const g = await sb.from("guide_groups").select("id,name").in("id", row.shared_groups); groups = (g.data ?? []) as { id: string; name: string }[]; }
       }
-      return reply({ sheet: { ...publicRow(row, c), data: row.data }, shared, groups, can: { edit: acc === "edit", share: row.owner_key === c.key && c.can.share, rename: row.owner_key === c.key, delete: row.owner_key === c.key, apply: c.can.apply && acc === "edit", history: canHistory(c, row), revert: canRevert(c, row) } });
+      return reply({ sheet: { ...publicRow(row, c), data: row.data }, shared, groups, can: canOf(c, row, acc), collab: collabSeed(c, row, acc) });
     }
     // รายการ: ของฉัน · ทีม · แชร์ให้ฉัน · แชร์ให้กลุ่มของฉัน
     const base = () => sb.from("app_sheets").select(LIST_COLS).is("deleted_at", null).order("updated_at", { ascending: false }).limit(300);
@@ -334,37 +343,65 @@ async function getHandler(req: NextRequest) {
   } catch (e) { return fail(e); }
 }
 
-export async function POST(req: NextRequest) {
+export const POST = withCompression(postHandler);
+async function postHandler(req: NextRequest) {
   try {
     requireSameOrigin(req);
     const sb = supabaseAdmin();
-    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
-    const c = await ctx(req, sb);
-    const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    // ขนาน: ประเภทราคาที่เพิ่มเอง (0150 → ตัวตรวจแม่แบบรู้จัก) · ตัวตน/สิทธิ์ · ตัวคำขอ (gzip ได้)
+    const t0 = performance.now();
+    const [, c, b] = await Promise.all([loadPriceTypes(sb), ctx(req, sb), readJsonBody(req)]);
     const now = new Date().toISOString();
 
     if (b.action === "create") {
+      // จับเวลาแต่ละช่วง → Server-Timing (ดูใน DevTools ได้ว่าช้าตรงไหน)
+      const tm: string[] = []; let tp = performance.now(); const mark = (n: string) => { const x = performance.now(); tm.push(`${n};dur=${(x - tp).toFixed(0)}`); tp = x; };
+      tm.push(`auth;dur=${(tp - t0).toFixed(0)}`);
       const title = cleanTitle(b.title);
+      const wantId = typeof b.id === "string" && UUID.test(b.id) ? b.id.toLowerCase() : null;
       let raw = b.data;
-      let refStats: RefStats | null = null;
+      let refStats: RefStats | null = null, links: RefLinks | null = null, fromTable = false;
+      let tbl: ReturnType<typeof decodeTable> | null = null; // ที่มาของชีต (0159): ผูกคอลัมน์ที่แก้ได้หลังบันทึก
       if (!raw && Array.isArray(b.columns)) {
-        const cols: TableColumn[] = (b.columns as unknown[]).slice(0, LIMITS.cols).map((x) => { const o = (x ?? {}) as Record<string, unknown>; return { key: String(o.key ?? ""), label: String(o.label ?? o.key ?? ""), ...((SHEET_HINTS as unknown[]).includes(o.type) ? { type: o.type as SheetHint } : {}) }; }).filter((x) => x.key);
-        if (!cols.length) throw new PosError("ไม่มีคอลัมน์");
-        const rows = Array.isArray(b.rows) ? (b.rows as Record<string, unknown>[]).filter((r) => r && typeof r === "object") : [];
-        // ข้อมูลอ้างอิงต่อคอลัมน์ (บิล/คน) — ใช้จับคู่แล้วทิ้ง · จำกัดขนาด
-        const refs: Record<string, unknown[]> = {};
-        if (b.refs && typeof b.refs === "object" && !Array.isArray(b.refs)) for (const [k, v] of Object.entries(b.refs as Record<string, unknown>).slice(0, 20)) if (Array.isArray(v) && cols.some((c) => c.key === k)) refs[k] = v.slice(0, rows.length);
-        const sheet = sheetFromTable(String(b.sheet_name ?? title).slice(0, 31), cols, rows, refs);
-        refStats = await resolveTableRefs(sb, c.who, sheet, cols, refs).catch((e: unknown) => { console.error("[sheets:refs]", e instanceof Error ? e.message : e); return null; });
+        const t = decodeTable(b);
+        tbl = t;
+        if (!t.cols.length) throw new PosError("ไม่มีคอลัมน์");
+        const sheet = sheetFromTable(String(b.sheet_name ?? title).slice(0, 31), t.cols, t.rows, t.refs);
+        mark("build");
+        const r = await resolveTableRefs(sb, c.who, sheet, t.cols, t.refs).catch((e: unknown) => { console.error("[sheets:refs]", e instanceof Error ? e.message : e); return null; });
+        if (r) { refStats = r.stats; links = r.links; }
+        mark("refs");
         raw = { sheets: [sheet] };
+        fromTable = true;
       }
       if (!raw) raw = { sheets: [{ name: "Sheet1", cells: {}, rows: 100, cols: 26 }] };
       const { wb, cells } = sanitizeWorkbook(raw);
-      const ins = await sb.from("app_sheets").insert({ title, owner_key: c.key, owner_email: c.email || null, owner_name: c.name, data: wb, source: b.source ? String(b.source).slice(0, 300) : null, cell_count: cells, updated_by: c.key, updated_by_name: c.name }).select("id,version").single();
-      if (ins.error) throw Error(ins.error.message);
-      await event(sb, c, ins.data.id, b.imported ? "imported" : "created", { source: b.source ?? null, sheets: wb.sheets.length, cells, rows: Array.isArray(b.rows) ? (b.rows as unknown[]).length : undefined, ...(refStats && (refStats.bills || refStats.people) ? { refs: refStats } : {}) });
-      await sb.from("app_sheet_versions").insert({ sheet_id: ins.data.id, version: ins.data.version, data: wb, reason: b.imported ? "import" : "create", detail: { source: b.source ?? null }, cells_changed: cells, saved_by: c.key, saved_by_name: c.name });
-      return reply({ id: ins.data.id, version: ins.data.version, ...(refStats ? { refs: refStats } : {}) });
+      mark("sanitize");
+      const source = b.source ? String(b.source).slice(0, 300) : null;
+      // ไฟล์ + เหตุการณ์ + เวอร์ชันแรก ในธุรกรรมเดียว (0158) — ข้อมูลทั้งไฟล์ส่งไปฐานข้อมูลครั้งเดียว
+      const ins = await sb.rpc("pos_sheet_create", {
+        p_id: wantId, p_title: title, p_owner_key: c.key, p_owner_email: c.email || null, p_owner_name: c.name, p_source: source,
+        p_data: wb, p_cell_count: cells, p_event_kind: b.imported ? "imported" : "created",
+        p_event_detail: { source: b.source ?? null, sheets: wb.sheets.length, cells, ...(Array.isArray(b.rows) ? { rows: (b.rows as unknown[]).length } : {}), ...(refStats && (refStats.bills || refStats.people) ? { refs: refStats } : {}) },
+        p_reason: b.imported ? "import" : "create", p_version_detail: { source: b.source ?? null },
+      }).single();
+      if (ins.error) throw ins.error.code === "23505" ? new PosError("มีไฟล์รหัสนี้อยู่แล้ว", 409) : Error(ins.error.message);
+      mark("save");
+      // ที่มาแบบ "แก้ได้บางคอลัมน์" (ยอดขาย + คอลัมน์เพิ่มเอง) → ผูกคอลัมน์ ↔ ฟิลด์ระบบ + เลขบิล ↔ บิลจริง (เฉพาะเมื่อมีคอลัมน์แบบนี้ · ไม่งั้นไม่ถามฐานข้อมูล)
+      if (tbl && needsBinding(source, tbl.cols)) await bindAtOpen(sb, (ins.data as { id: string }).id, source, wb.sheets[0]?.name ?? "", tbl).catch((e: unknown) => console.error("[sheets:source]", e instanceof Error ? e.message : e));
+      const saved = ins.data as { id: string; version: number; op_seq: number; created_at: string; updated_at: string };
+      const out: Record<string, unknown> = { id: saved.id, version: saved.version, ...(refStats ? { refs: refStats } : {}) };
+      // หน้าเว็บที่ประกอบชีตเองไว้แล้ว (เปิดหน้าแก้ทันที): ข้อมูลเปิดหน้าแก้ + การผูกบิล/คน + ลายนิ้วมือ — ไม่ต้องโหลดทั้งไฟล์กลับ
+      if (fromTable && wantId && b.optimistic === true && links) {
+        const row: Row = { id: saved.id, title, owner_key: c.key, owner_name: c.name, source, visibility: "private", share_mode: "edit", shared_with: [], shared_groups: [], cell_count: cells, version: saved.version, created_at: saved.created_at, updated_at: saved.updated_at, updated_by_name: c.name, template: null, op_seq: Number(saved.op_seq) };
+        const acc = access(c, row);
+        out.links = links; out.hash = wbHash(wb);
+        out.open = { sheet: publicRow(row, c), shared: [], groups: [], can: canOf(c, row, acc), collab: collabSeed(c, row, acc) };
+        mark("hash");
+      }
+      const res = reply(out);
+      res.headers.set("Server-Timing", tm.join(", "));
+      return res;
     }
 
     if (b.action === "create_from_template") {
@@ -471,6 +508,7 @@ export async function POST(req: NextRequest) {
       const kind = String(b.kind);
       if (kind !== "applied" && kind !== "downloaded") throw new PosError("ประเภทประวัติไม่ถูกต้อง");
       if (kind === "applied" && (!c.can.apply || acc !== "edit")) throw new PosError("ไม่มีสิทธิ์นำชีตไปใช้กับระบบ (sheet.apply)", 403);
+      if (kind === "applied") assertGenericApply(row, (b.detail as { template?: unknown } | null)?.template); // ภาพนิ่งนำไปใช้ไม่ได้ (lib/sheets/source-policy)
       const detail = b.detail && typeof b.detail === "object" ? (JSON.stringify(b.detail).length <= 20_000 ? b.detail : { truncated: true }) : null;
       await event(sb, c, row.id, kind, detail);
       if (kind === "applied") { await audit(sb, c, "sheet_apply", row, null, detail); if (detail) await logApply(sb, c, row, detail as Record<string, unknown>); }

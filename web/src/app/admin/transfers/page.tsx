@@ -33,6 +33,11 @@ import type { Branch, Product, Transfer, TransferStatus, TransferAttachment, Aud
 import { Button, Card, Input, Field, Select, Table, Th, Td, Badge, EmptyState, Drawer, DrawerTabs, DetailRow, Avatar } from "@/components/ui";
 import { can, visibleBranchIds, ROLE_LABEL, isSuperadmin } from "@/lib/permissions";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
+import { StoreGrid, type StoreCol } from "@/components/pos/transfers-grid";
+import { useOpenInSheet } from "@/components/admin/open-in-sheet-button";
+import { createFromTemplate } from "@/lib/sheets/template-client";
+import { personRefOf } from "@/lib/sheets/table-types";
+import { TransferExportButtons } from "@/components/admin/transfer-export-buttons";
 
 type Tab = "overview" | "timeline";
 type ShipStage = NonNullable<Transfer["ship_stage"]>;
@@ -42,6 +47,8 @@ const SHIP_STAGES: { key: ShipStage; th: string; en: string; zh: string }[] = [
   { key: "in_delivery", th: "กำลังจัดส่ง", en: "In delivery", zh: "配送中" },
   { key: "arrived", th: "ถึงปลายทาง", en: "Arrived", zh: "已到达" },
 ];
+
+type TfRow = { tr: Transfer; lines: number; req: number; ship: number; recv: number; snTotal: number; snDone: number };
 
 export default function AdminTransfersPage() {
   const { t, locale, pick } = useI18n();
@@ -550,6 +557,40 @@ export default function AdminTransfersPage() {
   const shareUrl = (tr: Transfer) => (typeof window !== "undefined" ? `${window.location.origin}/share/transfer/${encodeURIComponent(tr.transfer_no)}` : "");
   async function copyShareLink(tr: Transfer) { try { await navigator.clipboard.writeText(shareUrl(tr)); setCopied("link"); setTimeout(() => setCopied(""), 1500); } catch { /* ignore */ } }
 
+  // ── ตาราง/ชีตของใบโอน (ข้อมูลจริงจากใบ: จำนวนขอ/ส่ง/รับ · SN · คน · ลิงก์เปิดลิ้นชักใบโอน) ──
+  const eName = (id?: string | null) => { if (!id) return ""; const e = employees.find((x) => x.id === id); return e ? (e.nickname?.trim() || [e.first_name, e.last_name].filter(Boolean).join(" ")) : ""; };
+  const docUrl = (tr: Transfer) => (typeof window !== "undefined" ? `${window.location.origin}/admin/transfers?doc=${encodeURIComponent(tr.transfer_no)}` : "");
+  const tfRows: TfRow[] = useMemo(() => visible.map((tr) => {
+    const ser = tr.items.filter((i) => i.isSerialized);
+    return { tr, lines: tr.items.length, req: tr.items.reduce((s, i) => s + (i.qty_requested || 0), 0), ship: tr.items.reduce((s, i) => s + (i.qty_shipped || 0), 0), recv: tr.items.reduce((s, i) => s + (i.qty_received || 0), 0),
+      snTotal: ser.reduce((s, i) => s + i.qty_requested, 0), snDone: ser.reduce((s, i) => s + (i.receivedSerials?.length || i.shippedSerials?.length || 0), 0) };
+  }), [visible]);
+  const num = (k: "lines" | "req" | "ship" | "recv", label: string): StoreCol<TfRow> => ({ key: k, label, w: 78, type: "number", right: true, text: (r) => String(r[k]), total: String(tfRows.reduce((s, r) => s + r[k], 0)) });
+  const tfCols: StoreCol<TfRow>[] = [
+    { key: "no", label: L("เลขที่ใบโอน", "Transfer no.", "调拨单号"), w: 150, text: (r) => r.tr.transfer_no, render: (r) => <span className="font-mono text-xs text-brand">{r.tr.transfer_no}</span> },
+    { key: "from", label: t.transfer.from, w: 170, text: (r) => bName(r.tr.from_branch_id), sheet: { type: "branch" } },
+    { key: "to", label: t.transfer.to, w: 170, text: (r) => bName(r.tr.to_branch_id), sheet: { type: "branch" } },
+    { key: "status", label: t.common.status, w: 210, text: (r) => displayStatus(r.tr).label, render: (r) => (
+      <span className="inline-flex items-center gap-1.5">
+        <Badge tone={displayStatus(r.tr).tone}>{displayStatus(r.tr).label}</Badge>
+        {overdueInfo(r.tr)?.over ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 bg-rose-500/12 border border-rose-500/30 rounded-full px-1.5 py-0.5"><Clock size={10} /> {L(`ค้าง ${overdueInfo(r.tr)!.days} วัน`, `${overdueInfo(r.tr)!.days}d overdue`, `逾期${overdueInfo(r.tr)!.days}天`)}</span> : null}
+        {hasOpenDisc(r.tr) ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 bg-rose-500/12 border border-rose-500/30 rounded-full px-1.5 py-0.5"><CircleAlert size={10} /> {L("ผลต่างค้าง", "Open issue", "异常未结")}</span> : null}
+      </span>) },
+    num("lines", L("รายการ", "Lines", "行")), num("req", L("ขอ", "Requested", "申请")), num("ship", L("ส่งแล้ว", "Shipped", "已发")), num("recv", L("รับแล้ว", "Received", "已收")),
+    { key: "sn", label: "SN", w: 80, center: true, text: (r) => (r.snTotal ? `${r.snDone}/${r.snTotal}` : ""), render: (r) => <span className="text-[11px] tnum text-muted">{r.snTotal ? `${r.snDone}/${r.snTotal}` : "—"}</span> },
+    { key: "by", label: L("ผู้สร้างคำขอ", "Requested by", "申请人"), w: 140, text: (r) => eName(r.tr.requested_by), sheet: { type: "person", ref: (r) => personRefOf(r.tr.requested_by ?? null) } },
+    { key: "appr", label: L("ผู้อนุมัติ", "Approver", "审批人"), w: 140, text: (r) => eName(r.tr.approved_by), sheet: { type: "person", ref: (r) => personRefOf(r.tr.approved_by ?? null) } },
+    { key: "created", label: L("สร้างเมื่อ", "Created", "创建"), w: 110, type: "date", text: (r) => r.tr.created_at.slice(0, 10), render: (r) => <span className="text-xs text-muted">{new Date(r.tr.created_at).toLocaleDateString("th-TH", { day: "2-digit", month: "short" })}</span>, sheet: { type: "date" } },
+    { key: "note", label: L("หมายเหตุ", "Note", "备注"), w: 200, text: (r) => r.tr.note ?? "" },
+    { key: "link", label: L("ลิงก์ใบโอน", "Transfer link", "调拨单链接"), w: 64, center: true, interactive: true, text: (r) => docUrl(r.tr), sheet: { type: "url" },
+      render: (r) => <button type="button" aria-label={L("เปิดใบโอน", "Open transfer", "打开调拨单")} title={L("เปิดใบโอน", "Open transfer", "打开调拨单")} onClick={(e) => { e.stopPropagation(); openDoc(r.tr); }} className="h-7 w-7 grid place-items-center rounded-lg border border-line text-muted hover:text-brand hover:border-brand/50"><ExternalLink size={13} /></button> },
+  ];
+  const sheets = useOpenInSheet();
+  async function openRequestSheet() {
+    try { await createFromTemplate("transfer_request", { mode: "blank" }, { title: L("ขอโอนสินค้าเข้าสาขา", "Transfer requests", "调拨申请"), source: "/admin/transfers", lang: locale as "th" | "en" | "zh", navigate: (h) => router.push(h) }); }
+    catch (e) { toast.push({ tone: "danger", title: L("สร้างชีตไม่สำเร็จ", "Couldn't create the sheet", "创建表格失败"), body: e instanceof Error ? e.message : String(e) }); }
+  }
+
   return (
     <div className="p-4 sm:p-6 space-y-4">
       <IntegrationNotice kind="transfer" />
@@ -579,37 +620,15 @@ export default function AdminTransfersPage() {
         {employee ? <Button data-guide="tf-new" variant="primary" className="h-9" onClick={() => setOpen(true)}><Plus size={15} /> {t.transfer.request}</Button> : null}
       </div>
 
-      <Card data-guide="tf-list">
-        {visible.length ? (
-          <Table>
-            <thead><tr>
-              <Th>{t.transfer.title}</Th><Th>{t.transfer.from}</Th><Th>{t.transfer.to}</Th>
-              <Th align="center">SN</Th><Th align="center">{t.common.status}</Th><Th>{t.common.date}</Th>
-            </tr></thead>
-            <tbody>
-              {visible.map((tr) => {
-                const snTotal = tr.items.filter((i) => i.isSerialized).reduce((s, i) => s + i.qty_requested, 0);
-                const snDone = tr.items.filter((i) => i.isSerialized).reduce((s, i) => s + (i.receivedSerials?.length || i.shippedSerials?.length || 0), 0);
-                return (
-                  <tr data-guide="tf-row" key={tr.id} className="hover:bg-surface2/60 cursor-pointer" onClick={() => openDoc(tr)}>
-                    <Td className="font-mono text-xs text-brand">{tr.transfer_no}</Td>
-                    <Td className="text-xs truncate max-w-[150px]">{tr.from_kind === "warehouse" ? "" : ""}{bName(tr.from_branch_id)}</Td>
-                    <Td className="text-xs truncate max-w-[150px]">{bName(tr.to_branch_id)}</Td>
-                    <Td align="center" className="text-[11px] tnum text-muted">{snTotal ? `${snDone}/${snTotal}` : "—"}</Td>
-                    <Td align="center">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Badge tone={displayStatus(tr).tone}>{displayStatus(tr).label}</Badge>
-                        {overdueInfo(tr)?.over ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 bg-rose-500/12 border border-rose-500/30 rounded-full px-1.5 py-0.5"><Clock size={10} /> {L(`ค้าง ${overdueInfo(tr)!.days} วัน`, `${overdueInfo(tr)!.days}d overdue`, `逾期${overdueInfo(tr)!.days}天`)}</span> : null}
-                        {hasOpenDisc(tr) ? <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 bg-rose-500/12 border border-rose-500/30 rounded-full px-1.5 py-0.5"><CircleAlert size={10} /> {L("ผลต่างค้าง", "Open issue", "异常未结")}</span> : null}
-                      </span>
-                    </Td>
-                    <Td className="text-xs text-muted">{new Date(tr.created_at).toLocaleDateString("th-TH", { day: "2-digit", month: "short" })}</Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        ) : <EmptyState icon={<ArrowLeftRight size={26} />} title={t.common.empty} body={L("สร้างใบโอนย้ายเพื่อย้ายสินค้าระหว่างสาขา/คลัง", "Create a transfer to move stock", "创建调货单")} />}
+      {/* รายการใบโอน — ตารางมาตรฐาน (เรียง/กรอง/ซ่อนคอลัมน์/Excel/เปิดในชีต) · แตะแถว = เปิดลิ้นชักใบโอน */}
+      <Card data-guide="tf-list" className="p-3">
+        <StoreGrid<TfRow> id="admin-transfers" cols={tfCols} rows={tfRows} rowKey={(r) => r.tr.id} onRowClick={(r) => openDoc(r.tr)} data-guide="tf-row"
+          defaultHidden={["note", "appr"]} maxH="max-h-[calc(100dvh-20rem)]"
+          extraRight={<>
+            <TransferExportButtons transfers={visible} branches={branches} employees={employees} products={products} carriers={carriers} statusLabel={(x) => displayStatus(x).label} />
+            {sheets.can && can(employee, "transfer.request") ? <Button data-guide="tf-request-sheet" variant="ghost" className="h-10" onClick={() => void openRequestSheet()}><Boxes size={15} /> {L("ขอโอนหลายรายการ (ชีต)", "Bulk request (sheet)", "批量申请（表格）")}</Button> : null}
+          </>}
+          empty={<EmptyState icon={<ArrowLeftRight size={26} />} title={t.common.empty} body={L("สร้างใบโอนย้ายเพื่อย้ายสินค้าระหว่างสาขา/คลัง", "Create a transfer to move stock", "创建调货单")} />} />
       </Card>
 
       {/* detail drawer (monitor + approve) */}

@@ -7,6 +7,7 @@ import { refreshPriceBook } from "@/lib/pricing/price-book";
 import { AutoTranslateMount } from "@/components/i18n/auto-translate";
 import { ThemeProvider } from "@/lib/theme";
 import { ToastHost } from "@/components/toast-host";
+import { SheetLimitHost } from "@/components/admin/sheet-limit-dialog";
 import { bootstrap, ensureCatalogAfterLogin } from "@/lib/data/repo";
 import { loadWarehouseMap } from "@/lib/onewarehouse/warehouse-map";
 import { refreshCatalogCache } from "@/lib/offline/catalog";
@@ -102,6 +103,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <I18nProvider>
         <BootGate ready={ready} error={error}>{children}</BootGate>
         <ToastHost />
+        <SheetLimitHost />
         <AutoTranslateMount />
       </I18nProvider>
     </ThemeProvider>

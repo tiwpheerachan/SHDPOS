@@ -24,8 +24,12 @@ export type CollabCursor = { sheet: string | null; cell: string | null; range?: 
 export type CollabPeer = { client_id: string; key: string; name: string; avatar_url: string | null; color: string; sheet: string | null; cell: string | null; range: string | null; editing: boolean; at: string };
 /** others = ชุดของคนอื่นที่เพิ่งรวม (ตัวแก้ใช้ปรับ undo/redo ให้ไม่ย้อนงานคนอื่น) */
 export type CollabChangeInfo = { reason: "remote" | "structural_ack" | "resync" | "init"; entries: LogEntry[]; others?: LogEntry[]; by: string[] };
+/** ข้อมูลเริ่มต้นที่หน้าแก้โหลดมาแล้ว (= GET ?kind=state · data กับ seq จากแถวเดียวกัน) — มี = ไม่ต้องโหลดทั้งไฟล์ซ้ำตอนเริ่ม */
+export type CollabInitial = { data: Workbook; seq: number; version: number; template: TemplateBinding | null; access: "view" | "edit"; can_ai: boolean };
 export type CollabOptions = {
   enabled?: boolean;
+  /** เรียกครั้งเดียวตอนเริ่ม (ใช้แล้วทิ้ง) */
+  initial?: () => CollabInitial | null;
   onChange: (view: Workbook, info: CollabChangeInfo) => void;
   onConflict?: (items: CollabConflict[]) => void;
   onError?: (msg: string) => void;
@@ -85,11 +89,16 @@ export function useSheetCollab(sheetId: string | null, opts: CollabOptions): She
     writeStored(sheetId, { client: clientId, seq: d.seq, batches });
   }, [sheetId, clientId]);
 
-  const loadState = useCallback(async (reason: CollabChangeInfo["reason"]) => {
+  const loadState = useCallback(async (reason: CollabChangeInfo["reason"], seeded?: CollabInitial | null) => {
     if (!sheetId) return;
-    const r = await fetch(`${API}?id=${sheetId}&kind=state`, { cache: "no-store" });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setStatus(r.status === 401 || r.status === 403 ? "error" : "offline"); optsRef.current.onError?.(j.error || `โหลดไม่สำเร็จ (${r.status})`); return; }
+    let j: CollabInitial;
+    if (seeded) j = seeded;
+    else {
+      const r = await fetch(`${API}?id=${sheetId}&kind=state`, { cache: "no-store" });
+      const x = await r.json().catch(() => ({}));
+      if (!r.ok) { setStatus(r.status === 401 || r.status === 403 ? "error" : "offline"); optsRef.current.onError?.(x.error || `โหลดไม่สำเร็จ (${r.status})`); return; }
+      j = x as CollabInitial;
+    }
     if (!doc.current) doc.current = new CollabDoc(clientId, j.data as Workbook, j.seq, j.version);
     else doc.current.reset(j.data as Workbook, j.seq, j.version);
     setMeta((m) => ({ ...m, access: j.access, template: j.template ?? null, canAi: !!j.can_ai, ready: true }));
@@ -173,7 +182,9 @@ export function useSheetCollab(sheetId: string | null, opts: CollabOptions): She
         }
         writeStored(sheetId, null);
       }
-      if (alive) await loadState("init");
+      // ข้อมูลที่หน้าแก้โหลดมาแล้วใช้ได้เฉพาะเมื่อไม่มีคิวค้างส่ง (ส่งคิวแล้ว ข้อมูลเดิมเก่าไป → โหลดใหม่)
+      const seed = optsRef.current.initial?.() ?? null;
+      if (alive) await loadState("init", stored?.batches.length ? null : seed);
       if (alive) setStatus("online");
     })();
     return () => { alive = false; };

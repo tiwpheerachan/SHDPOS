@@ -230,7 +230,8 @@ export function sheetFromTable(name: string, columns: TableColumn[], rows: Recor
       if (raw == null || raw === "") continue;
       let cell: Cell;
       const s = typeof raw === "string" ? raw : null;
-      if (hint === "bill" || hint === "person" || hint === "text") {
+      if (hint === "url" && s != null && /^https?:\/\//i.test(s.trim())) cell = { v: s.trim().slice(0, LIMITS.text), link: s.trim().slice(0, 2000) };
+      else if (hint === "bill" || hint === "person" || hint === "text") {
         const t = String(raw).trim().slice(0, LIMITS.text);
         if (!t || t === "—") { cells[addr(ri + 1, ci)] = { v: String(raw).slice(0, LIMITS.text) }; continue; }
         cell = { v: t };
@@ -254,7 +255,8 @@ export function sheetFromTable(name: string, columns: TableColumn[], rows: Recor
       if ((hint === "branch" || hint === "brand") && typeof cell.v === "string" && !/^[-—–]$/.test(cell.v.trim()) && distinct.size <= 60) distinct.add(cell.v);
       cells[addr(ri + 1, ci)] = cell;
     }
-    if (hint === "bill") colTypes[ci] = { t: "bill" };
+    if (hint === "url") colTypes[ci] = { t: "url" };
+    else if (hint === "bill") colTypes[ci] = { t: "bill" };
     else if (hint === "person") colTypes[ci] = { t: "person" };
     else if (hint === "date" || hint === "datetime" || hint === "money") colTypes[ci] = { t: hint };
     else if (hint === "number") colTypes[ci] = { t: "number" };

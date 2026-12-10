@@ -198,6 +198,8 @@ export function ReturnsReport() {
     { key: "oa", label: L("เลข OA", "OA no.", "OA单号"), width: 110, text: (r) => r.oa_no ?? "" },
     { key: "paper", label: L("งานเอกสาร", "Paperwork", "单据"), width: 130, text: (r) => paperLabel(r.paperwork_state ?? "none"), render: (r) => r.paperwork_state === "pending" ? <Badge tone="warn">{paperLabel("pending")}</Badge> : r.paperwork_state === "done" ? <Badge tone="ok">{paperLabel("done")}</Badge> : <span className="text-muted">—</span> },
     { key: "jst", label: "JST", width: 110, text: (r) => jstLabel(r.jst_state) },
+    { key: "over", label: L("นโยบายรับคืน", "Return window", "退货期限"), width: 130, text: (r) => (r.over_window ? `${L("เกินนโยบาย", "Over window", "超期")} (${r.over_window_limit ?? "?"} ${L("วัน", "d", "天")})` : r.purchase_days == null ? "" : L("ภายในนโยบาย", "Within window", "期限内")) },
+    { key: "over_reason", label: L("เหตุผลเกินนโยบาย", "Over-window reason", "超期原因"), width: 180, text: (r) => r.over_window_reason ?? "" },
     { key: "newbill", label: L("บิลใหม่", "Replacement bill", "新单"), width: 190, text: (r) => r.new_order?.order_no ?? "", render: (r) => r.new_order ? <span className="font-mono inline-flex items-center gap-1">{r.new_order.order_no}<OrderTraceButton clientUuid={r.new_order.client_uuid} orderNo={r.new_order.order_no} className="h-7 w-7 inline-flex items-center justify-center rounded-md text-muted hover:text-brand" label="" /></span> : "—" },
   ];
   type XRow = ExL & { r: R };

@@ -309,7 +309,8 @@ function BillLines({ qs, title, roleL, onClose }: { qs: (x?: Record<string, stri
         <p className="text-[13px] font-semibold flex items-center gap-1.5"><Receipt size={14} />{L("บรรทัดบิล", "Bill lines", "单据明细")}{tot ? <span className="text-muted font-normal text-[12px]">· {formatInt(tot.lines)} {L("บรรทัด", "lines", "行")} · {formatInt(tot.qty)} {L("ชิ้น", "units", "件")} · ฿{baht(tot.net)} · {L("ค่าคอม", "commission", "佣金")} <b className="text-ok">฿{baht(tot.commission)}</b></span> : null}</p>
         <span className="ml-auto flex items-center gap-1.5">
           <Button size="sm" variant="ghost" onClick={() => void all().then((r) => downloadExcel(`commission-bill-lines-${new Date().toISOString().slice(0, 10)}.xls`, xcols, r, title)).catch((e) => setErr(String(e)))}><FileDown size={13} />Excel</Button>
-          <OpenInSheetButton size="sm" title={`${L("ค่าคอมรายบรรทัดบิล", "Commission bill lines", "佣金单据明细")} · ${title}`} columns={xcols} rows={rows} />
+          {/* ทุกบรรทัด (ชุดเดียวกับไฟล์ Excel ที่ดึงทุกหน้า) — ไม่ใช่แค่หน้าที่โหลดอยู่ */}
+          <OpenInSheetButton size="sm" disabled={!rows.length} load={async () => ({ title: `${L("ค่าคอมรายบรรทัดบิล", "Commission bill lines", "佣金单据明细")} · ${title}`, columns: xcols, rows: await all() })} />
         </span>
       </div>
       {err ? <p role="alert" className="text-[12.5px] text-danger">{err}</p> : null}

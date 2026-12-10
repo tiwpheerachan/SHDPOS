@@ -11,6 +11,8 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { cleanFieldValue as cleanValue, orderKeyLock } from "@/lib/server/sales-field-values";
+import { fieldAuthz } from "@/lib/server/sheet-source-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +26,9 @@ async function who(req: NextRequest) {
   if (!profile) return null;
   const authz = await resolveAuthz(profile);
   if (!authz.allowed) return null;
-  return { profile, view: hasPerm(profile.email, authz, "sales.view"), edit: hasPerm(profile.email, authz, "sales.annotate") };
+  const edit = hasPerm(profile.email, authz, "sales.annotate");
+  // sales.annotate_own = กรอกค่าได้เฉพาะบิลที่ตัวเองขาย/เป็นแคชเชียร์ (ตรวจรายบิลตอน set) · สร้าง/แก้/ลบคอลัมน์ต้องมี sales.annotate
+  return { profile, authz, view: hasPerm(profile.email, authz, "sales.view"), edit, own: !edit && hasPerm(profile.email, authz, "sales.annotate_own") };
 }
 
 function cleanOptions(raw: unknown): Opt[] {
@@ -37,17 +41,6 @@ function cleanOptions(raw: unknown): Opt[] {
     seen.add(label);
     return [{ id, label, color: Math.max(0, Math.min(8, Math.round(Number((o as Opt)?.color) || 0))) }];
   });
-}
-
-function cleanValue(type: FieldType, v: unknown, opts: Opt[]): unknown {
-  if (v === null || v === undefined || v === "") return null;
-  switch (type) {
-    case "text": return String(v).slice(0, 2000);
-    case "number": { const n = Number(v); if (!Number.isFinite(n)) throw Error("ต้องเป็นตัวเลข"); return n; }
-    case "checkbox": return v === true || v === "true" ? true : null;
-    case "date": { const s = String(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw Error("วันที่ไม่ถูกต้อง"); return s; }
-    case "select": { const s = String(v); if (!opts.some((o) => o.id === s)) throw Error("ไม่มีตัวเลือกนี้"); return s; }
-  }
 }
 
 export async function GET(req: NextRequest) {
@@ -63,14 +56,15 @@ export async function GET(req: NextRequest) {
     for (const v of r.data ?? []) (values[v.order_key] ??= {})[v.field_id] = v.value;
     if ((r.data ?? []).length < 1000 || i > 200_000) break;
   }
-  return reply({ fields: f.data ?? [], values, can_edit: w.edit });
+  return reply({ fields: f.data ?? [], values, can_edit: w.edit || w.own, own_only: w.own });
 }
 
 export async function POST(req: NextRequest) {
   const w = await who(req);
-  if (!w?.edit) return reply({ error: "ไม่มีสิทธิ์แก้ไข (ต้องมีสิทธิ์ เพิ่มคอลัมน์/กรอกข้อมูลในตารางยอดขาย)" }, 403);
+  if (!w?.edit && !w?.own) return reply({ error: "ไม่มีสิทธิ์แก้ไข (ต้องมีสิทธิ์ เพิ่มคอลัมน์/กรอกข้อมูลในตารางยอดขาย)" }, 403);
   const b = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b) return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+  if (!w.edit && b.action !== "set") return reply({ error: "สร้าง/แก้/ลบคอลัมน์ต้องมีสิทธิ์ sales.annotate" }, 403);
   const sb = supabaseAdmin();
   const by = w.profile.email;
   try {
@@ -101,6 +95,9 @@ export async function POST(req: NextRequest) {
       const key = String(b.order_key ?? "").slice(0, 300);
       const f = await sb.from("sales_fields").select("id,type,options").eq("id", String(b.field_id)).maybeSingle();
       if (!key || !f.data) return reply({ error: "ไม่พบคอลัมน์" }, 404);
+      // สิทธิ์รายบิล (สาขา/แบรนด์ที่เห็น · เฉพาะบิลของตัวเอง) — ตัวตัดสินเดียวกับชีต (lib/sheets/source-policy billLock)
+      const lock = await orderKeyLock(sb, await fieldAuthz({ email: w.profile.email, authz: w.authz }), key);
+      if (lock) return reply({ error: lock }, 403);
       const value = cleanValue(f.data.type as FieldType, b.value, (f.data.options ?? []) as Opt[]);
       const r = value === null
         ? await sb.from("sales_field_values").delete().eq("order_key", key).eq("field_id", f.data.id)

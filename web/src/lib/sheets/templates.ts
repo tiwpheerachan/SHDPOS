@@ -56,14 +56,14 @@ export type SheetTemplate = T3 & {
   /** ปลายทาง "นำไปใช้กับระบบ" (ใช้เส้นทางเดิม — แม่แบบไม่เขียนระบบเอง) · null = เก็บ/แชร์/ดาวน์โหลดเท่านั้น */
   apply: { target: "price" | "cost" | "commission"; route: string; perms: string[]; perm_mode: "any" | "all" }
     /** นำไปใช้ฝั่งเซิร์ฟเวอร์ (/api/admin/sheets/apply): พรีวิวสดซ้ำ → เรียกเส้นทางเดิมของระบบ (สิทธิ์/ตัวตรวจ/audit ของระบบนั้น) → บันทึกประวัติ + ย้อนได้ (ถ้าระบบรองรับ) */
-    | { target: "stock_count" | "campaign_sku" | "product_bulk"; route: string; perms: string[]; perm_mode: "any" | "all"; server: true }
+    | { target: "stock_count" | "campaign_sku" | "product_bulk" | "transfer_request"; route: string; perms: string[]; perm_mode: "any" | "all"; server: true }
     /** แม่แบบค่าคอม (0154): นำไปใช้ผ่าน /api/admin/commission apply_sheet (ตรวจซ้ำ · สร้างแผนรุ่นใหม่ · ย้อนได้) */
     | { target: "commission"; route: string; perms: string[]; perm_mode: "any" | "all" }
     | null;
   /** ใครสร้างชีตจากแม่แบบนี้ได้ (นอกจาก sheet.use) — ใช้คีย์สิทธิ์เดิมของระบบปลายทาง · ตรวจซ้ำที่เซิร์ฟเวอร์ทุกครั้ง */
   access: { perms: string[]; mode: "any" | "all" };
   /** เติมข้อมูลตั้งต้นได้จากไหน: current = ค่าปัจจุบันในระบบ · count_run = รอบนับ · campaign = แคมเปญ · filter = ตัวกรองสินค้า */
-  prefill: "current" | "count_run" | "campaign" | "filter";
+  prefill: "current" | "count_run" | "campaign" | "filter" | "blank";
   /** ระบบที่ข้อมูลชุดนี้เกี่ยวข้อง (แสดงในเมนูสร้างจากแม่แบบ) */
   system: T3;
   maxRows: number;
@@ -218,6 +218,27 @@ export const TEMPLATES: SheetTemplate[] = [
     access: { perms: ["product.bulk_activate", "admin.product_manage"], mode: "any" }, prefill: "filter",
     system: t3("ข้อมูลสินค้า (ตรวจและเปิดขายหลายรายการ · ย้อนได้)", "Product data (bulk review & activate · revertible)", "商品资料（批量审核上架 · 可撤销）"),
   },
+  {
+    id: "transfer_request", ...t3("ขอโอนสินค้าเข้าสาขา", "Transfer requests", "调拨申请"),
+    desc: t3("หลายรายการในชีตเดียว: SKU · จำนวน · จากสาขา (ว่าง = ระบบแนะนำสาขาใกล้สุดที่มีของ) · ไปสาขา · เหตุผล · ต้องการภายใน → พรีวิวของพร้อมโอนที่ต้นทาง → สร้าง “คำขอรออนุมัติ” ผ่านเส้นทางโอนย้ายเดิม (ไม่อนุมัติ/ไม่ส่งของ/ไม่ตัดสต๊อกจากชีต)", "Many lines in one sheet: SKU · qty · from branch (blank = nearest branch with stock) · to branch · reason · needed by → preview availability at the source → creates “requests awaiting approval” via the existing transfer route (never approves, ships or moves stock)", "一表多行：SKU · 数量 · 调出门店（留空=最近有货门店）· 调入门店 · 原因 · 需要日期 → 预览调出门店可用库存 → 通过原调拨流程创建“待审批申请”（不审批/不发货/不动库存）"),
+    headerRow: 0, keyCol: "sku", keyDupOk: true, maxRows: 500, version: 1,
+    columns: [
+      { key: "sku", type: "sku", required: true, sys: "pos_ow_transfers.items[].product_id (จับคู่ SKU/บาร์โค้ด)", ...t3("SKU", "SKU", "SKU") },
+      { key: "name", type: "text", info: true, sys: "products.name_th", ...t3("ชื่อสินค้า", "Product name", "商品名称") },
+      { key: "qty", type: "int", required: true, min: 1, max: 9999, sys: "items[].qty_requested", ...t3("จำนวน", "Qty", "数量") },
+      { key: "from", type: "text", src: "branch", free: true, sys: "from_branch_id (ว่าง = สาขาใกล้สุดที่มีของพร้อมโอนพอ · ต้องผูกคลัง OneWarehouse)", hint: t3("รหัสสาขาต้นทาง · ว่าง = ให้ระบบแนะนำสาขาใกล้สุดที่มีของ", "Source branch code · blank = nearest branch with stock", "调出门店代码 · 留空=系统推荐最近有货门店"), ...t3("จากสาขา", "From branch", "调出门店") },
+      { key: "to", type: "text", src: "branch", free: true, required: true, sys: "to_branch_id", ...t3("ไปสาขา", "To branch", "调入门店") },
+      { key: "note", type: "text", sys: "note (รวมเป็นหมายเหตุของคำขอ ≤200 ตัวอักษร)", ...t3("เหตุผล / หมายเหตุ", "Reason / note", "原因 / 备注") },
+      { key: "need_by", type: "date", sys: "note: “ต้องการภายใน”", hint: t3("วันที่ต้องการของ (แจ้งต้นทางในหมายเหตุ)", "Date needed (shown to the source in the note)", "需要日期（写入备注）"), ...t3("ต้องการภายใน", "Needed by", "需要日期") },
+    ],
+    rowRules: [
+      { id: "from_to", msg: t3("ต้นทางและปลายทางต้องต่างกัน", "Source and destination must differ", "调出与调入门店不能相同"), test: (r) => typeof r.from !== "string" || typeof r.to !== "string" || r.from.trim().toLowerCase() !== r.to.trim().toLowerCase() },
+    ],
+    tools: { ...BASE_TOOLS },
+    apply: { target: "transfer_request", route: "/api/pos/ow-transfers", perms: ["transfer.request"], perm_mode: "all", server: true },
+    access: { perms: ["transfer.request"], mode: "any" }, prefill: "blank",
+    system: t3("โอนย้าย (สร้างคำขอรออนุมัติ — อนุมัติ/ส่งของที่หน้าโอนย้าย)", "Transfers (creates requests awaiting approval — approve/ship on the transfers page)", "调拨（创建待审批申请 — 在调拨页审批/发货）"),
+  },
 ];
 /** แม่แบบที่นำไปใช้ผ่านเซิร์ฟเวอร์ (/api/admin/sheets/apply) — ไม่ใช่ ImportPricesModal/ต้นทุน */
 export const serverApply = (t: SheetTemplate | null | undefined): boolean => !!t?.apply && "server" in t.apply && t.apply.server === true;
@@ -276,6 +297,7 @@ export const TEMPLATE_EX: Record<string, Record<string, T3>> = {
   cost: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), cost: ex3("812.50") },
   stock_count: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), counted: ex3("12"), serial: ex3("SN123, SN124"), note: ex3("กล่องบุบ 1", "1 dented box", "1 盒压损") },
   campaign_sku: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), role: ex3("สินค้าหลัก", "Main item", "主商品"), qty: ex3("1"), gift_group: ex3("ของแถม A", "Gift A", "赠品 A"), gift_priority: ex3("1") },
+  transfer_request: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), qty: ex3("3"), from: ex3("ว่าง = แนะนำให้", "blank = suggest", "留空=推荐"), to: ex3("S012"), note: ex3("ของหมดหน้าร้าน", "Out of stock in store", "门店缺货"), need_by: ex3("20/12/2569", "2026-12-20") },
   product_bulk: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), price: ex3("1490"), brand: ex3("Anker"), category: ex3("หูฟัง", "Headphones", "耳机"), track_serial: ex3("✓"), activate: ex3("✓") },
 };
 /** ตัวอย่างของคอลัมน์ (ตามภาษา) — ไม่มี = null */

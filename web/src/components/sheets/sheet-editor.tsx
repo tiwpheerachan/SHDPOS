@@ -18,6 +18,8 @@ import {
   Filter, Ruler, TableCellsMerge, ListChecks, Highlighter, Tags, AtSign, Group, ArrowLeft as MoveL, ArrowRight as MoveR, Paintbrush, ReceiptText,
 } from "lucide-react";
 import type { BillRef } from "@/lib/sheets/table-types";
+import { forgetPendingSheet, pendingSheet, type OpenData, type PendingSheet } from "@/lib/sheets-client";
+import type { CollabInitial } from "@/lib/sheets/collab";
 import { useSession } from "@/lib/store/session";
 import { can as canPerm } from "@/lib/permissions";
 import { useI18n } from "@/lib/i18n/provider";
@@ -67,6 +69,7 @@ const CfDialog = lazy(() => import("@/components/sheets/rule-dialogs").then((m) 
 const ValidationDialog = lazy(() => import("@/components/sheets/rule-dialogs").then((m) => m.ValidationDialog));
 import { ChartBox, DatePicker, isoToSerial, KIND_META, OptChip, PageSetupDialog, SelectPicker, TextPromptDialog, TimePicker, TypeDialog } from "@/components/sheets/typed-pickers";
 import { PICKER_KINDS, TYPEAHEAD_KINDS, headerRowOf, nfOfKind, parseTyped, splitMulti, typeAt } from "@/lib/sheets/typed";
+import { SourceBanner, useSheetSource, useSourceMarks } from "@/components/sheets/source-banner";
 import type { TypeDef } from "@/lib/sheets/model";
 
 const ROW_H = 26, DEF_W = 104, OVER = 6;
@@ -153,25 +156,64 @@ export function SheetEditor({ id }: { id: string }) {
   const [lint, setLint] = useState<LintState>(null), [lintBusy, setLintBusy] = useState(false), [lintErr, setLintErr] = useState(""), [issuesOpen, setIssuesOpen] = useState(false);
 
   // ── โหลด ────────────────────────────────────────────────────
+  //   ข้อมูลเริ่มต้นของโหมดแก้พร้อมกัน (มากับ GET ?id หรือคำตอบตอนสร้าง) — ใช้ครั้งเดียว ไม่ต้องโหลดทั้งไฟล์ซ้ำ
+  const seedRef = useRef<CollabInitial | null>(null);
+  const applyLoaded = useCallback((j: OpenData) => {
+    const s = j.sheet as Record<string, unknown> & Meta & { version: number; data?: unknown };
+    setMeta({ title: s.title, owner_name: s.owner_name, mine: s.mine, source: s.source, visibility: s.visibility, share_mode: s.share_mode, updated_by_name: s.updated_by_name, updated_at: s.updated_at });
+    setCan(j.can as Can);
+    setShare({ visibility: s.visibility, share_mode: s.share_mode, shared: j.shared ?? [], groups: j.groups ?? [] });
+    const data = s.data as Workbook;
+    const view = data?.sheets?.length ? data : { sheets: [{ name: "Sheet1", cells: {}, rows: 100, cols: 26 }] };
+    setWb(view);
+    seedRef.current = j.collab ? { data: view, seq: j.collab.seq, version: j.collab.version, template: j.collab.template as CollabInitial["template"], access: j.collab.access, can_ai: j.collab.can_ai } : null;
+    versionRef.current = s.version; setSavedAt(new Date(s.updated_at)); setDirty(false); setConflict(null);
+    undoRef.current = []; redoRef.current = [];
+    setSi((x) => { const n = data?.sheets?.length ?? 1; const i = Math.min(x, Math.max(0, n - 1)); if (data?.sheets?.[i]?.hidden) { const v = data.sheets.findIndex((q) => !q.hidden); return v < 0 ? 0 : v; } return i; });
+  }, []);
   const load = useCallback(async () => {
     setLoadErr(null);
     try {
       const r = await fetch(`/api/admin/sheets?id=${id}`, { cache: "no-store" });
       const j = await r.json();
       if (!r.ok) throw Error(j.error || String(r.status));
-      const s = j.sheet;
-      setMeta({ title: s.title, owner_name: s.owner_name, mine: s.mine, source: s.source, visibility: s.visibility, share_mode: s.share_mode, updated_by_name: s.updated_by_name, updated_at: s.updated_at });
-      setCan(j.can);
-      setShare({ visibility: s.visibility, share_mode: s.share_mode, shared: j.shared ?? [], groups: j.groups ?? [] });
-      const data = s.data as Workbook;
-      setWb(data?.sheets?.length ? data : { sheets: [{ name: "Sheet1", cells: {}, rows: 100, cols: 26 }] });
-      versionRef.current = s.version; setSavedAt(new Date(s.updated_at)); setDirty(false); setConflict(null);
-      undoRef.current = []; redoRef.current = [];
-      setSi((x) => { const n = data?.sheets?.length ?? 1; const i = Math.min(x, Math.max(0, n - 1)); if (data?.sheets?.[i]?.hidden) { const v = data.sheets.findIndex((q) => !q.hidden); return v < 0 ? 0 : v; } return i; });
+      applyLoaded(j as OpenData);
     } catch (e) { setLoadErr(e instanceof Error ? e.message : String(e)); }
-  }, [id]);
-  useEffect(() => { void load(); }, [load]);
-  const collab = useSheetCollab(meta ? id : null, {
+  }, [id, applyLoaded]);
+  // ไฟล์ที่เพิ่งสร้างจากรายงาน (lib/sheets-client): แสดงข้อมูลในเครื่องทันที "กำลังบันทึก…" (ยังแก้ไม่ได้) → บันทึกเสร็จ = ใช้ชีตที่ตรวจลายนิ้วมือแล้ว
+  //   (ไม่ตรง/ไม่มี = โหลดจากเซิร์ฟเวอร์) · ไม่สำเร็จ = ปุ่มลองอีกครั้ง · ระหว่างบันทึกปิดแท็บ = เบราว์เซอร์ถามก่อน
+  const [pend, setPend] = useState<PendingSheet | null>(null), [pendErr, setPendErr] = useState<string | null>(null);
+  const watchPending = useCallback((p: PendingSheet) => {
+    setPend(p); setPendErr(null);
+    const mine = p.promise;
+    mine.then((res) => {
+      if (p.promise !== mine) return;
+      performance.mark("sheet-open:saved");
+      forgetPendingSheet(p.id);
+      if (res.open) applyLoaded(res.open); else void load();
+      setPend(null);
+    }, (e: unknown) => { if (p.promise === mine) setPendErr(e instanceof Error ? e.message : String(e)); });
+  }, [applyLoaded, load]);
+  useEffect(() => {
+    const p = pendingSheet(id);
+    if (!p) { void load(); return; }
+    let dead = false;
+    watchPending(p);
+    void p.localReady.then((local) => {
+      if (dead || !pendingSheet(id)) return; // บันทึกเสร็จก่อนแล้ว — ใช้ผลที่ตรวจแล้ว
+      setMeta({ title: p.title, owner_name: null, mine: true, source: null, visibility: "private", share_mode: "edit", updated_by_name: null, updated_at: new Date(p.startedAt).toISOString() });
+      setWb(local);
+    });
+    return () => { dead = true; };
+  }, [id, load, watchPending]);
+  useEffect(() => {
+    if (!pend) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pend]);
+  const collab = useSheetCollab(meta && !pend ? id : null, {
+    initial: () => { const x = seedRef.current; seedRef.current = null; return x; },
     onChange: (view, info) => {
       // งานของคนอื่น → ปรับภาพใน undo/redo ให้มีงานนั้นด้วย (ย้อนแล้วไม่ลบงานคนอื่น)
       const others = (info.others ?? []).flatMap((e) => e.ops);
@@ -468,6 +510,9 @@ export function SheetEditor({ id }: { id: string }) {
   const tAt = (r: number, c: number) => (sh ? typeAtX(sh, r, c) : undefined);
   /** แถวตัวอย่างของชีตนี้ (ป้าย “ตัวอย่าง” ที่หัวแถว · ตัวตรวจ/นำไปใช้ข้าม) */
   const exRowsSet = useMemo(() => exampleRows(sh), [sh]);
+  // ที่มาของชีต (lib/sheets/source-policy): ภาพนิ่ง/แก้บางคอลัมน์/แม่แบบ — ป้ายหัวไฟล์ + 🔒/✎ ที่หัวคอลัมน์/หัวแถว
+  const src = useSheetSource(id, !!wb && !pend);
+  const srcMarks = useSourceMarks(src.info, sh, si, cols);
   // ตัวอย่างค่าในแถวข้อมูลแรก (ชีตแม่แบบที่แถวแรกยังว่างทั้งแถว) — ตัวเอียงสีเทา ไม่บันทึกเป็นข้อมูล
   const exRow = useMemo(() => {
     if (!sh || !wb) return null;
@@ -1149,7 +1194,8 @@ export function SheetEditor({ id }: { id: string }) {
   if (!wb || !sh || !eng || !meta) return (
     // โครงหน้าระหว่างโหลด (เห็นรูปชีตทันที ไม่ใช่จอว่าง)
     <div className="p-4 sm:p-6 space-y-3" aria-busy="true" data-guide="sheet-loading">
-      <div className="flex items-center gap-2 text-muted text-sm"><Loader2 size={16} className="animate-spin" />{L("กำลังเปิดไฟล์…", "Opening…", "正在打开…")}</div>
+      <div className="flex items-center gap-2 text-muted text-sm"><Loader2 size={16} className="animate-spin" />{pend ? L(`กำลังเตรียม ${pend.rows.toLocaleString()} แถว…`, `Preparing ${pend.rows.toLocaleString()} rows…`, `正在准备 ${pend.rows.toLocaleString()} 行…`) : L("กำลังเปิดไฟล์…", "Opening…", "正在打开…")}</div>
+      {pend && pendErr ? <PendingChip p={pend} err={pendErr} onRetry={() => { setPendErr(null); void pend.retry().catch(() => undefined); watchPending(pend); }} L={L} /> : null}
       <div className="h-[86px] rounded-2xl bg-surface2/70 animate-pulse" />
       <div className="rounded-xl border border-line overflow-hidden">{Array.from({ length: 14 }, (_, i) => <div key={i} className="flex border-b border-line">{Array.from({ length: 8 }, (_, j) => <div key={j} className={`h-[26px] flex-1 border-r border-line ${i === 0 ? "bg-surface2" : ""}`}>{i && j < 4 ? <span className="block m-2 h-2 rounded bg-surface2 animate-pulse" style={{ width: `${40 + ((i * 7 + j * 13) % 50)}%` }} /> : null}</div>)}</div>)}</div>
     </div>
@@ -1311,7 +1357,7 @@ export function SheetEditor({ id }: { id: string }) {
           onContextMenu={(e) => { e.preventDefault(); if (!(r >= rect.r1 && r <= rect.r2)) setSel({ a: { r, c: 0 }, b: { r, c: cols - 1 } }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "row" }); }}
           style={{ position: "sticky", left: 0, width: RN_W, height: h, zIndex: 12 }}
           className={`relative shrink-0 border-r border-b border-line text-[10.5px] text-center tnum cursor-pointer select-none flex items-center justify-center ${r >= rect.r1 && r <= rect.r2 ? "bg-brand/15 text-brand font-semibold" : "bg-surface2 text-muted"} ${r > 0 && hiddenR.has(r - 1) && !hid?.filtered.has(r - 1) ? "border-t-2 border-t-brand/40" : ""}`}>
-          {groupBtn("row", r)}{r + 1}{exRowsSet.has(r) ? <span data-guide="sheet-example-badge" title={L("แถวตัวอย่าง — ระบบไม่ตรวจ/ไม่นำไปใช้ · แก้ช่องในแถว = กลายเป็นข้อมูลจริง", "Example row — never checked/applied · editing makes it real", "示例行")} className="absolute left-0 right-0 bottom-0 text-[8.5px] leading-[10px] bg-amber-200 text-amber-900 dark:bg-amber-400/30 dark:text-amber-200">{L("ตัวอย่าง", "EX", "示例")}</span> : null}
+          {groupBtn("row", r)}{srcMarks.row(r)}{r + 1}{exRowsSet.has(r) ? <span data-guide="sheet-example-badge" title={L("แถวตัวอย่าง — ระบบไม่ตรวจ/ไม่นำไปใช้ · แก้ช่องในแถว = กลายเป็นข้อมูลจริง", "Example row — never checked/applied · editing makes it real", "示例行")} className="absolute left-0 right-0 bottom-0 text-[8.5px] leading-[10px] bg-amber-200 text-amber-900 dark:bg-amber-400/30 dark:text-amber-200">{L("ตัวอย่าง", "EX", "示例")}</span> : null}
           <span data-resize="1" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); if (!can.edit) return; const y0 = e.clientY, h0 = h; const row = e.currentTarget.parentElement!.parentElement as HTMLElement; let nh = h0; const mv = (ev: MouseEvent) => { nh = Math.max(8, h0 + ev.clientY - y0); row.style.height = `${nh}px`; }; const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); if (nh !== h0 && allowed("formatRows")) commit(setSizes(wb, si, "row", rect.r1 <= r && r <= rect.r2 && rect.c1 === 0 && rect.c2 === cols - 1 ? Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i) : [r], nh)); }; window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); }}
             onDoubleClick={(e) => { e.stopPropagation(); autoFitRows(r, r); }} className="absolute left-0 right-0 bottom-0 h-1.5 cursor-row-resize hover:bg-brand/30" />
         </div>
@@ -1326,8 +1372,8 @@ export function SheetEditor({ id }: { id: string }) {
       <div key={c} style={{ position: "absolute", left: inFrozen ? colLeft[c] : RN_W + colLeft[c], width: cw(c), height: HEAD_H }}
         onMouseDown={(e) => { if (e.button !== 0 || (e.target as HTMLElement).dataset.resize) return; dragRef.current = "sel"; setExtra([]); setSel((s) => (e.shiftKey ? { a: { r: 0, c: s.a.c }, b: { r: rows - 1, c } } : { a: { r: 0, c }, b: { r: rows - 1, c } })); gridRef.current?.focus({ preventScroll: true }); }}
         onContextMenu={(e) => { e.preventDefault(); if (!(c >= rect.c1 && c <= rect.c2)) setSel({ a: { r: 0, c }, b: { r: rows - 1, c } }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "col", c }); }}
-        className={`group text-[11.5px] font-semibold text-center leading-[26px] border-r border-white/10 select-none cursor-pointer ${on ? "bg-brand text-white" : "bg-[#132436] text-white/85"} ${c > 0 && hiddenC.has(c - 1) ? "border-l-2 border-l-white/60" : ""}`}>
-        {groupBtn("col", c)}{colName(c)}{isPersonCol(c) ? " @" : ""}
+        className={`group text-[11.5px] font-semibold text-center leading-[26px] border-r border-white/10 select-none cursor-pointer ${on ? "bg-brand text-white" : "bg-[#132436] text-white/85"} ${on ? "" : srcMarks.colTone(c)} ${c > 0 && hiddenC.has(c - 1) ? "border-l-2 border-l-white/60" : ""}`}>
+        {srcMarks.col(c)}{groupBtn("col", c)}{colName(c)}{isPersonCol(c) ? " @" : ""}
         <button type="button" aria-label={L("เมนูคอลัมน์", "Column menu", "列菜单")} onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setColMenu({ x: r.left, y: r.bottom, c }); }} data-guide={c === 0 ? "sheet-col-menu" : undefined}
           title={f ? L("มีตัวกรอง · เปิดเมนูคอลัมน์", "Filtered · column menu", "已筛选 · 列菜单") : L("เมนูคอลัมน์ (เรียง/กรอง/ชนิดช่อง)", "Column menu (sort/filter/type)", "列菜单（排序/筛选/类型）")}
           className={`absolute right-1 top-[4px] h-[18px] min-w-[18px] px-0.5 grid place-items-center rounded border transition ${f ? "bg-amber-300 text-[#132436] border-amber-200 opacity-100" : "border-white/25 bg-white/10 opacity-70 group-hover:opacity-100 hover:bg-white/25"}`}>{f ? <Filter size={11} strokeWidth={2.5} /> : <ChevronDown size={12} />}</button>
@@ -1349,7 +1395,8 @@ export function SheetEditor({ id }: { id: string }) {
           <button onClick={() => can.rename && setTitleEdit(meta.title)} className="text-[16px] font-bold truncate max-w-[50vw] inline-flex items-center gap-1.5 group" title={can.rename ? L("เปลี่ยนชื่อ", "Rename", "重命名") : undefined}>
             {meta.title}{can.rename ? <Pencil size={12} className="opacity-0 group-hover:opacity-60" /> : null}</button>
         )}
-        {readonly ? <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-surface2 text-[11px] text-muted"><Lock size={11} />{L("ดูอย่างเดียว", "View only", "仅查看")}</span> : null}
+        {pend ? <PendingChip p={pend} err={pendErr} onRetry={() => { setPendErr(null); void pend.retry().catch(() => undefined); watchPending(pend); }} L={L} />
+          : readonly ? <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-surface2 text-[11px] text-muted"><Lock size={11} />{L("ดูอย่างเดียว", "View only", "仅查看")}</span> : null}
         {prot ? <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-warn/10 text-warn text-[11px]"><Shield size={11} />{L("ชีตถูกป้องกัน", "Sheet protected", "工作表受保护")}</span> : null}
         {painter ? <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-brand/10 text-brand text-[11px]"><Paintbrush size={11} />{L("คัดลอกรูปแบบ — ลากเลือกช่องปลายทาง (Esc เลิก)", "Format painter — drag over target cells (Esc to stop)", "格式刷 — 拖选目标单元格（Esc 退出）")}</span> : null}
         {!meta.mine ? <span className="text-[11.5px] text-muted">{L("เจ้าของ", "Owner", "所有者")}: {meta.owner_name ?? "?"}</span> : null}
@@ -1365,6 +1412,7 @@ export function SheetEditor({ id }: { id: string }) {
                 : savedAt ? <><Check size={12} className="text-ok" />{L(`บันทึกแล้ว ${hhmm}`, `Saved ${hhmm}`, `已保存 ${hhmm}`)}</> : null}
         </span>
       </div>
+      <SourceBanner info={src.info} sheetId={id} canApply={can.apply && can.edit && !readonly} saveFirst={() => (dirty ? save() : undefined)} onApplied={() => void src.reload()} />
       {conflict ? (
         <div role="alert" className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-[12.5px] flex flex-wrap items-center gap-2">
           <AlertTriangle size={14} className="text-warn" />
@@ -1385,7 +1433,7 @@ export function SheetEditor({ id }: { id: string }) {
           {collab.template ? <Tb data-guide="sheet-template-check" icon={<ClipboardCheck size={15} />} text={tplDef?.apply ? undefined : L("ตรวจทาน", "Review", "核对")} label={tplDef?.apply ? L("ตรวจตามแม่แบบ (ชนิดข้อมูล · ช่องที่ต้องกรอก · SKU)", "Check against the template (types · required · SKUs)", "按模板检查") : L("ตรวจทานตามแม่แบบ — ตรวจทานเท่านั้น ยังไม่นำเข้าระบบอัตโนมัติ", "Review against the template — review only, not imported automatically", "按模板核对 — 仅供核对，暂不自动导入")} onClick={() => { if (dirty) void save(); setDlg("tplcheck"); }} /> : null}
           {collab.template ? <Tb data-guide="sheet-issues-open" active={issuesOpen} icon={<AlertTriangle size={15} className={lint && lint.counts.error ? "text-danger" : lint && lint.counts.warn ? "text-warn" : undefined} />} text={L(`ปัญหา ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `Issues ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `问题 ${lint ? lint.counts.error + lint.counts.warn : "…"}`)} label={L("ปัญหา/คำผิดที่ตรวจพบ (SKU · วันที่ · ราคา · สาขา · ตัวเลือก) + คำแก้กดเดียว", "Detected issues/typos (SKU · dates · prices · branches · options) + one-click fixes", "检测到的问题/错别字 + 一键修正")} onClick={() => setIssuesOpen((x) => !x)} /> : null}
           {collab.template ? <Tb data-guide="sheet-preview-open" icon={<Eye size={15} />} text={L("พรีวิว", "Preview", "预览")} label={L("พรีวิว ปัจจุบัน vs หลังแก้ (จำลองด้วยตัวคิดของระบบ · ไม่บันทึก)", "Preview current vs after (simulated with the system's own rules · nothing saved)", "预览 当前 vs 修改后")} onClick={() => { if (dirty) void save(); setDlg("preview"); }} /> : null}
-          {can.apply && (!collab.template || tplDef?.apply) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={serverApply(tplDef) ? L("พรีวิว ปัจจุบัน vs หลังแก้ แล้วนำไปใช้ผ่านเส้นทางเดิมของระบบ", "Preview current vs after, then apply through the system's own route", "预览后通过系统原流程应用") : L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
+          {can.apply && (!collab.template || tplDef?.apply) && (!!collab.template || !src.info || src.info.generic.price || src.info.generic.cost) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={serverApply(tplDef) ? L("พรีวิว ปัจจุบัน vs หลังแก้ แล้วนำไปใช้ผ่านเส้นทางเดิมของระบบ", "Preview current vs after, then apply through the system's own route", "预览后通过系统原流程应用") : L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
           {can.share ? <Tb data-guide="sheet-share" icon={<Share2 size={15} />} text={L("แชร์", "Share", "共享")} label={L("แชร์ให้ทีม/คน/กลุ่ม", "Share with team/people/groups", "共享")} onClick={() => setDlg("share")} /> : null}
           <button data-guide="sheet-download" onClick={() => void download()} className="h-8 px-2.5 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center gap-1.5 hover:opacity-90"><Download size={14} />.xlsx</button>
         </div>} />
@@ -1816,6 +1864,25 @@ function PeerStack({ peers, onJump, L }: { peers: CollabPeer[]; onJump: (p: Coll
       ))}
       {uniq.length > 6 ? <span className="h-7 px-1.5 rounded-full bg-surface2 text-[10.5px] grid place-items-center ring-2 ring-surface">+{uniq.length - 6}</span> : null}
     </div>
+  );
+}
+/** ไฟล์ที่กำลังบันทึกครั้งแรก (สร้างจากรายงาน) — จำนวนแถว + เวลาที่ใช้ · ไม่สำเร็จ = ลองอีกครั้ง */
+function PendingChip({ p, err, onRetry, L }: { p: PendingSheet; err: string | null; onRetry: () => void; L: Lf }) {
+  const [, tick] = useState(0);
+  useEffect(() => { if (err) return; const t = setInterval(() => tick((x) => x + 1), 500); return () => clearInterval(t); }, [err]);
+  const sec = Math.max(0, (Date.now() - p.startedAt) / 1000);
+  const rows = p.rows.toLocaleString(), total = p.total.toLocaleString();
+  if (err) return (
+    <span data-guide="sheet-pending-status" role="alert" className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-danger/10 text-danger text-[11.5px]">
+      <AlertTriangle size={12} />{L(`บันทึกไม่สำเร็จ: ${err}`, `Save failed: ${err}`, `保存失败：${err}`)}
+      <button onClick={onRetry} className="ml-1 underline font-semibold">{L("ลองอีกครั้ง", "Retry", "重试")}</button>
+    </span>
+  );
+  return (
+    <span data-guide="sheet-pending-status" role="status" className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full bg-brand/10 text-brand text-[11px]" title={L("ข้อมูลแสดงจากเครื่องแล้ว — กำลังบันทึกไฟล์และผูกเลขบิล/พนักงาน เสร็จแล้วแก้ไขได้", "Showing your data now — saving the file and linking bills/people; editable when done", "已显示数据 — 正在保存并关联单据/人员，完成后可编辑")}>
+      <Loader2 size={11} className="animate-spin" />
+      {L(`กำลังบันทึก… ${rows} แถว${p.total > p.rows ? ` (จาก ${total})` : ""} · ${sec.toFixed(1)} วิ`, `Saving… ${rows} rows${p.total > p.rows ? ` (of ${total})` : ""} · ${sec.toFixed(1)}s`, `保存中… ${rows} 行${p.total > p.rows ? `（共 ${total}）` : ""} · ${sec.toFixed(1)} 秒`)}
+    </span>
   );
 }
 function CollabChip({ status, pending, busy, viewOnly, L }: { status: CollabStatus; pending: number; busy: boolean; viewOnly: boolean; L: Lf }) {

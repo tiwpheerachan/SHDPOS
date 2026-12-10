@@ -32,7 +32,7 @@ export async function lintContext(sb: SupabaseClient, w: Who, t: SheetTemplate, 
   // แม่แบบค่าคอม: ตัวตรวจใช้เฉพาะบริบทค่าคอม (ไม่ใช้แคตตาล็อก/บาร์โค้ดทั่วไป) · มีชีต = โหลดเฉพาะสินค้าที่ชีตอ้าง · จำผลต่อคำขอ (พรีวิวใช้ชุดเดียวกัน)
   if (t.id === "commission") return { today: bkkToday(), products: [], be: true, commission: await commissionCtx(sb, w, sheet ? { wb: sheet.wb, t, b: sheet.b } : undefined) };
   await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง → ตัวอ่าน enum รู้จัก
-  const brands = t.id === "stock_count" || t.id === "campaign_sku" ? null : await brandsFor(w, t.id === "cost" ? "report.cost" : "sales.view");
+  const brands = t.id === "stock_count" || t.id === "campaign_sku" || t.id === "transfer_request" ? null : await brandsFor(w, t.id === "cost" ? "report.cost" : "sales.view");
   const cost = await costAccess(w);
   const prods = brands !== null && !brands.length ? [] : await pageAll<LintProduct & { brand_id: string | null }>((f, to) => {
     let q = sb.from("products").select("id,sku,name_th,price,cost,brand_id,category_id,is_active,track_serial").order("sku").order("id").range(f, to);

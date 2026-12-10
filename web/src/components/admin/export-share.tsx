@@ -11,9 +11,9 @@ import { Download, Share2, Check, Sheet, Loader2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { downloadExcel, type ExcelCol } from "@/lib/export";
 import { useSession } from "@/lib/store/session";
-import { canUseSheets, openInSheet } from "@/lib/sheets-client";
+import { canUseSheets } from "@/lib/sheets-client";
 import { useToast } from "@/components/toast-host";
-import { excelToSheet } from "@/components/admin/open-in-sheet-button";
+import { openExcelInSheet } from "@/components/admin/open-in-sheet-button";
 
 export function ExportShareBar<T>({ filename, columns, rows, title, shareUrl, share = true, size = "md", className }: {
   filename: string;
@@ -37,7 +37,8 @@ export function ExportShareBar<T>({ filename, columns, rows, title, shareUrl, sh
   async function openSheet() {
     setOpening(true);
     try {
-      await openInSheet({ title: title || filename, ...excelToSheet(columns, rows) }, { navigate: (href) => router.push(href) });
+      const went = await openExcelInSheet({ title: title || filename, columns, rows, filename, navigate: (href) => router.push(href) });
+      if (!went) setOpening(false);
     } catch (e) {
       toast.push({ tone: "danger", title: L("เปิดใน Excel ของแอปไม่สำเร็จ", "Couldn't open in app Excel", "无法在应用 Excel 中打开"), body: e instanceof Error ? e.message : String(e) });
       setOpening(false);

@@ -1317,6 +1317,17 @@ export const BANK: QuizBank = {
       explain: ["ปุ่มใช้คอลัมน์และแถวชุดเดียวกับการดาวน์โหลด Excel — ตามตัวกรอง และตัดข้อมูลที่คุณไม่มีสิทธิ์เห็นเหมือนไฟล์", "The button uses the same columns and rows as the Excel download — filtered, and anything you can't see is left out just like the file.", "该按钮使用与 Excel 下载相同的列和行 — 按筛选，且与文件一样不含您无权查看的数据。"],
     },
     {
+      q: ["รายงานยอดขายมี 20,000 แถว (เกิน 50,000 ช่อง) แล้วคุณกด \"เปิดใน Excel ของแอป\" จะเกิดอะไรขึ้น", "A sales report has 20,000 rows (over 50,000 cells) and you press \"Open in app Excel\". What happens?", "销售报表有 20,000 行（超过 50,000 个单元格），点「在应用 Excel 中打开」会怎样？"],
+      choices: [
+        ["ระบบตัดแถวท้ายทิ้งเงียบ ๆ", "Trailing rows are silently dropped", "末尾行被静默删除"],
+        ["ระบบถามก่อน: เปิดแถวแรกที่รับได้ หรือดาวน์โหลดทั้งหมดเป็นไฟล์ Excel (ค่าเดียวกันทุกช่อง)", "You're asked first: open the first rows that fit, or download all rows as an Excel file (same values)", "先询问：打开可容纳的前几行，或把全部行下载为 Excel 文件（数值相同）"],
+        ["เปิดไม่ได้เลย ต้องดาวน์โหลดเท่านั้น", "It can't open at all; download only", "完全无法打开，只能下载"],
+        ["ชีตเปิดครบทุกแถวแต่ตัวเลขถูกปัด", "All rows open but numbers are rounded", "全部行打开但数字被四舍五入"],
+      ],
+      answer: 1,
+      explain: ["ชีตในแอปรับได้ 50,000 ช่อง — เกินแล้วระบบไม่ตัดเงียบ ๆ แต่ให้เลือก \"เปิด N แถวแรก\" หรือ \"ทั้งหมดในไฟล์ Excel\" (ไฟล์เดียวกับปุ่มดาวน์โหลด) · ชีตที่เปิดขึ้น \"กำลังบันทึก…\" ก่อน แล้วจึงแก้ได้", "The in-app sheet holds 50,000 cells — beyond that you choose \"Open first N rows\" or \"All rows as Excel file\" (same file as the download button) instead of a silent cut · the sheet shows \"Saving…\" first, then becomes editable", "应用表格最多 50,000 个单元格 — 超出时不会静默截断，而是选择「打开前 N 行」或「全部导出为 Excel」（与下载按钮相同的文件）· 表格先显示「保存中…」，之后才能编辑"],
+    },
+    {
       q: ["อยากเปิดตารางจากหน้ายอดขายเพื่อแก้และใส่สูตรต่อในแอป ควรกดปุ่มไหน", "You want to take a sales report table and keep working on it with formulas in the app. Which button?", "想把销售报表的数据在应用内继续编辑并加公式，应点哪个按钮？"],
       choices: [
         ["ดาวน์โหลด Excel แล้วส่งในแชต", "Export Excel and send it in chat", "导出 Excel 后在聊天中发送"],
@@ -1525,6 +1536,28 @@ export const BANK: QuizBank = {
       ],
       answer: 1,
       explain: ["AI ตอบเป็นข้อเสนอให้ดูก่อนเสมอ ไม่มีอะไรบันทึกเอง · คอลัมน์แม่แบบล็อก (เพิ่มได้แค่คอลัมน์ช่วยทางขวา) · ข้อมูลส่วนบุคคลถูกปิดบังก่อนส่ง · การเข้าระบบยังผ่านหน้าตรวจเดิม", "The AI only proposes — nothing is saved until you apply. Template columns are locked (helper columns only on the right), personal data is masked before sending, and system changes still go through the usual review.", "AI 只提出建议，应用前不会保存。模板列锁定（仅可在右侧加辅助列），个人信息发送前隐去，系统更改仍经原有审核。"],
+    },
+    {
+      q: ["คุณเปิดยอดขายใน Excel ของแอป แถบบนขึ้น “แก้ได้บางคอลัมน์” คอลัมน์ “สถานะติดตาม” (เพิ่มเอง) มี ✎ ส่วนยอดเงินมี 🔒 และคุณมีสิทธิ์แค่ “เฉพาะบิลที่ตัวเองขาย” ถ้าแก้ยอดเงินบางแถว แก้สถานะติดตามของบิลคนอื่น และแทรกแถวบิลใหม่เอง แล้วกดนำไปใช้ จะเกิดอะไรขึ้น", "You open Sales in app Excel: the bar says “Some columns editable”, the custom column “Follow-up” has ✎ and amounts show 🔒, and you only have “own bills only”. You edit some amounts, change Follow-up on someone else's bill and insert a new bill row, then apply. What happens?", "在应用 Excel 中打开销售：显示“部分列可改”，自定义列“跟进状态”有 ✎，金额显示 🔒，您只有“仅自己的账单”权限。若改了金额、改了他人账单的跟进状态并插入新账单行后应用，会怎样？"],
+      choices: [
+        ["ระบบบันทึกทุกอย่างตามชีต รวมยอดเงินด้วย", "Everything is saved as in the sheet, including amounts", "全部按表格保存，包括金额"],
+        ["ยอดเงินไม่ถูกส่งเข้าระบบเลย (ข้อมูลบิลจริงล็อก) · พรีวิวขึ้นบิลของคนอื่นเป็น “แก้ได้เฉพาะรายการที่คุณบันทึก/ขายเอง” และแถวที่แทรกเป็น “ไม่ได้มาจากข้อมูลที่เปิด” — ต้องแก้ให้หมดก่อน ปุ่มยืนยันจึงกดได้", "Amounts are never sent (real bill data is locked) · the preview flags the other person's bill as “only records you created/sold” and the inserted row as “not from the opened data” — fix them before the confirm button works", "金额不会写入（真实账单锁定）· 预览将他人账单标为“只能修改您自己录入/销售的记录”，插入行标为“不来自打开的数据” — 全部修正后才能确认"],
+        ["ระบบข้ามแถวที่ไม่มีสิทธิ์แล้วบันทึกส่วนที่เหลือเงียบ ๆ", "Rows without rights are silently skipped and the rest saved", "无权限的行被悄悄跳过，其余保存"],
+        ["ชีตถูกลบเพราะแก้ข้อมูลบิลจริง", "The sheet is deleted for editing real bill data", "因修改真实账单数据，表格被删除"],
+      ],
+      answer: 1,
+      explain: ["ชีตจากยอดขายผูกคอลัมน์ที่แก้ได้ (✎) และบิลในชุดไว้ตั้งแต่ตอนเปิดที่เซิร์ฟเวอร์ · ยอดเงิน/สินค้า/สาขาไม่มีทางกลับเข้าระบบ · สิทธิ์ตรวจรายบิล (สาขา/แบรนด์ที่เห็น + เฉพาะบิลตัวเอง) และแถวที่ไม่ได้มาจากข้อมูลที่เปิดถือว่าผิด — นำไปใช้ได้เมื่อไม่มีข้อผิดเลย ไม่มีการข้ามเงียบ", "Sales sheets bind the editable (✎) columns and the opened bills on the server at open time · amounts/items/branch can never go back · rights are checked per bill (visible branches/brands + own bills only) and rows not from the opened data are errors — apply only works with zero errors, nothing is skipped silently", "销售表在打开时由服务器绑定可改列（✎）与账单 · 金额/商品/门店永不回写 · 按单检查权限（可见门店/品牌 + 仅自己账单），非打开数据的行为错误 — 无错误才能应用，不会悄悄跳过"],
+    },
+    {
+      q: ["ชีตที่เปิดจากรายงาน “การเงิน” แถบบนขึ้น “ภาพนิ่ง ดูอย่างเดียว · แก้ในชีตได้แต่ไม่กระทบระบบ” ข้อใดถูก", "A sheet opened from the Finance report shows “Snapshot · edits stay in this sheet, never the system”. Which is true?", "从“财务”报表打开的表格显示“快照 · 修改只在表内，不影响系统”。哪项正确？"],
+      choices: [
+        ["แก้ตัวเลขแล้วกด “นำไปใช้กับระบบ” เพื่อปรับยอดเงิน", "Edit numbers and press “Apply to system” to adjust money", "修改数字后点“应用到系统”调整金额"],
+        ["ใช้ชีตเป็นสำเนาทำงาน ใส่สูตร แชร์ ดาวน์โหลดได้ แต่ไม่มีปุ่มนำไปใช้ และแม้ผูกแม่แบบราคา/ต้นทุนก็ถูกปฏิเสธ — ยอดเงินจากบิลจริงแก้ไม่ได้", "Use it as a working copy — formulas, share, download — but there's no apply button and even binding a price/cost template is refused; amounts from real bills can't be changed", "可作为工作副本使用 — 公式、共享、下载 — 但没有应用按钮，绑定价格/成本模板也会被拒绝；真实账单金额无法修改"],
+        ["แก้ไม่ได้เลยแม้แต่ในชีต", "It can't be edited at all, even in the sheet", "表内也完全不能改"],
+        ["ระบบรีเฟรชตัวเลขในชีตทุก 5 นาที", "The system refreshes the numbers every 5 minutes", "系统每 5 分钟刷新数字"],
+      ],
+      answer: 1,
+      explain: ["ทะเบียนที่มาของชีตกำหนดว่า การเงิน/ยอดขาย/คืนสินค้า/คูปอง/สมุดสต๊อก/ค่าคอม/เอกสาร/โอนย้าย เป็นภาพนิ่ง — ชีตยังแก้ได้เพื่อทำงานต่อ แต่เซิร์ฟเวอร์ไม่ยอมให้นำไปใช้หรือผูกแม่แบบจากไฟล์นี้", "The sheet-source registry marks finance/sales/returns/coupons/stock ledger/commission/documents/transfers as snapshots — still editable for your own work, but the server refuses applying or binding a template from them", "表格来源登记将财务/销售/退货/优惠券/库存账/佣金/单据/调拨标为快照 — 仍可在表内工作，但服务器拒绝从中应用或绑定模板"],
     },
   ],
 };
