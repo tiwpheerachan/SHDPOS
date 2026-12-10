@@ -13,6 +13,8 @@ export type SaleChannel =
 export type PaymentMethod =
   | "cash" | "credit_card" | "debit_card" | "qr_promptpay" | "bank_transfer"
   | "edc" | "gift_card" | "store_credit" | "installment" | "online_marketplace" | "other"
+  // เครดิตจากการคืน — ระบบใส่ให้เองในบิลเปลี่ยนสินค้า (0156) ไม่ใช่ช่องทางที่พนักงานเลือก
+  | "exchange_credit"
   // เฉพาะยอดขายระบบเดิม (Lark): ชำระออนไลน์ · ไม่ระบุวิธีชำระ
   | "online_payment" | "unspecified";
 export type TransferStatus =

@@ -1,5 +1,5 @@
 // =====================================================================
-// GET /api/admin/serials?product_id=<uuid>
+// GET /api/admin/serials?product_id=<uuid>  ·  ?events=<SN> (คืน/เปลี่ยนสินค้าของ SN)
 //   ทะเบียน SN กลาง (ตาราง serials) ของสินค้า 1 ตัว — ใช้ในหน้าสต๊อก (Drawer รายละเอียด SN)
 //   สิทธิ์: inventory.view · ขอบเขต: เฉพาะสาขาที่เห็นได้ (+ SN ที่ยังไม่ผูกสาขา)
 // =====================================================================
@@ -19,6 +19,16 @@ export async function GET(req: NextRequest) {
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);
   if (!hasPerm(profile.email, authz, "inventory.view")) return reply({ error: "ไม่มีสิทธิ์ดูสต๊อก" }, 403);
+  // ?events=<SN> → เหตุการณ์คืน/เปลี่ยนสินค้าของ SN (0156) สำหรับไทม์ไลน์ตามรอย SN
+  const evSn = req.nextUrl.searchParams.get("events");
+  if (evSn !== null) {
+    if (!evSn.trim() || evSn.length > 80) return reply({ events: [] });
+    const allowedB = await visibleBranchIds(authz);
+    const r = await supabaseAdmin().rpc("pos_serial_return_events", { p_sn: evSn });
+    if (r.error) return reply({ events: [] });
+    const evs = ((r.data ?? []) as { branch_id: string }[]).filter((e) => allowedB === null || allowedB.includes(e.branch_id));
+    return reply({ events: evs });
+  }
   const productId = req.nextUrl.searchParams.get("product_id") ?? "";
   if (!UUID.test(productId)) return reply({ error: "สินค้าไม่ถูกต้อง" }, 400);
 

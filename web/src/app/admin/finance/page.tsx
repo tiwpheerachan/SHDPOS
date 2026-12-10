@@ -27,7 +27,7 @@ import { downloadExcel, stampFilename, type ExcelCol } from "@/lib/export";
 import { OpenInSheetButton, useOpenInSheet } from "@/components/admin/open-in-sheet-button";
 import { isCountedSale } from "@/lib/sales-basis";
 import {
-  BUCKETS, BUCKET_COLOR, NON_CASH, payRows, refundRows, finKpi, branchFin, finIssues, groupSum, terminalOwner,
+  BUCKETS, BUCKET_COLOR, NON_CASH, payRows, refundRows, finKpi, exchangeCreditOf, branchFin, finIssues, groupSum, terminalOwner,
   type Bucket, type PayRow, type BranchFin,
 } from "@/lib/finance-calc";
 import type { Order } from "@/lib/types";
@@ -157,6 +157,8 @@ export default function AdminFinancePage() {
   const refunds = useMemo(() => refundRows(current, posAdj.filter((a) => adjIn(a, fCur))), [current, posAdj, fCur]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevRefunds = useMemo(() => refundRows(previous, posAdjC.filter((a) => adjIn(a, fPrev))), [previous, posAdjC, fPrev]); // eslint-disable-line react-hooks/exhaustive-deps
   const k = useMemo(() => finKpi(rows, refunds, current), [rows, refunds, current]);
+  // เครดิตจากการคืนที่ใช้จ่ายบิลเปลี่ยนสินค้า — ไม่นับเป็นเงินเข้า (แสดงแยก)
+  const exCredit = useMemo(() => exchangeCreditOf(current), [current]);
   const kp = useMemo(() => finKpi(prevRows, prevRefunds, previous), [prevRows, prevRefunds, previous]);
 
   // ── เจาะที่มาของตัวเลข ──
@@ -310,7 +312,8 @@ export default function AdminFinancePage() {
     { label: L("สุทธิหลังคืนเงิน", "Net after refunds", "退款后净额"), value: v(k.net), delta: pct(k.net, kp.net), icon: <Coins size={14} />, accent: "lime",
       sub: L("รับชำระ − คืนเงิน/ยกเลิก", "Collected − refunds", "收款 − 退款"), onClick: () => openDrill(L("สุทธิหลังคืนเงิน", "Net", "净额")) },
     { label: L("รอเงินเข้า (ไม่ใช่เงินสด)", "Awaiting settlement", "待到账（非现金）"), value: v(k.nonCash), delta: pct(k.nonCash, kp.nonCash), icon: <Clock size={14} />, accent: "lavender",
-      sub: L(`บัตร · QR · โอน · ออนไลน์ = ${share(k.nonCash, k.received).toFixed(0)}% · ยังไม่กระทบยอดธนาคาร`, `Card · QR · transfer · online = ${share(k.nonCash, k.received).toFixed(0)}% · not reconciled`, `刷卡·二维码·转账·线上 = ${share(k.nonCash, k.received).toFixed(0)}% · 未对账`),
+      sub: L(`บัตร · QR · โอน · ออนไลน์ = ${share(k.nonCash, k.received).toFixed(0)}% · ยังไม่กระทบยอดธนาคาร`, `Card · QR · transfer · online = ${share(k.nonCash, k.received).toFixed(0)}% · not reconciled`, `刷卡·二维码·转账·线上 = ${share(k.nonCash, k.received).toFixed(0)}% · 未对账`)
+        + (exCredit > 0 ? L(` · เครดิตจากการคืน (เปลี่ยนสินค้า) ${v(exCredit)} แยกไว้ ไม่นับเป็นเงินเข้า`, ` · return credit (exchanges) ${v(exCredit)} shown separately, not cash-in`, ` · 退货抵扣 ${v(exCredit)} 单列，不计入收款`) : ""),
       onClick: () => openDrill(L("รับผ่านธนาคาร/แพลตฟอร์ม", "Via bank/platform", "经银行/平台"), (r) => NON_CASH.includes(r.bucket)) },
     { label: L("เงินสด", "Cash", "现金"), value: v(k.cash), delta: pct(k.cash, kp.cash), icon: <Banknote size={14} />, accent: "mint",
       sub: L(`${share(k.cash, k.received).toFixed(1)}% ของยอด · ต้องตรงกับเงินในลิ้นชัก`, `${share(k.cash, k.received).toFixed(1)}% · must match drawer`, `占 ${share(k.cash, k.received).toFixed(1)}% · 需与钱箱一致`), onClick: () => openDrill(L("เงินสด", "Cash", "现金"), (r) => r.bucket === "cash") },

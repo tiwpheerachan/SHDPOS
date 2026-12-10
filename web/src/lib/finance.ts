@@ -21,6 +21,7 @@ export const PAYMENT_LABEL: Record<PaymentMethod, { th: string; en: string; zh: 
   edc: { th: "เครื่อง EDC", en: "EDC", zh: "EDC机" },
   gift_card: { th: "บัตรของขวัญ", en: "Gift card", zh: "礼品卡" },
   store_credit: { th: "เครดิตร้าน", en: "Store credit", zh: "店铺积分" },
+  exchange_credit: { th: "เครดิตจากการคืน (เปลี่ยนสินค้า)", en: "Return credit (exchange)", zh: "退货抵扣（换货）" },
   installment: { th: "ผ่อนชำระ", en: "Installment", zh: "分期" },
   online_marketplace: { th: "มาร์เก็ตเพลส", en: "Marketplace", zh: "电商平台" },
   online_payment: { th: "ชำระออนไลน์", en: "Online payment", zh: "线上支付" },

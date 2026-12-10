@@ -7,7 +7,7 @@ import { listAllTransfers, listOrders, listProducts } from "./repo";
 import type { SerialLocated } from "../types";
 import { tr as trL } from "../i18n/tr";
 
-export type SerialEventKind = "received" | "shipped" | "sold" | "returned" | "quarantined" | "return_in" | "flagged";
+export type SerialEventKind = "received" | "shipped" | "sold" | "returned" | "quarantined" | "return_in" | "flagged" | "cust_return" | "exchange_out" | "exchange_in";
 export interface SerialEvent {
   kind: SerialEventKind;
   at: string;
@@ -35,10 +35,31 @@ async function loadCtx(): Promise<Ctx> {
 }
 
 export async function resolveSerial(snRaw: string): Promise<SerialInfo> {
-  return computeSerial(snRaw, await loadCtx());
+  const [ctx, srv] = await Promise.all([loadCtx(), serverReturnEvents(snRaw)]);
+  return computeSerial(snRaw, ctx, srv);
 }
 
-function computeSerial(snRaw: string, { transfers, orders, pMap }: Ctx): SerialInfo {
+/** คืน/เปลี่ยนสินค้าของ SN จากระบบกลาง (0156) — โหมดจริงเท่านั้น · ออฟไลน์/ไม่มีสิทธิ์ = ไม่มี */
+type SrvEv = { kind: "cust_return" | "exchange_out" | "exchange_in"; at: string; branch_id: string; return_no: string; status: string; order_no: string; condition?: string | null;
+  to_serial?: string | null; from_serial?: string | null; new_order_no?: string | null; actor?: string | null };
+async function serverReturnEvents(sn: string): Promise<SerialEvent[]> {
+  if (typeof window === "undefined" || !sn.trim()) return [];
+  try {
+    const r = await fetch(`/api/admin/serials?events=${encodeURIComponent(sn.trim())}`, { cache: "no-store" });
+    if (!r.ok) return [];
+    const j = (await r.json()) as { events?: SrvEv[] };
+    return (j.events ?? []).map((e) => ({
+      kind: e.kind, at: e.at, branchId: e.branch_id, refNo: e.return_no, actor: e.actor ?? null,
+      detail: e.kind === "exchange_in"
+        ? trL(`ขายเปลี่ยนแทน${e.from_serial ? ` SN ${e.from_serial}` : ""} · คืนจากบิล ${e.order_no}${e.new_order_no ? ` → บิลใหม่ ${e.new_order_no}` : ""}`, `Given as exchange${e.from_serial ? ` for SN ${e.from_serial}` : ""} · from bill ${e.order_no}${e.new_order_no ? ` → new bill ${e.new_order_no}` : ""}`, `换货换出${e.from_serial ? ` 替换 SN ${e.from_serial}` : ""} · 原单 ${e.order_no}${e.new_order_no ? ` → 新单 ${e.new_order_no}` : ""}`)
+        : e.kind === "exchange_out"
+          ? trL(`คืนจากบิล ${e.order_no}${e.to_serial ? ` → เปลี่ยนเป็น SN ${e.to_serial}` : ""}${e.new_order_no ? ` (บิล ${e.new_order_no})` : ""}${e.status === "pending_approval" ? " · รออนุมัติ" : ""}`, `Returned from bill ${e.order_no}${e.to_serial ? ` → exchanged for SN ${e.to_serial}` : ""}${e.new_order_no ? ` (bill ${e.new_order_no})` : ""}`, `从 ${e.order_no} 退回${e.to_serial ? ` → 换为 SN ${e.to_serial}` : ""}`)
+          : trL(`คืนจากบิล ${e.order_no}${e.condition && e.condition !== "sellable" ? " · พักตรวจ" : ""}${e.status === "pending_approval" ? " · รออนุมัติ" : ""}`, `Returned from bill ${e.order_no}${e.condition && e.condition !== "sellable" ? " · inspection" : ""}`, `从 ${e.order_no} 退回`),
+    }));
+  } catch { return []; }
+}
+
+function computeSerial(snRaw: string, { transfers, orders, pMap }: Ctx, extra: SerialEvent[] = []): SerialInfo {
   const sn = snRaw.trim().toUpperCase();
   const empty: SerialInfo = { serialNo: sn, product: null, status: "unknown", currentBranchId: null, events: [] };
   if (!sn) return empty;
@@ -85,6 +106,7 @@ function computeSerial(snRaw: string, { transfers, orders, pMap }: Ctx): SerialI
     }
   }
 
+  events.push(...extra);
   events.sort((a, b) => (a.at < b.at ? -1 : 1));
   if (!events.length) return empty;
 
@@ -94,7 +116,8 @@ function computeSerial(snRaw: string, { transfers, orders, pMap }: Ctx): SerialI
   const moveEvents = events.filter((e) => e.kind !== "flagged");
   const last = (moveEvents.length ? moveEvents : events)[moveEvents.length ? moveEvents.length - 1 : events.length - 1];
   const status: SerialInfo["status"] =
-    last.kind === "sold" ? "sold" :
+    last.kind === "sold" || last.kind === "exchange_in" ? "sold" :
+    last.kind === "cust_return" || last.kind === "exchange_out" ? "returned" :
     last.kind === "returned" ? "in_transit" :
     last.kind === "return_in" ? "returned" :
     last.kind === "quarantined" ? "quarantined" :

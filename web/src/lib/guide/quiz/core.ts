@@ -512,7 +512,108 @@ export const BANK: QuizBank = {
       explain: ["“ยืนยันแทนที่” จะล้างตะกร้าหน้าขายเดิม — พักไว้ก่อนจะไม่เสียของใคร · ป้ายแดง = พักเกิน 24 ชม. บิลพักไม่กันสต๊อก ของอาจถูกขายไปแล้ว", "“Replace cart” clears the current sell cart — hold it first so nothing is lost · red = held over 24h; held carts don't reserve stock, so items may already be sold.", "「确认替换」会清空当前销售购物车——先挂单就不会丢失 · 红色 = 挂单超过 24 小时，挂单不预留库存，商品可能已被卖掉。"],
     },
   ],
+  "admin-returns": [
+    Q(
+      ["ฝ่ายบัญชีออกใบลดหนี้ของการเปลี่ยนสินค้าในระบบบัญชีแล้ว ต้องทำอะไรในหน้า คืน/เปลี่ยนสินค้า", "Accounting has issued the CN for an exchange in its own system. What do you do on the Returns page?", "会计已在其系统为换货开具贷项单，在退换货页要做什么？"],
+      [
+        ["ลบใบลดหนี้ภายในของระบบ", "Delete the system's internal CN", "删除系统内部贷项单"],
+        ["แท็บ “งานเอกสารหลังบ้าน” กรอกเลข OA + เลขใบลดหนี้ทางบัญชี แล้วกด “ออกเอกสารแล้ว”", "In “Back-office paperwork”, enter the OA no. + accounting CN no. and tap “Docs issued”", "在「后台单据」填写OA号与会计贷项单号并点「已出单据」"],
+        ["ไม่ต้องทำอะไร", "Nothing", "无需操作"],
+        ["สร้างใบคืนใหม่", "Create a new return", "新建退货单"],
+      ],
+      1,
+      ["ใบลดหนี้ภายในยังเก็บไว้เป็นข้อมูลอ้างอิง และผูกกับเลขของบัญชี — กรองรายการที่ยัง “รอเอกสาร OA/CN” ได้จากตัวกรอง “งานเอกสาร”", "The internal CN stays as a reference linked to the accounting number — filter what's still “Awaiting OA/CN” with the Paperwork filter.", "内部贷项单保留作参考并关联会计单号 — 可用「单据」筛选待处理项。"],
+    ),
+    Q(
+      ["อยากรู้ว่าเครื่อง SN-0099 ที่ลูกค้าถือมา เคยถูกเปลี่ยนแทนเครื่องไหน ดูที่ไหนเร็วที่สุด", "You want to know which unit SN-0099 replaced in an exchange. Fastest place to look?", "想知道 SN-0099 是替换哪台机器换出的，最快在哪看？"],
+      [
+        ["ไล่เปิดบิลทีละใบ", "Open bills one by one", "逐张打开单据"],
+        ["หน้าคืน/เปลี่ยนสินค้า: พิมพ์ SN ในช่องค้นหา แล้วดูแท็บ “เปลี่ยนจาก → เป็น” (หรือหน้าตามรอย SN)", "Returns page: type the SN in search and open “Exchanged from → to” (or the SN trace page)", "退换货页：搜索SN并查看「换货 原→新」（或SN追踪页）"],
+        ["ถามพนักงานหน้าร้าน", "Ask store staff", "问门店员工"],
+        ["ดูสมุดสต๊อกอย่างเดียว", "Only look at the stock ledger", "只看库存流水"],
+      ],
+      1,
+      ["แท็บ “เปลี่ยนจาก → เป็น” แสดง SKU/SN เดิม → SKU/SN ใหม่ รายชิ้น พร้อมบิลใหม่ · กด SN เปิดไทม์ไลน์ “คืนจากบิล X → เปลี่ยนเป็น SN Y (บิล Z)”", "The “Exchanged from → to” tab lists old → new SKU/SN per unit with the new bill; tapping an SN opens the trace “Returned from bill X → exchanged for SN Y (bill Z)”.", "「换货 原→新」逐件列出原→新SKU/SN及新单；点SN打开追踪时间线。"],
+    ),
+    Q(
+      ["KPI “เงินคืนลูกค้าจริง” ต่างจาก “มูลค่าคืน” อย่างไร", "How does “Money refunded” differ from “Return value”?", "「实际退款」与「退货额」有何不同？"],
+      [
+        ["เหมือนกันทุกกรณี", "They're always the same", "完全相同"],
+        ["เงินคืนจริงไม่นับเครดิตที่ลูกค้าใช้ซื้อของใหม่ตอนเปลี่ยนสินค้า นับเฉพาะเงินที่จ่ายคืนออกไปจริง", "Money refunded excludes credit used to buy the replacement in exchanges — only money actually paid out", "实际退款不含换货时用于购买新品的抵扣，只计实际付出的钱"],
+        ["เงินคืนจริงรวมภาษีเพิ่ม", "Money refunded adds tax", "实际退款另加税"],
+        ["มูลค่าคืนนับเฉพาะของชำรุด", "Return value counts only defective items", "退货额只计损坏品"],
+      ],
+      1,
+      ["การเปลี่ยนสินค้า มูลค่าคืนกลายเป็นเครดิตจ่ายบิลใหม่ เงินไม่ได้ออกจากร้าน — ยกเว้นส่วนต่างที่ทอนเมื่อของใหม่ถูกกว่า", "In an exchange the return value becomes credit for the new bill and no money leaves — except the difference refunded when the replacement is cheaper.", "换货时退货额转为新单抵扣，资金未流出 — 仅新品更便宜时退还差价。"],
+    ),
+    Q(
+      ["หัวหน้าสาขาอยู่ที่ออฟฟิศ อยากอนุมัติคำขอคืนจากสาขา โดยไม่ต้องไปหน้าร้าน ทำได้ไหม", "A branch manager at the office wants to approve a store's return request without going to the POS. Possible?", "店长在办公室，想不去门店就审批退货申请，可以吗？"],
+      [
+        ["ไม่ได้ ต้องกดที่เครื่อง POS เท่านั้น", "No, only on the POS", "不行，只能在POS上"],
+        ["ได้ — แท็บ “รออนุมัติ” ในรายงานคืน/เปลี่ยน ใส่หมายเหตุแล้วกดอนุมัติ/ปฏิเสธ ผลเหมือนกดที่หน้าร้าน", "Yes — the Approvals tab in the report: add a note and approve/reject; same effect as at the store", "可以 — 报表「待审批」标签填备注后批准/拒绝，效果与门店相同"],
+        ["ได้ แต่ต้องโทรบอกพนักงานให้ทำซ้ำ", "Yes, but staff must redo it", "可以，但员工需重做"],
+        ["ได้เฉพาะเจ้าของกิจการ", "Only the owner can", "只有老板可以"],
+      ],
+      1,
+      ["ปุ่มอนุมัติหลังบ้านเรียกขั้นตอนเดียวกับหน้าร้าน (สต๊อก แต้ม ใบลดหนี้ งาน JST) — ต้องมีสิทธิ์ “อนุมัติคืน”", "The back-office approve button runs the same process as the store (stock, points, credit note, JST task) — requires “Approve return”.", "后台批准与门店流程相同（库存、积分、贷项、JST任务）— 需「审批退货」权限。"],
+    ),
+  ],
   "pos-returns": [
+    Q(
+      ["บิลซื้อมา 9 วัน ป้ายบนบิลขึ้น “คืนเงิน เกินกำหนด 2 วัน ✕” แต่ “เปลี่ยนสินค้า ได้ถึง …” ลูกค้าอยากได้เงินคืน ควรทำอย่างไร", "The bill is 9 days old: “Refund over by 2 days ✕” but “Exchange until …”. The customer wants money back. What do you do?", "单据已9天：「退款超期2天 ✕」但「换货至…」。顾客要退款，怎么办？"],
+      [
+        ["เลือกเปลี่ยนสินค้าแล้วทอนเงินเต็มจำนวน", "Choose exchange and refund everything as change", "选换货再全额找零"],
+        ["แจ้งลูกค้าว่าเกินระยะคืนเงินตามนโยบายแบรนด์ เสนอเปลี่ยนสินค้าหรือเคลมแทน", "Explain the refund window has passed per brand policy; offer an exchange or claim instead", "告知已超品牌退款期限，建议换货或保修"],
+        ["เปลี่ยนวันที่ในเครื่องแล้วทำคืนเงิน", "Change the device date and refund", "改设备日期再退款"],
+        ["ทำคืนเงินในบิลอื่น", "Refund against another bill", "用其他单据退款"],
+      ],
+      1,
+      ["นโยบายแบรนด์ “ห้ามเกินกำหนด” ระบบกลางบังคับทุกครั้ง — ทำได้เฉพาะการกระทำที่ยังอยู่ในกรอบ (ป้ายเขียว)", "A “block” policy is enforced by the server every time — only actions still within the window (green) are possible.", "「禁止超期」由服务器强制，只能办理仍在期限内（绿色）的操作。"],
+    ),
+    Q(
+      ["ทำไมเปลี่ยนสินค้าแล้วสแกนของใหม่ออกได้เลยโดยไม่ต้องรอหัวหน้า", "Why can you scan out the replacement right away without a supervisor?", "为何换货可立即扫描新品出库，无需主管？"],
+      [
+        ["ระบบผิดพลาด", "It's a bug", "系统出错"],
+        ["นโยบายแบรนด์ตั้ง “เปลี่ยนสินค้า = ไม่ต้องอนุมัติ” (ค่าเริ่มต้น) — ระบบบันทึกครบ และหลังบ้านทำเอกสาร OA/ใบลดหนี้ทีหลังในคิว “งานเอกสารหลังบ้าน”", "The brand policy sets “exchange = no approval” (default) — everything is logged and the back office does the OA/CN later in the “Back-office paperwork” queue", "品牌政策默认「换货免审批」— 全程记录，后台稍后在「后台单据」队列处理OA/贷项单"],
+        ["เพราะของใหม่ราคาเท่าเดิม", "Because the new item costs the same", "因为新品同价"],
+        ["เพราะลูกค้าเป็นสมาชิก", "Because the customer is a member", "因为顾客是会员"],
+      ],
+      1,
+      ["ลูกค้าไม่ต้องรอ — ใคร ทำไม SN เดิม → SN ใหม่ ถูกบันทึกทั้งหมด หลังบ้านกรอกเลข OA และเลขใบลดหนี้ของบัญชีเมื่อออกเอกสารแล้ว", "No waiting for the customer — who, why, old SN → new SN are all logged; the back office records the OA and accounting CN numbers once issued.", "顾客无需等待 — 谁、原因、旧SN→新SN均有记录，后台出单后登记OA与会计贷项单号。"],
+    ),
+    Q(
+      ["ลูกค้าไม่มีใบเสร็จ ถือเครื่องที่มี SN มาขอเปลี่ยนเป็นตัวใหม่รุ่นเดิม วิธีที่เร็วและถูกต้องที่สุดคือ", "A customer has no receipt but brings a unit with an SN and wants a new unit of the same model. Fastest correct way?", "顾客无小票，带着有SN的机器要求换同型号新机。最快且正确的做法？"],
+      [
+        ["ทำคืนเงิน แล้วขายเครื่องใหม่เป็นบิลแยก", "Refund, then sell the new unit as a separate bill", "先退款，再另开新单"],
+        ["สแกน SN ที่ตัวเครื่องในขั้น ① → เลือกเหตุผล → ③ เปลี่ยนสินค้า → “ตัวใหม่รุ่นเดิม” แล้วสแกน SN ตัวใหม่", "Scan the unit's SN in step ① → pick a reason → ③ Exchange → “Same model, new unit” and scan the new SN", "第①步扫描机身SN → 选原因 → ③换货 →「同型号新品」扫描新SN"],
+        ["ค้นจากชื่อลูกค้าในบิลย้อนหลังทีละใบ", "Search old bills by customer name one by one", "按顾客姓名逐张查找"],
+        ["ปฏิเสธเพราะไม่มีใบเสร็จ", "Refuse because there's no receipt", "因无小票拒绝"],
+      ],
+      1,
+      ["สแกน SN หาบิลที่ขายเครื่องนั้นได้ตรงตัว และการเปลี่ยนแบบนี้ผูก SN เดิม → SN ใหม่ + บิลเดิม ↔ บิลใหม่ให้ตามรอยได้ — คืนเงินแล้วขายแยกทำให้ร่องรอยขาด", "Scanning the SN finds the exact bill, and an exchange links old SN → new SN and old ↔ new bill. Refund + separate sale breaks the trail.", "扫描SN可精确找到单据，换货会关联新旧SN与新旧单据；退款再另售会断开追溯。"],
+    ),
+    Q(
+      ["เปลี่ยนสินค้าที่อนุมัติแล้ว ไปหน้าขาย ของใหม่ราคา 3,470 เครดิตจากการคืน 2,970 ต้องรับเงินลูกค้าเท่าไร", "Approved exchange: the new item is 3,470 and the return credit is 2,970. How much do you collect?", "已批准换货：新品3,470，退货抵扣2,970，应收顾客多少？"],
+      [
+        ["3,470 แล้วคืนเงิน 2,970 ทีหลัง", "3,470, then refund 2,970 later", "收3,470，之后退2,970"],
+        ["500 — “เครดิตจากการคืน” อยู่ในหน้าชำระแล้ว รับเฉพาะส่วนต่าง", "500 — “Return credit” is already in the payment screen; collect only the difference", "500 —「退货抵扣」已在付款页，只收差价"],
+        ["0 เพราะเป็นการเปลี่ยน", "0, because it's an exchange", "0，因为是换货"],
+        ["2,970", "2,970", "2,970"],
+      ],
+      1,
+      ["ระบบใส่เครดิตจากการคืน (อ้างอิงเลข RT) เป็นรายการรับชำระให้เอง บิลใหม่ผูกกับใบคืน — รับเงินเต็มแล้วคืนทีหลังทำให้เงินเข้า-ออกซ้ำซ้อน", "The system adds the return credit (referencing the RT) as a payment and links the new bill to the return — charging in full and refunding later double-handles the money.", "系统自动以RT抵扣作为付款并关联新单 — 全额收再退会重复处理资金。"],
+    ),
+    Q(
+      ["ระหว่างรอหัวหน้าอนุมัติการเปลี่ยนสินค้า SN ตัวใหม่ที่สแกนไว้ถูกขายให้ลูกค้าอื่นไปแล้ว ควรทำอย่างไร", "While an exchange awaits approval, the new SN you scanned gets sold to someone else. What now?", "换货待审批期间，扫描的新SN被卖给了别人，怎么办？"],
+      [
+        ["ยกเลิกทั้งใบแล้วเริ่มใหม่", "Cancel everything and start over", "全部取消重来"],
+        ["หลังอนุมัติ ตอนขายของใหม่ให้เปลี่ยน SN ในตะกร้าเป็นตัวอื่นรุ่นเดียวกัน — ระบบตรวจ SN อีกครั้งตอนจองก่อนรับเงิน", "After approval, swap the SN in the cart for another unit of the same model — the SN is re-checked at reservation", "批准后在购物车换成同型号另一件 — 结账预留时会再次核对SN"],
+        ["ขาย SN เดิมซ้ำได้เลย", "Sell the same SN again anyway", "照样卖原SN"],
+        ["ให้ลูกค้ารอจนมีของเข้าใหม่เท่านั้น", "Make the customer wait for new stock only", "只能等新货"],
+      ],
+      1,
+      ["ระหว่างรออนุมัติระบบไม่กันของใหม่ไว้ (ไม่มีเงิน/สต๊อกขยับก่อนอนุมัติ) — ตอนขายจริงตรวจ SN ใหม่ทุกครั้ง จึงเปลี่ยนเป็นตัวอื่นรุ่นเดียวกันได้", "The replacement isn't held while pending (nothing moves before approval); the SN is checked again at the real sale, so you can swap to another unit.", "待审批期间不预留新品；实际销售时会再次核对SN，可换同型号另一件。"],
+    ),
     Q(
       ["5 นาทีก่อนคุณออกบิลผิดสาขา (ดูแล 2 สาขา) ลูกค้ายังยืนอยู่ ควรทำอย่างไร", "Five minutes ago you rang a bill under the wrong branch (you cover two). The customer is still here. What now?", "5 分钟前你把账单开错了门店（你负责两家店），顾客还在。怎么办？"],
       [

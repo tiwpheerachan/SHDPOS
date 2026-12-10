@@ -793,4 +793,64 @@ export const SALES: GuideTopic[] = [
       },
     ],
   },
+  {
+    id: "admin-returns",
+    group: "sales",
+    title: ["รายงานคืน / เปลี่ยนสินค้า (หลังบ้าน)", "Returns & exchanges report (back office)", "退换货报表（后台）"],
+    summary: ["อัตราคืนรายแบรนด์/SKU · เหตุผลยอดฮิต · เงินคืนตามวิธี · เปลี่ยนจากตัวไหนไปตัวไหน (SKU/SN) · อนุมัติคำขอคลิกเดียว · เจาะถึงบิล/SN/เอกสาร", "Return rate by brand/SKU · top reasons · refunds by method · which unit was exchanged for which (SKU/SN) · one-click approvals · drill to bill/SN/documents", "品牌/SKU退货率 · 主要原因 · 按方式退款 · 换货原→新（SKU/SN）· 一键审批 · 追溯单据/SN/文件"],
+    pages: ["/admin/returns"],
+    start: "/admin/returns",
+    minutes: 4,
+    perm: "return.view",
+    steps: [
+      {
+        target: "returns-freshness",
+        title: ["ข้อมูลสดจากระบบกลาง", "Live data from the central POS", "实时中央POS数据"],
+        body: ["หน้านี้อ่านใบคืน/ยกเลิก/เปลี่ยน และยอดขายช่วงเดียวกันจากระบบกลางทุกครั้งที่เปิด · จุดเขียว = โหลดสำเร็จ · กด “รีเฟรช” เพื่อดึงล่าสุด", "This page reads returns/voids/exchanges and same-period sales live on every open · green dot = loaded · tap “Refresh” for the latest.", "每次打开均实时读取退货/作废/换货及同期销售 · 绿点=已加载 · 点「刷新」获取最新。"],
+        tip: ["อัตราคืนคิดจากบิล POS เท่านั้น (ไม่รวมยอดระบบเดิม Lark)", "Return rate uses POS bills only (excludes legacy Lark sales).", "退货率仅按POS单据计算（不含Lark）。"],
+      },
+      {
+        target: "returns-filters",
+        title: ["ตัวกรองแถวเดียว", "One-row filters", "单行筛选"],
+        body: ["ช่วงวันที่ (7/30/90 วัน หรือกำหนดเอง) · แบรนด์ · สาขา · ประเภท (คืนเงิน/เปลี่ยน/เคลม/ยกเลิก) · เหตุผล · วิธีคืนเงิน · สถานะ · พนักงาน · ค้น SKU / SN / เลข RT / เลขบิล\nตัวเลือกในดรอปดาวน์สร้างจากข้อมูลจริง พร้อมจำนวนใบ", "Date range (7/30/90 days or custom) · brand · branch · type (refund/exchange/claim/void) · reason · refund method · status · staff · search SKU / SN / RT / bill.\nDropdown options come from real data with counts.", "日期（7/30/90天或自定义）· 品牌 · 门店 · 类型 · 原因 · 退款方式 · 状态 · 员工 · 搜索 SKU/SN/RT/单号。\n下拉选项来自真实数据并显示数量。"],
+        tip: ["อยากรู้ว่า “SN นี้เปลี่ยนจากตัวไหน” พิมพ์ SN ในช่องค้นหา แล้วไปแท็บ “เปลี่ยนจาก → เป็น”", "Want to know what an SN was exchanged from? Type the SN in search, then open “Exchanged from → to”.", "想知道某SN换自哪件？在搜索输入SN，再看「换货 原→新」。"],
+      },
+      {
+        target: "returns-kpis",
+        title: ["KPI เทียบช่วงก่อน — กดเพื่อเจาะ", "KPIs vs previous period — tap to drill", "KPI对比上期 — 点击下钻"],
+        body: ["คืน/เปลี่ยน (ใบ) · เงินคืนลูกค้าจริง (ไม่นับเครดิตที่ใช้ซื้อของใหม่) · อัตราคืน (ชิ้นคืน ÷ ชิ้นขาย) · เปลี่ยนสินค้า + ส่วนต่างที่เก็บได้ · อัตราชำรุด/ไม่ครบกล่อง · รออนุมัติ\n% สีเทียบช่วงก่อนหน้ายาวเท่ากัน · กดการ์ดไปที่รายการที่เกี่ยวข้อง", "Returns (docs) · money actually refunded (excludes credit used for replacements) · return rate (units returned ÷ sold) · exchanges + difference collected · defective/incomplete rate · pending.\nThe % compares with the previous equal period · tap a card to open the related list.", "退换单数 · 实际退款（不含换货抵扣）· 退货率 · 换货及补收差价 · 损坏率 · 待审批。\n百分比对比上一等长期间 · 点卡片查看相关列表。"],
+      },
+      {
+        target: "returns-tabs",
+        title: ["กราฟกดกรองได้ + แท็บ", "Clickable charts + tabs", "可点图表 + 标签"],
+        body: ["แท็บภาพรวมมีกราฟ เหตุผลยอดฮิต · เงินคืนตามวิธี · อัตราคืนรายแบรนด์ · SKU ที่ถูกคืนมากสุด — กดแท่งใดก็ได้ ระบบกรองทั้งหน้าแล้วพาไปที่รายการ\nแท็บ: ภาพรวม · รายการ · เปลี่ยนจาก → เป็น · รออนุมัติ", "The Overview tab has charts — top reasons · refunds by method · return rate by brand · most-returned SKUs. Tap any bar to filter the whole page and jump to the list.\nTabs: Overview · List · Exchanged from → to · Approvals.", "概览含图表：主要原因 · 按方式退款 · 品牌退货率 · 退货最多SKU，点任一柱即筛选全页并跳到列表。\n标签：概览 · 明细 · 换货原→新 · 待审批。"],
+      },
+      {
+        target: "returns-list",
+        title: ["ตารางรายการ (คอลัมน์มาตรฐาน)", "The list (standard columns)", "明细表（标准列）"],
+        body: ["วันที่ · RT · บิลเดิม (ปุ่มแผนภาพที่มา) · สาขา · พนักงาน · ผู้อนุมัติ · ประเภท · สินค้าที่คืน (SKU/SN/สภาพ) · เปลี่ยนเป็น (SKU/SN) · มูลค่าคืน · เงินคืนจริง · วิธีคืน · ส่วนต่างที่เก็บ · เหตุผล · สถานะ · CN · JST · บิลใหม่\nหัวคอลัมน์: เรียง/กรอง/ซ่อน · คลิกแถว = รายละเอียด + ลิงก์ SN + ศูนย์เอกสาร + รูปสภาพ", "Date · RT · original bill (trace button) · branch · staff · approver · type · returned (SKU/SN/condition) · exchanged to (SKU/SN) · return value · money back · method · difference collected · reason · status · CN · JST · new bill.\nColumn headers sort/filter/hide · click a row = details + SN links + documents + condition photos.", "日期 · RT · 原单（来源按钮）· 门店 · 员工 · 审批人 · 类型 · 退回（SKU/SN/状况）· 换为 · 退货额 · 实退 · 方式 · 补收差价 · 原因 · 状态 · CN · JST · 新单。\n点行 = 详情 + SN链接 + 单据中心 + 照片。"],
+      },
+      {
+        target: "returns-exchange",
+        title: ["เปลี่ยนจาก → เป็น", "Exchanged from → to", "换货 原→新"],
+        body: ["หนึ่งแถว = หนึ่งชิ้นที่เปลี่ยน: SKU/SN เดิม → SKU/SN ใหม่ · รุ่นเดิมไหม · ส่วนต่าง · สถานะ (รออนุมัติ / รอขาย / ขายแล้ว / คืนเงินแทน) · บิลใหม่\nกด SN เพื่อเปิดไทม์ไลน์ตามรอย SN", "One row per unit exchanged: old SKU/SN → new SKU/SN · same model? · price difference · state (pending / awaiting sale / sold / refunded instead) · new bill.\nTap an SN to open its trace timeline.", "每行一件：原SKU/SN → 新SKU/SN · 是否同型号 · 差价 · 状态 · 新单。\n点SN打开追踪时间线。"],
+      },
+      {
+        target: "returns-paperwork",
+        title: ["งานเอกสารหลังบ้าน (OA / ใบลดหนี้บัญชี)", "Back-office paperwork (OA / accounting CN)", "后台单据（OA/会计贷项单）"],
+        body: ["เปลี่ยนสินค้าที่หน้าร้านทำเสร็จทันที รายการจะมาอยู่ที่นี่สถานะ “รอเอกสาร OA/CN” · หลังบ้านเปิด OA ฝ่ายบัญชีออกใบลดหนี้ในระบบบัญชี แล้วกรอก “เลข OA” “เลขใบลดหนี้ทางบัญชี” และกด “ออกเอกสารแล้ว”\nใบลดหนี้ที่ระบบ POS ออกให้อัตโนมัติยังมีเหมือนเดิม — แสดงเป็น “ใบลดหนี้ภายใน (อ้างอิง)” คู่กับเลขของบัญชี", "Exchanges finish at the store immediately and land here as “Awaiting OA/CN” · back office opens the OA, accounting issues the CN in its own system, then enter the OA no. and accounting CN no. and tap “Docs issued”.\nThe POS's automatic credit note still exists — shown as “Internal CN (ref.)” alongside the accounting number.", "门店换货立即完成，记录以「待OA/CN」出现在此 · 后台开OA、会计在其系统开贷项单后填写单号并点「已出单据」。\nPOS自动贷项单仍保留，显示为「内部贷项单（参考）」。"],
+      },
+      {
+        target: "returns-policy",
+        title: ["นโยบายรับคืนรายแบรนด์", "Return policy per brand", "品牌退货政策"],
+        body: ["ตั้ง “ค่าเริ่มต้นทุกแบรนด์” และแบรนด์ที่ต่างไป: จำนวนวันที่รับ คืนเงิน / เปลี่ยน / เคลม (เช่น 7 / 14 / 365) · เกินกำหนด = ห้าม หรือ ทำได้ถ้ามีเหตุผล+อนุมัติ · ต้องอนุมัติไหมต่อการกระทำ (ค่าเริ่มต้น คืนเงิน = ต้อง · เปลี่ยน/เคลม = ไม่ต้อง) · ปรับรายหมวด · ข้อความถึงพนักงาน\nแก้ได้เฉพาะผู้มีสิทธิ์ “ตั้งนโยบายรับคืน” และเฉพาะแบรนด์ที่ตัวเองเห็น", "Set the “default for all brands” and any brand that differs: days for refund / exchange / claim (e.g. 7 / 14 / 365) · over the window = block, or allow with reason + approval · whether each action needs approval (default: refund yes, exchange/claim no) · per-category overrides · a note for staff.\nOnly users with “Manage return policy”, and only for brands they can see.", "设置「所有品牌默认」及特殊品牌：退款/换货/保修天数（如 7/14/365）· 超期=禁止或原因+审批 · 各操作是否需审批（默认退款需要，换货/保修不需要）· 类别覆盖 · 员工说明。\n仅「设置退货政策」权限且限可见品牌。"],
+      },
+      {
+        target: "returns-inbox",
+        title: ["รออนุมัติ — อนุมัติ/ปฏิเสธ + หมายเหตุ", "Approvals — approve/reject + note", "待审批 — 批准/拒绝 + 备注"],
+        body: ["คำขอที่รออนุมัติจากทุกสาขาที่คุณเห็น พร้อมของที่คืน ของใหม่ (ถ้าเปลี่ยน) เหตุผล และยอด · พิมพ์หมายเหตุแล้วกด “อนุมัติ” หรือ “ปฏิเสธ” — ผลเหมือนกดที่หน้าร้านทุกอย่าง (สต๊อก/แต้ม/CN/งาน JST)\nด้านล่างคือรายการเปลี่ยนที่อนุมัติแล้วแต่หน้าร้านยังไม่ได้ขายของใหม่", "Pending requests from all branches you can see, with returned items, replacements, reason and amount · add a note and tap Approve or Reject — same effect as at the store (stock/points/CN/JST task).\nBelow: approved exchanges whose replacement hasn't been sold yet.", "您可见门店的待审批申请，含退回商品、新品、原因与金额 · 填备注后批准或拒绝，效果与门店相同。\n下方为已批准但门店尚未结算新品的换货。"],
+        tip: ["ต้องมีสิทธิ์ “อนุมัติคืน” — คนที่มีแค่ “รายงานคืน/เปลี่ยนสินค้า” จะเห็นแต่กดไม่ได้", "Requires “Approve return” — users with only “Returns report” can view but not act.", "需「审批退货」权限。"],
+      },
+    ],
+  },
 ];

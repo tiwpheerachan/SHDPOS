@@ -7,7 +7,7 @@
 import { signSession } from "../src/lib/sso/session-cookie";
 import { expandLegacy, type LegacyCompact } from "../src/lib/legacy-expand";
 import { applyOrderFilters } from "../src/lib/analytics";
-import { payRows, refundRows, finKpi, BUCKETS, type PayRow } from "../src/lib/finance-calc";
+import { payRows, refundRows, finKpi, BUCKETS, exchangeCreditOf, type PayRow } from "../src/lib/finance-calc";
 import { ledgerRows, dailyRows, pivotRows, feeRows, daysBetween, salesTotal, feeFor } from "../src/lib/finance-table";
 import { isCountedSale } from "../src/lib/sales-basis";
 import type { Order, Branch } from "../src/lib/types";
@@ -77,7 +77,9 @@ function check(label: string, fin: Awaited<ReturnType<typeof load>>, sales: Awai
   ok(near(st, sf, 0.5) && salesCur.filter(isCountedSale).length === k.bills, `ยอดหน้ายอดขาย ${fmt(st)} (${salesCur.filter(isCountedSale).length} บิล) = ยอดบิลหน้าการเงิน ${fmt(sf)} (${k.bills} บิล)`);
   // รับชำระ (ผลรวมการชำระ) เทียบยอดบิล: ต่างได้เฉพาะบิลที่ชำระเกินยอด (เงินทอน) — แสดงให้เห็นตรง ๆ
   const over = cur.filter(isCountedSale).map((o) => ({ no: o.order_no, d: (o.payments ?? []).reduce((s, p) => s + Number(p.amount), 0) - o.grand_total })).filter((x) => x.d > 0.5);
-  ok(near(k.received - sf, sum(over, (x) => x.d), 0.5), `รับชำระ − ยอดบิล = ${fmt(k.received - sf)} = ส่วนที่ชำระเกินยอดบิล ${over.length} บิล${over.length ? ` (${over.slice(0, 3).map((x) => x.no).join(", ")})` : ""}`);
+  // เครดิตจากการคืน (เปลี่ยนสินค้า 0156) ไม่นับเป็นเงินเข้า → รับชำระ = ยอดบิล − เครดิต + ส่วนที่ชำระเกิน
+  const exc = exchangeCreditOf(cur);
+  ok(near(k.received - sf + exc, sum(over, (x) => x.d), 0.5), `รับชำระ − ยอดบิล + เครดิตจากการคืน ${fmt(exc)} = ${fmt(k.received - sf + exc)} = ส่วนที่ชำระเกินยอดบิล ${over.length} บิล${over.length ? ` (${over.slice(0, 3).map((x) => x.no).join(", ")})` : ""}`);
 }
 
 (async () => {

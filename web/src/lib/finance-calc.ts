@@ -61,6 +61,8 @@ export function payRows(orders: Order[]): PayRow[] {
     for (const p of pays) {
       const pp = p as typeof p & { acquirer_bank?: string | null; reference_no?: string | null; fee_amount?: number | null };
       const amt = Number(p.amount) || 0; sum += amt;
+      // เครดิตจากการคืน (เปลี่ยนสินค้า 0156) ไม่ใช่เงินเข้าจริง → ไม่นับในยอดรับเงิน (แสดงแยกด้วย exchangeCreditOf) · ยังนับใน sum กันเกิดแถว "ไม่ระบุ"
+      if (p.method === "exchange_credit") continue;
       const bucket = bucketOf(p.method);
       // Lark: payment_bank = ธนาคารที่รับเงิน (QR/โอน/บัตร) · acquirer_bank = ชื่อเครื่อง EDC · POS: acquirer_bank = ธนาคารผู้รับบัตร
       const bankRaw = src === "lark" ? ob.payment_bank || pp.acquirer_bank || null : pp.acquirer_bank || null;
@@ -73,6 +75,13 @@ export function payRows(orders: Order[]): PayRow[] {
     if (gap > 0.5) out.push({ o, day, branch: o.branch_id, source: src, channel: o.channel || "", method: "unspecified", bucket: "unknown", amount: gap, bank: null, bankRaw: null, terminal: null, ref: null, fee: null });
   }
   return out;
+}
+
+/** เครดิตจากการคืนที่ใช้จ่ายบิลเปลี่ยนสินค้า (ไม่ใช่เงินเข้า) — แสดงแยกเป็น "ไม่ใช่เงินสด/ไม่ใช่เงินเข้า" */
+export function exchangeCreditOf(orders: Order[]): number {
+  let n = 0;
+  for (const o of orders) if (isCountedSale(o)) for (const p of o.payments ?? []) if (p.method === "exchange_credit") n += Number(p.amount) || 0;
+  return n;
 }
 
 /** คืนเงิน/ยกเลิก: บิลคืนของ Lark (status voided, ยอดติดลบ) + เอกสารคืน/ยกเลิก/ลดหนี้ของ POS */

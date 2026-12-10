@@ -36,6 +36,15 @@ const quoteErrors:Record<string,string>={
  insufficient_available_stock:"สต๊อกที่ขายได้ไม่พอ (อาจถูกกันสต๊อก/จองไว้) — ตรวจจำนวนหรือเปลี่ยนของแถม",
 };
 
+const exchangeErrors: Record<string, string> = {
+  exchange_pending_approval: "ใบเปลี่ยนสินค้ายังรออนุมัติ — ขายของใหม่ได้หลังหัวหน้าอนุมัติ",
+  exchange_not_approved: "ใบเปลี่ยนสินค้านี้ไม่ได้รับอนุมัติ", exchange_already_settled: "ใบเปลี่ยนสินค้านี้ปิดไปแล้ว (ขายของใหม่/คืนเงินแล้ว)",
+  exchange_branch_mismatch: "ต้องขายของใหม่ที่สาขาเดียวกับใบคืน", exchange_not_exchange: "ใบคืนนี้ไม่ใช่การเปลี่ยนสินค้า",
+  exchange_other_checkout_has_payment: "มีการรับเงินค้างในการจองเดิมของใบเปลี่ยนนี้ — ตรวจที่ศูนย์ตรวจสอบรายการก่อน",
+  exchange_credit_exceeds_remaining: "เครดิตจากการคืนเกินยอดที่ยังต้องรับ — ตรวจรายการรับชำระ",
+  return_branch_forbidden: "ไม่มีสิทธิ์ในสาขาของใบคืน", return_not_found: "ไม่พบใบคืน",
+};
+
 export async function POST(req: NextRequest) {
   try {
     requireSameOrigin(req);
@@ -169,6 +178,13 @@ export async function POST(req: NextRequest) {
         throw new PosError(quoteErrors[r.error.message]
           || (r.error.message.startsWith("product_sale_blocked:") ? `${r.error.message.slice(21).trim()} ถูกระงับขายที่สาขานี้ — เอาออกจากตะกร้า หรือให้ผู้ดูแลยกเลิกการระงับ` : "")
           || `จองสินค้าไม่สำเร็จ: ${r.error.message}`, 409);
+      // เปลี่ยนสินค้า (0156): ผูกใบเปลี่ยนกับการจองนี้ + ใส่ "เครดิตจากการคืน RT-…" เป็นรายการรับชำระให้เอง → ลูกค้าจ่ายแค่ส่วนต่าง
+      if (body.action === "reserve" && draft.exchange_return_id != null) {
+        if (!UUID.test(String(draft.exchange_return_id))) throw new PosError("ใบเปลี่ยนสินค้าไม่ถูกต้อง");
+        const ax = await sb.rpc("pos_exchange_attach", { p_actor: ctx.actorId, p_return: draft.exchange_return_id, p_hold: body.id });
+        if (ax.error) throw new PosError(exchangeErrors[ax.error.message] ?? `ผูกใบเปลี่ยนสินค้าไม่สำเร็จ: ${ax.error.message}`, 409);
+        return NextResponse.json({ ...(r.data as object), exchange: ax.data });
+      }
       return NextResponse.json(r.data);
     }
     const { data: hold, error } = await sb
@@ -237,10 +253,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ payments: r.data });
     }
     if (body.action === "commit") {
-      const payments = await enrichEdcPayments(sb, body.branch_id, validatePayments(
-        body.payments,
-        Number(hold.quote.grand_total),
-      ));
+      // เครดิตจากการคืน (exchange_credit) ระบบบันทึกให้ตอนจอง — ใช้ค่าจากการจองเท่านั้น ไม่เชื่อค่าจากเครื่อง
+      const credit = ((hold.recorded_payments ?? []) as { method: string; amount: number }[]).filter((p) => p.method === "exchange_credit");
+      const creditSum = Math.round(credit.reduce((n, p) => n + Number(p.amount), 0) * 100) / 100;
+      const others = (Array.isArray(body.payments) ? body.payments : []).filter((p: { method?: string }) => p?.method !== "exchange_credit");
+      const rest = others.length || creditSum < Number(hold.quote.grand_total)
+        ? await enrichEdcPayments(sb, body.branch_id, validatePayments(others, Math.round((Number(hold.quote.grand_total) - creditSum) * 100) / 100))
+        : [];
+      const payments = [...credit, ...rest];
       const r = await sb.rpc("pos_commit_checkout", {
         p_id: body.id,
         p_actor: ctx.actorId,

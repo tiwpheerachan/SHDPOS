@@ -42,6 +42,7 @@ const STATUS: Record<UStatus, { label: string; cls: string; icon: typeof Boxes }
 const EVENT = (): Record<SerialEventKind, string> => ({
   received: tr("รับเข้าสาขา", "Received at branch", "门店入库"), shipped: tr("ส่งออก (โอน)", "Shipped (transfer)", "发出（调拨）"), sold: tr("ขาย", "Sold", "销售"), returned: tr("ส่งคืน/ส่งซ่อม", "Returned / sent for repair", "退回/送修"),
   quarantined: tr("เข้าพักตรวจ", "Quarantined", "进入待检"), return_in: tr("ต้นทางรับคืน", "Return received at source", "源头已收回"), flagged: tr("เปิดเคสผลต่าง", "Discrepancy case opened", "开立差异单"),
+  cust_return: tr("ลูกค้าคืน", "Customer return", "顾客退货"), exchange_out: tr("คืนเพื่อเปลี่ยน", "Returned for exchange", "退回换货"), exchange_in: tr("ขายเปลี่ยนแทน", "Given in exchange", "换货换出"),
 });
 const fromRegistry = (s: string): UStatus =>
   s === "in_stock" || s === "reserved" || s === "sold" || s === "returned" || s === "defective" || s === "scrapped" ? s : s === "transferred" ? "in_transit" : "unknown";

@@ -1,7 +1,7 @@
 "use client";
 // แถบสถานะการเชื่อมระบบจริง — บอกตามจริงของ "สาขาที่เลือก" ว่าผูก OneWarehouse แล้วหรือยัง
 import { useEffect, useState } from "react";
-import { ShieldCheck, Link2, AlertTriangle } from "lucide-react";
+import { ShieldCheck, Link2, AlertTriangle, ChevronDown, X } from "lucide-react";
 import { isLiveMode } from "@/lib/supabase/client";
 import { useSession } from "@/lib/store/session";
 import { owLinks } from "@/lib/onewarehouse/live";
@@ -51,12 +51,31 @@ export function useOwBranchLink(): Link {
   return isLiveMode() ? link : "unlinked";
 }
 
-export function IntegrationNotice({ kind }: { kind: Kind }) {
+export function IntegrationNotice({ kind, compact }: { kind: Kind; /** แถบบรรทัดเดียว กดขยายอ่าน · ปิดได้ (จำในแท็บนี้) */ compact?: boolean }) {
   const L = useL();
   const link = useOwBranchLink();
+  const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { try { setHidden(sessionStorage.getItem(`shdpos.notice.${kind}`) === "1"); } catch { /* */ } }, [kind]);
   if (!isLiveMode() || link === "loading") return null;
   // stock: ผูกแล้ว = ล็อกการแก้ยอด (แสดงสีเตือน) · อื่น ๆ: ผูกแล้ว = ปกติ
   const ok = kind === "stock" ? link === "unlinked" : link === "linked" || kind === "return";
+  if (compact) {
+    if (hidden) return null;
+    return (
+      <div role="status" className={`mx-4 mt-3 sm:mx-6 rounded-xl border px-3 py-1.5 text-xs ${ok ? "border-brand/20 bg-brand/5" : "border-warn/30 bg-warn/5"}`}>
+        <div className="flex items-center gap-2">
+          {ok ? <Link2 size={14} className="text-brand shrink-0" /> : <AlertTriangle size={14} className="text-warn shrink-0" />}
+          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex-1 min-w-0 text-left flex items-center gap-1.5 min-h-[32px]">
+            <span className={`font-semibold shrink-0 ${ok ? "text-brand" : "text-warn"}`}>{link === "linked" ? L("ผูกคลังกลาง (JST)", "Linked to central (JST)", "已绑定中央仓") : L("สถานะการเชื่อมระบบจริง", "Live integration status", "正式系统连接状态")}</span>
+            <span className={`text-muted ${open ? "" : "truncate"}`}>{COPY()[kind][link]}</span>
+            <ChevronDown size={14} className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
+          </button>
+          <button type="button" aria-label={L("ปิด", "Dismiss", "关闭")} onClick={() => { setHidden(true); try { sessionStorage.setItem(`shdpos.notice.${kind}`, "1"); } catch { /* */ } }} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-ink shrink-0"><X size={14} /></button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="status" className={`mx-4 my-3 sm:mx-6 rounded-xl border p-4 flex gap-3 ${ok ? "border-brand/20 bg-brand/5" : "border-warn/30 bg-warn/5"}`}>
       <span className={`h-9 w-9 shrink-0 grid place-items-center rounded-lg ${ok ? "bg-brand/10 text-brand" : "bg-warn/10 text-warn"}`}>

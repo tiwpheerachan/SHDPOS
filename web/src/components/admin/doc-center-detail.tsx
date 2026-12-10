@@ -172,7 +172,7 @@ function Body({ d, row, L, loc, when, kv, box, H }: { d: Any; row: DcRow; L: LFn
               {kv(L("เหตุที่ยกเลิก", "Cancel reason", "作废原因"), d.tax_invoice.cancel_reason)}
             </div></div>) : null}
         {d.credit_note ? (
-          <div className={box}><H>{L("ใบลดหนี้", "Credit note", "贷项通知单")}</H>
+          <div className={box}><H>{L("ใบลดหนี้ภายใน (อ้างอิง) — ใบลดหนี้ทางการออกโดยฝ่ายบัญชี", "Internal credit note (reference) — the official CN is issued by accounting", "内部贷项单（参考）— 正式贷项单由会计开具")}</H>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {kv(L("ประเภท", "Kind", "类型"), d.credit_note.kind)}{kv(L("เหตุผล", "Reason", "原因"), d.credit_note.reason)}
               {kv(L("ยอดเดิม", "Original total", "原金额"), money(d.credit_note.original_total))}{kv(L("ลดหนี้ (รวม VAT)", "Credit (incl. VAT)", "减免（含税）"), money(d.credit_note.amount_total))}
@@ -185,9 +185,21 @@ function Body({ d, row, L, loc, when, kv, box, H }: { d: Any; row: DcRow; L: LFn
               {kv(L("คืนเงิน", "Refund", "退款"), `${money(d.return.refund_amount)}${d.return.refund_method ? ` · ${paymentLabel(d.return.refund_method, loc)}` : ""}`)}
               {kv(L("คืนเข้าสต๊อก", "Restocked", "退回库存"), d.return.restock ? L("ใช่", "Yes", "是") : L("ไม่", "No", "否"))}
               {kv(L("ผู้ขอ", "Requested by", "申请人"), d.return.requested_by)}{kv(L("ผู้อนุมัติ", "Approved by", "审批人"), d.return.approved_by)}
+              {kv(L("ผ่านมา (วัน)", "Days since sale", "已过天数"), d.return.purchase_days != null ? `${d.return.purchase_days}${d.return.over_window ? ` · ${L("เกินนโยบาย", "over window", "超期")}` : ""}` : null)}
+              {kv(L("เลข OA", "OA no.", "OA单号"), d.return.oa_no)}{kv(L("ใบลดหนี้ทางบัญชี", "Accounting CN", "会计贷项单"), d.return.ext_cn_no)}
             </div>
             {table([L("สินค้า", "Item", "商品"), L("จำนวน", "Qty", "数量"), L("สภาพ", "Condition", "状况"), L("ยอด", "Amount", "金额")],
               (d.return.items as Any[]).map((i) => [<span key="n"><b>{i.name}</b><span className="block text-[10.5px] font-mono text-muted">{i.sku}{(i.serials ?? []).length ? ` · ${(i.serials as string[]).join(", ")}` : ""}</span></span>, formatInt(Number(i.qty)), i.condition ?? "—", money(i.line_total)]), [1, 3])}
+            {d.return.exchange ? (<div className="mt-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2">
+                {kv(L("สถานะเปลี่ยน", "Exchange", "换货状态"), ({ awaiting_sale: L("รอขายของใหม่", "Awaiting sale", "待售新品"), sold: L("ขายของใหม่แล้ว", "Replacement sold", "已售新品"), refunded: L("คืนเงินแทน", "Refunded instead", "改为退款"), cancelled: L("ยกเลิก", "Cancelled", "已取消") } as Record<string, string>)[d.return.exchange.state] ?? d.return.exchange.state)}
+                {kv(L("บิลใหม่", "New bill", "新单"), d.return.exchange.new_order_no)}
+                {kv(L("ใช้เครดิต", "Credit used", "已抵扣"), money(d.return.exchange.credit))}
+                {kv(L("เก็บเพิ่ม / ทอน", "Collected / refunded", "补收/退还"), `${money(d.return.exchange.collect)} / ${money(d.return.exchange.refund)}`)}
+              </div>
+              {table([L("จาก", "From", "原"), L("เป็น", "To", "换为"), L("จำนวน", "Qty", "数量"), L("ส่วนต่าง", "Difference", "差价")],
+                (d.return.exchange.lines as Any[]).map((l) => [<span key="f" className="font-mono text-[11px]">{l.from_sku ?? "—"}{l.from_serial ? ` · ${l.from_serial}` : ""}</span>, <span key="t"><b>{l.to_sku}</b><span className="block text-[10.5px] font-mono text-muted">{l.sold_serial ?? l.to_serial ?? ""}</span></span>, formatInt(Number(l.qty)), money(l.price_diff)]), [2, 3])}
+            </div>) : null}
           </div>) : null}
         {d.pickup ? (
           <div className={box}><H>{L("รับของทีหลัง", "Later pickup", "延后取货")}</H>

@@ -8,7 +8,7 @@ export type FourState = "inherit" | PermissionEffect;
 export const PERM_GROUPS: { th: string; en: string; zh: string; keys: PermissionKey[] }[] = [
   { th: "เมนูหลังบ้าน", en: "Back-office menus", zh: "后台菜单", keys: ["admin.access", "dashboard.view", "work.view", "sales.view", "sales.trace", "product.view", "document.view", "approval.view"] },
   { th: "ขายหน้าร้าน", en: "Store sales", zh: "门店销售", keys: ["pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pos.open_drawer", "pos.quotation", "deferred_sale.manage", "pickup.handover"] },
-  { th: "คืนสินค้า", en: "Returns", zh: "退货", keys: ["return.create", "return.approve"] },
+  { th: "คืนสินค้า", en: "Returns", zh: "退货", keys: ["return.create", "return.approve", "return.view", "return.policy_manage", "return.paperwork"] },
   { th: "สต็อก", en: "Stock", zh: "库存", keys: ["inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.count_plan", "inventory.count_ai", "inventory.adjust_approve", "inventory.hold"] },
   { th: "โอนย้าย", en: "Transfers", zh: "调货", keys: ["transfer.request", "transfer.approve", "transfer.receive"] },
   { th: "กะ & เงินสด", en: "Shift & cash", zh: "班次与现金", keys: ["shift.open", "shift.close", "shift.force_close", "cash.adjust"] },
@@ -51,6 +51,9 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "pos.quotation": { th: "ใบเสนอราคา", en: "Quotation", zh: "报价单" },
   "return.create": { th: "รับคืนสินค้า", en: "Accept return", zh: "受理退货" },
   "return.approve": { th: "อนุมัติคืน", en: "Approve return", zh: "审批退货" },
+  "return.view": { th: "รายงานคืน/เปลี่ยนสินค้า (หลังบ้าน)", en: "Returns & exchanges report", zh: "退换货报表" },
+  "return.policy_manage": { th: "ตั้งนโยบายรับคืนรายแบรนด์ (จำนวนวัน · ต้องอนุมัติ)", en: "Manage return policy per brand", zh: "设置品牌退货政策" },
+  "return.paperwork": { th: "บันทึกงานเอกสารคืน/เปลี่ยน (เลข OA · ใบลดหนี้บัญชี)", en: "Return paperwork (OA · accounting CN)", zh: "退换货单据（OA·会计贷项单）" },
   "inventory.view": { th: "ดูสต็อก", en: "View stock", zh: "查看库存" },
   "inventory.adjust": { th: "ปรับสต็อก", en: "Adjust stock", zh: "库存调整" },
   "inventory.hold": { th: "กันสต๊อก (ไม่ให้ขาย)", en: "Hold stock (not for sale)", zh: "锁定库存" },

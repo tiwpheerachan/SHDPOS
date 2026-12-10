@@ -49,7 +49,8 @@ export function buildSaleBody(input: PosSaleInput, key: string): OwSaleBody {
   const billDiscount = r2(gross - lineDisc - input.grandTotal);
   if (billDiscount < -0.009) throw new Error("ยอดบิลสูงกว่าราคาสินค้ารวม (มีค่าบริการ/ปัดเศษ) — OW ยังไม่รองรับ");
   // ชำระเงิน: รวมต้องเท่ายอดสุทธิ (ตัดเงินทอนออกจากเงินสดถ้ามี)
-  let payments = input.payments.filter((p) => p.amount > 0).map((p) => ({ method: p.method, amount: r2(p.amount) }));
+  // เครดิตจากการคืน (เปลี่ยนสินค้า 0156) ไม่ใช่วิธีชำระที่ JST รู้จัก → ส่งเป็นเครดิตร้าน (store_credit) · ยอดรวมยังลงตัวกับบิล
+  let payments = input.payments.filter((p) => p.amount > 0).map((p) => ({ method: p.method === "exchange_credit" ? "store_credit" : p.method, amount: r2(p.amount) }));
   let over = r2(payments.reduce((s, p) => s + p.amount, 0) - input.grandTotal);
   if (over > 0) {
     payments = payments.map((p) => { if (over > 0 && p.method === "cash") { const cut = Math.min(over, p.amount); over = r2(over - cut); return { ...p, amount: r2(p.amount - cut) }; } return p; }).filter((p) => p.amount > 0);

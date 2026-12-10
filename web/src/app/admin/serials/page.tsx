@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ScanLine, Package, ArrowDownLeft, ArrowUpRight, ShoppingCart, RotateCcw, MapPin, Search, X, ShieldCheck, Clock, Copy, Share2, Route, Store, History, ExternalLink, User, Printer, Check, Boxes, ShieldAlert, PackageX, CornerDownLeft } from "lucide-react";
+import { ScanLine, Package, ArrowDownLeft, ArrowUpRight, ShoppingCart, RotateCcw, MapPin, Search, X, ShieldCheck, Clock, Copy, Share2, Route, Store, History, ExternalLink, User, Printer, Check, Boxes, ShieldAlert, PackageX, CornerDownLeft, RefreshCcw } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useAdminScope } from "@/components/admin/filters";
 import { Card, Badge, Button, EmptyState } from "@/components/ui";
@@ -24,6 +24,9 @@ const KIND_META: Record<SerialEventKind, { icon: typeof ArrowDownLeft; th: strin
   return_in: { icon: CornerDownLeft, th: "ต้นทางรับคืน", en: "Return received", zh: "退回收货", color: "rgb(var(--c-aqua))" },
   quarantined: { icon: PackageX, th: "พักตรวจ (นอกใบโอน)", en: "Quarantined", zh: "暂扣", color: "rgb(var(--c-peach))" },
   flagged: { icon: ShieldAlert, th: "ผลต่าง / ตรวจสอบ", en: "Discrepancy", zh: "差异", color: "#e11d48" },
+  cust_return: { icon: RotateCcw, th: "ลูกค้าคืน", en: "Customer return", zh: "顾客退货", color: "rgb(var(--c-peach))" },
+  exchange_out: { icon: RefreshCcw, th: "คืนเพื่อเปลี่ยน", en: "Returned for exchange", zh: "退回换货", color: "rgb(var(--c-peach))" },
+  exchange_in: { icon: RefreshCcw, th: "ขายเปลี่ยนแทน", en: "Given in exchange", zh: "换货换出", color: "rgb(var(--c-brand))" },
 };
 const STATUS_META: Record<SerialInfo["status"], { th: string; en: string; zh: string; tone: "ok" | "info" | "brand" | "warn" | "neutral" | "danger" }> = {
   in_stock: { th: "อยู่ในคลัง", en: "In stock", zh: "在库", tone: "ok" },

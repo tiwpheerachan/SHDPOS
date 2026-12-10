@@ -8,6 +8,7 @@ import {
   UserRound, AlertTriangle, PackageX, Tag, UserPlus, Phone, ChevronRight, X, Star, Wallet, Ticket, Gift, Package, Maximize2, Minimize2, Store, Sparkles, CheckCircle2,
   Loader2,
   Car, RefreshCw,
+  RefreshCcw,
 } from "lucide-react";
 import { FilmJobModal, loadPosFilmConfig } from "@/components/pos/film-job-modal";
 import { useI18n } from "@/lib/i18n/provider";
@@ -40,6 +41,7 @@ import { BranchSwitcher } from "@/components/pos/branch-switcher";
 import { receiptLink } from "@/lib/receipt-link";
 import { maxRedeemablePoints, POINT_VALUE_THB } from "@/lib/loyalty";
 import { checkoutRequest, checkoutIdentity, clearCheckoutIdentity } from "@/lib/checkout";
+import { useExchange } from "@/lib/store/exchange";
 import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { isLiveMode } from "@/lib/supabase/client";
 import { uuidv4 } from "@/lib/uuid";
@@ -62,6 +64,7 @@ export default function SellPage() {
   const toast = useToast();
   const session = useSession();
   const cart = useCart();
+  const exchangeCtx = useExchange((x) => x.ctx), clearExchange = useExchange((x) => x.clear);
   const priceBook = usePriceBook(); // อ่านเพื่อให้การ์ดสินค้าแสดงราคาช่วงเวลาล่าสุด
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
 
@@ -543,6 +546,8 @@ export default function SellPage() {
         film_job:cart.lines.find(l=>l.film_job)?.film_job??null,
         subtotal:totals.subtotal,discount_total:round2(totals.discountTotal+totals.campaignLineTotal+totals.redeemAmount+totals.couponAmount),
         grand_total:totals.grandTotal,manual_discount_total:totals.discountTotal,reserve:reserveMode,redeem_points:cart.redeemPoints,coupon_code:cart.couponCode,
+        // เปลี่ยนสินค้า (0156): เซิร์ฟเวอร์ผูกใบเปลี่ยน + ใส่เครดิตจากการคืนให้เอง
+        ...(exchangeCtx && exchangeCtx.branchId===branchId && isLiveMode() ? {exchange_return_id:exchangeCtx.returnId} : {}),
       };
       if(isLiveMode()&&(cart.couponCode||cart.lines.some(l=>l.campaign))){
         const fresh=await checkoutRequest("preview",uuidv4(),branchId,{draft});
@@ -576,6 +581,7 @@ export default function SellPage() {
       }
       const id=checkoutIdentity(branchId,employee.id,JSON.stringify(draft));
       if(isLiveMode()) {
+        if(exchangeCtx && exchangeCtx.branchId===branchId && reserveMode) throw new Error(L("บิลเปลี่ยนสินค้าใช้โหมดจองของไม่ได้ — ปิด “ส่งทีหลัง” ก่อน","Exchange bills can't use reserve mode — turn off “Deliver later”","换货单不能使用预留模式"));
         await checkoutRequest("reserve",id,branchId,{draft});
         const status=await checkoutRequest("status",id,branchId);
         setRestoredPayments(status.payments??[]);
@@ -901,6 +907,13 @@ export default function SellPage() {
       setLastOrder(order);
       clearCheckoutIdentity(branchId, employee.id);
       checkoutId.current = null;
+      if (exchangeCtx && exchangeCtx.branchId === branchId && isLiveMode()) {
+        const credit = payments.filter((p) => p.method === "exchange_credit").reduce((n, p) => n + p.amount, 0);
+        const back = round2(Math.max(exchangeCtx.credit - credit, 0));
+        toast.push({ tone: "ok", title: L(`เปลี่ยนสินค้าเสร็จ · ${exchangeCtx.returnNo}`, `Exchange done · ${exchangeCtx.returnNo}`, `换货完成 · ${exchangeCtx.returnNo}`),
+          body: back > 0 ? L(`ทอนส่วนต่างให้ลูกค้า ${formatTHB(back)}`, `Refund the difference: ${formatTHB(back)}`, `退还差价 ${formatTHB(back)}`) : L(`ใช้เครดิตจากการคืน ${formatTHB(credit)}`, `Return credit used: ${formatTHB(credit)}`, `已用退货抵扣 ${formatTHB(credit)}`) });
+        clearExchange();
+      }
       cart.clear();
       if (reserveMode) { setReserveMode(false); setResvOrders(await listReservedOrders([branchId])); }
       if (isLiveMode()) { try { await refreshBranchSnapshot(); } catch { /* recovery remains available */ } }
@@ -1272,6 +1285,15 @@ export default function SellPage() {
           </div>
         )}
 
+        {exchangeCtx && exchangeCtx.branchId === branchId ? (
+          <div data-guide="pos-exchange-banner" className="mx-4 mt-2 px-3 py-2 rounded-xl bg-brand/10 border border-brand/30 text-[12px] space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-brand"><RefreshCcw size={13} className="shrink-0" />{L("กำลังขายสินค้าที่เปลี่ยนให้ลูกค้า", "Selling an exchange replacement", "正在销售换货商品")}</div>
+            <p className="text-muted leading-snug">{exchangeCtx.returnNo} · {L("บิลเดิม", "orig.", "原单")} {exchangeCtx.orderNo} · {L("เครดิตจากการคืน", "Return credit", "退货抵扣")} <b className="text-ink tnum">{formatTHB(exchangeCtx.credit)}</b></p>
+            <p className="text-ink font-medium tnum">{totals.grandTotal >= exchangeCtx.credit ? L(`ลูกค้าจ่ายเพิ่ม ${formatTHB(round2(totals.grandTotal - exchangeCtx.credit))}`, `Customer pays ${formatTHB(round2(totals.grandTotal - exchangeCtx.credit))}`, `顾客补付 ${formatTHB(round2(totals.grandTotal - exchangeCtx.credit))}`) : L(`ทอนคืนลูกค้า ${formatTHB(round2(exchangeCtx.credit - totals.grandTotal))}`, `Refund customer ${formatTHB(round2(exchangeCtx.credit - totals.grandTotal))}`, `退还顾客 ${formatTHB(round2(exchangeCtx.credit - totals.grandTotal))}`)}</p>
+            <button onClick={() => { clearExchange(); toast.push({ tone: "info", title: L("ยกเลิกการขายของเปลี่ยนแล้ว", "Exchange sale cancelled", "已取消换货销售"), body: L("ใบเปลี่ยนยังรอขาย — เปิดต่อได้ที่หน้าคืน/เปลี่ยนสินค้า หรือคืนเงินแทน", "The exchange is still open — resume from Returns, or refund instead", "换货单仍待处理") }); }}
+              className="text-[11px] text-muted hover:text-danger underline">{L("ไม่ใช้เครดิตนี้ในบิลนี้", "Don't apply to this bill", "本单不使用")}</button>
+          </div>
+        ) : null}
         <div data-guide="pos-cart" className="flex-1 overflow-y-auto">
           {cart.lines.length ? (
             <ul className="divide-y divide-line">

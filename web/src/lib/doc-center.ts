@@ -72,7 +72,7 @@ export function dcTypeLabel(t: DcType | string): string {
   switch (t) {
     case "bill": return tr("บิลขาย", "Sales bill", "销售单");
     case "tax_invoice": return tr("ใบกำกับภาษี", "Tax invoice", "增值税发票");
-    case "credit_note": return tr("ใบลดหนี้", "Credit note", "贷项通知单");
+    case "credit_note": return tr("ใบลดหนี้ภายใน (อ้างอิง)", "Internal credit note (ref.)", "内部贷项单（参考）");
     case "return": return tr("คืน / เปลี่ยน", "Return / exchange", "退换货");
     case "pickup": return tr("รับของทีหลัง", "Later pickup", "延后取货");
     case "deferred": return tr("บิลขายย้อนหลัง", "Deferred sale", "补录销售");

@@ -36,7 +36,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   if (own) posQ = posQ.eq("employee_id", own);
   const scopeIn = <T extends { in: (c: string, v: string[]) => T }>(q: T) => (allowed !== null ? q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]) : q);
   const adjP = Promise.all([
-    scopeIn(sb.from("returns").select("branch_id,refund_amount,kind,completed_at").eq("status", "completed").gte("completed_at", from.toISOString()).lte("completed_at", to.toISOString()).limit(5000)),
+    scopeIn(sb.from("returns").select("branch_id,refund_amount,kind,type,exchange_state,exchange_refund,completed_at").eq("status", "completed").gte("completed_at", from.toISOString()).lte("completed_at", to.toISOString()).limit(5000)),
     scopeIn(sb.from("credit_notes").select("branch_id,amount_total,kind,issued_at").eq("kind", "discount").gte("issued_at", from.toISOString()).lte("issued_at", to.toISOString()).limit(5000)),
   ]);
   let pq = sb.from("orders").select(`branch_id,grand_total,status,channel,created_at,sale_occurred_at,cashier_id,salesperson_id${acl !== null ? ",order_items(line_total,products(brand_id))" : ""}`).gte("created_at", pFrom.toISOString()).lte("created_at", pTo.toISOString()).limit(20000);
@@ -112,7 +112,9 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   // ยอดหักออก (ลงตามวันที่เกิด): คืนเงินจากรับคืน · ยกเลิกบิล · ใบลดหนี้ส่วนลด → ยอดสุทธิ
   const [rets, cns] = await adjP;
   const adjustmentsAll = [
-    ...(rets.data ?? []).map((r) => ({ branch_id: r.branch_id, kind: r.kind === "void" ? "void" : "return", amount: +r.refund_amount, at: r.completed_at })),
+    // เปลี่ยนสินค้า (0156): เงินที่คืนจริง = ส่วนต่างที่ทอน (exchange_refund) ไม่ใช่มูลค่าคืนทั้งหมด (ส่วนนั้นเป็นเครดิตจ่ายบิลใหม่ ไม่ได้ออกจากร้าน)
+    ...(rets.data ?? []).map((r) => ({ branch_id: r.branch_id, kind: r.kind === "void" ? "void" : "return",
+      amount: r.kind === "return" && r.type === "exchange" ? +(r.exchange_refund ?? 0) : +r.refund_amount, at: r.completed_at })).filter((a) => a.amount > 0 || a.kind === "void"),
     ...(cns.data ?? []).map((c) => ({ branch_id: c.branch_id, kind: "credit_note", amount: +c.amount_total, at: c.issued_at })),
   ];
   // ยอดคืน/ใบลดหนี้ระดับสาขา: ผู้ถูกจำกัดแบรนด์เห็นเฉพาะสาขาที่แบรนด์หลักอยู่ในสิทธิ์ (หรือร้านรวมที่สิทธิ์หลักอนุญาต)

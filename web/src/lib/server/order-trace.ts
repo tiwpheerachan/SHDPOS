@@ -8,7 +8,7 @@ export type Detail = { label: string; value: string; tone?: Status; mono?: boole
 export type Stage = { key: string; title: string; status: Status; summary: string; at?: string | null; details: Detail[]; items?: { title: string; sub?: string; value?: string; tone?: Status; lines?: string[] }[] };
 export type Ev = { at: string; stage: string; label: string; tone?: Status; by?: string | null };
 
-const METHOD: Record<string, string> = { cash: "เงินสด", credit_card: "บัตรเครดิต", debit_card: "บัตรเดบิต", qr_promptpay: "พร้อมเพย์", bank_transfer: "โอนเงิน", edc: "EDC", gift: "บัตรของขวัญ" };
+const METHOD: Record<string, string> = { cash: "เงินสด", credit_card: "บัตรเครดิต", debit_card: "บัตรเดบิต", qr_promptpay: "พร้อมเพย์", bank_transfer: "โอนเงิน", edc: "EDC", gift: "บัตรของขวัญ", exchange_credit: "เครดิตจากการคืน (เปลี่ยนสินค้า)", store_credit: "เครดิตร้าน" };
 const CHANNEL: Record<string, string> = { offline: "หน้าร้าน", event: "อีเวนต์", b2b: "ขายส่ง", online_shopee: "Shopee", online_lazada: "Lazada", online_tiktok: "TikTok", online_website: "เว็บไซต์", other: "อื่นๆ" };
 const LEDGER: Record<string, string> = { earn: "ได้แต้ม", redeem: "ใช้แต้ม", reverse: "คืนแต้ม (ยกเลิก/คืน)", return: "หักแต้มจากการคืน", expire: "หมดอายุ", adjust: "ปรับแต้ม" };
 export const baht = (n: unknown) => `${Number(n ?? 0).toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿`;
@@ -35,7 +35,7 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
     sb.from("stock_movements").select("type,qty_delta,qty_after,ref_table,ref_no,product_id,note,occurred_at,employee_id").or(`ref_id.eq.${o.id},ref_no.eq.${o.order_no}`).order("occurred_at"),
     sb.from("pos_integration_events").select("id,source,state,reason,attempts,created_at,updated_at,response,payload").eq("event_type", "sale.committed").eq("aggregate_id", o.client_uuid),
     o.customer_id ? sb.from("loyalty_ledger").select("kind,points_delta,balance_points,note,detail,expires_at,created_at").eq("order_id", o.id).order("created_at") : Promise.resolve({ data: [] as Row[] }),
-    sb.from("returns").select("id,return_no,kind,type,status,refund_amount,refund_method,reason_code,reason_note,jst_state,ow_linked,points_reversed,requested_by,approved_by,created_at,approved_at,decided_note,return_items(sku,qty,condition,serials)").eq("order_id", o.id).order("created_at"),
+    sb.from("returns").select("id,return_no,kind,type,status,refund_amount,refund_method,reason_code,reason_note,jst_state,ow_linked,points_reversed,requested_by,approved_by,created_at,approved_at,decided_note,exchange_state,exchange_credit,exchange_collect,exchange_refund,exchange_done_at,new_order:orders!returns_exchange_order_id_fkey(order_no,client_uuid),return_items(sku,qty,condition,serials),return_exchange_lines(seq,from_sku,from_serial,to_sku,to_serial,sold_serial,qty,price_diff)").eq("order_id", o.id).order("created_at"),
     sb.from("audit_logs").select("action,actor_id,amount,created_at,after_data").or(`ref_id.eq.${o.id},ref_no.eq.${o.order_no}`).order("created_at").limit(100),
     sb.from("branches").select("code,name,name_th,brand_id").eq("id", o.branch_id).maybeSingle(),
     o.shift_id ? sb.from("shifts").select("shift_no,status,opened_at").eq("id", o.shift_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -67,7 +67,10 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
   const stages: Stage[] = [];
 
   // 1) ที่มา
+  // บิลนี้เป็นบิลขายของใหม่จากการเปลี่ยนสินค้า (0156) → บอกใบคืนและบิลเดิม
+  const exOf = o.exchange_of_return ? ((await sb.from("returns").select("return_no,refund_amount,exchange_credit,exchange_refund,orders!returns_order_id_fkey(order_no),return_items(sku,qty,serials)").eq("id", o.exchange_of_return).maybeSingle()).data as Row | null) : null;
   const origin: Detail[] = [
+    ...(exOf ? [{ label: "เปลี่ยนสินค้าจาก", value: `${exOf.return_no} · บิลเดิม ${exOf.orders?.order_no ?? ""} · คืน ${((exOf.return_items ?? []) as Row[]).map((i) => `${i.sku}${i.serials?.length ? ` (${i.serials.join(", ")})` : ""}`).join(", ")} · เครดิต ${baht(exOf.exchange_credit)}${Number(exOf.exchange_refund) > 0 ? ` · ทอน ${baht(exOf.exchange_refund)}` : ""}`, tone: "info" as Status }] : []),
     { label: "ช่องทาง", value: CHANNEL[o.channel] ?? o.channel ?? "หน้าร้าน" },
     { label: "สาขา", value: `${branch.data?.code ?? ""} · ${branch.data?.name_th || branch.data?.name || ""}` },
     ...(brandRow?.name ? [{ label: "แบรนด์", value: String(brandRow.name) }] : []),
@@ -85,7 +88,7 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
   stages.push({ key: "origin", title: "ที่มา", status: "ok", at: o.sale_occurred_at ?? o.created_at, summary: `${CHANNEL[o.channel] ?? "หน้าร้าน"} · ${branch.data?.code ?? ""}${cust.data ? ` · ${cust.data.name}` : ""}`, details: origin });
   if (deferred.data) timeline.push({ at: deferred.data.created_at, stage: "origin", label: "บันทึกรายการขายก่อน", by: who(deferred.data.created_by) });
   if (holds.data) timeline.push({ at: holds.data.created_at, stage: "origin", label: "จองสต๊อก/ล็อกยอดก่อนรับเงิน", by: who(holds.data.actor_id) });
-  timeline.push({ at: o.created_at, stage: "origin", label: `บันทึกบิล ${o.order_no}`, tone: "ok", by: who(o.cashier_id) });
+  timeline.push({ at: o.created_at, stage: "origin", label: `บันทึกบิล ${o.order_no}${exOf ? ` (เปลี่ยนสินค้าจาก ${exOf.return_no} · บิลเดิม ${exOf.orders?.order_no ?? ""})` : ""}`, tone: "ok", by: who(o.cashier_id) });
 
   // 2) ราคาและโปร
   const snap = (o.promo_snapshot ?? {}) as Row;
@@ -185,7 +188,9 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
   stages.push(afterSale(o, returns, (works.data ?? []) as Row[], who));
   for (const r of returns) {
     timeline.push({ at: r.created_at, stage: "after", label: `${r.kind === "void" ? "ขอยกเลิกบิล" : "ขอคืนสินค้า"} ${r.return_no}`, by: who(r.requested_by) });
-    if (r.approved_at) timeline.push({ at: r.approved_at, stage: "after", label: `${r.status === "rejected" ? "ปฏิเสธ" : "อนุมัติ"} ${r.return_no} · คืนเงิน ${baht(r.refund_amount)}`, tone: r.status === "rejected" ? "warn" : "ok", by: who(r.approved_by) });
+    if (r.approved_at) timeline.push({ at: r.approved_at, stage: "after", label: `${r.status === "rejected" ? "ปฏิเสธ" : "อนุมัติ"} ${r.return_no} · ${r.type === "exchange" ? `มูลค่าคืน ${baht(r.refund_amount)} (เครดิตเปลี่ยนสินค้า)` : `คืนเงิน ${baht(r.refund_amount)}`}`, tone: r.status === "rejected" ? "warn" : "ok", by: who(r.approved_by) });
+    if (r.exchange_done_at && r.exchange_state === "sold") timeline.push({ at: r.exchange_done_at, stage: "after", label: `ขายของใหม่ ${r.new_order?.order_no ?? ""} (${r.return_no}) · ใช้เครดิต ${baht(r.exchange_credit)} · เก็บเพิ่ม ${baht(r.exchange_collect)}${Number(r.exchange_refund) > 0 ? ` · ทอน ${baht(r.exchange_refund)}` : ""}`, tone: "ok" });
+    if (r.exchange_done_at && r.exchange_state === "refunded") timeline.push({ at: r.exchange_done_at, stage: "after", label: `ลูกค้าไม่รับของใหม่ — คืนเงินแทน ${baht(r.exchange_refund)} (${r.return_no})`, tone: "warn" });
   }
   if (o.voided_at && !returns.some((r) => r.kind === "void")) timeline.push({ at: o.voided_at, stage: "after", label: `ยกเลิกบิล${o.void_reason ? ` (${o.void_reason})` : ""}`, tone: "warn", by: who(o.voided_by) });
   for (const a of (audits.data ?? []) as Row[]) if (!["sale"].includes(a.action)) timeline.push({ at: a.created_at, stage: "audit", label: `บันทึกระบบ: ${a.action}`, by: who(a.actor_id) });
@@ -219,11 +224,16 @@ function afterSale(o: Row, returns: Row[], works: Row[], who: (id?: string | nul
     items: returns.map((r) => ({
       title: `${r.kind === "void" ? "ยกเลิกบิล" : r.type === "exchange" ? "เปลี่ยนสินค้า" : r.type === "claim" ? "เคลม" : "คืนเงิน"} ${r.return_no}`,
       value: baht(r.refund_amount),
-      tone: (r.status === "completed" ? (r.jst_state === "pending" ? "warn" : "ok") : r.status === "rejected" ? "none" : "warn") as Status,
+      tone: (r.status === "completed" ? (r.jst_state === "pending" || r.exchange_state === "awaiting_sale" ? "warn" : "ok") : r.status === "rejected" ? "none" : "warn") as Status,
       lines: [
         `${({ pending_approval: "รออนุมัติ", completed: "เสร็จแล้ว", rejected: "ปฏิเสธ" } as Record<string, string>)[r.status] ?? r.status} · ขอโดย ${who(r.requested_by) ?? "—"}${r.approved_by ? ` · ตัดสินโดย ${who(r.approved_by)}` : ""}`,
-        ...((r.return_items ?? []) as Row[]).map((i) => `${i.sku} × ${Number(i.qty)} (${i.condition === "defective" ? "ชำรุด" : "ขายได้"})${i.serials?.length ? ` SN ${i.serials.join(", ")}` : ""}`),
-        ...(r.refund_method ? [`คืนเงินทาง ${METHOD[r.refund_method] ?? r.refund_method}`] : []),
+        ...((r.return_items ?? []) as Row[]).map((i) => `${i.sku} × ${Number(i.qty)} (${i.condition === "defective" ? "ชำรุด" : i.condition === "opened_box" ? "ไม่ครบกล่อง" : "ขายได้"})${i.serials?.length ? ` SN ${i.serials.join(", ")}` : ""}`),
+        ...(r.type === "exchange" ? [
+          ...((r.return_exchange_lines ?? []) as Row[]).map((l) => `เปลี่ยน ${l.from_sku ? `${l.from_sku}${l.from_serial ? ` (${l.from_serial})` : ""}` : "(เพิ่ม)"} → ${l.to_sku}${(l.sold_serial ?? l.to_serial) ? ` (${l.sold_serial ?? l.to_serial})` : ""} · ส่วนต่าง ${baht(l.price_diff)}`),
+          r.exchange_state === "sold" ? `บิลใหม่ ${r.new_order?.order_no ?? ""} · ใช้เครดิต ${baht(r.exchange_credit)} · เก็บเพิ่ม ${baht(r.exchange_collect)}${Number(r.exchange_refund) > 0 ? ` · ทอน ${baht(r.exchange_refund)} ทาง ${METHOD[r.refund_method] ?? r.refund_method}` : ""}`
+            : r.exchange_state === "awaiting_sale" ? (r.status === "completed" ? "อนุมัติแล้ว — รอขายของใหม่ที่หน้าขาย" : "รออนุมัติ — ยังไม่ขายของใหม่")
+            : r.exchange_state === "refunded" ? `ลูกค้าไม่รับของใหม่ — คืนเงินแทน ${baht(r.exchange_refund)} ทาง ${METHOD[r.refund_method] ?? r.refund_method}` : "ยกเลิกการเปลี่ยน",
+        ] : r.refund_method ? [`คืนเงินทาง ${METHOD[r.refund_method] ?? r.refund_method}`] : []),
         ...(r.points_reversed ? [`หักแต้ม ${r.points_reversed}`] : []),
         ...(r.jst_state === "pending" ? ["บิลอยู่ใน JST แล้ว — รอทีมคลังกลางทำรับคืน"] : r.jst_state === "done" ? ["ทำรับคืนใน JST แล้ว"] : []),
         ...(r.reason_note ? [`เหตุผล: ${r.reason_note}`] : []),

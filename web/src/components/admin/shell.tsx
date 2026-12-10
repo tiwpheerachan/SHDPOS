@@ -11,7 +11,7 @@ import {
   Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
   CalendarCheck,
-  Share2, GitCompareArrows, GraduationCap, Sheet,
+  Share2, GitCompareArrows, GraduationCap, Sheet, RotateCcw,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
@@ -59,6 +59,7 @@ const NAV: NavGroup[] = [
         { href: "/admin/sales", icon: TrendingUp, key: "sales", perm: "sales.view" },
         { href: "/admin/compare", icon: GitCompareArrows, key: "compare", perm: "report.compare" },
         { href: "/admin/commission", icon: Coins, key: "commission", perm: ["commission.view", "commission.manage", "commission.self"] },
+        { href: "/admin/returns", icon: RotateCcw, key: "returns", perm: ["return.view", "return.approve", "return.policy_manage", "return.paperwork"] },
       ] },
       { hub: "promo", icon: Ticket, children: [
         { href: "/admin/campaigns", icon: Ticket, key: "campaigns", perm: "campaign.manage" },
@@ -232,6 +233,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     catalogsync: L("นำเข้าแคตตาล็อก", "Catalog import", "目录导入"),
     systemstatus: L("สถานะการเชื่อมต่อ", "Connection status", "连接状态"),
     sheets: L("Excel / ชีตงาน", "Excel / Sheets", "Excel / 工作表"),
+    returns: L("คืน / เปลี่ยนสินค้า", "Returns & exchanges", "退换货"),
   };
   const hubLabel: Record<string, string> = {
     salesHub: L("ยอดขาย", "Sales", "销售"),
