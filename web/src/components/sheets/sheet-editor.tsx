@@ -22,7 +22,7 @@ import { Button, EmptyState, Modal } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { ColumnMenu, ContextMenu, type CtxItem, type ColFilter } from "@/components/admin/xgrid";
 import { Engine, FErr, FUNC_NAMES, displayCell, editText, shiftFormula, type Val } from "@/lib/sheets/formula";
-import { addr, cellFromInput, colName, extent, parseAddr, parseRange, peopleText, rangeText, type Cell, type CellStyle, type CfRule, type NamedRange, type NumFmt, type Person, type Sheet, type Validation, type Workbook } from "@/lib/sheets/model";
+import { addr, exampleRows, cellFromInput, colName, extent, parseAddr, parseRange, peopleText, rangeText, type Cell, type CellStyle, type CfRule, type NamedRange, type NumFmt, type Person, type Sheet, type Validation, type Workbook } from "@/lib/sheets/model";
 import {
   addSheet, applyBorders, applyStyle, clearRects, deleteSheet, duplicateSheet, eachPos, expandToMerges, fill, findAll, flashFill, goSpecial, grab, group, merge, mergeRects, moveSheet, norm,
   pasteClip, pasteSpecial, patchStyle, removeDuplicates, renameSheet, replaceAll, replaceIn, setCells, setHidden, setNumFormat, setSheetProps, setSizes, shiftStructure, sortRange,
@@ -33,18 +33,25 @@ import { FMT_CODE, adjustDecimals, fmtFromCode } from "@/lib/sheets/numfmt";
 import { colTypeOf, filterStart, filterText as fText, manualHiddenCols, matchFilter } from "@/lib/sheets/filter";
 import { checkValidation, describeValidation, listItems, makeCf, validationAt } from "@/lib/sheets/rules";
 import { FN_DOCS, formulaContext } from "@/lib/sheets/funcdocs";
-import { ShareDialog, HistoryDialog, type ShareState } from "@/components/sheets/share-dialog";
-import { ApplyDialog } from "@/components/sheets/apply-dialog";
-import { TemplateCheckDialog } from "@/components/sheets/template-check";
-import { TemplatePreview } from "@/components/sheets/template-preview";
+import dynamic from "next/dynamic";
+import type { ShareState } from "@/components/sheets/share-dialog";
+// ส่วนที่เปิดเมื่อกดเท่านั้น → แยกไฟล์ JS โหลดตอนใช้ (เปิดชีตเร็วขึ้น): แชร์/ประวัติ/นำไปใช้/ตรวจแม่แบบ/พรีวิว/AI/กฎช่อง
+const lazy = <T,>(f: () => Promise<T>) => dynamic(f as never, { ssr: false }) as T;
+const ShareDialog = lazy(() => import("@/components/sheets/share-dialog").then((m) => m.ShareDialog));
+const HistoryDialog = lazy(() => import("@/components/sheets/share-dialog").then((m) => m.HistoryDialog));
+const ApplyDialog = lazy(() => import("@/components/sheets/apply-dialog").then((m) => m.ApplyDialog));
+const TemplateCheckDialog = lazy(() => import("@/components/sheets/template-check").then((m) => m.TemplateCheckDialog));
+const TemplatePreview = lazy(() => import("@/components/sheets/template-preview").then((m) => m.TemplatePreview));
 import type { Preview } from "@/lib/server/sheet-preview";
-import { HistoryPanel } from "@/components/sheets/history-panel";
-import { AiPanel } from "@/components/sheets/ai-panel";
+const HistoryPanel = lazy(() => import("@/components/sheets/history-panel").then((m) => m.HistoryPanel));
+const AiPanel = lazy(() => import("@/components/sheets/ai-panel").then((m) => m.AiPanel));
 import { useSheetCollab, type CollabPeer, type CollabStatus } from "@/lib/sheets/collab";
 import { applyOps, diffToOps, isAxis, type CollabConflict, type Op } from "@/lib/sheets/collab-ops";
-import { guardReasonText, resolveTemplate, serverApply, templateFingerprint, templateForSheet, templateGuard, templateTypeDefs, type T3 } from "@/lib/sheets/templates";
-import { SystemApplyDialog } from "@/components/sheets/system-apply-dialog";
-import { commissionBrandHint } from "@/lib/commission/sheet";
+import { colExample, guardReasonText, readTplValue, resolveTemplate, serverApply, templateColumnMap, templateFingerprint, templateForSheet, templateGuard, templateRowCells, templateSheetsOf, templateTypeDefs, type T3 } from "@/lib/sheets/templates";
+const SystemApplyDialog = lazy(() => import("@/components/sheets/system-apply-dialog").then((m) => m.SystemApplyDialog));
+import { brandBranchToken, commissionBrandHint, suggestPlanCode } from "@/lib/commission/sheet";
+import { CommissionGuideBar, TemplateExampleBar } from "@/components/sheets/commission-guide-bar";
+import { kindExample, realizeRow, withoutExamples } from "@/lib/sheets/examples";
 import { IssuesPanel, LookupPicker, PriceDiscPicker, ProductPicker, type IssueView, type LookupOpt } from "@/components/sheets/template-pickers";
 import { registerPriceTypes } from "@/lib/pricing/rules";
 import { Ribbon, ColorGrid, type RibbonTab } from "@/components/sheets/ribbon";
@@ -52,8 +59,9 @@ import {
   DedupeDialog, FindPanel, FormatDialog, FunctionsDialog, GotoDialog, GotoSpecialDialog, NamesDialog, PasteSpecialDialog, PeoplePicker, PeopleStack, PersonChip, ProtectDialog, SizeDialog, SortDialog,
   TableDialog, TextToColumnsDialog, ValidationAlert, type FindState, type FormatResult,
 } from "@/components/sheets/sheet-dialogs";
-import { CfDialog, ValidationDialog } from "@/components/sheets/rule-dialogs";
-import { ChartBox, DatePicker, KIND_META, OptChip, PageSetupDialog, SelectPicker, TextPromptDialog, TimePicker, TypeDialog } from "@/components/sheets/typed-pickers";
+const CfDialog = lazy(() => import("@/components/sheets/rule-dialogs").then((m) => m.CfDialog));
+const ValidationDialog = lazy(() => import("@/components/sheets/rule-dialogs").then((m) => m.ValidationDialog));
+import { ChartBox, DatePicker, isoToSerial, KIND_META, OptChip, PageSetupDialog, SelectPicker, TextPromptDialog, TimePicker, TypeDialog } from "@/components/sheets/typed-pickers";
 import { PICKER_KINDS, TYPEAHEAD_KINDS, headerRowOf, nfOfKind, parseTyped, splitMulti, typeAt } from "@/lib/sheets/typed";
 import type { TypeDef } from "@/lib/sheets/model";
 
@@ -65,7 +73,7 @@ type Edit = { si: number; r: number; c: number; text: string; from: "cell" | "ba
 type Dlg = "share" | "history" | "apply" | "tplcheck" | "preview" | "reconcile" | "funcs" | "format" | "sort" | "dedupe" | "t2c" | "goto" | "gotoSpecial" | "pasteSpecial" | "names" | "protect" | "protectWb" | "table" | "size" | "valid" | "cf" | "type" | "note" | "link" | "pageSetup" | "viewName";
 type TPick = { kind: "date" | "time" | "datetime" | "select" | "multi" | "product" | "lookup" | "pricedisc"; r: number; c: number; x: number; y: number; q?: string };
 /** ตัวเลือกจากระบบของชีตแม่แบบ (/api/admin/sheets/lookup) */
-type Lookups = { branches: { code: string; name: string }[]; brands: string[]; categories: string[]; promos: string[]; price_types: { code: string; th: string; en: string; zh: string; color: string | null; builtin: boolean }[]; can_add_price_type: boolean; price_types_ready: boolean };
+type Lookups = { commission_plans?: { code: string; name: string; brand: string | null; start: string; period: string; version: number; status: string }[]; commission_codes?: string[]; brand_groups?: { brand: string; codes: string[] }[]; branches: { code: string; name: string }[]; brands: string[]; categories: string[]; promos: string[]; price_types: { code: string; th: string; en: string; zh: string; color: string | null; builtin: boolean }[]; can_add_price_type: boolean; price_types_ready: boolean };
 type LintState = { fp: string; issues: IssueView[]; counts: { error: number; warn: number; info: number }; sheet: string } | null;
 type Mention = { r: number; c: number; x: number; y: number; q: string };
 
@@ -192,7 +200,7 @@ export function SheetEditor({ id }: { id: string }) {
   useEffect(() => {
     if (!collab.template) return;
     let dead = false;
-    void fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "lists" }) }).then((r) => r.json()).then((j) => {
+    void fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "lists", template: collab.template.id }) }).then((r) => r.json()).then((j) => {
       if (dead || !j || j.error) return;
       registerPriceTypes((j.price_types ?? []).filter((x: { builtin: boolean }) => !x.builtin).map((x: { code: string; th: string; en: string; zh: string; color: string | null }) => ({ code: x.code, th: x.th, en: x.en, zh: x.zh, color: x.color })));
       setLk(j as Lookups);
@@ -203,11 +211,13 @@ export function SheetEditor({ id }: { id: string }) {
   const lookupOpts = useCallback((d: TypeDef, c: number): LookupOpt[] => {
     if (!lk && d.src !== "gift_group") return [];
     switch (d.src) {
-      case "branch": return lk!.branches.map((b) => ({ v: b.code, label: b.name }));
+      // สาขา + “ทุกสาขา” + “<แบรนด์> ทุกสาขา” (ให้ค่าพวกนี้ไม่ถูกมองว่าผิดตัวเลือก)
+      case "branch": return tplDef?.id !== "commission" ? lk!.branches.map((b) => ({ v: b.code, label: b.name })) : [{ v: "ทุกสาขา" }, ...(lk!.brand_groups ?? []).map((g) => ({ v: brandBranchToken(g.brand, tplLang), label: `${g.codes.length}` })), ...lk!.branches.map((b) => ({ v: b.code, label: b.name }))];
       case "brand": return lk!.brands.map((v) => ({ v }));
       case "category": return lk!.categories.map((v) => ({ v }));
       case "promo": return lk!.promos.map((v) => ({ v }));
       case "price_type": return lk!.price_types.map((x) => ({ v: x[tplLang] || x.th, label: x.builtin ? undefined : x.code, ...(x.color ? { c: x.color } : {}) }));
+      case "plan_code": return (lk!.commission_plans ?? []).map((p) => ({ v: p.code, label: `${p.name} · ${p.brand ?? "—"} · ${p.start.slice(0, 7)} · v${p.version}` }));
       case "gift_group": { const s0 = wb?.sheets.find((x) => x.name === collab.template?.sheet); const set = new Set<string>(); for (const [k, cell] of Object.entries(s0?.cells ?? {})) { const p = parseAddr(k); if (p && p.c === c && p.r > (tplDef?.headerRow ?? 0) && typeof cell.v === "string" && cell.v.trim()) set.add(cell.v.trim()); } return [...set].sort().map((v) => ({ v })); }
     }
     return [];
@@ -247,8 +257,10 @@ export function SheetEditor({ id }: { id: string }) {
   const lintPending = live ? collab.pending : dirty ? 1 : 0;
   useEffect(() => {
     if (!collab.template || !tplFp || lintPending || lint?.fp === tplFp) return;
-    const tm = setTimeout(() => void runLint(), 900);
-    return () => clearTimeout(tm);
+    // ตรวจปัญหาตอนเบราว์เซอร์ว่าง (ไม่แย่งเวลาตอนเปิดไฟล์/พิมพ์)
+    let idle = 0; const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (n: number) => void });
+    const tm = setTimeout(() => { if (ric.requestIdleCallback) idle = ric.requestIdleCallback(() => void runLint(), { timeout: 2000 }); else void runLint(); }, 900);
+    return () => { clearTimeout(tm); if (idle && ric.cancelIdleCallback) ric.cancelIdleCallback(idle); };
   }, [tplFp, lintPending, collab.template]); // eslint-disable-line react-hooks/exhaustive-deps
   const lintAt = useMemo(() => {
     const curName = wb?.sheets[si]?.name;
@@ -445,6 +457,24 @@ export function SheetEditor({ id }: { id: string }) {
     setTimeout(() => gridRef.current?.focus({ preventScroll: true }), 0);
   };
   const tAt = (r: number, c: number) => (sh ? typeAtX(sh, r, c) : undefined);
+  /** แถวตัวอย่างของชีตนี้ (ป้าย “ตัวอย่าง” ที่หัวแถว · ตัวตรวจ/นำไปใช้ข้าม) */
+  const exRowsSet = useMemo(() => exampleRows(sh), [sh]);
+  // ตัวอย่างค่าในแถวข้อมูลแรก (ชีตแม่แบบที่แถวแรกยังว่างทั้งแถว) — ตัวเอียงสีเทา ไม่บันทึกเป็นข้อมูล
+  const exRow = useMemo(() => {
+    if (!sh || !wb) return null;
+    const x = tplDef && collab.template ? templateForSheet(wb, tplDef, collab.template, sh.name) : null;
+    const ex: Record<number, string> = {};
+    let r: number, n: number;
+    if (x) { r = x.t.headerRow + 1; n = x.t.columns.length; x.t.columns.forEach((col, c) => { const v = colExample(x.t, col, tplLang); if (v) ex[c] = v; }); }
+    else {
+      // ชีตทั่วไปที่ตั้งชนิดคอลัมน์: ตัวอย่างตามชนิด (วันที่ พ.ศ. · เงิน · คน · ติ๊ก …) ในแถวแรกใต้หัวตาราง
+      const ct = (sh as { colTypes?: Record<string, TypeDef> }).colTypes; if (!ct || !Object.keys(ct).length) return null;
+      r = Math.max(1, sh.frozen ?? 1); n = 0;
+      for (const [c, d] of Object.entries(ct)) { const v = d.t === "select" || d.t === "multi" ? d.opts?.[0]?.v ?? null : kindExample(d.t, d.be, tplLang); if (v) { ex[Number(c)] = v; n = Math.max(n, Number(c) + 1); } }
+    }
+    for (let c = 0; c < n; c++) { const cc = sh.cells[addr(r, c)]; if (cc && (cc.f || (cc.v != null && cc.v !== ""))) return null; }
+    return Object.keys(ex).length ? { r, ex } : null;
+  }, [sh, tplDef, collab.template, wb, tplLang]);
   const isPersonCol = (c: number) => { const t = sh?.colTypes?.[c]; return t === "person" || (typeof t === "object" && t.t === "person"); };
   /** เปิดตัวเลือกในช่องตามชนิด (คืน true ถ้าเปิด) */
   const openPicker = (p: Pos, q0 = ""): boolean => {
@@ -458,7 +488,7 @@ export function SheetEditor({ id }: { id: string }) {
     setEdit(null); setTp({ kind: kind as TPick["kind"], r: p.r, c: p.c, x: b.x, y: b.y + b.h + 2, q: q0 });
     return true;
   };
-  const putCell = (p: Pos, cell: Cell | null) => { if (!wb) return; commit(setCells(wb, si, { [addr(p.r, p.c)]: cell })); };
+  const putCell = (p: Pos, cell: Cell | null) => { if (!wb) return; let next = setCells(wb, si, { [addr(p.r, p.c)]: cell }); if (exRowsSet.has(p.r)) next = realizeRow(next, si, p.r); commit(next); };
   /** พิมพ์ SKU เอง → หาให้ตรงตัวแล้วเติมชื่อสินค้า (ไม่พบ = ปล่อยไว้ ให้แผงปัญหาเสนอ SKU ที่ใกล้สุด) */
   const autofillName = async (sIdx: number, r: number, fillC: number, sku: string) => {
     try {
@@ -477,7 +507,7 @@ export function SheetEditor({ id }: { id: string }) {
     if (!canEditCells([{ r1: p.r, c1: p.c, r2: p.r, c2: p.c }])) return;
     const cur = sh.cells[addr(p.r, p.c)];
     const td = tAt(p.r, p.c);
-    if (td && (td.ro || td.t === "info")) { toast.push({ tone: "info", title: L("ช่องนี้ระบบเติมให้ (อ่านอย่างเดียว) — เลือก SKU แล้วชื่อสินค้าจะเติมเอง", "System-filled (read-only) — pick a SKU and the name fills itself", "系统自动填写（只读）") }); return; }
+    if (td && (td.ro || td.t === "info")) { toast.push({ tone: "info", title: td.hint ?? L("ช่องนี้ระบบเติมให้ (อ่านอย่างเดียว) — ระบบไม่อ่านค่าช่องนี้", "System-filled (read-only) — the system doesn't read this cell", "系统自动填写（只读）— 系统不读取此单元格") }); return; }
     if (from === "cell" && td && (TYPEAHEAD_KINDS as string[]).includes(td.t) && text !== undefined && text.length === 1) { openPicker(p, text); return; }
     if (from === "cell" && text === undefined && td && (PICKER_KINDS as string[]).includes(td.t) && td.t !== "person" && !(td.t === "product" && cur?.v)) { openPicker(p); return; }
     if (from === "cell" && td?.t === "check" && (text === undefined || text === " ")) { putCell(p, { ...(cur ?? { v: null }), v: !(cur?.v === true) }); return; }
@@ -487,6 +517,7 @@ export function SheetEditor({ id }: { id: string }) {
     setAc({ i: 0, hidden: false });
   };
   const finishEdit = (next: Workbook, move?: Pos | null) => {
+    if (edit && exRowsSet.has(edit.r) && edit.si === si) { next = realizeRow(next, edit.si, edit.r); toast.push({ tone: "info", title: L(`แถว ${edit.r + 1} เป็นข้อมูลจริงแล้ว (ไม่ใช่ตัวอย่าง)`, `Row ${edit.r + 1} is now real data`, `第 ${edit.r + 1} 行已转为正式数据`) }); }
     commit(next);
     setEdit(null);
     if (move) select(move);
@@ -980,7 +1011,7 @@ export function SheetEditor({ id }: { id: string }) {
   const overlapsMerge = () => merges.some((g) => g.r1 <= rect.r2 && rect.r1 <= g.r2 && g.c1 <= rect.c2 && rect.c1 <= g.c2);
   const cellCtx = (): CtxItem[] => {
     const cst = sh?.cells[addr(active.r, active.c)]?.st;
-    return [
+    return [...exCtx(active.r),
       { label: L("คัดลอก", "Copy", "复制"), icon: <Copy size={13} />, hint: "Ctrl+C", onClick: () => run("copy") },
       { label: L("ตัด", "Cut", "剪切"), icon: <Scissors size={13} />, hint: "Ctrl+X", disabled: !can.edit, onClick: () => run("cut") },
       { label: L("วาง", "Paste", "粘贴"), icon: <ClipboardPaste size={13} />, hint: "Ctrl+V", disabled: !can.edit, onClick: () => run("paste") },
@@ -1013,7 +1044,9 @@ export function SheetEditor({ id }: { id: string }) {
       { label: L("ตั้งชื่อช่วง…", "Define name…", "定义名称…"), icon: <Tags size={13} />, disabled: !can.edit, onClick: () => run("names", "new") },
     ];
   };
-  const rowCtx = (): CtxItem[] => [
+  /** ลบแถวตัวอย่าง (คลิกขวาที่แถวตัวอย่าง) */
+  const exCtx = (r: number): CtxItem[] => (exRowsSet.has(r) && can.edit && wb ? [{ label: L("ลบแถวตัวอย่างทั้งหมด", "Remove all example rows", "删除全部示例行"), icon: <Trash2 size={13} />, danger: true, onClick: () => { commit(withoutExamples(wb)); toast.push({ tone: "ok", title: L("ลบแถวตัวอย่างแล้ว", "Example rows removed", "已删除示例行") }); } }] : []);
+  const rowCtx = (): CtxItem[] => [...exCtx(rect.r1),
     { label: L("แทรกแถวด้านบน", "Insert rows above", "上方插入行"), icon: <Rows3 size={13} />, disabled: !can.edit, onClick: () => run("insRows", false) },
     { label: L("แทรกแถวด้านล่าง", "Insert rows below", "下方插入行"), icon: <Rows3 size={13} />, disabled: !can.edit, onClick: () => run("insRows", true) },
     { label: L("ลบแถว", "Delete rows", "删除行"), icon: <Trash2 size={13} />, danger: true, disabled: !can.edit, onClick: () => run("delRows") },
@@ -1103,7 +1136,14 @@ export function SheetEditor({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (!ctxReq) return; setCtx({ x: ctxReq.x, y: ctxReq.y, items: ctxReq.kind === "row" ? rowCtx() : ctxReq.kind === "col" ? colCtx(ctxReq.c ?? 0, ctxReq.x, ctxReq.y) : cellCtx() }); setCtxReq(null); }, [ctxReq]);
   if (loadErr) return <div className="p-4 sm:p-6"><EmptyState icon={<CloudOff size={28} />} title={L("เปิดไฟล์ไม่ได้", "Couldn't open the file", "无法打开文件")} body={loadErr} /><div className="text-center"><Link href="/admin/sheets" className="text-brand text-sm">{L("← กลับไปรายการไฟล์", "← Back to files", "← 返回文件列表")}</Link></div></div>;
-  if (!wb || !sh || !eng || !meta) return <div className="p-4 sm:p-6 flex items-center gap-2 text-muted text-sm"><Loader2 size={16} className="animate-spin" />{L("กำลังเปิดไฟล์…", "Opening…", "正在打开…")}</div>;
+  if (!wb || !sh || !eng || !meta) return (
+    // โครงหน้าระหว่างโหลด (เห็นรูปชีตทันที ไม่ใช่จอว่าง)
+    <div className="p-4 sm:p-6 space-y-3" aria-busy="true" data-guide="sheet-loading">
+      <div className="flex items-center gap-2 text-muted text-sm"><Loader2 size={16} className="animate-spin" />{L("กำลังเปิดไฟล์…", "Opening…", "正在打开…")}</div>
+      <div className="h-[86px] rounded-2xl bg-surface2/70 animate-pulse" />
+      <div className="rounded-xl border border-line overflow-hidden">{Array.from({ length: 14 }, (_, i) => <div key={i} className="flex border-b border-line">{Array.from({ length: 8 }, (_, j) => <div key={j} className={`h-[26px] flex-1 border-r border-line ${i === 0 ? "bg-surface2" : ""}`}>{i && j < 4 ? <span className="block m-2 h-2 rounded bg-surface2 animate-pulse" style={{ width: `${40 + ((i * 7 + j * 13) % 50)}%` }} /> : null}</div>)}</div>)}</div>
+    </div>
+  );
 
   const activeCell = sh.cells[addr(active.r, active.c)];
   const barText = edit ? edit.text : editText(activeCell);
@@ -1182,6 +1222,8 @@ export function SheetEditor({ id }: { id: string }) {
     else if (td?.t === "product" && typeof v === "string" && v) content = <span className="font-mono text-[12px] whitespace-nowrap overflow-hidden text-ellipsis">{v}</span>;
     else if (td?.t === "rating") content = <span className="flex text-[13px] leading-none" aria-label={`${typeof v === "number" ? v : 0}/5`}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} aria-label={`${n}`} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: v === n ? 0 : n }); }} className={typeof v === "number" && v >= n ? "text-amber-400" : "text-muted/40"}>★</button>)}</span>;
     else if (td?.t === "progress" && typeof v === "number") content = <span className="flex items-center gap-1.5 w-full"><span className="flex-1 h-[7px] rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand" style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%` }} /></span><span className="text-[11px] tnum">{Math.round(v * 100)}%</span></span>;
+    else if (td?.t === "date" && typeof v === "string" && isoToSerial(v) != null) { const [yy, mo, dd] = v.trim().split("-"); content = <span title={L(`เก็บในไฟล์เป็น ${v} — แก้ช่องนี้แล้วระบบเก็บเป็นวันที่ให้`, `Stored as ${v} — editing converts it to a date`, `文件中为 ${v}`)} className="whitespace-nowrap">{`${dd}/${mo}/${td.be ? Number(yy) + 543 : yy}`}</span>; }
+    else if (!cell && exRow && er === exRow.r && exRow.ex[ec]) content = <span data-guide="sheet-example-cell" className="whitespace-nowrap overflow-hidden text-ellipsis italic text-muted/70">{exRow.ex[ec]}</span>;
     else if (cell?.link) content = <span onMouseDown={linkOpen} title={L(`${cell.link} · Ctrl+คลิกเพื่อเปิด`, `${cell.link} · Ctrl+click to open`, `${cell.link} · Ctrl+单击打开`)} className="whitespace-nowrap overflow-hidden text-ellipsis text-blue-600 dark:text-blue-400 underline">{disp.text}</span>;
     return (
       <div key={c} data-cell={k} onMouseDown={(e) => onCellDown(e, { r: er, c: ec })} onMouseEnter={() => onCellEnter({ r, c })} onDoubleClick={() => startEdit({ r: er, c: ec })}
@@ -1246,7 +1288,7 @@ export function SheetEditor({ id }: { id: string }) {
           onContextMenu={(e) => { e.preventDefault(); if (!(r >= rect.r1 && r <= rect.r2)) setSel({ a: { r, c: 0 }, b: { r, c: cols - 1 } }); setCtxReq({ x: e.clientX, y: e.clientY, kind: "row" }); }}
           style={{ position: "sticky", left: 0, width: RN_W, height: h, zIndex: 12 }}
           className={`relative shrink-0 border-r border-b border-line text-[10.5px] text-center tnum cursor-pointer select-none flex items-center justify-center ${r >= rect.r1 && r <= rect.r2 ? "bg-brand/15 text-brand font-semibold" : "bg-surface2 text-muted"} ${r > 0 && hiddenR.has(r - 1) && !hid?.filtered.has(r - 1) ? "border-t-2 border-t-brand/40" : ""}`}>
-          {groupBtn("row", r)}{r + 1}
+          {groupBtn("row", r)}{r + 1}{exRowsSet.has(r) ? <span data-guide="sheet-example-badge" title={L("แถวตัวอย่าง — ระบบไม่ตรวจ/ไม่นำไปใช้ · แก้ช่องในแถว = กลายเป็นข้อมูลจริง", "Example row — never checked/applied · editing makes it real", "示例行")} className="absolute left-0 right-0 bottom-0 text-[8.5px] leading-[10px] bg-amber-200 text-amber-900 dark:bg-amber-400/30 dark:text-amber-200">{L("ตัวอย่าง", "EX", "示例")}</span> : null}
           <span data-resize="1" onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); if (!can.edit) return; const y0 = e.clientY, h0 = h; const row = e.currentTarget.parentElement!.parentElement as HTMLElement; let nh = h0; const mv = (ev: MouseEvent) => { nh = Math.max(8, h0 + ev.clientY - y0); row.style.height = `${nh}px`; }; const up = () => { window.removeEventListener("mousemove", mv); window.removeEventListener("mouseup", up); if (nh !== h0 && allowed("formatRows")) commit(setSizes(wb, si, "row", rect.r1 <= r && r <= rect.r2 && rect.c1 === 0 && rect.c2 === cols - 1 ? Array.from({ length: rect.r2 - rect.r1 + 1 }, (_, i) => rect.r1 + i) : [r], nh)); }; window.addEventListener("mousemove", mv); window.addEventListener("mouseup", up); }}
             onDoubleClick={(e) => { e.stopPropagation(); autoFitRows(r, r); }} className="absolute left-0 right-0 bottom-0 h-1.5 cursor-row-resize hover:bg-brand/30" />
         </div>
@@ -1325,6 +1367,12 @@ export function SheetEditor({ id }: { id: string }) {
           <button data-guide="sheet-download" onClick={() => void download()} className="h-8 px-2.5 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center gap-1.5 hover:opacity-90"><Download size={14} />.xlsx</button>
         </div>} />
 
+      {/* แม่แบบค่าคอม: แถบช่วยกรอก (แท็บ ① แผน ② ค่าคอมรายสินค้า ③ ส่วนแบ่ง · เพิ่มสินค้าหลายตัว) */}
+      {tplDef && tplDef.id !== "commission" && collab.template ? <TemplateExampleBar wb={wb} tpl={tplDef} binding={collab.template} lang={tplLang} canEdit={can.edit && !readonly} onReplace={(next, msg) => { commit(next); toast.push({ tone: "ok", title: msg }); }} /> : null}
+      {tplDef?.id === "commission" && collab.template ? <CommissionGuideBar wb={wb} tpl={tplDef} binding={collab.template} si={si} lang={tplLang} canEdit={can.edit && !readonly} lk={lk}
+        onReplace={(next, msg) => { commit(next); toast.push({ tone: "ok", title: msg }); }}
+        onSwitch={(i) => { if (i >= 0) { setSi(i); setSel({ a: { r: 1, c: 0 }, b: { r: 1, c: 0 } }); } }}
+        onAddRows={(i, cells) => { const base = wbRef.current ?? wb; if (i >= 0) { commit(setCells(base, i, cells)); setSi(i); toast.push({ tone: "ok", title: L(`เพิ่ม ${Object.keys(cells).filter((k) => k.startsWith("A")).length} แถวแล้ว — แก้ค่าคอมรายแถวได้เลย`, "Rows added — edit each rate as needed", "已添加行") }); } }} /> : null}
       {/* แถบสูตร */}
       <div data-guide="sheet-formula-bar" className={`relative flex items-center gap-1.5 ${showBar ? "" : "hidden"}`}>
         <input defaultValue={selLabel} key={selLabel} list="sheet-names-list" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!gotoRef(e.currentTarget.value)) toast.push({ tone: "warn", title: L("ไม่พบช่องหรือชื่อช่วงนี้", "Cell or name not found", "找不到该单元格或名称") }); } }}
@@ -1445,14 +1493,31 @@ export function SheetEditor({ id }: { id: string }) {
         const close = () => { setTp(null); gridRef.current?.focus({ preventScroll: true }); };
         const put = (c: Cell | null) => { putCell({ r: tp.r, c: tp.c }, c); close(); };
         const keep = (o: Partial<Cell>): Cell => ({ ...(cell?.st ? { st: cell.st } : {}), ...(cell?.note ? { note: cell.note } : {}), v: null, ...o });
-        if (tp.kind === "date" || tp.kind === "datetime") return <DatePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : null} withTime={tp.kind === "datetime"} be={d?.be} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind(d ?? { t: tp.kind }) }))} />;
+        if (tp.kind === "date" || tp.kind === "datetime") {
+          // ช่องวันสิ้นสุดของแม่แบบ: วันเริ่มของแถวเดียวกัน = จุดอ้างอิง (วันก่อนหน้ากดไม่ได้ + ปุ่ม +7 วัน/+1 เดือน/สิ้นเดือนของวันเริ่ม)
+          const tx = tplDef && collab.template ? templateForSheet(wb, tplDef, collab.template, sh.name) : null;
+          const sc = tx && tx.t.columns[tp.c]?.key === "end" ? tx.t.columns.findIndex((q) => q.key === "start") : -1;
+          const sv = sc >= 0 ? eng.value(si, tp.r, sc) : null;
+          const pair = typeof sv === "number" ? sv : isoToSerial(sv);
+          return <DatePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : isoToSerial(val)} pair={pair} withTime={tp.kind === "datetime"} be={d?.be} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind(d ?? { t: tp.kind }) }))} />;
+        }
         if (tp.kind === "time") return <TimePicker x={tp.x} y={tp.y} value={typeof val === "number" ? val : null} onClose={close} onPick={(n) => put(n == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v: n, ...nfOfKind({ t: "time" }) }))} />;
         if (tp.kind === "product" && d?.many) {
           // หลาย SKU ในช่องเดียว (แผนค่าคอม: เลือกสินค้าจริง · เฉพาะแบรนด์ของแผน) — เลือกต่อได้โดยไม่ปิด
           const cur = splitMulti(val).map(String).filter(Boolean);
           const brandHint = tplDef?.id === "commission" && collab.template && wb ? commissionBrandHint(wb, tplDef, collab.template, sh.name, tp.r) : null;
-          const save = (list: string[]) => putCell({ r: tp.r, c: tp.c }, list.length ? keep({ v: list.join(", ") }) : (cell?.st ? { v: null, st: cell.st } : null));
-          return <ProductPicker x={tp.x} y={tp.y} q0={tp.q} onClose={close} chosen={cur} brand={brandHint} onUnpick={(sku) => save(cur.filter((x) => x !== sku))} onPick={(p) => { if (!cur.some((x) => x.toUpperCase() === p.sku.toUpperCase())) save([...cur, p.sku]); }} />;
+          // ชื่อสินค้า (ช่องระบบเติมให้ ถ้ามี) เรียงตาม SKU — ไว้ตรวจง่าย ระบบไม่อ่าน
+          const nameCell = d?.fill != null ? sh.cells[addr(tp.r, d.fill)] : undefined;
+          const curNames = d?.fill != null ? String(nameCell?.v ?? "").split(", ") : [];
+          const save = (list: string[], names: string[]) => {
+            const base = wbRef.current ?? wb;
+            const up: Record<string, Cell | null> = { [addr(tp.r, tp.c)]: list.length ? keep({ v: list.join(", ") }) : (cell?.st ? { v: null, st: cell.st } : null) };
+            if (d?.fill != null) up[addr(tp.r, d.fill)] = list.length ? { v: names.join(", "), st: { ...(nameCell?.st ?? {}), fc: "#6b7280" } } : null;
+            commit(setCells(base, si, up));
+          };
+          return <ProductPicker x={tp.x} y={tp.y} q0={tp.q} onClose={close} chosen={cur} brand={brandHint}
+            onUnpick={(sku) => { const i = cur.indexOf(sku); save(cur.filter((x) => x !== sku), curNames.filter((_, j) => j !== i)); }}
+            onPick={(p) => { if (!cur.some((x) => x.toUpperCase() === p.sku.toUpperCase())) save([...cur, p.sku], [...cur.map((_, j) => curNames[j] ?? ""), p.name]); }} />;
         }
         if (tp.kind === "product") return <ProductPicker x={tp.x} y={tp.y} q0={tp.q} onClose={close} onPick={(p) => {
           const base = wbRef.current ?? wb; const up: Record<string, Cell | null> = { [addr(tp.r, tp.c)]: keep({ v: p.sku }) };
@@ -1461,6 +1526,42 @@ export function SheetEditor({ id }: { id: string }) {
         if (tp.kind === "pricedisc") {
           const list = (d?.base ?? []).map((bc) => eng.value(si, tp.r, bc)).find((v) => typeof v === "number" && v > 0) as number | undefined;
           return <PriceDiscPicker x={tp.x} y={tp.y} value={val == null ? "" : String(val)} list={list ?? null} onClose={close} onPick={(v) => put(v == null ? (cell?.st ? { v: null, st: cell.st } : null) : keep({ v }))} />;
+        }
+        if (tp.kind === "lookup" && d?.src === "plan_code" && tplDef && collab.template) {
+          // รหัสแผน: เลือกแผนเดิม = แก้แผนนั้น (เติมแถวแผน + เป้าและขั้น + ส่วนแบ่ง · รุ่นในระบบกันทับ) · “+ แผนใหม่” = รหัสจากแบรนด์ + เดือน (ไม่ชนรหัสที่มี)
+          const cm = templateColumnMap(tplDef);
+          const colOf = (k: string) => tplDef.columns.find((x) => x.key === k)!;
+          const brandTxt = cm.brand != null ? String(sh.cells[addr(tp.r, cm.brand)]?.v ?? "").trim() : "";
+          const st = cm.start != null ? readTplValue(colOf("start"), sh.cells[addr(tp.r, cm.start)]) : null;
+          const ymd = st && "value" in st && typeof st.value === "string" ? st.value : new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+          const inSheet = new Set<string>(); for (const [k2, c2] of Object.entries(sh.cells)) { const p2 = parseAddr(k2); if (p2 && p2.c === cm.code && p2.r > tplDef.headerRow && p2.r !== tp.r && typeof c2.v === "string") inSheet.add(c2.v.trim().toUpperCase()); }
+          const taken = new Set([...(lk?.commission_codes ?? []).map((x) => x.toUpperCase()), ...inSheet]);
+          const sug = suggestPlanCode(brandTxt || lk?.brands[0] || "PLAN", ymd, taken);
+          const plans = lk?.commission_plans ?? [];
+          const opts = [{ v: sug, label: L(`+ แผนใหม่ (แนะนำจาก ${brandTxt || "แบรนด์"} · ${ymd.slice(0, 7)})`, `+ New plan (from ${brandTxt || "brand"} · ${ymd.slice(0, 7)})`, `+ 新计划（${brandTxt || "品牌"} · ${ymd.slice(0, 7)}）`) }, ...lookupOpts(d, tp.c)];
+          const fillPlan = async (code: string) => {
+            const r = await fetch("/api/admin/sheets/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "commission_plan_rows", code, lang: tplLang }) });
+            const j = await r.json(); if (!r.ok) throw Error(j.error || `HTTP ${r.status}`);
+            let next = wbRef.current ?? wb;
+            const parts = templateSheetsOf(next, tplDef, collab.template!);
+            const mainCells: Record<string, Cell | null> = {}; tplDef.columns.forEach((_, ci) => { mainCells[addr(tp.r, ci)] = null; });
+            Object.assign(mainCells, templateRowCells(tplDef, (j.P ?? [])[0] ?? { code }, tp.r, tplLang));
+            next = setCells(next, si, mainCells);
+            for (const [key, rows] of [["targets", j.T ?? []], ["splits", j.S ?? []]] as const) {
+              const x = parts.find((q) => q.part === key); const pi = x ? next.sheets.findIndex((q) => q.name === x.b.sheet) : -1; if (!x || pi < 0 || !rows.length) continue;
+              const ps = next.sheets[pi]; let last = x.t.headerRow, has = false;
+              for (const [k2, c2] of Object.entries(ps.cells)) { const p2 = parseAddr(k2); if (!p2 || p2.r <= x.t.headerRow || p2.c >= x.t.columns.length || c2.v == null || c2.v === "") continue; last = Math.max(last, p2.r); if (p2.c === 0 && String(c2.v).trim().toUpperCase() === code.toUpperCase()) has = true; }
+              if (has) continue; // มีแถวของแผนนี้อยู่แล้ว — ไม่ซ้ำ
+              const cells: Record<string, Cell> = {}; rows.forEach((rec: Record<string, unknown>, i: number) => Object.assign(cells, templateRowCells(x.t, rec, last + 1 + i, tplLang)));
+              next = setCells(next, pi, cells);
+            }
+            commit(next);
+            toast.push({ tone: "ok", title: L(`เติมแผน ${code} แล้ว — แก้แล้วนำไปใช้ = รุ่นใหม่ (รุ่นเดิมเก็บไว้)`, `Plan ${code} loaded — edit and apply to create a new version`, `已载入计划 ${code}`) });
+          };
+          return <LookupPicker x={tp.x} y={tp.y} q0={tp.q} opts={opts} value={val == null || val === "" ? [] : [String(val)]} add="free" onClose={close}
+            onPick={(vs) => { const code = String(vs[0] ?? "").trim(); if (!code) { put(cell?.st ? { v: null, st: cell.st } : null); return; }
+              const existing = plans.some((p) => p.code.toUpperCase() === code.toUpperCase()) && String(val ?? "").toUpperCase() !== code.toUpperCase();
+              close(); if (existing) void fillPlan(code).catch((e) => toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) })); else putCell({ r: tp.r, c: tp.c }, keep({ v: code })); }} />;
         }
         if (tp.kind === "lookup" && d) {
           const lo = lookupOpts(d, tp.c);
@@ -1471,7 +1572,9 @@ export function SheetEditor({ id }: { id: string }) {
             : d.src === "branch" ? L("ใช้ได้เฉพาะสาขาที่มีในระบบและอยู่ในสิทธิ์ของคุณ (เพิ่มสาขาที่หน้าสาขา)", "Only existing branches you manage (add branches on the Branches page)", "仅限系统中您负责的门店")
             : d.src === "brand" ? L("ต้องเป็นแบรนด์ที่มีในระบบ — แบรนด์ใหม่มาจากคลังกลาง", "Must be an existing brand — new brands come from the central catalog", "必须是系统中已有的品牌")
             : L("ต้องเป็นหมวดที่มีในระบบ", "Must be an existing category", "必须是系统中已有的类别");
-          return <LookupPicker x={tp.x} y={tp.y} q0={tp.q} opts={lo} value={cur} many={d.many} allOpt={d.src === "branch" ? L("ทุกสาขา", "ทุกสาขา", "ทุกสาขา") : undefined} add={add} lockReason={reason} onClose={close}
+          // สาขา: เลือกทั้งแบรนด์ได้ (“<แบรนด์> ทุกสาขา” — ระบบขยายเป็นสาขาที่คุณเห็นตอนตรวจ/นำไปใช้)
+          const groups = d.src === "branch" && d.many && tplDef?.id === "commission" ? (lk?.brand_groups ?? []).map((g) => ({ v: brandBranchToken(g.brand, tplLang), label: L(`${g.brand} ทุกสาขา (${g.codes.length})`, `All ${g.brand} branches (${g.codes.length})`, `${g.brand} 全部门店（${g.codes.length}）`), members: g.codes })) : undefined;
+          return <LookupPicker x={tp.x} y={tp.y} q0={tp.q} opts={lo} value={cur} many={d.many} allOpt={d.src === "branch" ? L("ทุกสาขา", "ทุกสาขา", "ทุกสาขา") : undefined} allLabel={d.src === "branch" && tplDef?.id === "commission" ? L("ทุกสาขา (ทุกแบรนด์ · ไม่จำกัด)", "All branches (every brand · no limit)", "全部门店（不限）") : undefined} groups={groups} add={add} lockReason={reason} onClose={close}
             onCreate={isPT ? async (label) => {
               const r = await fetch("/api/admin/price-types", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "add", th: label, ...(tplLang === "en" ? { en: label } : tplLang === "zh" ? { zh: label } : {}) }) });
               const j = await r.json(); if (!r.ok) throw Error(j.error || `HTTP ${r.status}`);

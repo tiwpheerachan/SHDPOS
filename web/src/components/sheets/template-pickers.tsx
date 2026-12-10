@@ -59,14 +59,16 @@ export function ProductPicker({ x, y, q0, onPick, onClose, chosen, onUnpick, bra
 }
 
 /** ตัวเลือกจากรายการของระบบ (หลายค่าได้) · add: free = พิมพ์ใหม่ได้ · api = สร้างในระบบ (มีสิทธิ์) · locked = เพิ่มไม่ได้ (บอกเหตุผล) */
-export function LookupPicker({ x, y, q0, opts, value, many, allOpt, add, lockReason, onPick, onCreate, onClose }: {
+export function LookupPicker({ x, y, q0, opts, value, many, allOpt, allLabel, groups, add, lockReason, onPick, onCreate, onClose }: {
   x: number; y: number; q0?: string; opts: LookupOpt[]; value: string[]; many?: boolean; allOpt?: string;
+  /** ป้ายของตัวเลือก “ทั้งหมด” · groups = เลือกทั้งกลุ่ม (เช่น “Anker ทุกสาขา (11)”) — เก็บเป็นค่าเดียว ระบบขยายทีหลัง · ติ๊กกลุ่ม = เอาสมาชิกที่เลือกแยกออก */
+  allLabel?: string; groups?: { v: string; label: string; members: string[] }[];
   add: "free" | "api" | "locked"; lockReason?: string; onPick: (v: string[]) => void; onCreate?: (label: string) => Promise<string | null>; onClose: () => void;
 }) {
   const { L } = useI18n();
   const [q, setQ] = useState(q0 ?? ""), [cur, setCur] = useState<string[]>(value), [hi, setHi] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const low = q.trim().toLowerCase();
-  const all = useMemo(() => (allOpt ? [{ v: allOpt, label: allOpt }, ...opts] : opts), [opts, allOpt]);
+  const all = useMemo(() => [...(allOpt ? [{ v: allOpt, label: allLabel ?? allOpt }] : []), ...(groups ?? []).map((g) => ({ v: g.v, label: g.label })), ...opts].filter((o, i, a) => a.findIndex((z) => z.v === o.v) === i), [opts, allOpt, allLabel, groups]);
   const list = all.filter((o) => !low || o.v.toLowerCase().includes(low) || (o.label ?? "").toLowerCase().includes(low));
   // ไม่พบ → เสนอตัวที่ใกล้ที่สุด (สะกดผิด)
   const near = !list.length && low.length >= 2 ? all.map((o) => ({ o, d: Math.min(editDist(low, o.v.toLowerCase(), 4), editDist(low, (o.label ?? o.v).toLowerCase(), 4)) })).filter((s) => s.d <= Math.max(2, Math.floor(low.length / 3))).sort((a, z) => a.d - z.d).slice(0, 3).map((s) => s.o) : [];
@@ -74,7 +76,8 @@ export function LookupPicker({ x, y, q0, opts, value, many, allOpt, add, lockRea
   const exact = all.some((o) => o.v.toLowerCase() === low || (o.label ?? "").toLowerCase() === low);
   const toggle = (v: string) => {
     if (!many) { onPick([v]); return; }
-    setCur((c) => (v === allOpt ? (c.includes(v) ? [] : [v]) : c.includes(v) ? c.filter((y) => y !== v) : [...c.filter((y) => y !== allOpt), v]));
+    const g = groups?.find((x) => x.v === v);
+    setCur((c) => (v === allOpt ? (c.includes(v) ? [] : [v]) : c.includes(v) ? c.filter((y) => y !== v) : [...c.filter((y) => y !== allOpt && !(g && g.members.includes(y))), v]));
   };
   const create = async () => {
     const label = q.trim(); if (!label) return;
@@ -84,7 +87,7 @@ export function LookupPicker({ x, y, q0, opts, value, many, allOpt, add, lockRea
   const lab = (v: string) => all.find((o) => o.v === v)?.label ?? v;
   return (
     <Pop x={x} y={y} w={300} onClose={() => (many ? onPick(cur) : onClose())} guide="sheet-lookup-picker">
-      {many && cur.length ? <div className="flex flex-wrap gap-1 mb-1.5">{cur.map((v) => <span key={v} className="inline-flex items-center gap-0.5 h-[20px] pl-2 pr-1 rounded-full bg-brand/12 text-brand text-[11.5px]">{v}<button type="button" aria-label="remove" onClick={() => toggle(v)}><X size={11} /></button></span>)}</div> : null}
+      {many && cur.length ? <div className="flex flex-wrap gap-1 mb-1.5">{cur.map((v) => <span key={v} className="inline-flex items-center gap-0.5 h-[20px] pl-2 pr-1 rounded-full bg-brand/12 text-brand text-[11.5px]">{groups?.find((g) => g.v === v)?.label ?? v}<button type="button" aria-label="remove" onClick={() => toggle(v)}><X size={11} /></button></span>)}</div> : null}
       <input autoFocus aria-label={L("ค้นหาตัวเลือก", "Search options", "搜索选项")} value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }}
         placeholder={add === "locked" ? L("ค้นหา (เลือกจากรายการเท่านั้น)", "Search (pick from the list)", "搜索（仅可从列表选择）") : L("ค้นหา หรือพิมพ์ค่าใหม่", "Search or type a new value", "搜索或输入新值")}
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(shown.length - 1, h + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); } else if (e.key === "Enter") { e.preventDefault(); if (shown[hi]) toggle(shown[hi].v); else if (add !== "locked" && q.trim()) void create(); } else if (e.key === "Escape") { e.preventDefault(); if (many) onPick(cur); else onClose(); } }}
@@ -93,8 +96,9 @@ export function LookupPicker({ x, y, q0, opts, value, many, allOpt, add, lockRea
         {!list.length && near.length ? <p className="px-2 pt-1 text-[11px] text-warn">{L("ไม่พบ — หมายถึง…", "Not found — did you mean…", "未找到 — 是否指…")}</p> : null}
         {shown.map((o, i) => <button type="button" role="option" aria-selected={cur.includes(o.v)} key={o.v} onMouseEnter={() => setHi(i)} onClick={() => toggle(o.v)} className={`flex items-center gap-2 px-2 py-1 rounded-lg text-left ${i === hi ? "bg-surface2" : ""}`}>
           {many ? <span className={`h-3.5 w-3.5 shrink-0 rounded border grid place-items-center ${cur.includes(o.v) ? "bg-brand border-brand text-white" : "border-line"}`}>{cur.includes(o.v) ? <Check size={10} /> : null}</span> : null}
+          {groups?.some((g) => g.v === o.v) || (allOpt && o.v === allOpt) ? <span data-guide={allOpt && o.v === allOpt ? undefined : "sheet-lookup-group"} className="inline-flex items-center h-[19px] px-2 rounded-full text-[11.5px] font-medium whitespace-nowrap max-w-full truncate bg-brand/12 text-brand">{o.label}</span> : <>
           <span className="inline-flex items-center h-[19px] px-2 rounded-full text-[11.5px] whitespace-nowrap max-w-full truncate" style={{ background: o.c ?? OPT_COLORS[i % OPT_COLORS.length], color: "#1f2937" }}>{o.v}</span>
-          {o.label && o.label !== o.v ? <span className="text-[11.5px] text-muted truncate">{o.label}</span> : null}
+          {o.label && o.label !== o.v ? <span className="text-[11.5px] text-muted truncate">{o.label}</span> : null}</>}
         </button>)}
         {q.trim() && !exact ? (add === "locked"
           ? <span title={lockReason} className="flex items-start gap-1.5 px-2 py-1.5 rounded-lg text-muted cursor-not-allowed opacity-70" aria-disabled="true"><Lock size={12} className="mt-0.5 shrink-0" /><span><b className="font-medium">{L(`เพิ่ม "${q.trim()}" ไม่ได้`, `Can't add "${q.trim()}"`, `无法添加“${q.trim()}”`)}</b>{lockReason ? <span className="block text-[11px]">{lockReason}</span> : null}</span></span>

@@ -3306,6 +3306,39 @@ const COMMISSION: QuizBank = {
       explain: ["ทุกการเปลี่ยนเป็นรุ่นใหม่ รุ่นเก่าไม่หาย — ย้อน = สร้างรุ่นใหม่ที่เนื้อหาเท่ารุ่นเดิม พร้อมบันทึกว่าใครย้อนเมื่อไร", "Every change is a new version and old ones are kept — restoring creates a new version equal to the old one, logged with who and when.", "每次变更都是新版本，旧版本保留 — 恢复会生成与旧版相同的新版本，并记录操作人和时间。"],
     },
     {
+      q: ["อยากให้สาขา 70mai ท่าพระ ขายรวมถึง 300,000 แล้วได้ 2% ตั้งในแท็บเป้าและขั้นอย่างไร", "70mai Tha Phra should earn 2% once the branch total reaches ฿300,000. How do you set it in Targets & tiers?", "70mai 塔帕门店合计达 30 万得 2%，在目标与档位怎么设？"],
+      choices: [
+        ["นับยอดของ = รวมทั้งสาขา · สาขาที่นับยอด = 70mai ท่าพระ · เป้า 300000 · ขั้น1 ถึง 100 อัตรา 2", "Credit = Branch total · Branches counted = 70mai Tha Phra · target 300000 · tier 1 from 100 rate 2", "计入=门店合计 · 计入门店=70mai 塔帕 · 目标 300000 · 第1档 100 → 2"],
+        ["ใส่ 2 ในช่อง “ค่าคอม % (ทั้งแบรนด์)”", "Put 2 in “Commission % (whole brand)”", "在全品牌佣金% 填 2"],
+        ["นับยอดของ = รายคน แล้วเป้า 300000", "Credit = each seller with target 300000", "计入=个人，目标 300000"],
+        ["ต้องสร้างแผนใหม่ทุกสาขา", "A new plan per branch is required", "每店必须新建计划"],
+      ],
+      answer: 0,
+      explain: ["รวมทั้งสาขา = เป้าแยกทีละสาขาที่เลือก · ถ้าอยากรวมหลายสาขาเป็นเป้าเดียวใช้ “รวมสาขาที่เลือก” · ปุ่ม “ดูตัวอย่างที่กรอกแล้ว” มีแถวแบบนี้ให้ดู", "Branch total = one target per selected branch · to combine several branches into one target use “Selected branches combined” · “Show a filled example” includes this row.", "门店合计=每店一个目标 · 多店合并用“所选门店合计”。"],
+    },
+    {
+      q: ["นำชีตแผนค่าคอมไปใช้ แล้วขึ้นหน้าต่าง “มีค่าคอมที่อาจจ่ายซ้ำ” พร้อมเงินที่จ่ายเกินโดยประมาณ ควรทำอย่างไร", "Applying a commission sheet shows “possible double payment” with an estimated extra amount. What should you do?", "应用佣金表时提示“可能重复计佣”，应怎么做？"],
+      choices: [
+        ["กดปิดแล้วลองใหม่จนกว่าจะผ่าน", "Close and retry until it passes", "关闭后反复重试"],
+        ["อ่านว่าซ้อนกับแผน/กฎไหน ถ้าตั้งใจจ่ายสองทางให้ติ๊ก “ยืนยันว่าจ่ายซ้ำได้ตามตั้งใจ” ถ้าไม่ตั้งใจเลือก “ให้แผนนี้แทนที่รายการที่ซ้ำ” หรือแก้ขอบเขตในชีต", "Read which plan/rule overlaps; tick “I confirm the double payment is intended” if both should pay, otherwise choose “Make this plan replace the overlapping ones” or fix the scope in the sheet", "查看重叠对象：有意则勾选确认，否则选择替代或修改范围"],
+        ["ลบแผนเดิมทิ้งทั้งหมด", "Delete all existing plans", "删除所有旧计划"],
+        ["ไม่ต้องทำอะไร ระบบจะไม่จ่ายซ้ำเอง", "Nothing — the system never double pays", "无需处理"],
+      ],
+      answer: 1,
+      explain: ["ข้ามแผนจ่ายซ้ำได้จริง (ในแผนเดียวกันเท่านั้นที่เจาะจงสุดชนะ) — ระบบจึงให้ยืนยัน และบันทึกชื่อผู้ยืนยันไว้", "Different plans really can both pay (only within one plan does the most specific line win) — so confirmation is required and recorded.", "跨计划确实会重复计佣 — 需确认并记录。"],
+    },
+    {
+      q: ["อยากให้ R50i ได้ค่าคอม 3% แต่ R60i ได้ 200 บาท/ชิ้น ตั้งในชีตอย่างไร", "R50i should earn 3% but R60i THB 200 per unit. How do you set it in the sheet?", "R50i 佣金 3%，R60i 每件 200 泰铢，表格中怎么设？"],
+      choices: [
+        ["ใส่ % เดียวในช่อง “ค่าคอม % (ทั้งแบรนด์)”", "One % in “Commission % (whole brand)”", "在“佣金%（全品牌）”填一个 %"],
+        ["แท็บ ‘เป้าและขั้น’ 2 แถว: แถวแรก SKU R50i ค่าคอม (แบบง่าย) 3 · แถวสอง SKU R60i ค่าคอม 200 + จ่ายแบบ = บาทต่อชิ้น (เป้า/ขั้นไม่ต้องกรอก)", "‘Targets & tiers’ tab, 2 rows: R50i with Rate (simple) 3 · R60i with Rate 200 + Pay as = THB per unit (no targets/tiers needed)", "“目标与档位”2 行：R50i 简单费率 3 · R60i 费率 200 + 每件金额（无需目标/档位）"],
+        ["ตั้งในแท็บส่วนแบ่ง", "Set it in Splits", "在分配中设置"],
+        ["ต้องกรอกขั้น 1–4 ทุกแถว", "Tiers 1–4 must be filled on every row", "每行必须填 1–4 档"],
+      ],
+      answer: 1,
+      explain: ["1 แถว = 1 สินค้า/กลุ่มสินค้า · “ค่าคอม (แบบง่าย)” = ได้ทุกบาท/ทุกชิ้นไม่ต้องมีเป้า · ชื่อสินค้าเติมให้เองไว้ตรวจ · สินค้าเยอะใช้ “เพิ่มสินค้าหลายตัว”", "1 row = 1 product/group · “Rate (simple)” pays on every baht/unit without a target · names fill in for checking · many products → “Add many products”.", "每行一个商品/组 · 简单费率无需目标 · 商品多时用批量添加。"],
+    },
+    {
       q: ["อยากรู้ว่าสินค้า X ในแบรนด์ Anker ใครได้ค่าคอมเท่าไร และขายที่สาขาไหน ทำอย่างไรเร็วที่สุด", "You want to know who earned how much from product X in Anker, and at which branch. Fastest way?", "想知道 Anker 的商品 X 谁获佣多少、在哪个门店售出，最快怎么做？"],
       choices: [
         ["ดาวน์โหลดยอดขายทั้งเดือนแล้วคำนวณเอง", "Download the month's sales and calculate yourself", "下载整月销售自行计算"],

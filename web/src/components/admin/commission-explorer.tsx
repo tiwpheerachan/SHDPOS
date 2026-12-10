@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BarChart3, ChevronRight, Clock, Coins, FileDown, FileSpreadsheet, HelpCircle, Network, Package, Receipt, Store, Table2, Target, TrendingUp, UserRound, Users, X } from "lucide-react";
 import { Layer, Rectangle, ResponsiveContainer, Sankey, Tooltip } from "recharts";
+import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/provider";
 import { Badge, Button, Drawer, EmptyState, KpiTile, Segmented, Select, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
@@ -21,6 +22,8 @@ import { OrderTraceButton } from "@/components/order-trace";
 import { createFromTemplate } from "@/lib/sheets/template-client";
 import { XTable, type XCol } from "@/components/admin/xtable";
 import { CommissionPlans } from "@/components/admin/commission-plans";
+import { CommissionLanding, type LBrand } from "@/components/admin/commission-landing";
+import type { Overlap } from "@/lib/commission/overlaps";
 
 const baht = (n: number) => formatTHB(n, false);
 const ymd = (iso: string, endExcl = false) => new Date(Date.parse(iso) + 7 * 3600_000 - (endExcl ? 1 : 0)).toISOString().slice(0, 10);
@@ -39,9 +42,10 @@ const DEF: ExploreView = { brand: "", plan: "", branch: "", person: "", product:
 
 export function CommissionHome({ initialPlan }: { initialPlan?: string | null }) {
   const { L } = useI18n();
+  const router = useRouter(); // เปิดชีตในแอปแบบไม่โหลดหน้าใหม่ทั้งแอป (เร็วกว่า window.location)
   const toast = useToast();
   const [tab, setTab] = useState<"brands" | "plans">(initialPlan ? "plans" : "brands");
-  const [d, setD] = useState<{ brands: BrandCard[]; without: { id: string; name: string }[]; perms: Perms; generated_at: string } | null>(null), [err, setErr] = useState("");
+  const [d, setD] = useState<{ brands: BrandCard[]; without: { id: string; name: string }[]; rows?: LBrand[]; warnings?: Overlap[]; perms: Perms; generated_at: string } | null>(null), [err, setErr] = useState("");
   const [vs, setVs0] = useState<ExploreView>(() => ({ ...DEF, brand: typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("brand") ?? "" : "" }));
   const [picker, setPicker] = useState(false), [busy, setBusy] = useState(""), [help, setHelp] = useState(false);
   const setVs = (v: ExploreView) => { setVs0(v); const u = new URLSearchParams(window.location.search); if (v.brand) u.set("brand", v.brand); else u.delete("brand"); u.delete("plan"); window.history.replaceState(null, "", `${window.location.pathname}${u.toString() ? `?${u}` : ""}`); };
@@ -51,7 +55,7 @@ export function CommissionHome({ initialPlan }: { initialPlan?: string | null })
   }, []);
   async function setup(brandId?: string) {
     setBusy(brandId ?? "new");
-    try { await createFromTemplate("commission", brandId ? { mode: "current", brand_id: brandId } : { mode: "blank" }, { source: "/admin/commission" }); }
+    try { await createFromTemplate("commission", brandId ? { mode: "current", brand_id: brandId } : { mode: "blank" }, { source: "/admin/commission", navigate: (h) => router.push(h) }); }
     catch (e) { toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) }); setBusy(""); }
   }
   const brandName = (id: string) => d?.brands.find((b) => b.brand_id === id)?.brand ?? d?.without.find((b) => b.id === id)?.name ?? vs.labels[id] ?? "";
@@ -71,7 +75,7 @@ export function CommissionHome({ initialPlan }: { initialPlan?: string | null })
       {err ? <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-[12.5px] text-danger">{err}</p> : null}
       {help || (d && !d.brands.length && tab === "brands") ? <HowTo canManage={!!d?.perms.manage} onStart={() => (vs.brand ? void setup(vs.brand) : setPicker(true))} /> : null}
 
-      {tab === "plans" ? <CommissionPlans initialPlan={initialPlan} /> : !d ? <Skeleton className="h-48" /> : vs.brand ? (
+      {tab === "plans" ? <CommissionPlans initialPlan={initialPlan} embedded /> : !d ? <Skeleton className="h-48" /> : vs.brand ? (
         <BrandExplorer vs={vs} setVs={setVs} brandName={brandName(vs.brand)} canManage={d.perms.manage} onSetup={() => void setup(vs.brand)} busy={busy === vs.brand} />
       ) : (
         <>
@@ -81,31 +85,9 @@ export function CommissionHome({ initialPlan }: { initialPlan?: string | null })
             <KpiTile label={L("แบรนด์ที่มีแผน", "Brands with plans", "有计划的品牌")} value={formatInt(d.brands.length)} accent="lavender" icon={<Store size={14} />} sub={d.without.length ? L(`ยังไม่มีแผน ${d.without.length} แบรนด์`, `${d.without.length} without a plan`, `${d.without.length} 个无计划`) : undefined} />
             <KpiTile label={L("คนที่ได้ค่าคอม", "People earning", "获佣人数")} value={formatInt(tot.p)} accent="coral" icon={<Users size={14} />} />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-guide="commission-brands">
-            {d.brands.map((b) => (
-              <div key={b.brand_id} className="card p-4 space-y-3 hover:border-brand/40 transition cursor-pointer" role="button" tabIndex={0} onClick={() => setVs({ ...DEF, brand: b.brand_id, labels: { [b.brand_id]: b.brand } })} onKeyDown={(e) => { if (e.key === "Enter") setVs({ ...DEF, brand: b.brand_id, labels: { [b.brand_id]: b.brand } }); }}>
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 mr-auto"><p className="font-semibold text-[15px] truncate" translate="no">{b.brand}</p><p className="text-[11px] text-muted truncate">{b.plans.map((p) => p.name).join(" · ")}</p></div>
-                  <span className="text-right"><span className="block text-[10.5px] text-muted">{L("ค่าคอมถึงวันนี้", "To date", "至今")}</span><b className="text-lg text-ok tnum">฿{baht(b.commission)}</b></span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-[11.5px]">
-                  <span><span className="block text-muted">{L("ยอดเข้าเงื่อนไข", "Qualifying", "符合条件")}</span><b className="tnum">฿{baht(b.sales)}</b></span>
-                  <span><span className="block text-muted">{L("คนได้ค่าคอม", "People", "人数")}</span><b className="tnum">{formatInt(b.people)}</b></span>
-                  <span><span className="block text-muted">{L("แผน", "Plans", "计划")}</span><b className="tnum">{b.plans.length}</b></span>
-                </div>
-                {b.progress != null ? <div><p className="text-[11px] text-muted flex justify-between"><span>{L("ความคืบหน้าเป้า (เฉลี่ย)", "Avg. target progress", "平均目标进度")}</span><span className="tnum">{b.progress}% · {L(`ถึงขั้น ${b.reached}/${b.units}`, `${b.reached}/${b.units} reached`, `达档 ${b.reached}/${b.units}`)}</span></p><Bar pct={b.progress} /></div> : null}
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="soft"><ChevronRight size={13} />{L("ดูว่าใครได้เท่าไร", "See who earns", "查看谁获佣")}</Button>
-                  {d.perms.manage ? <Button size="sm" variant="ghost" loading={busy === b.brand_id} onClick={(e) => { e.stopPropagation(); void setup(b.brand_id); }}><FileSpreadsheet size={13} />{L("ตั้งค่าคอมแบรนด์นี้", "Set up this brand", "设置此品牌")}</Button> : null}
-                </div>
-              </div>
-            ))}
-            {!d.brands.length ? <div className="sm:col-span-2 xl:col-span-3"><EmptyState icon={<Coins size={24} />} title={L("ยังไม่มีค่าคอมให้ดู", "No commission to show yet", "暂无佣金")} body={d.perms.manage ? L("กด “ตั้งค่าคอม” เลือกแบรนด์ แล้วกรอกแผนในชีต", "Press “Set up commission”, pick a brand and fill the plan in the sheet", "点击“设置佣金”") : L("ยังไม่มีแผนค่าคอมที่ใช้งานในแบรนด์ที่คุณเห็น", "No live plans in your brands", "您的品牌暂无生效计划")} /></div> : null}
-          </div>
-          {d.perms.manage && d.without.length ? <details className="card px-4 py-3 text-[12.5px]" data-guide="commission-brands-without">
-            <summary className="cursor-pointer font-medium">{L(`แบรนด์ที่ยังไม่มีแผนค่าคอม (${d.without.length})`, `Brands without a plan (${d.without.length})`, `无计划品牌（${d.without.length}）`)}</summary>
-            <div className="mt-2 flex flex-wrap gap-1.5">{d.without.map((b) => <button key={b.id} onClick={() => void setup(b.id)} disabled={!!busy} className="h-8 px-3 rounded-lg border border-line hover:border-brand/50 hover:text-brand inline-flex items-center gap-1.5"><FileSpreadsheet size={12} />{b.name}</button>)}</div>
-          </details> : null}
+          {/* ตารางคอลัมน์ + แถวขยาย (แบรนด์ › แผน › รายการ › ใครได้) · เส้นใยการเชื่อมโยง · คำเตือนจ่ายซ้ำ/ซ้อน */}
+          <CommissionLanding rows={d.rows ?? []} warnings={d.warnings ?? []} canManage={d.perms.manage} busy={busy}
+            onOpen={(bid, brand, plan) => setVs({ ...DEF, brand: bid, plan: plan ?? "", labels: { [bid]: brand } })} onSetup={(bid) => void setup(bid)} />
         </>
       )}
       <Drawer open={picker} onClose={() => setPicker(false)} title={L("ตั้งค่าคอม — เลือกแบรนด์", "Set up commission — pick a brand", "设置佣金 — 选择品牌")} subtitle={L("ระบบเปิดชีตแม่แบบที่เติมแผนของแบรนด์นั้นไว้ให้ (ยังไม่มีแผน = แผนตั้งต้น)", "Opens the template sheet prefilled with that brand's plans (none = a starter plan)", "打开预填该品牌计划的模板表格")}>

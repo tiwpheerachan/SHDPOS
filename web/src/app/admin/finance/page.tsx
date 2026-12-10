@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   Wallet, RotateCcw, Banknote, Clock, Receipt, Landmark, RefreshCw, Download, Database, AlertTriangle, CreditCard, Store, FileText,
-  CalendarCheck, Coins, ChevronDown, Info, ArrowUpRight, ArrowDownRight, Layers, Sheet, Loader2,
+  CalendarCheck, Coins, ChevronDown, Info, ArrowUpRight, ArrowDownRight, Layers, Sheet, Loader2, LayoutDashboard, Table2, UserRound,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -34,17 +34,25 @@ import type { Order } from "@/lib/types";
 import { FinanceCompare, compareRange, rangeText, type Cmp } from "@/components/admin/finance-compare";
 import { FinanceAI } from "@/components/admin/finance-ai";
 import { saleTypeLabel } from "@/lib/legacy-expand";
+import { FinanceTables, type FinTab } from "@/components/admin/finance-tables";
+import type { MdrRate, EdcTerminal, ShiftDay } from "@/lib/finance-table";
+import { OrderTraceDrawer } from "@/components/order-trace";
+import { LarkBillDrawer } from "@/components/admin/lark-bill-drawer";
 
-type DF = { source: "all" | "pos" | "lark"; bucket: string[]; channel: string[] };
-const DF0: DF = { source: "all", bucket: [], channel: [] };
-type FinState = { filter: Record<string, unknown>; df: DF; gran: Gran; cmp?: Cmp };
+type DF = { source: "all" | "pos" | "lark"; bucket: string[]; channel: string[]; staff: string[] };
+const DF0: DF = { source: "all", bucket: [], channel: [], staff: [] };
+// มุมมองหน้า: ภาพรวม (การ์ด/กราฟ) | ตาราง (คอลัมน์ละเอียด) — บันทึกในมุมมอง (PageViews) + ลิงก์ ?fv=table&ft=ledger
+type FinView = { view: "overview" | "table"; tab: FinTab; mode: "table" | "chart" };
+const FV0: FinView = { view: "overview", tab: "daily", mode: "table" };
+const FIN_TABS: FinTab[] = ["daily", "branch", "channel", "method", "ledger", "fees"];
+type FinState = { filter: Record<string, unknown>; df: DF; gran: Gran; cmp?: Cmp; fv?: FinView };
 type Gran = "day" | "week" | "month";
 type Fresh = { lark: { last_sale_date: string | null; pulled_at: string | null; last_error: string | null }; pos: { last_order_at: string | null } };
 type Ops = {
   tax_invoices: { n: number; cancelled: number; amount: number; vat: number }; credit_notes: { n: number; amount: number; vat: number };
   tax_requests_pending: number; periods: { branch_id: string; period: string; status: string; closed_at: string | null }[];
   shifts: { open: number; closed: number; variance: number; short: { branch_id: string; shift_no: string; variance: number; closed_at: string }[]; over: number };
-  cash_moves: Record<string, number>; edc_terminals: number; mdr_rates: number;
+  cash_moves: Record<string, number>; edc_terminals: number; mdr_rates: number; shift_days?: ShiftDay[];
 };
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null);
 const share = (a: number, b: number) => (b > 0 ? (a / b) * 100 : 0);
@@ -69,6 +77,27 @@ export default function AdminFinancePage() {
   const [ops, setOps] = useState<Ops | null>(null);
   const [opsErr, setOpsErr] = useState("");
   const allowed = can(employee, "finance.view");
+  const [fv, setFv] = useState<FinView>(FV0);
+  const [bill, setBill] = useState<Order | null>(null);
+  const [edc, setEdc] = useState<{ rates: MdrRate[]; terminals: EdcTerminal[]; loaded: boolean }>({ rates: [], terminals: [], loaded: false });
+  // ลิงก์ตรง ?fv=table&ft=ledger → เปิดมุมมองตารางแท็บนั้น
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ft = q.get("ft") as FinTab | null;
+    if (q.get("fv") === "table" || ft) setFv((x) => ({ ...x, view: "table", tab: ft && FIN_TABS.includes(ft) ? ft : x.tab }));
+  }, []);
+  useEffect(() => {
+    if (fv.view !== "table") return;
+    const u = new URL(window.location.href); u.searchParams.set("fv", "table"); u.searchParams.set("ft", fv.tab);
+    window.history.replaceState(window.history.state, "", u.toString());
+  }, [fv.view, fv.tab]);
+  // อัตรา MDR + ทะเบียนเครื่อง EDC (เลข TID มาสก์ตามสิทธิ์ที่เซิร์ฟเวอร์) — ใช้ประมาณค่าธรรมเนียมในตาราง
+  useEffect(() => {
+    if (!allowed || !isLiveMode() || fv.view !== "table" || edc.loaded) return;
+    void fetch("/api/admin/edc", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      setEdc({ rates: (j?.rates ?? []).map((x: MdrRate) => ({ ...x, rate_pct: Number(x.rate_pct), fixed_fee: Number(x.fixed_fee) })), terminals: (j?.terminals ?? []).map((t: EdcTerminal) => ({ id: t.id, acquirer: t.acquirer, label: t.label, tid: t.tid, branch_id: t.branch_id })), loaded: true });
+    }).catch(() => setEdc((x) => ({ ...x, loaded: true })));
+  }, [allowed, fv.view, edc.loaded]);
 
   // ── ข้อมูล: ช่วงปัจจุบัน + ช่วงก่อนหน้า (ยาวเท่ากัน) โหลดครั้งเดียว ──
   // ช่วงที่เทียบ: ช่วงก่อนหน้า (ยาวเท่ากัน) · เดือนที่แล้ว · ปีที่แล้ว · กำหนดเอง — โหลดแยกจากช่วงปัจจุบัน
@@ -103,11 +132,14 @@ export default function AdminFinancePage() {
     online_shopee: "Shopee", online_lazada: "Lazada", online_tiktok: "TikTok Shop", online_website: L("เว็บไซต์", "Website", "官网"), online_line: "LINE", b2b: "B2B", other: L("อื่น ๆ", "Other", "其他") } as Record<string, string>)[c] ?? (c || L("ไม่ระบุ", "Unspecified", "未注明"));
 
   // ── ตัวกรอง: FilterBar (ช่วง/สาขา/แบรนด์) + แหล่งข้อมูล/วิธีรับเงิน/ช่องทาง ──
+  // พนักงานที่รับเงิน: แคชเชียร์ (POS) · ระบบเดิมไม่มีแคชเชียร์ → พนักงานขายของบิล
+  const staffOf = (o: Order) => o.cashier_id ?? o.salesperson_id ?? o.items?.find((i) => i.salesperson_id)?.salesperson_id ?? "";
   const fCur = useMemo(() => ({ ...filter }), [filter]);
   const fPrev = useMemo(() => ({ ...filter, from: cmpRange.from, to: cmpRange.to }), [filter, cmpRange]);
   const applyDf = (list: Order[]) => list.filter((o) => {
     if (df.source !== "all" && (o.source === "lark" ? "lark" : "pos") !== df.source) return false;
     if (df.channel.length && !df.channel.includes(o.channel || "")) return false;
+    if (df.staff.length && !df.staff.includes(staffOf(o))) return false;
     return true;
   });
   const baseCur = useMemo(() => applyOrderFilters(sales.orders, fCur, { branches }), [sales.orders, fCur, branches]);
@@ -149,13 +181,13 @@ export default function AdminFinancePage() {
   };
 
   // ── มุมมอง (PageViews) ──
-  const viewState: FinState = { filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() }, df, gran, cmp };
+  const viewState: FinState = { filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() }, df, gran, cmp, fv };
   const applyState = (st: FinState) => {
     const f = (st.filter ?? {}) as Partial<AdminFilter> & { from?: string; to?: string; range?: RangeKey };
     const range = (f.range ?? "30d") as RangeKey;
     const dates = range === "custom" && f.from && f.to ? { from: new Date(f.from), to: new Date(f.to) } : rangeToDates(range);
     setFilter({ ...EMPTY_FILTER, ...(f as object), range, ...dates } as AdminFilter);
-    setDf({ ...DF0, ...(st.df ?? {}) }); if (st.gran) setGran(st.gran); setCmp(st.cmp ?? { mode: "prev" });
+    setDf({ ...DF0, ...(st.df ?? {}) }); if (st.gran) setGran(st.gran); setCmp(st.cmp ?? { mode: "prev" }); setFv({ ...FV0, ...(st.fv ?? {}) });
   };
 
   // ── ชุดข้อมูลของแต่ละส่วน ──
@@ -267,7 +299,8 @@ export default function AdminFinancePage() {
   const loading = sales.loading && !sales.orders.length;
   const loadingC = salesC.loading && !salesC.orders.length;
   const cmpLabel = ({ prev: L("ช่วงก่อน", "prev", "上期"), month: L("เดือนก่อน", "last mo.", "上月"), year: L("ปีก่อน", "last yr", "去年"), custom: L("ช่วงที่เลือก", "chosen", "所选") } as Record<string, string>)[cmp.mode];
-  const v = (n: number) => (loading ? "…" : formatTHB(n, false));
+  // ยอดหลักล้านขึ้นไปแสดงเป็นบาทเต็ม (ไม่มีสตางค์) ไม่ให้ล้นการ์ด — ตัวเลขละเอียดดูได้ในมุมมองตาราง
+  const v = (n: number) => (loading ? "…" : Math.abs(n) >= 1_000_000 ? formatInt(Math.round(n)) : formatTHB(n, false));
   const larkLag = fresh?.lark.last_sale_date ? Math.round((Date.now() - +new Date(`${fresh.lark.last_sale_date}T12:00:00+07:00`)) / 86400_000) : null;
   const kpis: { label: string; value: string; delta: number | null; sub: string; icon: React.ReactNode; accent?: "coral" | "lime" | "lavender" | "mint" | "peach"; ink?: boolean; invert?: boolean; onClick: () => void }[] = [
     { label: L("รับชำระตามบิล", "Collected (per bills)", "账单收款"), value: v(k.received), delta: pct(k.received, kp.received), ink: true, icon: <Wallet size={14} />,
@@ -293,6 +326,7 @@ export default function AdminFinancePage() {
   );
   const sourceOpts = [{ value: "all", label: L("ทุกแหล่ง", "All sources", "全部来源") }, { value: "pos", label: "POS", count: baseCur.filter((o) => o.source !== "lark").length }, { value: "lark", label: L("Lark (ระบบเดิม)", "Lark (legacy)", "Lark（旧系统）"), count: baseCur.filter((o) => o.source === "lark").length }];
   const bucketOpts = BUCKETS.map((b) => ({ value: b, label: bucketLabel(b), amount: payRows(baseCur).filter((r) => r.bucket === b).reduce((s, r) => s + r.amount, 0) })).filter((o) => (o.amount ?? 0) > 0);
+  const staffOpts = [...groupSum(baseCur.filter(isCountedSale), staffOf, (o) => o.grand_total).entries()].filter(([id]) => id).map(([id, a]) => ({ value: id, label: empName.get(id) ?? id, amount: a })).sort((a, b) => b.amount - a.amount);
   const chanOpts = [...groupSum(baseCur.filter(isCountedSale), (o) => o.channel || "", (o) => o.grand_total).entries()].map(([c, a]) => ({ value: c, label: chanLabel(c), amount: a })).sort((a, b) => b.amount - a.amount);
   const tip = { contentStyle: { borderRadius: 12, border: "1px solid rgb(var(--c-line))", background: "rgb(var(--c-surface))", fontSize: 12 } };
   const latestPeriod = ops?.periods.length ? ops.periods.reduce((m, p) => (p.period > m ? p.period : m), ops.periods[0].period) : null;
@@ -307,6 +341,11 @@ export default function AdminFinancePage() {
         <div className="min-w-0 mr-auto">
           <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2"><Landmark size={22} className="text-brand" />{L("การเงิน", "Finance", "财务")}</h1>
           <p className="text-xs text-muted mt-1">{L("เงินรับชำระตามบิล POS + Lark · แยกวิธีรับเงิน ธนาคาร สาขา ช่องทาง · เทียบช่วงก่อนหน้า", "Collections from POS + Lark bills · by method, bank, branch, channel · vs previous period", "POS + Lark 账单收款 · 按方式、银行、门店、渠道 · 对比上期")}</p>
+        </div>
+        <div data-guide="fin-view-switch" className="w-full sm:w-auto order-last sm:order-none">
+          <Segmented size="sm" value={fv.view} onChange={(v) => setFv((x) => ({ ...x, view: v }))} options={[
+            { value: "overview", label: <span className="inline-flex items-center gap-1"><LayoutDashboard size={13} />{L("ภาพรวม", "Overview", "概览")}</span> },
+            { value: "table", label: <span className="inline-flex items-center gap-1"><Table2 size={13} />{L("ตาราง", "Tables", "表格")}</span> }]} />
         </div>
         <div data-guide="fin-freshness" className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
           {fresh ? <>
@@ -340,6 +379,7 @@ export default function AdminFinancePage() {
           <DropdownFilter single label={L("แหล่งข้อมูล", "Source", "来源")} icon={<Database size={13} />} options={sourceOpts} selected={df.source === "all" ? [] : [df.source]} onChange={(x) => setDf({ ...df, source: (x[0] as DF["source"]) ?? "all" })} allLabel={L("ทุกแหล่ง", "All", "全部")} />
           <DropdownFilter label={L("วิธีรับเงิน", "Method", "收款方式")} icon={<CreditCard size={13} />} options={bucketOpts} selected={df.bucket} onChange={(x) => setDf({ ...df, bucket: x })} allLabel={L("ทั้งหมด", "All", "全部")} />
           <DropdownFilter label={L("ช่องทาง", "Channel", "渠道")} icon={<Store size={13} />} options={chanOpts} selected={df.channel} onChange={(x) => setDf({ ...df, channel: x })} allLabel={L("ทั้งหมด", "All", "全部")} />
+          <DropdownFilter label={L("พนักงานรับเงิน", "Cashier", "收银员")} icon={<UserRound size={13} />} options={staffOpts} selected={df.staff} onChange={(x) => setDf({ ...df, staff: x })} allLabel={L("ทุกคน", "Everyone", "全部")} />
           <PageViews<FinState> report="finance" state={viewState} onApply={applyState} shareButton normalize={(x) => ({ ...x, filter: x.filter?.range === "custom" ? x.filter : { ...x.filter, from: null, to: null } })} defaultLabel={L("ค่าเริ่มต้น (30 วัน)", "Default (30 days)", "默认（30 天）")} />
         </>} />
 
@@ -353,7 +393,7 @@ export default function AdminFinancePage() {
       </div>
 
       {/* ===== KPI ===== */}
-      <div data-guide="fin-kpis" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <div data-guide="fin-kpis" className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3">
         {kpis.map((x, i) => (
           <button key={i} type="button" onClick={x.onClick} className="text-left rounded-[22px] hover:ring-2 hover:ring-brand/30 transition" title={L("กดเพื่อดูว่าตัวเลขมาจากไหน", "Click to see where this comes from", "点击查看来源")}>
             <KpiTile label={x.label} value={x.value} delta={x.invert && x.delta != null ? -x.delta : x.delta} sub={x.sub} accent={x.accent} variant={x.ink ? "ink" : "plain"} icon={x.icon} />
@@ -361,6 +401,13 @@ export default function AdminFinancePage() {
         ))}
       </div>
 
+      {fv.view === "table" ? (
+        <FinanceTables L={L} tab={fv.tab} onTab={(t) => setFv((x) => ({ ...x, tab: t }))} mode={fv.mode} onMode={(m) => setFv((x) => ({ ...x, mode: m }))}
+          rows={rows} prevRows={prevRows} refunds={refunds} range={curRange} cmpLabel={cmpLabel} loading={loading}
+          rates={edc.rates} terminals={edc.terminals} edcLoaded={edc.loaded} shiftDays={df.source === "lark" ? [] : ops?.shift_days ?? []}
+          branchName={(id) => branchName.get(id) ?? id} chanLabel={chanLabel} bucketLabel={bucketLabel} payLabel={payLabel} personName={(id) => empName.get(id) ?? id}
+          onDrill={(t, f, start) => openDrill(t, f, start)} onBill={setBill} />
+      ) : <>
       {/* ===== นักวิเคราะห์ AI ===== */}
       <div data-guide="fin-ai"><FinanceAI L={L} lang={locale} disabled={loading || !rows.length} sig={`${+filter.from}|${+filter.to}|${filter.branchIds.join()}|${filter.brandIds.join()}|${JSON.stringify(df)}|${JSON.stringify(cmp)}|${rows.length}|${prevRows.length}`} summary={aiSummary} /></div>
 
@@ -635,6 +682,10 @@ export default function AdminFinancePage() {
         ) : null}
       </Card>
 
+      </>}
+
+      {bill && bill.source !== "lark" ? <OrderTraceDrawer key={bill.id} clientUuid={bill.client_uuid} orderNo={bill.order_no} onClose={() => setBill(null)} /> : null}
+      {bill && bill.source === "lark" ? <LarkBillDrawer order={bill} branchName={branchName.get(bill.branch_id)} onClose={() => setBill(null)} /> : null}
       {drill ? <SalesDrill orders={drill.orders ?? current} prevOrders={drill.prev ?? previous} ctx={drillCtx} start={drill.start} title={drill.title} onClose={() => setDrill(null)} onApply={(p) => { applyDrill(p); setDrill(null); }} /> : null}
     </div>
   );

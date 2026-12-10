@@ -19,6 +19,8 @@ import { withCompression } from "@/lib/server/with-compression";
 import { commissionBrands, currentPlans, loadPeople, namesFor } from "@/lib/server/commission";
 import { exploreBundle, productKey, slice, type Filters } from "@/lib/server/commission-explore";
 import type { FactLine } from "@/lib/commission/attribute";
+import { computePlan, projectFacts } from "@/lib/commission/engine";
+import { dynamicOverlaps, staticOverlaps, type LegacyDef, type Overlap } from "@/lib/commission/overlaps";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,27 +56,71 @@ async function handler(req: NextRequest) {
 
     if (view === "brands") {
       // ของตัวเองอย่างเดียว = ทุกแผน (ตัดเหลือเฉพาะของฉันทีหลัง) · ดูได้ = แผนในแบรนด์ที่เห็น
-      const plans = livePlans(await currentPlans(sb, own && !canView ? null : w)).filter((p) => Date.parse(p.ends_at) > Date.now() - 62 * 86400000 || range.from);
-      const b = plans.length ? await exploreBundle(sb, plans, range, w) : null;
-      const brandIds = [...new Set(plans.map((p) => p.brand_id).filter(Boolean))] as string[];
+      const allCur = await currentPlans(sb, own && !canView ? null : w);
+      const plans = livePlans(allCur).filter((p) => Date.parse(p.ends_at) > Date.now() - 62 * 86400000 || range.from);
+      const drafts = allCur.filter((p) => p.status === "draft");
+      const shown = [...plans, ...drafts.filter((d) => !plans.some((p) => p.code === d.code))];
+      const refProd = [...new Set(shown.flatMap((p) => p.lines.flatMap((l) => l.product_ids)))], refCat = [...new Set(shown.flatMap((p) => p.lines.map((l) => l.category_id)).filter(Boolean))] as string[];
+      const [b, pr, ct, lg, srcT] = await Promise.all([
+        plans.length ? exploreBundle(sb, plans, range, w) : Promise.resolve(null),
+        refProd.length ? sb.from("products").select("id,sku,name_th,brand_id,category_id").in("id", refProd.slice(0, 2000)) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+        refCat.length ? sb.from("categories").select("id,name_th").in("id", refCat) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+        canView ? sb.from("pos_commission_rules").select("id,name,scope,brand_id,category_id,product_ids,starts_at,ends_at,status").eq("status", "active").limit(500) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+        (() => { const ids = [...new Set(shown.map((p) => p.source_sheet_id).filter(Boolean))] as string[]; return ids.length ? sb.from("app_sheets").select("id,title").in("id", ids) : Promise.resolve({ data: [] as Record<string, unknown>[] }); })(),
+      ]);
+      const prodMap = new Map((pr.data ?? []).map((x) => [String(x.id), { sku: String(x.sku), name: String(x.name_th ?? ""), brand_id: (x.brand_id as string | null) ?? null, category_id: (x.category_id as string | null) ?? null }]));
+      const catMap = new Map((ct.data ?? []).map((x) => [String(x.id), String(x.name_th ?? "")]));
+      const sheetT = new Map((srcT.data ?? []).map((x) => [String(x.id), String(x.title)]));
+      const brandIdsAll = [...new Set(shown.map((p) => p.brand_id).filter(Boolean))] as string[];
       let qb = sb.from("brands").select("id,name").order("name").limit(500);
       if (seen !== null) qb = qb.in("id", seen.length ? seen : ["00000000-0000-0000-0000-000000000000"]);
-      const allB = canView ? ((await qb).data ?? []) : brandIds.length ? ((await sb.from("brands").select("id,name").in("id", brandIds)).data ?? []) : [];
+      const allB = canView ? ((await qb).data ?? []) : brandIdsAll.length ? ((await sb.from("brands").select("id,name").in("id", brandIdsAll)).data ?? []) : [];
       const bName = new Map(allB.map((x) => [String(x.id), String(x.name)]));
-      const rows = brandIds.map((bid) => {
-        const ps = plans.filter((p) => p.brand_id === bid);
-        const s = slice(b!, { plan: null }, scope, names.sellerPerson);
-        const codes = new Set(ps.map((p) => p.code));
-        const attrs = s.attrs.filter((a) => codes.has(a.plan)), lines = dedupe(s.lines.filter((d) => codes.has(d.k.slice(0, d.k.indexOf("|")))));
-        const units = ps.flatMap((p) => b!.results.get(p.code)?.lines.flatMap((l) => l.units) ?? []).filter((u) => u.target && Number.isFinite(u.value));
-        return { brand_id: bid, brand: bName.get(bid) ?? "—", plans: ps.map((p) => ({ code: p.code, name: p.name, status: p.status, starts_at: p.starts_at, ends_at: p.ends_at, window: b!.wins.get(p.code) })),
-          commission: r2(attrs.reduce((a, x) => a + x.amount, 0)), sales: r2(lines.reduce((a, d) => a + d.net, 0)), people: new Set(attrs.map((a) => a.person)).size,
-          unassigned: restricted ? 0 : r2(ps.reduce((a, p) => a + (b!.results.get(p.code)?.unassigned ?? 0), 0)),
+      // คำเตือนจ่ายซ้ำ/ซ้อน: จากนิยามแผน (ทุกแผนที่เห็น + กฎเดิม) · จากยอดจริง (เฉพาะคนที่เห็นทั้งหมด — ถูกจำกัดสาขา/ของตัวเองไม่แสดงตัวเลขรวม)
+      const prodInfo = (id: string) => prodMap.get(id);
+      let warnings: Overlap[] = canView ? staticOverlaps(shown, (lg.data ?? []) as unknown as LegacyDef[], prodInfo) : [];
+      if (b && !restricted) warnings = [...warnings, ...dynamicOverlaps(b.attrs, b.results, (c) => plans.find((p) => p.code === c)?.brand_id ?? null)];
+      const roleTxt = (r: string) => r;
+      const planOut = (p: (typeof shown)[number]) => {
+        const res = b?.results.get(p.code), win = b?.wins.get(p.code);
+        const s0 = b && plans.includes(p) ? slice(b, { plan: p.code }, scope, names.sellerPerson) : null;
+        const attrs = s0?.attrs ?? [], lines = s0 ? dedupe(s0.lines) : [];
+        // คาดการณ์สิ้นรอบ (รอบยังไม่จบ) — ตัวคิดเดียวกับหน้าแผน
+        const total = Date.parse(p.ends_at) - Date.parse(p.starts_at), gone = win ? Date.parse(win.to) - Date.parse(p.starts_at) : 0;
+        const ongoing = !!res && Date.parse(p.ends_at) > Date.now() && gone > 86400000;
+        const proj = ongoing && b ? computePlan(p, projectFacts(b.facts, total / gone), { staff: people.staff, ...names }) : null;
+        const units = res?.lines.flatMap((l) => l.units).filter((u) => u.target && Number.isFinite(u.value)) ?? [];
+        return {
+          code: p.code, name: p.name, version: p.version, status: p.status, period_type: p.period_type, starts_at: p.starts_at, ends_at: p.ends_at, window: win ?? null, owner_name: p.owner_name, owner_key: p.owner_key,
+          source: { sheet_id: p.source_sheet_id, sheet_title: p.source_sheet_id ? sheetT.get(p.source_sheet_id) ?? null : null, by: p.created_by_name, at: p.created_at, version: p.version },
+          branches: p.branch_ids.map((x) => names.branchName(x)),
+          sales: r2(lines.reduce((a, d) => a + d.net, 0)), commission: r2(attrs.reduce((a, x) => a + x.amount, 0)), people: new Set(attrs.map((a) => a.person)).size,
+          projected: proj && !restricted ? proj.total : null, unassigned: restricted ? 0 : res?.unassigned ?? 0,
           progress: restricted || !units.length ? null : Math.round((units.reduce((a, u) => a + Math.min(1.5, u.value / (u.target as number)), 0) / units.length) * 1000) / 10,
-          reached: restricted ? null : units.filter((u) => u.reached).length, units: restricted ? null : units.length };
-      }).filter((r) => !own || r.commission || r.sales).sort((a, z) => z.commission - a.commission);
-      const without = canView ? allB.filter((x) => !brandIds.includes(String(x.id))).map((x) => ({ id: String(x.id), name: String(x.name) })) : [];
-      return reply({ brands: rows, without, perms, me: meKey, generated_at: new Date().toISOString() });
+          lines: p.lines.map((l) => {
+            const lr = res?.lines.find((x) => x.key === l.key);
+            const sp0 = p.splits.filter((x) => x.line == null || x.line === "" || x.line === l.key || x.line.trim().toLowerCase() === l.name.trim().toLowerCase());
+            const recips = sp0.some((x) => x.share === "pool_pct") ? sp0 : [{ line: null, role: "seller" as const, person: null, share: "pool_pct" as const, value: 100 }, ...sp0];
+            return { key: l.key, name: l.name, scope: l.scope, credit: l.credit, pay: l.pay, metric: l.metric, target: l.target, tier_on: l.tier_on, tiers: l.tiers,
+              skus: l.product_ids.slice(0, 20).map((id) => { const x = prodMap.get(id); return x ? `${x.sku}${x.name && !x.name.startsWith(x.sku) ? ` · ${x.name}` : ""}` : id; }), sku_count: l.product_ids.length,
+              category: l.category_id ? catMap.get(l.category_id) ?? null : null, branches: (l.branch_ids.length ? l.branch_ids : p.branch_ids).map((x) => names.branchName(x)),
+              paid: restricted ? null : lr?.paid ?? 0, sales: restricted ? null : lr?.sales ?? 0,
+              // ใครได้เท่าไรจากรายการนี้ (ถึงวันนี้) — ใช้ในชิปและภาพเส้นใย
+              paid_by: (() => { const m = new Map<string, { who: string; role: string; amount: number }>(); for (const a of attrs) { if (a.line !== l.key) continue; const k = `${a.role}|${a.person}`; const o = m.get(k) ?? { who: a.name, role: a.role, amount: 0 }; o.amount = r2(o.amount + a.amount); m.set(k, o); } return [...m.values()].sort((x, z) => z.amount - x.amount).slice(0, 30); })(),
+              recipients: recips.map((x) => ({ role: roleTxt(x.role), person: x.person?.n ?? null, share: x.share, value: x.value, stake: (x as { stake?: string | null }).stake ?? null })) };
+          }),
+          warnings: warnings.filter((x) => x.plans.includes(p.code)).map((x) => x.id),
+        };
+      };
+      const rows = allB.map((x) => String(x.id)).filter((bid) => brandIdsAll.includes(bid) || canView).map((bid) => {
+        const ps = shown.filter((p) => p.brand_id === bid).map(planOut);
+        return { brand_id: bid, brand: bName.get(bid) ?? "—", plans: ps,
+          commission: r2(ps.reduce((a, p) => a + p.commission, 0)), sales: r2(ps.reduce((a, p) => a + p.sales, 0)), people: ps.reduce((a, p) => a + p.people, 0),
+          projected: ps.some((p) => p.projected != null) ? r2(ps.reduce((a, p) => a + (p.projected ?? p.commission), 0)) : null,
+          unassigned: r2(ps.reduce((a, p) => a + p.unassigned, 0)), progress: ps.find((p) => p.progress != null)?.progress ?? null,
+          warnings: warnings.filter((w0) => w0.brand_id === bid || ps.some((p) => w0.plans.includes(p.code))).map((w0) => w0.id) };
+      }).filter((r) => !own || r.commission || r.sales).sort((a, z) => z.commission - a.commission || z.plans.length - a.plans.length || a.brand.localeCompare(z.brand));
+      return reply({ brands: rows.filter((r) => r.plans.length), without: rows.filter((r) => !r.plans.length).map((r) => ({ id: r.brand_id, name: r.brand })), rows, warnings, perms, me: meKey, generated_at: new Date().toISOString() });
     }
 
     const brand = String(sp.get("brand") ?? "");

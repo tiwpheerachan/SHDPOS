@@ -11,9 +11,13 @@ import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActi
 
 export type XCol<T> = { key: string; label: string; type?: ColType; right?: boolean; width?: number; text: (r: T) => string; render?: (r: T) => React.ReactNode; hidden?: boolean };
 
-export function XTable<T>({ rows, cols, rowKey, onRow, ctx, actions, empty, guide, maxH = "68vh", footer }: {
+export function XTable<T>({ rows, cols, rowKey, onRow, ctx, actions, empty, guide, maxH = "68vh", footer, totals, pageSize }: {
   rows: T[]; cols: XCol<T>[]; rowKey: (r: T) => string; onRow?: (r: T) => void; ctx?: (r: T) => CtxItem[]; actions?: (r: T) => React.ReactNode;
   empty?: React.ReactNode; guide?: string; maxH?: string; footer?: React.ReactNode;
+  /** แถวรวมท้ายตาราง ตามคอลัมน์ที่แสดงอยู่ (ซ่อนคอลัมน์แล้วยังตรง) — รับแถวที่ผ่านตัวกรองหัวคอลัมน์ คืนค่าต่อคอลัมน์ */
+  totals?: (view: T[]) => Record<string, React.ReactNode>;
+  /** ตารางใหญ่: แสดงทีละ N แถว + ปุ่มแสดงเพิ่ม (ตัวกรอง/เรียงยังคิดจากทุกแถว) */
+  pageSize?: number;
 }) {
   const { L } = useI18n();
   const [filters, setFilters] = useState<ColFilters>({}), [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
@@ -28,6 +32,9 @@ export function XTable<T>({ rows, cols, rowKey, onRow, ctx, actions, empty, guid
     const num = typeOf(sort.key) === "number";
     return [...f].sort((a, b) => { const x = textOf(a, sort.key), y = textOf(b, sort.key); return (num ? Number(x || 0) - Number(y || 0) : x.localeCompare(y)) * sort.dir; });
   }, [rows, filters, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [limit, setLimit] = useState(pageSize ?? 0);
+  const page = pageSize && limit < view.length ? view.slice(0, limit) : view;
+  const tot = totals && view.length ? totals(view) : null;
   const W = (c: XCol<T>) => widths[c.key] ?? c.width ?? 120;
   const total = 36 + shown.reduce((a, c) => a + W(c), 0) + (actions ? 120 : 0);
   const setFilter = (k: string, f: ColFilter | null) => setFilters((x) => { const n = { ...x }; if (f) n[k] = f; else delete n[k]; return n; });
@@ -50,7 +57,7 @@ export function XTable<T>({ rows, cols, rowKey, onRow, ctx, actions, empty, guid
             {actions ? <th className="bg-brand border-b border-white/10 sticky right-0 z-20" /> : null}
           </tr></thead>
           <tbody>
-            {view.map((r, i) => (
+            {page.map((r, i) => (
               <tr key={rowKey(r)} tabIndex={onRow ? 0 : undefined} onClick={onRow ? () => onRow(r) : undefined} onKeyDown={onRow ? (e) => { if (e.key === "Enter") onRow(r); } : undefined}
                 onContextMenu={ctx ? (e) => { e.preventDefault(); setCm({ x: e.clientX, y: e.clientY, r }); } : undefined}
                 className={`group ${onRow ? "cursor-pointer" : ""} hover:bg-surface2/60`} style={{ height: 36 }}>
@@ -59,8 +66,13 @@ export function XTable<T>({ rows, cols, rowKey, onRow, ctx, actions, empty, guid
                 {actions ? <td className="border-b border-line/40 px-1 sticky right-0 bg-surface group-hover:bg-surface2" onClick={(e) => e.stopPropagation()}><div className="flex justify-end gap-1">{actions(r)}</div></td> : null}
               </tr>))}
           </tbody>
-          {footer ? <tfoot className="sticky bottom-0">{footer}</tfoot> : null}
+          {footer ? <tfoot className="sticky bottom-0">{footer}</tfoot> : tot ? <tfoot className="sticky bottom-0 z-10"><tr style={{ height: 34 }} className="font-semibold">
+            <td className="bg-surface2 border-t border-line sticky left-0 text-center text-[10.5px] text-muted">Σ</td>
+            {shown.map((c) => <td key={c.key} className={`bg-surface2 border-t border-r border-line/40 px-2 whitespace-nowrap overflow-hidden text-ellipsis ${c.right ? "text-right tnum" : ""}`}>{tot[c.key] ?? ""}</td>)}
+            {actions ? <td className="bg-surface2 border-t border-line sticky right-0" /> : null}
+          </tr></tfoot> : null}
         </table>
+        {page.length < view.length ? <button onClick={() => setLimit((n) => n + (pageSize ?? 200))} className="w-full py-2 text-[12px] text-brand hover:bg-surface2 border-t border-line">{L(`แสดงเพิ่ม (${page.length.toLocaleString()} จาก ${view.length.toLocaleString()} แถว)`, `Show more (${page.length.toLocaleString()} of ${view.length.toLocaleString()} rows)`, `显示更多（${page.length.toLocaleString()} / ${view.length.toLocaleString()} 行）`)}</button> : null}
         {!view.length ? (rows.length ? <p className="py-10 text-center text-sm text-muted inline-flex w-full justify-center items-center gap-1.5"><FilterX size={14} />{L("ไม่พบแถวตามตัวกรอง", "No rows match the filters", "没有符合筛选的行")}</p> : empty ?? null) : null}
       </div>
       {menu ? (() => { const c = cols.find((x) => x.key === menu.key)!; return (

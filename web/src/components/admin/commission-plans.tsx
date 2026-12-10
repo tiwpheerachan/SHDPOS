@@ -8,6 +8,7 @@
 // =====================================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, ChevronDown, ChevronRight, Clock, Coins, FileDown, FileSpreadsheet, History, Layers, Package, RotateCcw, Search, Store, Table2, Target, TrendingUp, UserCog, UserRound, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useI18n } from "@/lib/i18n/provider";
 import { Badge, Button, EmptyState, KpiTile, Segmented, Select, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
@@ -19,6 +20,8 @@ import { RankedBars } from "@/components/charts-rich";
 import { createFromTemplate } from "@/lib/sheets/template-client";
 import { SettersDrawer, SourceBadge, type Source } from "@/components/admin/brand-settings";
 import { XTable, type XCol } from "@/components/admin/xtable";
+import { OverlapConfirmModal } from "@/components/admin/commission-overlap";
+import type { Overlap } from "@/lib/commission/overlaps";
 import type { Plan, PlanResult, Payout, UnitResult } from "@/lib/commission/engine";
 
 type PlanSum = { code: string; version: number; name: string; brand_id: string | null; brand: string | null; period_type: Plan["period_type"]; starts_at: string; ends_at: string; status: Plan["status"]; owner_key: string | null; owner_name: string; approvers: { k: string; n: string }[];
@@ -38,8 +41,9 @@ const baht = (n: number) => formatTHB(n, false);
 const ymd = (iso: string, endExcl = false) => new Date(Date.parse(iso) + 7 * 3600_000 - (endExcl ? 1 : 0)).toISOString().slice(0, 10);
 const DEF: CommissionView = { brand: "", status: "live", q: "", plan: "", tab: "people", mode: "table", branch: "", role: "", line: "", who: "", from: "", to: "" };
 
-export function CommissionPlans({ initialPlan, brands: allBrands = [] }: { initialPlan?: string | null; brands?: { id: string; name: string }[] }) {
+export function CommissionPlans({ initialPlan, brands: allBrands = [], embedded = false }: { initialPlan?: string | null; brands?: { id: string; name: string }[]; /** อยู่ในหน้าค่าคอม (มีหัวเรื่องแล้ว) — ไม่ซ้ำหัวเรื่อง */ embedded?: boolean }) {
   const { L } = useI18n();
+  const router = useRouter(); // เปิดชีตในแอปแบบไม่โหลดหน้าใหม่ทั้งแอป (เร็วกว่า window.location)
   const toast = useToast();
   const [data, setData] = useState<{ plans: PlanSum[]; perms: Perms; legacy_rules: number; generated_at: string } | null>(null), [err, setErr] = useState("");
   const [vs, setVs0] = useState<CommissionView>({ ...DEF, plan: initialPlan ?? "" });
@@ -60,7 +64,7 @@ export function CommissionPlans({ initialPlan, brands: allBrands = [] }: { initi
   const kpi = useMemo(() => { const act = shown.filter((p) => p.status === "active"); const total = act.reduce((a, p) => a + p.total, 0), sales = act.reduce((a, p) => a + p.sales, 0); return { live: shown.filter(liveOf).length, total, sales, pct: sales ? (total / sales) * 100 : null, unassigned: act.reduce((a, p) => a + p.unassigned, 0), people: act.reduce((a, p) => a + p.people, 0) }; }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   async function openSheet(code?: string) {
     setBusy(code ?? "new");
-    try { await createFromTemplate("commission", code ? { mode: "current", code } : { mode: "blank" }, { source: "/admin/commission" }); }
+    try { await createFromTemplate("commission", code ? { mode: "current", code } : { mode: "blank" }, { source: "/admin/commission", navigate: (h) => router.push(h) }); }
     catch (e) { toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) }); setBusy(""); }
   }
   const statusBadge = (p: { status: string; starts_at: string; ends_at: string }) => {
@@ -94,7 +98,7 @@ export function CommissionPlans({ initialPlan, brands: allBrands = [] }: { initi
     <div className="space-y-4" data-guide="commission-plans">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 mr-auto">
-          <h1 className="text-lg font-semibold flex items-center gap-1.5"><Target size={18} className="text-brand" />{L("ค่าคอมมิชชัน", "Commission", "佣金")}</h1>
+          {embedded ? null : <h1 className="text-lg font-semibold flex items-center gap-1.5"><Target size={18} className="text-brand" />{L("ค่าคอมมิชชัน", "Commission", "佣金")}</h1>}
           <p className="text-[11px] text-muted flex items-center gap-1" data-guide="commission-freshness" title={L("ยอดขายจาก POS + ยอดระบบเดิม (Lark) ก่อนสาขาเปิด POS · คิดใหม่ทุกครั้งที่เปิด", "Sales from POS + legacy (Lark) before POS go-live · recalculated on open", "POS + Lark 销售 · 每次打开重新计算")}>
             <Clock size={11} />{L("ข้อมูล ณ", "Data as of", "数据时间")} {new Date(data.generated_at).toLocaleString()} · {L("ยอด POS + Lark", "POS + Lark sales", "POS + Lark 销售")}{data.perms.restricted ? ` · ${L("เห็นเฉพาะขอบเขตของคุณ", "your scope only", "仅您的范围")}` : ""}</p>
         </div>
@@ -154,9 +158,13 @@ function PlanDrill({ code, vs, setVs, onChanged, onOpenSheet, busy, statusBadge,
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
   }, [code, vs.from, vs.to]);
   useEffect(() => { setD(null); void load(); }, [load]);
-  async function act(body: Record<string, unknown>, ok: string) {
-    if (!window.confirm(ok)) return;
-    try { const r = await fetch("/api/admin/commission/plans", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Error(j.error); toast.push({ tone: "ok", title: L("บันทึกแล้ว (สร้างรุ่นใหม่)", "Saved (new version)", "已保存（新版本）") }); void load(); onChanged(); }
+  // จ่ายซ้ำ/ซ้อน → เซิร์ฟเวอร์ตอบ 409 needs_ack → หน้าต่างยืนยัน (ติ๊กยืนยัน) แล้วส่งซ้ำพร้อม ack_overlap
+  const [ovAsk, setOvAsk] = useState<{ body: Record<string, unknown>; items: Overlap[] } | null>(null), [ovBusy, setOvBusy] = useState(false);
+  async function act(body: Record<string, unknown>, ok: string, skipConfirm = false) {
+    if (!skipConfirm && !window.confirm(ok)) return;
+    try { const r = await fetch("/api/admin/commission/plans", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json();
+      if (r.status === 409 && j.needs_ack) { setOvAsk({ body, items: j.overlaps ?? [] }); return; }
+      if (!r.ok) throw Error(j.error); toast.push({ tone: "ok", title: L("บันทึกแล้ว (สร้างรุ่นใหม่)", "Saved (new version)", "已保存（新版本）") }); setOvAsk(null); void load(); onChanged(); }
     catch (e) { toast.push({ tone: "danger", title: e instanceof Error ? e.message : String(e) }); }
   }
   const p = d?.plan, r = d?.result;
@@ -309,6 +317,8 @@ function PlanDrill({ code, vs, setVs, onChanged, onOpenSheet, busy, statusBadge,
             <p key={b.id} className="text-[11.5px] text-muted flex flex-wrap items-center gap-2">{b.reverted_at ? <Badge tone="neutral">{L("ย้อนแล้ว", "Reverted", "已撤销")}</Badge> : <CheckCircle2 size={12} className="text-ok" />}{L("นำชีตไปใช้", "Sheet applied", "表格应用")} · {b.by_name} · {new Date(b.at).toLocaleString()} · {b.items.length} {L("แผน", "plans", "计划")}{b.reason ? ` · “${b.reason}”` : ""}
               {d.perms.manage_this && !b.reverted_at ? <button onClick={() => void act({ action: "revert_batch", batch_id: b.id }, L("ย้อนการนำชีตไปใช้ทั้งชุด?", "Revert this whole sheet apply?", "撤销整批应用？"))} className="inline-flex items-center gap-1 hover:text-brand"><RotateCcw size={11} />{L("ย้อนทั้งชุด", "Revert batch", "整批撤销")}</button> : null}</p>))}
         </section> : null}
+        {ovAsk ? <OverlapConfirmModal items={ovAsk.items} busy={ovBusy} title={L("ยืนยันก่อนเปิดใช้ — มีค่าคอมที่อาจจ่ายซ้ำ", "Confirm — possible double payment", "确认 — 可能重复计佣")} onClose={() => setOvAsk(null)}
+          onConfirm={() => { setOvBusy(true); void act({ ...ovAsk.body, ack_overlap: true }, "", true).finally(() => setOvBusy(false)); }} /> : null}
         {r.unassigned ? <p className="text-[12px] text-warn inline-flex items-center gap-1"><AlertTriangle size={12} />{L(`฿${baht(r.unassigned)} ไม่มีผู้รับ — เช่น สาขาไม่มีผู้จัดการ/หัวหน้า`, `฿${baht(r.unassigned)} unassigned — e.g. a branch without manager/supervisor`, `฿${baht(r.unassigned)} 无人领取`)}</p> : null}
       </> : null}
     </div>

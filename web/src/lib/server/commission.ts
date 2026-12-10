@@ -117,7 +117,7 @@ export function commissionCtx(sb: SupabaseClient, w: Who, sheet?: { wb: Workbook
 async function commissionCtx0(sb: SupabaseClient, w: Who, skus: string[] | null): Promise<CommissionCtxFull> {
   // แบรนด์ในชีต: ผู้ตั้งค่า = แบรนด์ที่ตั้งค่าคอมได้ · ผู้ดูอย่างเดียว = แบรนด์ที่ดูได้
   const brandsP = permAnyBrand(w.email, w.authz, "commission.manage") ? commissionManageBrands(w) : commissionBrands(w);
-  const [brands, vb, bn, cn, pe, cost, existing] = await Promise.all([
+  const [brands, vb, bn, cn, pe, cost, existing, bbr, allCodes] = await Promise.all([
     brandsP,
     visibleBranchIds(w.authz),
     sb.from("brands").select("id,name").order("name").limit(2000),
@@ -125,7 +125,11 @@ async function commissionCtx0(sb: SupabaseClient, w: Who, skus: string[] | null)
     loadPeople(sb, w),
     costAccess(w),
     currentPlans(sb, w),
+    sb.from("branch_brands").select("branch_id,brand_id").limit(20000),
+    sb.from("pos_commission_plans").select("code").eq("is_current", true).limit(5000),
   ]);
+  const branchBrands: Record<string, string[]> = {};
+  for (const x of bbr.data ?? []) (branchBrands[String(x.branch_id)] ??= []).push(String(x.brand_id));
   const prods = await productsFor(sb, brands, skus, [...new Set(existing.flatMap((p) => p.lines.flatMap((l) => l.product_ids ?? [])))]);
   const allBrands: CRef[] = (bn.data ?? []).map((x) => ({ id: String(x.id), name: String(x.name) }));
   const allBr: (CBranch & { active: boolean })[] = pe.branchRows.map((x) => ({ id: String(x.id), code: String(x.code), name: String(x.name_th || x.name), brand_id: (x.brand_id as string | null) ?? null, active: x.is_active !== false }));
@@ -138,7 +142,8 @@ async function commissionCtx0(sb: SupabaseClient, w: Who, skus: string[] | null)
     products: prods,
     branches: allBr.filter((b) => b.active && inBr(b.id)), branchesOutside: allBr.filter((b) => !(b.active && inBr(b.id))),
     people: pe.people, existing: exAll,
-    costOk: cost.any ? cost.ok : () => false,
+    costOk: cost.any ? cost.ok : () => false, branchBrands,
+    codesOutside: (allCodes.data ?? []).map((x) => String(x.code)).filter((c) => !existing.some((e) => e.code.toUpperCase() === c.toUpperCase())),
     _people: pe, _plans: existing,
   };
 }

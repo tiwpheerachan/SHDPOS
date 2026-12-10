@@ -14,6 +14,7 @@
 //   ไม่ไว้ใจข้อมูลลูกข่าย: ทุกคำสั่งผ่าน sanitizeOp + กติกาแม่แบบ + ขีดจำกัดเดียวกับการบันทึกทั้งไฟล์ (sanitizeWorkbook)
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
+import { withCompression } from "@/lib/server/with-compression";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
@@ -49,13 +50,13 @@ async function peersOf(sb: SupabaseClient, sheetId: string, clientId: string) {
   return (r.data ?? []).map((p) => ({ client_id: p.client_id, key: String(p.person_key).split("@")[0], name: p.name, avatar_url: p.avatar_url, color: p.color, sheet: p.sheet_name, cell: p.cell, range: p.range_ref, editing: p.editing, at: p.updated_at }));
 }
 
-export async function GET(req: NextRequest) {
+export const GET = withCompression(getHandler);
+async function getHandler(req: NextRequest) {
   try {
     const sb = supabaseAdmin();
-    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
-    const c = await collabCtx(req, sb);
     const sp = req.nextUrl.searchParams, kind = sp.get("kind") ?? "ops";
-    const row = await loadRow(sb, String(sp.get("id") ?? ""), kind === "state" || kind === "validate");
+    // ขนาน: ประเภทราคา · ตัวตน · ตัวไฟล์ (สิทธิ์ตรวจก่อนส่งข้อมูลเสมอ)
+    const [, c, row] = await Promise.all([loadPriceTypes(sb), collabCtx(req, sb), loadRow(sb, String(sp.get("id") ?? ""), kind === "state" || kind === "validate")]);
     const acc = needAccess(c, row, "view");
     if (kind === "state") return reply({ data: row.data, seq: Number(row.op_seq), version: row.version, template: parseBinding(row.template), access: acc, can_ai: c.can.ai });
     if (kind === "validate") {

@@ -7,25 +7,31 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, Loader2, Upload, XCircle } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, Modal } from "@/components/ui";
+import { OverlapList } from "@/components/admin/commission-overlap";
+import type { Overlap } from "@/lib/commission/overlaps";
 
-type Check = { plans: { code: string; name: string; action: "create" | "update" | "same"; from_version: number | null; brand: string | null; owner: string; lines: number; splits: number }[]; errors: number; warnings: number; messages: { level: string; text: string }[] };
+type Check = { overlaps?: Overlap[]; needs_ack?: string[]; plans: { code: string; name: string; action: "create" | "update" | "same"; from_version: number | null; brand: string | null; owner: string; lines: number; splits: number }[]; errors: number; warnings: number; messages: { level: string; text: string }[] };
 type Result = { batch_id: string | null; items: { code: string; name: string; from_version: number | null; to_version: number }[]; unchanged: string[] };
 
 export function CommissionApplyDialog({ sheetId, onClose }: { sheetId: string; onClose: () => void }) {
   const { L, locale } = useI18n();
   const [chk, setChk] = useState<Check | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const [reason, setReason] = useState(""), [res, setRes] = useState<Result | null>(null);
+  // จ่ายซ้ำ/ซ้อน: ต้องติ๊กยืนยัน หรือเลือกให้แผนนี้แทนที่ (เซิร์ฟเวอร์ตรวจซ้ำ + บันทึก)
+  const [ack, setAck] = useState(false), [exclusive, setExclusive] = useState(false), [needAck, setNeedAck] = useState<Overlap[]>([]);
   useEffect(() => {
     let alive = true;
     void fetch("/api/admin/commission/plans", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "check_sheet", id: sheetId, lang: locale }) })
-      .then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) setChk(j); }).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
+      .then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) { setChk(j); setNeedAck(((j as Check).overlaps ?? []).filter((o) => (j as Check).needs_ack?.includes(o.id))); } }).catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)));
     return () => { alive = false; };
   }, [sheetId, locale]);
   async function apply() {
     setBusy(true); setErr("");
     try {
-      const r = await fetch("/api/admin/commission/plans", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "apply_sheet", id: sheetId, reason, lang: locale }) });
-      const j = await r.json(); if (!r.ok) throw Error(j.error);
+      const r = await fetch("/api/admin/commission/plans", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "apply_sheet", id: sheetId, reason, lang: locale, ack_overlap: ack, exclusive }) });
+      const j = await r.json();
+      if (r.status === 409 && j.needs_ack) { setNeedAck(j.overlaps ?? []); throw Error(j.error); }
+      if (!r.ok) throw Error(j.error);
       setRes(j as Result);
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -36,7 +42,7 @@ export function CommissionApplyDialog({ sheetId, onClose }: { sheetId: string; o
         <span className="text-[11.5px] text-muted">{L("เซิร์ฟเวอร์ตรวจซ้ำทุกครั้ง · เก็บรุ่นเดิมไว้ ย้อนได้ที่หน้าค่าคอม", "Re-checked on the server · previous versions kept, revert on the commission page", "服务器再次校验 · 保留旧版本，可在佣金页撤销")}</span>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={onClose}>{L("ปิด", "Close", "关闭")}</Button>
-          {!res ? <Button variant="primary" data-guide="commission-apply-confirm" loading={busy} disabled={!chk || chk.errors > 0 || !changes || reason.trim().length < 3} onClick={() => void apply()}>{L(`ยืนยันนำไปใช้ ${changes} แผน`, `Apply ${changes} plan(s)`, `确认应用 ${changes} 个计划`)}</Button> : null}
+          {!res ? <Button variant="primary" data-guide="commission-apply-confirm" loading={busy} disabled={!chk || chk.errors > 0 || !changes || reason.trim().length < 3 || (needAck.length > 0 && !ack && !exclusive)} onClick={() => void apply()}>{L(`ยืนยันนำไปใช้ ${changes} แผน`, `Apply ${changes} plan(s)`, `确认应用 ${changes} 个计划`)}</Button> : null}
         </div></div>}>
       <div className="space-y-3 text-sm">
         {!chk && !err ? <p className="text-muted inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" />{L("กำลังตรวจ…", "Checking…", "检查中…")}</p> : null}
@@ -53,6 +59,14 @@ export function CommissionApplyDialog({ sheetId, onClose }: { sheetId: string; o
               </div>))}
             {!chk.plans.length ? <p className="px-3 py-3 text-muted">{L("ยังไม่มีแผนที่สมบูรณ์ในชีต", "No complete plan in the sheet yet", "表中暂无完整计划")}</p> : null}
           </div>
+          {chk.overlaps?.length ? <div className={`rounded-xl border px-3 py-1 ${needAck.length ? "border-warn/50 bg-warn/5" : "border-line"}`} data-guide="commission-apply-overlaps">
+            <p className="text-[12.5px] font-semibold pt-1">{needAck.length ? L(`ค่าคอมที่อาจจ่ายซ้ำ ${needAck.length} จุด — ต้องยืนยันก่อนนำไปใช้`, `${needAck.length} possible double payment(s) — confirm before applying`, `${needAck.length} 处可能重复计佣 — 需确认`) : L("ข้อสังเกตเรื่องการซ้อน (ไม่ต้องยืนยัน)", "Overlap notes (no confirmation needed)", "重叠提示")}</p>
+            <OverlapList items={chk.overlaps} />
+            {needAck.length ? <div className="py-2 space-y-1.5 border-t border-line">
+              <label className="flex items-center gap-2 text-[12.5px] font-medium"><input type="checkbox" data-guide="commission-overlap-ack" checked={ack} onChange={(e) => { setAck(e.target.checked); if (e.target.checked) setExclusive(false); }} />{L("ยืนยันว่าจ่ายซ้ำได้ตามตั้งใจ", "I confirm the double payment is intended", "确认重复计佣是有意的")}</label>
+              <label className="flex items-center gap-2 text-[12.5px]"><input type="checkbox" data-guide="commission-overlap-exclusive" checked={exclusive} onChange={(e) => { setExclusive(e.target.checked); if (e.target.checked) setAck(false); }} />{L("ให้แผนนี้แทนที่รายการที่ซ้ำ (ปิดรอบแผนเดิมที่ซ้อน · ย้อนได้)", "Make these plans replace the overlapping ones (close them · revertible)", "让此计划替代重叠项")}</label>
+            </div> : null}
+          </div> : null}
           {chk.warnings ? <p className="text-[12px] text-warn">{L(`มีคำเตือน ${chk.warnings} ข้อ — ตรวจในพรีวิว/แผงปัญหาแล้ว`, `${chk.warnings} warning(s) — reviewed in preview/issues`, `${chk.warnings} 条警告`)}</p> : null}
           <label className="block"><span className="text-[12px] text-muted">{L("เหตุผล / ที่มาของการเปลี่ยน (บันทึกในประวัติแผน)", "Reason / source of the change (kept in plan history)", "变更原因（记录在计划历史）")} *</span>
             <input data-guide="commission-apply-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} className="input w-full" placeholder={L("เช่น เป้า ธ.ค. ตามประชุมทีมขาย 8/12", "e.g. December targets per sales meeting 8/12", "如：12月目标（销售会议）")} /></label>

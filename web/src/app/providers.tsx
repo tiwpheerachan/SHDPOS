@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { I18nProvider, useI18n } from "@/lib/i18n/provider";
 import { refreshPriceBook } from "@/lib/pricing/price-book";
 import { AutoTranslateMount } from "@/components/i18n/auto-translate";
@@ -18,8 +19,16 @@ import { useSession } from "@/lib/store/session";
 import { pollWhileVisible } from "@/lib/poll";
 
 // แยกออกมาเป็นคอมโพเนนต์ลูกเพื่อให้เรียก useI18n ได้ (อยู่ภายใน I18nProvider แล้ว)
+// หน้าที่ใช้ข้อมูลจาก API ล้วน (ไม่ต้องรอแคตตาล็อกหน้าร้านลงเครื่อง) — เปิดได้ทันที ส่วนการเตรียมข้อมูลยังทำต่อเบื้องหลัง
+//   ชีตงาน + ค่าคอม: เครื่องใหม่/เปิดครั้งแรกเคยต้องรอโหลดแคตตาล็อกทั้งร้าน (หลายสิบวินาที) ก่อนเห็นชีต
+const NO_BOOT_WAIT = /^\/admin\/(sheets|commission)(\/|$)/;
 function BootGate({ ready, error, children }: { ready: boolean; error: string | null; children: React.ReactNode }) {
   const { locale } = useI18n();
+  const pathname = usePathname();
+  // รอให้ประกอบหน้าเสร็จก่อน (หลัง hydrate) — ไม่งั้นรอบแรกยังเห็นค่าเริ่มต้นของ session (ไม่มีผู้ใช้) แล้วถูกพาไปหน้าขาย
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  if (!ready && mounted && NO_BOOT_WAIT.test(pathname ?? "")) ready = true;
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
   return (
     <>

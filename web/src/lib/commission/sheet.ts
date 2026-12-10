@@ -22,7 +22,29 @@ export type CommissionCtx = {
   branches: CBranch[]; branchesOutside?: CBranch[]; people: CPerson[]; existing: CExisting[];
   /** ผู้ใช้ดูต้นทุนแบรนด์นี้ได้ไหม (กำไรขั้นต้น) */
   costOk?: (brand: string | null) => boolean;
+  /** รหัสแผนที่มีในระบบแต่อยู่นอกแบรนด์ที่เห็น — ใช้ซ้ำไม่ได้ */
+  codesOutside?: string[];
+  /** สาขา → แบรนด์ที่ขาย (branch_brands · ร้านหลายแบรนด์) — ใช้ขยาย “<แบรนด์> ทุกสาขา” */
+  branchBrands?: Record<string, string[]>;
 };
+/** ช่องสาขา: “ทุกสาขา” (= ว่าง) · “<แบรนด์> ทุกสาขา” = ทุกสาขาที่ขายแบรนด์นั้น (เฉพาะสาขาที่ผู้ใช้เห็น) · นอกนั้น = รหัส/ชื่อสาขา */
+export const ALL_BRANCH_TOKENS = ["ทุกสาขา", "all branches", "全部门店"];
+export const brandBranchToken = (brand: string, lang: "th" | "en" | "zh" = "th") => (lang === "en" ? `${brand} (all branches)` : lang === "zh" ? `${brand} 全部门店` : `${brand} ทุกสาขา`);
+export function parseBrandBranchToken(s: string): string | null {
+  const m = /^(.+?)\s*(?:ทุกสาขา|\(all branches\)|all branches|全部门店)$/i.exec(s.trim()) ?? /^ทุกสาขา\s*(?:ของ\s*)?(.+)$/i.exec(s.trim());
+  return m ? m[1].trim() || null : null;
+}
+/** แถวตัวอย่าง (ปุ่ม “ดูตัวอย่างที่กรอกแล้ว”) — รหัสขึ้นต้นนี้นำไปใช้ไม่ได้ */
+export const EXAMPLE_PREFIX = "EXAMPLE-";
+/** รหัสแผนใหม่ที่แนะนำ: แบรนด์ (A–Z 0–9) + ปีเดือน ค.ศ. 2 หลัก เช่น 70MAI-2612 · ชนกับที่มี → -2, -3, … */
+export function suggestPlanCode(brand: string, ymd: string, taken: Set<string>): string {
+  const base = `${brand.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "PLAN"}-${ymd.slice(2, 4)}${ymd.slice(5, 7)}`;
+  if (!taken.has(base.toUpperCase())) return base;
+  for (let i = 2; i < 100; i++) if (!taken.has(`${base}-${i}`.toUpperCase())) return `${base}-${i}`;
+  return `${base}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+}
+/** สาขาที่เห็นของแบรนด์ (แบรนด์หลักของสาขา หรือขายแบรนด์นั้นผ่าน branch_brands) */
+export const branchesOfBrand = (ctx: Pick<CommissionCtx, "branches" | "branchBrands">, brandId: string) => ctx.branches.filter((b) => b.brand_id === brandId || (ctx.branchBrands?.[b.id] ?? []).includes(brandId));
 export type CFix = { label: T3; sheet: string; set: Record<string, Cell | null> };
 export type CIssue = { sheet: string; cell: string; r: number; col: string | null; level: "error" | "warn" | "info"; code: string; msg: T3; fixes?: CFix[]; /** รหัสแผนของแถว (ถ้ารู้) */ plan?: string };
 export type CPlanOut = Plan & { expect_version: number | null; row: number; existing: CExisting | null };
@@ -64,6 +86,8 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
   const peopleByKey = new Map(ctx.people.map((p) => [p.key, p]));
   const peopleByName = new Map<string, CPerson[]>(); for (const p of ctx.people) { const k = low(p.name); peopleByName.set(k, [...(peopleByName.get(k) ?? []), p]); for (const part of p.name.split("·")) { const kk = low(part); if (kk && kk !== k) peopleByName.set(kk, [...(peopleByName.get(kk) ?? []), p]); } }
   const existingBy = new Map(ctx.existing.map((e) => [e.code.toUpperCase(), e]));
+  /** รหัสที่มีในระบบแต่อยู่นอกแบรนด์ที่ผู้ใช้เห็น (ไม่บอกรายละเอียด — กันชนรหัส) */
+  const outsideCodes = new Set((ctx.codesOutside ?? []).map((c) => c.toUpperCase()));
 
   /** ช่องบุคคล → [{k,n}] (ผูกแล้ว) · ข้อความ → หาจากชื่อ (ตรงคนเดียว = ผูกให้ · ไม่ใช่ = เตือน) */
   const persons = (which: "P" | "T" | "S", x: TplRecord, k: string, many: boolean, required: boolean, what: T3): Person[] => {
@@ -84,9 +108,18 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
   };
   const branchIds = (which: "P" | "T" | "S", x: TplRecord, k: string): string[] => {
     const out: string[] = [];
-    for (const nm of splitList(x.rec[k])) {
+    const list = splitList(x.rec[k]);
+    if (list.some((nm) => ALL_BRANCH_TOKENS.includes(low(nm)))) return []; // “ทุกสาขา” = ไม่จำกัดสาขา
+    for (const nm of list) {
       const hit = brBy.get(low(nm));
       if (hit) { out.push(hit.id); continue; }
+      const bt = parseBrandBranchToken(nm);
+      const bb = bt ? brandBy.get(low(bt)) ?? outBrand.get(low(bt)) ?? null : null;
+      if (bb) {
+        const ids = branchesOfBrand(ctx, bb.id).map((y) => y.id);
+        if (!ids.length) push(which, x.r, k, "error", "brand_no_branches", L3(`“${nm}”: ไม่มีสาขาของแบรนด์ ${bb.name} ที่คุณดูแล`, `“${nm}”: no ${bb.name} branches in your scope`, `“${nm}”：您范围内没有 ${bb.name} 门店`));
+        out.push(...ids); continue;
+      }
       push(which, x.r, k, "error", brOut.has(low(nm)) ? "branch_outside" : "branch_unknown", brOut.has(low(nm)) ? L3(`สาขา “${nm}” อยู่นอกสาขาที่คุณดูแล`, `Branch “${nm}” is outside your branches`, `门店“${nm}”不在您的范围内`) : L3(`ไม่พบสาขา “${nm}”`, `Branch “${nm}” not found`, `未找到门店“${nm}”`));
     }
     return [...new Set(out)];
@@ -104,6 +137,8 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
   // ════════ ① แผน ════════
   const plans: CPlanOut[] = [];
   const codeSeen = new Map<string, number>();
+  /** ช่วยกรอก (ไม่เก็บในแผน): คิดค่าคอมจาก + ค่าคอม % ทั้งแบรนด์ */
+  const meta = new Map<string, { basis: string | null; rate: number | null; row: number }>();
   for (const x of recP) {
     const code = String(x.rec.code ?? "").trim();
     tagPlan = code || null;
@@ -111,6 +146,7 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
     const cu = code.toUpperCase();
     if (codeSeen.has(cu)) { push("P", x.r, "code", "error", "code_dup", L3(`รหัสแผนซ้ำกับแถว ${codeSeen.get(cu)! + 1}`, `Duplicate plan code (row ${codeSeen.get(cu)! + 1})`, `计划代码重复`)); continue; }
     codeSeen.set(cu, x.r);
+    if (cu.startsWith(EXAMPLE_PREFIX)) push("P", x.r, "code", "error", "example_row", L3("แถวตัวอย่าง — ดูวิธีกรอกแล้วลบ (ปุ่ม “ลบแถวตัวอย่าง”) หรือเปลี่ยนรหัสก่อนนำไปใช้", "Example row — remove it (“Remove examples”) or change the code before applying", "示例行 — 应用前请删除或改代码"));
     const name = String(x.rec.name ?? "").trim();
     if (name && (name.length < 2 || name.length > 160)) push("P", x.r, "name", "error", "name_len", L3("ชื่อแผนต้องยาว 2–160 ตัวอักษร", "Plan name must be 2–160 characters", "计划名称需 2–160 字符"));
     // แบรนด์
@@ -144,7 +180,11 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
     const ver = typeof x.rec.ver === "number" ? x.rec.ver : null;
     if (ex && ver != null && ver !== ex.version) push("P", x.r, "code", "error", "version_conflict", L3(`แผนนี้ในระบบเป็นรุ่น ${ex.version} แล้ว (ชีตเปิดจากรุ่น ${ver}) — มีคนนำไปใช้ก่อน เปิดชีตใหม่จากหน้าค่าคอมแล้วแก้อีกครั้ง`, `The system has v${ex.version} (sheet based on v${ver}) — reopen from the commission page`, `系统已是 v${ex.version}`));
     else if (ex && ver == null) push("P", x.r, "code", "info", "update_existing", L3(`รหัสนี้มีในระบบแล้ว (รุ่น ${ex.version} · ${ex.name}) — นำไปใช้ = สร้างรุ่น ${ex.version + 1}`, `Code exists (v${ex.version} · ${ex.name}) — applying creates v${ex.version + 1}`, `代码已存在 — 将创建 v${ex.version + 1}`));
-    if (ex && ex.brand_id && brand && ex.brand_id !== brand.id) push("P", x.r, "brand", "warn", "brand_changed", L3("เปลี่ยนแบรนด์ของแผนเดิม — ตรวจว่าไม่ได้พิมพ์รหัสแผนผิด", "Changing the brand of an existing plan — check the code", "更改了已有计划的品牌"));
+    // รหัสแผน: ไม่มีในระบบ = แผนใหม่ · มีแล้ว = แก้แผนเดิม (รุ่นใหม่) — แบรนด์ต้องตรงกับแผนเดิม (กันพิมพ์รหัสชนแผนแบรนด์อื่น)
+    if (!ex && outsideCodes.has(cu)) push("P", x.r, "code", "error", "code_taken", L3(`รหัส ${code} ถูกใช้แล้วโดยแผนที่คุณไม่มีสิทธิ์ — ใช้รหัสอื่น (กด “+ แผนใหม่”)`, `Code ${code} is used by a plan outside your access — use another code`, `代码已被使用`));
+    if (!ex && !outsideCodes.has(cu)) push("P", x.r, "code", "info", "new_plan", L3(`รหัสใหม่ — นำไปใช้ = สร้างแผนใหม่ “${code}” (อยากแก้แผนเดิม กดช่องรหัสแล้วเลือกแผนจากรายการ)`, `New code — applying creates plan “${code}” (to edit an existing plan, pick it from the code list)`, `新代码 — 应用后创建新计划`));
+    if (ex && ex.brand_id && brand && ex.brand_id !== brand.id) push("P", x.r, "brand", "error", "brand_changed", L3(`รหัส ${code} เป็นแผนของแบรนด์อื่นอยู่แล้ว — ใช้รหัสใหม่ (กด “+ แผนใหม่” ในช่องรหัส) หรือเลือกแบรนด์เดิม`, `Code ${code} already belongs to another brand's plan — use a new code (“+ New plan”) or keep its brand`, `代码 ${code} 已属于其他品牌的计划`));
+    meta.set(code.toUpperCase(), { basis: typeof x.rec.basis === "string" ? x.rec.basis : null, rate: typeof x.rec.rate === "number" ? x.rec.rate : null, row: x.r });
     plans.push({
       code, name, brand_id: brand?.id ?? null, period_type: period, starts_at: start ? `${start}T00:00:00+07:00` : "", ends_at: end ? `${addDay(end)}T00:00:00+07:00` : "",
       status, owner_key: owner?.k || null, owner_name: owner?.n ?? "", approvers: approvers.filter((p) => p.k || p.n), branch_ids: brs, include_legacy: x.rec.legacy !== false,
@@ -154,20 +194,28 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
   const planBy = new Map(plans.map((p) => [p.code.toUpperCase(), p]));
 
   // ════════ ② เป้าและขั้น ════════
-  const lineSeen = new Map<string, number>();
+  const lineSeen = new Map<string, number>(), lineRow = new Map<string, number>();
   for (const x of recT) {
     const pc = String(x.rec.plan ?? "").trim();
     const plan = planBy.get(pc.toUpperCase());
     tagPlan = plan?.code ?? (pc || null);
     if (!pc) continue;
     if (!plan) { push("T", x.r, "plan", "error", "plan_unknown", L3(`ไม่พบรหัสแผน “${pc}” ในชีต${sheetOf.P}`, `Plan code “${pc}” not in the ${sheetOf.P} sheet`, `计划表中没有“${pc}”`), nearCodes(pc).map((c) => setFix("T", x.r, "plan", c, L3(`ใช้ ${c}`, `Use ${c}`, `使用 ${c}`), cellOf("T", x, "plan")))); continue; }
-    const name = String(x.rec.line ?? "").trim();
-    if (!name) continue;
+    // แบบง่าย: ขอบเขตว่าง + มี SKU = เลือก SKU · มีหมวด = หมวด · ชื่อรายการว่าง = ตั้งจาก SKU/หมวด
+    const skuList = splitList(x.rec.skus), catTxt = String(x.rec.category ?? "").trim();
+    const scope = (x.rec.scope as PlanLine["scope"]) || (skuList.length ? "sku" : catTxt ? "category" : "brand");
+    const hasRate = typeof x.rec.rate === "number" || [1, 2, 3, 4].some((n) => x.rec[`t${n}_rate`] != null);
+    let name = String(x.rec.line ?? "").trim();
+    if (!name) {
+      if (scope === "sku" && skuList.length) name = skuList.length > 3 ? `${skuList.slice(0, 3).join(", ")} +${skuList.length - 3}` : skuList.join(", ");
+      else if (scope === "category" && catTxt) name = catTxt;
+      else if (scope === "brand" && hasRate) name = "ทั้งแบรนด์";
+      else continue;
+    }
     const lk = lineKeyOf(name);
     const dk = `${plan.code.toUpperCase()}|${lk}`;
     if (lineSeen.has(dk)) { push("T", x.r, "line", "error", "line_dup", L3(`รายการ “${name}” ซ้ำในแผนเดียวกัน (แถว ${lineSeen.get(dk)! + 1})`, `Line “${name}” duplicated in the plan`, `条目重复`)); continue; }
-    lineSeen.set(dk, x.r);
-    const scope = (x.rec.scope as PlanLine["scope"]) || "brand";
+    lineSeen.set(dk, x.r); lineRow.set(dk, x.r);
     let category_id: string | null = null; const product_ids: string[] = [];
     if (scope === "category" || (x.rec.category != null && x.rec.category !== "")) {
       const cn = String(x.rec.category ?? "").trim();
@@ -178,7 +226,7 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
       if (scope !== "category" && cn) push("T", x.r, "category", "warn", "category_ignored", L3("ใส่หมวดแต่ขอบเขตไม่ใช่ “หมวด” — ระบบไม่ใช้หมวดนี้", "Category given but scope isn't Category — ignored", "范围不是类别，类别将被忽略"));
     }
     if (scope === "sku") {
-      const list = splitList(x.rec.skus);
+      const list = skuList;
       if (!list.length) push("T", x.r, "skus", "error", "skus_required", L3("ขอบเขต “เลือก SKU” ต้องใส่ SKU อย่างน้อย 1 ตัว", "SKU scope needs at least one SKU", "SKU 范围至少需 1 个 SKU"));
       for (const s of list) {
         const p = skuBy.get(s.toUpperCase()) ?? null;
@@ -193,7 +241,9 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
     else if (metric === "margin" && !ctx.costOk) push("T", x.r, "metric", "error", "margin_no_cost", L3("วัดจากกำไรขั้นต้นต้องมีสิทธิ์ดูต้นทุน (report.cost)", "Margin targets need cost access", "按毛利需成本权限"));
     const target = typeof x.rec.target === "number" ? x.rec.target : null;
     if (target === 0) push("T", x.r, "target", "warn", "target_zero", L3("เป้าเป็น 0 — ทุกคนถึงเป้าทันที", "Target is 0 — everyone reaches it", "目标为 0"));
-    const credit = (x.rec.credit as PlanLine["credit"]) || "seller";
+    // นับยอดของ: “รวมสาขาที่เลือก” = รวมทั้งแผนเฉพาะสาขาที่เลือก (เป้าเดียว) · ตัวคิดเดิมไม่ต้องเปลี่ยน
+    const creditRaw = (x.rec.credit as string) || "seller";
+    const credit = (creditRaw === "branches" ? "plan" : creditRaw) as PlanLine["credit"];
     const tier_on = (x.rec.tier_on as PlanLine["tier_on"]) || (target ? "pct" : "abs");
     if (tier_on === "pct" && !target) push("T", x.r, "tier_on", "error", "pct_no_target", L3("ขั้นนับจาก % ของเป้า แต่ยังไม่ได้ใส่เป้า", "Tiers are % of target but no target is set", "按目标%但未设目标"));
     const pay = (x.rec.pay as PlanLine["pay"]) || "percent";
@@ -205,19 +255,26 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
       if (mn == null || rt == null) { push("T", x.r, mn == null ? `t${n}_min` : `t${n}_rate`, "error", "tier_pair", L3(`ขั้น ${n} ต้องมีทั้ง “ถึง” และ “อัตรา”`, `Tier ${n} needs both “from” and “rate”`, `第${n}档需同时填写起点和费率`)); continue; }
       tiers.push({ min: Number(mn), rate: Number(rt), n });
     }
-    if (!tiers.length) push("T", x.r, "t1_min", "error", "tier_none", L3("ต้องมีอย่างน้อย 1 ขั้น (ขั้น1 ถึง + ขั้น1 อัตรา)", "At least one tier is required", "至少需要 1 档"));
+    // แบบง่าย: ไม่กรอกขั้น → “ค่าคอม (แบบง่าย)” = ขั้นเดียวตั้งแต่ 0 (ได้ทุกบาท/ทุกชิ้น)
+    const simple = typeof x.rec.rate === "number" ? x.rec.rate : null;
+    if (!tiers.length && simple != null) tiers.push({ min: 0, rate: simple, n: 0 });
+    else if (tiers.length && simple != null) push("T", x.r, "rate", "warn", "rate_ignored", L3("กรอกขั้นแล้ว — ช่อง “ค่าคอม (แบบง่าย)” ไม่ถูกใช้ (ลบช่องใดช่องหนึ่ง)", "Tiers are filled — “Rate (simple)” is ignored (clear one of them)", "已填写档位 — 简单费率不使用"));
+    if (!tiers.length) push("T", x.r, "rate", "error", "tier_none", L3("ใส่ “ค่าคอม (แบบง่าย)” เช่น 3 (= 3% ของยอด) หรือกรอกขั้น 1 (ถึง + อัตรา)", "Enter “Rate (simple)” e.g. 3 (= 3% of sales) or fill tier 1 (from + rate)", "填写简单费率（如 3）或第 1 档"));
     for (let i = 1; i < tiers.length; i++) {
       if (tiers[i].min <= tiers[i - 1].min) push("T", x.r, `t${tiers[i].n}_min`, "error", "tier_order", L3(`ขั้น ${tiers[i].n} (${fmt(tiers[i].min)}) ต้องมากกว่าขั้น ${tiers[i - 1].n} (${fmt(tiers[i - 1].min)}) — ขั้นต้องเรียงจากน้อยไปมาก`, `Tier ${tiers[i].n} must be above tier ${tiers[i - 1].n} — tiers must ascend`, `档位须递增`));
       else if (tiers[i].rate < tiers[i - 1].rate) push("T", x.r, `t${tiers[i].n}_rate`, "warn", "tier_rate_down", L3(`ขั้น ${tiers[i].n} ได้อัตราน้อยกว่าขั้นก่อน — ขายมากขึ้นได้น้อยลง ตั้งใจหรือไม่?`, `Tier ${tiers[i].n} pays less than the tier below — intended?`, `更高档费率更低`));
     }
     for (const tt of tiers) {
-      if (pay === "percent" && tt.rate > 100) push("T", x.r, `t${tt.n}_rate`, "error", "rate_over_100", L3(`อัตรา ${fmt(tt.rate)}% เกิน 100%`, `Rate ${fmt(tt.rate)}% exceeds 100%`, `费率超过 100%`));
-      else if (pay === "percent" && tt.rate > 50) push("T", x.r, `t${tt.n}_rate`, "warn", "rate_suspicious", L3(`อัตรา ${fmt(tt.rate)}% ของยอดขาย สูงผิดปกติ — ตั้งใจหรือไม่?`, `${fmt(tt.rate)}% of sales is unusually high`, `费率异常偏高`), [setFix("T", x.r, `t${tt.n}_rate`, tt.rate / 10, L3(`แก้เป็น ${fmt(tt.rate / 10)}%`, `Use ${fmt(tt.rate / 10)}%`, `改为 ${fmt(tt.rate / 10)}%`), cellOf("T", x, `t${tt.n}_rate`))]);
-      else if (pay === "percent" && tt.rate > 0 && tt.rate < 0.1) push("T", x.r, `t${tt.n}_rate`, "warn", "rate_fraction", L3(`อัตรา ${tt.rate}% ต่ำมาก — หมายถึง ${fmt(tt.rate * 100)}% หรือไม่? (ช่องนี้ใส่เป็นเลขเปอร์เซ็นต์)`, `${tt.rate}% is tiny — did you mean ${fmt(tt.rate * 100)}%?`, `费率过低 — 是否为 ${fmt(tt.rate * 100)}%？`), [setFix("T", x.r, `t${tt.n}_rate`, Math.round(tt.rate * 10000) / 100, L3(`แก้เป็น ${fmt(tt.rate * 100)}%`, `Use ${fmt(tt.rate * 100)}%`, `改为 ${fmt(tt.rate * 100)}%`), cellOf("T", x, `t${tt.n}_rate`))]);
-      if (tier_on === "pct" && tt.min > 300) push("T", x.r, `t${tt.n}_min`, "warn", "tier_pct_high", L3(`ขั้นที่ ${fmt(tt.min)}% ของเป้า — สูงผิดปกติ (ช่องนี้คือ % ของเป้า)`, `Tier at ${fmt(tt.min)}% of target — unusually high`, `目标的 ${fmt(tt.min)}% 偏高`));
+      if (pay === "percent" && tt.rate > 100) push("T", x.r, tt.n ? `t${tt.n}_rate` : "rate", "error", "rate_over_100", L3(`อัตรา ${fmt(tt.rate)}% เกิน 100%`, `Rate ${fmt(tt.rate)}% exceeds 100%`, `费率超过 100%`));
+      else if (pay === "percent" && tt.rate > 50) push("T", x.r, tt.n ? `t${tt.n}_rate` : "rate", "warn", "rate_suspicious", L3(`อัตรา ${fmt(tt.rate)}% ของยอดขาย สูงผิดปกติ — ตั้งใจหรือไม่?`, `${fmt(tt.rate)}% of sales is unusually high`, `费率异常偏高`), [setFix("T", x.r, tt.n ? `t${tt.n}_rate` : "rate", tt.rate / 10, L3(`แก้เป็น ${fmt(tt.rate / 10)}%`, `Use ${fmt(tt.rate / 10)}%`, `改为 ${fmt(tt.rate / 10)}%`), cellOf("T", x, tt.n ? `t${tt.n}_rate` : "rate"))]);
+      else if (pay === "percent" && tt.rate > 0 && tt.rate < 0.1) push("T", x.r, tt.n ? `t${tt.n}_rate` : "rate", "warn", "rate_fraction", L3(`อัตรา ${tt.rate}% ต่ำมาก — หมายถึง ${fmt(tt.rate * 100)}% หรือไม่? (ช่องนี้ใส่เป็นเลขเปอร์เซ็นต์)`, `${tt.rate}% is tiny — did you mean ${fmt(tt.rate * 100)}%?`, `费率过低 — 是否为 ${fmt(tt.rate * 100)}%？`), [setFix("T", x.r, tt.n ? `t${tt.n}_rate` : "rate", Math.round(tt.rate * 10000) / 100, L3(`แก้เป็น ${fmt(tt.rate * 100)}%`, `Use ${fmt(tt.rate * 100)}%`, `改为 ${fmt(tt.rate * 100)}%`), cellOf("T", x, tt.n ? `t${tt.n}_rate` : "rate"))]);
+      if (tier_on === "pct" && tt.min > 300) push("T", x.r, tt.n ? `t${tt.n}_min` : "rate", "warn", "tier_pct_high", L3(`ขั้นที่ ${fmt(tt.min)}% ของเป้า — สูงผิดปกติ (ช่องนี้คือ % ของเป้า)`, `Tier at ${fmt(tt.min)}% of target — unusually high`, `目标的 ${fmt(tt.min)}% 偏高`));
     }
-    const brs = branchIds("T", x, "branches");
-    if (plan.branch_ids.length) for (const id of brs) if (!plan.branch_ids.includes(id)) { const bb = ctx.branches.find((y) => y.id === id); push("T", x.r, "branches", "warn", "branch_not_in_plan", L3(`สาขา ${bb?.code ?? id} ไม่อยู่ในสาขาของแผน`, `Branch ${bb?.code ?? id} isn't in the plan's branches`, `门店不在计划内`)); }
+    // สาขาที่นับยอด (รุ่น 2) · รุ่น 1 = “สาขา (รายการนี้)”
+    const brKey = "count_branches" in x.rec ? "count_branches" : "branches";
+    const brs = branchIds("T", x, brKey);
+    if (creditRaw === "branches" && !brs.length) push("T", x.r, brKey, "error", "count_branches_required", L3("“รวมสาขาที่เลือก” ต้องเลือกสาขาในช่อง “สาขาที่นับยอด” (เช่น 70mai ท่าพระ)", "“Selected branches combined” needs branches in “Branches counted”", "“所选门店合计”需选择门店"));
+    if (plan.branch_ids.length) for (const id of brs) if (!plan.branch_ids.includes(id)) { const bb = ctx.branches.find((y) => y.id === id); push("T", x.r, brKey, "warn", "branch_not_in_plan", L3(`สาขา ${bb?.code ?? id} ไม่อยู่ในสาขาของแผน`, `Branch ${bb?.code ?? id} isn't in the plan's branches`, `门店不在计划内`)); }
     plan.lines.push({ key: lk, name, scope, brand_id: plan.brand_id, category_id: scope === "category" ? category_id : null, product_ids: scope === "sku" ? [...new Set(product_ids)] : [], branch_ids: brs,
       metric, target, credit, tier_on, pay, tiers: tiers.map(({ min, rate }) => ({ min, rate })), min_price: typeof x.rec.min_price === "number" ? x.rec.min_price : null,
       no_discount: x.rec.no_discount === true, deduct_returns: x.rec.deduct_returns !== false, channel: (x.rec.channel as string) || "all", new_cust: x.rec.new_cust === true,
@@ -226,8 +283,23 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
   // รายการในแผนเดียวกันขอบเขตเดียวกัน → ยอดเข้ารายการแรกเท่านั้น (เจาะจงสุดชนะ · เท่ากัน = แถวบนชนะ)
   for (const p of plans) { tagPlan = p.code; for (let i = 1; i < p.lines.length; i++) for (let j = 0; j < i; j++) { const a = p.lines[i], b2 = p.lines[j];
     const same = a.scope === b2.scope && (a.scope === "brand" || (a.scope === "category" && a.category_id === b2.category_id) || (a.scope === "sku" && a.product_ids.some((x) => b2.product_ids.includes(x))));
-    if (same) { const r = recT.find((x) => String(x.rec.plan ?? "").trim().toUpperCase() === p.code.toUpperCase() && lineKeyOf(String(x.rec.line ?? "")) === a.key); push("T", r?.r ?? p.row, "scope", "warn", "line_shadowed", L3(`รายการ “${a.name}” ขอบเขตเดียวกับ “${b2.name}” ในแผนเดียวกัน — สินค้า 1 ชิ้นเข้าได้รายการเดียว (แถวบนได้ก่อน) “${a.name}” จะไม่ได้ยอด${a.scope === "sku" ? "ของ SKU ที่ซ้ำ" : ""} · แยกเป็นอีกแผนถ้าต้องการนับซ้อน`, `Line “${a.name}” has the same scope as “${b2.name}” in this plan — a sale counts in one line only (upper row wins) · use a separate plan to stack`, `条目“${a.name}”与“${b2.name}”范围相同 — 同一笔只计入一个条目`)); break; } } }
-  for (const p of plans) if (!p.lines.length && (tagPlan = p.code)) push("P", p.row, "code", "error", "plan_no_lines", L3(`แผน ${p.code} ยังไม่มีรายการในชีต${sheetOf.T}`, `Plan ${p.code} has no lines in ${sheetOf.T}`, `计划 ${p.code} 没有条目`));
+    if (same) { const rr = lineRow.get(`${p.code.toUpperCase()}|${a.key}`); push("T", rr ?? p.row, "scope", "warn", "line_shadowed", L3(`รายการ “${a.name}” ขอบเขตเดียวกับ “${b2.name}” ในแผนเดียวกัน — สินค้า 1 ชิ้นเข้าได้รายการเดียว (แถวบนได้ก่อน) “${a.name}” จะไม่ได้ยอด${a.scope === "sku" ? "ของ SKU ที่ซ้ำ" : ""} · แยกเป็นอีกแผนถ้าต้องการนับซ้อน`, `Line “${a.name}” has the same scope as “${b2.name}” in this plan — a sale counts in one line only (upper row wins) · use a separate plan to stack`, `条目“${a.name}”与“${b2.name}”范围相同 — 同一笔只计入一个条目`)); break; } } }
+  // ช่วยกรอกในชีตแผน: “คิดค่าคอมจาก” + “ค่าคอม % (ทั้งแบรนด์)”
+  for (const p of plans) {
+    const m = meta.get(p.code.toUpperCase()); if (!m) continue; tagPlan = p.code;
+    if (!p.lines.length && m.rate != null && (m.basis === "brand" || !m.basis)) {
+      if (m.rate > 100) push("P", p.row, "rate", "error", "rate_over_100", L3(`ค่าคอม ${fmt(m.rate)}% เกิน 100%`, `${fmt(m.rate)}% exceeds 100%`, `超过 100%`));
+      else if (m.rate > 50) push("P", p.row, "rate", "warn", "rate_suspicious", L3(`ค่าคอม ${fmt(m.rate)}% ของยอดขาย สูงผิดปกติ — ตั้งใจหรือไม่?`, `${fmt(m.rate)}% of sales is unusually high`, `费率异常偏高`));
+      p.lines.push({ key: lineKeyOf("ทั้งแบรนด์"), name: "ทั้งแบรนด์", scope: "brand", brand_id: p.brand_id, category_id: null, product_ids: [], branch_ids: [], metric: "sales", target: null, credit: "seller", tier_on: "abs", pay: "percent", tiers: [{ min: 0, rate: m.rate }],
+        min_price: null, no_discount: false, deduct_returns: true, channel: "all", new_cust: false, note: null });
+      continue;
+    }
+    if (m.basis === "brand" && !p.lines.length) { push("P", p.row, "rate", "error", "plan_rate_required", L3("คิดจากยอดขายทั้งแบรนด์: ใส่ “ค่าคอม % (ทั้งแบรนด์)” เช่น 1.5 — หรือเพิ่มรายการในแท็บ ‘เป้าและขั้น’", "Whole-brand sales: enter “Commission %” e.g. 1.5 — or add lines in the ‘Targets & tiers’ tab", "全品牌：填写佣金 %，或在“目标与档位”添加条目")); continue; }
+    if (m.rate != null && p.lines.length) push("P", p.row, "rate", "warn", "rate_unused", L3(`มีรายการในแท็บ ‘${sheetOf.T}’ แล้ว — ช่อง “ค่าคอม %” ของแผนไม่ถูกใช้ (ใช้ % ในแต่ละแถวของแท็บนั้น)`, `There are lines in ‘${sheetOf.T}’ — the plan's “Commission %” is not used`, `已有条目 — 计划的佣金 % 不使用`));
+    if ((m.basis === "sku" || m.basis === "category") && !p.lines.length) { push("P", p.row, "basis", "error", "plan_no_lines", L3(`ไปตั้ง${m.basis === "sku" ? "รายสินค้า" : "รายหมวด"}ที่แท็บ ‘${sheetOf.T}’ — 1 แถว = 1 ${m.basis === "sku" ? "สินค้า/กลุ่มสินค้า" : "หมวด"} ใส่ SKU แล้วใส่ “ค่าคอม (แบบง่าย)”`, `Set ${m.basis === "sku" ? "per-product" : "per-category"} rates in the ‘${sheetOf.T}’ tab — 1 row = 1 ${m.basis === "sku" ? "product/group" : "category"}, enter SKUs and a simple rate`, `请在“${sheetOf.T}”分页设置 — 每行一个商品/组`)); continue; }
+    if ((m.basis === "sku" || m.basis === "category") && p.lines.some((l) => l.scope !== m.basis)) push("P", p.row, "basis", "warn", "basis_mismatch", L3(`“คิดค่าคอมจาก” = ${m.basis === "sku" ? "รายสินค้า" : "รายหมวด"} แต่ในแท็บ ‘${sheetOf.T}’ มีรายการขอบเขตอื่นด้วย — ระบบคิดตามแท็บเป้าและขั้น`, `“Based on” says ${m.basis} but ‘${sheetOf.T}’ has other scopes — the Targets tab is what counts`, `依据与条目范围不一致`));
+  }
+  for (const p of plans) if (!p.lines.length && !issues.some((i) => i.code === "plan_no_lines" && i.plan === p.code) && (tagPlan = p.code)) push("P", p.row, "code", "error", "plan_no_lines", L3(`แผน ${p.code} ยังไม่มีรายการในชีต${sheetOf.T}`, `Plan ${p.code} has no lines in ${sheetOf.T}`, `计划 ${p.code} 没有条目`));
 
   // ════════ ③ ส่วนแบ่ง ════════
   const splitRows = new Map<string, { r: number; s: Split }[]>();
@@ -322,18 +394,23 @@ export function applicablePlans(a: CAnalysis): CPlanOut[] {
 }
 
 /** แผน → แถวของ 3 ชีต (สร้างชีตจากแผนในระบบ · ค่าตามคีย์คอลัมน์ · enum เป็นค่าระบบ) */
-export function planToRows(plans: (Plan & { version?: number })[], names: { brand: (id: string | null) => string; category: (id: string | null) => string; sku: (id: string) => string; branch: (id: string) => string }) {
+export function planToRows(plans: (Plan & { version?: number })[], names: { brand: (id: string | null) => string; category: (id: string | null) => string; sku: (id: string) => string; branch: (id: string) => string; product?: (id: string) => string }) {
   const P: Record<string, unknown>[] = [], T: Record<string, unknown>[] = [], S: Record<string, unknown>[] = [];
   const ymd = (iso: string, endExclusive = false) => { if (!iso) return null; const d = new Date(Date.parse(iso) + 7 * 3600_000 - (endExclusive ? 1 : 0)); return d.toISOString().slice(0, 10); };
   for (const p of plans) {
-    P.push({ code: p.code, name: p.name, brand: names.brand(p.brand_id), period: p.period_type, start: ymd(p.starts_at), end: ymd(p.ends_at, true), status: p.status,
+    // คิดค่าคอมจาก (ช่วยอ่าน · ไม่เก็บในแผน): ทุกรายการขอบเขตเดียวกัน = ขอบเขตนั้น
+    const scopes = [...new Set(p.lines.map((l) => l.scope))];
+    P.push({ code: p.code, name: p.name, brand: names.brand(p.brand_id), basis: scopes.length === 1 ? scopes[0] : null, period: p.period_type, start: ymd(p.starts_at), end: ymd(p.ends_at, true), status: p.status,
       owner: p.owner_name ? (p.owner_key ? [{ k: p.owner_key, n: p.owner_name }] : p.owner_name) : null, approvers: p.approvers.length ? p.approvers.filter((a) => a.k).map((a) => ({ k: a.k, n: a.n })) : null,
       branches: p.branch_ids.map(names.branch).join(", ") || null, legacy: p.include_legacy, note: p.note ?? null, ver: p.version ?? null });
     for (const l of p.lines) {
       const row: Record<string, unknown> = { plan: p.code, line: l.name, scope: l.scope, category: l.category_id ? names.category(l.category_id) : null, skus: l.product_ids.map(names.sku).join(", ") || null,
-        metric: l.metric, target: l.target, credit: l.credit, tier_on: l.tier_on, pay: l.pay, min_price: l.min_price, no_discount: l.no_discount || null, deduct_returns: l.deduct_returns ? null : false,
-        channel: l.channel === "all" ? null : l.channel, new_cust: l.new_cust || null, branches: l.branch_ids.map(names.branch).join(", ") || null, note: l.note ?? null };
-      l.tiers.slice(0, 4).forEach((t, i) => { row[`t${i + 1}_min`] = t.min; row[`t${i + 1}_rate`] = t.rate; });
+        names: names.product && l.product_ids.length ? l.product_ids.map(names.product).join(", ") : null,
+        metric: l.metric, target: l.target, credit: l.credit === "plan" && l.branch_ids.length ? "branches" : l.credit, tier_on: l.tier_on, pay: l.pay, min_price: l.min_price, no_discount: l.no_discount || null, deduct_returns: l.deduct_returns ? null : false,
+        channel: l.channel === "all" ? null : l.channel, new_cust: l.new_cust || null, branches: l.branch_ids.map(names.branch).join(", ") || null, count_branches: l.branch_ids.map(names.branch).join(", ") || null, note: l.note ?? null };
+      // ขั้นเดียวเริ่มที่ 0 ไม่มีเป้า = แบบง่าย (ช่อง “ค่าคอม (แบบง่าย)”) · นอกนั้นเขียนเป็นขั้น
+      if (l.tiers.length === 1 && l.tiers[0].min === 0 && l.target == null) row.rate = l.tiers[0].rate;
+      else l.tiers.slice(0, 4).forEach((t, i) => { row[`t${i + 1}_min`] = t.min; row[`t${i + 1}_rate`] = t.rate; });
       T.push(row);
     }
     for (const s of p.splits) S.push({ plan: p.code, line: s.line ? p.lines.find((l) => l.key === s.line)?.name ?? s.line : null, role: s.role, person: s.person ? (s.person.k ? [s.person] : s.person.n) : null, share: s.share, value: s.value, stake: s.stake ?? null, note: s.note ?? null });

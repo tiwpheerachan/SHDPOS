@@ -293,3 +293,8 @@ body {
 :root[data-theme="dark"] .cnt-seg-ind { box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 0 0 1px rgb(var(--c-line)); }
 .cnt-underline { transition: left .28s cubic-bezier(.22,1,.36,1), width .28s cubic-bezier(.22,1,.36,1); }
 @media (prefers-reduced-motion: reduce) { .cnt-seg-ind, .cnt-underline { transition: none !important; } }
+
+/* ตารางค่าคอม: ตรึงคอลัมน์ปุ่ม (เจาะดู · ตั้งค่าคอม) ไว้ขวาสุด เห็นตลอดแม้เลื่อนแนวนอน */
+.cl-pin-last tr > :last-child { position: sticky; right: 0; z-index: 2; background: rgb(var(--c-surface)); box-shadow: -8px 0 10px -8px rgb(0 0 0 / 0.18); }
+.cl-pin-last thead tr > :last-child { background: #132436; z-index: 11; }
+.cl-pin-last tbody tr:hover > :last-child { background: rgb(var(--c-surface-2)); }

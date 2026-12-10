@@ -641,10 +641,10 @@ export const SALES: GuideTopic[] = [
     id: "report-finance",
     group: "report",
     title: ["หน้าการเงิน: เงินเข้ามาทางไหน", "Finance: where money comes from", "财务：钱从哪里来"],
-    summary: ["ยอดรับชำระแยกวิธีรับเงิน ธนาคาร สาขา ช่องทาง เทียบช่วงก่อน + AI สรุป + รายการที่ต้องตรวจ", "Collections by method, bank, branch and channel vs previous period + AI summary + items to review", "按收款方式、银行、门店、渠道的收款对比上期 + AI 摘要 + 待核查项"],
+    summary: ["ยอดรับชำระแยกวิธีรับเงิน ธนาคาร สาขา ช่องทาง เทียบช่วงก่อน + AI สรุป + ตารางคอลัมน์ละเอียด (รายวัน/รายการรับเงิน/ค่าธรรมเนียมบัตร) + รายการที่ต้องตรวจ", "Collections by method, bank, branch and channel vs previous period + AI summary + detailed column tables (daily / ledger / card fees) + items to review", "按收款方式、银行、门店、渠道的收款对比上期 + AI 摘要 + 详细列表（每日/收款明细/刷卡手续费）+ 待核查项"],
     pages: ["/admin/finance"],
     start: "/admin/finance",
-    minutes: 3,
+    minutes: 4,
     perm: "finance.view",
     steps: [
       {
@@ -687,6 +687,24 @@ export const SALES: GuideTopic[] = [
         title: ["รายสาขา", "By branch", "按门店"],
         body: ["ยอดรับชำระแต่ละสาขาแยกตามวิธีรับเงิน กดหัวคอลัมน์เพื่อเรียง กดแถวเพื่อเจาะดูบิล มีปุ่ม Excel ส่งออก", "Each branch's collections by method. Click headers to sort, rows to drill into bills; Excel export included.", "各门店按收款方式的收款，点击表头排序、点击行下钻单据，可导出 Excel。"],
         tip: ["เรียงตามคอลัมน์เงินสดหรือโอน เพื่อหาสาขาที่สัดส่วนต่างจากสาขาอื่นมาก", "Sort by the cash or transfer column to find branches unlike the rest.", "按现金或转账列排序，找出比例与其他门店差异大的门店。"],
+      },
+      {
+        target: "fin-view-switch",
+        title: ["สลับเป็นตาราง", "Switch to Tables", "切换到表格"],
+        body: ["กด “ตาราง” เพื่อดูตัวเลขแบบคอลัมน์ละเอียด (ตัวเลขชุดเดียวกับภาพรวม รวมแล้วเท่าการ์ดด้านบนเสมอ) · กด “ภาพรวม” เพื่อกลับมาที่การ์ดและกราฟ", "Click “Tables” for detailed column tables (same numbers as the overview — totals always match the cards above). “Overview” brings back the cards and charts.", "点击「表格」查看详细列表（与概览同一组数字，合计始终等于上方卡片）；点击「概览」返回卡片与图表。"],
+        tip: ["มุมมองที่บันทึก (ปุ่ม “มุมมอง”) จำได้ว่าเปิดตารางแท็บไหนไว้ — ลิงก์ ?fv=table&ft=ledger เปิดรายการรับเงินได้ตรง", "Saved views remember the table tab — the link ?fv=table&ft=ledger opens the payment ledger directly.", "保存的视图会记住表格标签 — 链接 ?fv=table&ft=ledger 直接打开收款明细。"],
+      },
+      {
+        target: "fin-table-tabs",
+        title: ["ตาราง 6 แบบ", "Six tables", "六种表格"],
+        body: ["รายวัน (วัน × สาขา: ส่วนลด คืนเงิน ทุกวิธีรับเงิน VAT ค่าธรรมเนียม เงินสดนับจริงตอนปิดกะ) · รายสาขา · รายช่องทาง · รายวิธีรับเงิน (มีสัดส่วน เทียบช่วงก่อน Δ และเส้นแนวโน้ม) · รายการรับเงิน · ค่าธรรมเนียมบัตร", "Daily (day × branch: discounts, returns, every method, VAT, fees, cash counted at shift close) · by branch · by channel · by method (share, Δ vs compared period, trend line) · payment ledger · card fees.", "每日（日 × 门店：折扣、退款、各收款方式、税、手续费、交班实点现金）· 按门店 · 按渠道 · 按方式（占比、对比期 Δ、趋势线）· 收款明细 · 刷卡手续费。"],
+        tip: ["กดหัวคอลัมน์เพื่อเรียง/กรอง/ซ่อน · แต่ละแท็บสลับ ตาราง ↔ กราฟ และส่งออก Excel หรือเปิดใน Excel ของแอปได้", "Click a header to sort/filter/hide · each tab toggles Table ↔ Chart and exports to Excel or opens in app Excel.", "点击表头可排序/筛选/隐藏 · 每个标签可切换 表格 ↔ 图表，并可导出 Excel 或在应用 Excel 中打开。"],
+      },
+      {
+        target: "fin-tables",
+        title: ["กดตัวเลขเพื่อดูรายการ", "Click a number to see payments", "点击数字查看明细"],
+        body: ["กดตัวเลขในช่อง (เช่น บัตรของสาขา A วันที่ 5) → ไปแท็บรายการรับเงินที่กรองเฉพาะช่องนั้น · กดเลขบิล = ดูที่มาของบิล · กดทั้งแถว = เจาะที่มาแบบหลายชั้น", "Click a cell number (e.g. Branch A's card on the 5th) → jumps to the ledger filtered to that cell · click a bill no. to trace it · click a row to drill down.", "点击单元格数字（如 A 店 5 日刷卡）→ 跳到仅含该格的收款明细 · 点击单号查看来源 · 点击整行多层下钻。"],
+        tip: ["ค่าธรรมเนียม “ประมาณ” = คิดจากอัตรา MDR ที่ตั้งไว้ · “?” = ยังไม่มีอัตรา (ไม่ใช่ 0) · เลข TID มาสก์ เห็นเต็มเฉพาะผู้จัดการ EDC", "“est.” fees come from the MDR rates you set · “?” = no rate yet (not 0) · TIDs are masked, full only for EDC managers.", "「估」手续费按已设 MDR 费率计算 · 「?」= 尚无费率（非 0）· TID 已遮蔽，仅 EDC 管理员可见全号。"],
       },
       {
         target: "fin-review",

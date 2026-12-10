@@ -2159,6 +2159,28 @@ export const BANK: QuizBank = {
 
   "report-finance": [
     Q(
+      ["ในมุมมอง “ตาราง” ของหน้าการเงิน กดตัวเลขในช่อง (เช่น ยอดบัตรของสาขาหนึ่งในวันหนึ่ง) จะเกิดอะไรขึ้น", "In the Finance “Tables” view, what happens when you click a cell number (e.g. one branch's card total on one day)?", "在财务页「表格」视图中点击单元格数字（如某门店某日的刷卡合计）会怎样？"],
+      [
+        ["ไปแท็บรายการรับเงินที่กรองเฉพาะการชำระของช่องนั้น", "It opens the payment ledger filtered to just that cell's payments", "跳到只含该格收款的收款明细"],
+        ["แก้ไขตัวเลขในช่องได้ทันที", "You can edit the number directly", "可直接修改数字"],
+        ["ลบรายการนั้นออกจากรายงาน", "It removes the row from the report", "从报表中删除该行"],
+        ["ส่งอีเมลหาสาขา", "It emails the branch", "给门店发邮件"],
+      ],
+      0,
+      ["ทุกตัวเลขในตารางกดดูที่มาได้ — ตัวเลขในช่องพาไปรายการรับเงินที่กรองตามวัน/สาขา/วิธีรับเงินของช่องนั้น ข้อมูลจริงแก้จากตารางนี้ไม่ได้", "Every number is drillable — a cell takes you to the ledger filtered by that day/branch/method. Real data can't be edited here.", "每个数字都可下钻 — 单元格会跳到按该日/门店/方式筛选的收款明细；此处无法修改真实数据。"],
+    ),
+    Q(
+      ["ตารางค่าธรรมเนียมบัตรขึ้น “?” ในช่องค่าธรรมเนียม หมายความว่าอะไร", "The card-fee table shows “?” for a fee. What does it mean?", "刷卡手续费表显示「?」表示什么？"],
+      [
+        ["ค่าธรรมเนียมเป็น 0 บาท", "The fee is 0 baht", "手续费为 0"],
+        ["ยังไม่ได้ตั้งอัตรา MDR ของธนาคาร/บริการนั้น จึงยังไม่ทราบค่าธรรมเนียม (ไม่ใช่ 0)", "No MDR rate is set for that bank/service yet, so the fee is unknown (not 0)", "该银行/服务尚未设置 MDR 费率，手续费未知（非 0）"],
+        ["ธนาคารปฏิเสธรายการ", "The bank declined the payment", "银行拒绝了交易"],
+        ["บิลถูกยกเลิก", "The bill was voided", "账单已作废"],
+      ],
+      1,
+      ["ค่าธรรมเนียมใช้ที่บิล POS บันทึกจริงก่อน ไม่มีจึงประมาณจากอัตรา MDR ที่มีผล ณ วันขาย (ป้าย “ประมาณ”) ถ้ายังไม่มีอัตราจะขึ้น “?” — ตั้งอัตราได้ที่หน้ารับชำระ", "Fees use what POS bills recorded first, else an estimate from the MDR rate effective that day (“est.”). With no rate it shows “?” — set rates in Payments.", "手续费优先取 POS 实记，否则按当日有效 MDR 费率估算（标「估」）；无费率显示「?」— 在收款页设置费率。"],
+    ),
+    Q(
       ["ยอด \"รับชำระ\" ในหน้าการเงินคืออะไร", "What is \"payments received\" on the Finance page?", "财务页的「收款」金额是什么？"],
       [
         ["ยอดที่ลูกค้าจ่ายตามบิล ยังไม่ใช่เงินเข้าบัญชีจริง", "What customers paid per bills — not yet confirmed bank deposits", "按账单客户支付的金额，并非银行实际到账"],

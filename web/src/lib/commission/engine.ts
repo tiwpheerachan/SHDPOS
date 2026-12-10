@@ -183,6 +183,13 @@ export function computePlan(plan: Plan, facts: Facts, ctx: EngineCtx): PlanResul
   return { code: plan.code, lines, payouts: final, byPerson: [...byP.values()].sort((a, z) => z.amount - a.amount), total, sales: r2(lines.reduce((a, l) => a + l.sales, 0)), unassigned: r2(unassignedAll), warnings };
 }
 
+/** คาดการณ์สิ้นรอบ: ยอดถึงวันนี้ × (วันทั้งรอบ / วันที่ผ่านไป) แล้วคิดขั้นใหม่ (ใช้ทั้งหน้ารายละเอียดแผนและหน้ารวมรายแบรนด์) */
+export function projectFacts(f: Facts, factor: number): Facts {
+  if (!(factor > 1)) return f;
+  return { rows: f.rows.map((r) => ({ ...r, units: r.units * factor, sales: r.sales * factor, bills: Math.round(r.bills * factor), margin: r.margin == null ? null : r.margin * factor, legacy: r.legacy * factor })),
+    billsBranch: new Map([...f.billsBranch].map(([k, v]) => [k, Math.round(v * factor)])), billsLine: new Map([...f.billsLine].map(([k, v]) => [k, Math.round(v * factor)])) };
+}
+
 // ── ช่วงเวลา (เวลาไทย) ─────────────────────────────────────
 const pad = (n: number) => String(n).padStart(2, "0");
 /** YYYY-MM-DD → ISO เที่ยงคืนเวลาไทย */

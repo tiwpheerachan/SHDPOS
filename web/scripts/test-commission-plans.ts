@@ -14,8 +14,8 @@ import { uuid_ossp } from "@electric-sql/pglite/contrib/uuid_ossp";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { fuzzystrmatch } from "@electric-sql/pglite/contrib/fuzzystrmatch";
 import { computePlan, factLinesOf, legacyRulesToPlan, parseFacts, pickTier, type Facts, type Plan, type PlanLine, type Staff } from "../src/lib/commission/engine";
-import { analyzeCommission, applicablePlans, planToRows, type CommissionCtx } from "../src/lib/commission/sheet";
-import { newBinding, templateById, templateGuard, templatePartSheets, templateSheetWithRows, validateAgainstTemplate } from "../src/lib/sheets/templates";
+import { analyzeCommission, applicablePlans, planToRows, suggestPlanCode, type CommissionCtx } from "../src/lib/commission/sheet";
+import { colExample, newBinding, resolveTemplate, roHintOf, templateById, templateGuard, templatePartSheets, templateSheetWithRows, templateTypeDefs, TEMPLATES, validateAgainstTemplate } from "../src/lib/sheets/templates";
 import type { Workbook } from "../src/lib/sheets/model";
 
 let fails = 0, passes = 0;
@@ -402,6 +402,201 @@ async function attributionRealTests() {
     const perPerson = res.byPerson.every((x) => Math.abs(at.filter((a) => a.person === x.person).reduce((s2, a) => s2 + a.amount, 0) - x.amount) < 0.005);
     ok(Math.abs(sum - res.total) < 0.005 && perPerson, `${p.code}: ค่าคอมแบ่งลงบรรทัดรวม ฿${sum.toLocaleString()} = ผลแผน ฿${res.total.toLocaleString()} · รายคนตรงทุกคน (${res.byPerson.length} คน)`);
   }
+  // แผนตัวอย่าง → ชีตรุ่น 2 (คอลัมน์ใหม่) → แผน: เนื้อหาเท่าเดิม และคิดได้เท่าเดิมทุกบาท
+  {
+    const { commissionCtx } = await import("../src/lib/server/commission");
+    const sa = String(process.env.NEXT_PUBLIC_SUPERADMIN_EMAILS ?? "").split(",")[0].trim();
+    const w = { email: sa, authz: { allowed: true, isSuperadmin: true, employee_id: null, role: "hq", data_scope: "company", branch_ids: [], brand_ids: [], max_discount_percent: 100, permission_overrides: {} } } as never;
+    const t = templateById("commission")!;
+    const ids = [...new Set(plans.flatMap((p) => p.lines.flatMap((l) => l.product_ids)))];
+    const [bn, pn, brn] = await Promise.all([sb.from("brands").select("id,name"), sb.from("products").select("id,sku,name_th").in("id", ids), sb.from("branches").select("id,code")]);
+    const B = new Map((bn.data ?? []).map((x) => [x.id, x.name])), PS = new Map((pn.data ?? []).map((x) => [x.id, x.sku])), PN = new Map((pn.data ?? []).map((x) => [x.id, x.name_th])), BR = new Map((brn.data ?? []).map((x) => [x.id, x.code]));
+    const rows = planToRows(plans.map((p) => ({ ...p, version: undefined })), { brand: (id) => (id ? B.get(id) ?? "" : ""), category: () => "", sku: (id) => PS.get(id) ?? id, branch: (id) => BR.get(id) ?? id, product: (id) => PN.get(id) ?? "" });
+    const sh = templateSheetWithRows(t, rows.P, "th").sheet;
+    const wb = { sheets: [sh, ...templatePartSheets(t, { targets: rows.T, splits: rows.S }, "th")] } as unknown as Workbook;
+    const b = newBinding(t, sh.name);
+    const ctx = await commissionCtx(sb, w, { wb, t, b });
+    const back = applicablePlans(analyzeCommission(wb, t, b, ctx));
+    const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, (x as Record<string, unknown>)[k]])) : x));
+    const strip = (p: Plan) => stable({ n: p.name, b: p.brand_id, s: Date.parse(p.starts_at), st: p.status, l: p.lines.map((l) => ({ ...l, note: l.note ?? null })), sp: p.splits.map((x) => ({ ...x, stake: x.stake ?? null, note: x.note ?? null })), br: p.branch_ids, lg: p.include_legacy });
+    for (const p of plans) {
+      const q = back.find((x) => x.code === p.code);
+      const same = !!q && strip(q) === strip(p) && Date.parse(q.ends_at) === Date.parse(p.ends_at);
+      const win = { from: p.starts_at, to: new Date(Math.min(Date.now(), Date.parse(p.ends_at))).toISOString() };
+      let eq = false;
+      if (q) { const f = await factsFor(sb, [{ plan: p as Plan, window: win }]); eq = JSON.stringify(computePlan(p, f, { staff: pe.staff, ...nm })) === JSON.stringify(computePlan(q, f, { staff: pe.staff, ...nm })); }
+      ok(same && eq, `${p.code}: ชีตรุ่นใหม่ (คิดค่าคอมจาก/ค่าคอมแบบง่าย/ชื่อสินค้า) → แผนเดิมทุกช่อง · คิดค่าคอมได้เท่าเดิมทุกบาท`, same ? undefined : { a: strip(p).slice(0, 400), b: q ? strip(q).slice(0, 400) : null });
+    }
+  }
+}
+
+function simpleSheetTests() {
+  console.log("⑨ ชีตแบบง่าย: คิดค่าคอมจาก · ค่าคอมแบบง่ายรายสินค้า · สาขาตามแบรนด์ · คำอธิบายช่องระบบเติมให้");
+  const t = templateById("commission")!;
+  ok(t.version === 2 && t.columns.some((c) => c.key === "basis") && t.parts![0].columns.some((c) => c.key === "rate") && t.parts![0].columns.some((c) => c.key === "names"), "แม่แบบรุ่น 2: แผนมี “คิดค่าคอมจาก/ค่าคอม %” · เป้าและขั้นมี “ชื่อสินค้า/ค่าคอม (แบบง่าย)”");
+  const v1 = resolveTemplate({ id: "commission", sheet: "แผน" })!;
+  ok(!v1.columns.some((c) => c.key === "basis") && !v1.parts![0].columns.some((c) => c.key === "rate") && v1.parts![0].columns[3].key === "category", "ไฟล์รุ่น 1 (ไม่มี v) ยังใช้คอลัมน์เดิมทุกชีต — ไฟล์ตัวอย่างไม่พัง");
+  // คำอธิบายช่องระบบเติมให้: ทุกแม่แบบ ทุกชีต ทุกรุ่น ต้องมีของตัวเอง
+  const allCols = TEMPLATES.flatMap((x) => [...x.columns, ...(x.legacyCols ?? []), ...(x.parts ?? []).flatMap((p) => [...p.columns, ...(p.legacyCols ?? [])])]);
+  const miss = allCols.filter((c) => c.info && !roHintOf(c));
+  ok(!miss.length, `ช่องระบบเติมให้ ${allCols.filter((c) => c.info).length} ช่อง มีคำอธิบายของตัวเองครบ (เช่น รุ่นในระบบ = “${roHintOf(t.columns.find((c) => c.key === "ver")!)?.th.slice(0, 40)}…”)`, miss.map((c) => c.key));
+  ok(templateTypeDefs(t)[t.columns.findIndex((c) => c.key === "ver")]?.hint?.includes("เวอร์ชัน") === true && !templateTypeDefs(t)[t.columns.findIndex((c) => c.key === "ver")]?.hint?.includes("SKU"), "กดช่อง “รุ่นในระบบ” ขึ้นคำอธิบายของช่องนี้ (ไม่ใช่ข้อความชื่อสินค้า)");
+  const ctx: CommissionCtx = {
+    today: "2026-12-09", brands: [{ id: "BR1", name: "Anker" }, { id: "BR3", name: "Soundcore" }], brandsOutside: [], categories: [{ id: "C1", name: "หูฟัง" }],
+    products: [{ id: "P1", sku: "A3959H11", name_th: "R50i", brand_id: "BR1", category_id: "C1" }, { id: "P2", sku: "D1202H21", name_th: "R60i", brand_id: "BR1", category_id: "C1" }],
+    branches: [{ id: "S1", code: "ANK1", name: "Anker 1", brand_id: "BR1" }, { id: "S2", code: "ANK2", name: "Anker 2", brand_id: "BR1" }, { id: "S3", code: "MIX1", name: "Mix", brand_id: null }, { id: "S4", code: "SC1", name: "SC", brand_id: "BR3" }],
+    branchBrands: { S3: ["BR1", "BR3"] }, people: [{ key: "o@x", name: "O", branches: [], role: "manager", active: true }], existing: [], costOk: () => false,
+  };
+  const build = (P: Record<string, unknown>[], T: Record<string, unknown>[] = [], S: Record<string, unknown>[] = []) => { const sh = templateSheetWithRows(t, P, "th").sheet; const wb = { sheets: [sh, ...templatePartSheets(t, { targets: T, splits: S }, "th")] } as unknown as Workbook; return analyzeCommission(wb, t, newBinding(t, sh.name), ctx); };
+  const base = { name: "Anker ธ.ค.", brand: "Anker", period: "monthly", start: "2026-12-01", status: "draft", owner: [{ k: "o@x", n: "O" }] };
+  // ① ยอดขายทั้งแบรนด์ + % ในชีตแผน (ไม่มีแถวในเป้าและขั้น) → สร้างรายการทั้งแบรนด์ให้
+  let a = build([{ code: "A1", ...base, basis: "brand", rate: 1.5 }]);
+  let p = applicablePlans(a)[0];
+  ok(p && p.lines.length === 1 && p.lines[0].scope === "brand" && p.lines[0].pay === "percent" && p.lines[0].tiers[0].min === 0 && p.lines[0].tiers[0].rate === 1.5 && !a.issues.some((i) => i.level === "error"), "คิดจากยอดขายทั้งแบรนด์ 1.5% → รายการ “ทั้งแบรนด์” 1.5% ของทุกบาท (ไม่ต้องกรอกแท็บเป้าและขั้น)", a.issues);
+  a = build([{ code: "A1", ...base, basis: "brand" }]);
+  ok(a.issues.some((i) => i.code === "plan_rate_required") && !applicablePlans(a).length, "ยอดขายทั้งแบรนด์แต่ไม่ใส่ % และไม่มีรายการ = ข้อผิด บอกให้ใส่ %");
+  a = build([{ code: "A1", ...base, basis: "sku" }]);
+  ok(a.issues.some((i) => i.code === "plan_no_lines" && i.msg.th.includes("เป้าและขั้น") && i.msg.th.includes("1 แถว = 1")), "รายสินค้าแต่ยังไม่มีแถว = บอกให้ไปแท็บ ‘เป้าและขั้น’ (1 แถว = 1 สินค้า/กลุ่ม)");
+  // ② รายสินค้าแบบง่าย: ใส่ SKU + ค่าคอม (ไม่ใส่ชื่อรายการ/ขอบเขต/เป้า/ขั้น)
+  a = build([{ code: "A1", ...base, basis: "sku" }], [{ plan: "A1", skus: "A3959H11", rate: 3 }, { plan: "A1", skus: "D1202H21", rate: 200, pay: "per_unit" }]);
+  p = applicablePlans(a)[0];
+  ok(p && p.lines.length === 2 && p.lines.every((l) => l.scope === "sku" && l.tiers.length === 1 && l.tiers[0].min === 0 && l.target == null && l.tier_on === "abs") && p.lines[0].product_ids[0] === "P1" && p.lines[0].tiers[0].rate === 3 && p.lines[1].pay === "per_unit" && p.lines[1].tiers[0].rate === 200 && p.lines[0].name === "A3959H11",
+    "แบบง่าย: แถวละ SKU + ค่าคอม → R50i 3% ของยอด · R60i ฿200/ชิ้น (ขอบเขต/ชื่อรายการตั้งให้เอง ไม่ต้องมีเป้า/ขั้น)", { lines: p?.lines, issues: a.issues });
+  const r = computePlan(p, { rows: [{ line: "A1|a3959h11", seller: "A", branch: "S1", units: 2, sales: 2000, bills: 2, margin: null, legacy: 0 }, { line: "A1|d1202h21", seller: "A", branch: "S1", units: 3, sales: 9000, bills: 1, margin: null, legacy: 0 }], billsBranch: new Map(), billsLine: new Map() }, ectx());
+  ok(near(pay(r, "A"), 60 + 600), "คิดจริง: 2,000 × 3% = 60 · 3 ชิ้น × 200 = 600 → 660", r.payouts);
+  a = build([{ code: "A1", ...base }], [{ plan: "A1", skus: "A3959H11", rate: 3, t1_min: 0, t1_rate: 5 }]);
+  ok(a.issues.some((i) => i.code === "rate_ignored") && applicablePlans(a)[0].lines[0].tiers[0].rate === 5, "กรอกทั้งขั้นและค่าคอมแบบง่าย = ใช้ขั้น + เตือน");
+  a = build([{ code: "A1", ...base }], [{ plan: "A1", skus: "A3959H11" }]);
+  ok(a.issues.some((i) => i.code === "tier_none" && i.col === "rate"), "ไม่ใส่ค่าคอมเลย = ข้อผิดชี้ช่อง “ค่าคอม (แบบง่าย)”");
+  a = build([{ code: "A1", ...base, basis: "brand", rate: 2 }], [{ plan: "A1", skus: "A3959H11", rate: 3 }]);
+  ok(a.issues.some((i) => i.code === "rate_unused") && applicablePlans(a)[0].lines.length === 1, "มีแถวรายสินค้าแล้ว = % ทั้งแบรนด์ในชีตแผนไม่ถูกใช้ (เตือน)");
+  // ③ สาขาตามแบรนด์
+  a = build([{ code: "A1", ...base, rate: 1, branches: "Anker ทุกสาขา" }]);
+  ok(JSON.stringify(applicablePlans(a)[0]?.branch_ids.sort()) === JSON.stringify(["S1", "S2", "S3"]) && !a.issues.some((i) => i.level === "error"), "“Anker ทุกสาขา” = ทุกสาขาของ Anker ที่เห็น + ร้านรวมที่ขาย Anker (branch_brands) → S1, S2, S3", a.issues);
+  a = build([{ code: "A1", ...base, rate: 1, branches: "Anker (all branches), SC1" }]);
+  ok(applicablePlans(a)[0]?.branch_ids.length === 4, "ผสม แบรนด์ทั้งหมด + สาขาเดี่ยว (ภาษาอังกฤษก็ได้)");
+  a = build([{ code: "A1", ...base, rate: 1, branches: "ทุกสาขา" }]);
+  ok(applicablePlans(a)[0]?.branch_ids.length === 0 && !a.issues.some((i) => i.code === "branch_unknown"), "“ทุกสาขา” = ไม่จำกัดสาขา (เดิมขึ้นข้อผิดสาขาไม่พบ)");
+  // ④ ไปกลับ: แผนแบบง่าย → ชีต → แผนเดิม
+  const back = planToRows([applicablePlans(build([{ code: "A1", ...base, basis: "sku" }], [{ plan: "A1", skus: "A3959H11", rate: 3 }]))[0]], { brand: () => "Anker", category: () => "", sku: (id) => (id === "P1" ? "A3959H11" : id), branch: (id) => id, product: (id) => (id === "P1" ? "R50i" : "") });
+  ok(back.P[0].basis === "sku" && back.T[0].rate === 3 && back.T[0].t1_min === undefined && back.T[0].names === "R50i", "แผน → ชีต: ขั้นเดียวจาก 0 แสดงเป็น “ค่าคอม (แบบง่าย)” + ชื่อสินค้า + คิดค่าคอมจาก = รายสินค้า", back);
+}
+
+function branchTargetTests() {
+  console.log("⑩ เป้าตามสาขา (นับยอดของ + สาขาที่นับยอด) · รหัสแผน · ตัวอย่าง");
+  const t = templateById("commission")!;
+  const ctx: CommissionCtx = {
+    today: "2026-12-09", brands: [{ id: "B7", name: "70mai" }], brandsOutside: [], categories: [],
+    products: [{ id: "P1", sku: "70MAI-A810", name_th: "A810", brand_id: "B7", category_id: null }],
+    branches: [{ id: "TP", code: "70M-THAPHRA", name: "70mai ท่าพระ", brand_id: "B7" }, { id: "BN", code: "70M-BANGNA", name: "70mai บางนา", brand_id: "B7" }],
+    people: [{ key: "o@x", name: "O", branches: [], role: "manager", active: true }],
+    existing: [{ code: "OLD-1", version: 3, name: "เดิม", brand_id: "BX", starts_at: "2026-11-01T00:00:00+07:00", ends_at: "2026-12-01T00:00:00+07:00", status: "closed", lines: [] }], codesOutside: ["HIDDEN-1"], costOk: () => false,
+  };
+  const build = (P: Record<string, unknown>[], T: Record<string, unknown>[] = [], S: Record<string, unknown>[] = []) => { const sh = templateSheetWithRows(t, P, "th").sheet; const wb = { sheets: [sh, ...templatePartSheets(t, { targets: T, splits: S }, "th")] } as unknown as Workbook; return analyzeCommission(wb, t, newBinding(t, sh.name), ctx); };
+  const base = { name: "70mai ธ.ค.", brand: "70mai", period: "monthly", start: "2026-12-01", status: "draft", owner: [{ k: "o@x", n: "O" }] };
+  // รวมทั้งสาขา + สาขาที่นับยอด = เป้าแยกทีละสาขาที่เลือก
+  let a = build([{ code: "70MAI-2612", ...base }], [{ plan: "70MAI-2612", line: "ท่าพระ", credit: "branch", count_branches: "70M-THAPHRA", target: 300000, t1_min: 100, t1_rate: 2 }]);
+  let p = applicablePlans(a)[0];
+  ok(p && p.lines[0].credit === "branch" && JSON.stringify(p.lines[0].branch_ids) === JSON.stringify(["TP"]), "“รวมทั้งสาขา” + สาขาที่นับยอด 70mai ท่าพระ → เป้าของสาขานั้น (ยอดสาขาอื่นไม่นับ)", { lines: p?.lines, issues: a.issues });
+  const facts = { rows: [{ line: "70MAI-2612|ท่าพระ", seller: "A", branch: "TP", units: 3, sales: 310000, bills: 3, margin: null, legacy: 0 }, { line: "70MAI-2612|ท่าพระ", seller: "B", branch: "TP", units: 1, sales: 10000, bills: 1, margin: null, legacy: 0 }], billsBranch: new Map(), billsLine: new Map() } as Facts;
+  let r = computePlan(p, facts, ectx());
+  ok(near(r.total, 6400) && r.lines[0].units.length === 1 && r.lines[0].units[0].reached, "ท่าพระรวม 320,000 ≥ เป้า 300,000 → 2% = 6,400 (คนขายแบ่งตามยอด)", r);
+  // รวมสาขาที่เลือก = เป้าเดียวของหลายสาขา (เก็บเป็นรวมทั้งแผน + สาขา)
+  a = build([{ code: "70MAI-2612", ...base }], [{ plan: "70MAI-2612", line: "2 สาขา", credit: "branches", count_branches: "70mai ทุกสาขา", target: 500000, t1_min: 100, t1_rate: 1 }]);
+  p = applicablePlans(a)[0];
+  ok(p && p.lines[0].credit === "plan" && p.lines[0].branch_ids.length === 2, "“รวมสาขาที่เลือก” + 70mai ทุกสาขา → เป้าเดียวของ 2 สาขา (ตัวคิดเดิม: รวมทั้งแผน + สาขา)", p?.lines);
+  r = computePlan(p, { rows: [{ line: "70MAI-2612|2 สาขา", seller: "A", branch: "TP", units: 1, sales: 300000, bills: 1, margin: null, legacy: 0 }, { line: "70MAI-2612|2 สาขา", seller: "B", branch: "BN", units: 1, sales: 250000, bills: 1, margin: null, legacy: 0 }], billsBranch: new Map(), billsLine: new Map() }, ectx());
+  ok(near(r.total, 5500), "สองสาขารวม 550,000 ≥ 500,000 → 1% = 5,500", r.total);
+  a = build([{ code: "70MAI-2612", ...base }], [{ plan: "70MAI-2612", line: "x", credit: "branches", t1_min: 0, t1_rate: 1 }]);
+  ok(a.issues.some((i) => i.code === "count_branches_required"), "“รวมสาขาที่เลือก” แต่ไม่เลือกสาขา = ข้อผิด");
+  const rows = planToRows([p], { brand: () => "70mai", category: () => "", sku: (id) => id, branch: (id) => (id === "TP" ? "70M-THAPHRA" : "70M-BANGNA") });
+  ok(rows.T[0].credit === "branches" && String(rows.T[0].count_branches).includes("70M-THAPHRA"), "แผน → ชีต: กลับมาเป็น “รวมสาขาที่เลือก” + สาขาที่นับยอด", rows.T[0]);
+  // รหัสแผน
+  a = build([{ code: "70MAI-2612", ...base, rate: 1 }]);
+  ok(a.issues.some((i) => i.code === "new_plan" && i.level === "info"), "รหัสที่ยังไม่มี = แผนใหม่ (แจ้งเฉย ๆ)");
+  a = build([{ code: "OLD-1", ...base, rate: 1 }]);
+  ok(a.issues.some((i) => i.code === "brand_changed" && i.level === "error"), "รหัสเดิมแต่คนละแบรนด์ = ข้อผิด");
+  a = build([{ code: "HIDDEN-1", ...base, rate: 1 }]);
+  ok(a.issues.some((i) => i.code === "code_taken"), "รหัสของแผนที่ไม่มีสิทธิ์เห็น = ใช้ซ้ำไม่ได้ (ไม่บอกรายละเอียด)");
+  ok(suggestPlanCode("70mai", "2026-12-01", new Set()) === "70MAI-2612" && suggestPlanCode("70mai", "2026-12-15", new Set(["70MAI-2612"])) === "70MAI-2612-2", "แนะนำรหัสจากแบรนด์ + เดือน · ชนแล้วต่อท้าย -2");
+  a = build([{ code: "EXAMPLE-1", ...base, rate: 1 }]);
+  ok(a.issues.some((i) => i.code === "example_row" && i.level === "error") && !applicablePlans(a).some((x) => !a.issues.some((i) => i.level === "error" && i.plan === x.code)), "แถวตัวอย่าง (EXAMPLE-…) = ข้อผิด นำไปใช้ไม่ได้");
+  // ตัวอย่างค่าในช่อง: ทุกแม่แบบมี · แม่แบบค่าคอมครบทุกช่องหลัก
+  ok(TEMPLATES.every((x) => x.columns.some((c) => colExample(x, c))), `ทุกแม่แบบมีตัวอย่างค่าในช่อง (${TEMPLATES.map((x) => `${x.id} ${x.columns.filter((c) => colExample(x, c)).length}/${x.columns.length}`).join(" · ")})`);
+  const need = ["code", "name", "brand", "basis", "rate", "start", "owner", "branches"];
+  ok(need.every((k) => colExample(t, t.columns.find((c) => c.key === k)!)) && ["plan", "skus", "rate", "credit", "count_branches"].every((k) => colExample(t, t.parts![0].columns.find((c) => c.key === k)!)) && colExample(t, t.parts![0].columns.find((c) => c.key === "count_branches")!) === "70mai ท่าพระ", "แม่แบบค่าคอม: ช่องหลักทุกช่องมีตัวอย่าง (รหัส 70MAI-2612 · สาขาที่นับยอด 70mai ท่าพระ · ค่าคอม 3 = 3%)");
+  const sh0 = templateSheetWithRows(t, [], "th").sheet;
+  ok(String(sh0.cells["A1"]?.note ?? "").includes("ตัวอย่าง: 70MAI-2612") && Object.keys(sh0.cells).every((k) => /^[A-Z]+1$/.test(k)), "หัวคอลัมน์มีโน้ตตัวอย่าง · ตัวอย่างไม่ถูกบันทึกเป็นข้อมูล (มีแค่แถวหัว)");
+}
+
+async function exampleRowTests() {
+  console.log("⑪ แถวตัวอย่าง (ทุกแม่แบบ): ไม่ถูกตรวจ/พรีวิว/นำไปใช้ · แก้ = ข้อมูลจริง · ลบคลิกเดียว");
+  const { addTemplateExamples, withoutExamples, realizeRow } = await import("../src/lib/sheets/examples");
+  const { exampleRows } = await import("../src/lib/sheets/model");
+  const { templateRecords, templateFingerprint } = await import("../src/lib/sheets/templates");
+  for (const t of TEMPLATES) {
+    const sh = templateSheetWithRows(t, [], "th").sheet;
+    const wb0 = { sheets: [sh, ...templatePartSheets(t, {}, "th")] } as unknown as Workbook;
+    const b = newBinding(t, sh.name);
+    const wb1 = addTemplateExamples(wb0, t, b, "th");
+    const exN = wb1.sheets.reduce((a, s) => a + exampleRows(s).size, 0);
+    const v0 = validateAgainstTemplate(wb0, t, b), v1 = validateAgainstTemplate(wb1, t, b);
+    ok(exN === wb0.sheets.length && templateRecords(wb1, t, b).length === 0 && v1.issues.length === v0.issues.length && templateFingerprint(wb1, t, b) === templateFingerprint(wb0, t, b),
+      `${t.id}: ใส่ตัวอย่าง ${exN} แถว (ทุกชีต) → ตัวตรวจ/พรีวิว/นำไปใช้มองไม่เห็น (ข้อผิดเท่าเดิม ${v0.issues.length} · ลายนิ้วมือเท่าเดิม)`, { exN, issues: v1.issues.slice(0, 3) });
+    const wb2 = realizeRow(wb1, 0, t.headerRow + 1);
+    ok(templateRecords(wb2, t, b).length === 1 && exampleRows(wb2.sheets[0]).size === 0, `${t.id}: แก้ช่องในแถวตัวอย่าง → แถวนั้นเป็นข้อมูลจริง (ตัวตรวจเห็น)`);
+    ok(withoutExamples(wb1).sheets.every((s, i) => Object.keys(s.cells).length === Object.keys(wb0.sheets[i].cells).length), `${t.id}: “ลบแถวตัวอย่างทั้งหมด” = กลับเป็นชีตเดิม`);
+  }
+  // ค่าคอม: แถวตัวอย่างไม่กลายเป็นแผน
+  const t = templateById("commission")!;
+  const sh = templateSheetWithRows(t, [], "th").sheet;
+  const wb = addTemplateExamples({ sheets: [sh, ...templatePartSheets(t, {}, "th")] } as unknown as Workbook, t, newBinding(t, sh.name), "th");
+  const ctx: CommissionCtx = { today: "2026-12-09", brands: [{ id: "B7", name: "70mai" }], categories: [], products: [], branches: [], people: [], existing: [], costOk: () => false };
+  const a = analyzeCommission(wb, t, newBinding(t, sh.name), ctx);
+  ok(a.plans.length === 0 && a.issues.length === 0, "แม่แบบค่าคอม: แถวตัวอย่าง (70MAI-2612) ไม่ถูกอ่านเป็นแผน ไม่มีข้อผิด", a.issues.slice(0, 3));
+}
+
+async function overlapTests() {
+  console.log("⑫ จ่ายซ้ำ/ซ้อน: แผนซ้อน · ข้ามแบรนด์ · กฎเดิม · ส่วนแบ่งเกิน · ยอดจริงจ่ายสองทาง · ไม่มีผู้รับ");
+  const { staticOverlaps, dynamicOverlaps, ACK_KINDS } = await import("../src/lib/commission/overlaps");
+  const prod = (id: string) => ({ P1: { brand_id: "B", category_id: "C1" }, P2: { brand_id: "B", category_id: "C2" }, PX: { brand_id: "X", category_id: null } } as Record<string, { brand_id: string; category_id: string | null }>)[id];
+  const A = plan({ code: "A", status: "active", lines: [line({ key: "sku", scope: "sku", product_ids: ["P1"] })] });
+  const B = plan({ code: "B2", status: "closed", lines: [line({ key: "all", scope: "brand" })] });
+  const Cx = plan({ code: "CX", brand_id: "X", status: "active", lines: [line({ key: "x", scope: "sku", brand_id: "X", product_ids: ["P1"] })] });
+  const D = plan({ code: "D", status: "draft", lines: [line({ key: "all", scope: "brand" })] });
+  const later = plan({ code: "L", status: "active", starts_at: "2027-01-01T00:00:00+07:00", ends_at: "2027-02-01T00:00:00+07:00" });
+  const ov = staticOverlaps([A, B, Cx, D, later], [{ id: "R1", name: "กฎเดิม", scope: "sku", brand_id: null, category_id: null, product_ids: ["P1"], starts_at: "2026-01-01T00:00:00+07:00", ends_at: "2027-12-31T00:00:00+07:00", status: "active" }], prod);
+  const has = (k: string, plans: string[], lvl?: string) => ov.some((o) => o.kind === k && plans.every((p) => o.plans.includes(p)) && (!lvl || o.level === lvl));
+  ok(has("plan_overlap", ["A", "B2"], "warn"), "SKU ของแผน A อยู่ในแผนทั้งแบรนด์ B (ช่วงเดียวกัน · ใช้งานทั้งคู่) = จ่ายซ้ำ (ต้องยืนยัน)");
+  ok(has("cross_brand", ["A", "CX"], "warn"), "แผนแบรนด์ X เลือก SKU ของแบรนด์ B ที่มีแผนครอบอยู่ = จ่ายซ้ำข้ามแบรนด์");
+  ok(has("plan_overlap", ["A", "D"], "info") && !ov.some((o) => o.kind !== "legacy_overlap" && o.plans.includes("L")), "แผนร่างซ้อน = แจ้งเพื่อทราบ (ยังไม่จ่าย) · ช่วงเวลาไม่ทับ = ไม่ซ้อน");
+  ok(has("legacy_overlap", ["A"], "warn"), "กฎค่าคอมแบบเดิมยังใช้งาน + แผนครอบสินค้าเดียวกัน = คิดสองทาง");
+  const S = staticOverlaps([plan({ code: "S", lines: [line({ key: "l1", branch_ids: ["X", "X"] })], splits: [{ line: null, role: "seller", person: null, share: "pool_pct", value: 80 }, { line: null, role: "manager", person: null, share: "pool_pct", value: 30 }] })], [], prod);
+  ok(S.some((o) => o.kind === "split_over_100" && o.level === "error") && S.some((o) => o.kind === "branch_dup"), "ส่วนแบ่งรวม 110% = ข้อผิด · สาขาซ้ำในรายการ = เตือน");
+  ok(staticOverlaps([plan({ code: "M", lines: [line({ key: "a", scope: "brand" }), line({ key: "b", scope: "sku", product_ids: ["P1"] })] })], [], prod).some((o) => o.kind === "brand_plus_sku" && o.level === "info"), "ในแผนเดียว ทั้งแบรนด์ + SKU = ข้อมูล (เจาะจงสุดชนะ ไม่จ่ายซ้ำ)");
+  ok(ACK_KINDS.includes("plan_overlap") && !ACK_KINDS.includes("brand_plus_sku"), "ชนิดที่ต้องยืนยันก่อนทำต่อ: แผนซ้อน/ข้ามแบรนด์/กฎเดิม/จ่ายซ้ำจริง");
+  const attrs = [{ item: "i1", k: "A|sku", plan: "A", line: "sku", person: "p", name: "P", role: "seller", share: "pool_pct", amount: 30, unit: "u", tier: 0, rate: 3 }, { item: "i1", k: "B2|all", plan: "B2", line: "all", person: "p", name: "P", role: "seller", share: "pool_pct", amount: 10, unit: "u", tier: 0, rate: 1 },
+    { item: "i2", k: "A|sku", plan: "A", line: "sku", person: "m", name: "M", role: "seller", share: "pool_pct", amount: 5, unit: "u", tier: 0, rate: 1 }, { item: "i2", k: "A|sku", plan: "A", line: "sku", person: "m", name: "M", role: "manager", share: "pool_pct", amount: 2, unit: "u", tier: 0, rate: 1 }];
+  const dy = dynamicOverlaps(attrs, new Map([["A", { code: "A", lines: [], payouts: [], byPerson: [{ person: "lark:x", name: "x", amount: 4, sales: 1 }], total: 0, sales: 0, unassigned: 12.5, warnings: [] }]]), () => "B");
+  ok(dy.some((o) => o.kind === "double_pay" && o.amount === 10) && dy.some((o) => o.kind === "same_person_two_lines" && o.amount === 7) && dy.some((o) => o.kind === "unassigned" && o.amount === 12.5) && dy.some((o) => o.kind === "lark_unmapped"),
+    "ยอดจริง: บรรทัดเดียวได้จาก 2 แผน → จ่ายเกิน ฿10 · คนเดียวเป็นทั้งคนขาย+ผู้จัดการ ฿7 · ไม่มีผู้รับ ฿12.5 · คนขาย Lark", dy);
+}
+
+async function overlapRealTests() {
+  console.log("⑬ ระบบจริง (อ่านอย่างเดียว): ตรวจจ่ายซ้ำก่อนนำไปใช้ — แผนตัวอย่างไม่ซ้อน · สำเนาสมมติ = ต้องยืนยัน + ประเมินเงินซ้ำ");
+  const { createClient } = await import("@supabase/supabase-js");
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  const { overlapCheck } = await import("../src/lib/server/commission-overlaps");
+  const { currentPlans } = await import("../src/lib/server/commission");
+  const ex = (await currentPlans(sb, null)).filter((p) => p.code.startsWith("EX-"));
+  const same = await overlapCheck(sb, ex, null);
+  ok(!same.needAck.length, `แผนตัวอย่าง (รุ่นใหม่ของตัวเอง) ไม่ซ้อนกับอะไร → นำไปใช้ได้ไม่ต้องยืนยัน (${same.all.map((o) => o.kind).join(", ") || "ไม่มี"})`, same.needAck);
+  const anker = ex.find((p) => p.code === "EX-ANKER-2612")!;
+  const copy = { ...anker, code: "ZZ-TEST-COPY", status: "active" as const };
+  const t0 = Date.now();
+  const r = await overlapCheck(sb, [copy], null);
+  const o = r.needAck.find((x) => x.kind === "plan_overlap" && x.plans.includes("EX-ANKER-2612"));
+  ok(!!o && (o.amount ?? 0) > 0, `สำเนาสมมติของแผน Anker (ไม่บันทึก) = ซ้อนกับ EX-ANKER-2612 ต้องยืนยัน · ประเมินจ่ายซ้ำรอบเต็มล่าสุด ฿${(o?.amount ?? 0).toLocaleString()} (${((Date.now() - t0) / 1000).toFixed(1)}s)`, r.needAck);
 }
 
 function menuTests() {
@@ -446,9 +641,13 @@ function menuTests() {
   menuTests();
   await engineTests();
   sheetTests();
+  simpleSheetTests();
+  branchTargetTests();
+  await exampleRowTests();
+  await overlapTests();
   await dbTests();
   await attributionTests();
-  if (!process.argv.includes("--no-real")) { await realTests(); await aclTests(); await attributionRealTests(); }
+  if (!process.argv.includes("--no-real")) { await realTests(); await aclTests(); await attributionRealTests(); await overlapRealTests(); }
   console.log(`\n${fails ? "✕" : "✓"} ${passes} ผ่าน · ${fails} ไม่ผ่าน`);
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

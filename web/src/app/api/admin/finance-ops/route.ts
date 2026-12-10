@@ -1,5 +1,5 @@
 // /api/admin/finance-ops?from=ISO&to=ISO — งานบัญชีประกอบหน้าการเงิน (เฉพาะสาขาที่เห็นได้ ∩ สิทธิ์การเงินรายแบรนด์)
-//   ใบกำกับภาษี/ใบลดหนี้ที่ออก · คำขอใบกำกับค้าง · สถานะปิดงวด · เงินสดขาด/เกินรายกะ + เงินเข้า-ออกลิ้นชัก · ทะเบียน EDC / อัตรา MDR ตั้งแล้วหรือยัง
+//   ใบกำกับภาษี/ใบลดหนี้ที่ออก · คำขอใบกำกับค้าง · สถานะปิดงวด · เงินสดขาด/เกินรายกะ (+ รวมราย สาขา×วัน shift_days) + เงินเข้า-ออกลิ้นชัก · ทะเบียน EDC / อัตรา MDR ตั้งแล้วหรือยัง
 import { NextRequest, NextResponse } from "next/server";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
@@ -57,6 +57,13 @@ export async function GET(req: NextRequest) {
         variance: closed.reduce((s, r) => s + Number(r.cash_variance || 0), 0),
         short: closed.filter((s) => Number(s.cash_variance || 0) < -0.009).map((s) => ({ branch_id: s.branch_id, shift_no: s.shift_no, variance: Number(s.cash_variance), closed_at: s.closed_at })),
         over: closed.filter((s) => Number(s.cash_variance || 0) > 0.009).length },
+      // ตารางรับเงินรายวัน: เงินสดที่นับจริงตอนปิดกะ เทียบที่ระบบคาด — รวมราย สาขา × วันเปิดกะ (เวลาไทย)
+      shift_days: Object.values(closed.reduce((m: Record<string, { branch_id: string; day: string; n: number; expected: number; counted: number; variance: number }>, r) => {
+        const day = new Date(+new Date(r.opened_at as string) + 7 * 3600_000).toISOString().slice(0, 10), k = `${r.branch_id}|${day}`;
+        const x = (m[k] ??= { branch_id: r.branch_id as string, day, n: 0, expected: 0, counted: 0, variance: 0 });
+        x.n++; x.expected += Number(r.expected_cash || 0); x.counted += Number(r.counted_cash || 0); x.variance += Number(r.cash_variance || 0);
+        return m;
+      }, {})),
       cash_moves: (moves.data ?? []).filter(ok).reduce((m: Record<string, number>, r) => { m[r.type] = (m[r.type] ?? 0) + Number(r.amount || 0); return m; }, {}),
       edc_terminals: (edc.data ?? []).filter((r) => scope === null || (r.branch_id && scope.includes(r.branch_id))).length,
       mdr_rates: mdr.count ?? 0,

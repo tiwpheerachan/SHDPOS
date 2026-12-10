@@ -35,7 +35,7 @@ async function getHandler(req: NextRequest) {
   const allowed = aclBranches(acl) ?? (await visibleBranchIds(authz));
   const showCost = hasPerm(profile.email, authz, "report.cost");
   const own = authz.data_scope === "own" ? authz.employee_id ?? null : null;
-  try { return reply(await loadSalesData(sb, { from, to, allowed, showCost, own, legacy: req.nextUrl.searchParams.get("legacy") !== "0", acl, costAcl, custAcl, hidden: authz.isSuperadmin ? [] : authz.field_access?.sales ?? [], financeDetail: finance })); }
+  try { return reply(await loadSalesData(sb, { from, to, allowed, showCost, own, legacy: req.nextUrl.searchParams.get("legacy") !== "0", acl, costAcl, custAcl, hidden: authz.isSuperadmin ? [] : authz.field_access?.sales ?? [], financeDetail: finance, edcFull: finance && hasPerm(profile.email, authz, "edc.manage") })); }
   catch (e) { return reply({ error: e instanceof Error ? e.message : "อ่านข้อมูลไม่สำเร็จ" }, 503); }
 }
 

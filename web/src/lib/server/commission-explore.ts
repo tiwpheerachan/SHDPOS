@@ -10,7 +10,7 @@ import { attributePlan, parseFactLines, type Attr, type FactLine } from "@/lib/c
 import { factsFor, loadPeople, namesFor, type PlanRow, type People } from "@/lib/server/commission";
 
 export type Win = { from: string; to: string };
-type Bundle = { at: number; plans: PlanRow[]; wins: Map<string, Win>; results: Map<string, PlanResult>; lines: FactLine[]; attrs: Attr[]; people: People; products: Map<string, { sku: string; name: string; category_id: string | null }> };
+type Bundle = { at: number; facts: import("@/lib/commission/engine").Facts; plans: PlanRow[]; wins: Map<string, Win>; results: Map<string, PlanResult>; lines: FactLine[]; attrs: Attr[]; people: People; products: Map<string, { sku: string; name: string; category_id: string | null }> };
 const cache = new Map<string, Bundle>();
 
 /** ช่วงที่คิด: ช่วงแผน ∩ [from, to) · ไม่เกินตอนนี้ */
@@ -52,7 +52,7 @@ export async function exploreBundle(sb: SupabaseClient, plans: PlanRow[], range:
     const r = await sb.from("products").select("id,sku,name_th,category_id").in("id", pids.slice(i, i + 300));
     for (const x of r.data ?? []) products.set(String(x.id), { sku: String(x.sku), name: String(x.name_th ?? ""), category_id: (x.category_id as string | null) ?? null });
   }
-  const b: Bundle = { at: Date.now(), plans, wins, results, lines, attrs, people, products };
+  const b: Bundle = { at: Date.now(), facts, plans, wins, results, lines, attrs, people, products };
   cache.set(key, b);
   if (cache.size > 30) cache.delete(cache.keys().next().value as string);
   return b;

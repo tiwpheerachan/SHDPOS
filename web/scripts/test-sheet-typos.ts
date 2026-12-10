@@ -45,7 +45,7 @@ const EN2TH: Record<string, string> = Object.fromEntries([..."abcdefghijklmnopqr
 
   // ─────────── ③ ชนิดช่องทุกคอลัมน์ + ตัวอ่าน ───────────
   console.log("③ ชนิดช่องของทุกคอลัมน์ · ตัวอ่านค่าที่พิมพ์");
-  for (const t of TEMPLATES) { const d = templateTypeDefs(t, "th"); ok(t.columns.every((c, i) => !!d[i] || ["serial", "note"].includes(c.key)), `${t.id}: ทุกคอลัมน์มีชนิดช่อง (ยกเว้นข้อความอิสระ SN/หมายเหตุ) — ${t.columns.map((c, i) => `${c.key}:${d[i]?.t ?? "text"}${d[i]?.src ? `/${d[i]!.src}` : ""}`).join(" ")}`); }
+  for (const t of TEMPLATES) { const d = templateTypeDefs(t, "th"); ok(t.columns.every((c, i) => !!d[i] || ["serial", "note"].includes(c.key) || (t.id === "commission" && ["code", "name"].includes(c.key))), `${t.id}: ทุกคอลัมน์มีชนิดช่อง (ยกเว้นข้อความอิสระ SN/หมายเหตุ · รหัส/ชื่อแผนค่าคอม) — ${t.columns.map((c, i) => `${c.key}:${d[i]?.t ?? "text"}${d[i]?.src ? `/${d[i]!.src}` : ""}`).join(" ")}`); }
   const pd = templateTypeDefs(templateById("price")!, "th");
   ok(pd[0].t === "product" && pd[0].fill === 1 && pd[1].t === "info" && pd[6].t === "date" && pd[6].be === true && pd[8].src === "branch" && pd[8].many && pd[9].src === "price_type" && pd[10].src === "promo" && pd[10].free && pd[11].t === "select" && pd[11].lock && pd[5].t === "pricedisc" && pd[4].t === "money" && pd[4].max === 10_000_000, "ราคา: SKU=ตัวเลือกสินค้า(เติมชื่อ) · ชื่อ=อ่านอย่างเดียว · วันที่ พ.ศ. · สาขาหลายค่า · ประเภท/ชื่อโปรจากระบบ · ปัดเศษล็อก · ราคา/ส่วนลด · เงินมีเพดาน");
   const dt = (s: string) => { const r = parseTyped({ t: "date", be: true }, s); return "cell" in r && r.cell ? dateFromSerial(r.cell.v as number).toISOString().slice(0, 10) : null; };

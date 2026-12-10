@@ -8,7 +8,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, X, Check, Calendar, Clock, Che
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, Modal } from "@/components/ui";
 import { dateFromSerial, serialFromDate, type ChartDef, type ColKind, type SelectOpt, type TypeDef } from "@/lib/sheets/model";
-import { OPT_COLORS, optStyle } from "@/lib/sheets/typed";
+import { OPT_COLORS, optStyle, parseTyped } from "@/lib/sheets/typed";
 import { editDist } from "@/lib/sheets/template-lint";
 
 const inputCls = "h-8 w-full rounded-lg border border-line bg-surface px-2 text-[12.5px]";
@@ -22,31 +22,72 @@ export function Pop({ x, y, w = 280, onClose, children, guide }: { x: number; y:
   return <><div className="fixed inset-0 z-[90]" onMouseDown={onClose} /><div data-guide={guide} role="dialog" style={{ left, top, width: w }} className="fixed z-[91] rounded-xl border border-line bg-surface shadow-pop p-2 text-[12.5px]" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>{children}</div></>;
 }
 
-/** ปฏิทิน (ค่าเป็นเลขลำดับวันแบบ Excel) · be = แสดงปี พ.ศ. */
-export function DatePicker({ x, y, value, withTime, be, onPick, onClose }: { x: number; y: number; value: number | null; withTime?: boolean; be?: boolean; onPick: (v: number | null) => void; onClose: () => void }) {
+/** ISO/ข้อความวันที่ (เช่น "2026-12-01" ที่อยู่ในไฟล์เก่า) → serial — ใช้เปิดปฏิทินที่วันเดิม + แสดงผลแบบ วว/ดด/ปปปป */
+export function isoToSerial(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim()) : null;
+  return m ? Math.floor(serialFromDate(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])))) : null;
+}
+const WD_TH = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."], MON_S_TH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+/** ปฏิทิน (ช่องวันที่ทุกชีต): พิมพ์วันที่ได้ (31/12/2569 · 31/12/2026 · 31 ธ.ค. 69 · ISO · เลขไทย) + ตัวอย่างผล · กดชื่อเดือน/ปี → ตารางเดือน / ตารางปี (พ.ศ.) · ปุ่มลัด
+ *  PageUp/PageDown = เดือน · Shift+PageUp/PageDown = ปี · pair = วันเริ่มของแถว (ช่องวันสิ้นสุด: วันก่อนวันเริ่มกดไม่ได้ + ปุ่ม +7 วัน/+1 เดือน/สิ้นเดือนของวันเริ่ม) */
+export function DatePicker({ x, y, value, withTime, be, pair, onPick, onClose }: { x: number; y: number; value: number | null; withTime?: boolean; be?: boolean; pair?: number | null; onPick: (v: number | null) => void; onClose: () => void }) {
   const { L, locale } = useI18n();
-  const d0 = value != null && Number.isFinite(value) ? dateFromSerial(value) : new Date(Date.now() + 7 * 3600_000);
+  const showBE = !!be || locale === "th";
+  const d0 = value != null && Number.isFinite(value) ? dateFromSerial(value) : pair != null ? dateFromSerial(pair) : new Date(Date.now() + 7 * 3600_000);
   const [ym, setYm] = useState({ y: d0.getUTCFullYear(), m: d0.getUTCMonth() });
+  const [view, setView] = useState<"days" | "months" | "years">("days");
+  const [decade, setDecade] = useState(Math.floor(d0.getUTCFullYear() / 12) * 12);
+  const [txt, setTxt] = useState("");
   const [time, setTime] = useState(value != null ? `${String(d0.getUTCHours()).padStart(2, "0")}:${String(d0.getUTCMinutes()).padStart(2, "0")}` : "09:00");
   const first = new Date(Date.UTC(ym.y, ym.m, 1)).getUTCDay(), days = new Date(Date.UTC(ym.y, ym.m + 1, 0)).getUTCDate();
-  const sel = value != null ? Math.floor(value) : null, today = Math.floor(serialFromDate(new Date(Date.now() + 7 * 3600_000)));
-  const pick = (day: number) => { let s = serialFromDate(new Date(Date.UTC(ym.y, ym.m, day))); if (withTime) { const [h, mi] = time.split(":").map(Number); s += ((h || 0) * 60 + (mi || 0)) / 1440; } onPick(s); };
+  const sel = value != null ? Math.floor(value) : null, todayD = new Date(Date.now() + 7 * 3600_000), today = Math.floor(serialFromDate(todayD));
+  const ser = (y0: number, m0: number, d: number) => Math.floor(serialFromDate(new Date(Date.UTC(y0, m0, d))));
+  const withT = (s: number) => { if (!withTime) return s; const [h, mi] = time.split(":").map(Number); return s + ((h || 0) * 60 + (mi || 0)) / 1440; };
+  const pickS = (s: number) => onPick(withT(s));
   const wk = locale === "th" ? ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"] : locale === "zh" ? ["日", "一", "二", "三", "四", "五", "六"] : ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+  const monS = (m: number) => (locale === "th" ? MON_S_TH[m] : MON_EN[m].slice(0, 3));
+  const yl = (y0: number) => (showBE ? y0 + 543 : y0);
   const mv = (k: number) => setYm((p) => { const t = p.m + k; return { y: p.y + Math.floor(t / 12), m: ((t % 12) + 12) % 12 }; });
+  const long = (s: number) => { const d = dateFromSerial(s); return locale === "th" ? `${WD_TH[d.getUTCDay()]} ${d.getUTCDate()} ${MON_S_TH[d.getUTCMonth()]} ${yl(d.getUTCFullYear())}` : `${d.getUTCDate()} ${MON_EN[d.getUTCMonth()].slice(0, 3)} ${yl(d.getUTCFullYear())}`; };
+  // พิมพ์วันที่ → ตัวอ่านเดียวกับช่อง (parseTyped)
+  const typed = useMemo(() => { if (!txt.trim()) return null; const r = parseTyped({ t: "date", be }, txt); return "cell" in r && r.cell && typeof r.cell.v === "number" ? Math.floor(r.cell.v) : "bad"; }, [txt, be]);
+  const before = (s: number) => pair != null && s < Math.floor(pair);
+  const tY = todayD.getUTCFullYear(), tM = todayD.getUTCMonth();
+  const chips: [string, number][] = [
+    [L("วันนี้", "Today", "今天"), today], [L("ต้นเดือนนี้", "1st this month", "本月初"), ser(tY, tM, 1)], [L("สิ้นเดือนนี้", "End of month", "本月末"), ser(tY, tM + 1, 0)],
+    [L("ต้นเดือนหน้า", "1st next month", "下月初"), ser(tY, tM + 1, 1)], [L("สิ้นเดือนหน้า", "End next month", "下月末"), ser(tY, tM + 2, 0)],
+  ];
+  if (pair != null) { const p = dateFromSerial(pair), py = p.getUTCFullYear(), pm = p.getUTCMonth(), pd = p.getUTCDate(); chips.unshift([L("+7 วัน", "+7 days", "+7天"), Math.floor(pair) + 7], [L("+1 เดือน", "+1 month", "+1个月"), ser(py, pm + 1, pd) - 1], [L("สิ้นเดือนของวันเริ่ม", "End of start's month", "开始月末"), ser(py, pm + 1, 0)]); }
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); const k = e.key === "PageUp" ? -1 : 1; mv(e.shiftKey ? 12 * k : k); setView("days"); }
+  };
+  const yearsOpts = Array.from({ length: 21 }, (_, i) => ym.y - 10 + i);
   return (
-    <Pop x={x} y={y} w={260} onClose={onClose} guide="sheet-date-picker">
-      <div className="flex items-center justify-between mb-1">
-        <button type="button" aria-label="prev" onClick={() => mv(-1)} className="p-1 rounded hover:bg-surface2"><ChevronLeft size={14} /></button>
-        <b>{locale === "th" ? MON_TH[ym.m] : MON_EN[ym.m]} {be || locale === "th" ? ym.y + 543 : ym.y}</b>
-        <button type="button" aria-label="next" onClick={() => mv(1)} className="p-1 rounded hover:bg-surface2"><ChevronRight size={14} /></button>
+    <Pop x={x} y={y} w={292} onClose={onClose} guide="sheet-date-picker">
+      <div onKeyDown={key}>
+        <input autoFocus data-guide="sheet-date-typed" aria-label={L("พิมพ์วันที่", "Type a date", "输入日期")} value={txt} onChange={(e) => setTxt(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && typeof typed === "number" && !before(typed)) { e.preventDefault(); pickS(typed); } else if (e.key === "Escape") onClose(); else if (e.key !== "PageUp" && e.key !== "PageDown") e.stopPropagation(); }}
+          placeholder={showBE ? L("พิมพ์ เช่น 31/12/2569 · 31 ธ.ค. 69", "Type e.g. 31/12/2569", "输入如 31/12/2569") : "31/12/2026"} className={inputCls} />
+        {txt.trim() ? <p className={`mt-0.5 text-[11.5px] ${typed === "bad" || (typeof typed === "number" && before(typed)) ? "text-danger" : "text-ok"}`}>{typed === "bad" ? L("อ่านไม่ได้ — ลอง 31/12/2569", "Can't read — try 31/12/2569", "无法识别") : typeof typed === "number" ? `= ${long(typed)}${before(typed) ? L(" (ก่อนวันเริ่ม)", " (before start)", "（早于开始）") : L(" · Enter เพื่อเลือก", " · Enter to pick", " · 回车选择")}` : ""}</p> : null}
+        <div className="flex items-center gap-1 my-1">
+          <button type="button" aria-label="prev" onClick={() => (view === "years" ? setDecade((d) => d - 12) : view === "months" ? setYm((p) => ({ ...p, y: p.y - 1 })) : mv(-1))} className="p-1 rounded hover:bg-surface2"><ChevronLeft size={14} /></button>
+          <button type="button" data-guide="sheet-date-title" onClick={() => setView((v) => (v === "days" ? "months" : v === "months" ? "years" : "days"))} className="flex-1 h-7 rounded-md hover:bg-surface2 font-semibold text-[13px]">
+            {view === "years" ? `${yl(decade)} – ${yl(decade + 11)}` : view === "months" ? `${yl(ym.y)}` : `${locale === "th" ? MON_TH[ym.m] : MON_EN[ym.m]} ${yl(ym.y)}`}</button>
+          <select aria-label={L("ปี", "Year", "年")} value={ym.y} onChange={(e) => setYm((p) => ({ ...p, y: Number(e.target.value) }))} className="h-7 rounded-md border border-line bg-surface px-1 text-[12px]">
+            {yearsOpts.map((y0) => <option key={y0} value={y0}>{yl(y0)}</option>)}</select>
+          <button type="button" aria-label="next" onClick={() => (view === "years" ? setDecade((d) => d + 12) : view === "months" ? setYm((p) => ({ ...p, y: p.y + 1 })) : mv(1))} className="p-1 rounded hover:bg-surface2"><ChevronRight size={14} /></button>
+        </div>
+        {view === "months" ? <div data-guide="sheet-date-months" className="grid grid-cols-3 gap-1">{Array.from({ length: 12 }, (_, m) => <button type="button" key={m} onClick={() => { setYm((p) => ({ ...p, m })); setView("days"); }} className={`h-9 rounded-md text-[12.5px] ${m === ym.m ? "bg-brand text-white" : m === tM && ym.y === tY ? "ring-1 ring-brand text-brand" : "hover:bg-surface2"}`}>{monS(m)}</button>)}</div>
+          : view === "years" ? <div data-guide="sheet-date-years" className="grid grid-cols-3 gap-1">{Array.from({ length: 12 }, (_, i) => decade + i).map((y0) => <button type="button" key={y0} onClick={() => { setYm((p) => ({ ...p, y: y0 })); setView("months"); }} className={`h-9 rounded-md text-[12.5px] ${y0 === ym.y ? "bg-brand text-white" : y0 === tY ? "ring-1 ring-brand text-brand" : "hover:bg-surface2"}`}>{yl(y0)}{showBE ? <span className="block text-[9.5px] opacity-60 leading-none">{y0}</span> : null}</button>)}</div>
+          : <div className="grid grid-cols-7 gap-0.5 text-center">
+            {wk.map((w) => <span key={w} className="text-[10.5px] text-muted py-0.5">{w}</span>)}
+            {Array.from({ length: first }, (_, i) => <span key={`e${i}`} />)}
+            {Array.from({ length: days }, (_, i) => { const s = ser(ym.y, ym.m, i + 1); const off = before(s); return <button type="button" key={i} disabled={off} title={off ? L("ก่อนวันเริ่ม", "Before the start date", "早于开始日期") : long(s)} onClick={() => pickS(s)} className={`h-7 rounded-md text-[12px] ${s === sel ? "bg-brand text-white" : s === today ? "ring-1 ring-brand text-brand" : off ? "text-muted/40 line-through cursor-not-allowed" : pair != null && s === Math.floor(pair) ? "bg-brand/15" : "hover:bg-surface2"}`}>{i + 1}</button>; })}
+          </div>}
+        <div data-guide="sheet-date-chips" className="mt-2 flex flex-wrap gap-1">{chips.map(([lab, s]) => <button type="button" key={lab} disabled={before(s)} onClick={() => pickS(s)} title={long(s)} className="h-6 px-2 rounded-full border border-line text-[11px] hover:border-brand/50 hover:text-brand disabled:opacity-40">{lab}</button>)}</div>
+        {withTime ? <label className="mt-2 flex items-center gap-2"><Clock size={13} className="text-muted" /><input type="time" aria-label={L("เวลา", "Time", "时间")} value={time} onChange={(e) => setTime(e.target.value)} className="h-7 flex-1 rounded-md border border-line bg-surface px-1" /></label> : null}
+        <div className="mt-2 flex justify-between items-center"><Button size="sm" variant="ghost" onClick={() => onPick(null)}>{L("ล้าง", "Clear", "清除")}</Button><span className="text-[10.5px] text-muted">{L("PgUp/PgDn = เดือน · Shift = ปี", "PgUp/PgDn = month · Shift = year", "PgUp/PgDn=月 · Shift=年")}</span></div>
       </div>
-      <div className="grid grid-cols-7 gap-0.5 text-center">
-        {wk.map((w) => <span key={w} className="text-[10.5px] text-muted py-0.5">{w}</span>)}
-        {Array.from({ length: first }, (_, i) => <span key={`e${i}`} />)}
-        {Array.from({ length: days }, (_, i) => { const s = Math.floor(serialFromDate(new Date(Date.UTC(ym.y, ym.m, i + 1)))); return <button type="button" key={i} onClick={() => pick(i + 1)} className={`h-7 rounded-md text-[12px] ${s === sel ? "bg-brand text-white" : s === today ? "ring-1 ring-brand text-brand" : "hover:bg-surface2"}`}>{i + 1}</button>; })}
-      </div>
-      {withTime ? <label className="mt-2 flex items-center gap-2"><Clock size={13} className="text-muted" /><input type="time" aria-label={L("เวลา", "Time", "时间")} value={time} onChange={(e) => setTime(e.target.value)} className="h-7 flex-1 rounded-md border border-line bg-surface px-1" /></label> : null}
-      <div className="mt-2 flex justify-between"><Button size="sm" variant="ghost" onClick={() => onPick(null)}>{L("ล้าง", "Clear", "清除")}</Button><Button size="sm" variant="soft" onClick={() => { const t = new Date(Date.now() + 7 * 3600_000); setYm({ y: t.getUTCFullYear(), m: t.getUTCMonth() }); pick(t.getUTCDate()); }}>{L("วันนี้", "Today", "今天")}</Button></div>
     </Pop>
   );
 }

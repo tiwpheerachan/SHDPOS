@@ -20,7 +20,14 @@ export type CellStyle = {
 /** v = ค่า · f = สูตร · fmt = รูปแบบตัวเลขแบบเดิม (ชุดสำเร็จ) · nf = รหัสรูปแบบแบบ Excel (มีก่อน fmt) · st = รูปแบบช่อง */
 /** คนที่แท็กในช่อง (@) — k = คีย์คน (อีเมล/รหัส) · n = ชื่อที่แสดง · a = รูป */
 export type Person = { k: string; n: string; a?: string };
-export type Cell = { v: CellValue; f?: string; fmt?: NumFmt; nf?: string; st?: CellStyle; /** แท็กคน — v เก็บชื่อคั่นด้วย ", " ให้สูตร/กรอง/เรียง/ส่งออกเห็นเป็นข้อความ */ ppl?: Person[]; /** หมายเหตุ */ note?: string; /** ลิงก์ */ link?: string };
+export type Cell = { v: CellValue; f?: string; fmt?: NumFmt; nf?: string; st?: CellStyle; /** แท็กคน — v เก็บชื่อคั่นด้วย ", " ให้สูตร/กรอง/เรียง/ส่งออกเห็นเป็นข้อความ */ ppl?: Person[]; /** หมายเหตุ */ note?: string; /** ลิงก์ */ link?: string;
+  /** แถวตัวอย่าง (ปุ่ม “ดูตัวอย่างที่กรอกแล้ว”) — ตัวตรวจ/พรีวิว/นำไปใช้ข้ามทั้งแถว · แก้ช่องในแถว = กลายเป็นแถวจริง */ ex?: boolean };
+/** แถวที่เป็นตัวอย่าง (มีช่องใดในแถวติดป้ายตัวอย่าง) */
+export function exampleRows(sh: { cells: Record<string, Cell> } | undefined | null): Set<number> {
+  const out = new Set<number>();
+  for (const [k, c] of Object.entries(sh?.cells ?? {})) if (c.ex) { const m = /^[A-Z]+(\d+)$/.exec(k); if (m) out.add(Number(m[1]) - 1); }
+  return out;
+}
 /** ชนิดช่องแบบ Lark (ตั้งต่อคอลัมน์หรือช่วง) */
 export type ColKind = "person" | "date" | "time" | "datetime" | "check" | "select" | "multi" | "number" | "money" | "percent" | "url" | "rating" | "progress" | "email" | "phone"
   /** ชนิดของชีตแม่แบบ (ระบบตั้งให้): ตัวเลือกสินค้า · ตัวเลือกจากรายการของระบบ · ราคา/ส่วนลด · ระบบเติมให้ (อ่านอย่างเดียว) */
@@ -28,16 +35,16 @@ export type ColKind = "person" | "date" | "time" | "datetime" | "check" | "selec
 export const COL_KINDS: ColKind[] = ["person", "date", "time", "datetime", "check", "select", "multi", "number", "money", "percent", "url", "rating", "progress", "email", "phone", "product", "lookup", "pricedisc", "info"];
 export type SelectOpt = { v: string; c?: string };
 /** ที่มาของตัวเลือกแบบ lookup (โหลดจากระบบตอนเปิดไฟล์ — ไม่เก็บรายการในไฟล์) */
-export type LookupSrc = "branch" | "brand" | "category" | "promo" | "price_type" | "gift_group";
-export const LOOKUP_SRCS: LookupSrc[] = ["branch", "brand", "category", "promo", "price_type", "gift_group"];
+export type LookupSrc = "branch" | "brand" | "category" | "promo" | "price_type" | "gift_group" | "plan_code";
+export const LOOKUP_SRCS: LookupSrc[] = ["branch", "brand", "category", "promo", "price_type", "gift_group", "plan_code"];
 export type TypeDef = {
   t: ColKind; opts?: SelectOpt[]; be?: boolean;
   /** lookup: ที่มาของตัวเลือก · many = หลายค่า (คั่นด้วย ", ") · free = พิมพ์ค่าใหม่ได้ */
   src?: LookupSrc; many?: boolean; free?: boolean;
   /** select ที่ผูกค่าในระบบ (มีตรรกะ) — เพิ่มตัวเลือกใหม่ไม่ได้ */
   lock?: boolean;
-  /** อ่านอย่างเดียว (ระบบเติมให้) */
-  ro?: boolean;
+  /** อ่านอย่างเดียว (ระบบเติมให้) · hint = เหตุผล/วิธีแก้ของช่องนี้ (ขึ้นเมื่อกดช่อง) */
+  ro?: boolean; hint?: string;
   /** number/money: ช่วงค่า + จำนวนเต็ม */
   min?: number; max?: number; int?: boolean;
   /** product: คอลัมน์ชื่อสินค้าที่เติมให้อัตโนมัติ · pricedisc: คอลัมน์ราคาหลักที่ใช้คิดราคาหลังลด (ตัวแรกที่มีค่า) */
@@ -356,6 +363,7 @@ export function sanitizeWorkbook(raw: unknown): { wb: Workbook; cells: number; b
       }
       const note = sStr(c.note, 2000); if (note) cell.note = note;
       if (typeof c.link === "string" && /^(https?:\/\/|mailto:|tel:)/i.test(c.link.trim())) cell.link = c.link.trim().slice(0, 2000);
+      if (c.ex === true) cell.ex = true;
       if (cell.v === null && !cell.f && !cell.fmt && !cell.nf && !cell.st && !cell.note) continue;
       cells[k] = cell;
       if (++total > LIMITS.cells) throw new SheetDataError(`ข้อมูลเกิน ${LIMITS.cells.toLocaleString()} ช่อง — แบ่งเป็นหลายไฟล์`);

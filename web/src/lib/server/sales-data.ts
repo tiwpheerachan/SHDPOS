@@ -5,6 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { legacyCompact, legacyDaily } from "@/lib/server/legacy-sales";
 import { aclOk, aclBrands, type Acl } from "@/lib/sso/access";
+import { maskNo } from "@/lib/server/edc";
 
 const MAX = 100000, PAGE = 1000; // บิล POS ต่อการโหลด (ยอด Lark ไม่จำกัด) — เกินนี้แสดงคำเตือนในหน้า
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -13,7 +14,7 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
  * สิทธิ์รายแบรนด์ (lib/sso/access): acl = ยอดขายที่เห็น · costAcl = ต้นทุน/กำไรที่เห็น · custAcl = ชื่อ/เบอร์ลูกค้าที่เห็น (undefined = ตาม showCost/ไม่จำกัด)
  *   บิลหลายแบรนด์ที่เห็นได้บางส่วน → เหลือเฉพาะรายการที่เห็น และปรับยอดบิล/ส่วนลด/VAT/การชำระตามสัดส่วน (ไม่รั่วยอดแบรนด์อื่น)
  */
-export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl; hidden?: string[]; financeDetail?: boolean }) {
+export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: Date; allowed: string[] | null; showCost: boolean; own: string | null; legacy?: boolean; publicView?: boolean; acl?: Acl; costAcl?: Acl; custAcl?: Acl; hidden?: string[]; financeDetail?: boolean; edcFull?: boolean }) {
   const { from, to, allowed, own } = opts;
   const acl: Acl = opts.acl ?? null;
   const costAcl: Acl = (opts.hidden ?? []).some((k) => k === "cost" || k === "amounts") ? { pairs: [], nb: "none" } : opts.costAcl !== undefined ? opts.costAcl : opts.showCost ? null : { pairs: [], nb: "none" };
@@ -47,7 +48,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
   let truncated = false;
   for (let page = 0; ; page++) {
     let q = sb.from("orders")
-      .select("id,client_uuid,order_no,branch_id,terminal_id,shift_id,cashier_id,salesperson_id,customer_id,customer_name,customer_phone,status,channel,subtotal,discount_total,vat_amount,grand_total,paid_total,change_amount,cost_total,gross_profit,created_at,sale_occurred_at,void_reason,order_items(id,product_id,sku,name,kind,qty,unit_price,discount_amount,line_total,unit_cost,cost_total,gross_profit,salesperson_id,returned_qty,is_gift,products(brand_id)),order_payments(method,amount,acquirer_bank,reference_no,fee_amount)")
+      .select(`id,client_uuid,order_no,branch_id,terminal_id,shift_id,cashier_id,salesperson_id,customer_id,customer_name,customer_phone,status,channel,subtotal,discount_total,vat_amount,grand_total,paid_total,change_amount,cost_total,gross_profit,created_at,sale_occurred_at,void_reason,order_items(id,product_id,sku,name,kind,qty,unit_price,discount_amount,line_total,unit_cost,cost_total,gross_profit,salesperson_id,returned_qty,is_gift,products(brand_id)),order_payments(method,amount,acquirer_bank,reference_no,fee_amount${opts.financeDetail ? ",card_brand,card_last4,approval_code,installment_months,edc_terminal_id,tid,received_at" : ""})`)
       .gte("created_at", new Date(+from - 31 * 86400_000).toISOString()).lte("created_at", to.toISOString())
       .order("created_at", { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
     if (allowed !== null) q = q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
@@ -69,7 +70,10 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
       discount_amount: +i.discount_amount, line_total: +i.line_total, unit_cost: showCost ? +i.unit_cost : 0, cost_total: showCost ? +i.cost_total : 0,
       gross_profit: showCost ? +i.gross_profit : 0, serials: [], salesperson_id: i.salesperson_id, returned_qty: +(i.returned_qty ?? 0), is_gift: !!i.is_gift, brand_id: (i.products as { brand_id?: string | null } | null)?.brand_id ?? null })),
     // ธนาคาร/เลขอ้างอิง/ค่าธรรมเนียม: เฉพาะเรียกจากหน้าการเงิน (สิทธิ์การเงินแล้ว)
-    payments: (o.order_payments ?? []).map((p: Row) => (opts.financeDetail ? { method: p.method, amount: +p.amount, acquirer_bank: p.acquirer_bank ?? null, reference_no: p.reference_no ?? null, fee_amount: p.fee_amount == null ? null : +p.fee_amount } : { method: p.method, amount: +p.amount })),
+    payments: (o.order_payments ?? []).map((p: Row) => (opts.financeDetail ? { method: p.method, amount: +p.amount, acquirer_bank: p.acquirer_bank ?? null, reference_no: p.reference_no ?? null, fee_amount: p.fee_amount == null ? null : +p.fee_amount,
+      // ตารางรายการรับเงิน: ประเภทบัตร/4 ตัวท้าย/เลขอนุมัติ/เครื่อง EDC — TID เต็มเฉพาะ edc.manage (อื่น ๆ มาสก์เหมือนหน้าทะเบียน EDC)
+      card_brand: p.card_brand ?? null, card_last4: p.card_last4 ?? null, approval_code: p.approval_code ?? null, installment_months: p.installment_months ?? null,
+      edc_terminal_id: p.edc_terminal_id ?? null, tid: opts.edcFull ? p.tid ?? null : maskNo(p.tid as string | null), received_at: p.received_at ?? null } : { method: p.method, amount: +p.amount })),
   }));
   // ── บังคับสิทธิ์รายแบรนด์ทีละรายการ ──
   type It = { brand_id: string | null; line_total: number; unit_cost: number; cost_total: number; gross_profit: number };
@@ -153,7 +157,7 @@ export async function loadSalesData(sb: SupabaseClient, opts: { from: Date; to: 
       if (H.has("vat")) o.vat_amount = 0;
       if (H.has("unit_price")) for (const i of o.items) i.unit_price = 0;
       if (H.has("payment")) o.payments = o.payments.map((p: O) => ({ ...p, method: "hidden" }));
-      if (H.has("payment_ref")) o.payments = o.payments.map((p: O) => ({ ...p, acquirer_bank: null, reference_no: null }));
+      if (H.has("payment_ref")) o.payments = o.payments.map((p: O) => ({ ...p, acquirer_bank: null, reference_no: null, card_last4: null, approval_code: null, tid: null }));
       if (H.has("amounts")) {
         Object.assign(o, { subtotal: 0, discount_total: 0, vat_amount: 0, grand_total: 0, paid_total: 0, change_amount: 0, cost_total: 0, gross_profit: 0 });
         o.payments = o.payments.map((p: O) => ({ ...p, amount: 0, fee_amount: null }));

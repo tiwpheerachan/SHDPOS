@@ -31,6 +31,7 @@
 //   ทุกการย้อน = เวอร์ชันใหม่ (ไม่ลบอะไร) + audit_logs · ชนกัน (ช่องถูกแก้ต่อแล้ว) → 409 {conflicts} ให้เลือก บังคับ/ข้าม
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
+import { withCompression } from "@/lib/server/with-compression";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
@@ -173,12 +174,14 @@ async function enforceTemplate(sb: SupabaseClient, row: Row, wb: Workbook) {
 const cleanTitle = (t: unknown) => { const s = String(t ?? "").replace(/\s+/g, " ").trim().slice(0, 200); if (!s) throw new PosError("กรุณาตั้งชื่อไฟล์"); return s; };
 const publicRow = (r: Row, c: Ctx) => ({ ...r, data: undefined, deleted_at: undefined, mine: r.owner_key === c.key, access: access(c, r), shared_count: r.visibility === "people" ? (r.shared_with?.length ?? 0) + (r.shared_groups?.length ?? 0) : 0 });
 
-export async function GET(req: NextRequest) {
+export const GET = withCompression(getHandler);
+async function getHandler(req: NextRequest) {
   try {
     const sb = supabaseAdmin();
-    await loadPriceTypes(sb); // ประเภทราคาที่เพิ่มเอง (0150) → ตัวตรวจแม่แบบรู้จัก
-    const c = await ctx(req, sb);
     const sp = req.nextUrl.searchParams, kind = sp.get("kind"), id = sp.get("id");
+    // ถามขนาน: ประเภทราคา (0150) · ตัวตน/สิทธิ์ · ตัวไฟล์ (เปิดไฟล์ = ไม่รอกันเป็นทอด ๆ — สิทธิ์ยังตรวจก่อนส่งข้อมูลเสมอ)
+    const rowP = id && !kind && UUID.test(id) ? load(sb, id).then((r) => ({ r }), (e: unknown) => ({ e })) : null;
+    const [, c] = await Promise.all([loadPriceTypes(sb), ctx(req, sb)]);
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().slice(0, 80);
       if (q.length < 2) return reply({ items: [] });
@@ -300,7 +303,9 @@ export async function GET(req: NextRequest) {
       return reply({ viewers });
     }
     if (id) {
-      const row = await load(sb, id);
+      const pre = rowP ? await rowP : null;
+      if (pre && "e" in pre) throw pre.e;
+      const row = pre ? pre.r : await load(sb, id);
       if (row.deleted_at) throw new PosError("ไฟล์นี้ถูกลบแล้ว", 410);
       const acc = access(c, row);
       if (acc === "none") throw new PosError("ไม่มีสิทธิ์เปิดไฟล์นี้ — ขอให้เจ้าของแชร์ให้ก่อน", 403);

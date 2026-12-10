@@ -197,12 +197,12 @@ async function commissionRows(sb: SupabaseClient, w: Who, prefill: Record<string
   const [bn, cn, pn, brn] = await Promise.all([
     ids.b.length ? sb.from("brands").select("id,name").in("id", ids.b) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     ids.c.length ? sb.from("categories").select("id,name_th").in("id", ids.c) : Promise.resolve({ data: [] as { id: string; name_th: string }[] }),
-    ids.p.length ? sb.from("products").select("id,sku").in("id", ids.p.slice(0, 2000)) : Promise.resolve({ data: [] as { id: string; sku: string }[] }),
+    ids.p.length ? sb.from("products").select("id,sku,name_th").in("id", ids.p.slice(0, 2000)) : Promise.resolve({ data: [] as { id: string; sku: string; name_th: string }[] }),
     ids.br.length ? sb.from("branches").select("id,code").in("id", ids.br) : Promise.resolve({ data: [] as { id: string; code: string }[] }),
   ]);
   const m = <T extends { id: string }>(rows: T[] | null, k: keyof T) => new Map((rows ?? []).map((x) => [x.id, String(x[k])]));
-  const B = m(bn.data, "name"), C = m(cn.data, "name_th"), P = m(pn.data, "sku"), BR = m(brn.data, "code");
-  const r = planToRows(plans, { brand: (id) => (id ? B.get(id) ?? "" : ""), category: (id) => (id ? C.get(id) ?? "" : ""), sku: (id) => P.get(id) ?? id, branch: (id) => BR.get(id) ?? id });
+  const B = m(bn.data, "name"), C = m(cn.data, "name_th"), P = m(pn.data, "sku"), PN = m(pn.data, "name_th"), BR = m(brn.data, "code");
+  const r = planToRows(plans, { brand: (id) => (id ? B.get(id) ?? "" : ""), category: (id) => (id ? C.get(id) ?? "" : ""), sku: (id) => P.get(id) ?? id, branch: (id) => BR.get(id) ?? id, product: (id) => PN.get(id) ?? "" });
   const L = (th: string, en: string, zh: string) => (lang === "en" ? en : lang === "zh" ? zh : th);
   return { rows: r.P, parts: { targets: r.T, splits: r.S }, title: code && plans[0] ? `${L("แผนค่าคอม", "Commission plan", "佣金计划")} · ${plans[0].code} ${plans[0].name}` : L("แผนค่าคอมมิชชัน", "Commission plans", "佣金计划") };
 }
@@ -222,8 +222,9 @@ async function commissionStarter(sb: SupabaseClient, w: Who, brand: string, lang
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), start = `${today.slice(0, 8)}01`;
   const code = `${String(b.data.name).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "PLAN"}-${start.slice(2, 4)}${start.slice(5, 7)}`;
   const nm = me.data ? (String(me.data.nickname ?? "").trim() || [me.data.first_name, me.data.last_name].filter(Boolean).join(" ")) : "";
-  const P = [{ code, name: `${b.data.name} ${start.slice(0, 7)}`, brand: b.data.name, period: "monthly", start, status: "draft", owner: [{ k: w.email.toLowerCase(), n: nm || w.email }], legacy: true }];
-  const T = [{ plan: code, line: L("ทั้งแบรนด์", "Whole brand", "全品牌"), scope: "brand", metric: "sales", credit: "seller", pay: "percent", t1_min: 0, t1_rate: 1 }];
+  // แบบง่าย: คิดจากยอดขายทั้งแบรนด์ 1% (แก้ % ได้เลย) · อยากให้แต่ละสินค้าได้ต่างกัน → เปลี่ยน “คิดค่าคอมจาก” เป็นรายสินค้า แล้วเพิ่มแถวในแท็บเป้าและขั้น
+  const P = [{ code, name: `${b.data.name} ${start.slice(0, 7)}`, brand: b.data.name, basis: "brand", rate: 1, period: "monthly", start, status: "draft", owner: [{ k: w.email.toLowerCase(), n: nm || w.email }], legacy: true }];
+  const T: Record<string, unknown>[] = [];
   const S = [{ plan: code, role: "seller", share: "pool_pct", value: 100, stake: L("คนขายหน้าร้าน", "Store sellers", "门店销售") }];
   return { rows: P, parts: { targets: T, splits: S }, title: `${L("แผนค่าคอม", "Commission plan", "佣金计划")} · ${b.data.name}` };
 }

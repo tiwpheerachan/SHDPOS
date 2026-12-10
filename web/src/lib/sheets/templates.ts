@@ -5,7 +5,7 @@
 //   หลัก: แม่แบบ = ข้อมูลที่จะเข้าระบบ → ห้ามเพิ่ม/ลบ/เปลี่ยนชื่อคอลัมน์แม่แบบ, ห้ามสูตรในคอลัมน์แม่แบบ (ค่าต้องนิ่ง),
 //         เพิ่มคอลัมน์ "ช่วยคิด/หมายเหตุ" ทางขวาได้ถ้าแม่แบบอนุญาต (ระบบไม่อ่าน) · เรียง/กรอง/ค้นหา/สูตรในคอลัมน์ช่วย ใช้ได้
 // =====================================================================
-import { addr, colName, parseAddr, type Cell, type LookupSrc, type TypeDef, type Workbook } from "./model";
+import { addr, exampleRows, colName, parseAddr, type Cell, type LookupSrc, type TypeDef, type Workbook } from "./model";
 import type { Guard, Op } from "./collab-ops";
 import { parseDateCell, parsePriceValue } from "../pricing/import-parse";
 import { customPriceTypes } from "../pricing/rules";
@@ -23,6 +23,10 @@ export type TplCol = T3 & {
   opts?: TplOpt[];
   /** ระบบเติมให้ (ชื่อสินค้า/ยอดเดิม) — ผู้ใช้แก้ได้แต่ระบบไม่อ่าน · แสดงเป็นสีเทา */
   info?: boolean;
+  /** คำอธิบายเฉพาะของช่องที่ระบบเติมให้ (ขึ้นเมื่อกดช่อง) — ไม่มี = RO_HINTS ตามคีย์ */
+  ro_hint?: T3;
+  /** ตัวอย่างค่า — แสดงเป็นตัวเอียงสีเทาในแถวข้อมูลแรกที่ยังว่าง (ไม่บันทึกเป็นข้อมูล) + ในโน้ตหัวคอลัมน์ · ไม่มี = TEMPLATE_EX ตามแม่แบบ */
+  ex?: T3;
   /** ปลายทางในระบบจริง (ตาราง.คอลัมน์ / ฟิลด์ API) — แสดงในเมนูแม่แบบ/พรีวิว และใช้ในรายงานตรวจการเชื่อม */
   sys?: string;
   /** วิธีกรอก/ความหมาย (แสดงเป็น tooltip) */
@@ -69,7 +73,8 @@ export type SheetTemplate = T3 & {
   keyDupOk?: boolean;
 };
 /** ชีตแม่แบบเพิ่ม (ส่วนของแม่แบบหลายชีต) */
-export type TplPart = T3 & { key: string; columns: TplCol[]; keyCol: string; keyDupOk?: boolean; maxRows: number; rowRules?: SheetTemplate["rowRules"] };
+export type TplPart = T3 & { key: string; columns: TplCol[]; keyCol: string; keyDupOk?: boolean; maxRows: number; rowRules?: SheetTemplate["rowRules"];
+  /** คอลัมน์ของรุ่นก่อน ๆ ของชีตนี้ (คีย์เรียงตามตำแหน่ง) · คอลัมน์ที่ไม่มีในรุ่นล่าสุดอยู่ใน legacyCols */ legacy?: Record<number, string[]>; legacyCols?: TplCol[] };
 /** การผูกแม่แบบของไฟล์: id + ชีต · v = รุ่นคอลัมน์ (ไม่มี = รุ่น 1) · src = ที่มาของข้อมูลตั้งต้น (รอบนับ/แคมเปญ) ใช้ในพรีวิว */
 export type TemplateBinding = { id: string; sheet: string; v?: number; src?: { run_id?: string; campaign_id?: string } };
 export type TplIssue = { sheet: string; cell: string; col: string | null; row: number; code: string; level: "error" | "warn"; msg: T3 };
@@ -243,10 +248,52 @@ export function resolveTemplate(b: TemplateBinding | null | undefined): SheetTem
   const t = b ? templateById(b.id) : null;
   if (!t || !b) return null;
   const v = b.v ?? 1;
-  if (v >= t.version || !t.legacy?.[v]) return t;
-  const all = [...t.columns, ...(t.legacyCols ?? [])];
-  return { ...t, columns: t.legacy[v].map((k) => all.find((c) => c.key === k)).filter((c): c is TplCol => !!c) };
+  if (v >= t.version) return t;
+  const pick = (keys: string[] | undefined, cols: TplCol[], extra: TplCol[] = []) => (keys ? keys.map((k) => [...cols, ...extra].find((c) => c.key === k)).filter((c): c is TplCol => !!c) : cols);
+  // แม่แบบหลายชีต: ชีตเพิ่มก็ใช้คอลัมน์ตามรุ่นที่ไฟล์ผูกไว้ (ไฟล์เก่าไม่พังเมื่อแม่แบบเพิ่มคอลัมน์)
+  const parts = t.parts?.map((p) => (p.legacy?.[v] ? { ...p, columns: pick(p.legacy[v], p.columns, p.legacyCols) } : p));
+  if (!t.legacy?.[v] && !parts?.some((p, i) => p !== t.parts![i])) return t;
+  return { ...t, columns: t.legacy?.[v] ? pick(t.legacy[v], t.columns, t.legacyCols) : t.columns, ...(parts ? { parts } : {}) };
 }
+/** คำอธิบายของช่องที่ระบบเติมให้ (ตามคีย์) — กดช่องแล้วขึ้นข้อความนี้แทนข้อความกลาง */
+export const RO_HINTS: Record<string, T3> = {
+  name: { th: "ชื่อสินค้าเติมให้อัตโนมัติจาก SKU เพื่อให้ตรวจง่าย — เปลี่ยนสินค้าที่ช่อง SKU", en: "Product name is filled from the SKU so it's easy to check — change the product in the SKU cell", zh: "商品名称根据 SKU 自动填写，便于核对 — 请在 SKU 单元格更换商品" },
+  names: { th: "ชื่อสินค้าเติมให้อัตโนมัติจาก SKU เพื่อให้ตรวจง่าย — เลือก/ลบสินค้าที่ช่อง SKU", en: "Product names are filled from the SKUs so they're easy to check — pick/remove products in the SKU cell", zh: "商品名称根据 SKU 自动填写，便于核对 — 请在 SKU 单元格选择/移除" },
+  cur_list: { th: "ราคาหลักปัจจุบันในระบบ (ไว้เทียบ) — ระบบไม่อ่านช่องนี้ · ใส่ราคาใหม่ในช่อง ‘ราคาหลักใหม่’", en: "Current list price (for comparison) — not read · enter the new price in ‘New list price’", zh: "当前标价（对比用）— 系统不读取 · 新价格填在“新标价”" },
+  cur_now: { th: "ราคาที่หน้าร้านขายอยู่ตอนนี้ (ไว้เทียบ) — ระบบไม่อ่านช่องนี้", en: "Price selling right now (for comparison) — not read", zh: "当前售价（对比用）— 系统不读取" },
+  current: { th: "ต้นทุนปัจจุบันในระบบ (ไว้เทียบ) — ระบบไม่อ่านช่องนี้ · ใส่ต้นทุนใหม่ในคอลัมน์ถัดไป", en: "Current cost (for comparison) — not read · enter the new cost in the next column", zh: "当前成本（对比用）— 系统不读取 · 新成本填在下一列" },
+  cur_price: { th: "ราคาปัจจุบันในระบบ (ไว้เทียบ) — ระบบไม่อ่านช่องนี้ · ใส่ราคาใหม่ในช่อง ‘ราคาขายใหม่’", en: "Current price (for comparison) — not read · enter the new price in ‘New price’", zh: "当前价格（对比用）— 系统不读取" },
+  system: { th: "ยอดในระบบ ณ ตอนนับ (ไว้เทียบ) — ใส่จำนวนที่นับได้ในช่อง ‘นับได้’", en: "System quantity at count time (for comparison) — enter what you counted in ‘Counted’", zh: "盘点时系统数量（对比用）— 实盘数填在“实盘”" },
+  start: { th: "ระบบใช้วันของแคมเปญ ไม่ใช่รายแถว — แก้วันที่ที่หน้าแคมเปญ", en: "The campaign's dates are used, not per row — edit dates on the campaign page", zh: "使用活动日期而非逐行 — 请在活动页修改" },
+  end: { th: "ระบบใช้วันของแคมเปญ ไม่ใช่รายแถว — แก้วันที่ที่หน้าแคมเปญ", en: "The campaign's dates are used, not per row — edit dates on the campaign page", zh: "使用活动日期而非逐行 — 请在活动页修改" },
+  unit_condition: { th: "สภาพสินค้ามาจากคลังกลาง — ชีตนี้ไม่เขียน (แก้ที่คลังกลาง)", en: "Unit condition comes from the central catalog — this sheet doesn't write it", zh: "商品状态来自中央目录 — 本表不写入" },
+  ver: { th: "เลขเวอร์ชันของแผนในระบบ ระบบเติมหลังนำไปใช้ ไม่ต้องกรอก (ใช้กันทับงานคนอื่น)", en: "The plan's version in the system — filled after applying, leave it (prevents overwriting others)", zh: "系统中计划的版本号 — 应用后自动填写，无需填写" },
+};
+/** ตัวอย่างค่าของแม่แบบชีตเดียว (ราคา/ต้นทุน/นับ/แคมเปญ/ข้อมูลสินค้า) — แม่แบบค่าคอมใส่ ex ในคอลัมน์เอง */
+const ex3 = (th: string, en?: string, zh?: string): T3 => ({ th, en: en ?? th, zh: zh ?? en ?? th });
+export const TEMPLATE_EX: Record<string, Record<string, T3>> = {
+  price: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), new_list: ex3("1490"), special: ex3("1290 · -200 · 15%", "1290 · -200 · 15%", "1290 · -200 · 15%"), start: ex3("1/12/2569", "2026-12-01"), end: ex3("31/12/2569", "2026-12-31"), branches: ex3("ว่าง = ทุกสาขา", "blank = all branches", "留空=全部门店"), type: ex3("ราคาประจำเดือน", "Monthly price", "月度价格"), promo: ex3("โปรธันวา 2569", "December promo", "十二月促销"), rounding: ex3("ไม่ปัด", "None", "不取整") },
+  cost: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), cost: ex3("812.50") },
+  stock_count: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), counted: ex3("12"), serial: ex3("SN123, SN124"), note: ex3("กล่องบุบ 1", "1 dented box", "1 盒压损") },
+  campaign_sku: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), role: ex3("สินค้าหลัก", "Main item", "主商品"), qty: ex3("1"), gift_group: ex3("ของแถม A", "Gift A", "赠品 A"), gift_priority: ex3("1") },
+  product_bulk: { sku: ex3("D1202H21"), name: ex3("Anker soundcore R60i"), price: ex3("1490"), brand: ex3("Anker"), category: ex3("หูฟัง", "Headphones", "耳机"), track_serial: ex3("✓"), activate: ex3("✓") },
+};
+/** ตัวอย่างของคอลัมน์ (ตามภาษา) — ไม่มี = null */
+export const colExample = (t: SheetTemplate, c: TplCol, lang: keyof T3 = "th"): string | null => (c.ex ?? TEMPLATE_EX[t.id]?.[c.key])?.[lang] ?? null;
+/** ค่า (คีย์คอลัมน์ → ค่า) ของ 1 แถว → ช่องในชีต (enum เป็นป้ายภาษาของไฟล์ · คน = แท็ก · ช่องระบบเติมให้เป็นสีเทา) */
+export function templateRowCells(t: SheetTemplate, rec: Record<string, unknown>, r: number, lang: keyof T3 = "th"): Record<string, Cell> {
+  const out: Record<string, Cell> = {};
+  t.columns.forEach((c, ci) => {
+    let v = rec[c.key];
+    if (v == null || v === "") return;
+    if ((c.type === "person" || c.type === "person_list") && Array.isArray(v)) { const ppl = (v as { k: string; n: string }[]).filter((p) => p && p.k && p.n).slice(0, 20); if (ppl.length) out[addr(r, ci)] = { v: ppl.map((p) => p.n).join(", "), ppl }; return; }
+    if (c.opts) v = optLabel(c, v, lang);
+    out[addr(r, ci)] = { v: typeof v === "number" || typeof v === "boolean" ? v : String(v), ...(c.info ? { st: { fc: "#6b7280" } } : {}) };
+  });
+  return out;
+}
+/** คำอธิบายช่องที่ระบบเติมให้ของคอลัมน์ (ใช้ทั้งตัวแก้ชีตและตัวทดสอบ) */
+export const roHintOf = (c: TplCol): T3 | null => (c.info ? c.ro_hint ?? RO_HINTS[c.key] ?? null : null);
 /** binding ใหม่ของไฟล์ที่สร้างจากแม่แบบรุ่นล่าสุด */
 export const newBinding = (t: SheetTemplate, sheet: string, src?: TemplateBinding["src"]): TemplateBinding => ({ id: t.id, sheet, v: t.version, ...(src && Object.keys(src).length ? { src } : {}) });
 /** ตัวเลือกของคอลัมน์ enum ตอนนี้ (รวมประเภทราคาที่เพิ่มเองเมื่อคอลัมน์ขยายได้) */
@@ -266,14 +313,16 @@ export function templateTypeDefs(t: SheetTemplate, lang: keyof T3 = "th"): Recor
   t.columns.forEach((c, i) => {
     let d: TypeDef | null = null;
     if (c.type === "person" || c.type === "person_list") d = { t: "person" };
-    else if (c.type === "sku_list") d = { t: "product", many: true };
+    else if (c.type === "sku_list") { const n = idx("names"); d = { t: "product", many: true, ...(n >= 0 ? { fill: n } : {}) }; }
     else if (c.type === "sku") { const n = idx("name"); d = { t: "product", ...(n >= 0 ? { fill: n } : {}) }; }
     else if (c.info) {
+      const h = roHintOf(c)?.[lang];
       if (c.type === "money") d = { t: "money", ro: true };
       else if (c.type === "int" || c.type === "number") d = { t: "number", ...(c.type === "int" ? { int: true } : {}), ro: true };
       else if (c.opts) d = { t: "select", opts: (colOpts(c) ?? []).map((o) => ({ v: o[lang] })), ro: true, lock: true };
       else if (c.type === "date") d = { t: "date", ro: true, ...(lang === "th" ? { be: true } : {}) };
       else d = { t: "info" };
+      if (h) d.hint = h;
     }
     else if (c.src) d = { t: "lookup", src: c.src, ...(c.type === "branch_list" ? { many: true } : {}), ...(c.free ? { free: true } : {}) };
     else if (c.opts) d = { t: "select", opts: c.opts.map((o) => ({ v: o[lang] })), lock: true };
@@ -291,7 +340,8 @@ export function templateTypeDefs(t: SheetTemplate, lang: keyof T3 = "th"): Recor
 export function templateSheet(t: SheetTemplate, name?: string, lang: keyof T3 = "th") {
   const cells: Record<string, Cell> = {};
   t.columns.forEach((c, i) => {
-    const note = [c.info ? "" : c.required ? "*" : `(${OPT[lang]})`, c.hint?.[lang], c.sys ? `→ ${c.sys}` : ""].filter(Boolean).join(" ");
+    const exv = colExample(t, c, lang);
+    const note = [c.info ? "" : c.required ? "*" : `(${OPT[lang]})`, c.hint?.[lang] ?? roHintOf(c)?.[lang], exv ? `${({ th: "ตัวอย่าง", en: "Example", zh: "示例" } as const)[lang]}: ${exv}` : "", c.sys ? `→ ${c.sys}` : ""].filter(Boolean).join(" ");
     cells[addr(t.headerRow, i)] = { v: c[lang], st: { b: true, bg: c.info ? "#e5e7eb" : "#ede7fb" }, ...(note ? { note } : {}) };
   });
   const colTypes: Record<string, TypeDef> = templateTypeDefs(t, lang);
@@ -302,13 +352,7 @@ export function templateSheet(t: SheetTemplate, name?: string, lang: keyof T3 = 
 export function templateSheetWithRows(t: SheetTemplate, rows: Record<string, unknown>[], lang: keyof T3 = "th", name?: string) {
   const sh = templateSheet(t, name, lang);
   const max = Math.min(rows.length, t.maxRows, Math.floor(45_000 / t.columns.length));
-  for (let i = 0; i < max; i++) t.columns.forEach((c, ci) => {
-    let v = rows[i][c.key];
-    if (v == null || v === "") return;
-    if ((c.type === "person" || c.type === "person_list") && Array.isArray(v)) { const ppl = (v as { k: string; n: string }[]).filter((p) => p && p.k && p.n).slice(0, 20); if (ppl.length) sh.cells[addr(t.headerRow + 1 + i, ci)] = { v: ppl.map((p) => p.n).join(", "), ppl }; return; }
-    if (c.opts) v = optLabel(c, v, lang);
-    sh.cells[addr(t.headerRow + 1 + i, ci)] = { v: typeof v === "number" || typeof v === "boolean" ? v : String(v), ...(c.info ? { st: { fc: "#6b7280" } } : {}) };
-  });
+  for (let i = 0; i < max; i++) Object.assign(sh.cells, templateRowCells(t, rows[i], t.headerRow + 1 + i, lang));
   sh.rows = Math.max(200, max + 50);
   return { sheet: sh, rows: max, truncated: rows.length > max };
 }
@@ -387,8 +431,9 @@ export function validateAgainstTemplate(wb: Workbook, t: SheetTemplate, b: Templ
   // แถวข้อมูล
   const rows = new Map<number, Record<string, unknown>>();
   let lastRow = t.headerRow;
+  const exR = exampleRows(sh); // แถวตัวอย่าง = ไม่ตรวจ/ไม่นำไปใช้
   for (const [k, c] of Object.entries(sh.cells)) {
-    const p = parseAddr(k); if (!p || p.r <= t.headerRow || isBlank(c)) continue;
+    const p = parseAddr(k); if (!p || p.r <= t.headerRow || isBlank(c) || exR.has(p.r)) continue;
     if (p.c >= t.columns.length) { if (!t.tools.extraCols) push({ cell: k, col: null, row: p.r, code: "extra_col", level: "error", msg: L3("แม่แบบนี้ไม่อนุญาตคอลัมน์เพิ่ม", "This template doesn't allow extra columns", "此模板不允许额外列") }); continue; }
     lastRow = Math.max(lastRow, p.r);
     if (!rows.has(p.r)) rows.set(p.r, {});
@@ -484,8 +529,8 @@ export type TplRecord = { r: number; rec: Record<string, unknown>; raw: Record<s
 /** แถวข้อมูลทั้งหมดของชีตแม่แบบ (ข้ามแถวว่าง) — rec = ค่าที่ระบบจะใช้ (enum เป็นค่าระบบ · วันที่ YYYY-MM-DD) */
 export function templateRecords(wb: Workbook, t: SheetTemplate, b: TemplateBinding): TplRecord[] {
   const sh = wb.sheets.find((s) => s.name === b.sheet); if (!sh) return [];
-  const rows = new Set<number>();
-  for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c)) rows.add(p.r); }
+  const rows = new Set<number>(), exR = exampleRows(sh);
+  for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c) && !exR.has(p.r)) rows.add(p.r); }
   return [...rows].sort((a, z) => a - z).map((r) => {
     const rec: Record<string, unknown> = {}, raw: Record<string, Cell | undefined> = {}, errors: Record<string, T3> = {};
     t.columns.forEach((col, ci) => { const c = sh.cells[addr(r, ci)]; raw[col.key] = c; const v = readTplValue(col, c); if ("error" in v) errors[col.key] = v.error; else rec[col.key] = v.value; });
@@ -496,8 +541,8 @@ export function templateRecords(wb: Workbook, t: SheetTemplate, b: TemplateBindi
 export function templateFingerprint(wb: Workbook, t: SheetTemplate, b: TemplateBinding): string {
   if (t.parts?.length) return templateSheetsOf(wb, t, b).map((x) => templateFingerprint(wb, x.t, x.b)).join("+");
   const sh = wb.sheets.find((s) => s.name === b.sheet); if (!sh) return "none";
-  const parts: string[] = [];
-  for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c)) parts.push(`${k}=${c.f ? `=${c.f}` : JSON.stringify(c.v)}`); }
+  const parts: string[] = [], exR = exampleRows(sh);
+  for (const [k, c] of Object.entries(sh.cells)) { const p = parseAddr(k); if (p && p.r > t.headerRow && p.c < t.columns.length && !isBlank(c) && !exR.has(p.r)) parts.push(`${k}=${c.f ? `=${c.f}` : JSON.stringify(c.v)}`); }
   parts.sort();
   let h = 0x811c9dc5;
   const str = parts.join("|");

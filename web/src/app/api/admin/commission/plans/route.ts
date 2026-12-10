@@ -21,10 +21,12 @@ import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { costAccess } from "@/lib/server/cost-access";
 import { asWorkbook, collabCtx, loadRow, needAccess } from "@/lib/server/sheet-collab";
 import { PLAN_COLS, asPlan, canManageBrand, commissionCtx, computePlans, currentPlans, factsFor, loadPeople, namesFor } from "@/lib/server/commission";
-import { computePlan, type Facts, type Plan, type PlanResult } from "@/lib/commission/engine";
+import { computePlan, projectFacts, type Facts, type Plan, type PlanResult } from "@/lib/commission/engine";
 import { analyzeCommission, applicablePlans } from "@/lib/commission/sheet";
 import { parseBinding, resolveTemplate } from "@/lib/sheets/templates";
 import { withCompression } from "@/lib/server/with-compression";
+import { overlapCheck } from "@/lib/server/commission-overlaps";
+import { commissionBrands } from "@/lib/server/commission";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,13 +74,6 @@ function hideMargin(r: PlanResult, plan: Plan, cost: boolean): PlanResult {
   return { ...r, lines: r.lines.map((l) => { const pl = plan.lines.find((x) => x.key === l.key); const m = pl?.metric === "margin"; return { ...l, units: l.units.map((u) => ({ ...u, margin: null, ...(m ? { value: NaN, next: null, gap: null, target: null } : {}) })) }; }) };
 }
 const jsonSafe = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "number" && !Number.isFinite(v) ? null : v)));
-
-/** คาดการณ์สิ้นรอบ: ยอดถึงวันนี้ × (วันทั้งรอบ / วันที่ผ่านไป) แล้วคิดขั้นใหม่ */
-function projectFacts(f: Facts, factor: number): Facts {
-  if (!(factor > 1)) return f;
-  return { rows: f.rows.map((r) => ({ ...r, units: r.units * factor, sales: r.sales * factor, bills: Math.round(r.bills * factor), margin: r.margin == null ? null : r.margin * factor, legacy: r.legacy * factor })),
-    billsBranch: new Map([...f.billsBranch].map(([k, v]) => [k, Math.round(v * factor)])), billsLine: new Map([...f.billsLine].map(([k, v]) => [k, Math.round(v * factor)])) };
-}
 
 async function sheetAnalysis(sb: ReturnType<typeof supabaseAdmin>, req: NextRequest, u: Who, id: string, want: "view" | "edit") {
   const c = await collabCtx(req, sb);
@@ -206,7 +201,9 @@ export async function POST(req: NextRequest) {
         const { data: hashes } = ok.length ? await sb.from("pos_commission_plans").select("code,content_hash").eq("is_current", true).in("code", ok.map((p) => p.code)) : { data: [] };
         const hashOf = new Map((hashes ?? []).map((h) => [String(h.code).toUpperCase(), String(h.content_hash)]));
         const sameOf = await Promise.all(ok.map(async (p) => { const h = hashOf.get(p.code.toUpperCase()); if (!h) return false; const r = await sb.rpc("pos_commission_plan_hash", { p: payloadOf(p) }); return r.data === h; }));
-        return reply({ plans: ok.map((p, i) => ({ code: p.code, name: p.name, action: !exBy.has(p.code.toUpperCase()) ? "create" : sameOf[i] ? "same" : "update", from_version: exBy.get(p.code.toUpperCase())?.version ?? null, brand: p.brand_id ? brandName.get(p.brand_id) ?? null : null, owner: p.owner_name, lines: p.lines.length, splits: p.splits.length })),
+        // จ่ายซ้ำ/ซ้อนกับแผนอื่น/กฎเดิม — แสดงก่อน และต้องยืนยันตอนนำไปใช้
+        const ov = await overlapCheck(sb, ok, await commissionBrands(u.w));
+        return reply({ overlaps: ov.all.filter((o) => o.kind !== "brand_plus_sku"), needs_ack: ov.needAck.map((o) => o.id), plans: ok.map((p, i) => ({ code: p.code, name: p.name, action: !exBy.has(p.code.toUpperCase()) ? "create" : sameOf[i] ? "same" : "update", from_version: exBy.get(p.code.toUpperCase())?.version ?? null, brand: p.brand_id ? brandName.get(p.brand_id) ?? null : null, owner: p.owner_name, lines: p.lines.length, splits: p.splits.length })),
           errors: errors.length, warnings: warnings.length, messages: errors.slice(0, 20).map((i) => ({ level: i.level, text: `${i.sheet}!${i.cell}: ${i.msg.th}` })) });
       }
       if (errors.length) throw new PosError(`ชีตยังมีข้อผิด ${errors.length} จุด เช่น ${errors[0].sheet}!${errors[0].cell}: ${errors[0].msg.th}`, 422);
@@ -215,12 +212,29 @@ export async function POST(req: NextRequest) {
       for (const p of ok) { const ex = exBy.get(p.code.toUpperCase()); if (ex && ex.brand_id && !(await canManageBrand(u.w, ex.brand_id))) throw new PosError(`แผน ${p.code} เดิมเป็นของแบรนด์นอกสิทธิ์ของคุณ`, 403); }
       const reason = String(b.reason ?? "").trim().slice(0, 300);
       if (reason.length < 3) throw new PosError("กรุณาใส่เหตุผลของการเปลี่ยน");
+      // ตรวจจ่ายซ้ำซ้ำที่เซิร์ฟเวอร์: มีรายการที่ต้องยืนยัน แต่ไม่ได้ติ๊ก “ยืนยันว่าจ่ายซ้ำได้ตามตั้งใจ” (หรือ “ให้แผนนี้แทนที่”) = ไม่ให้นำไปใช้
+      const ovc = await overlapCheck(sb, ok, await commissionBrands(u.w));
+      const exclusive = b.exclusive === true;
+      if (ovc.needAck.length && b.ack_overlap !== true && !exclusive) return reply({ error: `มีค่าคอมที่อาจจ่ายซ้ำ ${ovc.needAck.length} จุด — ต้องยืนยันก่อนนำไปใช้`, needs_ack: true, overlaps: ovc.needAck }, 409);
       const { data, error } = await sb.rpc("pos_commission_apply", { p_actor: actor, p_actor_key: c.key, p_actor_name: c.name, p_sheet: row.id, p_sheet_version: row.version, p_plans: ok.map(payloadOf), p_reason: reason });
       if (error) throw new PosError(friendly(error.message), 409);
       const res = data as { batch_id: string | null; items: { code: string; name: string; from_version: number | null; to_version: number }[]; unchanged: string[] };
       // ประวัติชีต: applied + บันทึกการนำไปใช้ (ต้องมี 0153 ที่ขยาย CHECK ของ app_sheet_apply_log — ไม่มีก็ไม่ทำให้การนำไปใช้ล้ม)
       if (res.batch_id) {
-        const detail = { template: "commission", batch_id: res.batch_id, plans: res.items.length, unchanged: res.unchanged.length, reason };
+        // ให้แผนนี้แทนที่: ปิดรอบแผนเดิมที่ซ้อน (รุ่นใหม่ · ย้อนได้) — เฉพาะแผนของแบรนด์ที่ผู้ใช้ตั้งค่าได้
+        const closed: string[] = [];
+        if (exclusive) {
+          const mine = new Set(ok.map((p) => p.code.toUpperCase()));
+          const victims = [...new Set(ovc.needAck.flatMap((o) => o.plans).filter((c) => !mine.has(c.toUpperCase())))];
+          for (const code of victims) {
+            const v = (await currentPlans(sb, null, { code }))[0];
+            if (!v || v.status !== "active" || !(await canManageBrand(u.w, v.brand_id))) continue;
+            const r = await sb.rpc("pos_commission_restore", { p_code: v.code, p_version: null, p_expect: v.version, p_status: "closed", p_actor: actor, p_actor_key: c.key, p_actor_name: c.name, p_reason: `ปิดเพราะแผนใหม่แทนที่ (ชีต ${row.title.slice(0, 60)})` });
+            if (!r.error) closed.push(v.code);
+          }
+        }
+        const detail = { template: "commission", batch_id: res.batch_id, plans: res.items.length, unchanged: res.unchanged.length, reason,
+          ...(ovc.needAck.length ? { ack_overlap: b.ack_overlap === true, exclusive, overlaps: ovc.needAck.map((o) => ({ id: o.id, kind: o.kind, plans: o.plans, amount: o.amount })), closed } : {}) };
         await Promise.all([
           sb.from("app_sheet_events").insert({ sheet_id: row.id, kind: "applied", actor_key: c.key, actor_name: c.name, detail }),
           sb.from("audit_logs").insert({ action: "sheet_apply", actor_id: actor, actor_name: c.name, ref_table: "app_sheets", ref_id: row.id, ref_no: row.title.slice(0, 80), after_data: detail }),
@@ -246,6 +260,11 @@ export async function POST(req: NextRequest) {
       }
       // แหล่งตัวเลขเดียวต่อแบรนด์: เปิดใช้งานแล้วต้องไม่ทับแผนใช้งานอื่น (แบรนด์ + ช่วง + ขอบเขตสินค้า)
       const target = version != null ? asPlan(((await sb.from("pos_commission_plans").select(PLAN_COLS).eq("code", cur.code).eq("version", version).single()).data ?? {}) as Record<string, unknown>) : cur;
+      // จ่ายซ้ำ/ซ้อน (แผนแบรนด์อื่น · กฎเดิม · แผนที่ปิดรอบแล้ว) → ต้องยืนยัน
+      if ((status ?? target.status) === "active") {
+        const ovc = await overlapCheck(sb, [{ ...target, code: cur.code, status: "active" }], await commissionBrands(u.w));
+        if (ovc.needAck.length && b.ack_overlap !== true) return reply({ error: `มีค่าคอมที่อาจจ่ายซ้ำ ${ovc.needAck.length} จุด — ต้องยืนยันก่อน`, needs_ack: true, overlaps: ovc.needAck }, 409);
+      }
       if ((status ?? target.status) === "active") {
         const others = (await currentPlans(sb, null, { brand: target.brand_id ?? undefined })).filter((o) => o.code !== cur.code && o.status === "active" && Date.parse(o.starts_at) < Date.parse(target.ends_at) && Date.parse(target.starts_at) < Date.parse(o.ends_at));
         const ov = (a: Plan["lines"][number], b2: Plan["lines"][number]) => a.scope === "brand" || b2.scope === "brand" || a.scope !== b2.scope || (a.scope === "category" ? a.category_id === b2.category_id : a.product_ids.some((x) => b2.product_ids.includes(x)));
@@ -254,6 +273,8 @@ export async function POST(req: NextRequest) {
       }
       const { data, error } = await sb.rpc("pos_commission_restore", { p_code: cur.code, p_version: version, p_expect: Number(b.expect) || null, p_status: status, p_actor: actor, p_actor_key: u.key, p_actor_name: u.name, p_reason: typeof b.reason === "string" && b.reason.trim() ? b.reason.trim().slice(0, 300) : null });
       if (error) throw new PosError(friendly(error.message), 409);
+      // ยืนยันจ่ายซ้ำ → บันทึกในประวัติระบบ (ใคร · เมื่อไร · แผนไหน)
+      if (b.ack_overlap === true) await sb.from("audit_logs").insert({ action: "commission_overlap_ack", actor_id: actor, actor_name: u.name, ref_table: "pos_commission_plans", ref_no: cur.code, after_data: { action: b.action, status, version } }).then(() => undefined, () => undefined);
       return reply(data);
     }
     if (b.action === "revert_batch") {
