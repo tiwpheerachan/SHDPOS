@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "ow:worker": "node scripts/ow-sync-worker.mjs",
-    "build": "next build",
+    "build": "NODE_OPTIONS=--max-old-space-size=1536 next build && node -e \"require('fs').accessSync((process.env.NEXT_BUILD_DIR||'.next')+'/BUILD_ID')\"",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
