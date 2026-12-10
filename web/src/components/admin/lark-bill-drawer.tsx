@@ -28,7 +28,7 @@ const docLabel = (t: string) => ({ transfer_slip: tr("สลิปโอน", "T
 const payName = (m: string) => ({ credit_card: tr("บัตรเครดิต", "Credit card", "信用卡"), debit_card: tr("บัตรเดบิต", "Debit card", "借记卡"), qr_promptpay: tr("QR พร้อมเพย์", "QR PromptPay", "二维码"),
   bank_transfer: tr("โอนเงิน", "Bank transfer", "转账"), online_payment: tr("ชำระออนไลน์", "Online payment", "在线支付"), cash: tr("เงินสด", "Cash", "现金"), unspecified: tr("ไม่ระบุ", "Unspecified", "未注明") } as Record<string, string>)[m] ?? m;
 
-export function LarkBillDrawer({ order, branchName, onClose }: { order: Order; branchName?: string; onClose: () => void }) {
+export function LarkBillDrawer({ order, branchName, onClose, actions }: { order: Order; branchName?: string; onClose: () => void; /** ปุ่มเพิ่มเติมบนสุด (เช่น เปิดในแท็บใหม่) */ actions?: React.ReactNode }) {
   const { employee } = useSession();
   const canDocs = can(employee, "finance.view");
   const [docs, setDocs] = useState<Doc[] | null>(null);
@@ -48,6 +48,7 @@ export function LarkBillDrawer({ order, branchName, onClose }: { order: Order; b
     <Drawer open onClose={onClose} title={<span className="inline-flex items-center gap-2"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#00B4A6]/12 text-[#00897B]">Lark</span><span className="font-mono">{o.order_no}</span></span>}
       subtitle={tr("ข้อมูลจากระบบเดิม (Lark) ผ่าน Dataverse — อ่านอย่างเดียว · อัปเดตอัตโนมัติทุก 15 นาที", "From the legacy system (Lark) via Dataverse — read only · refreshed every 15 min", "来自旧系统 (Lark) — 只读 · 每 15 分钟更新")}>
       <div className="p-5 space-y-4 text-sm">
+        {actions ? <div className="flex flex-wrap justify-end gap-1.5">{actions}</div> : null}
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
           <span>{new Date(o.created_at).toLocaleDateString("th-TH", { dateStyle: "long" })}</span>
           {branchName ? <span translate="no">{branchName}</span> : null}

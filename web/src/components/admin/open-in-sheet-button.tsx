@@ -11,15 +11,20 @@ import { useRouter } from "next/navigation";
 import { Sheet, Loader2 } from "lucide-react";
 import { tr } from "@/lib/i18n/tr";
 import { captureExcel, type ExcelCol } from "@/lib/export";
+import type { TableRef } from "@/lib/sheets/table-types";
 import { useSession } from "@/lib/store/session";
 import { canUseSheets, openInSheet } from "@/lib/sheets-client";
 import { useToast } from "@/components/toast-host";
 
 /** แปลงคอลัมน์แบบ downloadExcel → ข้อมูลสำหรับ openInSheet (ค่าเดียวกับในไฟล์) */
 export function excelToSheet<T>(columns: ExcelCol<T>[], rows: T[]) {
+  // ชนิดคอลัมน์ + ข้อมูลอ้างอิงต่อแถว (เลขบิล → เปิดบิลได้ · ชื่อพนักงาน → ป้ายคน @) — ค่าในช่องยังเป็นค่าเดียวกับไฟล์ดาวน์โหลด
+  const refs: Record<string, (TableRef | null | undefined)[]> = {};
+  for (const c of columns) if (c.ref) refs[c.key] = rows.map((r) => { try { return c.ref!(r); } catch { return null; } });
   return {
-    columns: columns.map((c) => ({ key: c.key, label: c.label })),
+    columns: columns.map((c) => ({ key: c.key, label: c.label, ...(c.type ? { type: c.type } : {}) })),
     rows: rows.map((r) => Object.fromEntries(columns.map((c) => [c.key, c.map ? c.map(r) : (r as Record<string, unknown>)[c.key]]))),
+    ...(Object.keys(refs).length ? { refs } : {}),
   };
 }
 

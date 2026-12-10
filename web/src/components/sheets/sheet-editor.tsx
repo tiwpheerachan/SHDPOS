@@ -15,8 +15,11 @@ import Link from "next/link";
 import {
   ArrowLeft, Download, Share2, Upload, History, Loader2, Check, AlertTriangle, Rows3, Columns3, Trash2, Plus, ClipboardCheck,
   ArrowDownAZ, ArrowUpZA, Lock, Copy, Scissors, ClipboardPaste, Eraser, ChevronDown, Pencil, CloudOff, FunctionSquare, EyeOff, Eye, Palette, Shield,
-  Filter, Ruler, TableCellsMerge, ListChecks, Highlighter, Tags, AtSign, Group, ArrowLeft as MoveL, ArrowRight as MoveR, Paintbrush,
+  Filter, Ruler, TableCellsMerge, ListChecks, Highlighter, Tags, AtSign, Group, ArrowLeft as MoveL, ArrowRight as MoveR, Paintbrush, ReceiptText,
 } from "lucide-react";
+import type { BillRef } from "@/lib/sheets/table-types";
+import { useSession } from "@/lib/store/session";
+import { can as canPerm } from "@/lib/permissions";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, EmptyState, Modal } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
@@ -43,6 +46,7 @@ const ApplyDialog = lazy(() => import("@/components/sheets/apply-dialog").then((
 const TemplateCheckDialog = lazy(() => import("@/components/sheets/template-check").then((m) => m.TemplateCheckDialog));
 const TemplatePreview = lazy(() => import("@/components/sheets/template-preview").then((m) => m.TemplatePreview));
 import type { Preview } from "@/lib/server/sheet-preview";
+const SheetBillDrawer = lazy(() => import("@/components/sheets/sheet-bill-drawer").then((m) => m.SheetBillDrawer));
 const HistoryPanel = lazy(() => import("@/components/sheets/history-panel").then((m) => m.HistoryPanel));
 const AiPanel = lazy(() => import("@/components/sheets/ai-panel").then((m) => m.AiPanel));
 import { useSheetCollab, type CollabPeer, type CollabStatus } from "@/lib/sheets/collab";
@@ -124,6 +128,11 @@ export function SheetEditor({ id }: { id: string }) {
   const [find, setFind] = useState<{ mode: "find" | "replace"; hits: Hit[] | null; at: number } | null>(null);
   const [valErr, setValErr] = useState<{ style: "stop" | "warning" | "information"; title: string; msg: string; next: Workbook; move: Pos | null } | null>(null);
   const [mention, setMention] = useState<Mention | null>(null);
+  // เปิดบิลจากช่องเลขบิล (ชีตที่สร้างจากรายงาน) — drawer ในหน้า ไม่ออกจากชีต
+  const [billOpen, setBillOpen] = useState<{ no: string; ref: BillRef } | null>(null);
+  const { employee: me } = useSession();
+  // POS = ที่มาของบิล (sales.trace) · Lark = ยอดขาย (sales.view) · ไม่มีข้อมูลพนักงานในเครื่อง = ให้เซิร์ฟเวอร์ตัดสิน
+  const canOpenBill = (ref: BillRef | undefined) => !!ref && (!me || canPerm(me, ref.s === "lark" ? "sales.view" : "sales.trace"));
   const [ac, setAc] = useState({ i: 0, hidden: false });
   const [tp, setTp] = useState<TPick | null>(null);
   const [showHead, setShowHead] = useState(true), [showBar, setShowBar] = useState(true);
@@ -511,7 +520,8 @@ export function SheetEditor({ id }: { id: string }) {
     if (from === "cell" && td && (TYPEAHEAD_KINDS as string[]).includes(td.t) && text !== undefined && text.length === 1) { openPicker(p, text); return; }
     if (from === "cell" && text === undefined && td && (PICKER_KINDS as string[]).includes(td.t) && td.t !== "person" && !(td.t === "product" && cur?.v)) { openPicker(p); return; }
     if (from === "cell" && td?.t === "check" && (text === undefined || text === " ")) { putCell(p, { ...(cur ?? { v: null }), v: !(cur?.v === true) }); return; }
-    if ((text === "@" || (text === undefined && cur?.ppl?.length) || (isPersonCol(p.c) && (text === undefined || text.length === 1))) && from === "cell") { openMention(p, text && text !== "@" ? text : ""); return; }
+    // ช่องคนที่ยังไม่จับคู่ (ข้อความจากรายงาน) → เปิดตัวเลือก @ พร้อมค้นชื่อเดิมให้
+    if ((text === "@" || (text === undefined && cur?.ppl?.length) || (isPersonCol(p.c) && (text === undefined || text.length === 1))) && from === "cell") { openMention(p, text && text !== "@" ? text : !cur?.ppl?.length && typeof cur?.v === "string" && isPersonCol(p.c) ? cur.v.slice(0, 60) : ""); return; }
     const t = text ?? editText(cur);
     setEdit({ si, r: p.r, c: p.c, text: t, from, caret: t.length });
     setAc({ i: 0, hidden: false });
@@ -1216,8 +1226,21 @@ export function SheetEditor({ id }: { id: string }) {
     let content: React.ReactNode = plain;
     if (showF) content = plain;
     else if (cell?.ppl?.length) content = <PeopleStack ppl={cell.ppl} width={w} />;
+    else if (td?.t === "bill" && v != null && v !== "") content = (
+      <span className="flex items-center gap-1 min-w-0 w-full">
+        <span className="font-mono text-[12px] whitespace-nowrap overflow-hidden text-ellipsis" translate="no">{String(v)}</span>
+        {cell?.bill && canOpenBill(cell.bill) ? <button type="button" data-guide="sheet-bill-open" aria-label={L(`เปิดบิล ${String(v)}`, `Open bill ${String(v)}`, `打开账单 ${String(v)}`)} title={L("ดูบิลนี้ (ไม่ออกจากชีต)", "View this bill (stays in the sheet)", "查看此账单（不离开表格）")}
+          onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={() => setBillOpen({ no: String(v), ref: cell.bill! })}
+          className="shrink-0 h-[18px] w-[18px] grid place-items-center rounded text-brand hover:bg-brand/10"><ReceiptText size={12} /></button> : null}
+        {cell?.bill?.s === "lark" ? <span className="shrink-0 text-[9px] font-semibold px-1 rounded border border-[#C9B37E] text-[#7A5E22] bg-[#FBF6EA] dark:bg-[#2C2619] dark:text-[#E2C98F] dark:border-[#6B5A30]" translate="no">Lark</span> : null}
+      </span>);
+    else if (td?.t === "person" && typeof v === "string" && v) content = (
+      <span className="flex items-center gap-1 min-w-0 w-full" title={L("ยังไม่จับคู่กับผู้ใช้ในระบบ — ดับเบิลคลิก/พิมพ์ @ เพื่อเลือกคนที่ถูกต้อง (เปลี่ยนเฉพาะช่องนี้)", "Not matched to a user — double-click or type @ to pick the right person (this cell only)", "尚未匹配用户 — 双击或输入 @ 选择正确人员（仅此单元格）")}>
+        <span className="whitespace-nowrap overflow-hidden text-ellipsis">{v}</span>
+        <span data-guide="sheet-person-unmatched" className="shrink-0 text-[9.5px] leading-[14px] px-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">{L("ยังไม่จับคู่", "unmatched", "未匹配")}</span>
+      </span>);
     else if (td?.t === "check") content = <button type="button" role="checkbox" aria-checked={v === true} aria-label={addr(er, ec)} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); gridRef.current?.focus({ preventScroll: true }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: !(v === true) }); }} className={`mx-auto h-[15px] w-[15px] rounded-[4px] border grid place-items-center ${v === true ? "bg-brand border-brand text-white" : "border-muted/60 bg-surface"}`}>{v === true ? <Check size={11} /> : null}</button>;
-    else if ((td?.t === "select" || td?.t === "multi" || td?.t === "lookup" || (vl?.type === "list")) && typeof v === "string" && v) content = <span className="flex gap-1 overflow-hidden">{(td?.t === "multi" || td?.many ? splitMulti(v) : [v]).map((x, i) => <OptChip key={x} opts={td?.opts} v={x} i={i} />)}</span>;
+    else if ((td?.t === "select" || td?.t === "multi" || td?.t === "lookup" || (vl?.type === "list")) && typeof v === "string" && v && !/^[-—–]$/.test(v.trim())) content = <span className="flex gap-1 overflow-hidden">{(td?.t === "multi" || td?.many ? splitMulti(v) : [v]).map((x, i) => <OptChip key={x} opts={td?.opts} v={x} i={i} />)}</span>;
     else if (td?.t === "product" && td.many && typeof v === "string" && v) content = <span className="flex gap-1 overflow-hidden">{splitMulti(v).map((x, i) => <span key={`${x}${i}`} className="shrink-0 h-[20px] px-1.5 rounded-full bg-brand/10 text-brand font-mono text-[11px] leading-[20px] max-w-[160px] truncate">{String(x)}</span>)}</span>;
     else if (td?.t === "product" && typeof v === "string" && v) content = <span className="font-mono text-[12px] whitespace-nowrap overflow-hidden text-ellipsis">{v}</span>;
     else if (td?.t === "rating") content = <span className="flex text-[13px] leading-none" aria-label={`${typeof v === "number" ? v : 0}/5`}>{[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} aria-label={`${n}`} onMouseDown={(e) => { e.stopPropagation(); select({ r: er, c: ec }); }} onClick={() => { if (can.edit && canEditCells([{ r1: er, c1: ec, r2: er, c2: ec }])) putCell({ r: er, c: ec }, { ...(cell ?? { v: null }), v: v === n ? 0 : n }); }} className={typeof v === "number" && v >= n ? "text-amber-400" : "text-muted/40"}>★</button>)}</span>;
@@ -1592,6 +1615,7 @@ export function SheetEditor({ id }: { id: string }) {
           onAddOpt={(o) => { const nwb = updateTypeOpts(tp.r, tp.c, [...opts, o]); if (nwb) commit(nwb); }}
           onPick={(vs) => { const base = wbRef.current ?? wb; const c2: Cell | null = vs.length ? keep({ v: vs.join(", ") }) : cell?.st ? { v: null, st: cell.st } : null; commit(setCells(base, si, { [addr(tp.r, tp.c)]: c2 })); close(); }} />;
       })() : null}
+      {billOpen ? <SheetBillDrawer no={billOpen.no} bref={billOpen.ref} onClose={() => setBillOpen(null)} /> : null}
       {mention ? <PeoplePicker x={mention.x} y={mention.y} q0={mention.q} initial={sh.cells[addr(mention.r, mention.c)]?.ppl ?? []} onSave={saveMention} onClose={() => { setMention(null); gridRef.current?.focus(); }} /> : null}
       {valErr ? <ValidationAlert style={valErr.style} title={valErr.title} msg={valErr.msg}
         onRetry={() => { setValErr(null); setTimeout(() => (edit?.from === "bar" ? barInputRef : cellInputRef).current?.focus(), 0); }}

@@ -1251,6 +1251,17 @@ export const BANK: QuizBank = {
   ],
   "ops-sheets": [
     {
+      q: ["เปิดรายงานคูปองใน Excel ของแอป ช่องพนักงานช่องหนึ่งขึ้นป้าย \"ยังไม่จับคู่\" และช่องเลขบิลมีไอคอนใบเสร็จ ข้อใดถูก", "You opened the coupon report in app Excel: one staff cell shows \"unmatched\" and bill cells have a receipt icon. Which is correct?", "在应用 Excel 中打开优惠券报表：某员工单元格显示「未匹配」，单号带收据图标。哪项正确？"],
+      choices: [
+        ["กดไอคอนแล้วระบบพาออกจากชีตไปหน้ายอดขายเสมอ", "The icon always navigates away from the sheet to the Sales page", "点图标总是离开表格跳到销售页"],
+        ["กดไอคอนเปิดบิลในแผงด้านขวาโดยไม่ออกจากชีต · ช่องที่ยังไม่จับคู่ดับเบิลคลิกเลือกคนด้วย @ ได้ ซึ่งเปลี่ยนแค่ช่องนั้น และไฟล์ .xlsx ที่ดาวน์โหลดยังเป็นข้อความเดิม", "The icon opens the bill in a side panel without leaving the sheet · an unmatched cell can be double-clicked to pick a person with @, which changes only that cell, and the downloaded .xlsx still has the same text", "图标在右侧面板打开账单且不离开表格 · 未匹配单元格可双击用 @ 选人，只改该单元格，下载的 .xlsx 仍是原文本"],
+        ["เลือกคนในช่องแล้วระบบแก้การจับคู่พนักงานขาย Lark ทั้งระบบให้ทันที", "Picking a person also rewrites the system-wide Lark salesperson mapping", "选人后系统立即改写全系统的 Lark 销售员匹配"],
+        ["ดาวน์โหลด .xlsx แล้วเลขบิลกลายเป็นลิงก์/ตัวเลข", "Downloaded .xlsx turns bill numbers into links/numbers", "下载 .xlsx 后单号变成链接/数字"],
+      ],
+      answer: 1,
+      explain: ["ช่องเลขบิลผูกบิลจริงหลังเซิร์ฟเวอร์ตรวจสิทธิ์/สาขา แล้วเปิดในแผงข้าง (มีปุ่มเปิดในแท็บใหม่) · ป้ายคนที่เลือกเองเป็นค่าในช่องเท่านั้น ไม่แตะการจับคู่ของระบบ · ค่าในช่องยังเป็นข้อความ ไฟล์ดาวน์โหลดจึงเหมือนเดิม", "Bill cells are linked only after the server checks permission/branch, and open in a side panel (with open-in-new-tab) · a person you pick is just the cell value — system mappings are untouched · cell values stay text, so downloads are unchanged", "单号仅在服务器校验权限/门店后关联，并在侧面板打开（可新标签页打开）· 自选人员只是单元格值，不改系统匹配 · 值仍为文本，下载不变"],
+    },
+    {
       q: ["ในชีตแม่แบบราคา คุณพิมพ์ประเภทราคาว่า \"ราคาพนักงาน\" ซึ่งไม่มีในรายการ และช่องปัดเศษพิมพ์ว่า \"ปัดขึ้น\" ระบบจะทำอย่างไร", "In the price template you typed the price type \"Staff price\" (not in the list) and rounding \"round up\". What does the system do?", "在价格模板中输入了列表中没有的价格类型「员工价」和取整「向上取整」，系统会怎样？"],
       choices: [
         ["รับค่าตามที่พิมพ์ทั้งสองช่อง", "Accepts both as typed", "两个都按输入接受"],

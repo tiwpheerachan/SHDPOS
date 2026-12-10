@@ -3,6 +3,8 @@
 //   เปิดใน Excel/Sheets ได้ รองรับภาษาไทย (BOM) · ไม่ต้องลง library
 // =====================================================================
 
+import type { SheetHint, TableRef } from "@/lib/sheets/table-types";
+
 // ── จับชุดข้อมูลของ downloadExcel โดยไม่ดาวน์โหลด (ใช้กับ "เปิดใน Excel ของแอป" ให้ได้คอลัมน์/แถว/ค่าชุดเดียวกับไฟล์ทุกประการ) ──
 export type CapturedExcel = { filename: string; columns: ExcelCol<unknown>[]; rows: unknown[]; title?: string };
 let capturing: ((x: CapturedExcel) => void) | null = null;
@@ -39,7 +41,13 @@ export function stampFilename(base: string): string {
 }
 
 // ── Excel (.xls) แบบจัดรูปแบบ (HTML-table blob) — ใช้ร่วมได้ทุกหน้า ──
-export interface ExcelCol<T> { key: string; label: string; map?: (row: T) => string | number }
+export interface ExcelCol<T> {
+  key: string; label: string; map?: (row: T) => string | number;
+  /** ชนิดคอลัมน์เมื่อ "เปิดใน Excel ของแอป" (ไฟล์ดาวน์โหลดไม่สนใจ — ได้ข้อความเดิม): bill = เลขบิลกดเปิดได้ · person = ป้ายคน @ · date/money/branch/brand = จัดรูปแบบ */
+  type?: SheetHint;
+  /** ข้อมูลอ้างอิงต่อแถว (บิล: { s:"pos"|"lark", u: client_uuid, d } · คน: { emp: employee_id } / { k: อีเมล } / { lark: คีย์ชื่อ }) */
+  ref?: (row: T) => TableRef | null | undefined;
+}
 
 const escHtml = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 

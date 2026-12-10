@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import { motion } from "framer-motion";
 import clsx from "clsx";
 import {
@@ -23,6 +23,7 @@ import type { Transfer } from "@/lib/types";
 import { Avatar, LiveDot } from "@/components/ui";
 import { Clock } from "@/components/clock";
 import { ScopeTopbar } from "@/components/admin/scope-topbar";
+import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { OnlinePresence, PagePeers, PresenceBeacon } from "@/components/admin/online-presence";
 import { WorkspaceTabs } from "@/components/admin/workspace-tabs";
 import { GuideButton } from "@/components/guide/lazy";
@@ -143,6 +144,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   type Notif = { id: string; title: string; sub: string; href: string; at: string; tone: "brand" | "warn" | "danger"; mine: boolean };
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notifBtnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let cancelled = false;
     if (!employee) { setNotifs([]); return; }
@@ -462,7 +464,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
               <WorkNotifications admin/>
               <div className="relative">
-                <button onClick={() => setNotifOpen((v) => !v)} className="relative p-2 rounded-xl hover:bg-surface2 text-muted" aria-label={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")} title={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")}>
+                <button ref={notifBtnRef} onClick={() => setNotifOpen((v) => !v)} className="relative p-2 rounded-xl hover:bg-surface2 text-muted" aria-label={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")} title={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")}>
                   <motion.span animate={queueCount > 0 && !notifOpen ? { rotate: [0, -12, 12, -8, 8, 0] } : {}} transition={{ duration: 0.6, repeat: queueCount > 0 && !notifOpen ? Infinity : 0, repeatDelay: 2.5 }} style={{ display: "inline-block", transformOrigin: "50% 10%" }}>
                     <ArrowLeftRight size={17} />
                   </motion.span>
@@ -473,16 +475,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     </span>
                   ) : null}
                 </button>
-                {notifOpen ? (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />
-                    <div className="absolute right-0 mt-2 w-[340px] max-h-[72vh] overflow-auto rounded-2xl border border-line bg-surface shadow-xl z-50">
+                <AnchoredPopover open={notifOpen} anchor={notifBtnRef} onClose={() => setNotifOpen(false)} width={360} label={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")}>
                       <div className="flex items-center justify-between px-4 py-3 border-b border-line sticky top-0 bg-surface z-10">
                         <span className="text-sm font-semibold inline-flex items-center gap-1.5"><Bell size={14} className="text-brand" /> {L("การแจ้งเตือน", "Notifications", "通知")}</span>
                         {queueCount > 0 ? <span className="text-[11px] text-muted">{queueCount} {L("รายการ", "items", "项")}</span> : null}
                       </div>
                       {notifs.length ? (
-                        <div className="divide-y divide-line/60">
+                        <div className="flex-1 overflow-auto divide-y divide-line/60">
                           {notifs.slice(0, 40).map((n) => (
                             <Link key={n.id} href={n.href} onClick={() => setNotifOpen(false)} className="flex items-start gap-2.5 px-4 py-2.5 hover:bg-surface2 transition-colors">
                               <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.tone === "danger" ? "bg-rose-500" : n.tone === "warn" ? "bg-amber-500" : "bg-brand"}`} />
@@ -498,9 +497,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                         <div className="px-4 py-12 text-center"><Bell size={26} className="mx-auto text-muted/30 mb-2" /><p className="text-sm text-muted">{L("ไม่มีการแจ้งเตือน", "No notifications", "暂无通知")}</p></div>
                       )}
                       <Link href="/admin/transfers" onClick={() => setNotifOpen(false)} className="block text-center text-xs text-brand font-medium py-2.5 border-t border-line hover:bg-surface2 sticky bottom-0 bg-surface">{L("ไปที่โอนย้ายทั้งหมด", "Go to transfers", "查看全部")}</Link>
-                    </div>
-                  </>
-                ) : null}
+                </AnchoredPopover>
               </div>
               <GuideButton />
               <span data-guide="language" className="hidden sm:block"><LanguageMenu showLabel /></span>

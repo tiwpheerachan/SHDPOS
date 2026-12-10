@@ -14,6 +14,7 @@ import { Sparkline } from "@/components/charts";
 import { XTable, type XCol } from "@/components/admin/xtable";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 import { downloadExcel, stampFilename, type ExcelCol } from "@/lib/export";
+import { personRefOf } from "@/lib/sheets/table-types";
 import { formatTHB, formatCompact, formatInt } from "@/lib/money";
 import { BUCKETS, BUCKET_COLOR, type Bucket, type PayRow, type RefundRow } from "@/lib/finance-calc";
 import { dailyRows, pivotRows, feeRows, ledgerRows, daysBetween, type LedgerRow, type DailyRow, type PivotRow, type FeeRow, type MdrRate, type EdcTerminal, type ShiftDay } from "@/lib/finance-table";
@@ -161,7 +162,10 @@ export function FinanceTables(p: {
     estimated: formatTHB(sum(v, (r) => r.estimated), false), fee: formatTHB(sum(v, (r) => r.fee), false), unk: formatTHB(sum(v, (r) => r.unknownAmt), false) });
 
   // ── Excel: คอลัมน์ชุดเดียวกับตาราง (ค่าดิบ) ──
-  const toExcel = <T,>(cols: XCol<T>[]): ExcelCol<T>[] => cols.filter((c) => c.key !== "spark").map((c) => ({ key: c.key, label: c.label, map: (r: T) => { const t = c.text(r); return c.type === "number" ? (t === "" ? "" : Number(t)) : t; } }));
+  // ชนิดคอลัมน์ใน Excel ของแอป (รายการรับเงิน): เลขบิลเปิดบิลได้ · พนักงาน = ป้ายคน @ — ไฟล์ดาวน์โหลดไม่เปลี่ยน
+  const ledHint = (c: { key: string }): Pick<ExcelCol<LedgerRow>, "type" | "ref"> => c.key === "bill" ? { type: "bill", ref: (r) => ({ s: r.source === "lark" ? "lark" : "pos", ...(r.source !== "lark" && r.o.client_uuid ? { u: r.o.client_uuid } : {}), d: r.day }) }
+    : c.key === "staff" ? { type: "person", ref: (r) => personRefOf(r.staff) } : c.key === "branch" ? { type: "branch" } : {};
+  const toExcel = <T,>(cols: XCol<T>[]): ExcelCol<T>[] => cols.filter((c) => c.key !== "spark").map((c) => ({ key: c.key, label: c.label, map: (r: T) => { const t = c.text(r); return c.type === "number" ? (t === "" ? "" : Number(t)) : t; }, ...((cols as unknown) === ledCols ? (ledHint(c) as Pick<ExcelCol<T>, "type" | "ref">) : {}) }));
   const sections: Record<FinTab, { title: string; hint: string; icon: React.ReactNode; build: () => { title: string; columns: ExcelCol<never>[]; rows: never[] } }> = {
     daily: { title: L("รับเงินรายวัน (วัน × สาขา)", "Daily collections (day × branch)", "每日收款（日 × 门店）"), icon: <CalendarDays size={15} />,
       hint: L("ทุกวิธีรับเงิน + ส่วนลด คืนเงิน VAT ค่าธรรมเนียม และเงินสดนับจริงตอนปิดกะ (POS) · กดตัวเลขเพื่อดูรายการ", "Every method + discounts, returns, VAT, fees and counted cash at shift close (POS) · click a number to see payments", "所有方式 + 折扣、退款、税、手续费及交班实点现金（POS）· 点击数字查看明细"),

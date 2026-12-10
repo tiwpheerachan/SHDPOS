@@ -15,6 +15,8 @@ import { PageViews } from "@/components/admin/page-views";
 import { DropdownFilter, type DdOpt } from "@/components/admin/dropdown-filter";
 import { XTable, type XCol } from "@/components/admin/xtable";
 import { ExportShareBar } from "@/components/admin/export-share";
+import type { ExcelCol } from "@/lib/export";
+import { personRefOf } from "@/lib/sheets/table-types";
 import { Badge, Button, Card, Drawer, DetailRow, EmptyState, Input, KpiTile, Segmented } from "@/components/ui";
 import { OrderTraceButton } from "@/components/order-trace";
 import { formatTHB, formatInt, formatCompact } from "@/lib/money";
@@ -247,7 +249,13 @@ export function ReturnsReport() {
     finally { setBusy(null); }
   }
   const awaiting = rows.filter((r) => r.status === "completed" && r.exchange_state === "awaiting_sale");
-  const exportCols = cols.map((c) => ({ key: c.key, label: c.label, map: (r: R) => { const v = c.text(r); return c.type === "number" ? Number(v) || 0 : v; } }));
+  // ชนิดคอลัมน์ใน Excel ของแอป: บิลเดิม/บิลใหม่เปิดได้ · พนักงาน/ผู้อนุมัติ = ป้ายคน @ — ไฟล์ดาวน์โหลดไม่เปลี่ยน
+  const rHint: Record<string, Pick<ExcelCol<R>, "type" | "ref">> = {
+    bill: { type: "bill", ref: (r) => (r.order ? { s: "pos", ...(r.order.client_uuid ? { u: r.order.client_uuid } : {}) } : null) },
+    newbill: { type: "bill", ref: (r) => (r.new_order ? { s: "pos", ...(r.new_order.client_uuid ? { u: r.new_order.client_uuid } : {}) } : null) },
+    staff: { type: "person", ref: (r) => personRefOf(r.requested_by) }, approver: { type: "person", ref: (r) => (r.status === "pending_approval" ? null : personRefOf(r.approved_by)) },
+  };
+  const exportCols: ExcelCol<R>[] = cols.map((c) => ({ key: c.key, label: c.label, map: (r: R) => { const v = c.text(r); return c.type === "number" ? Number(v) || 0 : v; }, ...rHint[c.key] }));
   const anyFilter = s.brands.length + s.branches.length + s.types.length + s.reasons.length + s.methods.length + s.statuses.length + s.staff.length > 0 || !!s.q;
 
   return (

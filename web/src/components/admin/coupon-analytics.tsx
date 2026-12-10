@@ -21,6 +21,7 @@ import { Sparkline } from "@/components/charts";
 import { OrderTraceButton } from "@/components/order-trace";
 import { formatTHB } from "@/lib/money";
 import { downloadExcel } from "@/lib/export";
+import { personRefOf } from "@/lib/sheets/table-types";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type DimKey = "campaign" | "branch" | "brand" | "employee" | "hour" | "weekday";
@@ -193,11 +194,12 @@ export function CouponAnalytics({ initialCampaign, lockCampaign, state: ext, onS
       return;
     }
     downloadExcel(`promo-usage-${stamp}`, [
-      { key: "at", label: L("วัน-เวลา", "Date/time", "时间"), map: (u: Usage) => new Date(u.at).toLocaleString("th-TH") },
-      { key: "order_no", label: L("เลขบิล", "Bill", "单号") }, { key: "campaign_name", label: L("โปร", "Promo", "促销") }, { key: "code", label: L("รหัส", "Code", "代码") },
+      { key: "at", label: L("วัน-เวลา", "Date/time", "时间"), map: (u: Usage) => new Date(u.at).toLocaleString("th-TH"), type: "datetime" },
+      // เลขบิล → ปุ่มเปิดบิลใน Excel ของแอป · พนักงาน → ป้ายคน @ (ไฟล์ดาวน์โหลดยังเป็นข้อความเดิม)
+      { key: "order_no", label: L("เลขบิล", "Bill", "单号"), type: "bill", ref: () => ({ s: "pos" }) }, { key: "campaign_name", label: L("โปร", "Promo", "促销") }, { key: "code", label: L("รหัส", "Code", "代码") },
       { key: "products", label: L("สินค้า", "Products", "商品"), map: (u: Usage) => u.products.map((p) => `${p.sku}×${p.qty}`).join(", ") },
-      { key: "branch_name", label: L("สาขา", "Branch", "门店") }, { key: "brand_name", label: L("แบรนด์", "Brand", "品牌") }, { key: "employee_name", label: L("พนักงาน", "Staff", "员工") },
-      { key: "customer_name", label: L("ลูกค้า", "Customer", "顾客") }, { key: "discount", label: L("ส่วนลด", "Discount", "优惠") }, { key: "bill_total", label: L("ยอดสุทธิ", "Net", "净额") },
+      { key: "branch_name", label: L("สาขา", "Branch", "门店"), type: "branch" }, { key: "brand_name", label: L("แบรนด์", "Brand", "品牌"), type: "brand" }, { key: "employee_name", label: L("พนักงาน", "Staff", "员工"), type: "person", ref: (u: Usage) => personRefOf(u.employee_id) },
+      { key: "customer_name", label: L("ลูกค้า", "Customer", "顾客") }, { key: "discount", label: L("ส่วนลด", "Discount", "优惠"), type: "money" }, { key: "bill_total", label: L("ยอดสุทธิ", "Net", "净额"), type: "money" },
     ], cur, L(`การใช้โปร ${from} – ${to}`, `Promo usage ${from} – ${to}`, `促销使用 ${from} – ${to}`));
   }
 

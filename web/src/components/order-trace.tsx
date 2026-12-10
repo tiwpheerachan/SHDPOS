@@ -48,7 +48,7 @@ export function OrderTraceButton({ clientUuid, orderNo, className, label }: { cl
   );
 }
 
-export function OrderTraceDrawer({ clientUuid, orderNo, onClose }: { clientUuid?: string | null; orderNo?: string | null; onClose: () => void }) {
+export function OrderTraceDrawer({ clientUuid, orderNo, onClose, actions }: { clientUuid?: string | null; orderNo?: string | null; onClose: () => void; /** ปุ่มเพิ่มเติมบนสุด (เช่น เปิดในแท็บใหม่) */ actions?: React.ReactNode }) {
   const L = useL();
   const [data, setData] = useState<Trace | null>(null), [err, setErr] = useState("");
   const [sel, setSel] = useState("origin"), [view, setView] = useState<"flow" | "timeline" | "docs">("flow");
@@ -70,6 +70,7 @@ export function OrderTraceDrawer({ clientUuid, orderNo, onClose }: { clientUuid?
       title={<span className="inline-flex items-center gap-2"><GitBranch size={17} className="text-brand" />{L("ที่มาของบิล", "Bill trace", "账单来源")} <span className="font-mono" translate="no">{data?.order.order_no ?? orderNo ?? ""}</span></span>}
       subtitle={data ? `${statusLabel(data.order.status) ?? data.order.status} · ${data.order.grand_total.toLocaleString("th-TH", { minimumFractionDigits: 2 })} ฿ · ${fmtTime(data.order.created_at)}` : L("กำลังรวบรวมข้อมูลจากทุกระบบ…", "Gathering data from all systems…", "正在从各系统汇总数据…")}>
       <div className="p-5 space-y-4">
+        {actions ? <div className="flex flex-wrap justify-end gap-1.5">{actions}</div> : null}
         {err ? <p role="alert" className="rounded-xl bg-red-500/8 text-red-600 text-sm px-4 py-3">{err}</p> : null}
         {!data && !err ? <div className="py-16 grid place-items-center text-muted text-sm gap-2"><Loader2 className="animate-spin" size={20} />{L("กำลังโหลด…", "Loading…", "加载中…")}</div> : null}
         {data ? <>

@@ -4,6 +4,7 @@
 //   v = ค่าที่เก็บ (ตัวเลข/ข้อความ/จริงเท็จ) · f = สูตร (ไม่มี "=" นำหน้า) · fmt = รูปแบบตัวเลข
 //   ขีดจำกัด: ≤ 50,000 ช่องต่อไฟล์ · ≤ 5 MB (JSON) · ≤ 50 ชีต · ≤ 200 คอลัมน์ · ≤ 100,000 แถว
 // =====================================================================
+import { detectHint, parseLooseDateTime, sanitizeBillRef, sanitizeRef, type BillRef, type SheetHint, type TableRef } from "./table-types";
 
 export type CellValue = number | string | boolean | null;
 export type NumFmt = "general" | "number" | "int" | "percent" | "thb" | "date" | "datetime" | "time" | "text";
@@ -21,7 +22,8 @@ export type CellStyle = {
 /** คนที่แท็กในช่อง (@) — k = คีย์คน (อีเมล/รหัส) · n = ชื่อที่แสดง · a = รูป */
 export type Person = { k: string; n: string; a?: string };
 export type Cell = { v: CellValue; f?: string; fmt?: NumFmt; nf?: string; st?: CellStyle; /** แท็กคน — v เก็บชื่อคั่นด้วย ", " ให้สูตร/กรอง/เรียง/ส่งออกเห็นเป็นข้อความ */ ppl?: Person[]; /** หมายเหตุ */ note?: string; /** ลิงก์ */ link?: string;
-  /** แถวตัวอย่าง (ปุ่ม “ดูตัวอย่างที่กรอกแล้ว”) — ตัวตรวจ/พรีวิว/นำไปใช้ข้ามทั้งแถว · แก้ช่องในแถว = กลายเป็นแถวจริง */ ex?: boolean };
+  /** แถวตัวอย่าง (ปุ่ม “ดูตัวอย่างที่กรอกแล้ว”) — ตัวตรวจ/พรีวิว/นำไปใช้ข้ามทั้งแถว · แก้ช่องในแถว = กลายเป็นแถวจริง */ ex?: boolean;
+  /** เลขบิลที่เปิดดูได้ (ช่องชนิด bill) — v = เลขบิล (ข้อความ) · ผูกโดยเซิร์ฟเวอร์หลังตรวจสิทธิ์/สาขาแล้วเท่านั้น */ bill?: BillRef };
 /** แถวที่เป็นตัวอย่าง (มีช่องใดในแถวติดป้ายตัวอย่าง) */
 export function exampleRows(sh: { cells: Record<string, Cell> } | undefined | null): Set<number> {
   const out = new Set<number>();
@@ -31,8 +33,10 @@ export function exampleRows(sh: { cells: Record<string, Cell> } | undefined | nu
 /** ชนิดช่องแบบ Lark (ตั้งต่อคอลัมน์หรือช่วง) */
 export type ColKind = "person" | "date" | "time" | "datetime" | "check" | "select" | "multi" | "number" | "money" | "percent" | "url" | "rating" | "progress" | "email" | "phone"
   /** ชนิดของชีตแม่แบบ (ระบบตั้งให้): ตัวเลือกสินค้า · ตัวเลือกจากรายการของระบบ · ราคา/ส่วนลด · ระบบเติมให้ (อ่านอย่างเดียว) */
-  | "product" | "lookup" | "pricedisc" | "info";
-export const COL_KINDS: ColKind[] = ["person", "date", "time", "datetime", "check", "select", "multi", "number", "money", "percent", "url", "rating", "progress", "email", "phone", "product", "lookup", "pricedisc", "info"];
+  | "product" | "lookup" | "pricedisc" | "info"
+  /** เลขบิล (จากรายงาน) — ช่องมีปุ่มเปิดบิล · ค่าเป็นข้อความเสมอ */
+  | "bill";
+export const COL_KINDS: ColKind[] = ["person", "date", "time", "datetime", "check", "select", "multi", "number", "money", "percent", "url", "rating", "progress", "email", "phone", "product", "lookup", "pricedisc", "info", "bill"];
 export type SelectOpt = { v: string; c?: string };
 /** ที่มาของตัวเลือกแบบ lookup (โหลดจากระบบตอนเปิดไฟล์ — ไม่เก็บรายการในไฟล์) */
 export type LookupSrc = "branch" | "brand" | "category" | "promo" | "price_type" | "gift_group" | "plan_code";
@@ -207,34 +211,61 @@ export function cellFromInput(raw: string, keepFmt?: NumFmt): Cell | null {
   return { v: raw.slice(0, LIMITS.text), ...(keepFmt ? { fmt: keepFmt } : {}) };
 }
 
-/** ตาราง (หัวคอลัมน์ + แถว) → ชีต · ใช้กับ "เปิดใน Excel ของแอป" จากทุกหน้า */
-export function sheetFromTable(name: string, columns: { key: string; label: string }[], rows: Record<string, unknown>[]): Sheet {
+/** คอลัมน์ของตารางจากรายงาน — type = ชนิดที่หน้ารายงานบอก (ไม่บอก = เดาจากหัว/ค่า) */
+export type TableColumn = { key: string; label: string; type?: SheetHint };
+/** ตาราง (หัวคอลัมน์ + แถว) → ชีต · ใช้กับ "เปิดใน Excel ของแอป" จากทุกหน้า
+ *  refs[key][i] = ข้อมูลอ้างอิงของแถว i (บิล/คน) — ref บิลจากหน้าเว็บเป็นแค่คำใบ้ เซิร์ฟเวอร์ตรวจ/ผูกใหม่ (resolveTableRefs) */
+export function sheetFromTable(name: string, columns: TableColumn[], rows: Record<string, unknown>[], refs?: Record<string, unknown[]>): Sheet {
   const cells: Record<string, Cell> = {};
-  columns.slice(0, LIMITS.cols).forEach((c, ci) => { cells[addr(0, ci)] = { v: String(c.label ?? c.key).slice(0, 500) }; });
-  const maxRows = Math.min(rows.length, Math.floor(LIMITS.cells / Math.max(1, columns.length)) - 1, LIMITS.rows - 1);
-  for (let ri = 0; ri < maxRows; ri++) {
-    const r = rows[ri] ?? {};
-    columns.slice(0, LIMITS.cols).forEach((c, ci) => {
-      const raw = r[c.key];
-      if (raw == null || raw === "") return;
+  const cols = columns.slice(0, LIMITS.cols);
+  cols.forEach((c, ci) => { cells[addr(0, ci)] = { v: String(c.label ?? c.key).slice(0, 500) }; });
+  const maxRows = Math.max(0, Math.min(rows.length, Math.floor(LIMITS.cells / Math.max(1, cols.length)) - 1, LIMITS.rows - 1));
+  const colTypes: Record<string, TypeDef> = {};
+  cols.forEach((c, ci) => {
+    const hint: SheetHint | undefined = c.type ?? detectHint(String(c.label ?? c.key), rows.slice(0, 300).map((r) => (r ?? {})[c.key]));
+    const refCol = refs?.[c.key];
+    const distinct = new Set<string>();
+    for (let ri = 0; ri < maxRows; ri++) {
+      const raw = (rows[ri] ?? {})[c.key];
+      if (raw == null || raw === "") continue;
       let cell: Cell;
-      if (typeof raw === "number") cell = Number.isFinite(raw) ? { v: raw } : { v: String(raw) };
+      const s = typeof raw === "string" ? raw : null;
+      if (hint === "bill" || hint === "person" || hint === "text") {
+        const t = String(raw).trim().slice(0, LIMITS.text);
+        if (!t || t === "—") { cells[addr(ri + 1, ci)] = { v: String(raw).slice(0, LIMITS.text) }; continue; }
+        cell = { v: t };
+        if (hint === "bill") { const r = sanitizeRef(refCol?.[ri]); if (r?.s) cell.bill = sanitizeBillRef(r); }
+      } else if ((hint === "date" || hint === "datetime") && (s != null || raw instanceof Date)) {
+        const p = raw instanceof Date ? (Number.isFinite(raw.getTime()) ? { v: serialFromDate(raw), time: hint === "datetime" } : null) : parseLooseDateTime(s!);
+        cell = p ? { v: p.v, fmt: hint === "datetime" || p.time ? "datetime" : "date" } : { v: String(raw).slice(0, LIMITS.text) };
+      } else if ((hint === "money" || hint === "number") && (typeof raw === "number" || (s != null && s.length <= 24))) {
+        const n = typeof raw === "number" ? (Number.isFinite(raw) ? { n: raw } : null) : parseNumberText(s!.replace(/บาท$/, "").trim());
+        cell = n ? (hint === "money" ? { v: n.n, fmt: "thb", nf: '"฿"#,##0.00' } : { v: n.n, ...(n.fmt ? { fmt: n.fmt } : {}) }) : { v: String(raw).slice(0, LIMITS.text) };
+      } else if (typeof raw === "number") cell = Number.isFinite(raw) ? { v: raw } : { v: String(raw) };
       else if (typeof raw === "boolean") cell = { v: raw };
       else if (raw instanceof Date) cell = { v: serialFromDate(raw), fmt: "date" };
       else {
-        const s = String(raw);
+        const str = String(raw);
         // ค่าที่หน้าเว็บจัดรูปแล้ว (1,234.00 / ฿99) → ตัวเลข เพื่อให้สูตรใช้ได้ · ข้อความอื่นเก็บตามเดิม
-        const n = s.length <= 24 ? parseNumberText(s) : null;
-        const d = !n && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(s) ? parseDateText(s) : null;
-        cell = n ? { v: n.n, ...(n.fmt ? { fmt: n.fmt } : {}) } : d != null ? { v: d, fmt: s.length > 10 ? "datetime" : "date" } : { v: s.slice(0, LIMITS.text) };
+        const n = str.length <= 24 ? parseNumberText(str) : null;
+        const d = !n && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(str) ? parseDateText(str) : null;
+        cell = n ? { v: n.n, ...(n.fmt ? { fmt: n.fmt } : {}) } : d != null ? { v: d, fmt: str.length > 10 ? "datetime" : "date" } : { v: str.slice(0, LIMITS.text) };
       }
+      if ((hint === "branch" || hint === "brand") && typeof cell.v === "string" && !/^[-—–]$/.test(cell.v.trim()) && distinct.size <= 60) distinct.add(cell.v);
       cells[addr(ri + 1, ci)] = cell;
-    });
-  }
+    }
+    if (hint === "bill") colTypes[ci] = { t: "bill" };
+    else if (hint === "person") colTypes[ci] = { t: "person" };
+    else if (hint === "date" || hint === "datetime" || hint === "money") colTypes[ci] = { t: hint };
+    else if (hint === "number") colTypes[ci] = { t: "number" };
+    else if ((hint === "branch" || hint === "brand") && distinct.size && distinct.size <= 60) colTypes[ci] = { t: "select", opts: [...distinct].sort((a, b) => a.localeCompare(b, "th")).map((v) => ({ v: v.slice(0, 120) })) };
+  });
   const widths: Record<string, number> = {};
-  columns.slice(0, LIMITS.cols).forEach((c, ci) => { widths[ci] = Math.min(320, Math.max(80, String(c.label ?? "").length * 9 + 24)); });
-  return { name: cleanSheetName(name), cells, colWidths: widths, frozen: 1, rows: Math.max(100, maxRows + 21), cols: Math.max(26, Math.min(LIMITS.cols, columns.length + 2)) };
+  cols.forEach((c, ci) => { widths[ci] = Math.min(320, Math.max(({ bill: 190, person: 150, select: 150, datetime: 140, date: 100, money: 100 } as Record<string, number>)[colTypes[ci]?.t ?? ""] ?? 80, String(c.label ?? "").length * 9 + 24)); });
+  return { name: cleanSheetName(name), cells, colWidths: widths, frozen: 1, rows: Math.max(100, maxRows + 21), cols: Math.max(26, Math.min(LIMITS.cols, cols.length + 2)), ...(Object.keys(colTypes).length ? { colTypes } : {}) };
 }
+/** ref ของคอลัมน์ (เซิร์ฟเวอร์ใช้หลังสร้างชีต) — แถว i ของตาราง = แถว i+1 ของชีต */
+export const tableRefAt = (refs: Record<string, unknown[]> | undefined, key: string, i: number): TableRef | null => sanitizeRef(refs?.[key]?.[i]);
 
 // ── ตรวจและทำความสะอาดข้อมูลที่ส่งมา (เซิร์ฟเวอร์ใช้ก่อนบันทึกทุกครั้ง) ────────────
 export class SheetDataError extends Error {}
@@ -364,6 +395,7 @@ export function sanitizeWorkbook(raw: unknown): { wb: Workbook; cells: number; b
       const note = sStr(c.note, 2000); if (note) cell.note = note;
       if (typeof c.link === "string" && /^(https?:\/\/|mailto:|tel:)/i.test(c.link.trim())) cell.link = c.link.trim().slice(0, 2000);
       if (c.ex === true) cell.ex = true;
+      if (c.bill && typeof cell.v === "string" && cell.v) { const br = sanitizeBillRef(c.bill); if (br) cell.bill = br; }
       if (cell.v === null && !cell.f && !cell.fmt && !cell.nf && !cell.st && !cell.note) continue;
       cells[k] = cell;
       if (++total > LIMITS.cells) throw new SheetDataError(`ข้อมูลเกิน ${LIMITS.cells.toLocaleString()} ช่อง — แบ่งเป็นหลายไฟล์`);

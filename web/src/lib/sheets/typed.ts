@@ -70,6 +70,8 @@ export function parseTyped(d: TypeDef, text: string, old?: Cell): { cell: Cell |
     case "url": { if (!URL_RE.test(t)) return { err: "url" }; return { cell: keep({ v: t, link: /^https?:/i.test(t) ? t : `https://${t}` }) }; }
     case "email": { if (!EMAIL_RE.test(t)) return { err: "email" }; return { cell: keep({ v: t, link: `mailto:${t}` }) }; }
     case "phone": { if (!PHONE_RE.test(t)) return { err: "phone" }; return { cell: keep({ v: t, link: `tel:${t.replace(/[^\d+]/g, "")}` }) }; }
+    // เลขบิล: เก็บเป็นข้อความเสมอ (เลขล้วนของ Lark ไม่กลายเป็นตัวเลข) · แก้เลข = ตัดลิงก์บิลเดิม (ระบบผูกให้เฉพาะตอนสร้างจากรายงาน)
+    case "bill": return { cell: keep({ v: t, ...(old?.bill && old.v === t ? { bill: old.bill } : {}) }) };
     case "product": return { cell: keep({ v: t.replace(/\s+/g, " ") }) };
     case "pricedisc": { const p = parsePriceValue(t); if (p && "error" in p) return { err: "pricedisc" }; return { cell: keep({ v: t }) }; }
     case "lookup": {

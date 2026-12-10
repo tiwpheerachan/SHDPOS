@@ -19,7 +19,8 @@ import { can } from "@/lib/permissions";
 import { Segmented, Drawer } from "@/components/ui";
 import { tr } from "@/lib/i18n/tr";
 import { useI18n } from "@/lib/i18n/provider";
-import { downloadExcel } from "@/lib/export";
+import { downloadExcel, type ExcelCol } from "@/lib/export";
+import { personRefOf } from "@/lib/sheets/table-types";
 import { TagChip, PersonChip } from "@/components/admin/sheet-tags";
 import { useSalesFields, fieldText, fieldIcon, FieldCell, FieldEditor, type SalesField } from "@/components/admin/sales-custom-fields";
 import { Plus, Pencil, Pin, PinOff, Sheet } from "lucide-react";
@@ -450,7 +451,18 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   const setF = (id: string, f: ColFilter | null) => { setFilters((x) => { const n = { ...x }; if (f) n[id] = f; else delete n[id]; return n; }); setPage(0); };
 
   function exportXls() {
-    downloadExcel(`sales-${mode}-${new Date().toISOString().slice(0, 10)}.xls`, visible.map((c) => ({ key: c.id, label: c.label(), map: (r: Row) => { const v = c.get(r); return v == null ? "" : v; } })), filtered,
+    // ชนิดคอลัมน์สำหรับ "เปิดใน Excel ของแอป" (ไฟล์ดาวน์โหลดไม่เปลี่ยน): เลขบิลเปิดบิลได้ · พนักงาน = ป้ายคน @ · เงิน/วันที่/สาขา/แบรนด์จัดรูปแบบ
+    const hint = (c: Col): Pick<ExcelCol<Row>, "type" | "ref"> => {
+      if (c.id === "order_no") return { type: "bill", ref: (r) => ({ s: r.o.source === "lark" ? "lark" : "pos", ...(r.o.source !== "lark" && r.o.client_uuid ? { u: r.o.client_uuid } : {}), d: ymd(saleAt(r.o)) }) };
+      if (c.id === "sales") return { type: "person", ref: (r) => personRefOf(r.it?.salesperson_id ?? r.o.salesperson_id ?? r.o.cashier_id) };
+      if (c.id === "cashier") return { type: "person", ref: (r) => personRefOf(r.o.cashier_id) };
+      if (c.id === "date") return { type: "date" };
+      if (c.id === "branch") return { type: "branch" };
+      if (c.id === "branch_brand") return { type: "brand" };
+      if (c.kind === "money") return { type: "money" };
+      return {};
+    };
+    downloadExcel(`sales-${mode}-${new Date().toISOString().slice(0, 10)}.xls`, visible.map((c) => ({ key: c.id, label: c.label(), map: (r: Row) => { const v = c.get(r); return v == null ? "" : v; }, ...hint(c) })), filtered,
       `${tr("ยอดขาย", "Sales", "销售")} · ${mode === "bill" ? tr("ต่อบิล", "per bill", "按单据") : tr("ต่อรายการสินค้า", "per line", "按商品行")} · ${formatInt(filtered.length)} ${tr("แถว", "rows", "行")}`);
   }
   async function copyLink(o: Order) {

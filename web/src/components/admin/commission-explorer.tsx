@@ -17,6 +17,7 @@ import { formatInt, formatTHB } from "@/lib/money";
 import { downloadExcel, type ExcelCol } from "@/lib/export";
 import { PageViews } from "@/components/admin/page-views";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
+import { personRefFromKey } from "@/lib/sheets/table-types";
 import { RankedBars } from "@/components/charts-rich";
 import { OrderTraceButton } from "@/components/order-trace";
 import { createFromTemplate } from "@/lib/sheets/template-client";
@@ -179,7 +180,9 @@ function BrandExplorer({ vs, setVs, brandName, canManage, onSetup, busy }: { vs:
     { key: "people", label: L("คนที่ได้", "Earners", "获佣人数"), width: 76, type: "number", right: true, text: (g) => String(g.people) },
     { key: "commission", label: L("ค่าคอมที่จ่าย", "Commission paid", "已付佣金"), width: 120, type: "number", right: true, text: (g) => String(g.commission), render: (g) => <b className={g.commission ? "text-ok" : "text-muted"}>฿{baht(g.commission)}</b> },
   ];
-  const xl = <T,>(cols: XCol<T>[]): ExcelCol<T>[] => cols.map((c) => ({ key: c.key, label: c.label, map: (r: T) => (c.type === "number" ? Number(c.text(r) || 0) : c.text(r)) }));
+  const xl = <T,>(cols: XCol<T>[]): ExcelCol<T>[] => cols.map((c) => ({ key: c.key, label: c.label, map: (r: T) => (c.type === "number" ? Number(c.text(r) || 0) : c.text(r)),
+    // รายคน: ชื่อ = ป้ายคน @ · ยอด/ค่าคอม = เงิน
+    ...(vs.pivot === "people" && c.key === "name" ? { type: "person" as const, ref: (r: T) => personRefFromKey((r as unknown as PersonRow).person) } : c.key === "sales" || c.key === "commission" ? { type: "money" as const } : {}) }));
   const title = [brandName, ...crumbs.map((c) => c.text)].join(" › ");
   const pivotRows = d ? (vs.pivot === "people" ? d.people : vs.pivot === "products" ? d.products : d.branches) : [];
 
@@ -288,7 +291,12 @@ function BillLines({ qs, title, roleL, onClose }: { qs: (x?: Record<string, stri
     { key: "who", label: L("ใครได้", "Who earned", "获佣人"), width: 240, text: (r) => r.recipients.map((x) => `${x.name} (${roleL(x.role)}) ${x.amount}`).join(", "), render: (r) => <span className="flex flex-wrap gap-1">{r.recipients.slice(0, 4).map((x) => <span key={`${x.person}|${x.role}`} className="inline-flex items-center h-5 px-1.5 rounded-full bg-surface2 text-[10.5px]" translate="no">{x.name} · {roleL(x.role)} ฿{baht(x.amount)}</span>)}{r.recipients.length > 4 ? <span className="text-[10.5px] text-muted">+{r.recipients.length - 4}</span> : null}</span> },
     { key: "line", label: L("รายการ · ขั้น", "Line · tier", "条目 · 档位"), width: 170, text: (r) => `${r.line} ${r.tier >= 0 ? r.tier + 1 : "-"}`, render: (r) => <span className="text-[11.5px]">{r.line} · {r.tier >= 0 ? L(`ขั้น ${r.tier + 1}`, `tier ${r.tier + 1}`, `第${r.tier + 1}档`) : L("ยังไม่ถึงขั้น", "below tier", "未达档")}</span> },
   ];
-  const xcols: ExcelCol<LineRow>[] = cols.map((c) => ({ key: c.key, label: c.label, map: (r: LineRow) => (c.type === "number" ? Number(c.text(r) || 0) : c.text(r)) }));
+  // ชนิดคอลัมน์ใน Excel ของแอป: เลขบิลเปิดบิลได้ · คนขาย = ป้ายคน @ (ไฟล์ดาวน์โหลดไม่เปลี่ยน)
+  const lineHint: Record<string, Pick<ExcelCol<LineRow>, "type" | "ref">> = {
+    at: { type: "date" }, bill: { type: "bill", ref: (r) => (r.bill_no ? { s: r.legacy ? "lark" : "pos", d: ymd(r.at) } : null) }, branch: { type: "branch" },
+    seller: { type: "person", ref: (r) => personRefFromKey(r.seller) }, net: { type: "money" }, commission: { type: "money" },
+  };
+  const xcols: ExcelCol<LineRow>[] = cols.map((c) => ({ key: c.key, label: c.label, map: (r: LineRow) => (c.type === "number" ? Number(c.text(r) || 0) : c.text(r)), ...lineHint[c.key] }));
   async function all(): Promise<LineRow[]> {
     const out: LineRow[] = [];
     for (let o = 0; o < 20_000; o += 500) { const r = await fetch(`/api/admin/commission/explore?${qs({ view: "lines", offset: String(o), limit: "500" })}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); out.push(...j.rows); if (j.rows.length < 500) break; }

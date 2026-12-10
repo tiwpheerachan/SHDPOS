@@ -40,7 +40,9 @@ import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { listPeople, personOf } from "@/lib/server/guide";
 import { searchDirectory } from "@/lib/sso/central";
-import { SheetDataError, sanitizeWorkbook, sheetFromTable, LIMITS } from "@/lib/sheets/model";
+import { SheetDataError, sanitizeWorkbook, sheetFromTable, LIMITS, type TableColumn } from "@/lib/sheets/model";
+import { SHEET_HINTS, type SheetHint } from "@/lib/sheets/table-types";
+import { resolveTableRefs, type RefStats } from "@/lib/server/sheet-table-refs";
 import { access, canHistory, canRevert } from "@/lib/sheets/access";
 import { applyPatch, diffWorkbooks, revertCells, revertVersion, SNAPSHOT_EVERY, type AnyCell, type AnyWb, type Conflict, type RevertMode, type VersionReason, type WbPatch } from "@/lib/sheets/history";
 import { newBinding, parseBinding, resolveTemplate, templatePartSheets, templateSheetWithRows, validateAgainstTemplate } from "@/lib/sheets/templates";
@@ -344,19 +346,25 @@ export async function POST(req: NextRequest) {
     if (b.action === "create") {
       const title = cleanTitle(b.title);
       let raw = b.data;
+      let refStats: RefStats | null = null;
       if (!raw && Array.isArray(b.columns)) {
-        const cols = (b.columns as unknown[]).slice(0, LIMITS.cols).map((x) => { const o = (x ?? {}) as Record<string, unknown>; return { key: String(o.key ?? ""), label: String(o.label ?? o.key ?? "") }; }).filter((x) => x.key);
+        const cols: TableColumn[] = (b.columns as unknown[]).slice(0, LIMITS.cols).map((x) => { const o = (x ?? {}) as Record<string, unknown>; return { key: String(o.key ?? ""), label: String(o.label ?? o.key ?? ""), ...((SHEET_HINTS as unknown[]).includes(o.type) ? { type: o.type as SheetHint } : {}) }; }).filter((x) => x.key);
         if (!cols.length) throw new PosError("ไม่มีคอลัมน์");
         const rows = Array.isArray(b.rows) ? (b.rows as Record<string, unknown>[]).filter((r) => r && typeof r === "object") : [];
-        raw = { sheets: [sheetFromTable(String(b.sheet_name ?? title).slice(0, 31), cols, rows)] };
+        // ข้อมูลอ้างอิงต่อคอลัมน์ (บิล/คน) — ใช้จับคู่แล้วทิ้ง · จำกัดขนาด
+        const refs: Record<string, unknown[]> = {};
+        if (b.refs && typeof b.refs === "object" && !Array.isArray(b.refs)) for (const [k, v] of Object.entries(b.refs as Record<string, unknown>).slice(0, 20)) if (Array.isArray(v) && cols.some((c) => c.key === k)) refs[k] = v.slice(0, rows.length);
+        const sheet = sheetFromTable(String(b.sheet_name ?? title).slice(0, 31), cols, rows, refs);
+        refStats = await resolveTableRefs(sb, c.who, sheet, cols, refs).catch((e: unknown) => { console.error("[sheets:refs]", e instanceof Error ? e.message : e); return null; });
+        raw = { sheets: [sheet] };
       }
       if (!raw) raw = { sheets: [{ name: "Sheet1", cells: {}, rows: 100, cols: 26 }] };
       const { wb, cells } = sanitizeWorkbook(raw);
       const ins = await sb.from("app_sheets").insert({ title, owner_key: c.key, owner_email: c.email || null, owner_name: c.name, data: wb, source: b.source ? String(b.source).slice(0, 300) : null, cell_count: cells, updated_by: c.key, updated_by_name: c.name }).select("id,version").single();
       if (ins.error) throw Error(ins.error.message);
-      await event(sb, c, ins.data.id, b.imported ? "imported" : "created", { source: b.source ?? null, sheets: wb.sheets.length, cells, rows: Array.isArray(b.rows) ? (b.rows as unknown[]).length : undefined });
+      await event(sb, c, ins.data.id, b.imported ? "imported" : "created", { source: b.source ?? null, sheets: wb.sheets.length, cells, rows: Array.isArray(b.rows) ? (b.rows as unknown[]).length : undefined, ...(refStats && (refStats.bills || refStats.people) ? { refs: refStats } : {}) });
       await sb.from("app_sheet_versions").insert({ sheet_id: ins.data.id, version: ins.data.version, data: wb, reason: b.imported ? "import" : "create", detail: { source: b.source ?? null }, cells_changed: cells, saved_by: c.key, saved_by_name: c.name });
-      return reply({ id: ins.data.id, version: ins.data.version });
+      return reply({ id: ins.data.id, version: ins.data.version, ...(refStats ? { refs: refStats } : {}) });
     }
 
     if (b.action === "create_from_template") {

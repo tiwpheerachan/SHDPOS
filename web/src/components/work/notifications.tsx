@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck, ArrowUpRight } from "lucide-react";
-import { Modal, Button } from "@/components/ui";
+import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { useL } from "@/lib/i18n/provider";
 import { pollWhileVisible } from "@/lib/poll";
 export function WorkNotifications({ admin = false }: { admin?: boolean }) {
@@ -11,6 +11,7 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
     [open, setOpen] = useState(false),
     [data, setData] = useState<any>({ items: [], unread: 0 }),
     [error, setError] = useState("");
+  const btnRef = useRef<HTMLButtonElement>(null);
   async function load() {
     try {
       const r = await fetch("/api/work/notifications", {
@@ -47,10 +48,11 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
   return (
     <>
       <button
+        ref={btnRef}
         aria-label={L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}
         title={error ? L("แจ้งเตือนงาน: เชื่อมต่อไม่สำเร็จ", "Task notifications: connection failed", "任务通知：连接失败") : L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}
         onClick={() => {
-          setOpen(true);
+          setOpen((v) => !v);
           void load();
         }}
         className="relative h-9 w-9 grid place-items-center rounded-xl text-muted hover:bg-surface2"
@@ -64,77 +66,44 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
           <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-warn" />
         ) : null}
       </button>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}
-        size="md"
-        footer={
-          <>
-            <Button
-              size="sm"
-              variant="soft"
-              onClick={() => void read().catch((e) => setError(e.message))}
-            >
-              <CheckCheck size={13} />
-              {L("อ่านทั้งหมด", "Mark all read", "全部已读")}
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                setOpen(false);
-                router.push(admin ? "/admin/work" : "/pos/work");
-              }}
-            >
-              {L("งานของฉัน", "My work", "我的工作")}
-            </Button>
-          </>
-        }
-      >
-        {error ? (
-          <p role="alert" className="text-xs text-danger mb-3">
-            {error}
-          </p>
-        ) : null}
-        <div className="divide-y divide-line/60">
+      <AnchoredPopover open={open} anchor={btnRef} onClose={() => setOpen(false)} label={L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}>
+        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-line">
+          <span className="text-sm font-semibold inline-flex items-center gap-1.5"><Bell size={14} className="text-brand" />{L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}</span>
+          {data.unread > 0 ? (
+            <button type="button" onClick={() => void read().catch((e) => setError(e.message))} className="text-[11px] text-brand font-medium inline-flex items-center gap-1 hover:underline">
+              <CheckCheck size={12} />{L("อ่านทั้งหมด", "Mark all read", "全部已读")}
+            </button>
+          ) : null}
+        </div>
+        {error ? <p role="alert" className="text-xs text-danger px-4 pt-2">{error}</p> : null}
+        <div className="flex-1 overflow-auto divide-y divide-line/60">
           {data.items.length ? (
             data.items.map((n: any) => (
               <button
                 key={n.id}
-                className="w-full text-left py-3 flex items-start gap-3 group"
+                className="w-full text-left px-4 py-2.5 flex items-start gap-2.5 hover:bg-surface2 transition-colors"
                 onClick={() => {
                   void read(n.id).catch(() => {});
                   setOpen(false);
-                  router.push(
-                    `${admin ? "/admin" : "/pos"}/work?task=${n.task_id}`,
-                  );
+                  router.push(`${admin ? "/admin" : "/pos"}/work?task=${n.task_id}`);
                 }}
               >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${n.read_at ? "bg-line" : "bg-brand"}`}
-                />
+                <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.read_at ? "bg-line" : "bg-brand"}`} />
                 <span className="flex-1 min-w-0">
-                  <span className="text-xs font-medium block break-words">
-                    {n.title}
-                  </span>
-                  <span className="work-caption">
-                    {new Date(n.created_at).toLocaleString("th-TH")}
-                  </span>
+                  <span className={`text-[13px] leading-tight block break-words ${n.read_at ? "text-muted" : "font-medium"}`}>{n.title}</span>
+                  <span className="text-[10.5px] text-muted">{new Date(n.created_at).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</span>
                 </span>
-                <ArrowUpRight size={13} className="text-muted" />
+                <ArrowUpRight size={13} className="text-muted mt-0.5" />
               </button>
             ))
           ) : (
-            <p className="text-sm text-muted text-center py-10">
-              {L("ยังไม่มีการแจ้งเตือนงาน", "No task notifications yet", "暂无任务通知")}
-            </p>
+            <div className="px-4 py-10 text-center"><Bell size={24} className="mx-auto text-muted/30 mb-2" /><p className="text-sm text-muted">{L("ยังไม่มีการแจ้งเตือนงาน", "No task notifications yet", "暂无任务通知")}</p></div>
           )}
         </div>
-        <p className="work-caption mt-3">
-          {L("แจ้งเตือนในระบบ อัปเดตทุกประมาณ 20 วินาทีขณะเปิดหน้าเว็บ", "In-app notifications, refreshed about every 20 seconds while the page is open", "系统内通知，页面打开时约每 20 秒更新")}
-        </p>
-      </Modal>
+        <button type="button" onClick={() => { setOpen(false); router.push(admin ? "/admin/work" : "/pos/work"); }} className="block w-full text-center text-xs text-brand font-medium py-2.5 border-t border-line hover:bg-surface2">
+          {L("ไปที่งานของฉัน", "Go to My work", "前往我的工作")}
+        </button>
+      </AnchoredPopover>
     </>
   );
 }
