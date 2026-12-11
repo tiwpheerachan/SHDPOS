@@ -5,7 +5,7 @@ export const BANK: QuizBank = {
   // ── เข้าสู่ระบบหน้าร้าน ──
   "posx-login": [
     {
-      q: ["วิธีหลักในการเข้าสู่ระบบหน้าร้านคืออะไร", "What is the main way to sign in at the store?", "门店登录的主要方式是什么？"],
+      q: ["หน้าเข้าสู่ระบบหน้าร้าน (/pos) เข้าได้ด้วยวิธีใด", "How do you sign in on the store sign-in page (/pos)?", "门店登录页（/pos）用什么方式登录？"],
       choices: [
         ["รหัส PIN พนักงาน", "Staff PIN", "员工 PIN"],
         ["บัญชีกลาง SHD", "SHD central account", "SHD 中央账号"],
@@ -13,15 +13,26 @@ export const BANK: QuizBank = {
         ["ไม่ต้องเข้าสู่ระบบ", "No sign-in needed", "无需登录"],
       ],
       answer: 1,
-      explain: ["บัญชีกลาง SHD คือวิธีหลัก ส่วน PIN พนักงานเป็นวิธีสำรอง", "The SHD central account is the main method; the staff PIN is the backup.", "SHD 中央账号是主要方式，员工 PIN 为备用。"],
+      explain: ["หน้าเข้าสู่ระบบใช้บัญชีกลาง SHD อย่างเดียว — PIN พนักงานย้ายไปอยู่ในเมนู “สลับบัญชี” และเห็นเฉพาะเจ้าของกิจการ", "The sign-in page uses only the SHD central account — the staff PIN moved to “Switch account” and only owners see it.", "登录页仅使用 SHD 中央账号 — 员工 PIN 已移至「切换账号」，仅企业主可见。"],
     },
     {
-      q: ["ใส่ PIN แล้วระบบแสดงรายชื่อหลายคนให้เลือก แปลว่าอะไร", "After entering a PIN a list of names appears. Why?", "输入 PIN 后出现多个名字让选择，这说明什么？"],
+      q: ["ใครเห็นตัวเลือก “เข้าด้วย PIN พนักงาน” ในเมนูสลับบัญชี", "Who sees “Sign in with staff PIN” in the Switch account menu?", "谁能在「切换账号」中看到「使用员工 PIN 登录」？"],
+      choices: [
+        ["พนักงานทุกคน", "Every employee", "所有员工"],
+        ["หัวหน้ากะขึ้นไป", "Supervisors and above", "主管及以上"],
+        ["เฉพาะเจ้าของกิจการ (และผู้ดูแลสูงสุด)", "Owners only (and the super-admin)", "仅企业主（及超级管理员）"],
+        ["คนที่ล็อกอินด้วย PIN อยู่แล้ว", "Whoever is already signed in by PIN", "已用 PIN 登录的人"],
+      ],
+      answer: 2,
+      explain: ["ตัวเลือก PIN อยู่ในเมนูสลับบัญชีเฉพาะเจ้าของกิจการ และเซิร์ฟเวอร์ตรวจซ้ำว่าคนที่กดเป็นเจ้าของจริง — หลังสลับแล้วเครื่องเป็นชื่อพนักงาน จะสลับอีกครั้งเจ้าของต้องเข้าด้วยบัญชีกลางก่อน", "The PIN option is in Switch account for owners only, and the server re-checks the caller is an owner — after switching the device is the staff member, so the owner must sign in with the central account to switch again.", "PIN 选项仅企业主可见，服务器也会复核操作者是企业主 — 切换后设备为该员工身份，再次切换需企业主先用中央账号登录。"],
+    },
+    {
+      q: ["เจ้าของสลับด้วย PIN แล้วระบบแสดงรายชื่อหลายคนให้เลือก แปลว่าอะไร", "During an owner's PIN switch a list of names appears. Why?", "企业主用 PIN 切换时出现多个名字让选择，这说明什么？"],
       choices: [
         ["PIN ผิด", "The PIN is wrong", "PIN 错误"],
         ["ต้องเลือกสาขาก่อน", "You must pick a branch first", "需先选门店"],
         ["ระบบล่ม", "The system is down", "系统故障"],
-        ["PIN นี้ตรงกับพนักงานหลายคน ต้องเลือกชื่อตัวเองให้ถูก", "The PIN matches several employees — pick your own name", "该 PIN 匹配多名员工，须选对自己的名字"],
+        ["PIN นี้ตรงกับพนักงานหลายคน ต้องเลือกชื่อพนักงานให้ถูกคน", "The PIN matches several employees — pick the right person", "该 PIN 匹配多名员工，须选对员工"],
       ],
       answer: 3,
       explain: ["PIN ซ้ำกันหลายคนจะให้เลือกชื่อ ต้องเลือกให้ถูกเพราะบิลและบันทึกผูกกับชื่อนั้น ควรขอแอดมินตั้ง PIN ไม่ให้ซ้ำ", "A shared PIN asks you to pick a name; pick correctly because bills and logs are tied to it. Ask for a unique PIN.", "PIN 重复时需选名字，务必选对，因为单据与记录都绑定该名字。建议设置不重复的 PIN。"],
@@ -29,7 +40,7 @@ export const BANK: QuizBank = {
     {
       q: ["ก่อนส่งเครื่องขายให้เพื่อนร่วมงานใช้ต่อ ควรทำอะไร", "Before handing the till to a colleague, what should you do?", "把收银机交给同事前应做什么？"],
       choices: [
-        ["กด “ออกจากระบบ / สลับผู้ใช้” แล้วให้เขาเข้าด้วยบัญชีหรือ PIN ของตัวเอง", "Tap “Log out / switch user” and let them sign in with their own account or PIN", "点「退出 / 切换用户」，让对方用自己的账号或 PIN 登录"],
+        ["กด “ออกจากระบบ / สลับผู้ใช้” แล้วให้เขาเข้าด้วยบัญชีกลางของตัวเอง (หรือให้เจ้าของสลับให้ด้วย PIN)", "Tap “Log out / switch user” and let them sign in with their own central account (or have an owner switch them by PIN)", "点「退出 / 切换用户」，让对方用自己的中央账号登录（或由企业主用 PIN 切换）"],
         ["ปิดหน้าจอเฉย ๆ", "Just turn off the screen", "直接关屏"],
         ["บอกรหัส PIN ของเราให้เพื่อน", "Tell them your PIN", "把自己的 PIN 告诉对方"],
         ["ไม่ต้องทำอะไร ใช้ชื่อเดิมได้", "Nothing — keep using your name", "什么都不用做，继续用原名字"],
@@ -63,7 +74,7 @@ export const BANK: QuizBank = {
       q: ["พนักงานกะเช้าเข้าระบบค้างไว้ คุณมารับกะบ่ายแล้วเห็นชื่อเขาบนเครื่อง ลูกค้ารออยู่ ควรทำอย่างไร", "The morning staffer is still signed in when you take over the afternoon shift and a customer is waiting. What do you do?", "早班同事仍登录着，您接下午班时顾客正在等，应怎么做？"],
       choices: [
         ["ขายต่อในชื่อเขาไปก่อน เดี๋ยวค่อยแจ้งหัวหน้า", "Sell under their name for now and tell the supervisor later", "先用他的名字卖，之后再告诉主管"],
-        ["กด “ออกจากระบบ / สลับผู้ใช้” แล้วเข้าด้วยบัญชีหรือ PIN ของตัวเองก่อนเปิดบิล", "Tap “Log out / switch user” and sign in with your own account or PIN before opening the bill", "点「退出 / 切换用户」，用自己的账号或 PIN 登录后再开单"],
+        ["กด “ออกจากระบบ / สลับผู้ใช้” แล้วเข้าด้วยบัญชีกลางของตัวเองก่อนเปิดบิล", "Tap “Log out / switch user” and sign in with your own central account before opening the bill", "点「退出 / 切换用户」，用自己的中央账号登录后再开单"],
         ["ปิดเบราว์เซอร์แล้วเปิดใหม่ ระบบจะเปลี่ยนชื่อให้เอง", "Close and reopen the browser — the name changes by itself", "关闭并重开浏览器，名字会自动更换"],
         ["ขอ PIN ของเพื่อนมาใช้ร่วมกัน", "Ask for their PIN and share it", "向同事要 PIN 共用"],
       ],
@@ -75,7 +86,7 @@ export const BANK: QuizBank = {
       q: ["เรียงขั้นตอนเริ่มงานหน้าร้านจนพร้อมขายบิลแรก", "Order the steps from arriving at the store to being ready for the first sale", "将从到店到可以开第一单的步骤排序"],
       items: [
         ["เปิดหน้า /pos", "Open /pos", "打开 /pos"],
-        ["เข้าด้วยบัญชีกลาง SHD (หรือ PIN ถ้าจำเป็น)", "Sign in with the SHD central account (or PIN if needed)", "使用 SHD 中央账号登录（必要时用 PIN）"],
+        ["เข้าด้วยบัญชีกลาง SHD (หรือให้เจ้าของสลับให้ด้วย PIN)", "Sign in with the SHD central account (or have an owner switch you by PIN)", "使用 SHD 中央账号登录（或由企业主用 PIN 切换）"],
         ["ไปหน้าขายแล้วตรวจ/เลือกสาขาที่ยืนขายจริง", "Go to the sell screen and check/pick the branch you're at", "进入销售页，核对/选择实际所在门店"],
         ["เปิดกะถ้ายังไม่ได้เปิด", "Open a shift if none is open", "若未开班则先开班"],
         ["เริ่มสแกนสินค้าลงตะกร้า", "Start scanning items into the cart", "开始扫描商品加入购物车"],

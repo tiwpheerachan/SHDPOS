@@ -63,6 +63,8 @@ export interface CentralEffective {
 export interface SsoSessionProfile {
   /** Server-verified PIN identity; stored only inside the signed session. */
   pin_employee_id?: string;
+  /** ใครเป็นคนสลับเข้าบัญชีนี้ด้วย PIN (อีเมล/union ของเจ้าของกิจการ) — ไว้ตามรอย audit */
+  pin_switched_by?: string;
   email: string;
   union_id: string;
   name: string;

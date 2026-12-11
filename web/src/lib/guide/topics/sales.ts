@@ -55,6 +55,12 @@ export const SALES: GuideTopic[] = [
         tip: ["ระหว่างที่ยังขึ้น \"กำลังโหลด/คำนวณ\" อย่าเพิ่งจดตัวเลข — รอให้ขึ้นจำนวนบิลครบก่อน", "Don't copy numbers while it still says loading/calculating — wait until the bill count is complete.", "显示「加载/计算中」时先别记录数字，等账单数量完整后再看。"],
       },
       {
+        target: "sales-pending-sku",
+        title: ["ยอดรอผูก SKU (ขายแล้ว ยังไม่ปิดบิล)", "Awaiting-SKU sales (paid, not yet posted)", "待绑定 SKU 销售（已收款未结单）"],
+        body: ["แถบนี้แยกยอด 2 ส่วน: “ปิดบิลแล้ว” = บิลจริงที่นับในยอดขาย/กราฟ · “รวมยอดรอผูก SKU” = ขายสินค้าที่ยังไม่มี SKU ในระบบ รับเงินแล้วแต่ยังไม่เป็นบิลจริง\nในแท็บรายการบิล เลือก สถานะ: ทั้งหมด / ปิดบิลแล้ว / รอผูก SKU — แถวรอผูกขึ้นป้าย “รอผูก SKU · รอปิดบิล” และช่องสินค้าเป็นชื่อที่หน้าร้านพิมพ์ พร้อม “ยังไม่มี SKU” · กดเปิดแถวนั้นจะไปคิวสินค้ารอผูก SKU", "This strip splits two amounts: “Posted bills” = real bills counted in sales/charts · “Awaiting-SKU total” = sales of items not yet in the system, paid but not yet a real bill.\nOn the Bills tab choose Status: All / Posted / Awaiting SKU — awaiting rows show “Awaiting SKU · not posted”, with the name typed at the store and “No SKU yet” · opening such a row takes you to the pending-SKU queue.", "此栏分开两部分：「已结单」= 计入销售/图表的正式单 ·「待绑定 SKU 合计」= 销售系统中尚无 SKU 的商品，已收款但未成正式单。\n在账单标签选择 状态：全部 / 已结单 / 待绑定 SKU — 待绑定行显示「待绑定 SKU · 未结单」，商品为门店填写的名称并标「尚无 SKU」· 打开该行会进入待绑定 SKU 队列。"],
+        tip: ["ยอดรอผูกไม่รวมในยอดขาย/กราฟ จนกว่าจะผูก SKU และปิดบิล — พอปิดบิลแล้วจะกลายเป็นบิลปกติ (ป้าย “เคยรอผูก SKU”) นับครั้งเดียว ไม่ซ้ำ · “รวมรับเงินแล้วทั้งหมด” = สองส่วนรวมกัน", "Awaiting-SKU money isn't in sales/charts until the SKU is linked and the bill posted — then it becomes a normal bill (tagged “Was awaiting SKU”), counted once · “All money received” = both parts together.", "待绑定金额在绑定 SKU 并结单前不计入销售/图表 — 结单后成为普通单据（标「曾待绑定 SKU」），只计一次 ·「已收款合计」= 两部分之和。"],
+      },
+      {
         title: ["เสร็จแล้ว!", "Done!", "完成！"],
         body: ["ลองสลับแท็บ “ภาพรวม” ดูกราฟ หรือ “รายสาขา” เพื่อเทียบสาขา\nอยากใช้ตัวกรองชุดนี้ซ้ำ ดูเรื่อง “บันทึกมุมมองรายงาน”", "Try the Overview tab for charts or Branches to compare.\nTo reuse these filters, see “Save a report view”.", "可切换到「总览」看图表，或「门店」进行对比。\n想重复使用这组筛选，请看「保存报表视图」。"],
         tip: ["ใช้ช่วงวันที่เดียวกันเสมอเวลาเทียบกับรายงานของคนอื่น — ต่างกันวันเดียวยอดก็ไม่ตรง", "Use the same date range as whoever you compare with — even one day off makes totals differ.", "与他人报表对比时使用相同日期范围 — 差一天总额就会不同。"],
@@ -381,6 +387,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "sales-sheet-view-menu",
+        demo: "share-view-menu",
         action: "click",
         title: ["เปิดตัวเลือกของมุมมอง", "Open the view options", "打开视图选项"],
         body: ["กดปุ่ม ⋯ บนแท็บมุมมองที่เปิดอยู่", "Click ⋯ on the open view tab.", "点击当前视图标签上的 ⋯。"],
@@ -388,6 +395,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "sales-sheet-share",
+        demo: "share-view-menu",
         action: "click",
         title: ["เลือก “แชร์”", "Choose “Share”", "选择「共享」"],
         body: ["กด “แชร์ · ใครเห็นได้บ้าง · ลิงก์” เพื่อเปิดหน้าต่างแชร์", "Click “Share · who can see · link” to open the share window.", "点击「共享 · 可见人员 · 链接」打开共享窗口。"],
@@ -395,12 +403,14 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "share-tabs",
+        demo: "share-people",
         title: ["หน้าต่างแชร์ 3 แท็บ", "Share window: 3 tabs", "共享窗口 3 个标签"],
         body: ["ใครเห็นได้ (คนในระบบ) · ลิงก์สาธารณะ (คนนอก ไม่ต้องล็อกอิน) · ประวัติการแชร์ (ใครแชร์อะไรเมื่อไร)", "Who can see (people in the system) · Public links (no login needed) · Share history (who shared what, when).", "可见人员（系统内用户）· 公开链接（无需登录）· 共享记录（谁在何时共享了什么）。"],
         tip: ["แท็บ \"ประวัติการแชร์\" ใช้ตรวจว่าใครเคยได้รับมุมมองนี้บ้าง ก่อนแก้เนื้อหาในมุมมอง", "Check \"Share history\" to see who has received this view before you change it.", "修改视图前，可在「共享记录」查看谁收到过。"],
       },
       {
         target: "share-people",
+        demo: "share-people",
         title: ["แชร์ทั้งทีม หรือรายคน", "Whole team or specific people", "全团队或指定人员"],
         body: ["กด “แชร์ให้ทุกคนในทีมที่มีสิทธิ์เห็น” หรือลองพิมพ์ชื่อในช่อง “เพิ่มคน” เพื่อแชร์ทีละคน (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) แล้วกดชื่อที่ขึ้นมา เอาออกได้ด้วยปุ่ม ✕", "Click “Share with everyone on the team who can see it”, or try typing a name in “Add people” to share one by one (optional — press Next and we'll fill it), then click the name. Remove with ✕.", "点「共享给团队中有权限的所有人」，或在「添加人员」中输入姓名逐个共享（非必填 — 点下一步自动填入），再点出现的姓名。用 ✕ 移除。"],
         tip: ["คนที่ได้รับแชร์จะเห็นตัวเลขตามสิทธิ์สาขาของตัวเองเท่านั้น", "People you share with still only see their own branches' numbers.", "被共享者仍只能看到自己权限内门店的数字。"],
@@ -431,6 +441,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "sales-sheet-view-menu",
+        demo: "share-view-menu",
         action: "click",
         title: ["เปิดตัวเลือกของมุมมอง", "Open the view options", "打开视图选项"],
         body: ["เลือกแท็บมุมมองที่จะแชร์ แล้วกดปุ่ม ⋯", "Select the view tab to share, then click ⋯.", "选择要共享的视图标签，然后点击 ⋯。"],
@@ -438,6 +449,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "sales-sheet-share",
+        demo: "share-view-menu",
         action: "click",
         title: ["เลือก “แชร์”", "Choose “Share”", "选择「共享」"],
         body: ["กด “แชร์ · ใครเห็นได้บ้าง · ลิงก์”", "Click “Share · who can see · link”.", "点击「共享 · 可见人员 · 链接」。"],
@@ -445,6 +457,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "share-tab-links",
+        demo: "share-links",
         action: "click",
         title: ["แท็บลิงก์สาธารณะ", "Public links tab", "公开链接标签"],
         body: ["กดแท็บนี้ ตัวเลขในวงเล็บคือจำนวนลิงก์ที่ยังใช้งานอยู่", "Click this tab; the number in brackets is how many links are active.", "点击此标签，括号内数字为有效链接数。"],
@@ -452,6 +465,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "share-new-link",
+        demo: "share-links",
         action: "input",
         expect: { minLength: 3, example: ["คุณเอ ผู้จัดการเขต", "Mr. A, area manager", "A 先生 区域经理"] },
         title: ["ลิงก์นี้ให้ใคร", "Who is this link for", "此链接给谁"],
@@ -460,18 +474,21 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "share-live-snapshot",
+        demo: "share-links",
         title: ["ข้อมูลสด หรือ ภาพนิ่ง", "Live or snapshot", "实时或快照"],
         body: ["ข้อมูลสด = เปิดเมื่อไรเห็นตัวเลขล่าสุด · ภาพนิ่ง ณ ตอนนี้ = ตัวเลขคงที่ตามตอนสร้าง ไม่เปลี่ยนอีก (เหมาะกับสรุปปิดเดือน)", "Live = always the latest numbers · Snapshot now = numbers frozen at creation (good for month-end summaries).", "实时 = 每次打开都是最新数字 · 当前快照 = 数字固定在创建时（适合月结汇总）。"],
         tip: ["ส่งสรุปปิดเดือนให้คนนอก ใช้ \"ภาพนิ่ง\" — ตัวเลขจะไม่เปลี่ยนตามบิลที่แก้ทีหลัง ไม่ต้องอธิบายว่าทำไมยอดเปลี่ยน", "For month-end summaries to outsiders, use \"Snapshot\" — figures won't shift if bills are edited later.", "向外部发送月结摘要用「快照」— 之后账单变动不会改变数字。"],
       },
       {
         target: "share-expiry",
+        demo: "share-links",
         title: ["วันหมดอายุ", "Expiry", "到期时间"],
         body: ["เลือก 1 วัน · 7 วัน · 30 วัน · 90 วัน · 1 ปี หรือไม่หมดอายุ พอหมดอายุลิงก์จะเปิดไม่ได้เอง", "Pick 1 day · 7 days · 30 days · 90 days · 1 year or never. Expired links stop working automatically.", "可选 1天 · 7天 · 30天 · 90天 · 1年 或永不过期。到期后链接自动失效。"],
         tip: ["ส่งให้คนนอกบริษัท ตั้งอายุสั้นไว้ก่อนปลอดภัยกว่า", "For people outside the company, a short expiry is safer.", "发给公司外部人员时，设置较短有效期更安全。"],
       },
       {
         target: "share-create",
+        demo: "share-links",
         title: ["สร้างลิงก์", "Create the link", "创建链接"],
         body: ["กดเพื่อสร้าง ลิงก์จะขึ้นในรายการด้านล่าง กด “คัดลอก” แล้วส่งต่อในแชตได้เลย", "Click to create; the link appears below — hit Copy and paste it into chat.", "点击创建，链接会出现在下方 — 点「复制」后发送到聊天即可。"],
         action: "click",
@@ -479,6 +496,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "share-link-list",
+        demo: "share-links",
         title: ["จัดการลิงก์ที่สร้าง", "Manage your links", "管理已建链接"],
         body: ["แต่ละลิงก์เห็นว่าเปิดไปกี่ครั้ง ล่าสุดเมื่อไร เปลี่ยนวันหมดอายุ “ปิดใช้” ชั่วคราว (เปิดใหม่ได้) หรือลบทิ้งได้", "Each link shows opens and last opened. Change expiry, Disable temporarily (re-enable later) or delete.", "每个链接显示打开次数与最近打开时间，可改到期、临时「停用」（可重新启用）或删除。"],
         tip: ["ส่งลิงก์ผิดคน? กด “ปิดใช้” ทันที คนที่ถือลิงก์จะเปิดไม่ได้อีก", "Sent to the wrong person? Click Disable right away — the link stops working.", "发错人了？立即点「停用」，该链接将无法再打开。"],
@@ -696,18 +714,27 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "fin-table-tabs",
+        open: ["fin-view-switch@1"],
         title: ["ตาราง 6 แบบ", "Six tables", "六种表格"],
         body: ["รายวัน (วัน × สาขา: ส่วนลด คืนเงิน ทุกวิธีรับเงิน VAT ค่าธรรมเนียม เงินสดนับจริงตอนปิดกะ) · รายสาขา · รายช่องทาง · รายวิธีรับเงิน (มีสัดส่วน เทียบช่วงก่อน Δ และเส้นแนวโน้ม) · รายการรับเงิน · ค่าธรรมเนียมบัตร", "Daily (day × branch: discounts, returns, every method, VAT, fees, cash counted at shift close) · by branch · by channel · by method (share, Δ vs compared period, trend line) · payment ledger · card fees.", "每日（日 × 门店：折扣、退款、各收款方式、税、手续费、交班实点现金）· 按门店 · 按渠道 · 按方式（占比、对比期 Δ、趋势线）· 收款明细 · 刷卡手续费。"],
         tip: ["กดหัวคอลัมน์เพื่อเรียง/กรอง/ซ่อน · แต่ละแท็บสลับ ตาราง ↔ กราฟ และส่งออก Excel หรือเปิดใน Excel ของแอปได้", "Click a header to sort/filter/hide · each tab toggles Table ↔ Chart and exports to Excel or opens in app Excel.", "点击表头可排序/筛选/隐藏 · 每个标签可切换 表格 ↔ 图表，并可导出 Excel 或在应用 Excel 中打开。"],
       },
       {
         target: "fin-tables",
+        open: ["fin-view-switch@1"],
         title: ["กดตัวเลขเพื่อดูรายการ", "Click a number to see payments", "点击数字查看明细"],
         body: ["กดตัวเลขในช่อง (เช่น บัตรของสาขา A วันที่ 5) → ไปแท็บรายการรับเงินที่กรองเฉพาะช่องนั้น · กดเลขบิล = ดูที่มาของบิล · กดทั้งแถว = เจาะที่มาแบบหลายชั้น", "Click a cell number (e.g. Branch A's card on the 5th) → jumps to the ledger filtered to that cell · click a bill no. to trace it · click a row to drill down.", "点击单元格数字（如 A 店 5 日刷卡）→ 跳到仅含该格的收款明细 · 点击单号查看来源 · 点击整行多层下钻。"],
         tip: ["ค่าธรรมเนียม “ประมาณ” = คิดจากอัตรา MDR ที่ตั้งไว้ · “?” = ยังไม่มีอัตรา (ไม่ใช่ 0) · เลข TID มาสก์ เห็นเต็มเฉพาะผู้จัดการ EDC", "“est.” fees come from the MDR rates you set · “?” = no rate yet (not 0) · TIDs are masked, full only for EDC managers.", "「估」手续费按已设 MDR 费率计算 · 「?」= 尚无费率（非 0）· TID 已遮蔽，仅 EDC 管理员可见全号。"],
       },
       {
+        target: "fin-table-chart",
+        open: ["fin-view-switch@1"],
+        title: ["ตาราง ↔ กราฟ และ Excel ของแท็บนี้", "Table ↔ chart and this tab's Excel", "表格 ↔ 图表与本标签 Excel"],
+        body: ["ทุกแท็บ (ยกเว้นรายการรับเงิน) สลับ ตาราง ↔ กราฟ ได้ · ปุ่ม Excel ข้าง ๆ ส่งออกเฉพาะแท็บที่เปิดอยู่ตามตัวกรองตอนนี้", "Every tab (except the payment ledger) toggles Table ↔ Chart · the Excel button beside it exports just the open tab with the current filters.", "每个标签（收款明细除外）可切换 表格 ↔ 图表 · 旁边的 Excel 仅导出当前标签（按当前筛选）。"],
+      },
+      {
         target: "fin-review",
+        open: ["fin-view-switch@0"],
         title: ["ต้องตรวจสอบ", "Needs review", "待核查"],
         body: ["บิลที่บันทึกการชำระไม่ครบ เช่น ไม่ระบุวิธีชำระ — ทำให้กระทบยอดกับธนาคารไม่ได้ กดเพื่อดูบิลแล้วแจ้งสาขาแก้", "Bills with incomplete payment records (e.g. no method) — they can't be reconciled. Click to see the bills and ask branches to fix.", "付款记录不完整的单据（如未注明支付方式）— 无法与银行对账。点击查看单据并通知门店修正。"],
         tip: ["เคลียร์รายการในกล่องนี้ให้หมดก่อนปิดงวด — บิลไม่ระบุวิธีชำระจะกระทบยอดกับธนาคารไม่ได้", "Clear this box before closing a period — bills without a payment method can't be reconciled.", "结账前清空此处 — 未填付款方式的账单无法与银行对账。"],
@@ -827,29 +854,86 @@ export const SALES: GuideTopic[] = [
       },
       {
         target: "returns-list",
+        open: ["returns-tabs@1"],
         title: ["ตารางรายการ (คอลัมน์มาตรฐาน)", "The list (standard columns)", "明细表（标准列）"],
         body: ["วันที่ · RT · บิลเดิม (ปุ่มแผนภาพที่มา) · สาขา · พนักงาน · ผู้อนุมัติ · ประเภท · สินค้าที่คืน (SKU/SN/สภาพ) · เปลี่ยนเป็น (SKU/SN) · มูลค่าคืน · เงินคืนจริง · วิธีคืน · ส่วนต่างที่เก็บ · เหตุผล · สถานะ · CN · JST · บิลใหม่\nหัวคอลัมน์: เรียง/กรอง/ซ่อน · คลิกแถว = รายละเอียด + ลิงก์ SN + ศูนย์เอกสาร + รูปสภาพ", "Date · RT · original bill (trace button) · branch · staff · approver · type · returned (SKU/SN/condition) · exchanged to (SKU/SN) · return value · money back · method · difference collected · reason · status · CN · JST · new bill.\nColumn headers sort/filter/hide · click a row = details + SN links + documents + condition photos.", "日期 · RT · 原单（来源按钮）· 门店 · 员工 · 审批人 · 类型 · 退回（SKU/SN/状况）· 换为 · 退货额 · 实退 · 方式 · 补收差价 · 原因 · 状态 · CN · JST · 新单。\n点行 = 详情 + SN链接 + 单据中心 + 照片。"],
       },
       {
         target: "returns-exchange",
+        open: ["returns-tabs@2"],
         title: ["เปลี่ยนจาก → เป็น", "Exchanged from → to", "换货 原→新"],
         body: ["หนึ่งแถว = หนึ่งชิ้นที่เปลี่ยน: SKU/SN เดิม → SKU/SN ใหม่ · รุ่นเดิมไหม · ส่วนต่าง · สถานะ (รออนุมัติ / รอขาย / ขายแล้ว / คืนเงินแทน) · บิลใหม่\nกด SN เพื่อเปิดไทม์ไลน์ตามรอย SN", "One row per unit exchanged: old SKU/SN → new SKU/SN · same model? · price difference · state (pending / awaiting sale / sold / refunded instead) · new bill.\nTap an SN to open its trace timeline.", "每行一件：原SKU/SN → 新SKU/SN · 是否同型号 · 差价 · 状态 · 新单。\n点SN打开追踪时间线。"],
       },
       {
         target: "returns-paperwork",
+        open: ["returns-tabs@4"],
         title: ["งานเอกสารหลังบ้าน (OA / ใบลดหนี้บัญชี)", "Back-office paperwork (OA / accounting CN)", "后台单据（OA/会计贷项单）"],
         body: ["เปลี่ยนสินค้าที่หน้าร้านทำเสร็จทันที รายการจะมาอยู่ที่นี่สถานะ “รอเอกสาร OA/CN” · หลังบ้านเปิด OA ฝ่ายบัญชีออกใบลดหนี้ในระบบบัญชี แล้วกรอก “เลข OA” “เลขใบลดหนี้ทางบัญชี” และกด “ออกเอกสารแล้ว”\nใบลดหนี้ที่ระบบ POS ออกให้อัตโนมัติยังมีเหมือนเดิม — แสดงเป็น “ใบลดหนี้ภายใน (อ้างอิง)” คู่กับเลขของบัญชี", "Exchanges finish at the store immediately and land here as “Awaiting OA/CN” · back office opens the OA, accounting issues the CN in its own system, then enter the OA no. and accounting CN no. and tap “Docs issued”.\nThe POS's automatic credit note still exists — shown as “Internal CN (ref.)” alongside the accounting number.", "门店换货立即完成，记录以「待OA/CN」出现在此 · 后台开OA、会计在其系统开贷项单后填写单号并点「已出单据」。\nPOS自动贷项单仍保留，显示为「内部贷项单（参考）」。"],
       },
       {
         target: "returns-policy",
+        open: ["returns-tabs@5"],
         title: ["นโยบายรับคืนรายแบรนด์", "Return policy per brand", "品牌退货政策"],
         body: ["ตั้ง “ค่าเริ่มต้นทุกแบรนด์” และแบรนด์ที่ต่างไป: จำนวนวันที่รับ คืนเงิน / เปลี่ยน / เคลม (เช่น 7 / 14 / 365) · เกินกำหนด = ห้าม หรือ ทำได้ถ้ามีเหตุผล+อนุมัติ · ต้องอนุมัติไหมต่อการกระทำ (ค่าเริ่มต้น คืนเงิน = ต้อง · เปลี่ยน/เคลม = ไม่ต้อง) · ปรับรายหมวด · ข้อความถึงพนักงาน\nแก้ได้เฉพาะผู้มีสิทธิ์ “ตั้งนโยบายรับคืน” และเฉพาะแบรนด์ที่ตัวเองเห็น", "Set the “default for all brands” and any brand that differs: days for refund / exchange / claim (e.g. 7 / 14 / 365) · over the window = block, or allow with reason + approval · whether each action needs approval (default: refund yes, exchange/claim no) · per-category overrides · a note for staff.\nOnly users with “Manage return policy”, and only for brands they can see.", "设置「所有品牌默认」及特殊品牌：退款/换货/保修天数（如 7/14/365）· 超期=禁止或原因+审批 · 各操作是否需审批（默认退款需要，换货/保修不需要）· 类别覆盖 · 员工说明。\n仅「设置退货政策」权限且限可见品牌。"],
       },
       {
         target: "returns-inbox",
+        open: ["returns-tabs@3"],
         title: ["รออนุมัติ — อนุมัติ/ปฏิเสธ + หมายเหตุ", "Approvals — approve/reject + note", "待审批 — 批准/拒绝 + 备注"],
         body: ["คำขอที่รออนุมัติจากทุกสาขาที่คุณเห็น พร้อมของที่คืน ของใหม่ (ถ้าเปลี่ยน) เหตุผล และยอด · พิมพ์หมายเหตุแล้วกด “อนุมัติ” หรือ “ปฏิเสธ” — ผลเหมือนกดที่หน้าร้านทุกอย่าง (สต๊อก/แต้ม/CN/งาน JST)\nด้านล่างคือรายการเปลี่ยนที่อนุมัติแล้วแต่หน้าร้านยังไม่ได้ขายของใหม่", "Pending requests from all branches you can see, with returned items, replacements, reason and amount · add a note and tap Approve or Reject — same effect as at the store (stock/points/CN/JST task).\nBelow: approved exchanges whose replacement hasn't been sold yet.", "您可见门店的待审批申请，含退回商品、新品、原因与金额 · 填备注后批准或拒绝，效果与门店相同。\n下方为已批准但门店尚未结算新品的换货。"],
         tip: ["ต้องมีสิทธิ์ “อนุมัติคืน” — คนที่มีแค่ “รายงานคืน/เปลี่ยนสินค้า” จะเห็นแต่กดไม่ได้", "Requires “Approve return” — users with only “Returns report” can view but not act.", "需「审批退货」权限。"],
+      },
+    ],
+  },
+  {
+    id: "admin-pending-sku",
+    group: "sales",
+    title: ["สินค้ารอผูก SKU (หลังบ้าน)", "Items awaiting SKU (back office)", "待绑定 SKU 商品（后台）"],
+    summary: ["รวมทุกบรรทัดที่หน้าร้านขายเป็น “สินค้าที่ยังไม่มีในระบบ” — ผูกกับสินค้าจริงทีละบรรทัดหรือหลายบรรทัดพร้อมกัน แล้วไปปิดบิลที่บิลรอปิด", "Every line stores sold as “item not yet in the system” — map to a real product one by one or in bulk, then close the bill under Pending bills", "汇总门店以“系统中尚无的商品”售出的所有行 — 逐行或批量绑定真实商品，再到待结单据结单"],
+    pages: ["/admin/pending-sku"],
+    start: "/admin/pending-sku",
+    minutes: 3,
+    perm: "product.pending_map",
+    steps: [
+      {
+        title: ["รายการนี้มาจากไหน", "Where these lines come from", "这些行从哪里来"],
+        body: ["หน้าร้านขายของที่ยังไม่มีรหัสในระบบได้ (ปุ่ม “เพิ่มสินค้าที่ยังไม่มีในระบบ” ที่หน้าขาย) — บิลจะอยู่ใน “ขายก่อน · รอปิดบิล” และทุกบรรทัดแบบนี้มารวมที่หน้านี้ เพื่อให้หลังบ้านผูกกับสินค้าจริง", "Stores can sell items that have no code yet (the “add item not in the system” button on the sell screen). The bill waits under “sell first · close later”, and every such line lands here for the back office to map to a real product.", "门店可销售尚无编码的商品（收银页“添加系统中尚无的商品”）。单据进入“先售后结”，此类行汇总到本页，由后台绑定真实商品。"],
+        tip: ["ยอดขายของบิลเหล่านี้ยังไม่เข้ารายงานยอดขาย จนกว่าจะผูกครบและปิดบิล", "These sales are not in sales reports until every line is mapped and the bill is closed.", "这些销售在全部绑定并结单前不计入销售报表。"],
+      },
+      {
+        target: "pending-sku-kpis",
+        title: ["ตัวเลขสรุป", "Summary tiles", "汇总数字"],
+        body: ["บรรทัดรอผูก (กี่บิล) · ยอดขายที่ยังรอปิดบิล · ค้างนานสุด · ผูกครบแล้วรอปิดบิล", "Lines awaiting SKU (how many bills) · sales awaiting close · oldest waiting · mapped and awaiting close.", "待绑定行（几张单）· 待结单金额 · 最久等待 · 已绑定待结单。"],
+        tip: ["“ค้างนานสุด” หลายวัน = ลูกค้ารอของ/เอกสาร ควรรีบผูก", "An “oldest waiting” of several days means customers are waiting — map it soon.", "“最久等待”超过数天说明客户在等，应尽快绑定。"],
+      },
+      {
+        target: "pending-sku-tools",
+        title: ["ค้นหา · กรองสาขา · เฉพาะที่ยังไม่ผูก", "Search · branch · only unmapped", "搜索 · 门店 · 仅未绑定"],
+        body: ["ค้นจากชื่อที่หน้าร้านกรอก บาร์โค้ด SN สาขา หรือพนักงาน · เลือกสาขา · ติ๊ก “เฉพาะที่ยังไม่ผูก” · ปุ่มด้านบนสลับดู “ประวัติที่ปิดบิลแล้ว” และส่งออก Excel", "Search by the name the store typed, barcode, SN, branch or staff · pick a branch · tick “Only unmapped” · the buttons above switch to “Closed history” and export Excel.", "按门店填写的名称、条码、SN、门店或员工搜索 · 选门店 · 勾选“仅未绑定” · 上方按钮可切换“已结单历史”并导出 Excel。"],
+      },
+      {
+        target: "pending-sku-table",
+        demo: "pending-sku",
+        title: ["ตารางรอผูก — กดแถวเพื่อผูก", "The queue — click a row to map", "待绑定列表 — 点行绑定"],
+        body: ["แต่ละแถว: รูปที่ถ่ายไว้ · ชื่อ/แบรนด์ที่หน้าร้านกรอก · บาร์โค้ด/SN · จำนวน × ราคา · สาขา · พนักงาน · รอมานานเท่าไร · สถานะ (รอผูก / ผูกแล้ว / ปิดบิลแล้ว)\nกดแถวเพื่อเปิดแผงผูก SKU ด้านขวา", "Each row: photo · name/brand typed at the store · barcode/SN · qty × price · branch · staff · age · status (awaiting / mapped / closed).\nClick a row to open the mapping panel on the right.", "每行：照片 · 门店填写的名称/品牌 · 条码/SN · 数量×单价 · 门店 · 员工 · 等待时长 · 状态（待绑定/已绑定/已结单）。\n点行打开右侧绑定面板。"],
+      },
+      {
+        target: "pending-sku-picker",
+        demo: "pending-sku",
+        title: ["เลือกสินค้าจริง แล้วกด “ผูก SKU”", "Pick the real product, then “Map SKU”", "选择真实商品后点“绑定 SKU”"],
+        body: ["ในแผงด้านขวา พิมพ์ชื่อ/SKU/บาร์โค้ดอย่างน้อย 2 ตัวอักษร เลือกสินค้าที่ตรงตัว (ระบบเติมคำค้นจากชื่อที่หน้าร้านกรอกให้) ใส่ SN ถ้าเป็นสินค้ามี SN แล้วกด “ผูก SKU”", "In the right panel type at least 2 characters of a name/SKU/barcode, pick the exact product (the search is pre-filled from what the store typed), add SNs for serial items, then press “Map SKU”.", "在右侧面板输入至少2个字符的名称/SKU/条码，选择对应商品（已按门店填写预填），有SN的商品填写SN，再点“绑定 SKU”。"],
+        tip: ["ผูกผิดแก้ได้จนกว่าบิลจะปิด — หลังปิดบิลแล้วต้องทำคืน/เปลี่ยนตามปกติ", "A wrong mapping can be changed until the bill is closed — after that use a normal return/exchange.", "结单前可修改绑定；结单后需走正常退换流程。"],
+      },
+      {
+        target: "pending-sku-table",
+        title: ["ชื่อเดียวกันหลายบรรทัด → ผูกครั้งเดียว", "Same name on many lines → map once", "多行同名 → 一次绑定"],
+        body: ["ติ๊กช่องหน้าแถว หรือกด “เลือกชื่อเดียวกันทั้งหมด” ใต้สถานะ แล้วกดปุ่ม “ผูก n บรรทัดกับสินค้าเดียวกัน” ที่แถบเครื่องมือ", "Tick the row boxes, or press “Select all with this name” under the status, then press “Map n lines to one product” in the toolbar.", "勾选行首复选框，或点状态下方“选择同名全部”，再点工具栏“将 n 行绑定到同一商品”。"],
+      },
+      {
+        path: "/admin/deferred-sales",
+        target: "ops-def-kpis",
+        title: ["ผูกครบแล้ว → ปิดบิลที่ “บิลรอปิด”", "All mapped → close under “Pending bills”", "全部绑定 → 在“待结单据”结单"],
+        body: ["บิลที่ผูกครบทุกบรรทัดแล้ว ไปปิดที่ หลังบ้าน → บิลรอปิด (หรือหน้าร้าน → พักบิล) — ตอนปิดบิลระบบออกบิลจริง ตัดสต๊อก บันทึก SN และส่งไปคลังกลาง", "Bills with every line mapped are closed under Back office → Pending bills (or the store's Holds page). Closing issues the real bill, deducts stock, records SNs and sends to the central warehouse.", "所有行已绑定的单据在后台“待结单据”（或门店“挂单”）结单；结单时出正式单据、扣库存、记录SN并同步中央仓。"],
       },
     ],
   },

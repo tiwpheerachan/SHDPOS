@@ -8,11 +8,17 @@ const route=load('src/app/api/auth/pin/route.ts',{
   '@/lib/server/same-origin':load('src/lib/server/same-origin.ts',{},{URL}),
  'next/server':{NextResponse:{json:(body,init)=>({body,status:init.status,cookies:{set:(...args)=>cookies=args}})}},
  '@/lib/supabase/admin':{supabaseAdmin:()=>sb},
- '@/lib/sso/grants':{resolveAuthz:async p=>({allowed,employee_id:p.pin_employee_id,permission_overrides:{}})},
- '@/lib/sso/session-cookie':{SSO_COOKIE:'shd_sso',signSession:p=>{signed=p;return {value:'signed',maxAge:100}}},
+ '@/lib/sso/grants':{resolveAuthz:async p=>p.email==='owner@test'?({allowed:true,isSuperadmin:false,role:'owner',permission_overrides:actorOverrides}):p.email==='staff@test'?({allowed:true,isSuperadmin:false,role:'staff',permission_overrides:{'auth.pin_switch':'allow'}}):({allowed,employee_id:p.pin_employee_id,permission_overrides:{}})},
+ '@/lib/sso/session-cookie':{SSO_COOKIE:'shd_sso',readSession:v=>v==='owner-cookie'?{email:'owner@test',union_id:'o',name:'Owner'}:v==='staff-cookie'?{email:'staff@test',union_id:'s',name:'Staff'}:null,signSession:p=>{signed=p;return {value:'signed',maxAge:100}}},
+ '@/lib/sso/pin-switch':load('src/lib/sso/pin-switch.ts',{}),
 });
-const req=(body,origin='http://localhost:3100')=>({headers:new Headers({'origin':origin,'content-type':'application/json'}),nextUrl:new URL('http://localhost:3100/api/auth/pin'),json:async()=>body});
+let actorCookie='owner-cookie', actorOverrides={};
+const req=(body,origin='http://localhost:3100')=>({headers:new Headers({'origin':origin,'content-type':'application/json'}),cookies:{get:()=>actorCookie?{value:actorCookie}:undefined},nextUrl:new URL('http://localhost:3100/api/auth/pin'),json:async()=>body});
 (async()=>{
+ // PIN = สลับบัญชีเฉพาะเจ้าของกิจการ: ไม่มี session / พนักงานทั่วไป (แม้ติ๊ก allow) / เจ้าของที่ถูกตั้งห้าม → ปฏิเสธ
+ actorCookie=null;assert.equal((await route.POST(req({pin:'4321'}))).status,401);
+ actorCookie='staff-cookie';assert.equal((await route.POST(req({pin:'4321'}))).status,403);
+ actorCookie='owner-cookie';actorOverrides={'auth.pin_switch':'deny'};assert.equal((await route.POST(req({pin:'4321'}))).status,403);actorOverrides={};
  assert.equal((await route.POST(req({pin:'4321'},'https://evil.example'))).status,403);
  assert.equal((await route.POST(req({pin:'x'}))).status,400);
  assert.equal((await route.POST(req({pin:'9999'}))).status,401);
@@ -22,7 +28,7 @@ const req=(body,origin='http://localhost:3100')=>({headers:new Headers({'origin'
  rpcError=true;assert.equal((await route.POST(req({pin:'4321'}))).status,503);rpcError=false;
  assert.equal((await route.POST(req({pin:'4321'}))).body.matches.length,1);assert.equal(signed,undefined);
  assert.equal((await route.POST(req({pin:'4321',employee_id:id})) ).status,200);
- assert.equal(signed.pin_employee_id,id);assert.equal(signed.email,'');assert.equal(cookies[2].httpOnly,true);assert.equal(cookies[2].secure,false);
+ assert.equal(signed.pin_employee_id,id);assert.equal(signed.pin_switched_by,'owner@test');assert.equal(signed.email,'');assert.equal(cookies[2].httpOnly,true);assert.equal(cookies[2].secure,false);
  const refresh=load('src/lib/store/session.ts',{
   zustand:{create:()=>initializer=>{state=initializer(p=>Object.assign(state,p),()=>state);return state}},
   'zustand/middleware':{persist:x=>x},'../printing/bridge':{DEFAULT_PRINTER:{}},
@@ -40,5 +46,5 @@ const req=(body,origin='http://localhost:3100')=>({headers:new Headers({'origin'
  const cookie=load('src/lib/sso/session-cookie.ts',{'node:crypto':{default:require('node:crypto')}},{Buffer,process:{env:{SSO_SESSION_SECRET:'test-only-ephemeral-secret'}}});
  const token=cookie.signSession(signed).value;assert.equal(cookie.readSession(token).pin_employee_id,id);
  assert.equal(cookie.readSession(token+'tamper'),null);
- console.log('PASS: PIN proof, origin, disabled access, unavailable service, signed cookie, and stale-session race');
+ console.log('PASS: owner-only PIN switch, PIN proof, origin, disabled access, unavailable service, signed cookie, and stale-session race');
 })().catch(e=>{console.error(e);process.exitCode=1});

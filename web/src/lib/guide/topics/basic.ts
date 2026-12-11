@@ -23,14 +23,27 @@ export const BASIC: GuideTopic[] = [
         tip: ["ไม่เห็นเมนูที่ต้องใช้? ขอสิทธิ์จากผู้ดูแลที่หน้า \"สิทธิ์การใช้งาน\"", "Missing a menu? Ask an admin for access on the Permissions page.", "缺少菜单？请管理员在「权限」页开通。"],
       },
       {
+        path: "/admin/sales",
         target: "hub-tabs",
         title: ["แท็บย่อยของแต่ละเมนู", "Sub-tabs", "子标签"],
-        body: ["เมนูหนึ่งมีหลายหน้าย่อย กดสลับได้จากแถบนี้ เช่น ยอดขาย › เทียบผล › การเงิน", "Each menu has several sub-pages; switch between them here, e.g. Sales › Compare › Finance.", "每个菜单有多个子页面，可在此切换，如 销售 › 对比 › 财务。"],
+        body: ["เมนูกลุ่มหนึ่งมีหลายหน้าย่อย กดสลับได้จากแถบนี้ เช่น กลุ่มยอดขาย: ยอดขาย › เปรียบเทียบ › ค่าคอมมิชชัน › คืน/เปลี่ยนสินค้า › สินค้ารอผูก SKU (เห็นเฉพาะหน้าที่มีสิทธิ์)", "A menu group has several sub-pages; switch between them here, e.g. the Sales group: Sales › Compare › Commission › Returns › Items awaiting SKU (you only see pages you have rights to).", "一个菜单组有多个子页面，可在此切换，如销售组：销售 › 对比 › 佣金 › 退换货 › 待绑定 SKU（仅显示有权限的页面）。"],
       },
       {
         target: "global-search",
         title: ["ค้นหาทุกอย่าง", "Search everything", "全局搜索"],
         body: ["พิมพ์ชื่อหน้า เลขบิล SKU หรือคำถาม แล้วระบบพาไปที่นั่น\nปุ่มลัด: Ctrl + K (Mac: ⌘ + K)", "Type a page name, bill number, SKU or a question and jump straight there.\nShortcut: Ctrl + K (Mac: ⌘ + K)", "输入页面名、单号、SKU 或问题，直接跳转。\n快捷键：Ctrl + K（Mac：⌘ + K）"],
+      },
+      {
+        target: "notif-bell",
+        action: "click",
+        title: ["กระดิ่งแจ้งเตือนงาน", "Task notifications bell", "任务通知铃铛"],
+        body: ["ตัวเลขบนกระดิ่ง = งาน/คำขอที่ยังไม่อ่าน เช่น งานที่ถูกมอบหมาย คำขออนุมัติ รอบนับที่ต้องตรวจ — กดเพื่อเปิดกล่องแจ้งเตือนใต้ไอคอน", "The number on the bell = unread tasks/requests, e.g. assigned work, approval requests, counts to review — press it to open the list under the icon.", "铃铛上的数字=未读任务/请求，如分派工作、审批请求、待审核盘点 — 点击在图标下打开通知列表。"],
+      },
+      {
+        target: "notif-panel",
+        title: ["กล่องแจ้งเตือน", "The notifications list", "通知列表"],
+        body: ["กดรายการเพื่อไปที่งานนั้นทันที · \"อ่านทั้งหมด\" ล้างตัวเลข · ปุ่มล่างสุดเปิดหน้า \"งานของฉัน\" · กดที่ว่างหรือ Esc เพื่อปิด", "Click an item to jump straight to it · \"Mark all read\" clears the count · the bottom button opens \"My work\" · click outside or press Esc to close.", "点条目直接跳转 · “全部已读”清除数字 · 底部按钮打开“我的工作” · 点空白处或 Esc 关闭。"],
+        tip: ["ไม่มีรายการ = ไม่มีงานค้าง · จุดส้มบนกระดิ่ง = เชื่อมต่อไม่สำเร็จ ลองรีเฟรชหน้า", "Empty = nothing pending · an orange dot on the bell = couldn't connect, try refreshing.", "为空=没有待办 · 铃铛橙点=连接失败，请刷新。"],
       },
       {
         target: "scope-filter",

@@ -4,7 +4,7 @@ const fs = require("fs"), path = require("path");
 const src = path.join(__dirname, "../src");
 const files = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(tsx?|jsx?)$/.test(e.name)) files.push(p); } }; walk(src);
 const anchors = new Set();
-for (const f of files) for (const m of fs.readFileSync(f, "utf8").matchAll(/data-guide=(?:"([^"]+)"|\{`([^`]+)`\}|\{"([^"]+)"\})/g)) anchors.add(m[1] ?? m[2] ?? m[3]);
+for (const f of files) for (const m of fs.readFileSync(f, "utf8").matchAll(/data-guide=(?:"([^"]+)"|\{`([^`]+)`\}|\{"([^"]+)"\})|"data-guide":\s*"([^"]+)"|data-guide=\{[^{}]*?\?\s*"([^"]+)"\s*:\s*undefined\}|<AnchoredPopover[^>]*?\bguide="([^"]+)"/g)) anchors.add(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? m[6]);
 const pages = new Set(); const pw = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) pw(path.join(d, e.name), `${rel}/${e.name}`); else if (e.name === "page.tsx") pages.add(rel || "/"); } }; pw(path.join(src, "app"), "");
 const ts = require("typescript");
 const problems = []; let topics = 0, steps = 0; const ids = new Set();
@@ -25,7 +25,7 @@ for (const f of fs.readdirSync(path.join(src, "lib/guide/topics"))) {
     const pg = (p) => { const b = p.split("?")[0].replace(/\/$/, "") || "/"; if (!pages.has(b)) problems.push(`${at} หน้า ${p} ไม่มีจริง`); };
     pg(t.start); t.pages.forEach(pg);
     if (!t.steps?.length) problems.push(`${at} ไม่มีขั้นตอน`);
-    t.steps.forEach((s, i) => { steps++; chk3(s.title, `ขั้น ${i + 1} title`); chk3(s.body, `ขั้น ${i + 1} body`); if (s.tip) chk3(s.tip, `ขั้น ${i + 1} tip`); if (s.path) pg(s.path); if (s.target && !anchors.has(s.target)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบ data-guide="${s.target}" ในโค้ด`); if (s.demo && !demoKeys.has(s.demo)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบตัวอย่างหน้าจอ demo "${s.demo}"`); });
+    t.steps.forEach((s, i) => { steps++; chk3(s.title, `ขั้น ${i + 1} title`); chk3(s.body, `ขั้น ${i + 1} body`); if (s.tip) chk3(s.tip, `ขั้น ${i + 1} tip`); if (s.path) pg(s.path); if (s.target && !anchors.has(s.target)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบ data-guide="${s.target}" ในโค้ด`); for (const o of s.open ?? []) if (!anchors.has(o.replace(/>dbl$/, "").split("@")[0])) problems.push(`${at} ขั้น ${i + 1}: open ไม่พบ data-guide="${o}" ในโค้ด`); if (s.demo && !demoKeys.has(s.demo)) problems.push(`${at} ขั้น ${i + 1}: ไม่พบตัวอย่างหน้าจอ demo "${s.demo}"`); });
   }
 }
 // ── ข้อสอบมาตรฐาน (src/lib/guide/quiz/*.ts ยกเว้น types/index) ──

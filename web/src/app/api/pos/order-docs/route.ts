@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
   if (r.error) return reply({ error: ERR[r.error.message] ?? r.error.message }, 409);
   const out = r.data as { id: string; invoice_no: string; replay?: boolean; replaced?: string | null };
   // ปิดคำขอของลูกค้า (ถ้ามี) + งานที่ระบบสร้างไว้
-  const done = await sb.from("tax_invoice_requests").update({ status: "issued", tax_invoice_id: out.id, updated_at: new Date().toISOString() }).eq("order_id", o.id).eq("status", "pending").select("work_item_id");
+  const done = await sb.from("tax_invoice_requests").update({ status: "issued", tax_invoice_id: out.id, updated_at: new Date().toISOString() }).eq("order_id", o.id).in("status", ["pending", "in_progress"]).select("work_item_id");
   for (const w of done.data ?? []) if (w.work_item_id) await sb.from("pos_work_items").update({ status: "done", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", w.work_item_id).not("status", "in", "(done,cancelled)");
   // เก็บข้อมูลภาษีไว้ที่ลูกค้า (ครั้งหน้าเติมให้อัตโนมัติ) — เฉพาะช่องที่ยังว่าง
   if (o.customer_id && b.buyer && typeof b.buyer === "object") {

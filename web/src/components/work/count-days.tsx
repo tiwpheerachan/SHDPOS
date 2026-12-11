@@ -251,7 +251,7 @@ export function CountDaySummary({ mode, branchId, date, initial, gates, onReload
           <h1 className="text-lg sm:text-xl font-semibold">{wday(date, L)} {new Date(`${date}T12:00:00+07:00`).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" })}</h1>
           <p className="text-[12px] text-muted">{L(`${d.sessions.length} รอบนับ · รอบตามตาราง ${k.planned}`, `${d.sessions.length} count(s) · ${k.planned} scheduled`, `${d.sessions.length} 轮 · 排程 ${k.planned}`)}{k.missed ? <span className="text-danger"> · {L(`พลาด ${k.missed}`, `${k.missed} missed`, `漏 ${k.missed}`)}</span> : null}{reviewN ? <span className="text-brand"> · {L(`รออนุมัติ ${reviewN}`, `${reviewN} to approve`, `待审批 ${reviewN}`)}</span> : null}</p>
         </div>
-        {mode !== "public" && can.share ? <Button variant="soft" onClick={() => setShare({ busy: false, label: "", days: 7 })}><Share2 size={15} /> <span className="hidden sm:inline">{L("แชร์เพื่ออนุมัติ", "Share for approval", "分享审批")}</span></Button> : null}
+        {mode !== "public" && can.share ? <Button data-guide="count-day-share" variant="soft" onClick={() => setShare({ busy: false, label: "", days: 7 })}><Share2 size={15} /> <span className="hidden sm:inline">{L("แชร์เพื่ออนุมัติ", "Share for approval", "分享审批")}</span></Button> : null}
         {mode !== "public" ? <Button variant="ghost" onClick={() => void load()} aria-label={L("โหลดใหม่", "Reload", "刷新")}><RefreshCw size={15} /></Button> : null}
       </div>
 

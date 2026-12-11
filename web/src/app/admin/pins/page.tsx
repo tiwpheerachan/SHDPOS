@@ -104,7 +104,7 @@ export default function AdminPinsPage() {
         <h1 className="text-lg font-semibold flex items-center gap-2">
           <KeyRound size={18} className="text-muted" /> {L("รหัส PIN พนักงาน", "Employee PINs", "员工 PIN")}
         </h1>
-        <p className="text-xs text-muted mt-1">{L("ดู/ตั้งรหัส PIN สำหรับล็อกอินหน้าขาย แยกตามสาขา", "View/set PINs for POS login, by branch", "按门店查看/设置 POS 登录 PIN")}</p>
+        <p className="text-xs text-muted mt-1">{L("ดู/ตั้งรหัส PIN พนักงาน แยกตามสาขา — ใช้ตอนเจ้าของกิจการสลับเครื่องให้พนักงานจากเมนู “สลับบัญชี” (หน้าล็อกอินไม่มี PIN แล้ว)", "View/set staff PINs by branch — used when an owner switches a device to a staff member from “Switch account” (no PIN on the sign-in page)", "按门店查看/设置员工 PIN — 企业主在「切换账号」中为员工切换设备时使用（登录页已无 PIN）")}</p>
       </div>
 
       {forbidden ? (
@@ -216,7 +216,7 @@ export default function AdminPinsPage() {
                 className="tracking-widest text-center text-lg"
               />
             </Field>
-            <p className="text-[11px] text-muted">{L(`พนักงานจะใช้ PIN นี้ล็อกอินหน้าขายด้วยรหัสพนักงาน ${edit.employee_code}`, `The employee will use this PIN to log in to POS with employee code ${edit.employee_code}`, `员工将使用此 PIN 和员工编号 ${edit.employee_code} 登录 POS`)}</p>
+            <p className="text-[11px] text-muted">{L(`พนักงาน (รหัส ${edit.employee_code}) ใส่ PIN นี้ตอนเจ้าของกิจการสลับเครื่องให้ผ่านเมนู “สลับบัญชี”`, `The employee (code ${edit.employee_code}) enters this PIN when an owner switches the device to them via “Switch account”`, `员工（编号 ${edit.employee_code}）在企业主通过「切换账号」切换设备时输入此 PIN`)}</p>
           </div>
         ) : null}
       </Modal>

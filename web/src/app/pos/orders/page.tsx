@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwSaleStatus } from "@/components/pos/ow-sale-badge";
+import { TaxRequestModal, useTaxReqStatus } from "@/components/tax-request";
 import {
   ReceiptText, Ban, Search, RefreshCw, X, AlertTriangle, CalendarRange, TrendingUp, TrendingDown,
   Wallet, Users, UploadCloud, Sparkles,
+  FileText,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -142,6 +144,9 @@ export default function PosOrdersPage() {
   const owStatus = useOwSaleStatus(
     useMemo(() => [...rangeOrders, ...all.filter((o) => new Date(o.created_at).getTime() >= recentCut)].map((o) => o.client_uuid), [rangeOrders, all, recentCut]),
   );
+  // ป้าย "ขอใบกำกับแล้ว / ออกแล้ว" รายบิล + ปุ่มขอใบกำกับภาษี (ค้นบิล)
+  const [taxOpen, setTaxOpen] = useState(false), [taxNonce, setTaxNonce] = useState(0);
+  const taxStatus = useTaxReqStatus(useMemo(() => rangeOrders.map((o) => o.client_uuid), [rangeOrders]), taxNonce);
   const outboxOrNull = live ? outbox : null;
   const issueOf = useCallback((o: Order): IssueKind | null => orderIssue(o, o.client_uuid ? owStatus[o.client_uuid] : null, outboxOrNull), [owStatus, outboxOrNull]);
 
@@ -368,6 +373,12 @@ export default function PosOrdersPage() {
       actions={
         <>
           {upd ? <span className="hidden sm:inline text-[11px] text-muted">{L("อัปเดต", "Updated", "更新于")} {upd}</span> : null}
+          {live && (can(employee, "taxinv.request") || can(employee, "taxinv.manage")) ? (
+            <button type="button" data-guide="taxinv-orders-btn" onClick={() => setTaxOpen(true)}
+              className="h-9 px-3 inline-flex items-center gap-1.5 rounded-xl border border-line text-xs text-muted hover:text-ink hover:bg-surface2">
+              <FileText size={14} /><span className="hidden sm:inline">{L("ขอใบกำกับภาษี", "Tax invoice request", "申请税票")}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => void reload()}
@@ -474,6 +485,7 @@ export default function PosOrdersPage() {
             L={L}
             employee={employee}
             owStatus={owStatus}
+            taxStatus={taxStatus}
             issueOf={issueOf}
             staffOf={staffOf}
             matches={matches}
@@ -583,6 +595,7 @@ export default function PosOrdersPage() {
         onReprint={(o) => void reprint(o)}
         onVoid={(o) => { setDetail(null); askVoid(o); }}
       />
+      <TaxRequestModal open={taxOpen} onClose={() => setTaxOpen(false)} onDone={() => setTaxNonce((n) => n + 1)} />
 
       {/* ยกเลิกบิล */}
       <Modal

@@ -1,6 +1,7 @@
 "use client";
 // แผนภาพ "ที่มาของบิล" — กดจากใบเสร็จ/รายการบิล/ประวัติ เพื่อดูว่าบิลไหลมาอย่างไรทีละขั้น (ข้อมูลจาก /api/pos/order-trace)
 //   ที่มา → ราคาและโปร → ชำระเงิน → สต๊อก/SN → คลังกลาง/JST → แต้มสะสม → หลังการขาย  + ไทม์ไลน์ทุกเหตุการณ์
+import { TaxReqBadge, useTaxReqStatus } from "@/components/tax-request";
 import { useEffect, useState } from "react";
 import { GitBranch, Store, Tags, CreditCard, Boxes, Warehouse, Star, RotateCcw, ChevronRight, Loader2, ListTree, Clock3, FileStack, RefreshCw } from "lucide-react";
 import { Drawer } from "@/components/ui";
@@ -66,7 +67,7 @@ export function OrderTraceDrawer({ clientUuid, orderNo, onClose, actions }: { cl
   const issues = data?.stages.filter((s) => s.status === "warn" || s.status === "error") ?? [];
 
   return (
-    <Drawer open onClose={onClose} width="xl"
+    <Drawer open onClose={onClose} width="xl" badge={<TraceTaxBadge clientUuid={clientUuid ?? (data?.order as { client_uuid?: string | null } | undefined)?.client_uuid ?? null} />}
       title={<span className="inline-flex items-center gap-2"><GitBranch size={17} className="text-brand" />{L("ที่มาของบิล", "Bill trace", "账单来源")} <span className="font-mono" translate="no">{data?.order.order_no ?? orderNo ?? ""}</span></span>}
       subtitle={data ? `${statusLabel(data.order.status) ?? data.order.status} · ${data.order.grand_total.toLocaleString("th-TH", { minimumFractionDigits: 2 })} ฿ · ${fmtTime(data.order.created_at)}` : L("กำลังรวบรวมข้อมูลจากทุกระบบ…", "Gathering data from all systems…", "正在从各系统汇总数据…")}>
       <div className="p-5 space-y-4">
@@ -163,3 +164,10 @@ export function OrderTraceDrawer({ clientUuid, orderNo, onClose, actions }: { cl
   );
 }
 
+
+/** ป้ายคำขอใบกำกับภาษีของบิล (ขอแล้ว / กำลังดำเนินการ / ออกแล้ว) */
+function TraceTaxBadge({ clientUuid }: { clientUuid: string | null }) {
+  const m = useTaxReqStatus([clientUuid]);
+  const t = clientUuid ? m[clientUuid] : undefined;
+  return t ? <TaxReqBadge status={t.status} invoiceNo={t.invoice_no} /> : null;
+}

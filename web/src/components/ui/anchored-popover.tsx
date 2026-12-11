@@ -4,8 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
-export function AnchoredPopover({ open, anchor, onClose, width = 360, children, label }: {
-  open: boolean; anchor: RefObject<HTMLElement>; onClose: () => void; width?: number; children: ReactNode; label?: string;
+export function AnchoredPopover({ open, anchor, onClose, width = 360, children, label, guide }: {
+  open: boolean; anchor: RefObject<HTMLElement>; onClose: () => void; width?: number; children: ReactNode; label?: string; /** data-guide ของกล่อง (คู่มือชี้ได้) */ guide?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number; w: number } | null>(null);
@@ -39,7 +39,7 @@ export function AnchoredPopover({ open, anchor, onClose, width = 360, children, 
 
   if (!open || !pos || typeof document === "undefined") return null;
   return createPortal(
-    <div ref={box} role="dialog" aria-label={label} style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.w, zIndex: 80 }}
+    <div ref={box} role="dialog" aria-label={label} data-guide={guide} style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.w, zIndex: 80 }}
       className="max-h-[min(72vh,560px)] flex flex-col rounded-2xl border border-line bg-surface shadow-xl overflow-hidden origin-top-right animate-[popIn_.14s_ease-out]">
       <style>{`@keyframes popIn{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}`}</style>
       {children}

@@ -23,6 +23,7 @@ import { GuideButton } from "@/components/guide/lazy";
 import { openDisplayWindow } from "@/lib/customer-display";
 import { WorkNotifications } from "@/components/work/notifications";
 import { formatTHB } from "@/lib/money";
+import { AccountSwitchButton } from "@/components/auth/account-switcher";
 
 const NAV = [
   { href: "/pos/dashboard", icon: LayoutDashboard, key: "dashboard" },
@@ -207,6 +208,8 @@ export function PosTopBar() {
           <Link href="/pos/settings" className="p-2 rounded-lg hover:bg-surface2 text-muted">
             <Settings size={16} />
           </Link>
+
+          <AccountSwitchButton className="p-2 rounded-lg hover:bg-surface2 text-muted" size={16} />
 
           <div className="hidden xl:flex items-center gap-2 pl-2 ml-1 border-l border-line">
             <div className="text-right leading-tight max-w-40">

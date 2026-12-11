@@ -5,5 +5,6 @@ import { TRANSFER_DEMOS } from "./transfer";
 import { TAB_DEMOS } from "./tabs";
 import { COUNT_DEMOS } from "./count";
 import { RETURN_DEMOS } from "./returns";
+import { SHARE_DEMOS } from "./share";
 
-export const DEMOS: Record<string, ComponentType> = { ...TRANSFER_DEMOS, ...TAB_DEMOS, ...COUNT_DEMOS, ...RETURN_DEMOS };
+export const DEMOS: Record<string, ComponentType> = { ...TRANSFER_DEMOS, ...TAB_DEMOS, ...COUNT_DEMOS, ...RETURN_DEMOS, ...SHARE_DEMOS };

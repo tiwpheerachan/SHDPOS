@@ -15,8 +15,9 @@ import { SYSTEM } from "./topics/system";
 import { LEARNING } from "./topics/learning";
 import { AI } from "./topics/ai";
 import { TABS } from "./topics/tabs";
+import { TAXINV } from "./topics/taxinv";
 
-export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM, ...OPS, ...POS_MORE, ...SYSTEM, ...LEARNING, ...AI, ...TABS];
+export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM, ...OPS, ...POS_MORE, ...SYSTEM, ...LEARNING, ...AI, ...TABS, ...TAXINV];
 const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));
 export const topicById = (id: string) => BY_ID.get(id);
 

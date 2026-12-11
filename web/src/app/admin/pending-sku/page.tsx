@@ -34,7 +34,8 @@ export default function PendingSkuPage() {
   const allowed = can(employee, "product.pending_map");
   const [history, setHistory] = useState(false);
   const [lines, setLines] = useState<Line[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState(""), [at, setAt] = useState("");
-  const [q, setQ] = useState(""), [branch, setBranch] = useState("all"), [onlyOpen, setOnlyOpen] = useState(true);
+  // ?q= จากหน้ายอดขาย (แถว "รอผูก SKU" ส่งรหัสรายการขายมา) → กรองให้ทันที
+  const [q, setQ] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") ?? "" : "")), [branch, setBranch] = useState("all"), [onlyOpen, setOnlyOpen] = useState(() => typeof window === "undefined" || !new URLSearchParams(window.location.search).get("q"));
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<Line | null>(null), [bulk, setBulk] = useState(false);
 
@@ -54,7 +55,7 @@ export default function PendingSkuPage() {
   const rows = useMemo(() => lines
     .filter((l) => branch === "all" || l.branch_id === branch)
     .filter((l) => history || !onlyOpen || !l.mapped)
-    .filter((l) => !q.trim() || norm([l.name, l.brand_name, l.barcode, l.serials.join(" "), l.branch_label, l.staff_name, l.customer_name, l.mapped_sku, l.order_no].join(" ")).includes(norm(q))),
+    .filter((l) => !q.trim() || norm([l.sale_id, l.name, l.brand_name, l.barcode, l.serials.join(" "), l.branch_label, l.staff_name, l.customer_name, l.mapped_sku, l.order_no].join(" ")).includes(norm(q))),
   [lines, branch, onlyOpen, q, history]);
   const open = lines.filter((l) => !l.mapped);
   const kpi = {

@@ -383,12 +383,20 @@ export const TEAM: GuideTopic[] = [
       },
       {
         target: "staff-table",
+        open: ["staff-views@1"],
         title: ["ตารางรายคน", "Per-person table", "个人表格"],
         body: ["มุมมอง “ตาราง”: หนึ่งแถวต่อคน — ยอด บิล เฉลี่ย ชิ้น/บิล ส่วนลด % การคืน ค่าคอม ขายล่าสุด เทียบช่วงก่อน · กดหัวคอลัมน์เพื่อเรียง/กรอง/ซ่อน · แถว Σ รวมให้ · กดแถว = รายบุคคล · กดยอด/บิล = ที่มาของบิล", "“Table” view: one row per person — sales, bills, avg, items/bill, discount %, returns, commission, last sale, vs previous · header menus sort/filter/hide · Σ totals row · row = profile · sales/bills = source bills.", "「表格」视图：每人一行 · 表头可排序/筛选/隐藏 · Σ 合计 · 点击行 = 个人 · 点击销售额/单数 = 来源单据。"],
         tip: ["ยอดทุกคน + “ยอดที่ไม่ระบุพนักงาน” ใต้ตาราง = ยอดหน้ายอดขายพอดี ใช้ตรวจตัวเลขได้ · “เปิดใน Excel ของแอป” ได้ชื่อเป็นป้ายคน @ และยอดเป็นเงิน", "Everyone + “unattributed” below the table = the sales page total exactly · “Open in app Excel” gives @ person chips and money columns.", "所有人 + 表下「未指定」= 销售页总额 · 「在应用 Excel 中打开」姓名为 @ 人员标签。"],
       },
       {
+        target: "staff-position",
+        open: ["staff-views@2"],
+        title: ["ตามตำแหน่ง: เทียบคนตำแหน่งเดียวกัน", "By position: compare the same role", "按职位：同岗位对比"],
+        body: ["มุมมอง “ตามตำแหน่ง” จัดกลุ่มตามตำแหน่งในผังองค์กร แล้วเรียงคนในตำแหน่งเดียวกันข้ามสาขา/แบรนด์ — เห็นว่าใครนำ ใครตามหลังค่าเฉลี่ยของตำแหน่ง", "The “By position” view groups people by their org-chart role and ranks people in the same role across branches/brands — who leads and who trails the role average.", "“按职位”视图按组织架构职位分组，跨门店/品牌对同岗位人员排名 — 看谁领先、谁低于岗位平均。"],
+      },
+      {
         target: "staff-person",
+        open: ["staff-views@0"],
         action: "click",
         title: ["เปิดผลงานรายคน", "Open a person", "打开个人业绩"],
         body: ["กดชื่อสักคนเพื่อดูแดชบอร์ดของคนนั้น", "Click a name to see their personal dashboard.", "点击任一姓名查看其个人仪表盘。"],
@@ -399,6 +407,11 @@ export const TEAM: GuideTopic[] = [
         title: ["แดชบอร์ดรายบุคคล", "Personal dashboard", "个人仪表盘"],
         body: ["หัวโปรไฟล์ (ตำแหน่ง สาขา แบรนด์ อันดับ ช่วงขายดี) + ตัวเลข: ยอด บิล เฉลี่ย ชิ้น/บิล ส่วนลด คืน/ยกเลิก ค่าคอม เทียบช่วงก่อน · ด้านล่างมีแนวโน้ม สินค้าขายดี และบิลล่าสุด · ปุ่ม “เจาะที่มา / บิล” ดูบิลทั้งหมดของคนนี้ · Excel ได้รายการบิลของเขา", "Profile header (role, branches, brands, rank, peak hour) + figures: sales, bills, avg, items/bill, discount, returns/voids, commission vs previous · below: trend, top products, recent bills · “Drill / bills” shows all their bills · Excel exports their bills.", "个人头部（职位、门店、品牌、排名、高峰）+ 指标对比上期 · 下方趋势、畅销品、最近单据 · 「来源/单据」查看全部单据。"],
         tip: ["ปุ่มก่อนหน้า/ถัดไปด้านบนใช้ไล่ดูทีละคนได้เร็ว · ลิงก์หน้านี้ส่งให้หัวหน้าได้ (?person=)", "Use previous/next at the top to step through people · The page link can be shared (?person=).", "顶部的上一个/下一个可快速逐人查看 · 页面链接可分享（?person=）。"],
+      },
+      {
+        target: "staff-person-drill",
+        title: ["ดูบิลของคนนี้", "See this person's bills", "查看此人的单据"],
+        body: ["ปุ่มนี้เปิดรายการบิลทั้งหมดของคนนี้ตามช่วงวันที่/ตัวกรองเดียวกัน — กดเลขบิลเพื่อดูที่มาของบิลได้", "This button opens every bill of this person for the same dates/filters — click a bill no. to trace it.", "此按钮按相同日期/筛选打开此人的全部单据 — 点单号可查看来源。"],
       },
       {
         title: ["ดูผลงานเป็นแล้ว!", "Performance, covered!", "学会看业绩了！"],

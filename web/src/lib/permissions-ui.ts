@@ -14,9 +14,9 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
   { th: "กะ & เงินสด", en: "Shift & cash", zh: "班次与现金", keys: ["shift.open", "shift.close", "shift.force_close", "cash.adjust"] },
   { th: "การตลาด & ลูกค้า", en: "Marketing & customers", zh: "营销与客户", keys: ["customer.view", "customer.manage", "customer.insights", "campaign.manage", "campaign.map", "loyalty.manage", "display.manage"] },
   { th: "รายงาน & การเงิน", en: "Reports & finance", zh: "报表与财务", keys: ["report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount", "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage"] },
-  { th: "แอดมิน", en: "Admin", zh: "管理", keys: ["admin.employee_manage", "admin.permission_manage", "admin.product_manage", "product.bulk_activate", "product.sale_block", "product.cost_manage", "product.pending_map", "admin.branch_manage", "admin.settings", "integration.manage", "integration.reconcile", "audit.view", "presence.view", "sales.annotate", "sales.annotate_own", "guide.view", "guide.manage"] },
+  { th: "แอดมิน", en: "Admin", zh: "管理", keys: ["admin.employee_manage", "admin.permission_manage", "admin.product_manage", "product.bulk_activate", "product.sale_block", "product.cost_manage", "product.pending_map", "admin.branch_manage", "admin.settings", "integration.manage", "integration.reconcile", "audit.view", "presence.view", "sales.annotate", "sales.annotate_own", "guide.view", "guide.manage", "auth.pin_switch"] },
   { th: "ราคา & ค่าคอม", en: "Pricing & commission", zh: "价格与佣金", keys: ["price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage"] },
-  { th: "เอกสารภาษี", en: "Tax documents", zh: "税务单据", keys: ["tax.issue_full", "tax.credit_note"] },
+  { th: "เอกสารภาษี", en: "Tax documents", zh: "税务单据", keys: ["tax.issue_full", "tax.credit_note", "taxinv.request", "taxinv.manage"] },
   { th: "ชีตงาน (Excel ในแอป)", en: "Sheets (in-app Excel)", zh: "工作表（应用内 Excel）", keys: ["sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert", "sheet.ai", "sheet.limit_manage"] },
 ];
 
@@ -83,6 +83,7 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "guide.manage": { th: "กำหนดการเรียน/ข้อสอบ และดูผลทุกคน", en: "Assign training, edit quizzes & see everyone's results", zh: "分配培训、编辑试题并查看所有人成绩" },
   "product.sale_block": { th: "ระงับขายสินค้า (ทุกสาขา/บางสาขา)", en: "Block product sales (all/some branches)", zh: "停售商品" },
   "product.bulk_activate": { th: "ตรวจและเปิดขายหลายรายการ", en: "Review & enable many products", zh: "批量审核上架" },
+  "auth.pin_switch": { th: "สลับเข้าบัญชีพนักงานด้วย PIN (เฉพาะเจ้าของกิจการ)", en: "Switch into a staff account by PIN (owners only)", zh: "用 PIN 切换到员工账号（仅企业主）" },
   "sale.pending_item": { th: "ขายสินค้าที่ยังไม่มี SKU ในระบบ", en: "Sell items not yet in the system", zh: "销售系统中尚无 SKU 的商品" },
   "product.pending_map": { th: "ผูก SKU สินค้ารอผูก", en: "Map pending items to SKUs", zh: "为待绑定商品绑定 SKU" },
   "admin.branch_manage": { th: "จัดการสาขา", en: "Manage branches", zh: "管理门店" },
@@ -111,6 +112,8 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "sheet.limit_manage": { th: "ขยายเพดานจำนวนช่องรายไฟล์ (ไฟล์ทั่วไปค่าเริ่ม 200,000 ช่อง · สูงสุดเท่าเพดานทางเทคนิค) — ผู้ใช้ที่ชีตเกินจะถูกแนะนำให้แจ้งผู้ดูแล", en: "Raise a sheet's cell limit (default 200,000 cells for regular files, up to the technical maximum) — users over the limit are told to ask an admin", zh: "提高单个工作表的单元格上限（普通文件默认 200,000，最高至技术上限）— 超限用户会被提示联系管理员" },
   "sheet.revert": { th: "ย้อนการแก้/กู้คืนเวอร์ชันชีตงาน + ย้อนการนำไปใช้กับระบบ (ย้อนระบบต้องมีสิทธิ์ราคา/ต้นทุนด้วย) · เจ้าของไฟล์ทำได้เสมอ", en: "Revert sheet edits / restore versions + undo applies to the system (system undo also needs price/cost permission) · file owners always can", zh: "撤销工作表修改/恢复版本 + 撤销应用到系统（撤销系统还需价格/成本权限）· 文件所有者始终可以" },
   "tax.credit_note": { th: "ออกใบลดหนี้ (ลดราคา/คืนเงินหลังขาย)", en: "Issue credit note", zh: "开具红字发票" },
+  "taxinv.request": { th: "รับคำขอใบกำกับภาษีจากลูกค้า (หน้าร้าน)", en: "Take tax invoice requests (store)", zh: "受理税票申请（门店）" },
+  "taxinv.manage": { th: "จัดการคิวคำขอใบกำกับภาษี (บันทึกเลขที่/ไฟล์/ยกเลิก · วันหยุด)", en: "Manage tax invoice request queue", zh: "管理税票申请队列" },
 };
 
 export const STATE_META: Record<FourState, { th: string; en: string; zh: string; glyph: string }> = {

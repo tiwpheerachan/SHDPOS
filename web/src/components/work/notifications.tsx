@@ -49,6 +49,7 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
     <>
       <button
         ref={btnRef}
+        data-guide="notif-bell"
         aria-label={L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}
         title={error ? L("แจ้งเตือนงาน: เชื่อมต่อไม่สำเร็จ", "Task notifications: connection failed", "任务通知：连接失败") : L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}
         onClick={() => {
@@ -66,7 +67,7 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
           <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-warn" />
         ) : null}
       </button>
-      <AnchoredPopover open={open} anchor={btnRef} onClose={() => setOpen(false)} label={L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}>
+      <AnchoredPopover guide="notif-panel" open={open} anchor={btnRef} onClose={() => setOpen(false)} label={L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}>
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-line">
           <span className="text-sm font-semibold inline-flex items-center gap-1.5"><Bell size={14} className="text-brand" />{L("การแจ้งเตือนงาน", "Task notifications", "任务通知")}</span>
           {data.unread > 0 ? (

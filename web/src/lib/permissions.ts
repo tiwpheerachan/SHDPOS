@@ -31,6 +31,10 @@ export const PERMISSION_KEYS = [
   "sheet.ai",
   // ขยาย/ตั้งเพดานจำนวนช่องรายไฟล์ (0166 · ไฟล์ทั่วไปค่าเริ่ม 200,000 ช่อง) — ปลายทางของ "แจ้งผู้ดูแลเพื่อขยายเพดาน"
   "sheet.limit_manage",
+  // สลับเข้าบัญชีพนักงานด้วย PIN จากเมนู "สลับบัญชี" — เฉพาะเจ้าของกิจการ/ผู้ดูแลสูงสุด (หน้าล็อกอินไม่มี PIN แล้ว)
+  "auth.pin_switch",
+  // คำขอใบกำกับภาษี (0168): หน้าร้านรับคำขอ · หลังบ้าน/บัญชีจัดการคิว (บันทึกเลขที่ออกนอกระบบ/ไฟล์/ยกเลิก)
+  "taxinv.request", "taxinv.manage",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -42,13 +46,14 @@ type Rule = { effect: PermissionEffect; limit?: number };
  * ค่าที่ไม่ได้ระบุ = deny
  */
 /** สิทธิ์ที่ตำแหน่งไม่ได้รับอัตโนมัติ (ยกเว้นเจ้าของกิจการ) — ต้องติ๊กให้รายคนที่ /admin/permissions */
-export const OWNER_ONLY: PermissionKey[] = ["finance.view"];
+export const OWNER_ONLY: PermissionKey[] = ["finance.view", "auth.pin_switch"];
 /** ปิดเป็นค่าเริ่มต้นทุกตำแหน่ง (รวม HQ/เจ้าของ) — ต้องติ๊กให้รายคนเอง · ผู้ดูแลสูงสุดยังผ่านทุกสิทธิ์
  *  commission.self: เจ้าของยืนยันว่าไม่มีใครเห็น "ค่าคอมที่คาดว่าจะได้ของฉัน" จนกว่าจะได้รับสิทธิ์ */
 export const DEFAULT_OFF: readonly PermissionKey[] = ["commission.self"];
 
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
+    "taxinv.request": { effect: "allow" },
     "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
     "work.view": { effect: "allow" },
@@ -74,6 +79,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   supervisor: {
+    "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
     "sheet.history": { effect: "allow" },
@@ -115,6 +121,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "sale.pending_item": { effect: "allow" },
   },
   manager: {
+    "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
     "sheet.history": { effect: "allow" },
@@ -183,6 +190,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "product.pending_map": { effect: "allow" },
   },
   brand_admin: {
+    "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
     "sheet.history": { effect: "allow" },
@@ -318,6 +326,14 @@ export function ruleFor(employee: Employee | null, key: PermissionKey): Rule {
 
 export function can(employee: Employee | null, key: PermissionKey): boolean {
   return ruleFor(employee, key).effect === "allow";
+}
+
+/** เห็น/ใช้ "เข้าด้วย PIN พนักงาน" ในเมนูสลับบัญชีได้ไหม — เฉพาะเจ้าของกิจการ (role owner) หรือผู้ดูแลสูงสุด
+ *  คีย์ auth.pin_switch ใช้ "ปิด" ให้เจ้าของบางคนได้ (ห้าม) แต่ติ๊กให้ตำแหน่งอื่นไม่มีผล — ฝั่งเซิร์ฟเวอร์ตรวจซ้ำที่ /api/auth/pin */
+export function canPinSwitch(employee: Employee | null): boolean {
+  if (!employee) return false;
+  if (isSuperadmin(employee.email)) return true;
+  return employee.role === "owner" && can(employee, "auth.pin_switch");
 }
 
 /** ฟีเจอร์ที่เปิดให้รายแบรนด์ได้ (employees.brand_access.perms) — ชุดเดียวกับ BRAND_KEYS ฝั่งเซิร์ฟเวอร์ (lib/sso/access) */

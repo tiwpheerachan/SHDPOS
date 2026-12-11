@@ -225,7 +225,7 @@ export const SYSTEM: GuideTopic[] = [
     steps: [
       {
         title: ["PIN คืออะไร", "What the PIN is", "什么是 PIN"],
-        body: ["PIN คือรหัสตัวเลข 4–6 หลัก ที่พนักงานใช้คู่กับรหัสพนักงานเพื่อเข้าหน้าขาย\nหน้านี้ใช้ตอนพนักงานลืม PIN หรือมีคนใหม่ที่ต้องตั้งให้", "A PIN is a 4–6 digit code staff use with their employee code to enter the POS.\nUse this page when someone forgets their PIN or a new hire needs one.", "PIN 是 4–6 位数字，员工配合员工编号登录收银。\n员工忘记 PIN 或新员工需要设置时使用此页。"],
+        body: ["PIN คือรหัสตัวเลข 4–6 หลักของพนักงาน — หน้าเข้าสู่ระบบไม่มี PIN แล้ว ใช้เฉพาะตอนเจ้าของกิจการสลับเครื่องให้พนักงานจากเมนู “สลับบัญชี”\nหน้านี้ใช้ตอนพนักงานลืม PIN หรือมีคนใหม่ที่ต้องตั้งให้", "A PIN is a staff member's 4–6 digit code — it is no longer on the sign-in page; it is used only when an owner switches a device to that staff member from “Switch account”.\nUse this page when someone forgets their PIN or a new hire needs one.", "PIN 是员工的 4–6 位数字 — 登录页已不再使用，仅在企业主通过「切换账号」为员工切换设备时使用。\n员工忘记 PIN 或新员工需要设置时使用此页。"],
         tip: ["ต้องมีสิทธิ์ \"จัดการพนักงาน\" และล็อกอินด้วยบัญชีกลาง (SSO) ระบบจึงแสดงข้อมูล PIN — ถ้าขึ้นกรอบเตือนให้ล็อกอิน SSO แปลว่ายังไม่ได้ใช้บัญชีกลาง", "You need \"Manage employees\" and a central (SSO) sign-in; a warning asking for SSO means you're not using the central account.", "需要「管理员工」权限并以中央账号（SSO）登录；若提示需 SSO 登录，说明未使用中央账号。"],
       },
       {

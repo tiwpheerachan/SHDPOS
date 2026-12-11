@@ -11,15 +11,15 @@ export const POS_MORE: GuideTopic[] = [
   {
     id: "posx-login",
     group: "pos",
-    title: ["เข้าสู่ระบบหน้าร้าน (บัญชีกลาง / PIN) และเลือกสาขา", "Store sign-in (central account / PIN) and branch", "门店登录（中央账号 / PIN）与选择门店"],
-    summary: ["เข้าด้วยบัญชีกลาง SHD หรือรหัส PIN พนักงาน → สลับผู้ใช้ → เลือกสาขาก่อนขาย", "Sign in with the SHD central account or a staff PIN → switch user → pick a branch before selling", "使用 SHD 中央账号或员工 PIN 登录 → 切换用户 → 销售前选择门店"],
+    title: ["เข้าสู่ระบบหน้าร้าน (บัญชีกลาง) · สลับบัญชี และเลือกสาขา", "Store sign-in (central account) · switch account and branch", "门店登录（中央账号）· 切换账号与选择门店"],
+    summary: ["เข้าด้วยบัญชีกลาง SHD → สลับบัญชี (PIN พนักงานเฉพาะเจ้าของกิจการ) → เลือกสาขาก่อนขาย", "Sign in with the SHD central account → switch account (staff PIN for owners only) → pick a branch before selling", "使用 SHD 中央账号登录 → 切换账号（员工 PIN 仅企业主可用）→ 销售前选择门店"],
     pages: ["/pos"],
     start: "/pos",
     minutes: 2,
     steps: [
       {
-        title: ["เข้าใช้งานหน้าร้านได้ 2 วิธี", "Two ways to sign in", "两种登录方式"],
-        body: ["หน้า /pos คือหน้าเข้าสู่ระบบของหน้าร้าน มี 2 วิธี:\n1) บัญชีกลาง SHD (วิธีหลัก) — ใช้บัญชีเดียวกับระบบอื่นของบริษัท\n2) รหัส PIN พนักงาน (วิธีสำรอง) — ใส่ PIN แล้วระบบรู้เองว่าเป็นใคร\nตอนเข้าสู่ระบบยังไม่ต้องเลือกสาขา ไปเลือกที่หน้าขายก่อนเริ่มขาย", "/pos is the store sign-in page. Two options:\n1) SHD central account (main) — the same account as other company systems\n2) Staff PIN (backup) — enter a PIN and the system finds who you are\nYou don't pick a branch at sign-in; you pick it on the sell screen before selling.", "/pos 是门店登录页，有两种方式：\n1) SHD 中央账号（主要）— 与公司其他系统同一账号\n2) 员工 PIN（备用）— 输入 PIN 系统自动识别身份\n登录时无需选门店，开始销售前在销售页选择。"],
+        title: ["หน้าเข้าสู่ระบบใช้บัญชีกลางอย่างเดียว", "The sign-in page uses the central account only", "登录页仅使用中央账号"],
+        body: ["หน้า /pos คือหน้าเข้าสู่ระบบของหน้าร้าน เข้าได้ทางเดียวคือบัญชีกลาง SHD — ใช้บัญชีเดียวกับระบบอื่นของบริษัท\nรหัส PIN พนักงานไม่อยู่ที่หน้านี้แล้ว: เจ้าของกิจการเข้าสู่ระบบก่อน แล้วสลับให้พนักงานจากเมนู “สลับบัญชี” ในแอป\nตอนเข้าสู่ระบบยังไม่ต้องเลือกสาขา ไปเลือกที่หน้าขายก่อนเริ่มขาย", "/pos is the store sign-in page. The only way in is the SHD central account — the same account as other company systems.\nThe staff PIN is no longer on this page: an owner signs in first and switches to the staff member from “Switch account” in the app.\nYou don't pick a branch at sign-in; you pick it on the sell screen before selling.", "/pos 是门店登录页，唯一方式是 SHD 中央账号 — 与公司其他系统同一账号。\n员工 PIN 已不在此页：由企业主先登录，再在应用内「切换账号」中切换给员工。\n登录时无需选门店，开始销售前在销售页选择。"],
         tip: ["ถ้าเข้าสู่ระบบอยู่แล้ว หน้านี้จะแสดงชื่อคุณพร้อมปุ่ม “เข้าใช้งานต่อ” แทน", "If you're already signed in, this page shows your name and a “Continue” button instead.", "若已登录，此页会显示您的姓名和「继续使用」按钮。"],
       },
       {
@@ -29,14 +29,21 @@ export const POS_MORE: GuideTopic[] = [
         tip: ["ถ้าขึ้นกล่องสีเหลือง “บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้งาน SHD POS” ให้ติดต่อแอดมินเพิ่มสิทธิ์ · ใช้เครื่องร่วมกัน กด “ออกจากบัญชีกลาง” เพื่อเปลี่ยนคน", "A yellow box “This account hasn't been granted access to SHD POS” means ask an admin for access. On shared devices use “Sign out of central account” to switch person.", "若出现黄色提示「此账号尚未获得 SHD POS 使用权限」，请联系管理员开通。共用设备可点「退出中央账号」换人。"],
       },
       {
-        target: "posx-login-pin",
-        title: ["เข้าด้วยรหัส PIN พนักงาน", "Staff PIN", "员工 PIN"],
-        body: ["กด “เข้าด้วยรหัส PIN พนักงาน” จะมีแป้นตัวเลขขึ้นมา ใส่ PIN 4–6 หลักแล้วกด “เข้าสู่ระบบ”\nพิมพ์จากคีย์บอร์ดได้เลย: ตัวเลข = ใส่, Backspace = ลบ, Enter = ยืนยัน, Esc = ล้าง", "Tap “Sign in with staff PIN” to open the keypad. Enter your 4–6 digit PIN and tap “Sign in”.\nThe keyboard works too: digits type, Backspace deletes, Enter confirms, Esc clears.", "点击「使用员工 PIN 登录」打开数字键盘，输入 4–6 位 PIN 后点「登录」。\n也可用键盘：数字输入、Backspace 删除、Enter 确认、Esc 清空。"],
-        tip: ["PIN ผิด จุดจะเป็นสีแดงแล้วล้างให้ใส่ใหม่ · โหมดสาธิตใช้ PIN 1234", "Wrong PIN turns the dots red and clears them · demo mode uses PIN 1234.", "PIN 错误时圆点变红并清空 · 演示模式 PIN 为 1234。"],
+        target: "posx-login-pin-note",
+        title: ["พนักงานที่ใช้ PIN", "Staff who use a PIN", "使用 PIN 的员工"],
+        body: ["หน้าเข้าสู่ระบบไม่มีปุ่ม PIN แล้ว ข้อความนี้บอกพนักงานที่เคยเข้าด้วย PIN ว่าให้เจ้าของกิจการเข้าสู่ระบบ แล้วสลับให้จากเมนู “สลับบัญชี”\nพนักงานที่มีบัญชีกลาง SHD ควรเข้าด้วยบัญชีกลางของตัวเองเสมอ", "The sign-in page has no PIN button any more. This note tells staff who used a PIN to ask an owner to sign in and switch to them from “Switch account”.\nStaff with an SHD central account should always sign in with their own account.", "登录页已没有 PIN 按钮。此提示告知原先用 PIN 登录的员工：请企业主登录后在「切换账号」中切换。\n有 SHD 中央账号的员工应始终用自己的账号登录。"],
+        tip: ["ร้านที่ยังใช้ PIN เป็นหลัก: ขอบัญชีกลางให้พนักงาน (แอดมินเปิดสิทธิ์ที่หน้าผู้ใช้ & สิทธิ์) จะได้ไม่ต้องรอเจ้าของสลับให้", "Stores that still rely on PINs: get staff central accounts (an admin grants access under Users & permissions) so they don't need an owner to switch.", "仍主要使用 PIN 的门店：为员工申请中央账号（管理员在「用户与权限」开通），免去等企业主切换。"],
+      },
+      {
+        path: "/pos/sell",
+        target: "account-switch",
+        title: ["สลับบัญชี (ปุ่มลูกศรสองทางแถบบน)", "Switch account (two-arrow button, top bar)", "切换账号（顶部双箭头按钮）"],
+        body: ["กดปุ่ม “สลับบัญชี” ที่แถบบน มีให้เลือก:\n• เข้าด้วยบัญชีกลาง SHD อื่น — ออกจากบัญชีนี้แล้วให้อีกคนเข้าด้วยบัญชีของตัวเอง\n• เข้าด้วย PIN พนักงาน — เห็นเฉพาะเจ้าของกิจการ: ให้พนักงานใส่ PIN 4–6 หลักของตัวเอง เครื่องจะสลับไปเป็นชื่อพนักงานคนนั้นทันที\nพิมพ์ PIN จากคีย์บอร์ดได้: ตัวเลข = ใส่, Backspace = ลบ, Enter = ยืนยัน", "Tap “Switch account” in the top bar. Options:\n• Use another SHD central account — sign out so someone else signs in with their own account\n• Sign in with staff PIN — owners only: the staff member types their own 4–6 digit PIN and the device switches to them at once\nThe keyboard works for the PIN: digits type, Backspace deletes, Enter confirms.", "点顶部「切换账号」按钮，可选：\n• 使用其他 SHD 中央账号 — 退出后由他人用自己的账号登录\n• 使用员工 PIN 登录 — 仅企业主可见：员工输入自己的 4–6 位 PIN，设备立即切换为该员工\n可用键盘输入 PIN：数字输入、Backspace 删除、Enter 确认。"],
+        tip: ["สลับด้วย PIN แล้ว เครื่องเป็นชื่อพนักงานคนนั้น (ไม่ใช่เจ้าของ) — จะสลับคนอีกครั้ง เจ้าของต้องเข้าด้วยบัญชีกลางของตัวเองก่อน · ระบบบันทึกว่าใครเป็นคนสลับให้ · PIN ผิดจุดเป็นสีแดง · โหมดสาธิตใช้ PIN 1234", "After a PIN switch the device is that staff member (not the owner) — to switch again the owner must sign in with their own central account first · the system records who switched · wrong PIN turns the dots red · demo mode uses 1234.", "PIN 切换后设备身份为该员工（非企业主）——再次切换需企业主先用自己的中央账号登录 · 系统记录由谁切换 · PIN 错误圆点变红 · 演示模式 PIN 为 1234。"],
       },
       {
         title: ["PIN ซ้ำกับคนอื่น → เลือกชื่อตัวเอง", "Shared PIN → pick your name", "PIN 重复 → 选择自己的名字"],
-        body: ["ถ้า PIN ที่ใส่ตรงกับพนักงานหลายคน ระบบจะแสดงรายชื่อให้เลือก “ชื่อของคุณ” ก่อนเข้า\nต้องเลือกให้ถูกคน เพราะทุกบิล ทุกการคืน และบันทึกการใช้งานจะผูกกับชื่อที่เลือก", "If the PIN matches several employees, a list appears — pick your own name.\nPick carefully: every bill, return and audit log is tied to that name.", "若 PIN 匹配多名员工，会列出名单，请选择自己的名字。\n务必选对，因为所有单据、退货和操作记录都绑定该名字。"],
+        body: ["(ตอนเจ้าของสลับด้วย PIN) ถ้า PIN ที่ใส่ตรงกับพนักงานหลายคน ระบบจะแสดงรายชื่อให้เลือกชื่อพนักงานให้ถูกคนก่อนเข้า\nต้องเลือกให้ถูกคน เพราะทุกบิล ทุกการคืน และบันทึกการใช้งานจะผูกกับชื่อที่เลือก", "(During an owner's PIN switch) if the PIN matches several employees, a list appears — pick the right person.\nPick carefully: every bill, return and audit log is tied to that name.", "（企业主用 PIN 切换时）若 PIN 匹配多名员工，会列出名单，请选对员工。\n务必选对，因为所有单据、退货和操作记录都绑定该名字。"],
         tip: ["ควรขอแอดมินตั้ง PIN ไม่ให้ซ้ำกัน จะได้ไม่ต้องเลือกชื่อทุกครั้งและกันการกดผิดคน", "Ask an admin for a unique PIN so you don't have to pick a name and can't pick the wrong one.", "建议请管理员设置不重复的 PIN，免去每次选名并避免选错人。"],
       },
       {
@@ -48,7 +55,7 @@ export const POS_MORE: GuideTopic[] = [
       {
         target: "posx-login-logout",
         title: ["เปลี่ยนคนใช้เครื่อง", "Switch user", "切换用户"],
-        body: ["ก่อนส่งเครื่องให้เพื่อนร่วมงาน กด “ออกจากระบบ / สลับผู้ใช้” ทุกครั้ง แล้วให้อีกคนเข้าด้วยบัญชีหรือ PIN ของตัวเอง\nถ้าไม่สลับ บิลที่เปิดต่อจะไปเป็นชื่อคนเดิม", "Before handing the device to a colleague, always tap “Log out / switch user” and let them sign in with their own account or PIN.\nOtherwise new bills are recorded under the previous person.", "将设备交给同事前，务必点「退出 / 切换用户」，再由对方用自己的账号或 PIN 登录。\n否则新开单据会记在前一人名下。"],
+        body: ["ก่อนส่งเครื่องให้เพื่อนร่วมงาน กด “ออกจากระบบ / สลับผู้ใช้” ทุกครั้ง แล้วให้อีกคนเข้าด้วยบัญชีกลางของตัวเอง (หรือให้เจ้าของกิจการสลับให้ด้วย PIN)\nถ้าไม่สลับ บิลที่เปิดต่อจะไปเป็นชื่อคนเดิม", "Before handing the device to a colleague, always tap “Log out / switch user” and let them sign in with their own central account (or have an owner switch them in by PIN).\nOtherwise new bills are recorded under the previous person.", "将设备交给同事前，务必点「退出 / 切换用户」，再由对方用自己的中央账号登录（或由企业主用 PIN 切换）。\n否则新开单据会记在前一人名下。"],
         tip: ["ปุ่มนี้ออกทั้งจากหน้าร้านและบัญชีกลาง SHD (พาไปหน้าออกจากระบบกลาง) คนถัดไปจึงต้องเข้าใหม่ทั้งหมด — ลุกจากเครื่องนาน ๆ เช่น พักเที่ยง ก็ควรกดเหมือนกัน", "This signs out of both the store app and the SHD central account, so the next person signs in fresh — do it also when leaving the till for a while, e.g. lunch.", "此按钮会同时退出门店与 SHD 中央账号，下一位需重新登录——长时间离开收银台（如午休）也应点击。"],
       },
       {
@@ -60,7 +67,7 @@ export const POS_MORE: GuideTopic[] = [
       },
       {
         title: ["สรุป", "Summary", "小结"],
-        body: ["• บัญชีกลาง SHD = วิธีหลัก · PIN = วิธีสำรอง\n• PIN ซ้ำ → เลือกชื่อตัวเองให้ถูก\n• เปลี่ยนคน → “ออกจากระบบ / สลับผู้ใช้” ทุกครั้ง\n• เลือกสาขาที่หน้าขายก่อนรับเงิน", "• Central SHD account = main · PIN = backup\n• Shared PIN → pick your own name\n• Changing person → always “Log out / switch user”\n• Pick the branch on the sell screen before taking payment", "• SHD 中央账号=主要方式 · PIN=备用\n• PIN 重复 → 选对自己的名字\n• 换人 → 每次都「退出 / 切换用户」\n• 收款前在销售页选择门店"],
+        body: ["• หน้าเข้าสู่ระบบ = บัญชีกลาง SHD อย่างเดียว\n• PIN พนักงาน = เมนู “สลับบัญชี” เฉพาะเจ้าของกิจการ · PIN ซ้ำ → เลือกชื่อให้ถูกคน\n• เปลี่ยนคน → “ออกจากระบบ / สลับผู้ใช้” ทุกครั้ง\n• เลือกสาขาที่หน้าขายก่อนรับเงิน", "• Sign-in page = SHD central account only\n• Staff PIN = “Switch account”, owners only · shared PIN → pick the right name\n• Changing person → always “Log out / switch user”\n• Pick the branch on the sell screen before taking payment", "• 登录页 = 仅 SHD 中央账号\n• 员工 PIN = 「切换账号」，仅企业主 · PIN 重复 → 选对名字\n• 换人 → 每次都「退出 / 切换用户」\n• 收款前在销售页选择门店"],
       },
     ],
   },

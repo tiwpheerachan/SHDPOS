@@ -14,6 +14,7 @@ import type { Employee } from "@/lib/types";
 import { ColumnMenu, ContextMenu, FilterChips, applyColFilters, fitWidth, isActive, copyText, type ColFilter, type ColFilters, type ColType, type CtxItem } from "@/components/admin/xgrid";
 import { ExportShareBar } from "@/components/admin/export-share";
 import { OwSaleBadge, owSaleLabel, type OwSaleStatus } from "@/components/pos/ow-sale-badge";
+import { TaxReqBadge } from "@/components/tax-request";
 import { OrderTraceDrawer } from "@/components/order-trace";
 import { can } from "@/lib/permissions";
 import { formatTHB, formatInt } from "@/lib/money";
@@ -30,8 +31,10 @@ const ROW_H = 38;
 
 export function OrdersTable({
   orders, live, locale, L, employee, owStatus, issueOf, staffOf, matches, searching, keysDisabled, searchRef,
-  onOpen, onReprint, onVoid, loading, toolbar, subbar, empty,
+  onOpen, onReprint, onVoid, loading, toolbar, subbar, empty, taxStatus,
 }: {
+  /** ป้ายคำขอใบกำกับภาษีรายบิล (client_uuid → สถานะ) */
+  taxStatus?: Record<string, { status: string; invoice_no: string | null }>;
   orders: Order[];
   live: boolean;
   locale: string;
@@ -228,7 +231,7 @@ export function OrdersTable({
       case "pay": { const gs = orderPayGroups(o); return <span className="flex gap-1 overflow-hidden">{gs.length ? gs.map((g) => <span key={g} className={`text-[10.5px] font-medium px-1.5 py-0.5 rounded-md whitespace-nowrap ${PAY_META[g].chip}`}>{payLabel(g, L)}</span>) : <span className="text-muted">—</span>}</span>; }
       case "discount": return o.discount_total ? <span className="text-warn">{formatTHB(o.discount_total, false)}</span> : <span className="text-muted">–</span>;
       case "net": return <span className={`font-semibold ${voided ? "line-through text-muted" : ""}`}>{formatTHB(o.grand_total, false)}</span>;
-      case "status": return <StatusPill o={o} issue={issue} L={L} />;
+      case "status": { const tx = o.client_uuid ? taxStatus?.[o.client_uuid] : undefined; return tx ? <span className="flex items-center gap-1 min-w-0"><StatusPill o={o} issue={issue} L={L} /><TaxReqBadge status={tx.status} /></span> : <StatusPill o={o} issue={issue} L={L} />; }
       case "sync": {
         if (!live) return <span className="text-muted text-[11px]">{L("โหมดสาธิต", "Demo mode", "演示模式")}</span>;
         const s = o.client_uuid ? owStatus[o.client_uuid] : null;

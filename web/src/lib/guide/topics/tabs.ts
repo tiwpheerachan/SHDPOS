@@ -32,7 +32,7 @@ export const TABS: GuideTopic[] = [
       {
         target: "nav-menu", placement: "right",
         title: ["หมวด การขาย", "Sales section", "销售分区"],
-        body: ["ยอดขาย (ยอดขาย / เปรียบเทียบ) · แคมเปญ & ส่วนลด (แคมเปญ / ประวัติส่วนลด / จอลูกค้า) · ลูกค้า & แต้ม (ลูกค้า / แต้มสะสม) · ผังสาขา (ทีมแต่ละสาขา สายอนุมัติ)", "Sales (sales / compare) · Campaigns & discounts (campaigns / discount history / customer display) · Customers & loyalty · Branch map (teams, approval lines)", "销售（销售 / 对比）· 活动与折扣（活动 / 折扣明细 / 客显）· 客户与积分 · 门店地图（团队、审批线）"],
+        body: ["ยอดขาย (ยอดขาย / เปรียบเทียบ / ค่าคอมมิชชัน / คืน-เปลี่ยนสินค้า / สินค้ารอผูก SKU) · แคมเปญ & ส่วนลด (แคมเปญ / ประวัติส่วนลด / จอลูกค้า) · ลูกค้า & แต้ม (ลูกค้า / แต้มสะสม) · ผังสาขา (ทีมแต่ละสาขา สายอนุมัติ)", "Sales (sales / compare / commission / returns & exchanges / items awaiting SKU) · Campaigns & discounts (campaigns / discount history / customer display) · Customers & loyalty · Branch map (teams, approval lines)", "销售（销售 / 对比 / 佣金 / 退换货 / 待绑定 SKU）· 活动与折扣（活动 / 折扣明细 / 客显）· 客户与积分 · 门店地图（团队、审批线）"],
         tip: ["ผลงานพนักงานรายคนไม่มีเมนูแยกแล้ว — อยู่ในแท็บ “ผลงานพนักงาน” ของหน้ายอดขาย", "Staff performance is now a tab inside Sales, not a separate menu.", "员工业绩已改为销售页内的标签，不再是独立菜单。"],
         demo: "tab-menu-sales",
       },
@@ -45,7 +45,7 @@ export const TABS: GuideTopic[] = [
       {
         target: "nav-menu", placement: "right",
         title: ["หมวด เอกสาร และ ควบคุม", "Documents and Control", "文档与管控"],
-        body: ["เอกสาร = ศูนย์เอกสาร (ใบเสร็จ ลดหนี้ เสนอราคา โอนย้าย)\nควบคุม = เชื่อมระบบ (คลังกลาง แคตตาล็อก Lark สถานะ) · คำขออนุมัติ · ผู้ใช้ & ประวัติ (ผู้ใช้ บันทึกการแก้ไข ลิงก์ที่แชร์ บันทึกการใช้งาน)", "Documents = Document Center (receipts, credit notes, quotes, transfers)\nControl = Integrations · Approvals · Users & logs (users, activity log, shared links, audit log)", "文档 = 文档中心（小票、贷记、报价、调拨）\n管控 = 系统对接 · 审批 · 用户与日志（用户、操作日志、共享链接、审计日志）"],
+        body: ["เอกสาร = ชีตงาน (Excel ในแอป) / ศูนย์เอกสาร (ใบเสร็จ ลดหนี้ เสนอราคา โอนย้าย)\nควบคุม = เชื่อมระบบ (คลังกลาง แคตตาล็อก Lark สถานะ) · คำขออนุมัติ · ผู้ใช้ & ประวัติ (ผู้ใช้ บันทึกการแก้ไข ลิงก์ที่แชร์ บันทึกการใช้งาน)", "Documents = Work sheets (Excel in the app) / Document Center (receipts, credit notes, quotes, transfers)\nControl = Integrations · Approvals · Users & logs (users, activity log, shared links, audit log)", "文档 = 工作表（应用内 Excel）/ 文档中心（小票、贷记、报价、调拨）\n管控 = 系统对接 · 审批 · 用户与日志（用户、操作日志、共享链接、审计日志）"],
         demo: "tab-menu-control",
       },
       {

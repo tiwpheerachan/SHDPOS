@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/server/same-origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { resolveAuthz } from "@/lib/sso/grants";
-import { SSO_COOKIE, signSession } from "@/lib/sso/session-cookie";
+import { SSO_COOKIE, readSession, signSession } from "@/lib/sso/session-cookie";
 import type { SsoSessionProfile } from "@/lib/sso/types";
+import { ownerMaySwitch } from "@/lib/sso/pin-switch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,16 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body.pin !== "string" || !/^\d{4,6}$/.test(body.pin) ||
       (body.employee_id != null && (typeof body.employee_id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.employee_id))))
     return reply({ error: "invalid_request" }, 400);
+  // ต้องมี session ของเจ้าของกิจการอยู่ก่อน (cookie ที่เซ็นแล้ว) — ไม่มี/ไม่ใช่เจ้าของ = ปฏิเสธ ไม่แตะตัวนับ PIN
+  let actor: SsoSessionProfile | null = null;
+  try { actor = readSession(req.cookies?.get(SSO_COOKIE)?.value); } catch { actor = null; }
+  if (!actor) return reply({ error: "owner_session_required" }, 401);
+  try {
+    const actorAuthz = await resolveAuthz(actor);
+    if (!ownerMaySwitch(actorAuthz)) return reply({ error: "owner_only" }, 403);
+  } catch {
+    return reply({ error: "login_unavailable" }, 503);
+  }
   try {
     const sb = supabaseAdmin();
     // กันเดา PIN: ผิดเกิน 8 ครั้ง/15 นาที ต่อ IP หรือผิดรวมทั้งระบบเกิน 60 ครั้ง/นาที → พักก่อน (ตาราง 0114)
@@ -49,6 +60,7 @@ export async function POST(req: NextRequest) {
     if (!employee || !account) { await note(false); return reply({ error: "invalid_credentials" }, 401); }
     const profile: SsoSessionProfile = {
       email: account.email ?? "", union_id: `pos-pin:${account.id}`, pin_employee_id: account.id,
+      pin_switched_by: actor.pin_employee_id ? `pin:${actor.pin_employee_id}` : actor.email || actor.union_id,
       name: employee.nickname || [employee.first_name, employee.last_name].filter(Boolean).join(" "),
     };
     const authz = await resolveAuthz(profile);

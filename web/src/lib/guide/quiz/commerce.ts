@@ -2832,6 +2832,17 @@ const TRANSFER_MORE: QuizBank = {
 const SALES_MORE: QuizBank = {
   "sales-read": [
     {
+      q: ["หน้ายอดขายขึ้น “รวมยอดรอผูก SKU ฿3,000” เงินก้อนนี้คืออะไร และนับในยอดขายหรือยัง", "The Sales page shows “Awaiting-SKU total ฿3,000”. What is it, and is it in sales yet?", "销售页显示「待绑定 SKU 合计 ฿3,000」，这是什么？已计入销售额了吗？"],
+      choices: [
+        ["บิลยกเลิก ไม่ต้องสนใจ", "Voided bills — ignore them", "作废单据，无需理会"],
+        ["ขายสินค้าที่ยังไม่มี SKU รับเงินแล้วแต่ยังไม่เป็นบิลจริง — ยังไม่รวมในยอดขาย จะนับเมื่อผูก SKU และปิดบิล", "Items sold without a SKU — paid but not yet a real bill; not in sales until the SKU is linked and the bill posted", "销售了尚无 SKU 的商品 — 已收款但未成正式单；绑定 SKU 并结单后才计入"],
+        ["รวมในยอดขายแล้ว และจะนับซ้ำอีกครั้งตอนปิดบิล", "Already in sales, and counted again when posted", "已计入销售，结单时会再计一次"],
+        ["ยอดจากระบบเดิม Lark", "Legacy Lark sales", "旧系统 Lark 的销售"],
+      ],
+      answer: 1,
+      explain: ["ยอดรอผูก SKU แสดงแยก ไม่อยู่ในยอดขาย/กราฟ พอหลังบ้านผูก SKU แล้วปิดบิล จะเป็นบิลจริง (ป้าย “เคยรอผูก SKU”) นับครั้งเดียวไม่ซ้ำ", "Awaiting-SKU money is shown separately, outside sales/charts. Once the SKU is linked and the bill posted it becomes a real bill (tagged “Was awaiting SKU”), counted once.", "待绑定金额单独显示，不计入销售/图表；绑定 SKU 并结单后成为正式单（标「曾待绑定 SKU」），只计一次。"],
+    },
+    {
       type: "order",
       q: ["ผู้จัดการเขตขอยอดขาย Dreame เดือนนี้ เฉพาะบิลจาก POS เรียงขั้นตอนในหน้ายอดขาย", "An area manager wants this month's Dreame sales from POS bills only. Put the steps in order on the Sales page.", "区域经理要本月 Dreame 仅来自 POS 的销售额，请在销售页排列步骤。"],
       items: [

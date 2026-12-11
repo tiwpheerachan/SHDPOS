@@ -49,8 +49,16 @@ const HEAD_CLS: Record<string, string> = {
 const headCls = (c: { id: string; custom?: unknown }) => HEAD_CLS[c.custom ? "custom" : HEAD_GROUP[c.id] ?? "bill"];
 
 const PAY = (): Record<string, string> => ({ cash: tr("เงินสด", "Cash", "现金"), credit_card: tr("บัตรเครดิต", "Credit card", "信用卡"), debit_card: tr("บัตรเดบิต", "Debit card", "借记卡"), qr_promptpay: tr("พร้อมเพย์", "PromptPay", "PromptPay"), bank_transfer: tr("โอนเงิน", "Bank transfer", "银行转账"), edc: "EDC", installment: tr("ผ่อนชำระ", "Installment", "分期付款"), gift_card: tr("บัตรของขวัญ", "Gift card", "礼品卡"), store_credit: tr("เครดิตร้าน", "Store credit", "店铺余额"), online_marketplace: tr("มาร์เก็ตเพลส", "Marketplace", "电商平台"), online_payment: tr("ชำระออนไลน์", "Online payment", "线上支付"), unspecified: tr("ไม่ระบุ", "Not specified", "未注明"), other: tr("อื่น ๆ", "Other", "其他") });
-const STATUS = (): Record<string, string> => ({ completed: tr("ขายแล้ว", "Sold", "已售"), partially_refunded: tr("คืนบางส่วน", "Partly refunded", "部分退款"), refunded: tr("คืนครบ", "Refunded", "全额退款"), voided: tr("ยกเลิก", "Voided", "已作废") });
-const STATUS_CLS: Record<string, string> = { completed: "bg-ok/12 text-ok", partially_refunded: "bg-warn/15 text-warn", refunded: "bg-warn/15 text-warn", voided: "bg-danger/10 text-danger" };
+const STATUS = (): Record<string, string> => ({ completed: tr("ขายแล้ว", "Sold", "已售"), partially_refunded: tr("คืนบางส่วน", "Partly refunded", "部分退款"), refunded: tr("คืนครบ", "Refunded", "全额退款"), voided: tr("ยกเลิก", "Voided", "已作废"), pending_sku: tr("รอผูก SKU · รอปิดบิล", "Awaiting SKU · not posted", "待绑定 SKU · 未结单") });
+const STATUS_CLS: Record<string, string> = { completed: "bg-ok/12 text-ok", partially_refunded: "bg-warn/15 text-warn", refunded: "bg-warn/15 text-warn", voided: "bg-danger/10 text-danger", pending_sku: "bg-amber-500/15 text-amber-700 dark:text-amber-300" };
+/** ขายสินค้าที่ยังไม่มี SKU (0161): แถวรอปิดบิล = pending_sale_id · บิลจริงที่เคยรอผูก = was_pending_sku (หน้ายอดขายใส่ให้) */
+type PendingMark = { pending_sale_id?: string; was_pending_sku?: boolean };
+const statusChip = (o: Order) => (
+  <span className="inline-flex items-center gap-1">
+    <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10.5px] font-medium ${STATUS_CLS[o.status] ?? "bg-surface2 text-muted"}`}>{STATUS()[o.status] ?? o.status}</span>
+    {(o as Order & PendingMark).was_pending_sku ? <span className="inline-block px-1.5 py-0.5 rounded-md text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300" title={tr("บิลนี้เคยเป็นรายการขายที่มีสินค้ายังไม่มี SKU — ผูก SKU แล้วจึงปิดบิล", "This bill had items without a SKU — posted after the SKU was linked", "此单曾含无 SKU 商品，绑定 SKU 后结单")}>{tr("เคยรอผูก SKU", "Was awaiting SKU", "曾待绑定 SKU")}</span> : null}
+  </span>
+);
 const CHANNEL = (): Record<string, string> => ({ offline: tr("หน้าร้าน", "In-store", "门店"), online: tr("ออนไลน์", "Online", "线上"), line: "LINE", facebook: "Facebook", marketplace: tr("มาร์เก็ตเพลส", "Marketplace", "电商平台"), event: tr("อีเวนต์", "Event", "活动"),
   online_shopee: "Shopee", online_lazada: "Lazada", online_tiktok: "TikTok", online_website: tr("เว็บไซต์", "Website", "官网"), b2b: tr("ขายส่ง", "Wholesale", "批发"), other: tr("อื่น ๆ", "Other", "其他") });
 const baht = (n: number) => formatTHB(n, false);
@@ -128,7 +136,7 @@ function buildCols(mode: Mode, ref: Ref, catName: Map<string, string>, showCost:
       { id: "pay_ref", label: () => tr("เลขอ้างอิงชำระ", "Payment ref.", "付款参考号"), kind: "text", get: (r) => r.o.payments.map((p) => [p.card_brand, p.card_last4 && `•${p.card_last4}`, p.approval_code, p.reference_no].filter(Boolean).join(" ")).filter(Boolean).join(" | "), noTr: true },
       { id: "sn", label: () => "SN", kind: "text", get: (r) => goods(r.o).flatMap((i) => i.serials ?? []).join(", "), noTr: true },
       { id: "status", label: () => tr("สถานะ", "Status", "状态"), kind: "enum", get: (r) => STATUS()[r.o.status] ?? r.o.status, def: true,
-        show: (r) => <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10.5px] font-medium ${STATUS_CLS[r.o.status] ?? "bg-surface2 text-muted"}`}>{STATUS()[r.o.status] ?? r.o.status}</span> },
+        show: (r) => statusChip(r.o) },
       { id: "jst", label: () => "JST", kind: "enum", get: (r) => (r.o.client_uuid ? owStatus[r.o.client_uuid]?.ow_status ?? "" : ""), def: true,
         show: (r) => <OwSaleBadge status={(r.o.client_uuid ? owStatus[r.o.client_uuid] : null) as never} /> },
       ...(showCost ? [
@@ -156,7 +164,7 @@ function buildCols(mode: Mode, ref: Ref, catName: Map<string, string>, showCost:
       { id: "l_price_quality", label: () => tr("คุณภาพราคา", "Price quality", "价格质量"), kind: "enum", get: (r) => pqLabel(r.it!.price_quality) ?? "" },
       { id: "l_implied", label: () => tr("ส่วนลดแฝง (ประมาณ)", "Implied discount (est.)", "隐性折扣（估）"), kind: "money", get: (r) => Number(r.it!.implied_discount) || 0, sum: true },
       { id: "status", label: () => tr("สถานะบิล", "Bill status", "单据状态"), kind: "enum", get: (r) => STATUS()[r.o.status] ?? r.o.status, def: true,
-        show: (r) => <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10.5px] font-medium ${STATUS_CLS[r.o.status] ?? "bg-surface2 text-muted"}`}>{STATUS()[r.o.status] ?? r.o.status}</span> },
+        show: (r) => statusChip(r.o) },
       ...(showCost ? [
         { id: "l_cost", label: () => tr("ต้นทุน", "Cost", "成本"), kind: "money" as Kind, get: (r: Row) => r.it!.cost_total, sum: true },
         { id: "l_gp", label: () => tr("กำไรขั้นต้น", "Gross profit", "毛利"), kind: "money" as Kind, get: (r: Row) => r.it!.gross_profit, sum: true, def: true },
@@ -318,7 +326,8 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   }, [rows, filters, cols, sort]);
   // แถวยอดรวม = เฉพาะบิลขายที่นับยอด (ไม่รวมบิลยกเลิก) — ตรงกับการ์ด/ภาพรวม/รายสาขา
   const counted = useMemo(() => filtered.filter((r) => isCountedSale(r.o)), [filtered]);
-  const voidBills = useMemo(() => new Set(filtered.filter((r) => !isCountedSale(r.o)).map((r) => r.o.id)).size, [filtered]);
+  const voidBills = useMemo(() => new Set(filtered.filter((r) => !isCountedSale(r.o) && r.o.status !== ("pending_sku" as Order["status"])).map((r) => r.o.id)).size, [filtered]);
+  const pendingBills = useMemo(() => new Set(filtered.filter((r) => r.o.status === ("pending_sku" as Order["status"])).map((r) => r.o.id)).size, [filtered]);
   const totals = useMemo(() => Object.fromEntries(visible.filter((c) => c.sum).map((c) => [c.id, counted.reduce((s, r) => s + Number(c.get(r) ?? 0), 0)])), [visible, counted]);
   const billCount = useMemo(() => new Set(filtered.map((r) => r.o.id)).size, [filtered]);
   // แบ่งหน้า: ตามจำนวนแถว (0 = ทั้งหมดในหน้าเดียว) หรือ หน้าละ 1 วัน / 1 เดือน (เรียงตามลำดับที่ตารางเรียงอยู่)
@@ -470,6 +479,8 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
   async function copyLink(o: Order) {
     try { await navigator.clipboard.writeText(`${window.location.origin}/admin/sales?tab=bills&bill=${encodeURIComponent(o.order_no)}`); setCopied(o.id); setTimeout(() => setCopied(""), 1500); } catch { /* */ }
   }
+  // แถว "รอผูก SKU" ยังไม่มีบิลจริง/ที่มาของบิล → เปิดคิวสินค้ารอผูก SKU ของรายการนั้นแทน
+  useEffect(() => { const sid = (openBill as (Order & PendingMark) | null)?.pending_sale_id; if (sid) { setOpenBill(null); window.location.href = `/admin/pending-sku?q=${encodeURIComponent(sid)}`; } }, [openBill]);
   // เปิดบิลจากลิงก์ (?bill=)
   useEffect(() => {
     const no = new URLSearchParams(window.location.search).get("bill");
@@ -518,7 +529,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
           { value: "bill", label: <span className="inline-flex items-center gap-1.5"><ReceiptText size={13} />{tr("ต่อบิล", "Per bill", "按单据")}</span> },
           { value: "line", label: <span className="inline-flex items-center gap-1.5"><Rows3 size={13} />{tr("ต่อรายการสินค้า (แบบชีทสาขา)", "Per product line (branch sheet)", "按商品行（门店表格）")}</span> },
         ]} /></span>
-        <span className="text-[11px] text-muted tnum">{formatInt(filtered.length)} {tr("แถว", "rows", "行")} · {formatInt(billCount)} {tr("บิล", "bills", "单")}{voidBills ? <span title={tr("บิลยกเลิก/คืนสินค้า แสดงในตารางแต่ไม่รวมในแถวยอดรวม", "Voided/returned bills are listed but excluded from the total row", "作废/退货单据列出但不计入合计")}> · {tr(`ยกเลิก ${formatInt(voidBills)} (ไม่รวมในยอด)`, `${formatInt(voidBills)} voided (not in total)`, `作废 ${formatInt(voidBills)}（不计入合计）`)}</span> : null}</span>
+        <span className="text-[11px] text-muted tnum">{formatInt(filtered.length)} {tr("แถว", "rows", "行")} · {formatInt(billCount)} {tr("บิล", "bills", "单")}{voidBills ? <span title={tr("บิลยกเลิก/คืนสินค้า แสดงในตารางแต่ไม่รวมในแถวยอดรวม", "Voided/returned bills are listed but excluded from the total row", "作废/退货单据列出但不计入合计")}> · {tr(`ยกเลิก ${formatInt(voidBills)} (ไม่รวมในยอด)`, `${formatInt(voidBills)} voided (not in total)`, `作废 ${formatInt(voidBills)}（不计入合计）`)}</span> : null}{pendingBills ? <span className="text-amber-700 dark:text-amber-300" title={tr("ขายแล้ว รับเงินแล้ว แต่ยังไม่เป็นบิลจริงเพราะมีสินค้ายังไม่มี SKU — ยอดแสดงแยก จะนับในยอดรวมเมื่อปิดบิล", "Paid but not yet a real bill (items without a SKU) — shown separately, counted once posted", "已收款但因无 SKU 尚未结单 — 单独显示，结单后计入")}> · {tr(`รอผูก SKU ${formatInt(pendingBills)} (แยกจากยอดรวม)`, `${formatInt(pendingBills)} awaiting SKU (not in total)`, `待绑定 SKU ${formatInt(pendingBills)}（不计入合计）`)}</span> : null}</span>
         <div className="ml-auto flex items-center gap-1.5">
           {activeFilters.length ? <button onClick={() => { setFilters({}); setPage(0); }} className="h-8 px-2.5 rounded-lg border border-line text-xs inline-flex items-center gap-1 text-muted hover:text-ink"><RotateCcw size={13} />{tr("ล้างตัวกรองคอลัมน์", "Clear column filters", "清除列筛选")}</button> : null}
           <div className="relative">
@@ -748,7 +759,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
           ];
         })()} />
       ) : null}
-      {openBill && openBill.source !== "lark" ? <OrderTraceDrawer key={openBill.id} clientUuid={openBill.client_uuid} orderNo={openBill.order_no} onClose={() => setOpenBill(null)} /> : null}
+      {openBill && openBill.source !== "lark" && !(openBill as Order & PendingMark).pending_sale_id ? <OrderTraceDrawer key={openBill.id} clientUuid={openBill.client_uuid} orderNo={openBill.order_no} onClose={() => setOpenBill(null)} /> : null}
       {openBill && openBill.source === "lark" ? <LarkBillDrawer order={openBill} onClose={() => setOpenBill(null)} /> : null}
     </div>
   );

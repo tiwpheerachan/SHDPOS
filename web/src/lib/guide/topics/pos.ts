@@ -731,7 +731,7 @@ export const POS: GuideTopic[] = [
         target: "pos-count-new",
         action: "click",
         title: ["เปิดรอบนับเอง", "Start a count yourself", "自行开盘点"],
-        body: ["หน้า \"นับสต๊อก\" รวมทุกอย่างไว้หน้าเดียว: ด้านบนคือรอบตามตารางของสาขา ด้านล่างคือรอบนับทั้งหมด\nกด \"เปิดรอบนับเอง\" เพื่อเปิดหน้าต่างตั้งค่า ขั้นถัดไปจะพาดูทีละส่วน (ขอบเขต → วิธีระหว่างนับ → เกณฑ์นับซ้ำ → โหมดการนับ → เริ่มนับ)", "The \"Stock count\" page has everything in one place: scheduled rounds for the branch on top, all counts below.\nTap \"Start a count\" to open the settings. The next steps walk through each part (scope → during-count mode → recount threshold → counting mode → start).", "「盘点」页集中所有功能：上方为本店排程，下方为全部盘点。\n点「自行开盘点」打开设置，后续步骤逐项讲解（范围 → 盘点期间模式 → 复盘阈值 → 盘点模式 → 开始）。"],
+        body: ["หน้า \"นับสต๊อก\" รวมทุกอย่างไว้หน้าเดียว: แถบ \"ต้องทำตอนนี้\" ด้านบน (รอบที่ต้องเริ่ม/นับต่อ/ตรวจ) แล้วแท็บ \"รายวัน\" (ตารางแถวละวัน) กับ \"ปฏิทิน\" (รอบตามตาราง)\nกด \"เปิดรอบนับเอง\" เพื่อเปิดหน้าต่างตั้งค่า ขั้นถัดไปจะพาดูทีละส่วน (ขอบเขต → วิธีระหว่างนับ → เกณฑ์นับซ้ำ → โหมดการนับ → เริ่มนับ)", "The \"Stock count\" page has everything in one place: a \"Do now\" strip on top (rounds to start/continue/review), then the \"Daily\" tab (one row per day) and the \"Calendar\" tab (scheduled rounds).\nTap \"Start a count\" to open the settings. The next steps walk through each part (scope → during-count mode → recount threshold → counting mode → start).", "「盘点」页集中所有功能：顶部“现在要做”条（待开始/继续/审核），下方为“每日”标签（每天一行）与“日历”标签（排程轮次）。\n点「自行开盘点」打开设置，后续步骤逐项讲解（范围 → 盘点期间模式 → 复盘阈值 → 盘点模式 → 开始）。"],
         tip: ["นับช่วงร้านว่าง (เช้าก่อนเปิด/หลังปิด) แม่นกว่า และไม่ต้องล็อกสต๊อกนาน", "Count during quiet hours (before opening/after closing) — more accurate and less time with stock locked.", "在闲时（开店前/打烊后）盘点更准确，锁库存时间也更短。"],
       },
       {
@@ -772,9 +772,16 @@ export const POS: GuideTopic[] = [
       {
         target: "pos-count-row",
         action: "click",
-        title: ["เข้าไปในรอบนับ", "Open the count", "进入盘点单"],
-        body: ["แท็บ \"รายวัน\": กดแถวของวันเพื่อกางดูทุกรอบนับของวันนั้น (ตามตาราง · เปิดเอง · ยกเลิก) พร้อมความคืบหน้า ผลต่าง สถานะ ผู้เปิด\nช่องค้นหารับเลข SC — ระบบกางวันที่มีรอบนั้นให้เอง\nกดปุ่มท้ายรอบ (นับต่อ / นับซ้ำ / ตรวจ-อนุมัติ / ดูผล) เพื่อเข้าหน้ารอบนับแบบเต็มจอ", "\"Daily\" tab: tap a day row to expand every count of that day (scheduled · ad-hoc · cancelled) with progress, variance, status and opener.\nThe search box accepts an SC number — the matching day expands automatically.\nUse the button on a count (Continue / Recount / Review / View) to open the full-page count.", "「每日」标签：点某天展开当日所有盘点（排程·自行·取消）及进度、差异、状态。\n搜索框可输入 SC 单号，自动展开对应日期。\n点行尾按钮进入全屏盘点页。"],
+        title: ["เปิดวันของรอบนับ", "Open the count's day", "打开盘点所在日期"],
+        body: ["แท็บ \"รายวัน\": กดแถวของวัน (หรือพิมพ์เลข SC แล้ว Enter) ระบบเปิดหน้าวันนั้น: สรุป + ตารางนับ + แท็บ \"ประวัติ\" (ทุกรอบนับของวัน) — รอบที่เพิ่งเปิดอยู่ในแถววันนี้", "\"Daily\" tab: tap the day row (or type the SC number + Enter) to open that day: summary + count grid + a \"History\" tab (every count of the day). A count you just opened is in today's row.", "“每日”标签：点该天（或输入 SC 单号回车）打开当日页：汇总 + 盘点表格 + “历史”标签（当天所有盘点）。刚开的盘点在今天那一行。"],
         tip: ["ดูคอลัมน์ “ความคืบหน้า” ก่อนปิดวัน — ยังไม่ถึง 100% แปลว่ายังมีรายการไม่ได้นับ · ปุ่มเด่นสีม่วง = รอบที่ถึงคิวคุณทำ", "Check “Progress” before closing the day — under 100% means items are still uncounted · a highlighted purple button = a count waiting for you.", "收工前看「进度」列——未到 100% 表示仍有商品未盘 · 紫色高亮按钮 = 轮到您处理的盘点。"],
+      },
+      {
+        target: "count-day-history-list",
+        open: ["count-day-history"],
+        action: "click",
+        title: ["แท็บ \"ประวัติ\" → กด \"นับต่อ\"", "\"History\" tab → press \"Continue\"", "“历史”标签 → 点“继续盘点”"],
+        body: ["ในหน้าวัน แท็บ \"ประวัติ\" แสดงทุกรอบของวัน กด \"นับต่อ\" ท้ายรอบที่ต้องนับ ระบบเปิดหน้ารอบนับเต็มจอ (ช่องสแกนใหญ่ + รายการสินค้า) · หรือนับในตาราง \"สรุป / นับ\" ของหน้าวันได้เลย", "On the day page the \"History\" tab lists every count of the day; press \"Continue\" on the one to count and the full-screen count page opens (big scan bar + item list) · or count right in the day page's \"Summary / count\" grid.", "当日页“历史”标签列出当天所有盘点；在要盘的那条点“继续盘点”打开全屏盘点页（大扫描栏+商品列表）· 也可直接在当日页“汇总/盘点”表格中盘点。"],
       },
       {
         target: "pos-count-qty",
@@ -825,13 +832,20 @@ export const POS: GuideTopic[] = [
     steps: [
       {
         target: "pos-count-runs",
-        title: ["หน้านับสต๊อก: ต้องทำตอนนี้ + 3 แท็บ", "The count page: to-do strip + 3 tabs", "盘点页：待办栏 + 3 个标签"],
-        body: ["แถบ \"ต้องทำตอนนี้\" ด้านบนมีเฉพาะรอบที่ต้องลงมือ (เริ่มนับ / นับต่อ / ตรวจ-อนุมัติ)\nแท็บ \"รายวัน\" (ค่าเริ่มต้น) = ตารางแถวละวัน · \"ปฏิทิน\" = รอบตามตาราง (วันนี้เป็นช่องสีเต็ม) · \"รอบนับทั้งหมด\" = ประวัติทุกรอบ\nกดเริ่มนับแล้วจะเปิดหน้ารอบนับแบบเต็มจอ · ไม่มีรอบตามตาราง กด \"เปิดรอบนับเอง\" ได้", "The \"To do now\" strip shows only rounds needing action (Start / Continue / Review).\nTabs: \"Daily\" (default) = one row per day · \"Calendar\" = scheduled rounds (today is a solid cell) · \"All counts\" = history.\nStarting a round opens a full-page count. No schedule? Use \"Start a count\".", "顶部「现在要做」只显示需处理的轮次（开始/继续/审核）。\n标签：「每日」（默认）每天一行 ·「日历」排程（今天为实色格）·「全部盘点」历史。\n开始后进入全屏盘点页。"],
+        title: ["หน้านับสต๊อก: ต้องทำตอนนี้ + 2 แท็บ", "The count page: to-do strip + 2 tabs", "盘点页：待办栏 + 2 个标签"],
+        body: ["แถบ \"ต้องทำตอนนี้\" ด้านบนมีเฉพาะรอบที่ต้องลงมือ (เริ่มนับ / นับต่อ / ตรวจ-อนุมัติ)\nแท็บ \"รายวัน\" (ค่าเริ่มต้น) = ตารางแถวละวัน · \"ปฏิทิน\" = รอบตามตาราง (วันนี้เป็นช่องสีเต็ม)\nทุกรอบของวันดูได้ที่แท็บ \"ประวัติ\" ในหน้าวัน (กดแถววัน)\nกดเริ่มนับแล้วจะเปิดหน้ารอบนับแบบเต็มจอ · ไม่มีรอบตามตาราง กด \"เปิดรอบนับเอง\" ได้", "The \"To do now\" strip shows only rounds needing action (Start / Continue / Review).\nTabs: \"Daily\" (default) = one row per day · \"Calendar\" = scheduled rounds (today is a solid cell)\nEvery count of a day is in the \"History\" tab of the day page (tap the day row).\nStarting a round opens a full-page count. No schedule? Use \"Start a count\".", "顶部「现在要做」只显示需处理的轮次（开始/继续/审核）。\n标签：「每日」（默认）每天一行 ·「日历」排程（今天为实色格）。\n当天所有盘点在当日页“历史”标签（点该天）。\n开始后进入全屏盘点页。"],
         tip: ["รอบสีแดง \"เลยเวลา\" = ควรนับเสร็จแล้ว — เริ่มรอบนั้นก่อน", "A red \"Overdue\" round should already be done — start it first.", "红色「逾期」轮次应已完成 — 先做它。"],
       },
       {
         title: ["มีรายการให้ตรวจ ต่างจาก Blind อย่างไร", "Guided vs blind", "引导与盲盘的区别"],
         body: ["มีรายการให้ตรวจ: เห็น \"ควรมี\" และรายการ SN ที่ต้องเจอ — นับเร็ว ไม่พลาด เหมาะเช็กประจำวัน\nไม่เห็นยอด (Blind): ไม่เห็นตัวเลขจนกว่าจะส่งตรวจ — กันนับตามตัวเลข เหมาะการตรวจสอบ หลังส่งตรวจจะเห็น \"ควรมี\" และที่มาของตัวเลขเพื่อตรวจทาน\nหัวหน้าที่มีสิทธิ์อนุมัติผลนับ สลับโหมดของรอบได้ระหว่างนับ (บันทึกประวัติไว้)", "Guided: you see \"Expected\" and the SN checklist — fast, fewer misses; good for daily checks.\nBlind: no numbers until you submit — avoids counting to the number; good for audits. After submitting you see \"Expected\" and the number's source for review.\nSupervisors with count-approval rights can switch a round's mode while counting (it is logged).", "引导：看到「应有」与 SN 清单 — 快且少漏，适合日常检查。\n盲盘：提交前看不到数字 — 避免凑数，适合审计；提交后可查看「应有」与来源以复核。\n有盘点审批权限的主管可在盘点中切换模式（留有记录）。"],
+      },
+      {
+        target: "pos-count-head",
+        demo: "count-sheet",
+        title: ["หน้ารอบนับเต็มจอ: หัวรอบ", "Full-screen count page: header", "全屏盘点页：抬头"],
+        body: ["กด \"นับต่อ\" / \"เริ่มนับ\" จากแถบ \"ต้องทำตอนนี้\" หรือแท็บประวัติของวัน → ระบบเปิดหน้ารอบนับเต็มจอ\nหัวรอบบอก: สาขา · ชื่อรอบ (ตามตาราง/เปิดเอง) · \"ยอด ณ วันที่ … เวลา …\" = จุดตัดยอดตอนเปิดรอบ · แบบนับ (กล่อง/SN) · โหมด (มีรายการให้ตรวจ/ไม่เห็นยอด) · ความคืบหน้า · เวลาที่ต้องเสร็จ", "Press \"Continue\" / \"Start\" from the \"Do now\" strip or the day's History tab → the full-screen count page opens.\nThe header shows: branch · round name (scheduled/ad-hoc) · \"stock as of … at …\" = the cut-off when the count opened · kind (box/SN) · mode (checklist/blind) · progress · due time.", "从“现在要做”或当日历史标签点“继续/开始”→ 打开全屏盘点页。\n抬头显示：门店 · 轮次名称 · “截至……的库存”=开盘时的截止点 · 方式（按箱/SN）· 模式（清单/盲盘）· 进度 · 截止时间。"],
+        tip: ["ไม่มีรอบที่กำลังนับ = ยังไม่เห็นหน้านี้ (ดูตัวอย่างแทน) — เปิดรอบนับเองได้จากปุ่ม \"เปิดรอบนับเอง\"", "No count in progress = you won't see this page yet (sample shown) — start one with \"Start a count\".", "没有进行中的盘点时看不到此页（显示示例）— 可用“自行开盘点”新建。"],
       },
       {
         target: "pos-count-mode-strip",
@@ -853,6 +867,12 @@ export const POS: GuideTopic[] = [
         target: "pos-count-reason",
         title: ["ไม่ตรง ต้องใส่เหตุผล + แนบไฟล์", "Mismatch → reason + attachments", "不符需填原因并附文件"],
         body: ["แผงสินค้า (ไม่ใช่ป๊อปอัป) แสดง ควรมี/นับได้/ต่าง · รายการ SN · รายชิ้นที่นับ · −/+\nถ้าไม่ตรง เลือกเหตุผล (ชำรุด / หาย / อยู่ระหว่างโอน / ยืมโชว์ / ลูกค้าคืนรอตรวจ / บันทึกผิด / อื่น ๆ) และพิมพ์อธิบาย · แนบรูป/PDF/วิดีโอได้ไม่จำกัด (ปุ่มกล้องบนมือถือ)\nโหมดมีรายการให้ตรวจ: ส่งตรวจไม่ได้จนกว่าทุกรายการที่ไม่ตรงมีเหตุผล (ตัวกรอง \"ต้องใส่เหตุผล\")", "The product panel (not a popup) shows expected/counted/diff · SN list · units counted · −/+.\nIf it doesn't match, pick a reason (damaged / missing / in transfer / on display / return awaiting check / recording error / other) and add detail · attach unlimited photos/PDF/videos (camera button on phones).\nGuided mode: you can't submit until every mismatch has a reason (use the \"Needs reason\" filter).", "商品面板显示应有/实盘/差异、SN 清单、单件与 −/+。不符时选原因并说明，可无限附照片/PDF/视频。引导模式下所有不符项须填原因才能提交。"],
+      },
+      {
+        target: "pos-count-files",
+        demo: "count-sheet",
+        title: ["แนบไฟล์รายสินค้า (ไม่จำกัด)", "Attach files per item (unlimited)", "按商品附文件（不限）"],
+        body: ["ในแผงสินค้า แนบรูป/PDF/วิดีโอ/เอกสารได้ไม่จำกัด เช่น รูปกล่องที่ชำรุด หรือใบรับของ — มือถือเปิดกล้องถ่ายได้ทันที · หัวหน้าเห็นไฟล์ตอนตรวจอนุมัติและในหน้าสรุปวัน", "In the item panel attach unlimited photos/PDFs/videos/documents, e.g. a damaged box or a delivery note — phones open the camera directly · supervisors see them when approving and on the day summary.", "在商品面板可附无限照片/PDF/视频/文档，如破损包装或收货单 — 手机可直接拍照 · 主管审批及当日汇总时可见。"],
       },
       {
         target: "pos-count-expected",
@@ -891,9 +911,26 @@ export const POS: GuideTopic[] = [
         body: ["แถวละ 1 วัน: รอบตามตาราง/เริ่ม/อนุมัติ · แบบนับ (กล่อง/SN) · นับแล้ว/ทั้งหมด · SN เจอ/ควรมี · ต่าง (รายการ, ชิ้น −/+, มูลค่าสำหรับผู้ดูต้นทุนได้) · สถานะ (ครบ/มีผลต่าง/รออนุมัติ/อนุมัติแล้ว/พลาด) · ผู้นับ · ผู้อนุมัติ · ไฟล์\nกรองช่วงวัน/สถานะ/แบบนับ · ดาวน์โหลด Excel หรือเปิดในชีต · กดแถวเพื่อดูสรุปวันนั้น", "One row per day: rounds planned/started/approved · kind (box/SN) · counted/items · SN found/expected · variance (lines, −/+ qty, value if you can see cost) · status · counters · approver · files.\nFilter by range/status/kind · Excel or open in sheet · tap a row for that day's summary.", "每天一行：轮次、方式、已盘/全部、SN、差异、状态、盘点人、审批人、附件。可筛选与导出，点行查看当日汇总。"],
       },
       {
+        target: "pos-count-row",
+        action: "click",
+        title: ["กดแถวของวัน → หน้าวัน", "Tap a day row → the day page", "点某天 → 当日页"],
+        body: ["กดแถวใดก็ได้ (หรือพิมพ์เลข SC แล้ว Enter) ระบบเปิดหน้าเต็มของวันนั้น — ขั้นต่อไปสอนในหน้าวัน", "Tap any row (or type an SC number + Enter) to open that day's full page — the next steps happen there.", "点任意一行（或输入 SC 单号回车）打开当日完整页面 — 后续步骤在该页。"],
+        tip: ["ยังไม่มีแถว = สาขานี้ยังไม่มีรอบนับในช่วงที่กรอง ลองขยายช่วงวัน หรือเปิดรอบนับเองก่อน", "No rows = no counts for this branch in the range — widen the range or start a count first.", "没有行=该门店在此范围内尚无盘点 — 扩大日期范围或先新建盘点。"],
+      },
+      {
         target: "count-day-ai",
         title: ["สรุปวัน + AI สรุปผลนับ", "Day summary + AI", "当日汇总 + AI"],
         body: ["หน้าเต็ม: KPI · สรุปตามกฎ (ตรง/ต่าง/SN หาย/ยังไม่มีเหตุผล) · \"AI สรุปผลนับวันนี้\" ดูการขาย/รับ/โอน/คืนช่วงที่นับ บอกสาเหตุที่เป็นไปได้และสิ่งที่ควรทำ (ไม่ส่งข้อมูลส่วนบุคคล)\nรายสินค้า: ควรมี/นับได้/ต่าง · SN ไม่เจอ/นอกรายการ · เหตุผล · ไฟล์แนบ · ผู้นับและเวลา", "Full page: KPIs · rule-based summary · \"AI summary of the day\" checks sales/receipts/transfers/returns around the count to suggest causes and actions (no personal data).\nPer product: expected/counted/diff · missing/off-list SNs · reasons · attachments · counter and time.", "全屏：KPI、规则总结与 AI 总结（不含个人信息）；逐商品显示应有/实盘/差异、SN、原因、附件、盘点人。"],
+      },
+      {
+        target: "count-day-editbar",
+        title: ["แถบสถานะ: กำลังแก้ไข / ดูอย่างเดียว", "Status bar: editing / view only", "状态栏：编辑中 / 只读"],
+        body: ["บอกว่าวันนี้แก้ได้ไหม · \"บันทึกอัตโนมัติ\" (ไม่ต้องกดบันทึก) · ออฟไลน์ = เก็บไว้ในเครื่องแล้วส่งให้เองเมื่อกลับมาออนไลน์ · อนุมัติแล้ว = อ่านอย่างเดียว (หัวหน้ากด \"เปิดให้แก้ไข\" ได้ ต้องมีเหตุผล)", "Shows whether the day is editable · \"saved automatically\" (no save button) · offline = kept on the device and sent when back online · approved = read-only (a supervisor can \"Reopen\" with a reason).", "显示当天是否可编辑 · 自动保存 · 离线时先存本机、联网后自动发送 · 已批准=只读（主管可填写原因后“重开”）。"],
+      },
+      {
+        target: "count-day-scanbar",
+        title: ["ช่องสแกน: ยิง SN / บาร์โค้ด / SKU", "Scan bar: SN / barcode / SKU", "扫描栏：SN / 条码 / SKU"],
+        body: ["ยิงต่อเนื่องได้เลย ระบบหาสินค้าให้และอัปเดตตารางด้านล่างทันที — ข้อความผลการยิงล่าสุดขึ้นข้างช่อง (เขียว = ตรง · เหลือง = นอกรายการ · แดง = ไม่พบ/ซ้ำ)", "Scan continuously — the product is found and the grid below updates instantly; the last scan result shows beside the bar (green = match · amber = off-list · red = not found/duplicate).", "可连续扫描 — 自动找到商品并即时更新下方表格；旁边显示最近结果（绿=一致 · 黄=清单外 · 红=未找到/重复）。"],
       },
       {
         target: "count-day-grid",
@@ -901,9 +938,22 @@ export const POS: GuideTopic[] = [
         body: ["แท็บ \"สรุป / นับ\": แถวละสินค้า — ควรมี · นับได้ (พิมพ์เลขในช่องได้เลย Enter/ลูกศรเลื่อนแถว วางตัวเลขจาก Excel ทั้งคอลัมน์ได้) · ต่าง · SN (กดขยายดูรายชิ้น) · เหตุผล (เลือกจากรายการ กันพิมพ์ผิด) · หมายเหตุ · ไฟล์/รูป (แนบไม่จำกัด กล้องบนมือถือ)\nช่องสแกนด้านบนอัปเดตตารางทันที · แก้ได้ทันทีจนกว่าหัวหน้าจะอนุมัติ (รออนุมัติก็แก้ได้ ระบบแจ้งหัวหน้าและติดป้าย \"แก้หลังส่ง\") · คอลัมน์ต่าง กด ✓ = ตรง (นับได้ = ควรมี) หรือ ✕ = ไม่ตรง แล้วกรอกยอดจริง+เหตุผล · ติ๊กหลายแถว (Shift = ช่วง) → ตรงทั้งหมด / เติมลง / ไฮไลต์ / คัดลอก · คลิกหัวคอลัมน์เพื่อเรียง · ซ่อนคอลัมน์ · Ctrl+F ค้นหา · Ctrl+D เติมจากแถวบน · อนุมัติแล้วอ่านอย่างเดียว — หัวหน้ากด \"เปิดให้แก้ไข\" (ต้องมีเหตุผล) ระบบสร้างรอบแก้ไขที่ปรับเฉพาะส่วนต่าง · สรุปผลและ AI อยู่แถบซ้าย กดรายการที่ต่างมากเพื่อไปที่แถว · แท็บ \"ประวัติ\" = รอบนับทั้งหมดของวันนั้น", "\"Summary / count\" tab: one row per product — expected · counted (type directly, Enter/arrows move rows, paste a column from Excel) · diff · SN (expand for units) · reason (pick from a list) · note · files/photos (unlimited, camera on phones).\nThe scan bar updates the grid live · editable until a supervisor approves (edits while awaiting approval notify the approver and are marked \"edited\") · in Diff press ✓ = match (counted = expected) or ✕ = mismatch then type the actual count + reason · tick rows (Shift = range) → all match / fill down / highlight / copy · click headers to sort · hide columns · Ctrl+F find · Ctrl+D fill from above · approved = read-only; a supervisor can \"Reopen\" (reason required), creating a correction count that posts only the difference · the summary and AI sit in the left sidebar; click a top variance to jump to its row · \"History\" tab = every count of that day.", "「汇总/盘点」标签：每个商品一行，可直接输入数量、选择原因、附文件；扫描即时更新；批准前均可编辑（待审批时修改会通知主管）；差异列 ✓ 一致 / ✕ 不符；可多选批量一致、向下填充、高亮、复制；批准后只读，主管可「重开」生成更正盘点。「历史」标签为当天所有盘点。"],
       },
       {
+        target: "count-day-check",
+        title: ["✓ ตรง · ✕ ไม่ตรง", "✓ match · ✕ mismatch", "✓ 一致 · ✕ 不符"],
+        body: ["ในคอลัมน์ \"ต่าง\" ของสินค้าที่ไม่มี SN: ✓ = นับได้เท่าที่ควรมี (กดครั้งเดียวจบ) · ✕ = ไม่ตรง → กรอกยอดที่นับได้จริงและเลือกเหตุผล ตัวเลขต่างเป็นสีแดง (ขาด) / ส้ม (เกิน)", "In the \"Diff\" column for non-SN items: ✓ = counted equals expected (one tap) · ✕ = mismatch → type the actual count and pick a reason; the diff turns red (short) / orange (over).", "非SN商品的“差异”列：✓=实盘等于应有（一键）· ✕=不符 → 输入实盘并选原因；差异红色=短少、橙色=多出。"],
+        tip: ["เลือกหลายแถว (Shift+คลิก) แล้วกด \"ตรงทั้งหมด\" ที่แถบด้านบนตาราง — เร็วสำหรับวันที่ของครบ", "Select many rows (Shift+click) and press \"All match\" on the bar above the grid — fast when everything is there.", "Shift+点击多选后点表格上方“全部一致”，货齐时最快。"],
+      },
+      {
+        target: "count-day-share",
         title: ["แชร์เพื่ออนุมัติ — อนุมัติได้เฉพาะผู้มีสิทธิ์", "Share for approval — only authorised supervisors", "分享审批 — 仅限有权限者"],
         body: ["ปุ่ม \"แชร์เพื่ออนุมัติ\" สร้างลิงก์สรุปวัน (ไม่มีต้นทุน/มูลค่า) ใครมีลิงก์ดูได้อย่างเดียว\nปุ่มอนุมัติ / ให้นับซ้ำ / ไม่อนุมัติ ขึ้นเฉพาะคนที่ล็อกอิน มีสิทธิ์อนุมัติผลนับ สาขาอยู่ในขอบเขต และไม่ได้เป็นผู้นับ — เซิร์ฟเวอร์ตรวจซ้ำทุกครั้ง\nระบบบันทึกผู้อนุมัติ+เวลา และแจ้งผู้นับในศูนย์งาน", "\"Share for approval\" creates a day-summary link (no cost/value); anyone with it can only view.\nApprove / recount / reject appear only for signed-in users with count-approval rights for that branch who didn't count — the server re-checks every time.\nThe approver and time are recorded and counters are notified.", "「分享审批」生成当日汇总链接（无成本），持链接者仅可查看。审批按钮仅对已登录、有该门店审批权限且非盘点人显示，服务器每次复核；记录审批人与时间并通知盘点人。"],
         tip: ["หัวหน้าที่ยังไม่ล็อกอินจะเห็นปุ่ม \"เข้าสู่ระบบเพื่ออนุมัติ\" — กลับมาหน้าเดิมหลังล็อกอิน", "Supervisors who aren't signed in see \"Sign in to approve\" and return to the same page afterwards.", "未登录的主管会看到「登录以审批」，登录后返回原页面。"],
+      },
+      {
+        target: "count-day-history-list",
+        open: ["count-day-history"],
+        title: ["แท็บ \"ประวัติ\" — ทุกรอบของวันนั้น", "\"History\" tab — every count that day", "“历史”标签 — 当天所有盘点"],
+        body: ["เวลา · เลขรอบนับ · รอบ (ตามตาราง/เปิดเอง) · แบบนับ · ผู้นับ · สถานะ · ปุ่ม \"นับต่อ\" (รอบที่ยังนับอยู่ เปิดหน้ารอบนับเต็มจอ) หรือ \"ดู\"", "Time · count no. · round (scheduled/ad-hoc) · kind · counter · status · a \"Continue\" button (open counts, full-screen count page) or \"View\".", "时间 · 盘点单号 · 轮次 · 方式 · 盘点人 · 状态 · “继续盘点”（进行中，打开全屏盘点页）或“查看”。"],
       },
       {
         path: "/admin/work?view=counts&sub=review",

@@ -7,6 +7,17 @@ const Q = (q: T3, choices: T3[], answer: number, explain: T3): QuizQuestion => (
 export const BANK: QuizBank = {
   // ───────────────────────── เริ่มต้นใช้งาน ─────────────────────────
   "basic-tour": [
+    Q(
+      ["กระดิ่งมุมขวาบนขึ้นเลข 3 หมายความว่าอะไร และดูรายละเอียดที่ไหน", "The bell at the top right shows 3. What does it mean and where do you see the details?", "右上角铃铛显示 3，代表什么？在哪看详情？"],
+      [
+        ["มีบิลขายใหม่ 3 ใบ — ดูที่หน้ายอดขาย", "3 new sales bills — see the Sales page", "有 3 张新销售单 — 看销售页"],
+        ["มีงาน/คำขอที่ยังไม่อ่าน 3 รายการ — กดกระดิ่งเปิดกล่องแจ้งเตือนใต้ไอคอน แล้วกดรายการเพื่อไปที่งานนั้น", "3 unread tasks/requests — press the bell to open the list under it and click an item to jump to it", "有 3 条未读任务/请求 — 点铃铛在图标下打开列表，点条目跳转"],
+        ["ระบบมีข้อผิดพลาด 3 จุด", "There are 3 system errors", "系统有 3 个错误"],
+        ["ต้องรีเฟรชหน้า 3 ครั้ง", "Refresh the page 3 times", "需刷新 3 次"],
+      ],
+      1,
+      ["กระดิ่งรวมงานที่ถูกมอบหมาย คำขออนุมัติ และรอบนับที่ต้องตรวจ · \"อ่านทั้งหมด\" ล้างตัวเลข · ปุ่มล่างสุดไปหน้า \"งานของฉัน\"", "The bell gathers assigned work, approval requests and counts to review · \"Mark all read\" clears it · the bottom button opens \"My work\".", "铃铛汇总分派工作、审批请求和待审核盘点 ·“全部已读”清除数字 · 底部按钮打开“我的工作”。"],
+    ),
     { q: ["อยากลองกดบันทึกส่วนลดจริง ๆ เพื่อฝึก แต่ไม่อยากให้ส่วนลดนั้นใช้ได้จริงที่หน้าร้าน ทำอย่างไร", "You want to practise saving a discount without it going live. How?", "想练习保存折扣但不希望真正生效，怎么办？"], choices: [["บันทึกจริงแล้วค่อยลบทิ้ง", "Save for real, then delete it", "真实保存后再删除"], ["เปิดคู่มือแล้วสลับเป็นโหมด \"พาทำ (ไม่บันทึกจริง)\" แล้วลองทำได้เลย", "Open the guide and switch to \"Practice (not saved)\", then try it", "打开指南切换到「实操（不保存）」后操作"], ["ทำตอนร้านปิด", "Do it after the store closes", "关店后再操作"], ["ขอให้หัวหน้าทำให้ดู", "Ask the manager to do it", "请主管演示"]], answer: 1, explain: ["โหมดพาทำจำลองทุกการบันทึก ไม่มีอะไรเข้าระบบจริง — บันทึกจริงแล้วลบอาจมีลูกค้าใช้ไปก่อนหรือทิ้งประวัติไว้", "Practice mode simulates every save; saving for real then deleting can be used meanwhile and leaves history.", "实操模式仅模拟保存；真实保存再删除可能期间被使用并留下记录。"] },
     { q: ["พนักงานใหม่อ่านภาษาไทยช้า อยากให้คู่มืออ่านให้ฟังระหว่างทำตาม ทำอย่างไร", "A new staff member reads slowly and wants the guide read aloud while following along. How?", "新员工阅读较慢，希望边做边听指南朗读，怎么办？"], choices: [["ขอให้หัวหน้าอ่านให้ฟัง", "Ask the leader to read it", "请组长朗读"], ["กดรูปลำโพง 🔊 ในกล่องคู่มือ ระบบอ่านทุกขั้นตามภาษาที่เลือก", "Tap 🔊 in the guide box — every step is read aloud in the chosen language", "点指南框中的 🔊，按所选语言朗读每步"], ["เปลี่ยนเป็นภาษาอังกฤษ", "Switch to English", "切换为英文"], ["ไม่มีวิธี", "There's no way", "没有办法"]], answer: 1, explain: ["โหมดลำโพงใช้เสียงของเครื่อง ฟรี ปรับความเร็วได้ และจำการตั้งค่าไว้", "Speaker mode uses the device voice — free, adjustable speed, remembered.", "朗读模式使用设备语音，免费、可调语速并记住设置。"] },
     Q(
@@ -510,6 +521,41 @@ export const BANK: QuizBank = {
       ],
       answer: 1,
       explain: ["“ยืนยันแทนที่” จะล้างตะกร้าหน้าขายเดิม — พักไว้ก่อนจะไม่เสียของใคร · ป้ายแดง = พักเกิน 24 ชม. บิลพักไม่กันสต๊อก ของอาจถูกขายไปแล้ว", "“Replace cart” clears the current sell cart — hold it first so nothing is lost · red = held over 24h; held carts don't reserve stock, so items may already be sold.", "「确认替换」会清空当前销售购物车——先挂单就不会丢失 · 红色 = 挂单超过 24 小时，挂单不预留库存，商品可能已被卖掉。"],
+    },
+  ],
+  "admin-pending-sku": [
+    Q(
+      ["หน้าร้านขาย “สินค้าที่ยังไม่มีในระบบ” ไปแล้ว ยอดขายนี้จะเข้ารายงานยอดขายเมื่อไร", "A store sold an “item not yet in the system”. When does the sale reach sales reports?", "门店售出“系统中尚无的商品”，何时计入销售报表？"],
+      [
+        ["ทันทีที่หน้าร้านกดชำระ", "As soon as the store takes payment", "门店收款后立即"],
+        ["เมื่อผูกครบทุกบรรทัดกับสินค้าจริง แล้วปิดบิลที่ “บิลรอปิด”", "Once every line is mapped to a real product and the bill is closed under “Pending bills”", "所有行绑定真实商品并在“待结单据”结单后"],
+        ["สิ้นเดือนอัตโนมัติ", "Automatically at month end", "月底自动"],
+        ["ไม่เข้าเลย", "Never", "永远不计入"],
+      ],
+      1,
+      ["ระหว่างรอผูก บิลอยู่ใน “ขายก่อน · รอปิดบิล” — ตอนปิดบิลระบบจึงออกบิลจริง ตัดสต๊อก บันทึก SN และนับเป็นยอดขาย", "While waiting the bill sits in “sell first · close later”; closing it issues the real bill, deducts stock, records SNs and counts the sale.", "等待期间单据在“先售后结”；结单时才出正式单据、扣库存、记SN并计入销售。"],
+    ),
+    Q(
+      ["มี 6 บรรทัดจาก 3 สาขา ที่หน้าร้านกรอกชื่อเดียวกัน “Mova P10 Pro” วิธีที่เร็วที่สุดคือ", "Six lines from 3 branches were typed with the same name “Mova P10 Pro”. Fastest way?", "3 家门店共 6 行都填了同名“Mova P10 Pro”，最快的做法是？"],
+      [
+        ["เปิดผูกทีละแถว 6 ครั้ง", "Open and map each row, 6 times", "逐行打开绑定 6 次"],
+        ["กด “เลือกชื่อเดียวกันทั้งหมด” แล้วกด “ผูก n บรรทัดกับสินค้าเดียวกัน” ครั้งเดียว", "Press “Select all with this name”, then “Map n lines to one product” once", "点“选择同名全部”，再点一次“将 n 行绑定到同一商品”"],
+        ["ให้หน้าร้านยกเลิกบิลแล้วขายใหม่", "Ask stores to void and resell", "让门店作废重卖"],
+        ["ส่งออก Excel แล้วแก้ในไฟล์", "Export Excel and edit the file", "导出 Excel 修改"],
+      ],
+      1,
+      ["บรรทัดชื่อเดียวกันผูกพร้อมกันได้ — ถ้าเป็นสินค้ามี SN ยังต้องใส่ SN ของแต่ละบรรทัดให้ครบ", "Same-name lines can be mapped together — serial items still need each line's SNs.", "同名行可一次绑定 — 有SN的商品仍需逐行填写SN。"],
+    ),
+    {
+      type: "order",
+      q: ["เรียงลำดับ: ของที่ยังไม่มี SKU ตั้งแต่ขายจนเป็นบิลจริง", "Order the steps: from selling a no-SKU item to a real bill", "排序：无SKU商品从销售到正式单据"],
+      items: [
+        ["หน้าขาย: เพิ่มสินค้าที่ยังไม่มีในระบบ (ชื่อ ราคา รูป)", "Sell screen: add the item not yet in the system (name, price, photo)", "收银：添加系统中尚无的商品（名称、价格、照片）"],
+        ["รับเงิน → บิลไปอยู่ “ขายก่อน · รอปิดบิล”", "Take payment → bill goes to “sell first · close later”", "收款 → 单据进入“先售后结”"],
+        ["หลังบ้าน: สินค้ารอผูก SKU → เลือกสินค้าจริง (+SN) แล้วผูก", "Back office: Items awaiting SKU → pick the real product (+SN) and map", "后台：待绑定 SKU → 选真实商品（+SN）绑定"],
+        ["บิลรอปิด → ตรวจแล้วปิดบิลจริง", "Pending bills → review and close the real bill", "待结单据 → 核对并正式结单"],
+      ],
+      explain: ["ปิดบิลได้เมื่อผูกครบทุกบรรทัดเท่านั้น — ตอนปิดบิลจึงตัดสต๊อกและส่งคลังกลาง", "A bill can only be closed once every line is mapped — stock is deducted and synced at that moment.", "所有行绑定后才能结单 — 结单时扣库存并同步中央仓。"],
     },
   ],
   "admin-returns": [

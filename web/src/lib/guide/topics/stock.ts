@@ -286,9 +286,17 @@ export const STOCK: GuideTopic[] = [
       {
         path: "/pos/count",
         target: "pos-count-row",
-        title: ["หน้าร้าน: เปิดรอบนับนั้น", "At the store: open that count", "门店：打开该盘点"],
-        body: ["พนักงานไปที่ หน้าร้าน › นับสต๊อก แล้วกดแถวที่มีเลขรอบนับตรงกับที่แจ้ง", "Staff go to POS › Stock count and tap the row with the count number you gave them.", "店员进入 POS › 盘点，点击与告知单号一致的那一行。"],
+        action: "click",
+        title: ["เปิดวันของรอบนับ", "Open the count's day", "打开盘点所在日期"],
+        body: ["แท็บ \"รายวัน\": กดแถวของวัน (หรือพิมพ์เลข SC แล้ว Enter) ระบบเปิดหน้าวันนั้น: สรุป + ตารางนับ + แท็บ \"ประวัติ\" (ทุกรอบนับของวัน) — รอบที่เพิ่งเปิดอยู่ในแถววันนี้", "\"Daily\" tab: tap the day row (or type the SC number + Enter) to open that day: summary + count grid + a \"History\" tab (every count of the day). A count you just opened is in today's row.", "“每日”标签：点该天（或输入 SC 单号回车）打开当日页：汇总 + 盘点表格 + “历史”标签（当天所有盘点）。刚开的盘点在今天那一行。"],
         tip: ["ส่งเลขรอบนับทางแชตให้หน้าร้าน — หาแถวเจอเร็วกว่าบอกปากเปล่า", "Send the count number to the store by chat — easier to find the row than saying it aloud.", "通过聊天把盘点单号发给门店 — 比口头告知更容易找到。"],
+      },
+      {
+        target: "count-day-history-list",
+        open: ["count-day-history"],
+        action: "click",
+        title: ["แท็บ \"ประวัติ\" → กด \"นับต่อ\"", "\"History\" tab → press \"Continue\"", "“历史”标签 → 点“继续盘点”"],
+        body: ["ในหน้าวัน แท็บ \"ประวัติ\" แสดงทุกรอบของวัน กด \"นับต่อ\" ท้ายรอบที่ต้องนับ ระบบเปิดหน้ารอบนับเต็มจอ (ช่องสแกนใหญ่ + รายการสินค้า) · หรือนับในตาราง \"สรุป / นับ\" ของหน้าวันได้เลย", "On the day page the \"History\" tab lists every count of the day; press \"Continue\" on the one to count and the full-screen count page opens (big scan bar + item list) · or count right in the day page's \"Summary / count\" grid.", "当日页“历史”标签列出当天所有盘点；在要盘的那条点“继续盘点”打开全屏盘点页（大扫描栏+商品列表）· 也可直接在当日页“汇总/盘点”表格中盘点。"],
       },
       {
         target: "pos-count-sn",
@@ -562,9 +570,16 @@ export const STOCK: GuideTopic[] = [
       {
         target: "pos-count-row",
         action: "click",
-        title: ["เข้าไปในรอบนับ", "Open the count", "进入盘点单"],
-        body: ["กดแถวรอบนับเพื่อเริ่ม หัวตารางบอกความคืบหน้า (นับแล้ว/ทั้งหมด) และเกณฑ์นับซ้ำ ใช้ช่องค้นหา SKU/ชื่อ เพื่อกระโดดไปสินค้าที่อยู่ตรงหน้า", "Tap the count row to start. The header shows progress (counted / total) and the recount threshold; use the SKU / name search to jump to the item in front of you.", "点击盘点行开始。表头显示进度（已盘/总数）与复盘阈值；用 SKU/名称搜索跳到眼前的商品。"],
+        title: ["เปิดวันของรอบนับ", "Open the count's day", "打开盘点所在日期"],
+        body: ["แท็บ \"รายวัน\": กดแถวของวัน (หรือพิมพ์เลข SC แล้ว Enter) ระบบเปิดหน้าวันนั้น: สรุป + ตารางนับ + แท็บ \"ประวัติ\" (ทุกรอบนับของวัน) — รอบที่เพิ่งเปิดอยู่ในแถววันนี้", "\"Daily\" tab: tap the day row (or type the SC number + Enter) to open that day: summary + count grid + a \"History\" tab (every count of the day). A count you just opened is in today's row.", "“每日”标签：点该天（或输入 SC 单号回车）打开当日页：汇总 + 盘点表格 + “历史”标签（当天所有盘点）。刚开的盘点在今天那一行。"],
         tip: ["นับเป็นโซน ๆ แล้วใช้ช่องค้นหากระโดดไปสินค้าที่อยู่ตรงหน้า — เร็วกว่าไล่ตามรายการ", "Count zone by zone and use search to jump to what's in front of you — faster than following the list.", "按区域盘点，用搜索跳到眼前的商品 — 比按列表顺序快。"],
+      },
+      {
+        target: "count-day-history-list",
+        open: ["count-day-history"],
+        action: "click",
+        title: ["แท็บ \"ประวัติ\" → กด \"นับต่อ\"", "\"History\" tab → press \"Continue\"", "“历史”标签 → 点“继续盘点”"],
+        body: ["ในหน้าวัน แท็บ \"ประวัติ\" แสดงทุกรอบของวัน กด \"นับต่อ\" ท้ายรอบที่ต้องนับ ระบบเปิดหน้ารอบนับเต็มจอ (ช่องสแกนใหญ่ + รายการสินค้า) · หรือนับในตาราง \"สรุป / นับ\" ของหน้าวันได้เลย", "On the day page the \"History\" tab lists every count of the day; press \"Continue\" on the one to count and the full-screen count page opens (big scan bar + item list) · or count right in the day page's \"Summary / count\" grid.", "当日页“历史”标签列出当天所有盘点；在要盘的那条点“继续盘点”打开全屏盘点页（大扫描栏+商品列表）· 也可直接在当日页“汇总/盘点”表格中盘点。"],
       },
       {
         target: "pos-count-qty",

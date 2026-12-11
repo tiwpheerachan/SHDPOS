@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountSwitchButton } from "@/components/auth/account-switcher";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, Suspense } from "react";
@@ -62,6 +63,7 @@ const NAV: NavGroup[] = [
         { href: "/admin/commission", icon: Coins, key: "commission", perm: ["commission.view", "commission.manage", "commission.self"] },
         { href: "/admin/returns", icon: RotateCcw, key: "returns", perm: ["return.view", "return.approve", "return.policy_manage", "return.paperwork"] },
         { href: "/admin/pending-sku", icon: PackagePlus, key: "pendingsku", perm: "product.pending_map" },
+        { href: "/admin/tax-requests", icon: FileText, key: "taxrequests", perm: "taxinv.manage" },
       ] },
       { hub: "promo", icon: Ticket, children: [
         { href: "/admin/campaigns", icon: Ticket, key: "campaigns", perm: "campaign.manage" },
@@ -238,6 +240,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     sheets: L("Excel / ชีตงาน", "Excel / Sheets", "Excel / 工作表"),
     returns: L("คืน / เปลี่ยนสินค้า", "Returns & exchanges", "退换货"),
     pendingsku: L("สินค้ารอผูก SKU", "Pending SKU items", "待绑定 SKU"),
+    taxrequests: L("คำขอใบกำกับภาษี", "Tax invoice requests", "税票申请"),
   };
   const hubLabel: Record<string, string> = {
     salesHub: L("ยอดขาย", "Sales", "销售"),
@@ -519,6 +522,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     <p className="text-xs font-semibold truncate max-w-[110px]">{employee.nickname ?? employee.first_name}</p>
                     <p className="text-[10px] text-muted">{ROLE_LABEL[employee.role][locale]}</p>
                   </div>
+                  <AccountSwitchButton />
                   <button
                     onClick={() => {
                       logout();

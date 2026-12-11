@@ -369,6 +369,7 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-edc-kpis",
+        open: ["ops-pay-tabs@0"],
         title: ["ภาพรวมเครื่อง", "Terminal overview", "终端概览"],
         body: ["เครื่องที่ใช้อยู่ · สาขาที่มีเครื่อง (และเครื่องที่ยังไม่ผูกสาขา) · ยืนยันแล้วกี่เครื่อง · บริการที่ยังไม่มีอัตรา MDR", "Active terminals · branches with terminals (and unlinked ones) · how many verified · services without an MDR rate.", "使用中终端 · 有终端的门店（及未绑定的）· 已确认数量 · 未设 MDR 费率的服务。"],
         tip: ["บริการที่ยังไม่มีอัตรา MDR ค่าธรรมเนียมของบิลจะบันทึกเป็น 0 จนกว่าจะตั้ง", "Services without an MDR rate record fees as 0 until a rate is set.", "未设 MDR 费率的服务，单据手续费记为 0 直到设置为止。"],
@@ -430,13 +431,13 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-pay-tabs",
-        action: "click",
         title: ["ไปแท็บ “อัตรา MDR”", "Open “MDR rates”", "打开「手续费率」"],
         body: ["กดแท็บ “อัตรา MDR”", "Click the “MDR rates” tab.", "点击「手续费率」标签。"],
         tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-mdr-needs",
+        open: ["ops-pay-tabs@1"],
         title: ["บริการที่ยังไม่มีอัตรา", "Services without a rate", "未设费率的服务"],
         body: ["ระบบไล่จากเครื่องที่ใช้งานอยู่ว่าธนาคาร+บริการ+แผนผ่อนไหนยังไม่มีอัตรา กดปุ่มรายการเพื่อเปิดฟอร์มที่กรอกธนาคาร/บริการไว้ให้แล้ว", "Built from active terminals: which bank + service + installment plan has no rate. Click one to open the form pre-filled.", "根据使用中终端列出哪些银行+服务+分期方案尚无费率。点击可打开已预填的表单。"],
         tip: ["ถ้ากล่องนี้ไม่ขึ้น แปลว่าทุกบริการมีอัตราแล้ว", "If this box doesn't appear, every service already has a rate.", "若此框未出现，说明所有服务都已设费率。"],
@@ -486,13 +487,13 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-pay-tabs",
-        action: "click",
         title: ["ไปแท็บ “รายการชำระ”", "Open “Transactions”", "打开「交易」"],
         body: ["กดแท็บ “รายการชำระ” ถ้ามีรายการค้างจะมีเลขพร้อม ⚠ ต่อท้าย", "Click the “Transactions” tab; a number with ⚠ means items are pending.", "点击「交易」标签；带 ⚠ 的数字表示有待处理项。"],
         tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-pay-txn-kpis",
+        open: ["ops-pay-tabs@2"],
         title: ["สถานะรวม", "Status summary", "状态汇总"],
         body: ["อนุมัติ (พร้อมยอดรวม) · รอผล/ต้องกู้คืน · ปฏิเสธ · ยกเลิก (void) ช่อง “รอผล” ต้องเป็น 0 ก่อนปิดยอดวัน", "Approved (with total) · Pending/recover · Declined · Voided. “Pending” should be 0 before the daily close.", "已批准（含合计）· 待处理/需恢复 · 已拒绝 · 已作废。日结前「待处理」应为 0。"],
         tip: ["ช่อง “รอผล” ไม่เป็น 0 ก่อนปิดวัน = มีบัตรที่ยังไม่รู้ผล ตามให้จบก่อนกลับบ้าน", "“Pending” not 0 before closing = some card results are unknown — resolve them before you leave.", "日结前「待结果」不为 0 = 有刷卡结果未知 — 下班前处理完。"],
@@ -557,20 +558,19 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-pay-tabs",
-        action: "click",
         title: ["① ไปแท็บ “รายการชำระ” ก่อน", "① Open “Transactions” first", "① 先打开「交易」"],
         body: ["กดแท็บ “รายการชำระ” ถ้าชื่อแท็บมีตัวเลขกับ ⚠ ต่อท้าย แปลว่ายังมีรายการรอผล/ต้องตรวจสอบค้างอยู่", "Click the “Transactions” tab. A number with ⚠ on the tab means pending/error items are still open.", "点击「交易」标签。标签带数字和 ⚠ 表示仍有待处理/需核查的交易。"],
         tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
       },
       {
         target: "ops-pay-txn-kpis",
+        open: ["ops-pay-tabs@2"],
         title: ["② “รอผล” ต้องเป็น 0", "② “Pending” must be 0", "② 「待处理」须为 0"],
         body: ["รายการที่ยังรอผลไม่ถูกนับใน “ควรได้” ถ้าไม่ปิดก่อน ยอดที่ควรได้จะต่ำกว่าเงินเข้าจริง\nแถวสีส้มในตาราง กด “บันทึกผล” แล้วใส่รหัสอนุมัติจากสลิปให้ครบก่อนกระทบยอด", "Pending items aren't counted in “Expected”, so if you skip them, expected comes out lower than the bank.\nFor orange rows in the table, click “Record” and enter the slip's approval code before reconciling.", "待处理交易不计入「应收」，未处理时应收会低于实际入账。\n表中橙色行请点「记录」并填好小票批准码，再进行对账。"],
         tip: ["รายการที่เคยรูดแล้ว void ที่เครื่อง ต้องกด “ยกเลิก” ในระบบด้วย ไม่อย่างนั้นจะค้างอยู่ใน “ควรได้”", "If a charge was voided on the terminal, also click “Void” here — otherwise it stays in “Expected”.", "若已在终端作废，也要在系统点「作废」，否则仍会计入「应收」。"],
       },
       {
         target: "ops-pay-tabs",
-        action: "click",
         title: ["③ ไปแท็บ “สรุปรายวัน”", "③ Open “Daily close”", "③ 打开「日结」"],
         body: ["กดแท็บ “สรุปรายวัน”", "Click the “Daily close” tab.", "点击「日结」标签。"],
         tip: ["สลับแท็บไม่ได้แก้ข้อมูล · ถ้ากด “ทำให้ดู” แล้วไปผิดแท็บ ให้กดชื่อแท็บที่ต้องการเอง", "Switching tabs changes no data · if “Show me” lands on the wrong tab, click the tab you need yourself.", "切换标签不会修改数据 · 若「演示」打开了错误标签，请自己点击所需标签。"],
@@ -583,6 +583,7 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-pay-stmt-bank",
+        open: ["ops-pay-tabs@3"],
         title: ["⑤ เลือก “ธนาคารของไฟล์” ก่อนเสมอ", "⑤ Always pick the file's bank first", "⑤ 务必先选文件所属银行"],
         body: ["เลือกธนาคารเจ้าของ statement ระบบจะจับคู่เฉพาะรายการของธนาคารเดียวกัน กันรหัสอนุมัติที่บังเอิญซ้ำกันข้ามธนาคาร", "Choose the bank that issued the statement; matching is then limited to that bank's transactions, so approval codes repeated across banks can't mismatch.", "选择对账单所属银行，系统只与同一银行的交易匹配，避免不同银行批准码重复造成误配。"],
         tip: ["ถ้าลืมเลือก ข้อความหลังนำเข้าจะมี “⚠ ไม่ได้เลือกธนาคาร”", "If you forget, the import message ends with “⚠ no acquirer”.", "若忘记选择，导入提示末尾会显示「⚠ 无收单行」。"],
@@ -1177,6 +1178,13 @@ export const OPS: GuideTopic[] = [
         tip: ["เห็นเฉพาะไฟล์ที่คุณเปิดได้ และเห็นแค่ชื่อกับรูป ไม่บอกว่าเขาอยู่หน้าอื่นไหน", "You only see files you can open, and only names and pictures — not which other pages people are on.", "只显示您能打开的文件，且只显示姓名和头像，不显示其他人在哪些页面。"],
       },
       {
+        target: "sheet-list",
+        action: "click",
+        title: ["เปิดไฟล์สักไฟล์", "Open a file", "打开一个文件"],
+        body: ["กดแถวของไฟล์เพื่อเปิดตัวแก้ (ขั้นต่อไปสอนในตัวแก้) — ไม่มีไฟล์ของตัวเอง ให้กด “สร้างชีตใหม่” หรือเปิดจากรายงานด้วยปุ่ม “เปิดใน Excel ของแอป”", "Click a file row to open the editor (the next steps happen inside it). No file of your own? Press “New sheet” or use “Open in app Excel” on any report.", "点击文件行打开编辑器（后续步骤在编辑器内）。没有自己的文件？点“新建工作表”或在报表中点“在应用 Excel 中打开”。"],
+        tip: ["โหมดพาทำ: แก้ในไฟล์ได้แต่ไม่ถูกบันทึกจริง", "Practice mode: you can edit, nothing is really saved.", "练习模式：可编辑但不会真正保存。"],
+      },
+      {
         target: "sheet-formula-bar",
         title: ["พิมพ์ค่าและสูตร", "Type values and formulas", "输入值和公式"],
         body: ["คลิกช่องแล้วพิมพ์ได้เลย หรือดับเบิลคลิก/F2 เพื่อแก้ · สูตรขึ้นต้นด้วย = เช่น =SUM(B2:B10), =ROUND(C2*1.07,2), =IF(D2>=1000,\"ผ่าน\",\"ไม่ผ่าน\"), =VLOOKUP(A2,Sheet2!A:C,3,FALSE), =A2&\" \"&B2\nระหว่างพิมพ์สูตร คลิกช่องอื่นเพื่อใส่ชื่อช่องได้ · ปุ่ม fx แสดงฟังก์ชันที่ใช้ได้", "Click a cell and type, or double-click / F2 to edit · formulas start with =, e.g. =SUM(B2:B10), =ROUND(C2*1.07,2), =IF(D2>=1000,\"pass\",\"fail\"), =VLOOKUP(A2,Sheet2!A:C,3,FALSE), =A2&\" \"&B2.\nWhile typing a formula, click another cell to insert its address · the fx button lists supported functions.", "点击单元格直接输入，或双击 / F2 编辑 · 公式以 = 开头，如 =SUM(B2:B10)、=ROUND(C2*1.07,2)、=IF(D2>=1000,\"合格\",\"不合格\")、=VLOOKUP(A2,Sheet2!A:C,3,FALSE)、=A2&\" \"&B2。\n输入公式时点击其他单元格可插入地址 · fx 按钮列出支持的函数。"],
@@ -1336,6 +1344,7 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "sheet-zoom",
+        open: ["sheet-tab-view"],
         title: ["มุมมอง: ซูม หัวแถว แถบสูตร เต็มจอ พิมพ์ มุมมองที่บันทึก", "View: zoom, headings, formula bar, full screen, print, custom views", "视图：缩放、标题、编辑栏、全屏、打印、自定义视图"],
         body: ["ซูม 50–200% (หรือ Ctrl+ล้อเมาส์) · ซ่อน/แสดงหัวแถว-คอลัมน์ แถบสูตร เส้นตาราง · เต็มจอ · พิมพ์: ตั้งพื้นที่พิมพ์ แถวหัวที่พิมพ์ซ้ำทุกหน้า แนวนอน/ตั้ง ย่อพอดีความกว้าง แล้วกด \"พิมพ์\" เพื่อดูตัวอย่าง · \"มุมมอง\" บันทึกชุดตัวกรอง แถว/คอลัมน์ที่ซ่อน ซูม และการตรึงไว้เป็นชื่อ แล้วสลับกลับมาใช้ได้ทุกเมื่อ", "Zoom 50–200% (or Ctrl+wheel) · show/hide headings, formula bar, gridlines · Full screen · Print: set a print area, rows to repeat on every page, landscape/portrait and fit to width, then press \"Print\" for a preview · \"Views\" saves the current filters, hidden rows/columns, zoom and freeze under a name to switch back any time", "缩放 50–200%（或 Ctrl+滚轮）· 显示/隐藏标题、编辑栏、网格线 · 全屏 · 打印：设置打印区域、每页重复的标题行、横向/纵向及适合宽度，然后点“打印”预览 ·“视图”将当前筛选、隐藏行列、缩放和冻结以名称保存，可随时切换"],
       },
@@ -1376,6 +1385,7 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "sheet-ai",
+        open: ["sheet-tab-home"],
         title: ["AI ช่วยทำ", "AI assist", "AI 助手"],
         body: ["แท็บหน้าแรก → AI ช่วยทำ (ต้องมีสิทธิ์ sheet.ai): พิมพ์สิ่งที่อยากให้ทำเป็นภาษาพูดได้เลย ไม่ต้องเลือกโหมด เช่น \"ใส่ผู้เริ่มนับทุกแถวเป็น …\" · \"เพิ่มคอลัมน์ยอดรวม = จำนวน × ราคา\" · \"ทำแถวที่เลยกำหนดเป็นสีแดง\" · \"ทำสถานะเป็นดรอปดาวน์\" · \"สรุปตามสาขาเป็นชีตใหม่พร้อมกราฟ\" หรือถามเรื่องข้อมูล\nAI อ่านโครงไฟล์ (หัวตาราง ชนิดคอลัมน์ ตัวเลือก ช่วงข้อมูล) แล้ววางแผนหลายขั้น: \"ทุกแถว\" = ทั้งคอลัมน์ ไม่ใช่แค่ช่องที่เลือก · คอลัมน์บุคคลจะหาคนจากรายชื่อในระบบเหมือนพิมพ์ @ · ไม่แน่ใจ/หาคนไม่เจอ AI จะถามกลับ\nส่งให้ AI เฉพาะที่จำเป็น และปิดบังเบอร์โทร/อีเมล/ชื่อลูกค้า/ที่อยู่ (เว้นแต่ติ๊ก \"ส่งข้อมูลส่วนบุคคลด้วย\" เอง)", "Home tab → AI assist (needs sheet.ai): just type what you want — no mode to pick — e.g. \"set started-by for every row to …\", \"add a total column = qty × price\", \"colour overdue rows red\", \"make status a dropdown\", \"summarise by branch into a new sheet with a chart\", or ask about the data.\nThe AI reads the file's structure (headers, column types, options, data ranges) and plans several steps: \"every row\" means the whole column, not just the selection; person columns are filled from the staff directory like typing @; if unsure or a person isn't found, it asks you.\nOnly what's needed is sent, and phones/emails/customer names/addresses are masked (unless you tick \"Include personal data\").", "开始选项卡 → AI 助手（需 sheet.ai）：直接用自然语言描述，无需选择模式，如“把每行的开始人设为 …”“添加合计列 = 数量 × 单价”“逾期行标红”“状态做成下拉”“按门店汇总到新表并附图表”，或询问数据。\nAI 会读取表结构（标题、列类型、选项、数据范围）并分步规划：“每行”指整列而非仅所选；人员列从系统通讯录选人（同 @）；不确定或找不到人时会反问。\n只发送必要内容，电话/邮箱/客户姓名/地址会隐去（除非勾选「包含个人信息」）。"],
       },

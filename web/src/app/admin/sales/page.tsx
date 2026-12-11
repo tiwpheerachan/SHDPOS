@@ -29,6 +29,8 @@ import { BranchRadar, SalesAreaTrend, InsightBars, MixDonut } from "@/components
 import CellColumnTrend from "@/components/ui/cell-column-trend";
 import type { ChartConfig } from "@/components/ui/chart";
 import { isCountedSale, saleAt, bkkHour } from "@/lib/sales-basis";
+import { usePendingSkuSales, pendingToOrders } from "@/lib/hooks/use-pending-sku-sales";
+import Link from "next/link";
 
 type Tab = "overview" | "branch" | "brand" | "product" | "staff" | "bills";
 
@@ -88,6 +90,19 @@ function AdminSalesPage() {
   const totals = summarize(rows);
   const showCost = can(employee, "report.cost");
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
+  // ── ขายสินค้าที่ยังไม่มี SKU (0161): รับเงินแล้วแต่ยังไม่เป็นบิลจริง → แถวสถานะ "รอผูก SKU · รอปิดบิล" แยกจากยอดบิลจริง
+  //    ปิดบิลแล้ว = บิลจริงปกติ + ป้าย "เคยรอผูก SKU" (นับยอดที่บิลจริงครั้งเดียว ไม่ซ้ำ) · ตัวกรอง สถานะ: ทั้งหมด / ปิดบิลแล้ว / รอผูก SKU
+  const [skuState, setSkuState] = useState<"all" | "posted" | "pending">("all");
+  const pend = usePendingSkuSales(filter.from, filter.to, data.live);
+  const pendingOrders = useMemo(() => {
+    if (dSrc === "lark" || !pend.pending.length) return [];
+    const list = applyOrderFilters(pendingToOrders(pend.pending, L("ยังไม่มี SKU", "No SKU yet", "尚无 SKU")), dFilter, { branches, products });
+    const term = dq.trim().toLowerCase();
+    return term ? list.filter((o) => o.order_no.toLowerCase().includes(term) || (o.customer_name ?? "").toLowerCase().includes(term) || (o.customer_phone ?? "").includes(term) || o.items.some((i) => i.name.toLowerCase().includes(term) || i.sku.toLowerCase().includes(term))) : list;
+  }, [pend.pending, dSrc, dFilter, dq, branches, products]); // eslint-disable-line react-hooks/exhaustive-deps
+  const markedRows = useMemo(() => (pend.posted.size ? rows.map((o) => (pend.posted.has(o.order_no) || (o.client_uuid && pend.posted.has(o.client_uuid)) ? { ...o, was_pending_sku: true } : o)) : rows), [rows, pend.posted]);
+  const sheetOrders = useMemo(() => (skuState === "pending" ? pendingOrders : skuState === "posted" ? markedRows : [...pendingOrders, ...markedRows]), [skuState, pendingOrders, markedRows]);
+  const pendingTotal = useMemo(() => pendingOrders.reduce((n, o) => n + o.grand_total, 0), [pendingOrders]);
   // สถานะคลังกลาง/JST ของบิลที่แสดง (สูงสุด 300 แถว)
   const owStatus = useOwSaleStatus(rows.slice(0, 300).map((o) => o.client_uuid));
 
@@ -251,8 +266,30 @@ function AdminSalesPage() {
       {data.error ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-4 py-2.5 flex items-center gap-2"><AlertTriangle size={15} />{data.error}</p> : null}
       {data.truncated ? <p className="rounded-xl bg-warn/10 text-[12.5px] px-4 py-2.5">{L("ช่วงวันที่นี้มีบิล POS มากกว่า 100,000 ใบ — แสดงเฉพาะล่าสุด ให้แคบช่วงวันที่ลงเพื่อดูครบ", "More than 100,000 POS bills — showing latest only; narrow the date range", "数据过多")}</p> : null}
 
+      {data.live && (tab === "bills" || tab === "overview") ? (
+        <div data-guide="sales-pending-sku" className="rounded-2xl border border-line bg-surface px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px]">
+          {tab === "bills" ? (
+            <span data-guide="sales-pending-sku-filter" className="inline-flex items-center gap-2">
+              <span className="text-muted">{L("สถานะ", "Status", "状态")}</span>
+              <Segmented<"all" | "posted" | "pending"> value={skuState} onChange={setSkuState} options={[
+                { value: "all", label: L("ทั้งหมด", "All", "全部") },
+                { value: "posted", label: L("ปิดบิลแล้ว", "Posted", "已结单") },
+                { value: "pending", label: <span className="inline-flex items-center gap-1">{L("รอผูก SKU", "Awaiting SKU", "待绑定 SKU")}{pendingOrders.length ? <span className="tnum rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 text-[10.5px]">{formatInt(pendingOrders.length)}</span> : null}</span> },
+              ]} />
+            </span>
+          ) : null}
+          <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-ok" />{L("ปิดบิลแล้ว", "Posted bills", "已结单")} <b className="tnum">{formatTHB(totals.gross, false)}</b> <span className="text-muted tnum">({formatInt(totals.orders)} {L("บิล", "bills", "单")})</span></span>
+          <span className="inline-flex items-center gap-1.5" title={L("ขายและรับเงินแล้ว แต่มีสินค้าที่ยังไม่มี SKU จึงยังไม่เป็นบิลจริง — ไม่รวมในยอดขาย/กราฟ จนกว่าจะผูก SKU และปิดบิล (ตอนนั้นนับที่บิลจริงครั้งเดียว)", "Paid, but items have no SKU yet so it isn't a real bill — excluded from sales/charts until the SKU is linked and the bill posted (then counted once)", "已收款但商品尚无 SKU，未成正式单 — 绑定并结单前不计入销售额")}>
+            <span className="w-2 h-2 rounded-full bg-amber-500" />{L("รวมยอดรอผูก SKU", "Awaiting-SKU total", "待绑定 SKU 合计")} <b className="tnum text-amber-700 dark:text-amber-300">{formatTHB(pendingTotal, false)}</b> <span className="text-muted tnum">({formatInt(pendingOrders.length)} {L("รายการ", "sales", "笔")})</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-muted">{L("รวมรับเงินแล้วทั้งหมด", "All money received", "已收款合计")} <b className="tnum text-ink">{formatTHB(totals.gross + pendingTotal, false)}</b></span>
+          {pend.error ? <span className="text-danger text-[11.5px]">{pend.error}</span> : pend.loading ? <Loader2 size={12} className="animate-spin text-muted" /> : null}
+          {can(employee, "product.pending_map") ? <Link href="/admin/pending-sku" className="sm:ml-auto text-brand text-[12px] font-medium inline-flex items-center gap-0.5 hover:underline">{L("ไปคิวสินค้ารอผูก SKU", "Open pending-SKU queue", "前往待绑定 SKU 队列")}<ChevronRight size={13} /></Link> : null}
+        </div>
+      ) : null}
+
       <div ref={reportRef} className="space-y-4">
-      {tab === "bills" ? <SalesSheet orders={rows} branches={branches} brands={brands} employees={employees} products={products} catName={cats} showCost={showCost} owStatus={owStatus as never} onExportCsv={exportCsv} pageState={sheetPageState} applyPageState={applySheetPage} /> : null}
+      {tab === "bills" ? <SalesSheet orders={sheetOrders} branches={branches} brands={brands} employees={employees} products={products} catName={cats} showCost={showCost} owStatus={owStatus as never} onExportCsv={exportCsv} pageState={sheetPageState} applyPageState={applySheetPage} /> : null}
       {tab === "overview" && overview ? <OverviewView m={overview}
         onDrill={(to, patch) => { if (to === "staff" && patch?.person) { const u = new URLSearchParams(sp.toString()); u.set("tab", "staff"); u.set("person", String(patch.person)); router.push(`/admin/sales?${u}`, { scroll: false }); } else setTab(to); }} /> : null}
 

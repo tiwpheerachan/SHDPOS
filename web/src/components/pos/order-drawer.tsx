@@ -15,6 +15,7 @@ import { formatTHB } from "@/lib/money";
 import { BankMark } from "@/components/pos/bank-mark";
 import { OrderTraceButton } from "@/components/order-trace";
 import { OrderDocsPanel } from "@/components/order-docs";
+import { TaxRequestButton, TaxReqBadge, useTaxReqStatus } from "@/components/tax-request";
 import { isLiveMode } from "@/lib/supabase/client";
 
 type Tab = "overview" | "items" | "timeline" | "docs" | "audit";
@@ -35,6 +36,8 @@ export function OrderDrawer({
   // สถานะบิลนี้ในคลังกลาง/JST (ต้องเรียกก่อน early return ของ hooks)
   const owMap = useOwSaleStatus([order?.client_uuid]);
   const ow = order?.client_uuid ? owMap[order.client_uuid] : undefined;
+  const [taxNonce, setTaxNonce] = useState(0);
+  const tax = useTaxReqStatus([order?.client_uuid], taxNonce)[order?.client_uuid ?? ""];
   const [tab, setTab] = useState<Tab>("overview");
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [terminals, setTerminals] = useState<Terminal[]>([]);
@@ -114,13 +117,14 @@ export function OrderDrawer({
     <Drawer open={Boolean(order)} onClose={onClose} width="lg"
       title={<span className="font-mono">{order.order_no}</span>}
       subtitle={`${fmtTime(order.created_at)} · ${branch ? (locale === "th" ? branch.name_th ?? branch.name : branch.name) : ""}`}
-      badge={statusBadge}
+      badge={<span className="inline-flex items-center gap-1.5 flex-wrap">{statusBadge}<TaxReqBadge status={tax?.status} invoiceNo={tax?.invoice_no} /></span>}
       footer={
         <>
           <Button variant="soft" onClick={() => onReprint(order)}><Printer size={15} /> {t.pos.reprint}</Button>
           <Button variant="soft" onClick={() => window.print()}><FileDown size={15} /> PDF</Button>
           <Link data-guide="pos-order-return" href={`/pos/returns?order=${encodeURIComponent(order.order_no)}`} className="btn-soft"><RotateCcw size={15} /> {t.returns.title}</Link>
           <OrderTraceButton clientUuid={order.client_uuid} orderNo={order.order_no} className="btn-soft" />
+          {!voided && order.client_uuid ? <TaxRequestButton clientUuid={order.client_uuid} orderNo={order.order_no} className="btn-soft" onDone={() => setTaxNonce((n) => n + 1)} /> : null}
           {!voided ? <Button data-guide="pos-order-void" variant="danger" className="ml-auto" onClick={() => onVoid(order)}><Ban size={15} /> {t.orders.void}</Button> : null}
         </>
       }>

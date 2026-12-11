@@ -118,6 +118,7 @@ export const PRODUCT: GuideTopic[] = [
       },
       {
         target: "price-dlg-kind",
+        open: ["prod-catalog-grid>dbl"],
         title: ["เลือก \"ราคาปกติ (ถาวร)\"", "Choose \"List price (permanent)\"", "选择「标价（长期）」"],
         body: ["สินค้าที่ยังไม่อยู่ใน POS ระบบเลือก \"ราคาปกติ\" ให้เอง เพราะต้องมีราคาปกติก่อนเสมอ\nราคาโปร/ช่วงเวลาตั้งได้หลังมีราคาปกติแล้วเท่านั้น", "For items not in POS the panel starts on \"List price\" — a list price must exist first.\nPromo/period prices can only be set once there's a list price.", "未在 POS 的商品会自动选「标价」，因为必须先有标价。\n有标价后才能设置促销/时段价。"],
         tip: ["อย่าเพิ่งสลับไปราคาโปร — SKU ที่ยังไม่มีราคาปกติตั้งราคาโปรไม่ได้ (คอลัมน์ตรวจจะขึ้นสีแดง)", "Don't switch to promo yet — SKUs without a list price can't take a promo price (the Check column turns red).", "先别切到促销价 — 没有标价的 SKU 无法设促销价（「检查」列会显示红色）。"],
@@ -217,6 +218,7 @@ export const PRODUCT: GuideTopic[] = [
       },
       {
         target: "price-dlg-table",
+        open: ["prod-catalog-grid>dbl"],
         title: ["อ่านตาราง SKU", "Read the SKU table", "读懂 SKU 表"],
         body: ["ราคาปกติ · ขายตอนนี้ (สีแดง + ชื่อโปร = มีโปรทับอยู่) · อ้างอิง · ขายจริง 90 วัน · ทุน · ราคาใหม่ · เปลี่ยน % · ตรวจ\nติ๊กช่องซ้ายเฉพาะ SKU ที่จะเปลี่ยน — แถวที่ไม่ติ๊กจะไม่ถูกแตะ", "List · Now (red + promo name = a promo is active) · Ref. · Sold 90d · Cost · New price · Change % · Check.\nTick only the SKUs to change — unticked rows are untouched.", "标价 · 当前（红色+促销名=有促销）· 参考 · 90天实售 · 成本 · 新价 · 变动% · 检查。\n只勾选要修改的 SKU — 未勾选的行不受影响。"],
         tip: ["\"ขายจริง 90 วัน\" บอกราคาที่ลูกค้ายอมจ่ายจริง — ใช้คู่กับราคาอ้างอิงก่อนตัดสินใจ", "\"Sold 90 days\" shows what customers actually paid — weigh it with the reference price.", "「90 天实售」显示客户实际支付价 — 结合参考价再决定。"],
@@ -356,6 +358,7 @@ export const PRODUCT: GuideTopic[] = [
       },
       {
         target: "price-dlg-table",
+        open: ["prod-catalog-grid>dbl"],
         title: ["① กรอกราคาใหม่", "① Type the new price", "① 输入新价"],
         body: ["อยู่ที่ \"ราคาปกติ (ถาวร)\" ติ๊ก SKU แล้วกรอกช่อง \"ราคาใหม่ ฿\" (รวม VAT) ดูคอลัมน์ \"ตรวจ\" ว่าไม่มีสีแดง", "On \"List price (permanent)\", tick the SKU and type in \"New price\" (VAT incl.). Make sure \"Check\" shows nothing red.", "在「标价（长期）」下勾选 SKU，填写「新价」（含税），确认「检查」列没有红色。"],
         tip: ["ราคาใหม่เป็นราคารวม VAT — ห้ามใส่ราคาก่อน VAT ไม่งั้นหน้าร้านจะขายถูกไป 7%", "Prices include VAT — never enter pre-VAT prices or stores will undercharge by 7%.", "新价为含税价 — 不要填未税价，否则门店会少收 7%。"],
@@ -961,17 +964,26 @@ export const PRODUCT: GuideTopic[] = [
         tip: ["นำไปใช้ต้องมีสิทธิ์ตั้งค่าคอม + นำชีตไปใช้ และใส่เหตุผล — ระบบตรวจซ้ำที่เซิร์ฟเวอร์ทุกครั้ง", "Applying needs commission-manage + sheet-apply rights and a reason — the server re-checks everything.", "应用需佣金管理 + 表格应用权限并填写原因 — 服务器每次重新校验。"],
       },
       {
+        target: "commission-drill",
+        action: "click",
+        title: ["กด “เจาะดู” ที่แบรนด์", "Press “Drill” on a brand", "在品牌行点“明细”"],
+        body: ["ปุ่ม “เจาะดู” ท้ายแถวแบรนด์ (หรือท้ายแถวแผน) เปิดหน้าเจาะดูค่าคอมของแบรนด์นั้น — ดูอย่างเดียว ไม่แก้แผน", "The “Drill” button at the end of a brand (or plan) row opens that brand's commission explorer — view only, no plan changes.", "品牌（或计划）行末的“明细”按钮打开该品牌的佣金明细 — 仅查看，不改计划。"],
+      },
+      {
+        target: "commission-breadcrumb",
         title: ["เจาะดู: เส้นทาง + ตัวกรอง", "Drill: path + filters", "钻取：路径 + 筛选"],
         body: ["ในแบรนด์ แถบด้านบนคือเส้นทาง แบรนด์ › สาขา › คน › สินค้า — ทุกชิปกด × เพื่อเอาออก · ตัวกรอง แผน · สาขา · คน · บทบาท · ช่วงวันที่\n“มองจาก” คน | สินค้า | สาขา: กดคน = สินค้าที่คนนั้นขาย/ได้ค่าคอม · กดสินค้า = ใครได้ค่าคอมจากสินค้านี้เท่าไร (รวมผู้จัดการ/หัวหน้า) ขายที่สาขาไหน · กดสาขา = คนในสาขา", "Inside a brand the top bar is the path brand › branch › person › product — press × on a chip to remove it · filters: plan · branch · person · role · dates.\n“View by” people | products | branches: click a person = their products · click a product = who earned how much from it (incl. managers/supervisors) and where · click a branch = its people.", "进入品牌后顶部为路径 品牌 › 门店 › 人员 › 商品 — 点 × 移除 · 筛选：计划 · 门店 · 人员 · 角色 · 日期。\n“查看维度”人员 | 商品 | 门店：点人员=其商品 · 点商品=谁从中获佣多少、在哪个门店 · 点门店=门店人员。"],
         tip: ["ตัวเลขรวมใต้ตาราง = ตัวเลขบนการ์ดด้านบนเสมอ (ค่าคอมแบ่งลงบรรทัดบิลแบบสตางค์ลงตัว)", "The total under each table always equals the cards above (commission is split to bill lines to the satang).", "表格下方合计始终等于上方卡片（佣金按分精确分摊到单据行）。"],
       },
       {
+        target: "commission-lines-btn",
         title: ["บรรทัดบิล: ค่าคอมจากแต่ละบิล", "Bill lines: commission per bill", "单据明细：每张单据的佣金"],
         body: ["กด “ดูบรรทัดบิล” (หรือเลือกทั้งคนและสินค้า) = วันที่ · เลขบิล (กดดูที่มาของบิล) · สาขา · คนขาย · สินค้า · ชิ้น · ยอด · ค่าคอม · ใครได้ (บทบาท) · รายการและขั้นที่ถึง — โหลดเพิ่มทีละ 100 · Excel ได้ทั้งหมด", "Press “Bill lines” (or pick both a person and a product) = date · bill no. (click for its trace) · branch · seller · product · qty · net · commission · who earned (role) · line and tier — loads 100 at a time · Excel exports all.", "点“单据明细”（或同时选人员和商品）= 日期 · 单号（可查看来源）· 门店 · 销售员 · 商品 · 数量 · 金额 · 佣金 · 获佣人（角色）· 条目与档位 — 每次加载 100 行 · Excel 导出全部。"],
       },
       {
-        title: ["เส้นใย (Sankey)", "Flow view (Sankey)", "流向图（桑基图）"],
-        body: ["สลับเป็น “เส้นใย” เห็นเงินค่าคอมไหลจาก แบรนด์ → สาขา → คน → สินค้า (ความหนา = บาท) · กดโหนดเพื่อกรองต่อ · แสดงอันดับต้น ๆ ที่เหลือรวมเป็น “อื่น ๆ”", "Switch to “Flow” to see commission flow brand → branch → person → product (width = baht) · click a node to filter · top items shown, the rest grouped as “Others”.", "切换到“流向”查看佣金从 品牌 → 门店 → 人员 → 商品 的流动（宽度=金额）· 点击节点筛选 · 其余归为“其他”。"],
+        target: "commission-pivot",
+        title: ["ตาราง · กราฟ · เส้นใย (Sankey)", "Table · chart · flow (Sankey)", "表格 · 图表 · 流向（桑基图）"],
+        body: ["ปุ่มสลับมุมมองอยู่แถวนี้: ตาราง · กราฟ · เส้นใย — สลับเป็น “เส้นใย” เห็นเงินค่าคอมไหลจาก แบรนด์ → สาขา → คน → สินค้า (ความหนา = บาท) · กดโหนดเพื่อกรองต่อ · แสดงอันดับต้น ๆ ที่เหลือรวมเป็น “อื่น ๆ”", "The view switch sits on this row: table · chart · flow. Switch to “Flow” to see commission flow brand → branch → person → product (width = baht) · click a node to filter · top items shown, the rest grouped as “Others”.", "本行可切换 表格 · 图表 · 流向。切换到“流向”查看佣金从 品牌 → 门店 → 人员 → 商品 的流动（宽度=金额）· 点击节点筛选 · 其余归为“其他”。"],
         tip: ["ทุกระดับมี Excel · เปิดใน Excel ของแอป · มุมมอง/แชร์ (เก็บแบรนด์ + ตัวกรอง + มุมมอง)", "Every level has Excel · open in app Excel · views/share (keeps brand + filters + view).", "每层都有 Excel · 在应用 Excel 中打开 · 视图/分享。"],
       },
       {

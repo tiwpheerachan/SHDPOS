@@ -47,7 +47,23 @@ function Banner() {
     </Frame>);
 }
 
+// สินค้ารอผูก SKU (หลังบ้าน /admin/pending-sku)
+function PendingSku() {
+  return (
+    <Frame title={<X t={["สินค้ารอผูก SKU", "Items awaiting SKU", "待绑定 SKU"]} />}>
+      <Row hl><span className="h-6 w-6 rounded bg-surface2 grid place-items-center">📦</span><span className="flex-1 truncate">Dreame X50 Ultra (สีดำ) <span className="text-muted">· Dreame</span></span><span className="tnum">1 × ฿39,990</span><Pill tone="warn"><X t={["รอผูก SKU", "Awaiting SKU", "待绑定"]} /></Pill></Row>
+      <Row><span className="h-6 w-6 rounded bg-surface2 grid place-items-center">📦</span><span className="flex-1 truncate">Mova P10 Pro</span><span className="tnum">2 × ฿4,990</span><Pill tone="sky"><X t={["ผูกแล้ว", "Mapped", "已绑定"]} /> · MV-P10P</Pill></Row>
+      <div className="rounded-lg border border-line bg-surface p-2 space-y-1">
+        <p className="font-semibold"><X t={["ผูกกับสินค้าจริง", "Map to a real product", "绑定真实商品"]} /></p>
+        <Row><span className="text-muted">🔍</span><span className="flex-1">X50 Ultra</span></Row>
+        <Row hl><span className="flex-1">DRM-X50U-BLK · Dreame X50 Ultra Black</span><span className="text-ok">✓</span></Row>
+        <div className="flex justify-end"><Btn primary hl>🔗 <X t={["ผูก SKU", "Map SKU", "绑定 SKU"]} /></Btn></div>
+      </div>
+    </Frame>);
+}
+
 export const RETURN_DEMOS: Record<string, ComponentType> = {
+  "pending-sku": PendingSku,
   "pos-returns-requests": Requests,
   "pos-returns-exchange": Exchange,
   "pos-returns-done": Done,
