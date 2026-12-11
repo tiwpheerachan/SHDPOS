@@ -79,6 +79,13 @@ export function GuideHost() {
       if (qz && topicById(qz)) { openQuiz(qz); u.searchParams.delete("quiz"); window.history.replaceState(null, "", u.toString()); }
     } catch { /* ไม่มี URL */ }
   }, [pathname, start, openQuiz, openPractice]);
+  // ตัวช่วยตรวจคู่มือแบบอัตโนมัติ (scripts/audit-guide-runtime.ts) — เริ่มบทโดยไม่รีโหลดหน้า · เฉพาะตอนพัฒนา
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    const w = window as unknown as { __guideStart?: (id: string) => boolean };
+    w.__guideStart = (id: string) => { if (!topicById(id)) return false; start(id, 0); return true; };
+    return () => { delete w.__guideStart; };
+  }, [start]);
   return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}{practiceId && exerciseById(practiceId) ? <PracticeModal exerciseId={practiceId} onClose={() => openPractice(null)} /> : null}<AttemptReviewHost /></>;
 }
 
@@ -218,9 +225,90 @@ function GuidePicker() {
 
 // ── ตัวสอนทีละขั้น ────────────────────────────────────────────────
 type Rect = { x: number; y: number; w: number; h: number };
+const sized = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+/** มองเห็นตามสไตล์ (ไม่ display:none / visibility:hidden / โปร่งใสทั้งหมด ทั้งตัวเองและตัวห่อ) */
+function styleShown(el: Element) {
+  for (let p: Element | null = el; p && p !== document.documentElement; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) < 0.05) return false;
+  }
+  return true;
+}
+/** ส่วนของจุดที่ "เห็นจริง": ตัดด้วยขอบจอ + กล่องเลื่อน/overflow ที่ห่ออยู่ (ตาราง xgrid ที่เลื่อนข้าง, ลิ้นชัก, แผงที่เลื่อนได้)
+ *  หยุดที่ตัวห่อ position:fixed (ป๊อปอัป/ลิ้นชัก/portal ไม่ถูกตัดโดยหน้าหลัก) */
+/** ตัวห่อที่ตัดจุดนี้ได้ (overflow ไม่ใช่ visible) — คำนวณตอนหาจุด แล้วใช้ซ้ำทุกเฟรม (ไม่เรียก getComputedStyle ทุกเฟรม) */
+function clipChain(el: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  let fixed = getComputedStyle(el).position === "fixed";
+  for (let p = el.parentElement; p && p !== document.body && !fixed; p = p.parentElement) {
+    const cs = getComputedStyle(p);
+    if (cs.overflowX !== "visible" || cs.overflowY !== "visible") out.push(p);
+    if (cs.position === "fixed") fixed = true;
+  }
+  return out;
+}
+function visibleRect(el: HTMLElement, chain: HTMLElement[] = clipChain(el)): Rect | null {
+  const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return null;
+  let l = Math.max(0, r.left), t = Math.max(0, r.top), rr = Math.min(window.innerWidth, r.right), b = Math.min(window.innerHeight, r.bottom);
+  for (const p of chain) { const q = p.getBoundingClientRect(); l = Math.max(l, q.left); t = Math.max(t, q.top); rr = Math.min(rr, q.right); b = Math.min(b, q.bottom); }
+  return rr - l > 0 && b - t > 0 ? { x: l, y: t, w: rr - l, h: b - t } : null;
+}
+const visFrac = (el: HTMLElement) => { const r = el.getBoundingClientRect(), v = visibleRect(el); return v && r.width > 0 && r.height > 0 ? (v.w * v.h) / (r.width * r.height) : 0; };
+/** หาจุดของขั้นนี้: ตัวที่มีขนาด + มองเห็นตามสไตล์ (แท็บ/ลิ้นชักที่ปิด = ไม่นับ) · มีหลายตัว → ตัวในหน้าต่าง (dialog) บนสุดก่อน แล้วตัวที่อยู่ในจอมากที่สุด */
 function findTarget(name: string): HTMLElement | null {
-  const els = Array.from(document.querySelectorAll<HTMLElement>(`[data-guide="${CSS.escape(name)}"]`));
-  return els.find((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) ?? null;
+  const any = Array.from(document.querySelectorAll<HTMLElement>(`[data-guide="${CSS.escape(name)}"]`)).filter((e) => sized(e) && styleShown(e));
+  // จุดบนหน้าจริงก่อน · ไม่มี → จุดในกล่องคู่มือเอง (บทสอนใช้คู่มือ: ปุ่มโหมด/ภาษา/ลำโพง)
+  const outside = any.filter((e) => !e.closest("[data-guide-card]"));
+  const els = outside.length ? outside : any;
+  if (els.length <= 1) return els[0] ?? null;
+  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"],[aria-modal="true"]')).filter((d) => !d.hasAttribute("data-guide-card") && sized(d));
+  const top = dialogs[dialogs.length - 1];
+  let best: HTMLElement | null = null, score = -1;
+  for (const e of els) { const sc = (top && top.contains(e) ? 2 : 0) + visFrac(e); if (sc > score) { score = sc; best = e; } }
+  return best;
+}
+/** สิ่งที่บังจุดนี้อยู่ (ป๊อปอัป/ลิ้นชัก/ฉากหลังของหน้าต่างอื่นที่ค้างเปิด) — ไม่นับกล่องคู่มือเอง */
+function occluderOf(el: HTMLElement, v: Rect): HTMLElement | null {
+  const hit = document.elementFromPoint(v.x + v.w / 2, v.y + v.h / 2) as HTMLElement | null;
+  if (!hit || el === hit || el.contains(hit) || hit.contains(el) || hit.closest("[data-guide-card],[data-guide-overlay]")) return null;
+  return hit;
+}
+/** ปิดชั้นที่บังอยู่: Esc จากในชั้นนั้น + กดที่ว่าง (ตัวปิดแบบ "คลิกข้างนอก") — คู่มือเองไม่ปิดเพราะเห็นเครื่องหมาย __guide */
+function dismissLayer(from: HTMLElement) {
+  const ev = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }) as KeyboardEvent & { __guide?: boolean };
+  ev.__guide = true; from.dispatchEvent(ev);
+  for (const type of ["pointerdown", "mousedown"]) { const m = new MouseEvent(type, { bubbles: true, clientX: 1, clientY: 1 }) as MouseEvent & { __guide?: boolean }; m.__guide = true; document.body.dispatchEvent(m); }
+  // ลิ้นชักที่ปิดเมื่อกด "ฉากหลัง" (ตัวห่อ fixed เต็มจอ เช่น แผงตรวจและเปิดขาย) → กดที่ฉากหลังนั้นตรง ๆ
+  for (let p: HTMLElement | null = from; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).position !== "fixed") continue;
+    const r = p.getBoundingClientRect();
+    if (r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9) {
+      for (const type of ["mousedown", "mouseup", "click"]) p.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 2, clientY: 2 }));
+    }
+    break;
+  }
+}
+/** ตัวเปิดของขั้น (กดให้แล้วคืน true): "ชื่อจุด" = ปุ่มนั้น/ปุ่มแรกข้างใน · "ชื่อจุด@n" = ปุ่มที่ n (เริ่ม 0) ในกลุ่ม เช่น สวิตช์ภาพรวม|ตาราง → "fin-view-switch@1"
+ *  "ชื่อจุด>dbl" = ดับเบิลคลิกแถวแรกของตาราง (ตารางที่เปิดแผงด้วยดับเบิลคลิก เช่น ตารางสินค้า → แผงตั้งราคา) */
+function openerAct(spec: string): boolean {
+  const dbl = spec.endsWith(">dbl");
+  const [name, idx] = spec.replace(/>dbl$/, "").split("@");
+  const op = findTarget(name); if (!op) return false;
+  if (dbl) { const cell = op.querySelector<HTMLElement>("tbody td:not(:first-child)") ?? op.querySelector<HTMLElement>("tbody td") ?? op; cell.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true })); return true; }
+  let b: HTMLElement | null;
+  if (idx == null) b = clickableOf(op, true);
+  else { const all = Array.from(op.querySelectorAll<HTMLElement>("button,[role=button],[role=tab],a[href]")); b = all[Number(idx)] ?? null; if (b && (b as HTMLButtonElement).disabled) b = null; }
+  if (!b) return false;
+  b.click(); return true;
+}
+function scrollToTarget(el: HTMLElement, smooth: boolean) {
+  const r = el.getBoundingClientRect();
+  const reduce = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // สูงเกินจอ → ชิดบน (เว้นแถบหัวที่ติดอยู่ด้วย scroll-margin) · ปกติ → กลางจอ · แนวนอนเลื่อนเท่าที่จำเป็น (ตารางกว้างไม่กระโดด)
+  const tall = r.height > window.innerHeight * 0.7;
+  const prev = el.style.scrollMarginTop; if (tall) el.style.scrollMarginTop = "72px";
+  el.scrollIntoView({ block: tall ? "start" : "center", inline: "nearest", behavior: smooth && !reduce ? "smooth" : "auto" });
+  if (tall) el.style.scrollMarginTop = prev;
 }
 function pathMatches(want: string) {
   const [p, qs] = want.split("?");
@@ -255,26 +343,71 @@ function GuideTour() {
   const boxRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 360, h: 220 });
 
+  const navPending = useRef(0);
   // เข้าขั้นใหม่: อยู่ผิดหน้า → พาไป (ครั้งเดียวต่อขั้น)
-  useEffect(() => { if (!pathMatches(wantPath)) router.push(wantPath); }, [step, wantPath]); // eslint-disable-line react-hooks/exhaustive-deps
+  //   ขั้นที่ไม่ระบุ path เอง (สืบจากขั้นก่อน) และตอนนี้อยู่ "หน้าย่อย" ของหน้านั้น (เช่น กดแถวแล้วเข้า /pos/count/<รอบ> · /admin/sheets/<ไฟล์> · /pos/count/day/<วัน>)
+  //   → อยู่ต่อ ไม่ดึงกลับ (หน้าย่อยที่มี id ใส่เป็น path ในคู่มือไม่ได้ จึงพาไปด้วยการกดในขั้นก่อนหน้า)
+  useEffect(() => {
+    if (pathMatches(wantPath)) return;
+    const base = pageKey(wantPath.split("?")[0]);
+    if (!s.path && step > 0 && !["/", "/admin", "/pos"].includes(base) && pageKey(window.location.pathname).startsWith(base + "/")) return;
+    navPending.current = performance.now();
+    // เปลี่ยนแค่ ?tab=… ในหน้าเดิม: บางหน้าอ่านแท็บจาก URL ตอนเปิดหน้าครั้งแรกเท่านั้น (สต๊อก ลูกค้า คลังกลาง Lark)
+    //   → จำไว้ ถ้าจุดยังไม่โผล่ ตัวติดตามจะโหลดหน้านี้ใหม่ 1 ครั้ง (URL มีแท็บที่ถูกแล้ว)
+    softQuery.current = pageKey(window.location.pathname) === base ? performance.now() : 0;
+    router.push(wantPath);
+  }, [step, wantPath]); // eslint-disable-line react-hooks/exhaustive-deps
+  const softQuery = useRef(0);
+  // กำลังเปลี่ยนหน้า (dev/หน้าใหญ่โหลดนาน) → ยังไม่นับเวลา "หาไม่เจอ" จนกว่าจะถึงหน้า (สูงสุด 20 วิ)
+  useEffect(() => { if (navPending.current && pathMatches(wantPath)) navPending.current = 0; }, [pathname, wantPath]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // หาจุดบนจอ (รอหน้าโหลดสูงสุด ~6 วิ) แล้วติดตามตำแหน่ง
+  // หาจุดบนจอแล้ว "ตามติด" ทุกเฟรม (requestAnimationFrame) — กรอบไฮไลต์ไม่หลุดเมื่อเลื่อนจอ/ตารางเลื่อนข้าง/ลิ้นชักเลื่อนเข้า/ฟอนต์-รูปโหลดเสร็จ/ขนาดจอเปลี่ยน
+  //   • จุดถูกแทนด้วย element ใหม่ (render ใหม่) → หาใหม่เอง · จุดอยู่ในกล่องเลื่อน → ตัดกรอบเท่าส่วนที่เห็น
+  //   • ยังไม่อยู่ในจอ → เลื่อนให้ (ซ้ำได้ ≤3 ครั้งใน ~4 วิแรก เผื่อเนื้อหาโหลดทีหลังดันตำแหน่ง)
+  //   • ขั้นที่ประกาศ open: [...] → กดตัวเปิด (แท็บ/ลิ้นชัก/เมนู) ให้ตามลำดับเมื่อยังหาจุดไม่เจอ (ทั้งโหมดอธิบายและพาทำ)
+  //   • มีป๊อปอัป/ลิ้นชักอื่นค้างบังจุด → ปิดชั้นนั้นให้ครั้งเดียว · หาไม่เจอเกิน ~4 วิ → แจ้งว่ายังไม่เห็นจุด
   useEffect(() => {
     setRect(null); setMissing(false); elRef.current = null;
     if (!s.target) return;
-    let tries = 0, alive = true, scrolled = false;
-    const tick = () => {
+    const name = s.target, openers = s.open ?? [];
+    let chain: HTMLElement[] = [];
+    let alive = true, raf = 0, lastFind = -1e9, scrolls = 0, lastScroll = -1e9, opened = 0, lastOpen = -1e9, lastOcc = -1e9, dismissed = false, seen = false;
+    let t0 = performance.now();
+    const same = (p: Rect | null, r: Rect) => !!p && Math.abs(p.x - r.x) < 0.5 && Math.abs(p.y - r.y) < 0.5 && Math.abs(p.w - r.w) < 0.5 && Math.abs(p.h - r.h) < 0.5;
+    const loop = (now: number) => {
       if (!alive) return;
-      const el = findTarget(s.target!);
+      let el = elRef.current;
+      if (!el || !el.isConnected || now - lastFind > 250) { lastFind = now; el = findTarget(name); elRef.current = el; chain = el ? clipChain(el) : []; }
       if (el) {
-        if (!scrolled) { el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" }); scrolled = true; }
-        elRef.current = el; const r = el.getBoundingClientRect();
-        setRect((p) => (p && Math.abs(p.x - r.left) < 0.5 && Math.abs(p.y - r.top) < 0.5 && Math.abs(p.w - r.width) < 0.5 && Math.abs(p.h - r.height) < 0.5 ? p : { x: r.left, y: r.top, w: r.width, h: r.height }));
-        setMissing(false);
-      } else if (++tries > 20) { setMissing(true); setRect(null); }
+        const full = el.getBoundingClientRect();
+        const v = visibleRect(el, chain);
+        const frac = v && full.width > 0 && full.height > 0 ? (v.w * v.h) / (full.width * full.height) : 0;
+        const fitsView = full.height <= window.innerHeight * 0.7 && full.width <= window.innerWidth * 0.9;
+        if ((!seen || (frac < 0.6 && fitsView)) && scrolls < 3 && now - lastScroll > 900 && now - t0 < 4500) { scrollToTarget(el, !seen); scrolls++; lastScroll = now; }
+        seen = true;
+        const r: Rect = v && frac < 0.999 && v.w > 4 && v.h > 4 ? v : { x: full.left, y: full.top, w: full.width, h: full.height };
+        setRect((p) => (same(p, r) ? p : r)); setMissing(false);
+        if (!dismissed && v && now - lastOcc > 250 && now - lastScroll > 450) {
+          lastOcc = now; const o = occluderOf(el, v);
+          if (o) { dismissed = true; dismissLayer(o); }
+        }
+      } else {
+        setRect((p) => (p ? null : p));
+        if (opened < openers.length && now - t0 > 300 && now - lastOpen > 700) {
+          if (openerAct(openers[opened])) { opened++; lastOpen = now; }
+        }
+        const navWait = navPending.current && now - navPending.current < 20000 && !pathMatches(wantPath);
+        if (navWait) t0 = now;
+        else if (softQuery.current && now - softQuery.current > 2500 && pathMatches(wantPath)) {
+          softQuery.current = 0;
+          const key = `shdpos.guide-reload:${topic.id}:${step}`;
+          try { if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, "1"); window.location.reload(); return; } } catch { /* ignore */ }
+        } else if (now - t0 > 5000) setMissing(true);
+      }
+      raf = requestAnimationFrame(loop);
     };
-    tick(); const iv = setInterval(tick, 150);
-    return () => { alive = false; clearInterval(iv); };
+    raf = requestAnimationFrame(loop);
+    return () => { alive = false; cancelAnimationFrame(raf); };
   }, [s, pathname]);
 
   const finish = useCallback(() => {
@@ -327,26 +460,41 @@ function GuideTour() {
   const [autoFilling, setAutoFilling] = useState(false);
   const next = useCallback(() => {
     if (practice && s.action === "input" && rect && exampleText && !typed?.ok && fieldOf()) { setAutoFilling(true); fillExample(); setTimeout(() => { setAutoFilling(false); advance(); }, 900); return; }
-    // พาทำ: ขั้นที่ชี้ปุ่ม/แท็บ → กดให้จริง (เปิดแท็บ/ลิ้นชัก/ฟอร์ม) ก่อนไปขั้นถัดไป · ขั้น click มีตัวดักที่ไปต่อเองอยู่แล้ว
+    // พาทำ: ขั้น click → กดให้จริง (ตัวดักไปขั้นถัดไปเอง) · ขั้นที่ชี้ปุ่ม/แท็บอื่น ๆ → กดให้ "เฉพาะเมื่อจำเป็น" คือจุดของขั้นถัดไปยังไม่โผล่
+    //   (เดิมกดทุกขั้น → ป๊อปอัปช่วงวันที่/ลิ้นชักตัวกรองค้างเปิดบังจุดของขั้นถัด ๆ ไป = "กรอบครอบไม่ตรง")
     if (practice && rect && elRef.current) {
-      const b = clickableOf(elRef.current);
-      if (b) { if (s.action === "click") { b.click(); return; } b.click(); setTimeout(advance, 450); return; }
+      // ขั้น click ที่ชี้กล่องหลายปุ่ม (เช่น การ์ดตัวเลขหลายใบ) → กดปุ่มแรกให้ดู
+      const b = clickableOf(elRef.current, s.action === "click");
+      // ช่องติ๊กที่ติ๊กอยู่แล้ว (เช่น เปิดโหมดแก้ไขไว้แล้ว) → ไม่กดซ้ำ (กดซ้ำ = ปิด)
+      if (b && b.matches("input[type=checkbox]") && (b as HTMLInputElement).checked) { advance(); return; }
+      if (b && s.action === "click") { b.click(); return; }
+      if (b && needClickToReveal()) { b.click(); setTimeout(advance, 450); return; }
     }
     advance();
   }, [practice, s.action, rect, exampleText, typed?.ok, fieldOf, advance]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** ขั้นถัดไปต้องให้กดจุดนี้ก่อนไหม: จุดถัดไป (ในหน้าเดียวกัน) ยังไม่อยู่บนจอ = ต้องกด (เปิดแท็บ/ลิ้นชัก/ฟอร์ม) */
+  function needClickToReveal() {
+    for (let j = step + 1; j < Math.min(topic.steps.length, step + 4); j++) {
+      const ns = topic.steps[j];
+      if (ns.path && !pathMatches(ns.path)) return false; // ขั้นถัดไปอยู่อีกหน้า — คู่มือพาไปเอง
+      if (ns.open?.length) return false; // ขั้นถัดไปเปิดตัวเองได้
+      if (ns.target) { if (ns.target === s.target) return false; return !findTarget(ns.target); }
+    }
+    return false; // ไม่มีจุดถัดไปที่ต้องเปิด — ไม่กด (กันเปิดอะไรค้างไว้)
+  }
   // ขั้นกดปุ่ม: โหมดพาทำกด "ทำให้ดู" ได้ (ปลอดภัยเพราะไม่บันทึกจริง)
-  const doIt = () => { const el = elRef.current; const b = el ? clickableOf(el) : null; b?.click(); };
+  const doIt = () => { const el = elRef.current; const b = el ? clickableOf(el, true) : null; b?.click(); };
   // พาทำ: หาจุดไม่เจอ (ลิ้นชัก/แท็บยังไม่เปิด) → ย้อนหาขั้นก่อนหน้าที่ชี้ปุ่มซึ่งยังอยู่บนจอ แล้วกดให้ (ครั้งเดียวต่อขั้น)
   const recovered = useRef(-1);
   useEffect(() => {
-    if (!practice || !missing || recovered.current === step) return;
+    if (!practice || !missing || recovered.current === step || s.open?.length) return; // ขั้นที่ประกาศตัวเปิดเอง — ตัวติดตามกดให้แล้ว
     recovered.current = step;
     for (let i = step - 1; i >= 0 && i >= step - 4; i--) {
       const t = topic.steps[i]?.target; if (!t) continue;
       const el = findTarget(t); const b = el ? clickableOf(el) : null;
       if (b) { b.click(); break; }
     }
-  }, [practice, missing, step, topic]);
+  }, [practice, missing, step, topic]); // eslint-disable-line react-hooks/exhaustive-deps
   // โหมดลำโพง: อ่านหัวข้อ + คำอธิบาย + เคล็ดลับของขั้นนี้ ด้วยเสียงของเครื่อง (ฟรี ไม่เรียก AI)
   const readStep = useCallback(() => {
     const text = [tx(s.title), tx(s.body), s.tip ? `${L("เคล็ดลับ", "Tip", "提示")}: ${tx(s.tip)}` : ""].filter(Boolean).join(". ");
@@ -359,6 +507,7 @@ function GuideTour() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
+      if ((e as KeyboardEvent & { __guide?: boolean }).__guide) return; // Esc ที่คู่มือส่งเองเพื่อปิดป๊อปอัปที่บังจุด
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") { if (e.key === "Escape") stop(); return; }
       if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); next(); } else if (e.key === "ArrowLeft") back(); else if (e.key === "Escape") stop();
     };
@@ -371,28 +520,51 @@ function GuideTour() {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1200, vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const mobile = vw < 640, pad = 8, gap = 14;
   let pos: React.CSSProperties;
-  if (mobile || !rect) pos = mobile ? { left: 12, right: 12, bottom: 12 } : { left: (vw - box.w) / 2, top: Math.max(16, (vh - box.h) / 2) };
+  // จุดอยู่ในกล่องคู่มือเอง → กล่องอยู่กับที่ (กลางจอ) ไม่วิ่งหนีจุด (เดิมกล่องขยับตามกรอบ กรอบขยับตามกล่อง = กรอบเพี้ยน)
+  const inCard = !!rect && !!elRef.current?.closest("[data-guide-card]");
+  // มือถือ: กล่องเต็มความกว้าง — จุดอยู่ครึ่งล่างของจอ → กล่องไปไว้ด้านบน (ไม่บังจุด) · ไม่งั้นไว้ด้านล่าง
+  const cardTop = mobile && !!rect && rect.y + rect.h / 2 > vh * 0.5 && !inCard;
+  if (mobile || !rect || inCard) pos = mobile ? (cardTop ? { left: 12, right: 12, top: 12 } : { left: 12, right: 12, bottom: 12 }) : { left: (vw - box.w) / 2, top: Math.max(16, (vh - box.h) / 2) };
   else {
     const r = { l: rect.x - pad, t: rect.y - pad, r: rect.x + rect.w + pad, b: rect.y + rect.h + pad };
-    const fits = { bottom: vh - r.b - gap >= box.h, top: r.t - gap >= box.h, right: vw - r.r - gap >= box.w, left: r.l - gap >= box.w };
+    const room = { bottom: vh - r.b - gap - box.h, top: r.t - gap - box.h, right: vw - r.r - gap - box.w, left: r.l - gap - box.w };
+    const fits = { bottom: room.bottom >= 0, top: room.top >= 0, right: room.right >= 0, left: room.left >= 0 };
     const order = s.placement && s.placement !== "auto" ? [s.placement, "bottom", "top", "right", "left"] : ["bottom", "top", "right", "left"];
-    const side = (order.find((o) => fits[o as keyof typeof fits]) ?? "bottom") as keyof typeof fits;
+    // ไม่มีด้านไหนพอดี (จุดใหญ่) → ด้านที่มีที่ว่างมากที่สุด แทนการทับจุดด้านล่างเสมอ
+    const roomiest = (Object.keys(room) as (keyof typeof room)[]).sort((a, b) => room[b] - room[a])[0];
+    const side = (order.find((o) => fits[o as keyof typeof fits]) ?? roomiest) as keyof typeof fits;
     const clampX = (x: number) => Math.max(12, Math.min(vw - box.w - 12, x)), clampY = (y: number) => Math.max(12, Math.min(vh - box.h - 12, y));
     const cx = rect.x + rect.w / 2 - box.w / 2, cy = rect.y + rect.h / 2 - box.h / 2;
     pos = side === "bottom" ? { left: clampX(cx), top: clampY(r.b + gap) } : side === "top" ? { left: clampX(cx), top: clampY(r.t - gap - box.h) }
       : side === "right" ? { left: clampX(r.r + gap), top: clampY(cy) } : { left: clampX(r.l - gap - box.w), top: clampY(cy) };
   }
 
+  // แถบ "โหมดพาทำ" ด้านบนกลางจอ: ถ้าทับจุดที่ชี้ (เช่น แถบกรองด้านบน) → ย้ายลงล่าง (มือถือ: เหนือกล่องคำอธิบาย)
+  // แถบ "โหมดพาทำ": เลือกตำแหน่งที่ไม่ทับจุดที่ชี้และไม่ทับกล่องคำอธิบาย — บน · ล่าง · ชิดกล่องคำอธิบาย · ไม่มีที่ว่าง = ซ่อน (กล่องมีป้าย "พาทำ" อยู่แล้ว)
+  const bannerSlots: { css: React.CSSProperties; y1: number; y2: number }[] = [
+    { css: {}, y1: 0, y2: 120 },
+    { css: { top: "auto", bottom: 12 }, y1: vh - 64, y2: vh },
+    ...(mobile ? [cardTop ? { css: { top: box.h + 20 }, y1: box.h + 12, y2: box.h + 76 } : { css: { top: "auto", bottom: box.h + 24 }, y1: vh - box.h - 84, y2: vh - box.h - 12 }] : []),
+  ];
+  const hitsY = (a1: number, a2: number, b1: number, b2: number) => a1 < b2 && b1 < a2;
+  const xHits = !rect || mobile || (rect.x < vw / 2 + 260 && rect.x + rect.w > vw / 2 - 260);
+  const cardY = mobile ? (cardTop ? [0, box.h + 12] : [vh - box.h - 12, vh]) : [-1, -1];
+  const slot = bannerSlots.find((b) => !(rect && xHits && hitsY(b.y1, b.y2, rect.y - pad, rect.y + rect.h + pad)) && !(mobile && hitsY(b.y1, b.y2, cardY[0], cardY[1])));
+  const bannerStyle = slot?.css;
   return (
-    <div className="fixed inset-0 z-[95] pointer-events-none" aria-live="polite">
-      {practice ? <SandboxBanner onExit={() => setMode("explain")} /> : null}
+    // z-[125]: อยู่เหนือป๊อปอัป/เมนูคอลัมน์ของตาราง (z-120/121) — กล่องคู่มือกดได้เสมอ · ม่านมืดเป็นเงารอบกรอบ จุดที่ชี้ (แม้อยู่ในป๊อปอัป) ยังเห็นชัด
+    <div data-guide-overlay className="fixed inset-0 z-[125] pointer-events-none" aria-live="polite">
+      {practice && slot ? <SandboxBanner onExit={() => setMode("explain")} style={bannerStyle} compact={mobile} /> : null}
       {rect ? (
-        <div className="absolute rounded-xl transition-all duration-300 ease-out" style={{ left: rect.x - pad, top: rect.y - pad, width: rect.w + pad * 2, height: rect.h + pad * 2, boxShadow: "0 0 0 9999px rgba(15,23,42,.55)" }}>
+        // กรอบไม่มี transition ตำแหน่ง (เดิม 300ms + ตรวจทุก 150ms = กรอบไหล/ค้างตอนเลื่อนจอ) — ตามจุดทุกเฟรมแทน
+        <div data-guide-spot className="absolute rounded-xl" style={{ left: rect.x - pad, top: rect.y - pad, width: rect.w + pad * 2, height: rect.h + pad * 2, boxShadow: "0 0 0 9999px rgba(15,23,42,.55)" }}>
           <div className="absolute inset-0 rounded-xl ring-2 ring-white/90" />
           <div className="absolute inset-0 rounded-xl ring-4 ring-brand/60 animate-pulse" />
         </div>
       ) : <div className="absolute inset-0 bg-slate-900/45" />}
-      <div ref={boxRef} data-guide-card className={`absolute pointer-events-auto ${mobile ? "" : showDemo ? "w-[440px]" : "w-[360px]"} rounded-2xl bg-surface border border-line shadow-2xl transition-[left,top] duration-300`} style={pos} role="dialog" aria-label={tx(s.title)}>
+      <div ref={boxRef} data-guide-card data-guide-step={step} data-guide-total={topic.steps.length} data-guide-state={!s.target ? "none" : rect ? "found" : missing ? "missing" : "searching"} className={`absolute pointer-events-auto ${mobile ? "" : showDemo ? "w-[440px]" : "w-[360px]"} rounded-2xl bg-surface border border-line shadow-2xl transition-[left,top] duration-150`} style={pos} role="dialog" aria-label={tx(s.title)}
+        // กดในกล่องคู่มือ (ถัดไป/ย้อนกลับ) ไม่นับเป็น "คลิกข้างนอก" ของเมนู/ป๊อปอัปบนหน้า — เมนูที่ขั้นก่อนเปิดไว้จึงไม่ปิดเองตอนกดถัดไป
+        onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
         <div className="px-4 pt-3.5 flex items-center gap-2">
           <span className="text-[11px] font-semibold text-brand tnum">{L(`ขั้นที่ ${step + 1} / ${topic.steps.length}`, `Step ${step + 1} of ${topic.steps.length}`, `第 ${step + 1} / ${topic.steps.length} 步`)}</span>
           <span className="text-[11px] text-muted truncate flex-1">· {tx(topic.title)}</span>
@@ -408,7 +580,7 @@ function GuideTour() {
           <p className="text-[15.5px] font-bold leading-snug flex items-start gap-2"><span className="h-6 min-w-6 px-1.5 rounded-full bg-brand text-white text-[12px] grid place-items-center tnum mt-[1px]">{step + 1}</span><span>{tx(s.title)}</span></p>
           <p className="mt-2 text-[13px] leading-relaxed text-ink/85 whitespace-pre-line">{tx(s.body)}</p>
           {s.tip ? <p className="mt-2.5 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 px-3 py-2 text-[12px] leading-relaxed flex gap-2"><Lightbulb size={14} className="text-amber-500 shrink-0 mt-0.5" /><span>{tx(s.tip)}</span></p> : null}
-          {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium flex items-center gap-2 flex-wrap">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}{practice && elRef.current && clickableOf(elRef.current) ? <button onClick={doIt} className="h-6 px-2 rounded-lg bg-brand/10 text-brand text-[11px] font-semibold inline-flex items-center gap-1"><Play size={11} />{L("ทำให้ดู", "Show me", "演示")}</button> : null}</p> : null}
+          {s.action === "click" && rect ? <p className="mt-2 text-[12px] text-brand font-medium flex items-center gap-2 flex-wrap">👆 {L("ลองกดที่จุดที่ไฮไลต์ได้เลย", "Try clicking the highlighted spot", "试着点击高亮处")}{practice && elRef.current && clickableOf(elRef.current, true) ? <button onClick={doIt} className="h-6 px-2 rounded-lg bg-brand/10 text-brand text-[11px] font-semibold inline-flex items-center gap-1"><Play size={11} />{L("ทำให้ดู", "Show me", "演示")}</button> : null}</p> : null}
           {s.action === "click" && rect && !practice ? <p className="mt-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200/70 px-2.5 py-1.5 text-[11.5px] text-amber-800 dark:text-amber-300 flex items-center gap-2 flex-wrap">⚠️ {L("โหมดอธิบาย: ถ้ากดปุ่มบันทึก/ยืนยัน จะทำงานจริง", "Explain mode: save/confirm buttons act for real", "讲解模式：保存/确认按钮会真实执行")}<button onClick={() => setMode("practice")} className="h-6 px-2 rounded-md bg-emerald-500 text-white text-[11px] font-semibold">{L("สลับเป็นพาทำ (ปลอดภัย)", "Switch to Practice (safe)", "切换到实操（安全）")}</button></p> : null}
           {s.action === "input" && rect ? (
             <div className={`mt-2.5 rounded-xl border px-3 py-2 text-[12px] ${typed?.ok ? "border-ok/40 bg-ok/8 text-ok" : "border-brand/30 bg-brand/[0.05]"}`}>
@@ -429,7 +601,7 @@ function GuideTour() {
           <button onClick={() => { stop(); setPicker(true); }} className="text-[11.5px] text-muted hover:text-brand">{L("เลือกเรื่องอื่น", "Other topics", "其他主题")}</button>
           <span className="flex-1" />
           {step > 0 ? <button onClick={back} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1"><ChevronLeft size={14} />{L("ย้อนกลับ", "Back", "上一步")}</button> : null}
-          <button onClick={next} autoFocus className="h-9 px-4 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1">
+          <button data-guide-next onClick={next} autoFocus className="h-9 px-4 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1">
             {last ? <><Check size={14} />{L("เสร็จสิ้น", "Finish", "完成")}</> : <>{L("ถัดไป", "Next", "下一步")}<ChevronRight size={14} /></>}
           </button>
         </div>
@@ -515,15 +687,15 @@ function LangPills({ locale, onPick }: { locale: string; onPick: (l: "th" | "en"
     </span>);
 }
 /** แถบบนจอขณะอยู่โหมดพาทำ + แจ้งทุกครั้งที่ระบบกันการบันทึก */
-function SandboxBanner({ onExit }: { onExit: () => void }) {
+function SandboxBanner({ onExit, style, compact }: { onExit: () => void; style?: React.CSSProperties; compact?: boolean }) {
   const { L } = useI18n();
   const { hits, last } = useSandbox();
   const [flash, setFlash] = useState(false);
   useEffect(() => { if (!last) return; setFlash(true); const t = setTimeout(() => setFlash(false), 3200); return () => clearTimeout(t); }, [last]);
   return (
-    <div className="absolute top-3 left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-1.5 z-10">
+    <div className="absolute top-3 left-1/2 -translate-x-1/2 pointer-events-auto flex flex-col items-center gap-1.5 z-10 max-w-[calc(100vw-24px)]" style={style}>
       <div className="h-9 pl-3 pr-1.5 rounded-full bg-emerald-600 text-white shadow-lg flex items-center gap-2 text-[12px] font-semibold">
-        <FlaskConical size={14} />{L("โหมดพาทำ — ลองได้เต็มที่ ไม่มีอะไรถูกบันทึกจริง", "Practice mode — try anything, nothing is really saved", "练习模式 — 随意操作，不会真正保存")}
+        <FlaskConical size={14} />{compact ? L("โหมดพาทำ · ไม่บันทึกจริง", "Practice · not saved", "练习 · 不保存") : L("โหมดพาทำ — ลองได้เต็มที่ ไม่มีอะไรถูกบันทึกจริง", "Practice mode — try anything, nothing is really saved", "练习模式 — 随意操作，不会真正保存")}
         {hits ? <span className="px-1.5 rounded-full bg-white/20 text-[10.5px] tnum">{L(`จำลองแล้ว ${hits} ครั้ง`, `${hits} simulated`, `已模拟 ${hits} 次`)}</span> : null}
         <button onClick={onExit} className="h-6 px-2 rounded-full bg-white/15 hover:bg-white/25 text-[11px]">{L("ออกจากโหมดนี้", "Exit", "退出")}</button>
       </div>
@@ -533,10 +705,18 @@ function SandboxBanner({ onExit }: { onExit: () => void }) {
 
 /** ปุ่มที่กดได้ของจุดที่ชี้: ตัวมันเองเป็นปุ่ม/แท็บ/ลิงก์ · หรือ (loose) ปุ่มเดียวข้างใน — ไม่กดกล่องที่มีหลายปุ่ม/มีช่องกรอก */
 function clickableOf(el: HTMLElement, loose = false): HTMLElement | null {
-  const SEL = "button,[role=button],[role=tab],a[href]";
+  const SEL = "button,[role=button],[role=tab],[role=link],a[href]";
   if (el.closest("[data-guide-card]")) return null; // ปุ่มในกล่องคู่มือเอง (ลำโพง/ภาษา/โหมด) — ห้ามกดอัตโนมัติ
   if (el.matches(SEL)) return (el as HTMLButtonElement).disabled ? null : el;
-  if (el.querySelector("input,textarea,select")) return null;
+  if (el.matches("input[type=checkbox],input[type=radio]")) return (el as HTMLInputElement).disabled ? null : el;
+  // สวิตช์/ช่องติ๊กเดี่ยว (เช่น <label> "เปิดโหมดแก้ไข") → กดช่องติ๊กนั้น
+  const fields = el.querySelectorAll<HTMLInputElement>("input,textarea,select");
+  if (fields.length === 1 && fields[0].matches("input[type=checkbox],input[type=radio]")) return fields[0].disabled ? null : fields[0];
+  // แถวตาราง/การ์ดที่กดได้ทั้งแถว (มีตัวจับคลิกที่ตัวมันเอง)
+  if (el.matches(".cursor-pointer") && !fields.length) return el;
+  // ตาราง/รายการที่แถวกดเปิดได้ — ขั้น "กดแถวเพื่อเปิด" → แถวแรก
+  if (loose) { const row = el.querySelector<HTMLElement>("[role=link], tbody tr.cursor-pointer"); if (row) return row; }
+  if (fields.length) return null;
   const inner = el.querySelectorAll<HTMLElement>(SEL);
   return inner.length === 1 || (loose && inner.length) ? inner[0] : null;
 }
