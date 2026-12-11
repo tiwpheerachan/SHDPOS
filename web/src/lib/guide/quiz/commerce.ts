@@ -482,6 +482,17 @@ const BASE: QuizBank = {
 
   "promo-by-product": [
     {
+      q: ["ในมุมมอง \"แผนผัง\" กลุ่มของแถม \"เลือกได้ 1 ตัว\" มีของแถม #1 และ #2 (เส้นประ) หมายความว่าอย่างไร", "In the \"Map\" view a \"Pick 1\" gift group shows gift #1 and #2 (dashed). What does it mean?", "「关系图」中「任选1件」赠品组有 #1 和 #2（虚线），代表什么？"],
+      choices: [
+        ["ลูกค้าได้ทั้ง #1 และ #2", "The customer gets both #1 and #2", "顾客同时获得 #1 和 #2"],
+        ["ลูกค้าได้ 1 ตัว — ระบบให้ #1 ก่อน ถ้า #1 หมดจึงใช้ #2 ที่เป็นตัวสำรอง", "The customer gets one — #1 first, and #2 is the backup if #1 is out", "顾客得1件 — 先给 #1，#1 缺货时用备选 #2"],
+        ["#2 คือของแถมที่ถูกยกเลิกแล้ว", "#2 is a cancelled gift", "#2 是已取消的赠品"],
+        ["#2 แถมเฉพาะลูกค้า VIP", "#2 is for VIP customers only", "#2 仅限 VIP"],
+      ],
+      answer: 1,
+      explain: ["กลุ่มเลือกได้ = ได้ 1 ตัว ลำดับคือลำดับสำรอง (เส้นประ = ตัวสำรอง) หน้าร้านกดเปลี่ยนได้", "A pick group gives one item; the order is the fallback order (dashed = backup); the store can switch.", "任选组只给1件，顺序即备选顺序（虚线=备选），门店可更换。"],
+    },
+    {
       q: ["ลูกค้าถามว่า \"ตัวนี้มีโปรไหม\" วิธีตอบที่เร็วที่สุดในหน้าแคมเปญคืออะไร", "A customer asks \"Is there a promo on this?\" Fastest way on the Campaigns page?", "顾客问「这款有促销吗」，在活动页最快的方法？"],
       choices: [
         ["ไล่เปิดแคมเปญทีละอัน", "Open each campaign one by one", "逐个打开活动"],

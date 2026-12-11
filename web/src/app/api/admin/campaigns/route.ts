@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/sso/guard";
+import { requireAdmin, hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { campaignReferences, type CampaignProduct } from "@/lib/catalog/campaign-products";
 import { visibleBranchIds, visibleBrandIds } from "@/lib/sso/scope";
@@ -43,6 +43,26 @@ export async function GET(req: NextRequest) {
       if (a > 0) { o.qty += a; o.branches++; }
     }
     return NextResponse.json({ stock: out }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  // แผนผังสินค้าผูกกัน: รูป + ราคา + สต๊อกขายได้ (รวมทุกสาขา/จำนวนสาขาที่มีของ) ของสินค้าที่อยู่ในแผนผัง — อ่านอย่างเดียว จำกัด 200 ตัว
+  const li = req.nextUrl.searchParams.get("link_info");
+  if (li !== null) {
+    if (!hasPerm(ctx.profile.email, ctx.authz, "campaign.map")) return NextResponse.json({ error: "ไม่มีสิทธิ์ดูแผนผังสินค้าผูกกัน" }, { status: 403 });
+    const ids = [...new Set(li.split(",").filter(isUuid))].slice(0, 200);
+    if (!ids.length) return NextResponse.json({ info: {} }, { headers: { "Cache-Control": "no-store" } });
+    const [p, s] = await Promise.all([
+      sb.from("products").select("id,price,image_url").in("id", ids),
+      sb.from("stock_levels").select("product_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held").in("product_id", ids),
+    ]);
+    if (p.error || s.error) return NextResponse.json({ error: "อ่านข้อมูลสินค้าไม่สำเร็จ" }, { status: 503 });
+    const info: Record<string, { price: number; image_url: string | null; qty: number; branches: number }> = {};
+    for (const x of p.data ?? []) info[x.id as string] = { price: Number(x.price ?? 0), image_url: (x.image_url as string | null) ?? null, qty: 0, branches: 0 };
+    for (const x of s.data ?? []) {
+      const a = Number(x.qty_on_hand) + Number(x.qty_otwo ?? 0) - Number(x.qty_reserved ?? 0) - Number(x.qty_reserved_order ?? 0) - Number(x.qty_quarantine ?? 0) - Number(x.qty_held ?? 0);
+      const o = info[x.product_id as string]; if (o && a > 0) { o.qty += a; o.branches++; }
+    }
+    return NextResponse.json({ info }, { headers: { "Cache-Control": "no-store" } });
   }
 
   // ---------- รายงานแคมเปญรายตัว ----------

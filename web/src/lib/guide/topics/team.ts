@@ -364,16 +364,28 @@ export const TEAM: GuideTopic[] = [
         tip: ["เทียบคนต่างสาขาใช้ \"ตามตำแหน่ง\" — ยุติธรรมกว่าเทียบพนักงานขายกับผู้จัดการร้าน", "Comparing across branches? Use \"By position\" — fairer than comparing staff with store managers.", "跨门店比较用「按岗位」— 比把店员和店长放一起比更公平。"],
       },
       {
+        target: "staff-role-filter",
+        title: ["กรองตำแหน่ง / ค้นหาคน", "Filter role / find a person", "筛选职位 / 搜索员工"],
+        body: ["เลือกตำแหน่ง (จากผังองค์กร) หรือพิมพ์ชื่อ — ทุกมุมมองและ Excel คิดเฉพาะคนกลุ่มนั้น บันทึกเป็นมุมมองได้จากปุ่ม “มุมมอง”", "Pick a role (from the org chart) or type a name — every view and the Excel export cover only them. Save it with “Views”.", "选择职位或输入姓名 — 所有视图和 Excel 仅计算这些人，可用「视图」保存。"],
+        tip: ["ป้ายด้านขวาบอกความสดของข้อมูล: POS ล่าสุด และ Lark ถึงวันที่ไหน — Lark ค้างเกิน 2 วันจะเป็นสีเหลือง", "The badges on the right show data freshness: last POS bill and Lark through date — yellow when Lark is over 2 days behind.", "右侧徽章显示数据新鲜度：Lark 落后超过 2 天会变黄。"],
+      },
+      {
         target: "staff-kpis",
         title: ["ภาพรวมทีม", "Team summary", "团队概览"],
-        body: ["จำนวนพนักงาน ยอดขายรวม ยอดเฉลี่ยต่อบิล และการ์ดพนักงานยอดเยี่ยม (กดเพื่อเปิดผลงานคนนั้น)", "Headcount, total sales, average bill and the top performer card (click it to open their dashboard).", "员工数、总销售额、客单价及最佳员工卡片（点击打开其仪表盘）。"],
+        body: ["ยอดขาย บิล เฉลี่ย/บิล ชิ้น พนักงานที่มียอด (ทุกตัวมี % เทียบช่วงก่อนหน้า) และการ์ดยอดเยี่ยม — กดยอดขาย/บิลเพื่อเจาะที่มาได้", "Sales, bills, avg bill, units, active staff (each with % vs previous period) and the top seller — click sales/bills to drill into the source.", "销售额、单数、客单价、件数、有销售员工（均对比上期）及最佳销售 — 点击销售额/单数可追溯来源。"],
         tip: ["ดูจำนวนบิลประกอบยอดเงินเสมอ — ยอดสูงจากบิลใหญ่ใบเดียวอาจไม่ใช่ผลงานที่สม่ำเสมอ", "Always read bill count alongside sales — one big bill can inflate a total without consistent performance.", "看销售额时同时看单数 — 一张大单可能拉高总额，并不代表稳定表现。"],
       },
       {
         target: "staff-ranking",
         title: ["อันดับยอดขาย", "Sales ranking", "销售排名"],
-        body: ["เรียงจากขายมากไปน้อย พร้อมตำแหน่ง สาขา และจำนวนบิล", "Ranked by sales with role, branch and bill count.", "按销售额排序，附职位、门店和单数。"],
+        body: ["เรียงจากขายมากไปน้อย พร้อมเส้นแนวโน้มรายคนและ % เทียบช่วงก่อน · ด้านล่างมีอัตราคืนรายคน ค่าคอมถึงวันนี้ (ถ้ามีสิทธิ์) และ “ช่องว่างที่ควรดู” (คนที่ไม่มียอด 7 วัน · ชื่อ Lark ที่ยังไม่จับคู่ · ยอดไม่ระบุพนักงาน)", "Ranked by sales with a per-person trend line and % vs previous · below: return rate per person, commission to date (with permission) and coverage gaps (no sales in 7 days · unmapped Lark names · unattributed sales).", "按销售额排序，含个人趋势线与对比上期 · 下方有个人退货率、至今佣金（需权限）及需关注项。"],
         tip: ["กรณีเข้ากะพร้อมกันหลายคน ยอดจะนับตามพนักงานขายที่บันทึกในบิล", "When several people share a shift, sales count toward the salesperson recorded on the bill.", "多人同班时，按单据上记录的销售员计算。"],
+      },
+      {
+        target: "staff-table",
+        title: ["ตารางรายคน", "Per-person table", "个人表格"],
+        body: ["มุมมอง “ตาราง”: หนึ่งแถวต่อคน — ยอด บิล เฉลี่ย ชิ้น/บิล ส่วนลด % การคืน ค่าคอม ขายล่าสุด เทียบช่วงก่อน · กดหัวคอลัมน์เพื่อเรียง/กรอง/ซ่อน · แถว Σ รวมให้ · กดแถว = รายบุคคล · กดยอด/บิล = ที่มาของบิล", "“Table” view: one row per person — sales, bills, avg, items/bill, discount %, returns, commission, last sale, vs previous · header menus sort/filter/hide · Σ totals row · row = profile · sales/bills = source bills.", "「表格」视图：每人一行 · 表头可排序/筛选/隐藏 · Σ 合计 · 点击行 = 个人 · 点击销售额/单数 = 来源单据。"],
+        tip: ["ยอดทุกคน + “ยอดที่ไม่ระบุพนักงาน” ใต้ตาราง = ยอดหน้ายอดขายพอดี ใช้ตรวจตัวเลขได้ · “เปิดใน Excel ของแอป” ได้ชื่อเป็นป้ายคน @ และยอดเป็นเงิน", "Everyone + “unattributed” below the table = the sales page total exactly · “Open in app Excel” gives @ person chips and money columns.", "所有人 + 表下「未指定」= 销售页总额 · 「在应用 Excel 中打开」姓名为 @ 人员标签。"],
       },
       {
         target: "staff-person",
@@ -385,7 +397,7 @@ export const TEAM: GuideTopic[] = [
       {
         target: "staff-profile",
         title: ["แดชบอร์ดรายบุคคล", "Personal dashboard", "个人仪表盘"],
-        body: ["โปรไฟล์ ยอดขาย สัดส่วนของทีม เทียบค่าเฉลี่ย ช่วงเวลาขายดี ด้านล่างมีแนวโน้ม สินค้าขายดีของคนนี้ และบิลล่าสุด (กดดูที่มาของบิลได้)", "Profile, sales, share of team, vs average and peak hour. Below: trend, their top products and recent bills (click to trace).", "个人资料、销售额、团队占比、对比平均与高峰时段。下方有趋势、其畅销商品和最近单据（可点击追溯）。"],
+        body: ["หัวโปรไฟล์ (ตำแหน่ง สาขา แบรนด์ อันดับ ช่วงขายดี) + ตัวเลข: ยอด บิล เฉลี่ย ชิ้น/บิล ส่วนลด คืน/ยกเลิก ค่าคอม เทียบช่วงก่อน · ด้านล่างมีแนวโน้ม สินค้าขายดี และบิลล่าสุด · ปุ่ม “เจาะที่มา / บิล” ดูบิลทั้งหมดของคนนี้ · Excel ได้รายการบิลของเขา", "Profile header (role, branches, brands, rank, peak hour) + figures: sales, bills, avg, items/bill, discount, returns/voids, commission vs previous · below: trend, top products, recent bills · “Drill / bills” shows all their bills · Excel exports their bills.", "个人头部（职位、门店、品牌、排名、高峰）+ 指标对比上期 · 下方趋势、畅销品、最近单据 · 「来源/单据」查看全部单据。"],
         tip: ["ปุ่มก่อนหน้า/ถัดไปด้านบนใช้ไล่ดูทีละคนได้เร็ว · ลิงก์หน้านี้ส่งให้หัวหน้าได้ (?person=)", "Use previous/next at the top to step through people · The page link can be shared (?person=).", "顶部的上一个/下一个可快速逐人查看 · 页面链接可分享（?person=）。"],
       },
       {

@@ -41,13 +41,15 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
     o.shift_id ? sb.from("shifts").select("shift_no,status,opened_at").eq("id", o.shift_id).maybeSingle() : Promise.resolve({ data: null }),
     sb.from("pos_checkout_holds").select("status,created_at,expires_at,actor_id").eq("id", o.client_uuid).maybeSingle(),
     sb.from("pos_campaign_uses").select("campaign_id,discount,reversed_at,created_at").eq("checkout_id", o.client_uuid),
-    o.deferred_sale_id ? sb.from("pos_deferred_sales").select("state,created_by,occurred_at,posted_by,posted_at,created_at,reason").eq("id", o.deferred_sale_id).maybeSingle() : Promise.resolve({ data: null }),
+    o.deferred_sale_id ? sb.from("pos_deferred_sales").select("state,created_by,occurred_at,posted_by,posted_at,created_at,reason,draft").eq("id", o.deferred_sale_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const its = (items.data ?? []) as Row[], payments = (pays.data ?? []) as Row[], moves = (mv.data ?? []) as Row[], led = (ledger.data ?? []) as Row[], returns = (rets.data ?? []) as Row[];
   const ev = ((evs.data ?? []) as Row[])[0] ?? null;
 
   // ชื่อคน/แคมเปญ/สินค้า ที่อ้างถึง
-  const empIds = [...new Set([o.cashier_id, o.salesperson_id, o.discount_approved_by, o.voided_by, deferred.data?.created_by, deferred.data?.posted_by, holds.data?.actor_id,
+  // สินค้าที่ยังไม่มี SKU ตอนขาย (0161) — หลังบ้านผูก SKU ก่อนปิดบิล
+  const pendingMapped = ((deferred.data?.draft?.items ?? []) as Row[]).filter((i) => i.pending_sku).map((i) => i.pending_sku as Row);
+  const empIds = [...new Set([o.cashier_id, o.salesperson_id, o.discount_approved_by, o.voided_by, deferred.data?.created_by, deferred.data?.posted_by, holds.data?.actor_id, ...pendingMapped.map((p) => p.mapped_by),
     ...returns.flatMap((r) => [r.requested_by, r.approved_by]), ...((audits.data ?? []) as Row[]).map((a) => a.actor_id), ...moves.map((m) => m.employee_id)].filter(Boolean))] as string[];
   const campIds = [...new Set([o.promo_snapshot?.coupon?.campaign_id, ...its.map((i) => i.gift_campaign_id), ...((camps.data ?? []) as Row[]).map((c) => c.campaign_id),
     ...((o.promo_snapshot?.line_campaigns ?? []) as Row[]).map((l) => l.campaign_id)].filter(Boolean))] as string[];
@@ -81,12 +83,14 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
     { label: "เวลาขายจริง", value: fmt(o.sale_occurred_at ?? o.created_at) },
     ...(o.is_offline_origin ? [{ label: "ขายตอนออฟไลน์", value: `เครื่องบันทึก ${fmt(o.device_created_at)} · ซิงก์ ${fmt(o.synced_at)}`, tone: "info" as Status }] : []),
     ...(deferred.data ? [{ label: "มาจาก", value: `รายการขายก่อน-บันทึกทีหลัง (บันทึกโดย ${who(deferred.data.created_by)} · ลงบิล ${fmt(deferred.data.posted_at)})`, tone: "info" as Status }] : []),
+    ...pendingMapped.map((p) => ({ label: "สินค้ายังไม่มี SKU ตอนขาย", value: `“${p.name}” → ${p.mapped_sku ?? "?"}${p.mapped_by ? ` (ผูกโดย ${who(p.mapped_by)} · ${fmt(p.mapped_at)})` : ""}`, tone: "warn" as Status })),
     ...(o.quotation_id ? [{ label: "มาจาก", value: "ใบเสนอราคา", tone: "info" as Status }] : []),
     ...(holds.data ? [{ label: "การจองสต๊อกก่อนรับเงิน", value: `${holds.data.status === "committed" ? "ตัดจริงแล้ว" : holds.data.status} · จอง ${fmt(holds.data.created_at)}` }] : []),
     ...(o.note ? [{ label: "หมายเหตุ", value: String(o.note) }] : []),
   ];
   stages.push({ key: "origin", title: "ที่มา", status: "ok", at: o.sale_occurred_at ?? o.created_at, summary: `${CHANNEL[o.channel] ?? "หน้าร้าน"} · ${branch.data?.code ?? ""}${cust.data ? ` · ${cust.data.name}` : ""}`, details: origin });
   if (deferred.data) timeline.push({ at: deferred.data.created_at, stage: "origin", label: "บันทึกรายการขายก่อน", by: who(deferred.data.created_by) });
+  for (const p of pendingMapped) if (p.mapped_at) timeline.push({ at: p.mapped_at, stage: "origin", label: `ผูก SKU “${p.name}” → ${p.mapped_sku ?? ""}`, by: who(p.mapped_by) });
   if (holds.data) timeline.push({ at: holds.data.created_at, stage: "origin", label: "จองสต๊อก/ล็อกยอดก่อนรับเงิน", by: who(holds.data.actor_id) });
   timeline.push({ at: o.created_at, stage: "origin", label: `บันทึกบิล ${o.order_no}${exOf ? ` (เปลี่ยนสินค้าจาก ${exOf.return_no} · บิลเดิม ${exOf.orders?.order_no ?? ""})` : ""}`, tone: "ok", by: who(o.cashier_id) });
 

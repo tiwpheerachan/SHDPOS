@@ -305,6 +305,9 @@ export function WorkTaskDialog({
                 </Link>
               </div>
             ) : null}
+            {task?.source_kind === "count_review" && task.source_id ? (
+              <a href={`/admin/work/count/${task.source_id}`} className="block rounded-xl border border-brand/30 bg-brand/5 px-3 py-2.5 text-[12.5px] text-brand hover:bg-brand/10">{L("ระบบสร้างเมื่อพนักงานส่งตรวจผลนับ · ปิดเองเมื่ออนุมัติ/สั่งนับซ้ำ/ไม่อนุมัติ — เปิดหน้าตรวจผลนับ ↗", "Created when staff submit a count · closes on approve/recount/reject — open the review page ↗", "员工提交盘点时创建 — 打开审核页 ↗")}</a>
+            ) : null}
             {task?.source_kind === "ow_sale" || task?.source_kind === "ow_transfer" ? (
               <div className="rounded-xl bg-danger/5 p-3">
                 <p className="work-caption mb-2">

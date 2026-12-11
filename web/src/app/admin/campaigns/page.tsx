@@ -11,12 +11,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
 import {
-  Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3, Rows3, LayoutGrid,
+  Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3, Rows3, LayoutGrid, Network,
 } from "lucide-react";
 import { EmptyState, Drawer, Segmented } from "@/components/ui";
 import { CouponAnalytics, DEFAULT_USAGE_STATE, type UsageState } from "@/components/admin/coupon-analytics";
 import { CampaignSheet, type SheetCampaign } from "@/components/admin/campaign-sheet";
 import { ProductPromoView } from "@/components/admin/product-promo-view";
+import { PromoLinkMap } from "@/components/admin/promo-link-map";
+import { useSession } from "@/lib/store/session";
+import { can } from "@/lib/permissions";
 import { GiftWizard, type WizCampaign, type WizProd } from "@/components/admin/gift-wizard";
 import { useAdminScope } from "@/components/admin/filters";
 import { useI18n } from "@/lib/i18n/provider";
@@ -98,8 +101,10 @@ export default function AdminCampaignsPage() {
   const [uploading, setUploading] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
   // มุมมองตาราง (ค่าเริ่มต้น) / การ์ด · แผงตั้งของแถมแบบง่าย
-  const [view, setView] = useState<"table" | "cards" | "product">(() => { try { const v = localStorage.getItem("campaigns.view"); return v === "cards" || v === "product" ? v : "table"; } catch { return "table"; } });
-  const setV = (v: "table" | "cards" | "product") => { setView(v); try { localStorage.setItem("campaigns.view", v); } catch { /* ไม่มีที่เก็บ */ } };
+  const { employee } = useSession();
+  const canMap = can(employee, "campaign.map");
+  const [view, setView] = useState<"table" | "cards" | "product" | "map">(() => { try { const v = localStorage.getItem("campaigns.view"); return v === "cards" || v === "product" || v === "map" ? v : "table"; } catch { return "table"; } });
+  const setV = (v: "table" | "cards" | "product" | "map") => { setView(v); try { localStorage.setItem("campaigns.view", v); } catch { /* ไม่มีที่เก็บ */ } };
   const [gift, setGift] = useState<null | { initial?: WizCampaign | null; preset?: WizProd[] }>(null);
   const [promoQ, setPromoQ] = useState("");
   // เปิดจากแท็บสินค้า: /admin/campaigns?gift_for=[{product_id,sku,name}]
@@ -261,6 +266,7 @@ export default function AdminCampaignsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <div data-guide="promo-view-switch" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
               <button data-guide="promo-view-product" onClick={() => setV("product")} title={L("ตามสินค้า", "By product", "按商品")} className={`h-9 px-2.5 grid place-items-center rounded-[10px] text-[12px] ${view === "product" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L("ตามสินค้า", "By product", "按商品")}</button>
+              {canMap ? <button data-guide="promo-view-map" onClick={() => setV("map")} title={L("แผนผังสินค้าที่ผูกกัน", "Linked products map", "商品关联图")} className={`h-9 px-2.5 inline-flex items-center gap-1 rounded-[10px] text-[12px] ${view === "map" ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}><Network size={14} />{L("แผนผัง", "Map", "关系图")}</button> : null}
               <button onClick={() => setV("table")} title={L("ตาราง", "Table", "表格")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "table" ? "bg-surface shadow-sm" : "text-muted"}`}><Rows3 size={15} /></button>
               <button onClick={() => setV("cards")} title={L("การ์ด", "Cards", "卡片")} className={`h-9 w-9 grid place-items-center rounded-[10px] ${view === "cards" ? "bg-surface shadow-sm" : "text-muted"}`}><LayoutGrid size={15} /></button>
             </div>
@@ -280,6 +286,8 @@ export default function AdminCampaignsPage() {
         <div className="py-20 text-center text-muted"><Loader2 className="inline animate-spin" size={20} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
       ) : shownItems.length === 0 ? (
         <EmptyState icon={<Ticket size={26} />} title={items.length ? L("ไม่ตรงกับตัวกรอง", "No match for filter", "无匹配筛选") : L("ยังไม่มีแคมเปญ", "No campaigns yet", "暂无活动")} body={items.length ? L("ลองเปลี่ยนแบรนด์/สาขาบนแถบบน", "Try changing the brand/branch on the top bar", "请尝试更改顶栏的品牌/门店") : L("กด “สร้างแคมเปญ” เพื่อเริ่ม", "Tap “Create campaign” to start", "点击“创建活动”开始")} />
+      ) : view === "map" && canMap ? (
+        <PromoLinkMap items={shownItems as unknown as SheetCampaign[]} brandName={brandName} onOpen={(c) => setGift({ initial: c as unknown as WizCampaign })} onByProduct={(q) => { setPromoQ(q); setV("product"); }} />
       ) : view === "product" ? (
         <ProductPromoView key={promoQ} initialQ={promoQ} items={shownItems as unknown as SheetCampaign[]} brands={brands} brandName={brandName} onOpen={(c) => setGift({ initial: c as unknown as WizCampaign })} />
       ) : view === "table" ? (

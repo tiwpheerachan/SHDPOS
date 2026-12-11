@@ -10,3 +10,23 @@ assert.throws(()=>deferredDraft({...raw,items:[{...raw.items[0],qty:1.2}]},[p],'
 assert.throws(()=>deferredDraft({...raw,items:[{...raw.items[0],product_id:'missing'}]},[p],'b','a'),/แคตตาล็อก/);
 assert.throws(()=>deferredDraft({...raw,items:[{...raw.items[0],unit_price:1},raw.items[0]],grand_total:216},[p],'b','a'),/ราคาเดียวกัน/);
 console.log('PASS: deferred factual pricing, incomplete master/SN, totals, missing price, promotion guard, duplicate SN, quantities and canonical product validation');
+// ── 0161 สินค้าที่ยังไม่มี SKU ในระบบ (product_id = null + pending_sku) ──
+{
+ const pend={product_id:null,qty:2,unit_price:1500,serials:[],pending_sku:{name:'  Robot X50  ',brand_id:null,barcode:'885001',serials:['sn-a','SN-B'],note:'ล็อตใหม่',photo_path:'x/y/0.jpg',photo_data:'data:image/jpeg;base64,AAAA'}};
+ const mixed={channel:'offline',items:[raw.items[0],pend],grand_total:214+3000,discount_total:0};
+ assert.throws(()=>deferredDraft(mixed,[p],'b','a'),/ไม่มีสิทธิ์/);
+ const r=deferredDraft(mixed,[p],'b','a',{allowPending:true});
+ const l=r.draft.items[1];
+ assert.equal(l.product_id,null);assert.equal(l.name,'Robot X50');assert.equal(l.sku,'PENDING');assert.equal(JSON.stringify(l.serials),'[]');
+ assert.equal(JSON.stringify(l.pending_sku.serials),'["SN-A","SN-B"]');assert.equal(l.pending_sku.photo_data,undefined);assert.equal(l.pending_sku.line,1);
+ assert(r.issues.some(i=>i.code==='sku_pending'&&i.line===1&&i.product_id===null));assert.equal(r.draft.grand_total,3214);
+ assert.throws(()=>deferredDraft({...mixed,items:[{...pend,unit_price:0}],grand_total:0},[p],'b','a',{allowPending:true}),/ราคาขายจริง/);
+ assert.throws(()=>deferredDraft({...mixed,items:[{...pend,pending_sku:{...pend.pending_sku,name:'x'}}],grand_total:3000},[p],'b','a',{allowPending:true}),/อย่างน้อย 2/);
+ assert.throws(()=>deferredDraft({...mixed,items:[{...pend,qty:1}],grand_total:1500},[p],'b','a',{allowPending:true}),/SN มากกว่า/);
+ assert.throws(()=>deferredDraft({...mixed,items:[{...pend,pending_sku:{...pend.pending_sku,serials:['A','a']}}],grand_total:3000},[p],'b','a',{allowPending:true}),/SN ซ้ำ/);
+ assert.throws(()=>deferredDraft({...mixed,items:[{...pend,unit_price:2e6}],grand_total:4e6},[p],'b','a',{allowPending:true}),/ไม่เกิน/);
+ // 2 บรรทัดรอผูก ราคาต่างกันได้ (ไม่มีรหัสสินค้าให้ชนกัน)
+ const two=deferredDraft({channel:'offline',items:[pend,{...pend,unit_price:1000,pending_sku:{...pend.pending_sku,serials:[]}}],grand_total:5000,discount_total:0},[p],'b','a',{allowPending:true});
+ assert.equal(two.draft.items.length,2);
+ console.log('PASS: pending-SKU lines (permission gate, normalisation, SN checks, price limits, issues per line, photo_data stripped)');
+}

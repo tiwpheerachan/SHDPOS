@@ -1,5 +1,6 @@
 // =====================================================================
 // /api/admin/commission/explore — ตัวเจาะค่าคอม (หน้า /admin/commission)
+//   GET ?view=people                                   → ค่าคอมถึงวันนี้รายคน ทุกแบรนด์ที่เห็น (หน้าผลงานพนักงาน)
 //   GET ?view=brands                                   → การ์ดรายแบรนด์ (ค่าคอมถึงวันนี้ · ยอดเข้าเงื่อนไข · คน · แผน · % เป้า) + แบรนด์ที่ยังไม่มีแผน (ปุ่มตั้งค่าคอม)
 //   GET ?view=brand&brand=&plan=&from=&to=&branch=&person=&product=&role=&category=
 //        → KPI + ตาราง คน / สินค้า / สาขา (ตามตัวกรอง) + เส้นใย (Sankey: แบรนด์ → สาขา → คน → สินค้า ตามค่าคอม · top N + อื่น ๆ)
@@ -121,6 +122,22 @@ async function handler(req: NextRequest) {
           warnings: warnings.filter((w0) => w0.brand_id === bid || ps.some((p) => w0.plans.includes(p.code))).map((w0) => w0.id) };
       }).filter((r) => !own || r.commission || r.sales).sort((a, z) => z.commission - a.commission || z.plans.length - a.plans.length || a.brand.localeCompare(z.brand));
       return reply({ brands: rows.filter((r) => r.plans.length), without: rows.filter((r) => !r.plans.length).map((r) => ({ id: r.brand_id, name: r.brand })), rows, warnings, perms, me: meKey, generated_at: new Date().toISOString() });
+    }
+
+    if (view === "people") {
+      // ค่าคอมถึงวันนี้รายคน (ทุกแบรนด์ที่เห็น) — ชุดแผนเดียวกับการ์ด "ค่าคอมถึงวันนี้ (ทุกแบรนด์)" (ไม่ตัดตามช่วงวันที่ของหน้า เพราะขั้นค่าคอมคิดทั้งรอบ)
+      //   ใช้ในหน้าผลงานพนักงาน · ตัดสิทธิ์ชุดเดียวกับตัวเจาะ (แบรนด์ ACL · สาขาที่เห็น · ของตัวเอง) · employee_id = จับคู่คนในระบบให้หน้าเว็บ (lark = คีย์ชื่อพนักงานขายระบบเดิม)
+      const plans = livePlans(await currentPlans(sb, own && !canView ? null : w)).filter((p) => Date.parse(p.ends_at) > Date.now() - 62 * 86400000);
+      const gen = new Date().toISOString();
+      if (!plans.length) return reply({ people: [], plans: 0, perms, generated_at: gen });
+      const b = await exploreBundle(sb, plans, {}, w);
+      const s = slice(b, {}, scope, names.sellerPerson);
+      const empOf = new Map([...people.empKey].map(([id, k]) => [k, id]));
+      const m = new Map<string, { person: string; name: string; commission: number; plans: Set<string> }>();
+      for (const a of s.attrs) { const o = m.get(a.person) ?? { person: a.person, name: a.name, commission: 0, plans: new Set<string>() }; o.commission += a.amount; o.plans.add(a.plan); m.set(a.person, o); }
+      const out = [...m.values()].filter((o) => o.commission).map((o) => ({ person: o.person, name: o.name, employee_id: empOf.get(o.person) ?? (o.person.startsWith("emp:") ? o.person.slice(4) : null), lark: o.person.startsWith("lark:") ? o.person.slice(5) : null, commission: r2(o.commission), plans: o.plans.size }))
+        .sort((a, z) => z.commission - a.commission);
+      return reply({ people: out, plans: plans.length, perms, generated_at: gen });
     }
 
     const brand = String(sp.get("brand") ?? "");

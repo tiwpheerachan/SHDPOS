@@ -23,8 +23,13 @@ import {
   deferredRequest,
   paidTotal,
   issueLabels,
+  hasPendingSku,
+  isPendingItem,
   type DeferredSale,
 } from "@/lib/deferred-sales";
+import { getBranch } from "@/lib/data/repo";
+import { useSession } from "@/lib/store/session";
+import { printDeferredReceipt } from "@/lib/printing/deferred-receipt";
 import { formatTHB } from "@/lib/money";
 import { PaymentModal } from "./payment-modal";
 import { workList, workWrite, personName, type WorkItem } from "@/lib/work";
@@ -55,6 +60,16 @@ export function DeferredSalesPanel({
     [delivered, setDelivered] = useState(false),
     [cancelReason, setCancelReason] = useState("");
   const current = useRef<DeferredSale | null>(null);
+  const session = useSession();
+  const [printMsg, setPrintMsg] = useState("");
+  async function reprint(d: DeferredSale) {
+    setPrintMsg("");
+    try {
+      const b = await getBranch(d.branch_id);
+      const r = await printDeferredReceipt(d, { printer: session.printer, branch: b ?? undefined, cashier: session.employee ?? undefined });
+      setPrintMsg(r.ok ? L("ส่งพิมพ์ใบรับเงินแล้ว", "Receipt sent to printer", "收据已发送打印") : r.error ?? L("พิมพ์ไม่สำเร็จ", "Print failed", "打印失败"));
+    } catch (e) { setPrintMsg(e instanceof Error ? e.message : String(e)); }
+  }
   const scopeRef = useRef(`${branchId}:${history}`);
   async function load() {
     const scope = `${branchId}:${history}`;
@@ -327,6 +342,7 @@ export function DeferredSalesPanel({
                   {d.reason}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1">
+                  {d.state === "pending" && hasPendingSku(d) ? <Badge tone="danger">{L("มีสินค้ารอผูก SKU", "Has items awaiting SKU", "含待绑定 SKU 商品")}</Badge> : null}
                   {[...new Set(d.issues.map((i) => i.code))]
                     .slice(0, 3)
                     .map((code) => (
@@ -376,6 +392,7 @@ export function DeferredSalesPanel({
                 loading={busy}
                 disabled={
                   busy ||
+                  hasPendingSku(selected) ||
                   !delivered ||
                   paidTotal(selected) !== Number(selected.agreed_total)
                 }
@@ -445,13 +462,22 @@ export function DeferredSalesPanel({
               <div data-guide="ops-def-items" key={index} className="rounded-xl border border-line p-3">
                 <p className="text-sm font-medium" translate="no">{i.name}</p>
                 <p className="text-xs text-muted">
-                  <span translate="no">{i.sku}</span> · {i.qty} {L("ชิ้น", "pcs", "件")} × {formatTHB(i.unit_price)}
+                  <span translate="no">{isPendingItem(i) ? i.pending_sku.barcode || "—" : i.sku}</span> · {i.qty} {L("ชิ้น", "pcs", "件")} × {formatTHB(i.unit_price)}
                 </p>
+                {i.pending_sku ? (
+                  <div data-guide="ops-def-pending" className={`mt-2 rounded-lg px-2.5 py-1.5 text-[11px] leading-relaxed ${isPendingItem(i) ? "bg-warn/10 text-ink" : "bg-ok/10 text-ink"}`}>
+                    {isPendingItem(i)
+                      ? L("ยังไม่มี SKU ในระบบ — รอหลังบ้านผูก SKU (หลังบ้าน → ยอดขาย → สินค้ารอผูก SKU)", "No SKU in system yet — waiting for the back office to map it (Back office → Sales → Pending SKU)", "系统中尚无 SKU — 等待后台绑定（后台 → 销售 → 待绑定 SKU）")
+                      : L(`ผูก SKU แล้ว: “${i.pending_sku.name}” → ${i.pending_sku.mapped_sku ?? i.sku}`, `Mapped: “${i.pending_sku.name}” → ${i.pending_sku.mapped_sku ?? i.sku}`, `已绑定：“${i.pending_sku.name}” → ${i.pending_sku.mapped_sku ?? i.sku}`)}
+                    {i.pending_sku.serials?.length ? <span className="block font-mono text-muted" translate="no">{L("SN ที่หน้าร้านจดไว้", "SN noted at store", "门店记录的 SN")}: {i.pending_sku.serials.join(", ")}</span> : null}
+                    {i.pending_sku.note ? <span className="block text-muted">{i.pending_sku.note}</span> : null}
+                  </div>
+                ) : null}
                 <label className="block text-xs mt-3">
                   {L("SN ที่ส่งมอบจริง · หนึ่งเลขต่อบรรทัด", "Delivered SN · one per line", "实际交付 SN · 每行一个")}
                   <textarea
                     rows={Math.min(Math.max(i.qty, 2), 4)}
-                    disabled={selected.state !== "pending"}
+                    disabled={selected.state !== "pending" || isPendingItem(i)}
                     value={serials[index] ?? ""}
                     onChange={(e) =>
                       setSerials((old) =>
@@ -474,6 +500,12 @@ export function DeferredSalesPanel({
                 <p className="text-xs text-muted">
                   {L("เก็บเลขอ้างอิงเดิม ห้ามรับเงินซ้ำ", "Original references kept — do not collect twice", "保留原参考号，禁止重复收款")}
                 </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button size="sm" variant="soft" data-guide="ops-def-print" onClick={() => void reprint(selected)}>
+                    {L("พิมพ์ใบรับเงิน (ชั่วคราว)", "Print payment receipt (temporary)", "打印临时收据")}
+                  </Button>
+                  {printMsg ? <span className="text-[11px] text-muted">{printMsg}</span> : null}
+                </div>
               </div>
             ) : null}
             {selected.state === "pending" ? (

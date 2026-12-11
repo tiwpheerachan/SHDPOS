@@ -1,6 +1,7 @@
 // /api/pos/count-photos — รูปหลักฐานการนับสต๊อก (Storage ส่วนตัว · bucket count-evidence · 0144)
 //   GET    ?session_id=                                  → รูปทั้งหมดของรอบนับ (สินค้า · ผู้ถ่าย · เวลา · signed URL 1 ชม.)
-//   POST   multipart: session_id, product_id?, note?, file[]  → อัปโหลด (รูป jpeg/png/webp/heic ≤ 10MB · ≤ 10 รูป/ครั้ง)
+//   POST   multipart: session_id, product_id?, note?, file[]  → อัปโหลด (0163: รูป/PDF/วิดีโอสั้น/เอกสาร · รูป ≤ 15MB · วิดีโอ ≤ 60MB · อื่น ≤ 20MB
+//                                                               · ≤ 10 ไฟล์/ครั้ง — หน้าเว็บส่งเป็นชุด จึงแนบได้ไม่จำกัด)
 //   DELETE ?photo_id=                                    → ลบแบบเก็บประวัติ (soft delete · ไฟล์จริงเก็บไว้เป็นหลักฐาน)
 //                                                          เฉพาะผู้ถ่าย หรือผู้มีสิทธิ์อนุมัติผลนับ · ลบไม่ได้หลังอนุมัติแล้ว
 //   สิทธิ์: inventory.count ในสาขาของรอบนับ
@@ -15,10 +16,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const BUCKET = "count-evidence";
-const MAX = 10 * 1024 * 1024;
 const MAX_FILES = 10;
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heic" };
-const BY_NAME: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
+const EXT: Record<string, string> = {
+  "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heic", "image/gif": "gif",
+  "application/pdf": "pdf", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/3gpp": "3gp",
+  "text/plain": "txt", "text/csv": "csv", "application/vnd.ms-excel": "xls", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+};
+const BY_NAME: Record<string, string> = Object.fromEntries(Object.entries(EXT).map(([m, e]) => [e, m]).concat([["jpeg", "image/jpeg"], ["heif", "image/heif"], ["m4v", "video/mp4"]]));
+const maxFor = (mime: string) => (mime.startsWith("video/") ? 60 : mime.startsWith("image/") ? 15 : 20) * 1024 * 1024;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const fail = (e: unknown, fallback: string) => reply({ error: e instanceof Error ? e.message : fallback }, e instanceof PosError ? e.status : 400);
 
@@ -36,7 +42,7 @@ export async function GET(req: NextRequest) {
     const ctx = await posContext(req, "inventory.count", s.branch_id);
     const canApprove = hasPerm(ctx.profile.email, ctx.authz, "inventory.count_approve");
     const sb = supabaseAdmin();
-    const rows = await sb.from("pos_count_photos").select("id,product_id,path,mime,note,taken_by,taken_at").eq("session_id", s.id).is("deleted_at", null).order("taken_at");
+    const rows = await sb.from("pos_count_photos").select("id,product_id,path,mime,note,taken_by,taken_at,file_name,size_bytes").eq("session_id", s.id).is("deleted_at", null).order("taken_at");
     if (rows.error) throw new PosError("อ่านรูปหลักฐานไม่สำเร็จ — ตรวจ migration 0144", 503);
     const list = rows.data ?? [];
     const signed = list.length ? await sb.storage.from(BUCKET).createSignedUrls(list.map((r) => r.path as string), 3600) : { data: [] as { signedUrl: string }[] };
@@ -55,7 +61,7 @@ export async function GET(req: NextRequest) {
         const p = r.product_id ? P.get(r.product_id as string) : undefined;
         const e = r.taken_by ? E.get(r.taken_by as string) : undefined;
         return {
-          id: r.id, product_id: r.product_id, sku: p?.sku ?? null, product_name: p?.name_th ?? null, note: r.note, mime: r.mime,
+          id: r.id, product_id: r.product_id, sku: p?.sku ?? null, product_name: p?.name_th ?? null, note: r.note, mime: r.mime, file_name: r.file_name ?? null, size_bytes: r.size_bytes ?? null,
           taken_by: r.taken_by, taken_by_name: e ? ([e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname) : null, taken_by_photo: e?.photo_url ?? null,
           taken_at: r.taken_at, url: signed.data?.[i]?.signedUrl ?? null,
           can_delete: !locked && (r.taken_by === ctx.actorId || canApprove),
@@ -82,20 +88,20 @@ export async function POST(req: NextRequest) {
     }
     const note = String(form.get("note") ?? "").trim().slice(0, 300) || null;
     const all = form.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f);
-    if (!all.length) throw new PosError("ยังไม่ได้เลือกรูป");
-    if (all.length > MAX_FILES) throw new PosError(`แนบได้ครั้งละไม่เกิน ${MAX_FILES} รูป`);
+    if (!all.length) throw new PosError("ยังไม่ได้เลือกไฟล์");
+    if (all.length > MAX_FILES) throw new PosError(`ส่งได้ครั้งละไม่เกิน ${MAX_FILES} ไฟล์ (หน้าเว็บแบ่งส่งให้เอง)`);
     const done: { id: string; name: string }[] = [], skipped: { name: string; reason: string }[] = [];
     for (const f of all) {
       // บางเครื่อง (iOS HEIC) ไม่ส่งชนิดไฟล์มา → ดูจากนามสกุลแทน
       const mime = (f.type || BY_NAME[(f.name.split(".").pop() ?? "").toLowerCase()] || "").toLowerCase();
       const ext = EXT[mime];
-      if (!ext) { skipped.push({ name: f.name, reason: "รองรับเฉพาะรูป JPG / PNG / WEBP / HEIC" }); continue; }
-      if (f.size > MAX) { skipped.push({ name: f.name, reason: "ใหญ่เกิน 10MB" }); continue; }
+      if (!ext) { skipped.push({ name: f.name, reason: "รองรับรูป · PDF · วิดีโอ (MP4/MOV/WEBM) · Excel/Word/CSV/TXT" }); continue; }
+      if (f.size > maxFor(mime)) { skipped.push({ name: f.name, reason: `ใหญ่เกิน ${Math.round(maxFor(mime) / 1048576)}MB` }); continue; }
       if (!f.size) { skipped.push({ name: f.name, reason: "ไฟล์ว่าง" }); continue; }
       const path = `${s.id}/${randomUUID()}.${ext}`;
       const up = await sb.storage.from(BUCKET).upload(path, Buffer.from(await f.arrayBuffer()), { contentType: mime, upsert: false });
       if (up.error) { skipped.push({ name: f.name, reason: `อัปโหลดไม่สำเร็จ: ${up.error.message}` }); continue; }
-      const ins = await sb.from("pos_count_photos").insert({ session_id: s.id, product_id: pid, path, mime, note, taken_by: ctx.actorId }).select("id").single();
+      const ins = await sb.from("pos_count_photos").insert({ session_id: s.id, product_id: pid, path, mime, note, taken_by: ctx.actorId, file_name: f.name.slice(0, 200), size_bytes: f.size }).select("id").single();
       if (ins.error) { await sb.storage.from(BUCKET).remove([path]); skipped.push({ name: f.name, reason: "บันทึกไม่สำเร็จ" }); continue; }
       done.push({ id: ins.data.id as string, name: f.name });
     }

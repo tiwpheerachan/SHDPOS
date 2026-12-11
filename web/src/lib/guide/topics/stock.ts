@@ -519,8 +519,8 @@ export const STOCK: GuideTopic[] = [
       {
         path: "/pos/count",
         target: "pos-count-new",
-        title: ["กด \"เปิดรอบนับ\"", "Click \"New count\"", "点「新建盘点」"],
-        body: ["กด \"เปิดรอบนับ\" หน้าต่างตั้งค่ารอบนับจะเปิดขึ้น ทุกช่องในหน้าต่างยังไม่บันทึกจนกว่าจะกดสร้างรอบ\nขั้นถัดไปจะพาตั้งทีละส่วน: ขอบเขต · โหมด · เกณฑ์นับซ้ำ · ปิดตา/ผู้นับ", "Click \"New count\" — the count setup window opens. Nothing is saved until you create the count.\nThe next steps go through each part: scope · mode · recount threshold · blind/counters.", "点「新建盘点」打开盘点设置窗口，创建前不会保存任何内容。\n接下来逐项设置：范围 · 模式 · 复盘阈值 · 盲盘/盘点人。"],
+        title: ["กด \"เปิดรอบนับเอง\"", "Click \"Start a count\"", "点「自行开盘点」"],
+        body: ["กด \"เปิดรอบนับเอง\" หน้าต่างตั้งค่ารอบนับจะเปิดขึ้น ทุกช่องในหน้าต่างยังไม่บันทึกจนกว่าจะกดสร้างรอบ\nขั้นถัดไปจะพาตั้งทีละส่วน: ขอบเขต · โหมด · เกณฑ์นับซ้ำ · ปิดตา/ผู้นับ", "Click \"New count\" — the count setup window opens. Nothing is saved until you create the count.\nThe next steps go through each part: scope · mode · recount threshold · blind/counters.", "点「新建盘点」打开盘点设置窗口，创建前不会保存任何内容。\n接下来逐项设置：范围 · 模式 · 复盘阈值 · 盲盘/盘点人。"],
         tip: ["จะใช้โหมด Freeze ให้เปิดรอบนอกเวลาขายหรือช่วงลูกค้าน้อย — สินค้าในรอบจะขาย/รับ/โอนไม่ได้จนกว่าจะจบรอบ", "Planning Freeze? Open the count outside trading hours or at a quiet time — items in it can't be sold, received or transferred until it ends.", "若用冻结模式，请在非营业或客少时开盘 — 盘点结束前这些商品不能销售、收货或调拨。"],
         action: "click",
       },
@@ -548,9 +548,9 @@ export const STOCK: GuideTopic[] = [
       },
       {
         target: "pos-count-blind",
-        title: ["ปิดตา (Blind) + ผู้รับผิดชอบนับ", "Blind count + counters", "盲盘 + 盘点人"],
-        body: ["• ปิดตา: ผู้นับไม่เห็นยอดระบบจนกว่าจะส่งตรวจ — กันนับตามตัวเลข (ติ๊กไว้เป็นค่าเริ่มต้น)\n• ผู้รับผิดชอบนับ (ช่องขวา): ติ๊กชื่อพนักงานที่ต้องนับ · ไม่เลือก = ทุกคนที่มีสิทธิ์นับได้", "• Blind: counters can't see system qty until submitting — prevents counting to the number (ticked by default).\n• Counters (right): tick the staff who should count · none = anyone allowed to count.", "• 盲盘：提交前盘点人看不到系统数量 — 防止照数字盘（默认勾选）。\n• 盘点人（右侧）：勾选负责盘点的员工 · 不选 = 所有有权限者。"],
-        tip: ["อย่าเอาติ๊กปิดตาออกเพื่อให้นับเร็วขึ้น — ผลนับจะกลายเป็นการลอกตัวเลขระบบ", "Don't untick Blind to speed things up — the count becomes copying system numbers.", "不要为求快取消盲盘 — 盘点会变成照抄系统数字。"],
+        title: ["โหมดการนับ: ไม่เห็นยอด (Blind) + ผู้รับผิดชอบนับ", "Counting mode: Blind + counters", "盘点模式：盲盘 + 盘点人"],
+        body: ["• โหมดการนับ: นับสิ้นเดือนให้เลือก \"ไม่เห็นยอด (Blind)\" — ผู้นับไม่เห็นยอดระบบจนกว่าจะส่งตรวจ กันนับตามตัวเลข (รอบที่เปิดเองค่าเริ่มต้นเป็น \"มีรายการให้ตรวจ\" ต้องเปลี่ยนเอง)\n• ผู้รับผิดชอบนับ (ด้านล่าง): ติ๊กชื่อพนักงานที่ต้องนับ · ไม่เลือก = ทุกคนที่มีสิทธิ์นับได้", "• Counting mode: for month-end pick \"Blind\" — counters can't see system qty until submitting, preventing counting to the number (ad-hoc counts default to \"Guided\", so switch it).\n• Counters (below): tick the staff who should count · none = anyone allowed to count.", "• 盘点模式：月末请选「盲盘」— 提交前看不到系统数，防止照数字盘（自行开盘默认为「引导盘点」，需手动切换）。\n• 盘点人（下方）：勾选负责盘点的员工 · 不选 = 所有有权限者。"],
+        tip: ["นับสิ้นเดือนอย่าใช้แบบมีรายการให้ตรวจ — ผลนับจะกลายเป็นการลอกตัวเลขระบบ", "Don't use Guided for a month-end count — it becomes copying system numbers.", "月末盘点不要用引导模式 — 会变成照抄系统数字。"],
       },
       {
         target: "pos-count-create",

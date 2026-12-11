@@ -3001,6 +3001,28 @@ export const BANK: QuizBank = {
   ],
   "team-staff-performance": [
     Q(
+      ["ในตารางผลงานพนักงาน ยอดรวมทุกคนน้อยกว่ายอดหน้ายอดขายเล็กน้อย ส่วนต่างนั้นคืออะไร", "In the staff table, everyone's total is slightly below the sales page total. What is the gap?", "员工表中所有人合计略低于销售页总额，差额是什么？"],
+      [
+        ["ตัวเลขผิดพลาด ต้องแจ้งไอที", "An error — report to IT", "数据错误，需报告 IT"],
+        ["ยอดที่ไม่ระบุพนักงานในบิล (แสดงใต้ตาราง) — รวมกันแล้วเท่ายอดหน้ายอดขายพอดี", "Sales with no salesperson on the bill (shown under the table) — together they equal the sales page exactly", "单据未指定销售员的金额（表下显示）— 相加正好等于销售页总额"],
+        ["ค่าคอมที่หักออก", "Commission deducted", "扣除的佣金"],
+        ["ยอดของสาขาที่ปิดแล้ว", "Closed branches", "已关闭门店"],
+      ],
+      1,
+      ["ยอดทุกคน + “ยอดที่ไม่ระบุพนักงาน” = ยอดหน้ายอดขาย ใช้ตรวจตัวเลขได้ทันที", "Everyone + “unattributed” = the sales page total — an instant cross-check.", "所有人 +「未指定」= 销售页总额。"],
+    ),
+    Q(
+      ["หัวหน้าอยากรู้ว่าพนักงานคนไหนยังไม่มียอดขายเลยในสัปดาห์ที่ผ่านมา ดูที่ไหนเร็วที่สุด", "A supervisor wants to see who has had no sales in the past week. Quickest place?", "主管想知道过去一周谁没有销售，最快看哪里？"],
+      [
+        ["การ์ด “ช่องว่างที่ควรดู” ในแดชบอร์ดผลงานพนักงาน", "The “Coverage gaps” card on the staff dashboard", "员工仪表盘的「需关注」卡片"],
+        ["หน้าสต๊อก", "The stock page", "库存页"],
+        ["ไล่เปิดบิลทีละใบ", "Open bills one by one", "逐张打开单据"],
+        ["หน้าตั้งค่าสิทธิ์", "The permissions page", "权限设置页"],
+      ],
+      0,
+      ["การ์ดนี้รวมคนที่ไม่มียอดใน 7 วันล่าสุด ชื่อ Lark ที่ยังไม่จับคู่ และยอดที่ไม่ระบุพนักงาน", "It lists people with no sales in the last 7 days, unmapped Lark names and unattributed sales.", "列出近 7 天无销售者、未匹配 Lark 姓名和未指定金额。"],
+    ),
+    Q(
       ["เมื่อวานน้องเอกับน้องบีเข้ากะเดียวกัน น้องบีปิดการขายแต่ล็อกอินเครื่องของน้องเอ ยอดจะไปที่ใคร", "Yesterday A and B shared a shift; B closed a sale on A's logged-in till. Whose sales is it?", "昨天 A 和 B 同班，B 在 A 登录的收银机上成交，业绩算谁的？"],
       [
         ["แบ่งครึ่งอัตโนมัติ", "Split in half automatically", "自动各半"],

@@ -41,6 +41,7 @@ const MSG: [string, string][] = [
   ["count_not_found", "ไม่พบรอบนับ"],
   ["count_sn_unverified", "ยังตรวจ SN กับคลังกลางไม่ครบ — ลองกดส่งตรวจอีกครั้ง"],
   ["employee_access_revoked", "บัญชีพนักงานถูกระงับ"],
+  ["count_review_sn_locked", "สินค้า SN แก้ระหว่างรออนุมัติไม่ได้ — ให้หัวหน้าส่งกลับนับซ้ำ"],
 ];
 const friendly = (m: string) => { const hit = MSG.find(([k]) => m.includes(k)); return hit ? hit[1] + (m.includes(": ") && !hit[0].startsWith("count_wrong") ? ` (${m.split(": ").pop()})` : "") : m; };
 
@@ -60,6 +61,9 @@ export async function GET(req: NextRequest) {
       const branch = await sessionBranch(id);
       const ctx = await posContext(req, "inventory.count", branch);
       if (req.nextUrl.searchParams.get("ow") === "1") return reply(await owCentral(id, branch));
+      // ตัวช่วยนับแบบมีรายการให้ตรวจ (0162) — guide / trace / sn · Blind ระหว่างนับ = ไม่ส่งอะไรเลย
+      const sp = req.nextUrl.searchParams;
+      if (sp.get("guide") === "1" || sp.get("trace") || sp.get("sn")) return reply(await guideApi(id, branch, sp));
       const [s, lines] = await Promise.all([
         sb.from("pos_count_sessions").select("*").eq("id", id).single(),
         sb.from("pos_count_lines").select("*").eq("session_id", id).order("sku"),
@@ -84,7 +88,15 @@ export async function GET(req: NextRequest) {
         const pl = r ? (await sb.from("pos_count_plans").select("name,require_photo,count_kind").eq("id", r.plan_id).maybeSingle()).data : null;
         if (r) run = { ...r, plan_name: pl?.name ?? "", require_photo: !!pl?.require_photo, kind_allowed: pl?.count_kind ?? "choose" };
       }
-      return reply({ session: sess, lines: out, names, hidden: hide, me: ctx.actorId, run });
+      // หัวหน้าหน้าเต็ม: ชื่อสาขา + บาร์โค้ดของสินค้าในรอบ (ยิงบาร์โค้ดต่อเนื่อง → รู้ว่าเป็นสินค้าไหน)
+      const pidList = (lines.data ?? []).map((l) => l.product_id as string);
+      const [br, bc] = await Promise.all([
+        sb.from("branches").select("name,name_th,code").eq("id", branch).maybeSingle(),
+        pidList.length ? sb.from("product_barcodes").select("product_id,barcode").in("product_id", pidList).limit(20000) : Promise.resolve({ data: [] as { product_id: string; barcode: string }[] }),
+      ]);
+      const barcodes: Record<string, string> = {};
+      for (const x of bc.data ?? []) if (x.barcode) barcodes[String(x.barcode).trim().toUpperCase()] = x.product_id as string;
+      return reply({ session: sess, lines: out, names, hidden: hide, me: ctx.actorId, run, branch: br.data ? { name: br.data.name_th || br.data.name, code: br.data.code } : null, barcodes });
     }
     const branch = req.nextUrl.searchParams.get("branch_id") ?? "";
     if (!UUID.test(branch)) throw new PosError("ระบุสาขาไม่ถูกต้อง");
@@ -171,16 +183,69 @@ export async function POST(req: NextRequest) {
         const branch = await sessionBranch(String(b.id ?? ""));
         const ctx = await posContext(req, "inventory.count", branch);
         await requirePhotoEvidence(String(b.id));
+        // โหมดมีรายการให้ตรวจ: รายการที่ไม่ตรงต้องมีเหตุผล (Blind ไม่บังคับ — ผู้นับยังไม่เห็นยอด)
+        const need = await missingReasons(String(b.id), branch);
+        if (need.length) return reply({ error: `ต้องระบุเหตุผลของรายการที่ไม่ตรง ${need.length} รายการ (${need.slice(0, 5).map((x) => x.sku).join(", ")}${need.length > 5 ? " …" : ""})`, need_reason: need.map((x) => x.product_id) }, 409);
         await verifyOwSerials(String(b.id), branch);
-        return reply(await call("pos_count_submit", { p_actor: ctx.actorId, p_session: b.id }));
+        const res = await call("pos_count_submit", { p_actor: ctx.actorId, p_session: b.id });
+        // ส่งตรวจสำเร็จ → งาน "ตรวจอนุมัติผลนับ" + แจ้งเตือนหัวหน้า/ผู้จัดการสาขา (ล้มเหลวไม่ขวางการส่งตรวจ)
+        if ((res as { status?: string })?.status === "review") await sb.rpc("pos_count_review_task", { p_actor: ctx.actorId, p_session: b.id, p_open: true }).then(() => null, () => null);
+        return reply(res);
       }
       case "approve": {
         const ctx = await posContext(req, "inventory.count_approve", await sessionBranch(String(b.id ?? "")));
-        return reply(await call("pos_count_approve", { p_actor: ctx.actorId, p_session: b.id, p_note: typeof b.note === "string" ? b.note.slice(0, 500) : null }));
+        const res = await call("pos_count_approve", { p_actor: ctx.actorId, p_session: b.id, p_note: typeof b.note === "string" ? b.note.slice(0, 500) : null });
+        await sb.rpc("pos_count_review_task", { p_actor: ctx.actorId, p_session: b.id, p_open: false }).then(() => null, () => null);
+        return reply(res);
+      }
+      case "set_mode": {
+        // สลับโหมดการนับของรอบ (Blind ⇄ มีรายการให้ตรวจ) — เฉพาะผู้มีสิทธิ์อนุมัติผลนับ · เฉพาะรอบที่ยังนับอยู่ · บันทึกประวัติ
+        const branch = await sessionBranch(String(b.id ?? ""));
+        const ctx = await posContext(req, "inventory.count_approve", branch);
+        if (typeof b.blind !== "boolean") throw new PosError("ระบุโหมดการนับไม่ถูกต้อง");
+        const cur = (await sb.from("pos_count_sessions").select("status,blind,count_no").eq("id", b.id).single()).data;
+        if (!cur || !["counting", "recount"].includes(cur.status)) throw new PosError("เปลี่ยนโหมดได้เฉพาะรอบที่ยังนับอยู่", 409);
+        if (cur.blind === b.blind) return reply({ ok: true, blind: cur.blind });
+        const up = await sb.from("pos_count_sessions").update({ blind: b.blind }).eq("id", b.id).in("status", ["counting", "recount"]).select("id");
+        if (up.error || !up.data?.length) throw new PosError("เปลี่ยนโหมดไม่สำเร็จ — รีเฟรชหน้า", 409);
+        await sb.from("audit_logs").insert({ action: "stock_count", actor_id: ctx.actorId, branch_id: branch, ref_table: "pos_count_sessions", ref_id: b.id, ref_no: cur.count_no,
+          before_data: { blind: cur.blind }, after_data: { event: "set_mode", blind: b.blind, mode_label: b.blind ? "blind" : "guided" } });
+        return reply({ ok: true, blind: b.blind });
       }
       case "cancel": {
         const ctx = await posContext(req, "inventory.count", await sessionBranch(String(b.id ?? "")));
-        return reply(await call("pos_count_cancel", { p_actor: ctx.actorId, p_session: b.id, p_reason: String(b.reason ?? "").slice(0, 500) }));
+        const res = await call("pos_count_cancel", { p_actor: ctx.actorId, p_session: b.id, p_reason: String(b.reason ?? "").slice(0, 500) });
+        await sb.rpc("pos_count_review_task", { p_actor: ctx.actorId, p_session: b.id, p_open: false }).then(() => null, () => null);
+        return reply(res);
+      }
+      case "annotate": {
+        // เหตุผลผลต่าง + บันทึกการสแกนรายชิ้น (ส่งเป็นชุดทุกไม่กี่วินาที) — 0163
+        const ctx = await posContext(req, "inventory.count", await sessionBranch(String(b.id ?? "")));
+        if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 5000) throw new PosError("ไม่มีรายการที่จะบันทึก");
+        const lines = b.lines.map((raw: unknown) => {
+          const l = object(raw);
+          if (Array.isArray(l.extra) || Array.isArray(l.extra_remove)) return { extra: Array.isArray(l.extra) ? l.extra.slice(0, 500) : [], extra_remove: Array.isArray(l.extra_remove) ? l.extra_remove.filter((x: unknown) => typeof x === "string").slice(0, 500) : [] };
+          if (!UUID.test(l.product_id)) throw new PosError("รหัสสินค้าไม่ถูกต้อง");
+          const out: Record<string, unknown> = { product_id: l.product_id };
+          if ("reason" in l) out.reason = l.reason && typeof l.reason === "object" ? { code: String(l.reason.code ?? "other").slice(0, 30), text: String(l.reason.text ?? "").slice(0, 500) } : null;
+          if (Array.isArray(l.log_add)) out.log_add = l.log_add.slice(0, 2000).map((x: Record<string, unknown>) => ({ id: String(x?.id ?? "").slice(0, 40), t: String(x?.t ?? ""), code: String(x?.code ?? "").slice(0, 80), sn: x?.sn ? String(x.sn).slice(0, 80) : undefined, r: String(x?.r ?? "").slice(0, 10) }));
+          if (Array.isArray(l.log_remove)) out.log_remove = l.log_remove.filter((x: unknown) => typeof x === "string").slice(0, 2000);
+          return out;
+        });
+        const res = await call("pos_count_annotate", { p_actor: ctx.actorId, p_session: b.id, p_lines: lines });
+        // แก้เหตุผลหลังส่งตรวจ → แจ้งผู้อนุมัติว่ามีการแก้ (เปิดงานตรวจซ้ำ)
+        const st = (await sb.from("pos_count_sessions").select("status").eq("id", b.id).single()).data?.status;
+        if (st === "review") await sb.rpc("pos_count_review_task", { p_actor: ctx.actorId, p_session: b.id, p_open: true }).then(() => null, () => null);
+        return reply(res);
+      }
+      case "review_edit": {
+        // แก้ยอดนับระหว่างรออนุมัติ (0165) — สินค้าไม่มี SN · คงสถานะรออนุมัติ · แจ้งผู้อนุมัติ
+        const ctx = await posContext(req, "inventory.count", await sessionBranch(String(b.id ?? "")));
+        if (!Array.isArray(b.lines) || !b.lines.length || b.lines.length > 5000) throw new PosError("ไม่มีรายการที่จะบันทึก");
+        const lines = b.lines.map((raw: unknown) => { const l = object(raw); if (!UUID.test(l.product_id) || typeof l.qty !== "number" || !Number.isFinite(l.qty)) throw new PosError("ข้อมูลไม่ถูกต้อง"); return { product_id: l.product_id, qty: l.qty }; });
+        const res = await call("pos_count_review_edit", { p_actor: ctx.actorId, p_session: b.id, p_lines: lines });
+        await sb.rpc("pos_count_review_task", { p_actor: ctx.actorId, p_session: b.id, p_open: true }).then(() => null, () => null);
+        return reply(res);
       }
       default: throw new PosError("ไม่รู้จักคำสั่ง");
     }
@@ -226,6 +291,36 @@ async function verifyOwSerials(sessionId: string, branch: string) {
   }
 }
 
+// ── โหมดมีรายการให้ตรวจ: รายการที่ไม่ตรงกับ "ควรมี" ต้องมีเหตุผลก่อนส่งตรวจ (0163) ──
+//   สินค้า SN ในรอบนับแบบ SN เทียบชุด SN ที่สแกนกับ SN ที่ควรอยู่ในสาขาตอนนี้ · สินค้าอื่นเทียบจำนวนกับยอดระบบ ณ ตอนนับ (sys1/sys2)
+async function missingReasons(sessionId: string, branch: string): Promise<{ product_id: string; sku: string }[]> {
+  const sb = supabaseAdmin();
+  const sess = (await sb.from("pos_count_sessions").select("blind,status").eq("id", sessionId).single()).data;
+  if (!sess || sess.blind || !["counting", "recount"].includes(sess.status)) return [];
+  const round2 = sess.status === "recount";
+  const lines = (await sb.from("pos_count_lines").select("product_id,sku,track_serial,skipped,needs_recount,count1,count2,sys1,sys2,count1_sns,count2_sns,reason").eq("session_id", sessionId)).data ?? [];
+  const snPids = lines.filter((l) => l.track_serial && !l.skipped).map((l) => l.product_id as string);
+  const exp = new Map<string, Set<string>>();
+  for (let i = 0; i < snPids.length; i += 500) {
+    const r = await sb.from("serials").select("product_id,serial_no").eq("branch_id", branch).in("status", ["in_stock", "reserved"]).in("product_id", snPids.slice(i, i + 500)).limit(50000);
+    for (const x of r.data ?? []) { const k = x.product_id as string; if (!exp.has(k)) exp.set(k, new Set()); exp.get(k)!.add(String(x.serial_no).trim().toUpperCase()); }
+  }
+  const out: { product_id: string; sku: string }[] = [];
+  for (const l of lines) {
+    if (l.skipped || (round2 && !l.needs_recount) || l.reason) continue;
+    let off = false;
+    if (l.track_serial) {
+      const got = new Set(((round2 ? l.count2_sns : l.count1_sns) ?? []) as string[]), want = exp.get(l.product_id as string) ?? new Set<string>();
+      off = got.size !== want.size || [...got].some((x) => !want.has(x));
+    } else {
+      const c = round2 ? l.count2 : l.count1, sy = round2 ? l.sys2 : l.sys1;
+      off = c !== null && sy !== null && Number(c) !== Number(sy);
+    }
+    if (off) out.push({ product_id: l.product_id as string, sku: l.sku as string });
+  }
+  return out;
+}
+
 // ── ตารางนับที่กำหนดให้ถ่ายรูป (0144 require_photo): ต้องมีรูปหลักฐานอย่างน้อย 1 รูปก่อนส่งตรวจ ──
 async function requirePhotoEvidence(sessionId: string) {
   const sb = supabaseAdmin();
@@ -260,4 +355,62 @@ async function legacyApprove(req: NextRequest, b: Record<string, any>) {  // esl
   const { data, error } = await supabaseAdmin().rpc("pos_approve_count", { p_id: b.id, p_branch: b.branch_id, p_actor: ctx.actorId, p_lines: lines });
   if (error) throw new PosError(`อนุมัติรอบนับไม่สำเร็จ: ${error.message}`, 409);
   return reply(data);
+}
+
+// ── ตัวช่วยนับแบบมีรายการให้ตรวจ (guided · 0162) ──
+//   ?guide=1[&pids=a,b]  ยอดที่ควรมีตอนนี้ + ที่มาของตัวเลข + ความเคลื่อนไหวระหว่างนับ + รายการ SN ที่ควรเจอ (pos_count_guide)
+//   ?trace=<product_id>  รายการเคลื่อนไหวในสมุดสต๊อกตั้งแต่รอบนับที่อนุมัติล่าสุด (บิล/ใบโอน/ใบคืน) — สำหรับ "ที่มาของตัวเลข"
+//   ?sn=SN1,SN2          SN ที่สแกนแล้วไม่อยู่ในรายการ → ระบบคิดว่าอยู่ที่ไหน (สาขา/สถานะ/สินค้า/บิล) ตามข้อมูล POS
+//   Blind ระหว่างนับ/นับซ้ำ → { hidden: true } (ไม่ส่งยอดออกไปที่เครื่องเลย) · หลังส่งตรวจดูได้เพื่อตรวจทาน
+async function guideApi(id: string, branch: string, sp: URLSearchParams) {
+  const sb = supabaseAdmin();
+  const sess = (await sb.from("pos_count_sessions").select("blind,status,created_at").eq("id", id).single()).data;
+  if (!sess) throw new PosError("ไม่พบรอบนับ", 404);
+  if (sess.blind && (sess.status === "counting" || sess.status === "recount")) return { hidden: true };
+  const trace = sp.get("trace"), snq = sp.get("sn");
+  if (trace) {
+    if (!UUID.test(trace)) throw new PosError("รหัสสินค้าไม่ถูกต้อง");
+    const g = await sb.rpc("pos_count_guide", { p_session: id, p_products: [trace] });
+    if (g.error) throw new PosError("อ่านที่มาของตัวเลขไม่สำเร็จ — ตรวจ migration 0162", 503);
+    const line = ((g.data as { lines?: { anchor?: { at?: string } | null }[] })?.lines ?? [])[0];
+    let q = sb.from("stock_movements").select("id,type,qty_delta,qty_after,ref_table,ref_id,ref_no,employee_id,note,occurred_at")
+      .eq("branch_id", branch).eq("product_id", trace).order("occurred_at", { ascending: false }).limit(200);
+    if (line?.anchor?.at) q = q.gt("occurred_at", line.anchor.at);
+    const mv = await q;
+    if (mv.error) throw new PosError("อ่านสมุดสต๊อกไม่สำเร็จ", 503);
+    const emp = [...new Set((mv.data ?? []).map((m) => m.employee_id).filter(Boolean))] as string[];
+    const people = emp.length ? ((await sb.from("employees").select("id,first_name,last_name,nickname").in("id", emp)).data ?? []) : [];
+    const names = Object.fromEntries(people.map((e) => [e.id, e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ")]));
+    return { line, moves: mv.data ?? [], names, truncated: (mv.data ?? []).length >= 200 };
+  }
+  if (snq) {
+    const raw = [...new Set(snq.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 50).map((x) => x.slice(0, 80));
+    if (!raw.length) return { serials: [] };
+    const vals = [...new Set(raw.flatMap((x) => [x, x.toUpperCase()]))];
+    const list = `(${vals.map((v) => `"${v.replace(/["\\]/g, "")}"`).join(",")})`;
+    const r = await sb.from("serials").select("serial_no,imei,status,branch_id,product_id,sold_order_id,sold_at,updated_at").or(`serial_no.in.${list},imei.in.${list}`).limit(200);
+    if (r.error) throw new PosError("ค้นหา SN ไม่สำเร็จ", 503);
+    const rows = r.data ?? [];
+    const [pr, br, od] = await Promise.all([
+      rows.length ? sb.from("products").select("id,sku,name_th").in("id", [...new Set(rows.map((x) => x.product_id))]) : Promise.resolve({ data: [] as { id: string; sku: string; name_th: string }[] }),
+      rows.some((x) => x.branch_id) ? sb.from("branches").select("id,name,code").in("id", [...new Set(rows.map((x) => x.branch_id).filter(Boolean))] as string[]) : Promise.resolve({ data: [] as { id: string; name: string; code: string }[] }),
+      rows.some((x) => x.sold_order_id) ? sb.from("orders").select("id,order_no").in("id", [...new Set(rows.map((x) => x.sold_order_id).filter(Boolean))] as string[]) : Promise.resolve({ data: [] as { id: string; order_no: string }[] }),
+    ]);
+    const P = new Map((pr.data ?? []).map((p) => [p.id, p])), B = new Map((br.data ?? []).map((x) => [x.id, x])), O = new Map((od.data ?? []).map((x) => [x.id, x.order_no]));
+    const key = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
+    return {
+      serials: raw.map((q) => {
+        const hits = rows.filter((x) => key(x.serial_no) === key(q) || key(x.imei) === key(q));
+        return { sn: key(q), found: hits.length > 0, hits: hits.map((x) => ({
+          status: x.status, branch_id: x.branch_id, branch: x.branch_id ? B.get(x.branch_id)?.name ?? null : null, here: x.branch_id === branch,
+          product_id: x.product_id, sku: P.get(x.product_id)?.sku ?? null, product: P.get(x.product_id)?.name_th ?? null,
+          order_no: x.sold_order_id ? O.get(x.sold_order_id) ?? null : null, at: x.sold_at ?? x.updated_at,
+        })) };
+      }),
+    };
+  }
+  const pids = (sp.get("pids") ?? "").split(",").filter((x) => UUID.test(x)).slice(0, 5000);
+  const g = await sb.rpc("pos_count_guide", { p_session: id, p_products: pids.length ? pids : null });
+  if (g.error) throw new PosError("อ่านยอดที่ควรมีไม่สำเร็จ — ตรวจ migration 0162", 503);
+  return g.data;
 }

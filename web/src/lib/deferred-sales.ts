@@ -14,4 +14,7 @@ export async function deferredList(branchId:string,history=false):Promise<{items
  return {items:[...items.values()],truncated:true};
 }
 export function paidTotal(d:DeferredSale){return Math.round(d.payments.reduce((s,p)=>s+Number(p.amount),0)*100)/100}
-export const issueLabels=():Record<string,string>=>({inactive:tr('ยังไม่เปิดขาย','Not active for sale','未上架'),sn_missing:tr('SN ไม่ครบ','SN incomplete','SN 不全'),sn_policy_unknown:tr('ยังไม่ยืนยัน SN','SN not confirmed','SN 未确认'),price_override:tr('ราคาต่างจากราคากลาง','Price differs from list','价格与标准价不同'),master_data:tr('ข้อมูลสินค้าไม่ครบ','Product data incomplete','商品资料不全'),stock_uninitialized:tr('ยังไม่ตั้งยอดสาขา','Branch stock not set','门店库存未设置'),stock_short:tr('ยอดในระบบไม่พอ','Insufficient system stock','系统库存不足'),bundle:tr('รอ BOM','Awaiting BOM','等待 BOM')});
+export const issueLabels=():Record<string,string>=>({inactive:tr('ยังไม่เปิดขาย','Not active for sale','未上架'),sn_missing:tr('SN ไม่ครบ','SN incomplete','SN 不全'),sn_policy_unknown:tr('ยังไม่ยืนยัน SN','SN not confirmed','SN 未确认'),price_override:tr('ราคาต่างจากราคากลาง','Price differs from list','价格与标准价不同'),master_data:tr('ข้อมูลสินค้าไม่ครบ','Product data incomplete','商品资料不全'),stock_uninitialized:tr('ยังไม่ตั้งยอดสาขา','Branch stock not set','门店库存未设置'),stock_short:tr('ยอดในระบบไม่พอ','Insufficient system stock','系统库存不足'),bundle:tr('รอ BOM','Awaiting BOM','等待 BOM'),sku_pending:tr('ยังไม่มี SKU ในระบบ','No SKU in system yet','系统中尚无 SKU')});
+/** บรรทัดสินค้าที่ยังไม่มี SKU ในระบบ (0161) — ยังไม่ผูก = product_id ว่าง */
+export const isPendingItem=(i:any)=>!!i?.pending_sku&&!i?.product_id;
+export const hasPendingSku=(d:{draft:any})=>(d.draft?.items??[]).some(isPendingItem);

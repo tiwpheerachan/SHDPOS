@@ -218,6 +218,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
             {t.source_kind === "deferred_sale" ? <span className="px-1.5 py-0.5 rounded-md bg-warn/10 text-warn">{L("บิลรอปิด", "Pending bill", "待结单据")}</span> : null}
             {t.source_kind === "ow_sale" ? <span className="px-1.5 py-0.5 rounded-md bg-danger/10 text-danger">{L("บิล → JST", "Bill → JST", "单据 → JST")}</span> : null}
             {t.source_kind === "ow_transfer" ? <span className="px-1.5 py-0.5 rounded-md bg-danger/10 text-danger">{L("ใบโอน ↔ JST", "Transfer ↔ JST", "调拨单 ↔ JST")}</span> : null}
+            {t.source_kind === "count_review" ? <span className="px-1.5 py-0.5 rounded-md bg-brand/10 text-brand">{L("ตรวจผลนับ", "Count review", "盘点审核")}</span> : null}
           </div>
         </button>
         {!compact ? (
@@ -286,7 +287,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
 
       {/* แถบเตือนรอบนับวันนี้ (ทุกแท็บ ยกเว้นแท็บรอบนับเอง) */}
       {view !== "counts" && countNow?.n ? (
-        <button data-guide="count-run-alert" onClick={() => setView("counts")}
+        <button data-guide="count-run-alert" onClick={() => (admin ? setView("counts") : router.push("/pos/count"))}
           className={`w-full text-left rounded-2xl border px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] transition hover:-translate-y-0.5 ${countNow.late ? "border-danger/35 bg-danger/5" : "border-brand/30 bg-brand/5"}`}>
           <ClipboardCheck size={16} className={countNow.late ? "text-danger shrink-0" : "text-brand shrink-0"} />
           <span className="flex-1 min-w-0">
@@ -301,7 +302,17 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
       ) : view === "counts" ? (
-        admin ? <CountPlansAdmin /> : <CountRunsBoard branchId={session.branchId ?? null} />
+        admin ? <CountPlansAdmin /> : (
+          <div className="space-y-3">
+            {/* หน้านับสต๊อกหลักของพนักงานคือ /pos/count (รอบตามตาราง + เปิดรอบเอง + ประวัติ อยู่หน้าเดียว) — ที่นี่ยังใช้ได้เพื่อไม่ให้ลิงก์เดิมพัง */}
+            <a href="/pos/count" className="flex items-center gap-2 rounded-2xl border border-brand/30 bg-brand/5 px-4 py-2.5 text-[12.5px] hover:bg-brand/10">
+              <ClipboardCheck size={16} className="text-brand shrink-0" />
+              <span className="flex-1 min-w-0">{L("นับสต๊อกทั้งหมดย้ายไปอยู่ที่แท็บ “นับสต๊อก” แล้ว — มีรอบตามตาราง เปิดรอบเอง และยอดที่ควรมีให้ตรวจ", "All stock counting now lives in the “Stock count” tab — scheduled rounds, ad-hoc counts and a guided checklist", "盘点已统一到“盘点”页 — 含排程、自行开盘与引导清单")}</span>
+              <span className="text-brand shrink-0 flex items-center gap-0.5">{L("ไปหน้านับสต๊อก", "Open", "前往")} <ArrowUpRight size={13} /></span>
+            </a>
+            <CountRunsBoard branchId={session.branchId ?? null} />
+          </div>
+        )
       ) : (
         <>
           {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-xl p-3">{error}</p> : null}

@@ -26,6 +26,8 @@ import { CountDayPanel } from "./count-day-panel";
 import { CountRunDetail } from "./count-run-detail";
 import { bdate, fromLocal, GlassTabs, gridOf, hasDiff, hm, isSubmitted, kindTag, pctOf, toLocal, useCountDeepLink, useCountText, type Lx } from "./count-shared";
 import { useDuration } from "./count-runs-board";
+import { CountReviewQueue } from "./count-review";
+import { CountDaysTable } from "./count-days";
 
 type Data = { today: string; from: string; to: string; can: { plan: boolean; approve: boolean }; plans: Plan[]; runs: CountRun[]; meta: Meta };
 type HistEv = { at: string; by_name?: string; event: string; from?: unknown; to?: unknown; note?: string | null; minutes?: number; kind?: string; session?: string };
@@ -36,10 +38,10 @@ export function CountPlansAdmin() {
   const toast = useToast();
   const dur = useDuration();
   const sp = useSearchParams();
-  const [sub, setSubState] = useState<"calendar" | "plans">(() => (sp.get("sub") === "plans" ? "plans" : "calendar"));
-  const setSub = (v: "calendar" | "plans") => {
+  const [sub, setSubState] = useState<"calendar" | "plans" | "review" | "days">(() => (sp.get("sub") === "plans" ? "plans" : sp.get("sub") === "review" ? "review" : sp.get("sub") === "days" ? "days" : "calendar"));
+  const setSub = (v: "calendar" | "plans" | "review" | "days") => {
     setSubState(v);
-    try { const u = new URL(window.location.href); u.searchParams.set("view", "counts"); if (v === "plans") u.searchParams.set("sub", "plans"); else u.searchParams.delete("sub"); window.history.replaceState(window.history.state, "", u.toString()); } catch { /* ไม่สำคัญ */ }
+    try { const u = new URL(window.location.href); u.searchParams.set("view", "counts"); if (v !== "calendar") u.searchParams.set("sub", v); else u.searchParams.delete("sub"); window.history.replaceState(window.history.state, "", u.toString()); } catch { /* ไม่สำคัญ */ }
   };
   const [month, setMonth] = useState(() => bkkToday().slice(0, 7));
   const [mode, setMode] = useState<"calendar" | "list">("calendar");
@@ -58,6 +60,9 @@ export function CountPlansAdmin() {
   const [cancel, setCancel] = useState<{ run: CountRun; reason: string } | null>(null);
   const [hist, setHist] = useState<CountRun | null>(null);
   const [delPlan, setDelPlan] = useState<Plan | null>(null);
+  const [reviewN, setReviewN] = useState(0);
+  // จำนวนรอบที่รออนุมัติ (ป้ายบนแท็บ) — อ่านเบา ๆ ครั้งเดียว
+  useEffect(() => { void fetch("/api/admin/count-review", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.rows) setReviewN(j.rows.filter((x: { status: string }) => x.status === "review").length); }).catch(() => null); }, []);
 
   const grid = useMemo(() => gridOf(month), [month]);
   useCountDeepLink({ api: API, day, setDay, run: detail, setRun: setDetail, setMonth });
@@ -176,13 +181,15 @@ export function CountPlansAdmin() {
       <div className="flex flex-wrap items-center gap-2">
         <GlassTabs value={sub} onChange={setSub} items={[
           { key: "calendar", icon: <CalendarDays size={15} />, label: L("รอบนับ (ปฏิทิน)", "Rounds (calendar)", "轮次（日历）"), badge: todayN || null },
+          { key: "days", icon: <List size={15} />, label: L("รายวัน", "Daily", "每日") },
+          { key: "review", icon: <CheckCircle2 size={15} />, label: L("รออนุมัติการนับ", "Counts to approve", "待审批盘点"), badge: reviewN || null },
           { key: "plans", icon: <Settings2 size={15} />, label: L("ตารางนับ (ตั้งค่า)", "Schedules (settings)", "盘点计划（设置）"), badge: plans.length },
         ]} />
         <span className="ml-auto" />
         {canPlan ? <Button data-guide="count-plan-add" variant="primary" size="sm" onClick={openNew}><Plus size={15} />{L("ตั้งตารางนับ", "New schedule", "新建计划")}</Button> : null}
       </div>
 
-      {sub === "calendar" ? (
+      {sub === "review" ? <CountReviewQueue onCount={setReviewN} /> : sub === "days" ? <CountDaysTable mode="admin" branchId={null} branches={(data.meta.branches ?? []).map((b) => ({ id: b.id, name: b.name }))} /> : sub === "calendar" ? (
         !plans.length ? (
           <EmptyState icon={<CalendarClock size={26} />} title={L("ยังไม่มีตารางนับ", "No count schedules yet", "暂无盘点计划")} body={L("กด “ตั้งตารางนับ” เพื่อกำหนดวันที่สาขาต้องนับสต๊อก แล้วปฏิทินจะแสดงทุกรอบ", "Click New schedule to set when branches must count; the calendar then shows every round.", "点击 新建计划 设定盘点日，日历将显示所有轮次")} />
         ) : (

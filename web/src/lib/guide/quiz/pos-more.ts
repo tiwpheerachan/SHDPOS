@@ -1193,4 +1193,40 @@ export const BANK: QuizBank = {
       explain: ["ล้างแล้วบิลที่ยังไม่ซิงก์และใบเสนอราคาในเครื่องจะหาย ระบบจึงล็อกปุ่มยืนยันเมื่อยังมีบิลรอซิงก์", "Clearing loses unsynced bills and local quotations, which is why confirm is locked while bills are pending.", "清除会丢失未同步单据和本机报价单，因此有待同步单据时确认按钮会被锁定。"],
     },
   ],
+  // ── ขายสินค้าที่ยังไม่มีในระบบ (รอผูก SKU) ──
+  "posx-pending-sku": [
+    {
+      q: ["สแกนแล้วขึ้นว่าไม่พบสินค้า แต่ของมาถึงร้านแล้วและลูกค้าจะซื้อ ควรทำอย่างไร", "A scan says “not found”, but the goods are here and the customer wants them. What do you do?", "扫描显示“未找到”，但商品已到店且顾客要买，应怎么做？"],
+      choices: [
+        ["ปฏิเสธการขายจนกว่าจะรับเข้าคลัง", "Refuse the sale until it's received", "在入库前拒绝销售"],
+        ["กด “เพิ่มสินค้าที่ยังไม่มีในระบบ” กรอกชื่อ ราคา จำนวน แล้วชำระผ่านขายก่อน", "Use “Add an item not yet in the system”, enter name, price, qty and pay via Sell now", "点“添加系统中尚无的商品”，填写名称、价格、数量，经“先售”收款"],
+        ["ขายเป็นสินค้าอื่นที่ราคาใกล้เคียง", "Ring it up as a different product with a similar price", "用价格相近的其他商品代替"],
+        ["จดใส่กระดาษแล้วไม่ต้องบันทึก", "Write it on paper and skip the system", "记在纸上不录系统"],
+      ],
+      answer: 1,
+      explain: ["ใช้ “สินค้าที่ยังไม่มีในระบบ” — รับเงินและพิมพ์ใบรับเงินได้ทันที หลังบ้านผูก SKU จริงทีหลัง ห้ามขายเป็นสินค้าอื่นเพราะสต๊อกและ SN จะผิด", "Use “item not yet in the system” — payment and receipt now, the back office maps the real SKU later. Never ring it up as another product: stock and SN would be wrong.", "使用“系统中尚无的商品”— 立即收款并打印收据，后台稍后绑定真实 SKU。切勿用其他商品代替，否则库存与 SN 会出错。"],
+    },
+    {
+      q: ["บิลที่มีสินค้ารอผูก SKU จะตัดสต๊อกและส่งเข้า JST เมื่อไร", "When does a bill with pending-SKU items deduct stock and go to JST?", "含待绑定 SKU 商品的单据何时扣库存并发送 JST？"],
+      choices: [
+        ["ทันทีที่รับเงิน", "As soon as payment is taken", "收款后立即"],
+        ["ตอนพิมพ์ใบรับเงิน", "When the receipt prints", "打印收据时"],
+        ["หลังหลังบ้านผูก SKU ครบทุกบรรทัดแล้วกดปิดบิลจริง", "After the back office maps every line and the real bill is closed", "后台绑定全部行并正式结单之后"],
+        ["ไม่ส่งเลย", "Never", "从不发送"],
+      ],
+      answer: 2,
+      explain: ["ระหว่างรอผูก ยังไม่เป็นบิลขาย จึงยังไม่ตัดสต๊อก ไม่ส่ง JST/คลังกลาง ไม่ให้แต้ม · ปิดบิลจริงแล้วจึงทำทั้งหมดพร้อมกัน", "While pending it isn't a sales bill yet, so no stock deduction, no JST/central warehouse posting and no points; all of that happens when the real bill closes.", "待绑定期间尚非销售单，因此不扣库存、不发送 JST/中央仓、不给积分；正式结单时一并处理。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนขายสินค้าที่ยังไม่มีในระบบให้ถูก", "Put the steps for selling an item not in the system in order", "将销售系统中尚无商品的步骤排序"],
+      items: [
+        ["หน้าร้านกรอกชื่อ ราคา จำนวน แบรนด์ บาร์โค้ด/SN รูป", "Store enters name, price, qty, brand, barcode/SN, photo", "门店填写名称、价格、数量、品牌、条码/SN、照片"],
+        ["ชำระผ่านขายก่อน แล้วพิมพ์ใบรับเงินให้ลูกค้า", "Pay via Sell now and print the customer's receipt", "经“先售”收款并给顾客打印收据"],
+        ["หลังบ้านผูก SKU ที่ “สินค้ารอผูก SKU”", "Back office maps the SKU in “Pending SKU items”", "后台在“待绑定 SKU 商品”绑定 SKU"],
+        ["ตรวจ SN แล้วกด “ตรวจและปิดบิล”", "Check SN and press “Verify & close bill”", "核对 SN 后点“核对并结单”"],
+      ],
+      explain: ["กรอกข้อมูล → รับเงิน+ใบรับเงิน → หลังบ้านผูก SKU → ปิดบิลจริง (ตัดสต๊อก/ส่ง JST)", "Enter details → payment + receipt → back office maps SKU → close the real bill (stock/JST).", "填写信息 → 收款+收据 → 后台绑定 SKU → 正式结单（扣库存/发 JST）。"],
+    },
+  ],
 };

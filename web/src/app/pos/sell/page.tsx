@@ -8,8 +8,9 @@ import {
   UserRound, AlertTriangle, PackageX, Tag, UserPlus, Phone, ChevronRight, X, Star, Wallet, Ticket, Gift, Package, Maximize2, Minimize2, Store, Sparkles, CheckCircle2,
   Loader2,
   Car, RefreshCw,
-  RefreshCcw,
+  RefreshCcw, PackagePlus,
 } from "lucide-react";
+import { PendingItemModal, PENDING_APPROVAL_OVER, type PendingItemInput } from "@/components/pos/pending-item-modal";
 import { FilmJobModal, loadPosFilmConfig } from "@/components/pos/film-job-modal";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -82,6 +83,9 @@ export default function SellPage() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const [deferredMode,setDeferredMode]=useState(false);
+  // สินค้าที่ยังไม่มี SKU ในระบบ (0161): ฟอร์มเพิ่ม + รายการที่รอหัวหน้าอนุมัติก่อนใส่ตะกร้า
+  const [pendingOpen,setPendingOpen]=useState(false),[pendingText,setPendingText]=useState("");
+  const pendingAdd=useRef<PendingItemInput|null>(null);
   const [deferredOpen,setDeferredOpen]=useState(false);
   const [filmOpen, setFilmOpen] = useState(false);
   const [filmRollIds, setFilmRollIds] = useState<Set<string>>(new Set());
@@ -252,8 +256,11 @@ export default function SellPage() {
   }, [branchId, session.channel,cart.customerId,giftReload]);
 
   // ประเมินตะกร้า → เติม/ปรับของแถมอัตโนมัติ (บรรทัดของแถม = gift_source 'campaign')
+  const hasPendingSku = cart.lines.some((l) => !!l.pending_sku);
   useEffect(() => {
     if(deferredMode)return;
+    // มีสินค้ารอผูก SKU → บิลนี้ปิดผ่าน "ขายก่อน" ซึ่งยังไม่รองรับของแถม → ถอดของแถมแคมเปญออก
+    if (hasPendingSku) { if (cart.lines.some((l) => l.gift_source === "campaign")) cart.setCampaignGifts([]); if (giftSlots.length) setGiftSlots([]); return; }
     if (!giftCampaigns.length) {
       if (cart.lines.some((l) => l.gift_source === "campaign")) cart.setCampaignGifts([]);
       if (giftWarns.length) setGiftWarns([]);
@@ -272,7 +279,7 @@ export default function SellPage() {
     if (giftSig(gifts) !== giftSig(cart.lines)) cart.setCampaignGifts(gifts);
     setGiftWarns((prev) => (prev.join("|") === warnings.join("|") ? prev : warnings));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.lines, giftCampaigns, productBySku, stock,deferredMode,giftChoice]);
+  }, [cart.lines, giftCampaigns, productBySku, stock,deferredMode,giftChoice,hasPendingSku]);
 
   useEffect(()=>{
     const refresh=()=>void listProducts().then(setProducts);
@@ -501,7 +508,13 @@ export default function SellPage() {
   }, [lastOrder?.client_uuid, lastOrder?.customer_id]);
 
   async function beginCheckout(skipPromoCheck = false) {
-    if(deferredMode){
+    // มีสินค้าที่ยังไม่มี SKU ในระบบ → ปิดการขายแบบ "ขายก่อน · รอปิดบิล" (รับเงิน+พิมพ์ใบรับเงินได้ · หลังบ้านผูก SKU แล้วปิดบิลจริง)
+    if(hasPendingSku){
+      if(!isLiveMode()||(typeof navigator!=="undefined"&&!navigator.onLine)){toast.push({tone:"warn",title:L("สินค้าที่ยังไม่มีในระบบต้องบันทึกตอนออนไลน์","Items not in the system must be saved online","系统中尚无的商品须在线保存"),body:L("กด “พักบิล” (F4) เก็บไว้ในเครื่องก่อน แล้วเรียกบิลกลับมาชำระเมื่อออนไลน์","Press “Hold” (F4) to park it on this device, then resume and pay when online","请按“挂单”(F4) 暂存在本机，联网后再取回结账")});return;}
+      if(cart.couponCode||cart.redeemPoints>0||cart.lines.some(l=>l.is_gift)){toast.push({tone:"warn",title:L("บิลที่มีสินค้ารอผูก SKU ยังใช้คูปอง แต้ม หรือของแถมไม่ได้","Bills with pending-SKU items can't use coupons, points or gifts","含待绑定 SKU 商品的单据暂不支持优惠券、积分或赠品"),body:L("ถอดคูปอง/แต้ม/ของแถมออกก่อน หรือแยกบิล","Remove the coupon/points/gift or split the bill","请先移除优惠券/积分/赠品，或拆单")});return;}
+      if(exchangeCtx){toast.push({tone:"warn",title:L("การเปลี่ยนสินค้าใช้กับสินค้าที่ยังไม่มีในระบบไม่ได้","Exchanges can't include items not in the system","换货不支持系统中尚无的商品")});return;}
+    }
+    if(deferredMode||hasPendingSku){
       if(!isLiveMode()){toast.push({tone:"warn",title:L("โหมดขายก่อนต้องบันทึกบนเซิร์ฟเวอร์จริง", "Sell-now mode must be saved on the live server", "先售模式必须保存在正式服务器")});return;}
       if(checkoutId.current||localStorage.getItem(`shdpos.checkout:${employee?.id}:${branchId}`)){toast.push({tone:"warn",title:L("มี Checkout เดิมค้างอยู่", "A previous checkout is pending", "存在未完成的结账"),body:L("กรุณาตรวจหรือยกเลิกการจองเดิมในศูนย์ตรวจสอบก่อน เพื่อไม่ให้รับเงินซ้ำ", "Review or release the previous reservation in Checkout recovery first, to avoid double charging", "请先在核查中心检查或取消原预留，以免重复收款")});return;}
       if(cart.lines.some(l=>l.film_job_id)){toast.push({tone:"warn",title:L("งานติดฟิล์มยังใช้กับ \"ขายก่อน\" ไม่ได้","Film jobs can't use deferred sale","贴膜工单暂不支持先卖"),body:L("ปิด “ขายก่อน” แล้วชำระตามปกติ","Turn off “Sell now” and pay normally","请关闭“先卖”后正常收款")});return;}
@@ -622,6 +635,34 @@ export default function SellPage() {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart.lines, totals, employee, branchId, checkoutPreparing, busy, giftLoadError,deferredMode]);
+
+  // ------------------------------------------------------------------
+  // สินค้าที่ยังไม่มี SKU ในระบบ (0161)
+  // ------------------------------------------------------------------
+  function openPending(text = "") {
+    if (!can(employee, "sale.pending_item") && !needsApproval(employee, "sale.pending_item")) {
+      toast.push({ tone: "danger", title: L("ไม่มีสิทธิ์ขายสินค้าที่ยังไม่มีในระบบ", "No permission to sell items not in the system", "无权销售系统中尚无的商品"), body: L("ให้หัวหน้าเปิดสิทธิ์ “ขายสินค้าที่ยังไม่มี SKU ในระบบ”", "Ask a supervisor to grant “Sell items not yet in the system”", "请主管开通“销售系统中尚无 SKU 的商品”权限") });
+      return;
+    }
+    setPendingText(text); setPendingOpen(true);
+  }
+  function putPending(input: PendingItemInput, approvedBy?: string) {
+    cart.addCustomLine({ name: input.name, unit_price: input.unit_price, qty: input.qty, kind: "goods", sku: "PENDING", pending_sku: { ...input.pending, approved_by: approvedBy ?? null } });
+    setPendingOpen(false); setQuery("");
+    toast.push({ tone: "warn", title: L("เพิ่มสินค้าที่ยังไม่มี SKU ในระบบแล้ว", "Added item with no SKU yet", "已添加尚无 SKU 的商品"), body: L("บิลนี้จะปิดแบบ “ขายก่อน · รอปิดบิล” — รับเงิน/พิมพ์ใบรับเงินได้ หลังบ้านผูก SKU ทีหลัง", "This bill closes as “Sell now · close later” — take payment/print a receipt now; the back office maps the SKU later", "此单将以“先售 · 待结单”方式处理 — 可收款/打印收据，后台稍后绑定 SKU") });
+  }
+  function addPending(input: PendingItemInput) {
+    const rank: Record<string, number> = { staff: 0, auditor: 0, supervisor: 1, manager: 2, brand_admin: 3, hq: 4, owner: 5 };
+    const big = input.unit_price * input.qty > PENDING_APPROVAL_OVER && (rank[employee?.role ?? "staff"] ?? 0) < 1;
+    if (needsApproval(employee, "sale.pending_item") || big) {
+      pendingAdd.current = input;
+      setApprovalReq({ kind: "pending_item", minRole: "supervisor", branchId: branchId!, requestedBy: employee!.id, amount: round2(input.unit_price * input.qty),
+        reason: L(`ขายสินค้าที่ยังไม่มีในระบบ: ${input.name}`, `Sell item not in system: ${input.name}`, `销售系统中尚无的商品：${input.name}`), payload: { name: input.name, qty: input.qty, unit_price: input.unit_price } });
+      setPendingOpen(false);
+      return;
+    }
+    putPending(input);
+  }
 
   // ------------------------------------------------------------------
   // ส่วนลด
@@ -1027,6 +1068,9 @@ export default function SellPage() {
               <span className="hidden xl:inline text-[10.5px] font-medium px-1.5 py-0.5 rounded-md bg-white/20">Essential · Pro · Ultra</span>
             </button>
           ) : null}
+          <Button data-guide="pos-pending-open" variant="ghost" onClick={() => openPending(query.trim())} title={L("เพิ่มสินค้าที่ยังไม่มีในระบบ", "Add an item not yet in the system", "添加系统中尚无的商品")} aria-label={L("เพิ่มสินค้าที่ยังไม่มีในระบบ", "Add an item not yet in the system", "添加系统中尚无的商品")}>
+            <PackagePlus size={16} />
+          </Button>
           <Button data-guide="pos-hold-list" variant="ghost" onClick={() => setHoldOpen(true)} title={t.pos.holdList}>
             <PauseCircle size={16} />
             {holds.length ? <span className="tnum text-xs">{holds.length}</span> : null}
@@ -1116,7 +1160,16 @@ export default function SellPage() {
               })}
             </div>
           ) : (
-            <EmptyState icon={<Barcode size={28} />} title={t.common.empty} body={t.pos.scanOrSearch} />
+            <div>
+              <EmptyState icon={<Barcode size={28} />} title={query.trim() ? L(`ไม่พบ “${query.trim()}” ในระบบ`, `“${query.trim()}” not found`, `未找到“${query.trim()}”`) : t.common.empty} body={t.pos.scanOrSearch} />
+              {query.trim() ? (
+                <div className="flex justify-center -mt-2">
+                  <Button data-guide="pos-pending-cta" size="sm" variant="soft" onClick={() => openPending(query.trim())}>
+                    <PackagePlus size={14} />{L("ขายเป็นสินค้าที่ยังไม่มีในระบบ", "Sell as an item not yet in the system", "作为系统中尚无的商品销售")}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           )}
         </div>
       </section>
@@ -1306,15 +1359,16 @@ export default function SellPage() {
                   <li key={l.lineId} className="px-4 py-3">
                     <div className="flex items-start gap-2">
                       <div className="w-11 h-11 rounded-lg border border-line bg-surface2 grid place-items-center overflow-hidden shrink-0">
-                        {isFilm ? <Car size={17} className="text-brand" /> : l.image_url || l.sku ? <SkuImage sku={l.sku} src={l.image_url} iconSize={16} className="w-full h-full" /> : <Package size={16} className="text-muted/50" />}
+                        {l.pending_sku?.photo_data ? <img src={l.pending_sku.photo_data} alt="" className="w-full h-full object-cover" /> : l.pending_sku ? <PackagePlus size={17} className="text-warn" /> : isFilm ? <Car size={17} className="text-brand" /> : l.image_url || l.sku ? <SkuImage sku={l.sku} src={l.image_url} iconSize={16} className="w-full h-full" /> : <Package size={16} className="text-muted/50" />}
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium leading-snug line-clamp-2">
                           <span translate="no">{l.name}</span>
                           {isFilm && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand/12 text-brand align-middle">{L("งานติดฟิล์ม", "Film job", "贴膜")}</span>}
+                          {l.pending_sku && <span data-guide="pos-pending-badge" className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-warn/15 text-warn align-middle">{L("ยังไม่มี SKU ในระบบ", "No SKU in system yet", "系统中尚无 SKU")}</span>}
                           {l.is_gift && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-ink text-surface align-middle inline-flex items-center gap-0.5"><Gift size={9} />{l.gift_source === "campaign" ? L("ของแถมแคมเปญ", "Campaign gift", "活动赠品") : L("ของแถม", "Gift", "赠品")}</span>}
                         </p>
-                        <p className="text-[10px] font-mono text-muted mt-0.5" translate="no">{l.sku}</p>
+                        <p className="text-[10px] font-mono text-muted mt-0.5" translate="no">{l.pending_sku ? [l.pending_sku.brand_name, l.pending_sku.barcode, l.pending_sku.serials?.length ? `SN ${l.pending_sku.serials.join(", ")}` : null].filter(Boolean).join(" · ") || L("รอหลังบ้านผูก SKU", "Awaiting SKU mapping", "等待绑定 SKU") : l.sku}</p>
                         {(() => { const slot = isCampaignGift ? giftSlots.find((x) => x.key === l.gift_slot) : null; if (!slot || slot.options.length < 2) return null;
                           return (
                             <label className="mt-1 flex items-center gap-1 text-[11px] text-muted">
@@ -1354,7 +1408,7 @@ export default function SellPage() {
                       )}
 
                       {/* ของแถม: สลับเป็น/ออก (เฉพาะของแถมที่พนักงานทำเอง ไม่ใช่ของแคมเปญ) */}
-                      {!isCampaignGift && !isFilm && (
+                      {!isCampaignGift && !isFilm && !l.pending_sku && (
                         <button
                           data-guide="pos-line-gift"
                           onClick={() => cart.toggleGift(l.lineId)}
@@ -1528,6 +1582,9 @@ export default function SellPage() {
       </aside>
 
       {/* ================= Modals ================= */}
+      <PendingItemModal open={pendingOpen} onClose={() => setPendingOpen(false)} initial={{ text: pendingText }}
+        brands={(() => { const ids = [...new Set([branch?.brand_id, ...(branchBrandIds ?? []), ...branchBrandList.map((b) => b.id)].filter((x): x is string => !!x))]; return ids.map((id) => ({ id, name: brandNames.get(id) ?? "—" })).filter((b) => b.name !== "—"); })()}
+        defaultBrandId={branch?.brand_id ?? null} onAdd={addPending} />
       <DeferredSaleModal key={branchId} open={deferredOpen} onClose={()=>setDeferredOpen(false)} lines={cart.lines} discountTotal={totals.discountTotal} customer={{id:cart.customerId,name:cart.customerName,phone:cart.customerPhone}} channel={session.channel} couponCode={cart.couponCode} redeemPoints={cart.redeemPoints} salespersonId={cart.defaultSalespersonId??employee?.id??null} onRegistered={()=>{
         if(useSession.getState().branchId===branchId&&JSON.stringify(useCart.getState().lines)===JSON.stringify(cart.lines)){cart.clear();setDeferredMode(false);}
         void refreshBranchSnapshot().then(reloadStock).catch(()=>toast.push({tone:"warn",title:L("บันทึกรายการแล้ว แต่ยังโหลดสต๊อกล่าสุดไม่ได้", "Saved, but could not reload latest stock", "已保存，但无法加载最新库存")}));
@@ -1655,8 +1712,9 @@ export default function SellPage() {
 
       <ApprovalModal
         request={approvalReq}
-        onClose={() => setApprovalReq(null)}
+        onClose={() => { setApprovalReq(null); pendingAdd.current = null; }}
         onApproved={(approver) => {
+          if (pendingAdd.current) { const pi = pendingAdd.current; pendingAdd.current = null; putPending(pi, approver.id); return; }
           const pd = pendingDiscount.current;
           if (!pd) return;
           if (pd.lineId) cart.setLineDiscount(pd.lineId, pd.percent, pd.amount);

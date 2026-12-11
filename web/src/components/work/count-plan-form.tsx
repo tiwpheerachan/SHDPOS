@@ -6,7 +6,8 @@
 //   ท้ายฟอร์ม: สรุปเป็นประโยคเดียว + 6 รอบถัดไป (กฎเดียวกับ pos_count_generate — lib/count-schedule)
 // =====================================================================
 import { useMemo, useState } from "react";
-import { AlertTriangle, Boxes, ScanLine, Hand, Check, ChevronDown, Search, Lock, Clock, EyeOff, Camera, CalendarClock, X as XIcon } from "lucide-react";
+import { AlertTriangle, Boxes, ScanLine, Hand, Check, ChevronDown, Search, Lock, Clock, Camera, CalendarClock, X as XIcon } from "lucide-react";
+import { CountModePicker } from "@/components/pos/count-guide";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, Input, Select, Field, Drawer, Segmented } from "@/components/ui";
 import { dayNum, describeSchedule, durationText, endClock, nextOccurrences, WD_EN, WD_TH, WD_ZH, type CountFreq, type SchedulePlan } from "@/lib/count-schedule";
@@ -174,7 +175,7 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
   const adv: string[] = [];
   if (f.scope_type !== "full") adv.push(f.scope_type === "category" ? L("เฉพาะหมวด", "One category", "单品类") : L("เฉพาะแบรนด์", "One brand", "单品牌"));
   if (f.mode === "freeze") adv.push(L("ล็อกสต๊อก", "Freeze", "冻结"));
-  if (!f.blind) adv.push(L("เห็นยอดระบบ", "Not blind", "非盲盘"));
+  if (!f.blind) adv.push(L("มีรายการให้ตรวจ", "Guided", "引导盘点"));
   if (f.require_photo) adv.push(L("บังคับรูป", "Photo required", "需拍照"));
   if ((Number(f.thr_qty) || 0) > 0 || f.thr_pct || f.thr_value) adv.push(L("เกณฑ์นับซ้ำ", "Recount rule", "复盘阈值"));
   if (f.end_date) adv.push(L(`ถึง ${f.end_date}`, `until ${f.end_date}`, `至 ${f.end_date}`));
@@ -332,7 +333,7 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
         <div className="rounded-2xl border border-line">
           <button type="button" data-guide="count-plan-more" aria-expanded={more} onClick={() => setMore(!more)} className="w-full flex items-center gap-2 px-4 h-12 text-left">
             <span className="text-[13.5px] font-medium">{L("ตั้งค่าเพิ่มเติม", "More settings", "更多设置")}</span>
-            <span className="text-[11.5px] text-muted truncate">{adv.length ? adv.join(" · ") : L("ค่าแนะนำ: ทั้งสาขา · ขายต่อได้ · Blind · ไม่บังคับรูป", "Defaults: whole branch · cut-off · blind · no photo", "默认：全店 · 不冻结 · 盲盘 · 不强制拍照")}</span>
+            <span className="text-[11.5px] text-muted truncate">{adv.length ? adv.join(" · ") : L("ค่าแนะนำ: ทั้งสาขา · ขายต่อได้ · ไม่เห็นยอด (Blind) · ไม่บังคับรูป", "Defaults: whole branch · cut-off · blind · no photo", "默认：全店 · 不冻结 · 盲盘 · 不强制拍照")}</span>
             <ChevronDown size={16} className={`ml-auto shrink-0 transition ${more ? "rotate-180" : ""}`} />
           </button>
           {more ? (
@@ -357,11 +358,12 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
                   ))}
                 </div>
               </div>
+              <div>
+                <p className="text-xs font-medium mb-1.5">{L("โหมดการนับ", "Counting mode", "盘点模式")}</p>
+                <div data-guide="count-plan-countmode"><CountModePicker blind={f.blind} onChange={(b) => set({ blind: b })} L={L} /></div>
+                <p className="text-[11px] text-muted mt-1">{L("ไม่เห็นยอด = กันนับตามตัวเลข (ตรวจสอบ) · มีรายการให้ตรวจ = เห็นยอดที่ควรมี + SN ที่ต้องเจอ (นับเร็ว ไม่พลาด) · หัวหน้าที่มีสิทธิ์อนุมัติสลับโหมดของรอบได้ระหว่างนับ", "Blind avoids bias (audits) · Guided shows the expected qty and SN checklist (fast, fewer misses) · approvers can switch a round's mode while counting", "盲盘避免偏差 · 引导显示应有数与 SN 清单 · 审批人可在盘点中切换")}</p>
+              </div>
               <div className="grid sm:grid-cols-2 gap-2">
-                <label className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
-                  <input type="checkbox" checked={f.blind} onChange={(e) => set({ blind: e.target.checked })} className="mt-0.5 accent-[rgb(var(--c-brand))]" />
-                  <span><span className="text-[13px] font-medium flex items-center gap-1.5"><EyeOff size={14} /> Blind count</span><span className="block text-[11px] text-muted">{L("ผู้นับไม่เห็นยอดในระบบจนกว่าจะส่งตรวจ", "Counters can't see system qty until they submit", "提交前盘点人看不到系统数")}</span></span>
-                </label>
                 <label data-guide="count-plan-photo" className="flex items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 cursor-pointer">
                   <input type="checkbox" checked={f.require_photo} onChange={(e) => set({ require_photo: e.target.checked })} className="mt-0.5 accent-[rgb(var(--c-brand))]" />
                   <span><span className="text-[13px] font-medium flex items-center gap-1.5"><Camera size={14} />{L("ต้องถ่ายรูปหลักฐาน", "Require photo evidence", "需拍照取证")}</span><span className="block text-[11px] text-muted">{L("ต้องแนบรูปอย่างน้อย 1 รูปก่อนส่งตรวจ", "At least 1 photo before submitting", "提交前至少 1 张照片")}</span></span>

@@ -2,6 +2,115 @@ import type { QuizBank } from "./types";
 
 // ข้อสอบท้ายบท — ตั้งค่า & เชื่อมระบบ (คู่กับ ../topics/system.ts)
 export const BANK: QuizBank = {
+  // นับแบบมีรายการให้ตรวจ (../topics/pos.ts · pos-count-guided · 0162)
+  "pos-count-guided": [
+    {
+      q: ["กำลังนับแบบ Cut-off ช่อง \"ควรมี\" ของสินค้า A เคยเป็น 5 ตอนนี้เหลือ 4 และมีบรรทัด \"ขายไประหว่างนับ 1\" ควรทำอย่างไร", "During a cut-off count, product A's \"Expected\" was 5 and is now 4, with \"1 sold during count\". What should you do?", "截点盘点中商品 A 的「应有」由 5 变 4，并显示「盘点期间售出 1」。应怎么做？"],
+      choices: [
+        ["นับของที่อยู่บนชั้นจริงตามปกติ — ระบบหักชิ้นที่ขายออกให้แล้ว", "Count what's physically on the shelf as usual — the sold unit is already deducted", "照常盘点货架实物 — 售出的已自动扣除"],
+        ["ตามลูกค้าไปนับชิ้นที่ขายไปด้วย", "Chase the customer to count the sold unit too", "追上顾客把售出的也算上"],
+        ["กรอก 5 ให้ตรงยอดตอนเปิดรอบ", "Enter 5 to match the opening figure", "填 5 以符合开盘时数量"],
+        ["ยกเลิกรอบแล้วเปิดใหม่", "Cancel the count and open a new one", "取消盘点重新开"],
+      ],
+      answer: 0,
+      explain: ["Cut-off ใช้ยอด ณ วินาทีที่นับแต่ละรายการ การขายระหว่างนับจึงถูกหักจาก \"ควรมี\" อัตโนมัติ ให้นับของที่เห็นจริงเท่านั้น", "Cut-off uses the qty at the moment each line is counted, so sales during the count are deducted from \"Expected\" automatically — count only what you see.", "截点按每行盘点那一刻计数，盘点期间的销售自动从「应有」扣除，只需盘实物。"],
+    },
+    {
+      q: ["สแกน SN แล้วขึ้นกลุ่ม \"ไม่อยู่ในรายการ\" พร้อมข้อความว่าอยู่สาขาอื่น ควรทำอะไร", "A scanned SN appears under \"Not on the list\" saying it belongs to another branch. What should you do?", "扫描的 SN 显示在「不在清单」，提示属于其他门店。应怎么做？"],
+      choices: [
+        ["ลบ SN ทิ้งให้ตัวเลขตรง", "Delete the SN so the numbers match", "删掉 SN 让数字一致"],
+        ["เก็บไว้ในผลนับ แยกเครื่องไว้ แล้วแจ้งหัวหน้าตรวจที่มา (โอนไม่ได้กดรับ?)", "Keep it in the count, set the unit aside and ask a supervisor to trace it (transfer not received?)", "保留在盘点结果中，单独存放并请主管追查来源（调拨未收货？）"],
+        ["ขายเครื่องนั้นทันที", "Sell that unit immediately", "立即卖掉那台"],
+        ["เปลี่ยนเป็นโหมด Blind", "Switch to blind mode", "切换为盲盘"],
+      ],
+      answer: 1,
+      explain: ["SN ที่ระบบคิดว่าอยู่ที่อื่นคือหลักฐานว่าข้อมูลไม่ตรง ต้องเก็บผลนับไว้ตามจริงแล้วให้หัวหน้าตรวจ เช่น ใบโอนที่ยังไม่กดรับ", "An SN the system places elsewhere is evidence of a data mismatch — keep the real count and have a supervisor trace it, e.g. a transfer not yet received.", "系统认为在别处的 SN 说明数据不一致 — 如实保留并由主管追查，如未收货的调拨。"],
+    },
+    {
+      q: ["ช่อง \"ควรมี\" แสดง \"ถูกจอง 2 (ยังอยู่ในร้าน)\" และ \"กำลังมา 3 (ไม่นับ)\" ของที่ต้องนับรวมคืออะไร", "\"Expected\" shows \"2 reserved (still here)\" and \"3 incoming (don't count)\". What should be included in your count?", "「应有」显示「已预留 2（仍在店）」与「在途 3（不计）」。哪些要计入？"],
+      choices: [
+        ["นับรวมของที่ถูกจอง 2 ชิ้น แต่ไม่นับของกำลังมา 3 ชิ้น", "Include the 2 reserved units, not the 3 incoming", "计入已预留的 2 件，不计在途的 3 件"],
+        ["ไม่นับของที่ถูกจอง แต่นับของกำลังมา", "Exclude reserved, include incoming", "不计预留，计入在途"],
+        ["นับทั้งสองอย่าง", "Count both", "两者都计"],
+        ["ไม่นับทั้งสองอย่าง", "Count neither", "都不计"],
+      ],
+      answer: 0,
+      explain: ["ของที่ถูกจอง/กันไว้/พักตรวจ ยังอยู่ในร้านและรวมอยู่ในยอดระบบ ต้องนับ · ของกำลังมายังไม่ถึงร้าน ไม่อยู่ในยอดสาขา", "Reserved/held/quarantined units are still in the store and in the system qty — count them. Incoming hasn't arrived and isn't in the branch balance.", "预留/保留/待检仍在店且在系统数内需计入；在途尚未到店不在门店库存。"],
+    },
+    {
+      q: ["ที่มาของตัวเลขขึ้นเตือนว่า \"ยอดในสมุดไม่เท่ายอดระบบ\" หมายความว่าอะไร", "\"Where the number comes from\" warns \"ledger ≠ system qty\". What does it mean?", "「数字来源」提示「账面 ≠ 系统数」，表示什么？"],
+      choices: [
+        ["มีการเปลี่ยนยอดสต๊อกนอกสมุด — นับตามจริงแล้วแจ้งหัวหน้า/ฝ่ายระบบ", "Stock was changed outside the ledger — count what's there and report it", "有绕过账面的库存变动 — 按实物盘并上报"],
+        ["ลูกค้ายังไม่จ่ายเงิน", "A customer hasn't paid", "顾客未付款"],
+        ["ต้องกรอกตามยอดในสมุด", "You must enter the ledger number", "必须填账面数"],
+        ["เครื่องสแกนเสีย", "The scanner is broken", "扫描枪坏了"],
+      ],
+      answer: 0,
+      explain: ["สมุดสต๊อกบันทึกทุกการเปลี่ยนยอด ถ้าผลรวมไม่เท่ายอดระบบแปลว่ามีการแก้ยอดนอกสมุด เป็นปัญหาข้อมูลที่ต้องแจ้ง ไม่ใช่ให้นับตามตัวเลข", "The ledger records every stock change; if its total differs from the system qty, something bypassed it — a data issue to report, not a number to copy.", "账面记录所有库存变动，合计不等于系统数说明有变动绕过账面 — 属数据问题需上报。"],
+    },
+    {
+      q: ["พนักงานนับเปิดรอบแบบไม่เห็นยอด (Blind) อยากเห็น \"ควรมี\" ระหว่างนับ ทำได้อย่างไร", "A counter in a blind count wants to see \"Expected\" mid-count. How?", "盲盘中盘点员想在盘点时看到「应有」，怎么办？"],
+      choices: [
+        ["เปิด devtools ดูข้อมูล", "Open devtools to peek", "打开开发者工具查看"],
+        ["ขอหัวหน้าที่มีสิทธิ์อนุมัติผลนับสลับเป็น \"มีรายการให้ตรวจ\" (ระบบบันทึกประวัติ) หรือรอเห็นหลังส่งตรวจ", "Ask a supervisor with count-approval rights to switch to Guided (logged), or see it after submitting", "请有盘点审批权限的主管切换为引导模式（留记录），或提交后查看"],
+        ["ยกเลิกรอบเอง", "Cancel the count yourself", "自己取消盘点"],
+        ["ไม่มีทางเห็นได้เลย", "It can never be seen", "永远看不到"],
+      ],
+      answer: 1,
+      explain: ["Blind ระหว่างนับ เซิร์ฟเวอร์ไม่ส่งยอดมาที่เครื่องเลย มีแค่ผู้มีสิทธิ์อนุมัติที่สลับโหมดได้ (บันทึกประวัติ) ไม่งั้นจะเห็นหลังส่งตรวจ", "During a blind count the server never sends the figures; only approvers can switch the mode (logged); otherwise they appear after submission.", "盲盘中服务器不发送数字；仅审批人可切换模式（有记录），否则提交后可见。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนนับแบบมีรายการให้ตรวจ", "Order the steps of a guided count", "排列引导盘点步骤"],
+      items: [
+        ["กด \"เริ่มนับ\" ในรอบตามตาราง (หรือเปิดรอบนับเอง)", "Tap \"Start count\" on a scheduled round (or start one yourself)", "在排程轮次点「开始盘点」（或自行开盘）"],
+        ["ยิง SN/SKU ในช่องสแกนใหญ่", "Scan SN/SKU in the big scan box", "在大扫描框扫 SN/SKU"],
+        ["ดู \"ควรมี\" และตามหา SN ที่ \"ยังไม่เจอ\"", "Check \"Expected\" and hunt the \"Not found yet\" SNs", "查看「应有」并寻找「尚未找到」的 SN"],
+        ["กรอง \"ต่าง\" ตรวจซ้ำรายการที่ไม่ตรง", "Filter \"Differs\" and re-check mismatches", "筛选「有差异」复查"],
+        ["กด \"ส่งตรวจ\" ยืนยันชื่อผู้นับ", "Tap \"Submit\" and confirm the counter", "点「提交」确认盘点人"],
+      ],
+      explain: ["เริ่มรอบ → สแกน → ใช้รายการที่ควรมีตามหาของที่ขาด → ตรวจซ้ำที่ต่าง → ส่งตรวจ", "Start → scan → use the checklist to find missing units → re-check differences → submit.", "开始 → 扫描 → 依清单找缺失 → 复查差异 → 提交。"],
+    },
+  ],
+  // ผลนับรายวัน · AI · แชร์เพื่ออนุมัติ (../topics/pos.ts · pos-count-daily · 0163–0164)
+  "pos-count-daily": [
+    {
+      q: ["ผลนับที่หัวหน้าอนุมัติแล้วพบว่านับผิด ต้องทำอย่างไร", "An approved count turns out to be wrong. What now?", "已批准的盘点发现错误，怎么办？"],
+      choices: [["แก้ตัวเลขในตารางได้เลย", "Edit the numbers in the grid", "直接改表格"], ["หัวหน้ากด “เปิดให้แก้ไข” พร้อมเหตุผล → ระบบสร้างรอบแก้ไขให้นับใหม่ อนุมัติแล้วปรับเฉพาะส่วนต่าง", "A supervisor presses “Reopen” with a reason → a correction count is created; approving it posts only the difference", "主管点「重开」并填原因 → 生成更正盘点，批准后仅调整差额"], ["ลบรอบนับเดิม", "Delete the original count", "删除原盘点"], ["ปรับสต๊อกเองที่หน้าสต๊อก", "Adjust stock manually", "手动调整库存"]],
+      answer: 1,
+      explain: ["รอบที่อนุมัติแล้วอาจปรับสต๊อกไปแล้ว จึงไม่แก้ของเดิม แต่สร้างรอบแก้ไขที่อิงยอดปัจจุบัน ระบบบันทึกผู้เปิดและเหตุผล", "An approved count may have already adjusted stock, so it isn't edited in place; a correction count based on current stock is created and the reopen is logged.", "已批准的盘点可能已调整库存，故生成基于当前库存的更正盘点并记录。"],
+    },
+    {
+      q: ["พนักงานนับเองแล้วเปิดลิงก์แชร์สรุปวัน จะกดอนุมัติผลนับของตัวเองได้ไหม", "A counter opens the day-summary share link. Can they approve their own count?", "盘点人打开分享链接，能否审批自己的盘点？"],
+      choices: [["ได้ ถ้ามีลิงก์", "Yes, if they have the link", "有链接就可以"], ["ไม่ได้ — ผู้นับอนุมัติเองไม่ได้ ระบบตรวจทั้งหน้าจอและเซิร์ฟเวอร์", "No — counters can't approve their own count; both the page and server enforce it", "不能 — 页面与服务器都会阻止"], ["ได้ถ้าเป็นหัวหน้า", "Yes if they are a supervisor", "主管可以"], ["ได้หลังเที่ยงคืน", "Yes after midnight", "午夜后可以"]],
+      answer: 1,
+      explain: ["อนุมัติได้ต้องครบ: ล็อกอิน · มีสิทธิ์อนุมัติผลนับ · สาขาอยู่ในขอบเขต · ไม่ได้เป็นผู้นับ · รอบรอตรวจทาน", "Approval needs all of: signed in · count-approval permission · branch in scope · not a counter · awaiting review.", "审批需：登录、有权限、门店在范围内、非盘点人、待审核。"],
+    },
+    {
+      q: ["ยิงบาร์โค้ด SN ผิดเครื่องไป 1 ครั้ง ควรทำอย่างไร", "You scanned the wrong SN once. What should you do?", "扫错一个 SN，该怎么办？"],
+      choices: [["ยกเลิกทั้งรอบ", "Cancel the whole count", "取消整轮"], ["กด ✕ ที่แถวนั้นในบันทึกการสแกน ยอดลดทันที", "Tap ✕ on that row in the scan log — the count drops immediately", "在扫描记录点 ✕，立即扣减"], ["ยิงซ้ำอีกครั้งเพื่อลบ", "Scan it again to remove", "再扫一次删除"], ["แจ้งหัวหน้าให้แก้ในฐานข้อมูล", "Ask a supervisor to fix the database", "请主管改数据库"]],
+      answer: 1,
+      explain: ["บันทึกการสแกนแสดงทุกชิ้น ลบทีละชิ้นได้ · ยิงซ้ำจะถูกจับเป็น \"ซ้ำ\" และไม่นับเพิ่ม", "The scan log lists every unit and each can be removed · scanning again is flagged as a duplicate and not counted.", "扫描记录可逐件删除；重复扫描不会重复计数。"],
+    },
+    {
+      q: ["ช่องวันใดในตารางรายวันควรรีบเปิดดูก่อน", "Which daily-table row should you open first?", "每日表格中应先查看哪一行？"],
+      choices: [["สถานะ \"รออนุมัติ\" หรือ \"พลาด\" และมีผลต่าง", "Status \"To approve\" or \"Missed\" with variances", "「待审批」或「漏盘」且有差异"], ["วันที่ครบทุกอย่างแล้ว", "Days where everything matches", "全部一致的日子"], ["วันหยุด", "Holidays", "假日"], ["วันที่ไม่มีไฟล์แนบ", "Days with no files", "无附件的日子"]],
+      answer: 0,
+      explain: ["รออนุมัติ = รอการตัดสิน · พลาด = รอบตามตารางไม่มีใครนับ · มีผลต่าง = ต้องดูเหตุผลและหลักฐาน", "To approve awaits a decision · Missed = a scheduled round wasn't counted · variances need reasons and evidence.", "待审批需决定；漏盘为排程未盘；有差异需看原因与证据。"],
+    },
+    {
+      type: "order",
+      q: ["เรียงขั้นตอนตั้งแต่นับจนหัวหน้าอนุมัติ", "Order the steps from counting to approval", "排列从盘点到审批的步骤"],
+      items: [
+        ["ยิงสแกนต่อเนื่องในหน้ารอบนับเต็มจอ", "Scan continuously on the full-page count", "在全屏盘点页连续扫描"],
+        ["ใส่เหตุผล + แนบไฟล์ให้รายการที่ไม่ตรง", "Add reasons and files for mismatches", "为不符项填原因并附文件"],
+        ["กด \"ส่งตรวจ\"", "Tap \"Submit\"", "点「提交」"],
+        ["หัวหน้าได้แจ้งเตือน → เปิดสรุป/หน้าตรวจ", "Supervisor is notified → opens the summary/review", "主管收到通知并打开审核"],
+        ["อนุมัติ / สั่งนับซ้ำ / ไม่อนุมัติ → ผู้นับได้รับแจ้ง", "Approve / recount / reject → counters notified", "批准/复盘/驳回 → 通知盘点人"],
+      ],
+      explain: ["นับ → อธิบายผลต่าง → ส่งตรวจ → หัวหน้าที่มีสิทธิ์ตัดสิน → ระบบแจ้งกลับ", "Count → explain variances → submit → an authorised supervisor decides → counters are notified.", "盘点 → 说明差异 → 提交 → 主管决定 → 通知。"],
+    },
+  ],
   "sys-settings": [
     {
       q: ["ตัวเลข \"ส่งไม่สำเร็จ\" ในหน้าตั้งค่าขึ้นสีแดง หมายความว่าอะไร", "The \"failed\" count on Settings is red. What does it mean?", "设置页「失败」数字显示红色，表示什么？"],

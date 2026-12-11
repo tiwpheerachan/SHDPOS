@@ -43,7 +43,10 @@ export function useDuration() {
 /** รอบที่ต้องทำตอนนี้ (ป้ายแจ้งเตือน) */
 export const runIsNow = (r: Pick<CountRun, "phase">) => NOW_PHASES.includes(r.phase);
 
-export function CountRunsBoard({ branchId }: { branchId: string | null }) {
+/** embedded = ฝังในหน้า /pos/count (ค่าเริ่มต้นมุมมอง "วันนี้" · ไม่แสดงกลุ่มเสร็จแล้ว เพราะมีตารางประวัติด้านล่าง)
+ *  onOpenSession = เปิดรอบนับในหน้าเดียวกัน (แทนการเปลี่ยนหน้าไป /pos/count?session=) */
+/** part (หน้า /pos/count): "strip" = แถบ "ต้องทำตอนนี้" บรรทัดเดียว (เริ่มนับ/นับต่อ/ตรวจ-อนุมัติ) · "calendar" = ปฏิทินอย่างเดียว (ไม่มีการ์ด "วันนี้") */
+export function CountRunsBoard({ branchId, embedded = false, onOpenSession, part }: { branchId: string | null; embedded?: boolean; onOpenSession?: (sessionId: string) => void; part?: "strip" | "calendar" }) {
   const L = useL();
   const toast = useToast();
   const router = useRouter();
@@ -53,7 +56,7 @@ export function CountRunsBoard({ branchId }: { branchId: string | null }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [choose, setChoose] = useState<CountRun | null>(null);
   const [tick, setTick] = useState(() => Date.now());
-  const [view, setView] = useState<"calendar" | "today">("calendar");
+  const [view, setView] = useState<"calendar" | "today">(embedded ? "today" : "calendar");
   const [detail, setDetail] = useState<CountRun | null>(null);
   useCountDeepLink({ api: "/api/pos/count-runs", run: detail, setRun: setDetail });
 
@@ -92,14 +95,14 @@ export function CountRunsBoard({ branchId }: { branchId: string | null }) {
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
       setChoose(null);
       if (j.existing && !j.mine) toast.push({ tone: "info", title: L(`${j.claimed_by_name ?? "เพื่อนร่วมงาน"} เริ่มรอบนี้ไปแล้ว`, `${j.claimed_by_name ?? "A colleague"} already started this round`, `${j.claimed_by_name ?? "同事"} 已开始本轮`), body: L("คุณช่วยนับในรอบเดียวกันได้", "You can help count in the same round", "您可以协助盘点") });
-      router.push(`/pos/count?session=${j.session_id}`);
+      if (onOpenSession) onOpenSession(j.session_id); else router.push(`/pos/count/${j.session_id}`);
     } catch (e) {
       toast.push({ tone: "danger", title: L("เริ่มนับไม่สำเร็จ", "Couldn't start", "无法开始"), body: e instanceof Error ? e.message : String(e) });
       void load();
     } finally { setBusy(null); }
   }
   function onPrimary(run: CountRun) {
-    if (run.session_id && run.phase !== "cancelled") { router.push(`/pos/count?session=${run.session_id}`); return; }
+    if (run.session_id && run.phase !== "cancelled") { if (onOpenSession) onOpenSession(run.session_id); else router.push(`/pos/count/${run.session_id}`); return; }
     if (run.kind_allowed === "choose") setChoose(run);
     else void start(run, run.kind_allowed);
   }
@@ -185,35 +188,7 @@ export function CountRunsBoard({ branchId }: { branchId: string | null }) {
     );
   }
 
-  return (
-    <div data-guide="count-run-board" className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold flex items-center gap-1.5"><ClipboardCheck size={15} />{L("รอบนับสต๊อกของสาขา", "Branch stock-count rounds", "门店盘点轮次")}</h2>
-          <p className="work-caption">{L("หัวหน้าตั้งตารางนับไว้ · ใครกดเริ่มก่อนเป็นผู้รับผิดชอบ คนอื่นช่วยนับในรอบเดียวกันได้", "Scheduled by leaders · first to start owns the round; others can help count", "由主管排程 · 先开始者负责，其他人可协助")}</p>
-        </div>
-        <GlassTabs size="sm" value={view} onChange={setView} items={[{ key: "calendar", icon: <CalendarDays size={14} />, label: L("ปฏิทิน", "Calendar", "日历") }, { key: "today", icon: <LayoutGrid size={14} />, label: L("วันนี้", "Today", "今天"), badge: runs.filter(runIsNow).length || null }]} />
-        <Button size="sm" onClick={() => void load()} aria-label={L("รีเฟรช", "Refresh", "刷新")}><RefreshCw size={13} /> {L("รีเฟรช", "Refresh", "刷新")}</Button>
-      </div>
-      {view === "calendar" ? <StoreCalendar branchId={branchId} onPrimary={onPrimary} busyId={busy} canApprove={!!data?.can_approve} me={data?.me ?? null} onOpenRun={setDetail} /> : null}
-      {view === "today" && !branchId ? <div className="card p-8 text-center text-sm text-muted">{L("เลือกสาขาก่อน เพื่อดูการ์ดรอบนับของวันนี้", "Pick a branch to see today's round cards", "请先选择门店")}</div> : null}
-      {view === "today" && branchId ? <>
-      {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-xl p-3">{error}</p> : null}
-      {!data && !error ? <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton h-48 rounded-[22px]" />)}</div> : null}
-      {data && !runs.length ? (
-        <div className="card py-14 text-center">
-          <CalendarClock size={26} className="mx-auto text-muted/50 mb-3" />
-          <p className="text-sm">{L("ยังไม่มีรอบนับตามตารางของสาขานี้", "No scheduled counts for this branch", "本门店暂无排程盘点")}</p>
-          <p className="work-caption mt-1">{L("หัวหน้าตั้งตารางนับได้ที่หลังบ้าน › งานของฉัน › รอบนับสต๊อก", "Leaders schedule counts in back office › My work › Stock counts", "主管可在后台排程")}</p>
-        </div>
-      ) : null}
-      {data ? groups.filter((g) => g.items.length).map((g) => (
-        <section key={g.key}>
-          <p className={`text-[11px] uppercase tracking-wider font-semibold mb-2 flex items-center gap-1.5 ${g.tone}`}><span className={`w-2 h-2 rounded-full ${g.dot}`} />{g.label}<span className="min-w-[20px] h-5 px-1.5 rounded-full bg-surface2 text-muted text-[11px] tnum grid place-items-center normal-case tracking-normal">{g.items.length}</span></p>
-          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{g.items.map(card)}</div>
-        </section>
-      )) : null}
-      </> : null}
+  const overlays = (<>
       <CountRunDetail run={detail} mode="store" onClose={() => setDetail(null)} onPrimary={(r) => { setDetail(null); onPrimary(r); }} />
 
       <Modal open={!!choose} onClose={() => setChoose(null)} title={L("เลือกวิธีนับ", "Choose how to count", "选择盘点方式")} size="lg">
@@ -238,6 +213,67 @@ export function CountRunsBoard({ branchId }: { branchId: string | null }) {
           {busy ? <p className="text-[12px] text-muted">{L("กำลังเปิดรอบนับ…", "Opening count…", "正在开启盘点…")}</p> : null}
         </div>
       </Modal>
+  </>);
+  if (part === "strip") {
+    const now = runs.filter((r) => runIsNow(r) || r.phase === "review").sort((a, b) => Number(b.phase === "overdue") - Number(a.phase === "overdue") || Date.parse(a.starts_at) - Date.parse(b.starts_at));
+    if (!now.length) return <>{overlays}</>;
+    return (
+      <div data-guide="count-now-strip" className="rounded-2xl border border-brand/30 bg-brand/[0.05] px-3 py-2 flex items-center gap-2 overflow-x-auto">
+        <span className="text-[12px] font-semibold text-brand shrink-0 flex items-center gap-1"><ClipboardCheck size={14} />{L("ต้องทำตอนนี้", "To do now", "现在要做")}</span>
+        {now.map((r) => {
+          const late = r.phase === "overdue" || (tick > Date.parse(r.due_at) && runIsNow(r));
+          const lab = r.phase === "open" || r.phase === "overdue" ? L("เริ่มนับ", "Start", "开始") : r.phase === "counting" ? L("นับต่อ", "Continue", "继续") : r.phase === "recount" ? L("นับซ้ำ", "Recount", "复盘") : data?.can_approve ? L("ตรวจ/อนุมัติ", "Review", "审核") : L("รออนุมัติ", "Awaiting", "待审批");
+          return (
+            <span key={r.id} className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl border bg-surface pl-2.5 pr-1 py-1 text-[12px] ${late ? "border-danger/40" : "border-line"}`}>
+              <span className="max-w-[160px] truncate" title={r.plan_name}>{r.plan_name}</span>
+              <span className={`text-[10.5px] ${late ? "text-danger font-medium" : "text-muted"}`}>{late ? L("เลยเวลา", "overdue", "逾期") : time(r.due_at)}</span>
+              <Button size="sm" variant={r.phase === "review" && !data?.can_approve ? "ghost" : "primary"} loading={busy === r.id} disabled={r.phase === "review" && !data?.can_approve} onClick={() => onPrimary(r)}>{lab}</Button>
+            </span>
+          );
+        })}
+      </div>
+    );
+  }
+  if (part === "calendar") return (
+    <div data-guide="count-run-board">
+      <StoreCalendar branchId={branchId} onPrimary={onPrimary} busyId={busy} canApprove={!!data?.can_approve} me={data?.me ?? null} onOpenRun={setDetail} />
+      {overlays}
+    </div>
+  );
+  return (
+    <div data-guide="count-run-board" className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold flex items-center gap-1.5"><ClipboardCheck size={15} />{embedded ? L("รอบนับของสาขานี้ (ตามตาราง)", "Scheduled rounds for this branch", "本店排程盘点") : L("รอบนับสต๊อกของสาขา", "Branch stock-count rounds", "门店盘点轮次")}</h2>
+          <p className="work-caption">{L("หัวหน้าตั้งตารางนับไว้ · ใครกดเริ่มก่อนเป็นผู้รับผิดชอบ คนอื่นช่วยนับในรอบเดียวกันได้", "Scheduled by leaders · first to start owns the round; others can help count", "由主管排程 · 先开始者负责，其他人可协助")}</p>
+        </div>
+        <GlassTabs size="sm" value={view} onChange={setView} items={[{ key: "calendar", icon: <CalendarDays size={14} />, label: L("ปฏิทิน", "Calendar", "日历") }, { key: "today", icon: <LayoutGrid size={14} />, label: L("วันนี้", "Today", "今天"), badge: runs.filter(runIsNow).length || null }]} />
+        <Button size="sm" onClick={() => void load()} aria-label={L("รีเฟรช", "Refresh", "刷新")}><RefreshCw size={13} /> {L("รีเฟรช", "Refresh", "刷新")}</Button>
+      </div>
+      {view === "calendar" ? <StoreCalendar branchId={branchId} onPrimary={onPrimary} busyId={busy} canApprove={!!data?.can_approve} me={data?.me ?? null} onOpenRun={setDetail} /> : null}
+      {view === "today" && !branchId ? <div className="card p-8 text-center text-sm text-muted">{L("เลือกสาขาก่อน เพื่อดูการ์ดรอบนับของวันนี้", "Pick a branch to see today's round cards", "请先选择门店")}</div> : null}
+      {view === "today" && branchId ? <>
+      {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-xl p-3">{error}</p> : null}
+      {!data && !error ? <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton h-48 rounded-[22px]" />)}</div> : null}
+      {data && embedded && runs.length && !runs.some((r) => r.phase !== "done" && r.phase !== "cancelled") ? (
+        <p className="text-[12.5px] text-muted flex items-center gap-1.5 px-1"><CheckCircle2 size={14} className="text-ok" />{L("ไม่มีรอบตามตารางที่ต้องนับตอนนี้ — รอบที่เสร็จแล้วดูได้ในตารางด้านล่าง", "No scheduled rounds to count right now — finished rounds are in the table below", "目前没有需要盘点的排程 — 已完成的见下方表格")}</p>
+      ) : null}
+      {data && !runs.length ? (
+        <div className={`card text-center ${embedded ? "py-6" : "py-14"}`}>
+          <CalendarClock size={26} className="mx-auto text-muted/50 mb-3" />
+          <p className="text-sm">{L("ยังไม่มีรอบนับตามตารางของสาขานี้", "No scheduled counts for this branch", "本门店暂无排程盘点")}</p>
+          {embedded ? <p className="work-caption mt-1">{L("เปิดรอบนับเองได้ที่ปุ่ม “เปิดรอบนับเอง”", "You can still start a count yourself with “Start a count”", "仍可用「自行开盘点」开始")}</p> : null}
+          <p className="work-caption mt-1">{L("หัวหน้าตั้งตารางนับได้ที่หลังบ้าน › งานของฉัน › รอบนับสต๊อก", "Leaders schedule counts in back office › My work › Stock counts", "主管可在后台排程")}</p>
+        </div>
+      ) : null}
+      {data ? groups.filter((g) => g.items.length && !(embedded && g.key === "done")).map((g) => (
+        <section key={g.key}>
+          <p className={`text-[11px] uppercase tracking-wider font-semibold mb-2 flex items-center gap-1.5 ${g.tone}`}><span className={`w-2 h-2 rounded-full ${g.dot}`} />{g.label}<span className="min-w-[20px] h-5 px-1.5 rounded-full bg-surface2 text-muted text-[11px] tnum grid place-items-center normal-case tracking-normal">{g.items.length}</span></p>
+          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">{g.items.map(card)}</div>
+        </section>
+      )) : null}
+      </> : null}
+      {overlays}
     </div>
   );
 }

@@ -1081,4 +1081,55 @@ export const POS_MORE: GuideTopic[] = [
       },
     ],
   },
+  // ------------------------------------------------------------------
+  // สินค้าที่ยังไม่มี SKU ในระบบ (0161) — หน้าร้านขาย → หลังบ้านผูก SKU → ปิดบิล
+  // ------------------------------------------------------------------
+  {
+    id: "posx-pending-sku",
+    group: "sales",
+    title: ["ขายสินค้าที่ยังไม่มีในระบบ (รอผูก SKU)", "Sell items not yet in the system (SKU pending)", "销售系统中尚无的商品（待绑定 SKU）"],
+    summary: ["ของมาถึงร้านแต่ยังไม่มีรหัสในระบบ → กรอกชื่อ/ราคา/แบรนด์ → รับเงิน+พิมพ์ใบรับเงิน → หลังบ้านผูก SKU → ปิดบิลจริง", "Goods arrived but have no code yet → enter name/price/brand → take payment + print a receipt → back office maps the SKU → close the real bill", "商品已到店但系统无编码 → 填写名称/价格/品牌 → 收款并打印收据 → 后台绑定 SKU → 正式结单"],
+    pages: ["/pos/sell", "/pos/holds", "/admin/pending-sku"],
+    start: "/pos/sell",
+    minutes: 4,
+    perm: "sale.pending_item",
+    steps: [
+      {
+        title: ["ใช้เมื่อไร", "When to use it", "何时使用"],
+        body: ["สินค้ามาถึงร้านแล้ว ลูกค้าจะซื้อ แต่สแกน/ค้นหาแล้ว “ไม่พบในระบบ” (ยังไม่รับเข้าคลัง หรือยังไม่มีรหัสสินค้าใน POS)\nขายได้เลยโดยไม่ต้องรอ: ระบบบันทึกเป็น “ขายก่อน · รอปิดบิล” รับเงินและพิมพ์ใบรับเงินให้ลูกค้าได้ทันที แล้วหลังบ้านผูก SKU จริงทีหลัง", "The goods are in the store and the customer wants them, but scanning/searching says “not found” (not yet received, or no product code in the POS).\nSell without waiting: it's saved as “Sell now · close later”; you take payment and print a receipt immediately, and the back office maps the real SKU later.", "商品已到店，顾客要买，但扫描/搜索显示“未找到”（尚未入库或 POS 中无商品编码）。\n无需等待即可销售：系统保存为“先售 · 待结单”，可立即收款并打印收据，后台稍后绑定真实 SKU。"],
+        tip: ["ถ้าสินค้ามีในระบบแล้วแต่เครื่องยังไม่เห็น ให้ซิงก์แคตตาล็อกก่อน — ระบบจะไม่ยอมให้ใช้บาร์โค้ด/SN ที่มีอยู่แล้ว", "If the product exists but this device can't see it, sync the catalog first — the system rejects barcodes/SN that already exist.", "若商品已存在但本机看不到，请先同步目录 — 系统会拒绝已存在的条码/SN。"],
+      },
+      {
+        target: "pos-pending-open",
+        title: ["กดเพิ่มสินค้าที่ยังไม่มีในระบบ", "Tap “Add an item not yet in the system”", "点击“添加系统中尚无的商品”"],
+        body: ["กดปุ่มกล่องมีเครื่องหมาย + ข้างช่องค้นหา หรือเมื่อค้นหาแล้วไม่พบ จะมีปุ่ม “ขายเป็นสินค้าที่ยังไม่มีในระบบ” ใต้ข้อความไม่พบ (ระบบเติมบาร์โค้ด/ชื่อที่พิมพ์ไว้ให้)", "Tap the box-with-plus button next to the search field — or, when a search finds nothing, tap “Sell as an item not yet in the system” under the not-found message (what you typed is prefilled as barcode/name).", "点击搜索框旁带 + 的盒子按钮；或搜索无结果时，点击提示下方的“作为系统中尚无的商品销售”（已输入的条码/名称会自动填入）。"],
+        tip: ["ต้องมีสิทธิ์ “ขายสินค้าที่ยังไม่มี SKU ในระบบ” · ถ้าตั้งเป็น “ต้องอนุมัติ” หรือพนักงานขายใส่ยอดเกิน 50,000 บาท ต้องให้หัวหน้าใส่ PIN", "Needs the “Sell items not yet in the system” permission · if it is set to “approval”, or a staff line exceeds ฿50,000, a supervisor enters a PIN.", "需“销售系统中尚无 SKU 的商品”权限 · 若设为“需审批”，或店员单行超过 50,000 泰铢，需主管输入 PIN。"],
+      },
+      {
+        target: "pos-pending-form",
+        title: ["กรอกข้อมูลสินค้า", "Fill in the item", "填写商品信息"],
+        body: ["บังคับ: ชื่อสินค้า/รุ่น · ราคาขายจริงต่อชิ้น (รวม VAT) · จำนวน\nช่วยหลังบ้านหาสินค้าตรงตัว: แบรนด์ · บาร์โค้ดบนกล่อง · SN ที่ส่งมอบ · รูปถ่ายสินค้า/กล่อง · หมายเหตุ", "Required: product/model name · actual unit price (incl. VAT) · quantity.\nHelps the back office find the exact product: brand · barcode on the box · delivered SN · photo of the item/box · note.", "必填：商品/型号名称 · 实际单价（含税）· 数量。\n帮助后台准确匹配：品牌 · 包装条码 · 交付 SN · 商品/包装照片 · 备注。"],
+      },
+      {
+        target: "pos-pending-badge",
+        title: ["ในตะกร้าจะมีป้าย “ยังไม่มี SKU ในระบบ”", "The cart shows “No SKU in system yet”", "购物车显示“系统中尚无 SKU”"],
+        body: ["ใส่สินค้าอื่นปนในบิลเดียวกันได้ · กดชำระเงินแล้วระบบพาไป “ขายก่อน · รอปิดบิล” อัตโนมัติ (เหตุผลเติมให้) → บันทึก/รับชำระ → พิมพ์ใบรับเงิน (ชั่วคราว) ให้ลูกค้า มีหมายเหตุ “รหัสสินค้ารอยืนยัน”", "You can mix other products in the same bill · pressing Pay takes you to “Sell now · close later” automatically (reason prefilled) → save/take payment → a temporary payment receipt prints with the note “SKU pending confirmation”.", "可与其他商品同单 · 点收款后自动进入“先售 · 待结单”（原因已填）→ 保存/收款 → 打印临时收据，并注明“商品编码待确认”。"],
+        tip: ["ยังใช้คูปอง แต้ม ของแถม และการเปลี่ยนสินค้าในบิลนี้ไม่ได้ · ออฟไลน์: กด “พักบิล” ไว้ก่อน แล้วชำระเมื่อออนไลน์ · ใบกำกับภาษีออกเมื่อปิดบิลจริง", "Coupons, points, gifts and exchanges can't be used on this bill · offline: press “Hold” and pay once online · the tax invoice is issued when the real bill closes.", "此单暂不支持优惠券、积分、赠品和换货 · 离线时先“挂单”，联网后再收款 · 正式结单时开具税务发票。"],
+      },
+      {
+        path: "/admin/pending-sku",
+        target: "pending-sku-table",
+        title: ["หลังบ้าน: สินค้ารอผูก SKU", "Back office: Pending SKU items", "后台：待绑定 SKU 商品"],
+        body: ["หลังบ้าน → ยอดขาย → สินค้ารอผูก SKU รวมทุกบรรทัดที่หน้าร้านขายไป (รูป ชื่อที่กรอก บาร์โค้ด/SN ราคา สาขา พนักงาน รอมานานเท่าไร)\nกดแถว → ค้นหาสินค้าจริง (SKU/ชื่อ/บาร์โค้ด) → ใส่ SN → “ผูก SKU” · ชื่อซ้ำหลายบิล ติ๊กเลือก (หรือ “เลือกชื่อเดียวกันทั้งหมด”) แล้วผูกครั้งเดียว", "Back office → Sales → Pending SKU items lists every line stores sold (photo, typed name, barcode/SN, price, branch, staff, age).\nClick a row → search the real product (SKU/name/barcode) → add SN → “Map SKU”. Same name across bills: tick them (or “Select all with this name”) and map once.", "后台 → 销售 → 待绑定 SKU 商品列出门店售出的每一行（照片、填写名称、条码/SN、价格、门店、员工、等待时长）。\n点行 → 搜索真实商品（SKU/名称/条码）→ 填 SN →“绑定 SKU”。多单同名：勾选（或“选择同名全部”）后一次绑定。"],
+        tip: ["ยังไม่มีสินค้าในระบบเลย → เพิ่มในคลังกลาง/Dataverse แล้วดึงแคตตาล็อกก่อน จากนั้นตรวจและเปิดขาย แล้วค่อยกลับมาผูก", "Product doesn't exist at all → add it in the central warehouse/Dataverse and pull the catalog, review & enable it, then come back to map.", "商品完全不存在 → 先在中央仓/Dataverse 新增并拉取目录，审核上架后再回来绑定。"],
+      },
+      {
+        path: "/pos/holds",
+        target: "ops-def-kpis",
+        title: ["ผูกครบแล้ว → ปิดบิลจริง", "All mapped → close the real bill", "全部绑定 → 正式结单"],
+        body: ["กลับไปที่ พักบิล → ขายก่อนรอปิดบิล (หรือ หลังบ้าน → บิลรอปิด) เปิดรายการ ตรวจ SN ติ๊กส่งมอบแล้ว กด “ตรวจและปิดบิล”\nตอนนี้ระบบจึงออกเลขบิลจริง ตัดสต๊อก ลง SN ส่งข้อมูลเข้า JST/คลังกลาง ให้แต้ม และนับยอดขาย (ลงวันที่ขายจริง)", "Go to Hold → Sell-now bills (or Back office → Pending bills), open the record, check SN, tick delivered and press “Verify & close bill”.\nOnly now does the system issue the real bill number, deduct stock, record SN, send to JST/central warehouse, award points and count the sale (on the actual sale date).", "前往 挂单 → 先售待结单（或 后台 → 待结单据），打开记录，核对 SN，勾选已交付并点“核对并结单”。\n此时系统才生成正式单号、扣库存、登记 SN、发送 JST/中央仓、发放积分并计入销售额（按实际销售日）。"],
+        tip: ["ราคาที่ขายจริงต่างจากราคากลาง → ผู้ปิดบิลต้องมีสิทธิ์แก้ราคา · ยังไม่ผูกครบ ปุ่มปิดบิลจะกดไม่ได้", "If the actual price differs from list, the closer needs price-override permission · the close button stays disabled until every line is mapped.", "实际售价与标准价不同时，结单人需改价权限 · 未全部绑定前无法结单。"],
+      },
+    ],
+  },
 ];

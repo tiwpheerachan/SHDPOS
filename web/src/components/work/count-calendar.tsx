@@ -121,8 +121,9 @@ export function CountCalendar({ runs, plans, month, setMonth, today, branch, foc
     { key: "upcoming", label: L("รอถึงวัน", "Upcoming", "待进行"), value: stat.upcoming, icon: <CircleDashed size={15} />, chip: "bg-aqua/60 text-ink", ink: "", active: focus === "upcoming", onClick: () => setFocus(focus === "upcoming" ? "all" : "upcoming") },
   ];
   const monthName = (ym: string) => { const [y, m] = ym.split("-").map(Number); return L(`${MONTH_TH[m - 1]} ${y + 543}`, `${MONTH_EN[m - 1]} ${y}`, `${y}年${m}月`); };
-  const chipView = (c: Chip) => (
-    <span key={c.key} title={c.title} className={`block rounded-md border px-1.5 py-[3px] leading-tight min-w-0 ${TONE_CLS[c.tone]}`}>
+  // solid = อยู่ในช่องวันนี้ (พื้นสีเต็ม) → ป้ายพื้นทึบให้อ่านได้ทั้งโหมดสว่าง/มืด
+  const chipView = (c: Chip, solid = false) => (
+    <span key={c.key} title={c.title} className={`block rounded-md border px-1.5 py-[3px] leading-tight min-w-0 ${TONE_CLS[c.tone]} ${solid ? "!bg-surface !border-transparent shadow-sm" : ""}`}>
       <span className="flex items-center gap-1 text-[11px] font-medium min-w-0">
         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${TONE_DOT[c.tone]}`} />
         <span className={`shrink-0 inline-flex items-center px-1 rounded ${c.tone === "ghost" || c.tone === "off" ? "" : kindTag(c.kind)}`}>{c.icon}</span>
@@ -197,14 +198,14 @@ export function CountCalendar({ runs, plans, month, setMonth, today, branch, foc
                 const chips = skeleton ? [] : chipsOf(d), out = !inMonth(d), isToday = d === today, past = d < today, wkend = i % 7 >= 5;
                 return (
                   <button key={d} type="button" onClick={() => onDay(d)}
-                    className={`relative text-left min-h-[112px] p-1.5 border-line flex flex-col gap-1 transition-colors hover:bg-surface2/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40 ${i % 7 !== 6 ? "border-r" : ""} ${i < grid.days.length - 7 ? "border-b" : ""} ${out ? "bg-surface2/50 opacity-55" : past || wkend ? "bg-surface2/30" : ""} ${isToday ? "ring-2 ring-inset ring-brand !bg-surface" : ""}`}>
+                    className={`relative text-left min-h-[112px] p-1.5 border-line flex flex-col gap-1 transition-colors hover:bg-surface2/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40 ${i % 7 !== 6 ? "border-r" : ""} ${i < grid.days.length - 7 ? "border-b" : ""} ${out ? "bg-surface2/50 opacity-55" : past || wkend ? "bg-surface2/30" : ""} ${isToday ? "!bg-brand !opacity-100 hover:!bg-brand/90" : ""}`}>
                     <span className="flex items-center gap-1">
-                      <span className={`text-[12px] tnum w-6 h-6 grid place-items-center rounded-full ${isToday ? "bg-brand text-brandInk font-semibold" : past ? "text-muted" : "font-medium"}`}>{Number(d.slice(8, 10))}</span>
-                      {isToday ? <span className="text-[10.5px] font-semibold text-brand">{L("วันนี้", "Today", "今天")}</span> : d === tomorrow ? <span className="text-[10.5px] text-muted">{L("พรุ่งนี้", "Tomorrow", "明天")}</span> : null}
+                      <span className={`text-[12px] tnum w-6 h-6 grid place-items-center rounded-full ${isToday ? "bg-surface text-brand font-bold" : past ? "text-muted" : "font-medium"}`}>{Number(d.slice(8, 10))}</span>
+                      {isToday ? <span className="text-[10.5px] font-semibold text-brandInk">{L("วันนี้", "Today", "今天")}</span> : d === tomorrow ? <span className="text-[10.5px] text-muted">{L("พรุ่งนี้", "Tomorrow", "明天")}</span> : null}
                     </span>
                     {skeleton && !out ? <><span className="skeleton h-7 rounded-md" /><span className="skeleton h-7 rounded-md w-2/3" /></> : null}
-                    {chips.slice(0, 3).map(chipView)}
-                    {chips.length > 3 ? <span className="text-[10.5px] text-muted px-1">+{chips.length - 3} {L("รายการ", "more", "更多")}</span> : null}
+                    {chips.slice(0, 3).map((c) => chipView(c, isToday))}
+                    {chips.length > 3 ? <span className={`text-[10.5px] px-1 ${isToday ? "text-brandInk" : "text-muted"}`}>+{chips.length - 3} {L("รายการ", "more", "更多")}</span> : null}
                   </button>
                 );
               })}
@@ -217,12 +218,12 @@ export function CountCalendar({ runs, plans, month, setMonth, today, branch, foc
               const isToday = d === today, past = d < today;
               return (
                 <li key={d}>
-                  <button type="button" onClick={() => onDay(d)} className={`w-full text-left rounded-2xl border p-2.5 flex gap-3 transition-colors ${isToday ? "border-brand ring-1 ring-brand/30 bg-surface" : past ? "border-line bg-surface2/40" : "border-line bg-surface hover:bg-surface2/60"}`}>
+                  <button type="button" onClick={() => onDay(d)} className={`w-full text-left rounded-2xl border p-2.5 flex gap-3 transition-colors ${isToday ? "border-brand bg-brand text-brandInk" : past ? "border-line bg-surface2/40" : "border-line bg-surface hover:bg-surface2/60"}`}>
                     <span className="w-11 shrink-0 text-center">
-                      <span className={`block text-[11px] ${isToday ? "text-brand font-semibold" : "text-muted"}`}>{isToday ? L("วันนี้", "Today", "今天") : wd(dow(d))}</span>
+                      <span className={`block text-[11px] ${isToday ? "text-brandInk font-semibold" : "text-muted"}`}>{isToday ? L("วันนี้", "Today", "今天") : wd(dow(d))}</span>
                       <span className={`block text-[18px] font-semibold tnum leading-tight ${past ? "text-muted" : ""}`}>{Number(d.slice(8, 10))}</span>
                     </span>
-                    <span className="flex-1 min-w-0 grid gap-1 content-center">{chips.length ? chips.map(chipView) : <span className="text-[12px] text-muted self-center">{L("ไม่มีรอบนับ", "No rounds", "无轮次")}</span>}</span>
+                    <span className="flex-1 min-w-0 grid gap-1 content-center">{chips.length ? chips.map((c) => chipView(c, isToday)) : <span className={`text-[12px] self-center ${isToday ? "text-brandInk" : "text-muted"}`}>{L("ไม่มีรอบนับ", "No rounds", "无轮次")}</span>}</span>
                   </button>
                 </li>
               );

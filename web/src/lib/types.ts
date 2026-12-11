@@ -24,7 +24,7 @@ export type ReturnType = "refund" | "exchange" | "claim";
 export type ReturnStatus = "pending_approval" | "approved" | "rejected" | "completed" | "cancelled";
 export type ApprovalKind =
   | "discount" | "price_override" | "return" | "void" | "cash_adjust" | "stock_adjust"
-  | "transfer" | "reprint" | "shift_force_close" | "permission_change";
+  | "transfer" | "reprint" | "shift_force_close" | "permission_change" | "pending_item";
 export type PermissionEffect = "allow" | "deny" | "approval";
 
 export interface Brand {
@@ -218,6 +218,29 @@ export interface CartLine {
   /** งานติดฟิล์มรถ: บรรทัดม้วนฟิล์มของงาน (ราคา/จำนวนมาจากตัวคำนวณงานฟิล์ม แก้ทีละบรรทัดไม่ได้) */
   film_job_id?: string | null;
   film_job?: { size: string; series: string; positions: { code: string; shade: number; series?: string }[]; unit?: "sqft" | "ft" } | null;
+  /** สินค้าที่ยังไม่มี SKU ในระบบ (0161) — product_id = null · ปิดได้เฉพาะทาง "ขายก่อนรอปิดบิล" แล้วหลังบ้านผูก SKU ทีหลัง */
+  pending_sku?: PendingSku | null;
+}
+
+/** ข้อมูลที่หน้าร้านกรอกไว้สำหรับสินค้าที่ยังไม่มีในระบบ (เก็บใน draft ของรายการขายก่อน) */
+export interface PendingSku {
+  name: string;
+  brand_id?: string | null;
+  brand_name?: string | null;
+  barcode?: string | null;
+  /** SN ที่พิมพ์/สแกนไว้ (ยังไม่ตรวจ — ตรวจจริงตอนหลังบ้านผูก SKU) */
+  serials?: string[];
+  note?: string | null;
+  /** รูปถ่าย (data URL ย่อแล้ว) ระหว่างอยู่ในตะกร้า/พักบิล — เซิร์ฟเวอร์อัปโหลดแล้วเก็บเป็น photo_path */
+  photo_data?: string | null;
+  photo_path?: string | null;
+  approved_by?: string | null;
+  /** หลังบ้านผูกแล้ว */
+  mapped_product_id?: string | null;
+  mapped_sku?: string | null;
+  mapped_by?: string | null;
+  mapped_at?: string | null;
+  map_note?: string | null;
 }
 
 export interface LineCampaign {

@@ -9,6 +9,9 @@ import type { CartLine } from "@/lib/types";
 import { uuidv4 } from "@/lib/uuid";
 import { formatTHB, round2 } from "@/lib/money";
 import { useL } from "@/lib/i18n/provider";
+import { useToast } from "@/components/toast-host";
+import { getBranch } from "@/lib/data/repo";
+import { printDeferredReceipt } from "@/lib/printing/deferred-receipt";
 const localDate = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
@@ -47,6 +50,17 @@ export function DeferredSaleModal({
     [busy, setBusy] = useState(false),
     [pay, setPay] = useState(false);
   const recordRef = useRef<DeferredSale | null>(null);
+  const toast = useToast();
+  // พิมพ์ใบรับเงินชั่วคราวให้ลูกค้า (ใบกำกับภาษีออกเมื่อปิดบิล) — สินค้าที่ยังไม่มี SKU พิมพ์หมายเหตุ "รหัสสินค้ารอยืนยัน"
+  async function printReceipt(d: DeferredSale | null) {
+    if (!d || !d.payments.length) return;
+    try {
+      const branch = session.branchId ? await getBranch(session.branchId) : undefined;
+      const r = await printDeferredReceipt(d, { printer: session.printer, branch: branch ?? undefined, cashier: session.employee ?? undefined });
+      if (!r.ok) toast.push({ tone: "warn", title: L("พิมพ์ใบรับเงินไม่สำเร็จ", "Receipt print failed", "收据打印失败"), body: (r.error ?? "") + " · " + L("พิมพ์ซ้ำได้ที่ พักบิล → ขายก่อนรอปิดบิล", "Reprint from Hold → pending bills", "可在 挂单 → 待结单 重新打印") });
+    } catch (e) { toast.push({ tone: "warn", title: L("พิมพ์ใบรับเงินไม่สำเร็จ", "Receipt print failed", "收据打印失败"), body: e instanceof Error ? e.message : String(e) }); }
+  }
+  const pendingNames = lines.filter((l) => l.pending_sku).map((l) => l.name);
   const key = `shdpos.deferred-create:${session.employee?.id}:${session.branchId}`;
   useEffect(() => {
     if (!open) return;
@@ -62,7 +76,7 @@ export function DeferredSaleModal({
       saved ?? {
         id: uuidv4(),
         occurred: localDate(),
-        reason: "",
+        reason: pendingNames.length ? `สินค้ายังไม่มี SKU ในระบบ: ${pendingNames.join(", ")}`.slice(0, 1900) : "",
         delivered: true,
         draft: {
           items: structuredClone(lines),
@@ -210,10 +224,10 @@ export function DeferredSaleModal({
                     className="py-3 flex flex-wrap items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium" translate="no">{line.name}</p>
+                      <p className="text-sm font-medium" translate="no">{line.name}{line.pending_sku ? <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-warn/15 text-warn align-middle" translate="yes">{L("ยังไม่มี SKU ในระบบ", "No SKU in system yet", "系统中尚无 SKU")}</span> : null}</p>
                       <p className="text-xs text-muted">
-                        <span translate="no">{line.sku}</span> · {line.qty} {L("ชิ้น", "pcs", "件")} · SN{" "}
-                        {(line.serials ?? []).length}/{line.qty}
+                        <span translate="no">{line.pending_sku ? line.pending_sku.barcode || L("รอผูก SKU", "SKU pending", "待绑定 SKU") : line.sku}</span> · {line.qty} {L("ชิ้น", "pcs", "件")} · SN{" "}
+                        {(line.pending_sku ? line.pending_sku.serials ?? [] : line.serials ?? []).length}/{line.qty}
                       </p>
                     </div>
                     <label className="text-xs w-32">
@@ -295,6 +309,7 @@ export function DeferredSaleModal({
         }}
         onConfirm={() => {
           setPay(false);
+          void printReceipt(recordRef.current);
           onClose();
           router.push("/pos/holds");
         }}

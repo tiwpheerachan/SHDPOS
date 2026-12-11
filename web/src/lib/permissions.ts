@@ -18,10 +18,12 @@ export const PERMISSION_KEYS = [
   "customer.view", "customer.manage", "customer.insights", "tax.issue_full", "tax.credit_note",
   "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
   "price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage", "product.bulk_activate", "product.sale_block", "product.cost_manage",
+  // สินค้าที่ยังไม่มี SKU ในระบบ (0161): หน้าร้านขายแบบรอผูก SKU · หลังบ้านผูก SKU จริง
+  "sale.pending_item", "product.pending_map",
   // ── สิทธิ์เข้าฟีเจอร์ (เมนูหลังบ้าน) — กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ที่นี่ + PERM_GROUPS ใน permissions-ui.ts ──
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
-  "campaign.manage", "display.manage", "integration.manage", "integration.reconcile",
+  "campaign.manage", "campaign.map", "display.manage", "integration.manage", "integration.reconcile",
   "loyalty.manage", "sales.trace", "presence.view", "sales.annotate", "sales.annotate_own", "guide.view", "guide.manage",
   // ชีตงาน (Excel ในแอป) — เปิด/สร้าง/แก้ · แชร์ · นำไปใช้กับระบบ (ยังต้องมีสิทธิ์ของข้อมูลปลายทาง เช่น price.list)
   "sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert",
@@ -58,6 +60,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "pos.void": { effect: "approval" },
     "pos.reprint": { effect: "approval" },
     "pos.quotation": { effect: "allow" },
+    "sale.pending_item": { effect: "allow" },
     "return.create": { effect: "approval" },
     "inventory.view": { effect: "allow" },
     "inventory.count": { effect: "allow" },
@@ -107,6 +110,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "report.gross_profit": { effect: "allow" },
     "customer.manage": { effect: "allow" },
     "tax.issue_full": { effect: "allow" },
+    "sale.pending_item": { effect: "allow" },
   },
   manager: {
     "sheet.use": { effect: "allow" },
@@ -127,6 +131,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "deferred_sale.manage": { effect: "allow" },
     "approval.view": { effect: "allow" },
     "campaign.manage": { effect: "allow" },
+    "campaign.map": { effect: "allow" },
     "loyalty.manage": { effect: "allow" },
     "display.manage": { effect: "allow" },
     "pos.sell": { effect: "allow" },
@@ -172,6 +177,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
     "period.close": { effect: "allow" },
     "report.share": { effect: "allow" },
+    "sale.pending_item": { effect: "allow" },
+    "product.pending_map": { effect: "allow" },
   },
   brand_admin: {
     "sheet.use": { effect: "allow" },
@@ -200,6 +207,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "deferred_sale.manage": { effect: "allow" },
     "approval.view": { effect: "allow" },
     "campaign.manage": { effect: "allow" },
+    "campaign.map": { effect: "allow" },
     "loyalty.manage": { effect: "allow" },
     "display.manage": { effect: "allow" },
     "integration.manage": { effect: "allow" },
@@ -233,6 +241,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "sales.annotate": { effect: "allow" },
     "period.close": { effect: "allow" },
     "report.share": { effect: "allow" },
+    "sale.pending_item": { effect: "allow" },
+    "product.pending_map": { effect: "allow" },
   },
   // HQ = ทุกอย่าง ยกเว้นการเงิน — หน้าการเงินเห็นเฉพาะเจ้าของกิจการ หรือคนที่ติ๊กสิทธิ์ "ดูการเงิน" ให้รายคน
   hq: Object.fromEntries(

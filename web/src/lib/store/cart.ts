@@ -153,6 +153,11 @@ export const useCart = create<CartState>((set, get) => ({
           track_serial: false,
           serials: [],
           salesperson_id: s.defaultSalespersonId,
+          vat_mode: "inclusive",
+          vat_rate: 7,
+          // สินค้าที่ยังไม่มี SKU ในระบบ (0161) — ปิดผ่าน "ขายก่อน · รอปิดบิล" เท่านั้น
+          pending_sku: input.pending_sku ?? null,
+          note: input.note,
         },
       ],
     })),

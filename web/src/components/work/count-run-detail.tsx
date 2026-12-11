@@ -114,7 +114,7 @@ export function CountRunDetail({ run, mode, onClose, onPrimary }: { run: CountRu
         {r ? <Button variant="ghost" data-guide="count-share-open" onClick={() => setShare(true)}><Share2 size={14} />{L("แชร์", "Share", "分享")}</Button> : null}
         <span className="ml-auto" />
         {mode === "store" && r && !r.session_id && onPrimary && (r.phase === "open" || r.phase === "overdue") ? <Button variant="primary" onClick={() => onPrimary(r)}><Play size={14} />{L("เริ่มนับ", "Start count", "开始盘点")}</Button> : null}
-        {r?.session_id ? <a href={`/pos/count?session=${r.session_id}`} target="_blank" rel="noreferrer" className="h-10 px-4 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center gap-1.5 hover:opacity-90"><ExternalLink size={15} />{L("เปิดหน้ารอบนับ", "Open count page", "打开盘点页")}</a> : null}
+        {r?.session_id ? <a href={mode === "admin" ? `/admin/work/count/${r.session_id}` : `/pos/count/${r.session_id}`} target="_blank" rel="noreferrer" className="h-10 px-4 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center gap-1.5 hover:opacity-90"><ExternalLink size={15} />{L("เปิดหน้ารอบนับ", "Open count page", "打开盘点页")}</a> : null}
       </div>}>
       <div className="p-4 sm:p-5 space-y-4" data-guide="count-run-detail">
         {err ? <EmptyState icon={<AlertTriangle size={24} />} title={L("โหลดรายละเอียดไม่สำเร็จ", "Couldn't load details", "加载详情失败")} body={err} /> : null}

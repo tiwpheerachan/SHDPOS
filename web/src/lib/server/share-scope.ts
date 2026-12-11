@@ -10,7 +10,7 @@ import { rangeDates } from "@/lib/range-dates";
 export type ShareLink = { id: string; target_id: string; mode: string; snapshot: unknown; snapshot_at: string | null; branches: string[] | null; access?: { sales?: Acl; customer?: Acl; insights?: Acl; fields?: Record<string, string[]> } | null; expires_at: string | null; disabled_at: string | null; views: number };
 
 /** ลิงก์ที่ยังใช้ได้ (หรือข้อความผิดพลาดสำหรับผู้เปิด) + นับการเปิด */
-export async function openShareLink(sb: SupabaseClient, token: string, kind: "sheet_view" | "ai_dashboard" | "page_view" | "price_sheet" | "count_run", count = true): Promise<{ link: ShareLink } | { error: string; status: number }> {
+export async function openShareLink(sb: SupabaseClient, token: string, kind: "sheet_view" | "ai_dashboard" | "page_view" | "price_sheet" | "count_run" | "count_day", count = true): Promise<{ link: ShareLink } | { error: string; status: number }> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return { error: "ลิงก์ไม่ถูกต้อง", status: 404 };
   const link = (await sb.from("share_links").select("id,target_id,mode,snapshot,snapshot_at,branches,access,expires_at,disabled_at,views,created_by").eq("token", token).eq("target_kind", kind).maybeSingle()).data as ShareLink | null;
   if (!link) return { error: "ลิงก์นี้ถูกยกเลิกหรือไม่มีอยู่", status: 404 };

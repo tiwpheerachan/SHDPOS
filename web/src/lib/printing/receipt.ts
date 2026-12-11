@@ -23,6 +23,10 @@ export interface ReceiptContext {
   footerNote?: string;
   /** ลิงก์ใบเสร็จออนไลน์ (ลงลายเซ็น) — มี = พิมพ์ QR ให้ลูกค้าสแกนดูใบเสร็จ/ใบรับประกัน/ขอใบกำกับเต็มรูป */
   docUrl?: string | null;
+  /** ใบรับเงินชั่วคราว (รายการขายก่อน/สินค้ารอผูก SKU) — ยังไม่ใช่ใบกำกับภาษี · ออกใบกำกับเมื่อปิดบิล */
+  temporary?: boolean;
+  /** หมายเหตุใต้สินค้ารายบรรทัด (เช่น "รหัสสินค้ารอยืนยัน") */
+  lineNote?: (index: number) => string | null | undefined;
 }
 
 const PAYMENT_LABEL: Record<string, string> = {
@@ -54,7 +58,10 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   if (ctx.branch?.tax_branch_no) b.line(`สาขาที่ ${ctx.branch.tax_branch_no}`);
   if (ctx.company.phone) b.line(`โทร. ${ctx.company.phone}`);
   b.line();
-  b.bold(true).line("ใบกำกับภาษีอย่างย่อ / ABB TAX INVOICE").bold(false);
+  if (ctx.temporary) {
+    b.bold(true).line("ใบรับเงิน (ชั่วคราว) / PAYMENT RECEIPT").bold(false);
+    b.line(fit("ยังไม่ใช่ใบกำกับภาษี · ออกใบกำกับเมื่อปิดบิล", w));
+  } else b.bold(true).line("ใบกำกับภาษีอย่างย่อ / ABB TAX INVOICE").bold(false);
   if (ctx.copyLabel) b.line(`*** ${ctx.copyLabel} ***`);
   b.divider("=");
 
@@ -68,8 +75,10 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   if (o.customer_name) b.line(`ลูกค้า ${fit(o.customer_name, w - 7)}`);
   b.divider();
 
-  for (const it of o.items) {
+  for (const [idx, it] of o.items.entries()) {
     b.line(fit(it.name, w));
+    const note = ctx.lineNote?.(idx);
+    if (note) b.line(fit(`  * ${note}`, w));
     const qtyPart = `  ${it.qty} x ${formatTHB(it.unit_price, false)}`;
     b.row(qtyPart, formatTHB(it.line_total, false));
     if (it.discount_amount > 0) b.row("  ส่วนลด", `-${formatTHB(it.discount_amount, false)}`);
@@ -84,8 +93,11 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   b.double(false).bold(false);
 
   const base = o.grand_total - o.vat_amount;
-  b.row("มูลค่าก่อน VAT", formatTHB(base, false));
-  b.row("ภาษีมูลค่าเพิ่ม 7%", formatTHB(o.vat_amount, false));
+  if (ctx.temporary) b.line("ราคารวมภาษีมูลค่าเพิ่มแล้ว");
+  else {
+    b.row("มูลค่าก่อน VAT", formatTHB(base, false));
+    b.row("ภาษีมูลค่าเพิ่ม 7%", formatTHB(o.vat_amount, false));
+  }
   b.divider();
 
   for (const p of o.payments) {

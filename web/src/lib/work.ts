@@ -25,7 +25,7 @@ export interface WorkItem {
   status: WorkStatus;
   priority: "low" | "normal" | "high" | "urgent";
   due_at: string | null;
-  source_kind: "manual" | "deferred_sale" | "ow_sale" | "ow_transfer";
+  source_kind: "manual" | "deferred_sale" | "ow_sale" | "ow_transfer" | "ow_return" | "count_review";
   source_id: string | null;
   version: number;
   pinned: boolean;

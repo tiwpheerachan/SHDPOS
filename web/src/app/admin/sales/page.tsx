@@ -53,7 +53,9 @@ function AdminSalesPage() {
   const branchParam = sp.get("branch");
   useEffect(() => { if (branchParam) setFilter({ ...filter, branchIds: [branchParam] }); }, [branchParam]); // eslint-disable-line react-hooks/exhaustive-deps
   const tab = (sp.get("tab") as Tab) || "bills";
-  const setTab = (v: Tab) => { const u = new URLSearchParams(sp.toString()); u.set("tab", v); u.delete("person"); u.delete("sv"); router.replace(`/admin/sales?${u}`, { scroll: false }); };
+  // แท็บผลงานพนักงานเก็บสถานะใน URL (sv มุมมอง · srole ตำแหน่ง · sq ค้นหาคน · sgrp กลุ่ม · smode ตาราง/กราฟ) — เปลี่ยนแท็บ = ล้าง · มุมมองที่บันทึกใส่กลับได้
+  const STAFF_KEYS = ["person", "sv", "srole", "sq", "sgrp", "smode"] as const;
+  const setTab = (v: Tab, staff?: Record<string, string | null | undefined>) => { const u = new URLSearchParams(sp.toString()); u.set("tab", v); for (const k of STAFF_KEYS) u.delete(k); if (staff) for (const [k, x] of Object.entries(staff)) if (x && (STAFF_KEYS as readonly string[]).includes(k)) u.set(k, String(x)); router.replace(`/admin/sales?${u}`, { scroll: false }); };
   const drill = (patch: Partial<typeof filter>, to: Tab = "overview") => { setFilter({ ...filter, ...patch }); setTab(to); };
 
   // แหล่งข้อมูล: POS (ระบบนี้) / Lark (ระบบเดิม ดึงจาก Dataverse)
@@ -98,16 +100,35 @@ function AdminSalesPage() {
     if (dFilter.brandIds.length) for (const o of filtered) if (!dFilter.branchIds.length || dFilter.branchIds.includes(o.branch_id)) ids.add(o.branch_id);
     return ids.size || dFilter.brandIds.length ? ids : null;
   }, [dFilter.branchIds, dFilter.brandIds, branches, filtered]);
+  // ผลงานพนักงาน: ช่วงก่อนหน้า (ยาวเท่ากัน ชุดเดียวกับ prev ของเซิร์ฟเวอร์) แบบบิลเต็ม — ใช้เทียบรายคน · โหลดเฉพาะตอนเปิดแท็บนี้
+  const staffOn = tab === "staff" && can(employee, "report.employee_perf");
+  const prevRange = useMemo(() => { const len = +filter.to - +filter.from; return { from: new Date(+filter.from - len), to: new Date(+filter.from - 1) }; }, [filter.from, filter.to]);
+  const prevData = useSalesData(prevRange, { enabled: staffOn });
+  const prevStaff = useMemo(() => {
+    if (!staffOn || prevData.loading || prevData.error) return null;
+    const vis = data.live ? prevData.orders : (() => { const ids = new Set(visibleBranchIds(employee, branches.map((b) => b.id))); return prevData.orders.filter((o) => ids.has(o.branch_id)); })();
+    const f2 = { ...dFilter, from: prevRange.from, to: prevRange.to };
+    return bySrc(applyOrderFilters(vis, f2, { branches: [...branches, ...prevData.branches.filter((b) => !branches.some((x) => x.id === b.id))], products }));
+  }, [staffOn, prevData.loading, prevData.error, prevData.orders, prevData.branches, data.live, dFilter, prevRange, branches, products, employee, dSrc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const staffFilter = (patch: { brandIds?: string[]; branchIds?: string[]; salespersonIds?: string[]; day?: string }) => {
+    let f: AdminFilter = { ...filter };
+    if (patch.brandIds) f = { ...f, brandIds: patch.brandIds };
+    if (patch.branchIds) f = { ...f, branchIds: patch.branchIds };
+    if (patch.salespersonIds) f = { ...f, salespersonIds: patch.salespersonIds };
+    if (patch.day) f = { ...f, range: "custom", from: new Date(`${patch.day}T00:00:00+07:00`), to: new Date(`${patch.day}T23:59:59.999+07:00`) } as AdminFilter;
+    setFilter(f);
+  };
   const adjustments = useMemo(() => data.adjustments.filter((a) => !scopeBranch || scopeBranch.has(a.branch_id)), [data.adjustments, scopeBranch]);
   const prevRows = useMemo(() => data.prev.filter((o) => (!scopeBranch || scopeBranch.has(o.branch_id)) && (!dFilter.channels.length || dFilter.channels.includes(o.channel))), [data.prev, scopeBranch, dFilter.channels]);
 
   // ── มุมมอง/แชร์: สถานะรายงาน = ตัวกรอง + แท็บ (ช่วงสัมพัทธ์ เช่น 7 วัน คำนวณใหม่ทุกครั้งที่เปิด) ──
   const reportRef = useRef<HTMLDivElement>(null);
-  const currentState = (): ReportState => ({ tab, filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() } });
+  const staffState = () => (tab === "staff" ? Object.fromEntries(STAFF_KEYS.filter((k) => k !== "person" && sp.get(k)).map((k) => [k, sp.get(k)])) : undefined);
+  const currentState = (): ReportState => ({ tab, filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() }, ...(tab === "staff" ? { staff: staffState() } : {}) });
   const applyState = (st: ReportState) => {
     const f = st.filter as AdminFilter & { from: string; to: string };
     if (f) { const dates = f.range && f.range !== "custom" ? rangeToDates(f.range) : { from: new Date(f.from), to: new Date(f.to) }; setFilter({ ...f, ...dates } as AdminFilter); }
-    if (st.tab) setTab(st.tab as Tab);
+    if (st.tab) setTab(st.tab as Tab, st.staff as Record<string, string> | undefined);
   };
   // มุมมองในตาราง (แท็บแบบ Lark) เก็บตัวกรองระดับหน้าด้วย — ช่วงสัมพัทธ์ (30 วัน/YTD ฯลฯ) เก็บแค่ชื่อช่วง ไม่เก็บวันที่ตายตัว
   const sheetPageState = () => {
@@ -238,7 +259,7 @@ function AdminSalesPage() {
       {tab === "branch" ? <BranchView orders={rows} branches={branches} brands={brands} showCost={showCost} L={L} locale={locale} onDrill={(id) => drill({ branchIds: [id] })} /> : null}
       {tab === "product" ? <ProductSalesView orders={rows} branches={branches} brands={brands} employees={employees} L={L} locale={locale} /> : null}
       {tab === "brand" ? <BrandView orders={rows} branches={branches} brands={brands} products={products} showCost={showCost} range={{ from: filter.from, to: filter.to }} L={L} locale={locale} onDrill={(id) => drill({ brandIds: [id], branchIds: [] }, "branch")} /> : null}
-      {tab === "staff" && can(employee, "report.employee_perf") ? <StaffPerformance filtered={rows} employees={employees} branches={branches} brands={brands} initialPerson={sp.get("person")} positions={data.positions} /> : null}
+      {tab === "staff" && can(employee, "report.employee_perf") ? <StaffPerformance filtered={rows} prevFiltered={prevStaff} employees={employees} branches={branches} brands={brands} initialPerson={sp.get("person")} positions={data.positions} range={{ from: dFilter.from, to: dFilter.to }} onFilter={staffFilter} /> : null}
       </div>
 
     </div>

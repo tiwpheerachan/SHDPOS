@@ -10,23 +10,35 @@ import { downloadExcel } from "@/lib/export";
 import type { PublicCount, PublicCountLine } from "@/lib/server/count-share";
 import { CountAiPanel } from "@/components/work/count-ai-panel";
 import { useCountText, bdate, hm } from "@/components/work/count-shared";
+import { CountDaySummary } from "@/components/work/count-days";
+import type { DaySummary } from "@/lib/server/count-days";
+import type { ApprovalGate } from "@/lib/count-approval";
 
 type Payload = { mode: "live" | "snapshot"; snapshot_at?: string; data: PublicCount };
+// ลิงก์สรุปรายวัน (0164): ดูได้ทุกคน · ปุ่มอนุมัติเฉพาะหัวหน้าที่ล็อกอินและผ่านด่าน (gates) — เซิร์ฟเวอร์ตรวจซ้ำตอนกด
+type DayPayload = { kind: "day"; data: DaySummary; gates: Record<string, ApprovalGate>; viewer: { signed_in: boolean; can_approve_any: boolean } };
 
 export default function SharedCount({ params }: { params: { token: string } }) {
   const { L, fmtDT, dayLabel, kindText } = useCountText();
   const [p, setP] = useState<Payload | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [onlyDiff, setOnlyDiff] = useState(false);
+  const [day, setDay] = useState<DayPayload | null>(null);
   const load = async () => {
     setBusy(true);
     try {
       const r = await fetch(`/api/share/count?token=${encodeURIComponent(params.token)}`, { cache: "no-store" });
       const j = await r.json();
-      if (!r.ok) setErr(j.error ?? L("เปิดลิงก์ไม่ได้", "Can't open link", "无法打开链接")); else { setP(j); setErr(""); }
+      if (!r.ok) setErr(j.error ?? L("เปิดลิงก์ไม่ได้", "Can't open link", "无法打开链接")); else if (j.kind === "day") { setDay(j); setErr(""); } else { setP(j); setErr(""); }
     } catch { setErr(L("เปิดลิงก์ไม่ได้", "Can't open link", "无法打开链接")); } finally { setBusy(false); }
   };
   useEffect(() => { void load(); }, [params.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (err) return <div className="min-h-screen grid place-items-center p-6 bg-bg"><div className="card p-8 text-center max-w-sm"><ClipboardCheck size={28} className="mx-auto text-muted" /><p className="mt-3 font-semibold">{err}</p><p className="text-xs text-muted mt-1">{L("ขอลิงก์ใหม่จากผู้แชร์", "Ask the sharer for a new link", "请向分享者索取新链接")}</p></div></div>;
+  if (day) return (
+    <div className="min-h-screen bg-bg">
+      <div className="px-4 sm:px-6 pt-4 flex items-center gap-2 text-[12px] text-muted"><ShieldCheck size={14} />{day.viewer.can_approve_any ? L("คุณมีสิทธิ์อนุมัติรอบที่รออนุมัติในหน้านี้", "You can approve the counts awaiting review here", "您可审批本页待审批的盘点") : L("ลิงก์แชร์ — ดูอย่างเดียว · หัวหน้าที่มีสิทธิ์อนุมัติต้องเข้าสู่ระบบ", "Shared link — view only · authorised supervisors must sign in to approve", "分享链接 — 仅查看")}</div>
+      <CountDaySummary mode="public" branchId={day.data.branch.id} date={day.data.day} initial={day.data} gates={day.gates} onReload={load} />
+    </div>
+  );
   if (!p) return <div className="min-h-screen grid place-items-center bg-bg"><Loader2 className="animate-spin text-muted" /></div>;
   const d = p.data, r = d.run, s = d.session;
   const AI = new Map((d.ai?.products ?? []).map((x) => [x.sku ?? "", x]));
