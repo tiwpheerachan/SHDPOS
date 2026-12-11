@@ -12,14 +12,15 @@ import { PosError } from "@/lib/server/pos-context";
 import { personOf } from "@/lib/server/guide";
 import { allowedTemplates } from "@/lib/server/sheet-templates";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
-import { diffWorkbooks, SNAPSHOT_EVERY, type AnyWb } from "@/lib/sheets/history";
+import { BIG_SHEET, diffWorkbooks, SNAPSHOT_EVERY, type AnyWb } from "@/lib/sheets/history";
 import type { Workbook } from "@/lib/sheets/model";
 import type { CollabConflict, Op } from "@/lib/sheets/collab-ops";
+import { BLOCK_MIN_CELLS, commitBlocks, convertToBlocks, loadBlocks, type Storage } from "@/lib/server/sheet-blocks";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type CollabCtx = { key: string; name: string; email: string; avatar: string | null; actor: string | null; groups: string[]; templates: string[]; can: { history: boolean; revert: boolean; revertDenied: boolean; ai: boolean } };
-export type CollabRow = SheetAccessRow & { id: string; title: string; version: number; op_seq: number; data?: unknown; template: unknown; deleted_at: string | null };
-export const ROW_COLS = "id,title,owner_key,visibility,share_mode,shared_with,shared_groups,version,op_seq,template,deleted_at";
+export type CollabRow = SheetAccessRow & { id: string; title: string; version: number; op_seq: number; data?: unknown; template: unknown; deleted_at: string | null; source: string | null; cell_limit: number | null; cell_count: number; storage: Storage };
+export const ROW_COLS = "id,title,owner_key,visibility,share_mode,shared_with,shared_groups,version,op_seq,template,deleted_at,source,cell_limit,cell_count,storage";
 
 export async function collabCtx(req: NextRequest, sb: SupabaseClient): Promise<CollabCtx> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -44,6 +45,9 @@ export async function loadRow(sb: SupabaseClient, id: string, withData = false):
   if (!r.data) throw new PosError("ไม่พบไฟล์", 404);
   const row = r.data as unknown as CollabRow;
   if (row.deleted_at) throw new PosError("ไฟล์นี้ถูกลบแล้ว", 410);
+  if (row.storage === "pending") throw new PosError("ไฟล์กำลังสร้าง — รอสักครู่แล้วลองใหม่", 409);
+  // ไฟล์ใหญ่แบบก้อนแถว (0167): data = คุณสมบัติ → ประกอบช่องจากก้อน (ผู้เรียกได้สมุดงานเต็มเหมือนเดิม)
+  if (withData && row.storage === "blocks") row.data = await loadBlocks(sb, row.id, row.data);
   return row;
 }
 export function needAccess(c: CollabCtx, row: CollabRow, want: "view" | "edit") {
@@ -54,20 +58,66 @@ export function needAccess(c: CollabCtx, row: CollabRow, want: "view" | "edit") 
 }
 export const asWorkbook = (x: unknown): Workbook => { const w = (x && typeof x === "object" ? x : {}) as Workbook; return Array.isArray(w.sheets) ? w : { ...w, sheets: [] }; };
 
+// ── ชีตใหญ่: จำสมุดงานที่แปลงแล้วในหน่วยความจำเซิร์ฟเวอร์ (ตามเลขเวอร์ชัน) — แก้ครั้งถัดไปไม่ต้องอ่านข้อมูลทั้งไฟล์จากฐานข้อมูลซ้ำ ──
+//   เวอร์ชันเพิ่มทุกครั้งที่ข้อมูลเปลี่ยน (ทุกเส้นทางบันทึก) → เวอร์ชันตรง = ข้อมูลตรงกับฐานข้อมูล · ห้ามแก้อ็อบเจกต์ที่ได้จากที่นี่ (สร้างใหม่เสมอ)
+//   จำเฉพาะไฟล์ใหญ่ (> BIG_SHEET ช่อง) · รวมไม่เกิน WB_CACHE_CELLS ช่อง · หมดอายุ 10 นาที
+type CachedWb = { version: number; wb: Workbook; cells: number; at: number };
+const WB_CACHE = new Map<string, CachedWb>();
+const WB_CACHE_CELLS = 400_000, WB_CACHE_TTL = 10 * 60_000; // Render free มี RAM 512MB — จำได้ราว 1 ไฟล์ขนาด 300k ช่อง
+export function cachedWb(id: string, version: number): CachedWb | null {
+  const e = WB_CACHE.get(id);
+  if (!e || e.version !== version || Date.now() - e.at > WB_CACHE_TTL) { if (e && e.version !== version) WB_CACHE.delete(id); return null; }
+  WB_CACHE.delete(id); WB_CACHE.set(id, e); // ใช้ล่าสุดไว้ท้าย
+  return e;
+}
+export function rememberWb(id: string, version: number, wb: Workbook, cells: number) {
+  WB_CACHE.delete(id);
+  if (cells <= BIG_SHEET || cells > WB_CACHE_CELLS) return;
+  WB_CACHE.set(id, { version, wb, cells, at: Date.now() });
+  let total = 0; for (const e of WB_CACHE.values()) total += e.cells;
+  for (const [k, e] of WB_CACHE) { if (total <= WB_CACHE_CELLS) break; WB_CACHE.delete(k); total -= e.cells; }
+}
+export const wbCellCount = (wb: Workbook) => wb.sheets.reduce((n, s) => n + Object.keys(s.cells).length, 0);
+
 /** บันทึก (เวอร์ชัน + รายช่อง + op-log) ในธุรกรรมเดียว · null = มีคนบันทึกก่อน (ผู้เรียกลองใหม่) · noop = ไม่มีอะไรเปลี่ยน */
 export async function collabCommit(sb: SupabaseClient, a: {
   sheetId: string; expect: number; oldData: unknown; wb: Workbook; cells: number; byKey: string; byName: string;
   clientId: string; batchId: string; kind: "edit" | "structural" | "ai"; ops: Op[]; conflicts: CollabConflict[]; detail: Record<string, unknown>;
+  /** app_sheets.storage ของแถวที่โหลด (0167) */ storage: Storage;
 }): Promise<{ version: number; seq: number } | { noop: true } | null> {
   const d = diffWorkbooks(asWorkbook(a.oldData) as unknown as AnyWb, a.wb as unknown as AnyWb);
   if (d.empty) return { noop: true };
+  // ไฟล์ใหญ่ (0167): เก็บเป็นก้อนแถว — แก้ = เขียนเฉพาะก้อนที่เปลี่ยน · ไฟล์ inline ที่โตเกินเกณฑ์ เปลี่ยนเป็นก้อนก่อน (ข้อมูลเวอร์ชันเดิม)
+  let storage = a.storage;
+  if (storage === "inline" && Math.max(a.cells, wbCellCount(asWorkbook(a.oldData))) > BLOCK_MIN_CELLS) {
+    if (!(await convertToBlocks(sb, a.sheetId, a.expect, asWorkbook(a.oldData)))) return null; // มีคนบันทึกก่อน → ผู้เรียกโหลดใหม่
+    storage = "blocks";
+  }
+  if (storage === "blocks") {
+    const r = await commitBlocks(sb, {
+      sheetId: a.sheetId, expect: a.expect, wb: a.wb, cells: a.cells, patch: d.patch, changes: d.changes, cellsChanged: d.cellsChanged, byKey: a.byKey, byName: a.byName,
+      reason: "save", detail: { ...a.detail, ...(d.bulk ? { bulk: true } : {}) }, collab: { clientId: a.clientId, batchId: a.batchId, kind: a.kind, ops: a.ops, conflicts: a.conflicts },
+    });
+    return r ? { version: r.version, seq: Number(r.seq) } : null;
+  }
   const next = a.expect + 1;
-  const snap = d.bulk || next % SNAPSHOT_EVERY === 0 || JSON.stringify(d.patch).length > JSON.stringify(a.wb).length / 2;
-  const r = await sb.rpc("pos_sheet_collab_commit", {
-    p_sheet: a.sheetId, p_expect: a.expect, p_data: a.wb, p_cell_count: a.cells, p_by_key: a.byKey, p_by_name: a.byName, p_reason: "save",
+  // patch ยาวเกินครึ่งไฟล์ → เก็บภาพเต็ม · ทุกช่องยาว ≥ 8 อักขระใน JSON → patch สั้นกว่า 4×จำนวนช่อง ไม่มีทางเกินครึ่ง (ไม่ต้องแปลงทั้งไฟล์เป็นข้อความ)
+  const pl = JSON.stringify(d.patch).length;
+  const snap = d.bulk || next % SNAPSHOT_EVERY === 0 || (pl > a.cells * 4 && pl > JSON.stringify(a.wb).length / 2);
+  // ชีตใหญ่ + ชีตเดิมครบลำดับเดิม → ส่งแค่ส่วนต่าง ให้ฐานข้อมูลประกอบข้อมูลใหม่เอง (0160) · อื่น ๆ ส่งทั้งไฟล์เหมือนเดิม
+  const old = asWorkbook(a.oldData);
+  const same = a.cells > BIG_SHEET && old.sheets.length === a.wb.sheets.length && a.wb.sheets.every((sh, i) => old.sheets[i].name === sh.name) && d.patch.s.every((p, i) => p.from === a.wb.sheets[i].name);
+  const rest = {
+    p_cell_count: a.cells, p_by_key: a.byKey, p_by_name: a.byName, p_reason: "save",
     p_detail: { ...a.detail, ...(d.bulk ? { bulk: true } : {}) }, p_snapshot: snap, p_patch: d.patch, p_changes: d.changes, p_cells_changed: d.cellsChanged,
     p_client: a.clientId, p_batch: a.batchId, p_kind: a.kind, p_ops: a.ops, p_conflicts: a.conflicts.length ? a.conflicts.slice(0, 200) : null,
-  });
+  };
+  const r = same
+    ? await sb.rpc("pos_sheet_collab_commit_patch", {
+      p_sheet: a.sheetId, p_expect: a.expect, ...rest, p_wb: d.patch.wb ?? null,
+      p_sheets: d.patch.s.map((p, i) => (p.cells || p.meta ? { i, set: Object.fromEntries(Object.entries(p.cells ?? {}).filter(([, v]) => v != null)), del: Object.entries(p.cells ?? {}).filter(([, v]) => v == null).map(([k]) => k), ...(p.meta ? { meta: p.meta } : {}) } : null)).filter(Boolean),
+    })
+    : await sb.rpc("pos_sheet_collab_commit", { p_sheet: a.sheetId, p_expect: a.expect, p_data: a.wb, ...rest });
   if (r.error) throw Error(r.error.message);
   return (r.data as { version: number; seq: number } | null) ?? null;
 }

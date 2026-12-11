@@ -1317,15 +1317,15 @@ export const BANK: QuizBank = {
       explain: ["ปุ่มใช้คอลัมน์และแถวชุดเดียวกับการดาวน์โหลด Excel — ตามตัวกรอง และตัดข้อมูลที่คุณไม่มีสิทธิ์เห็นเหมือนไฟล์", "The button uses the same columns and rows as the Excel download — filtered, and anything you can't see is left out just like the file.", "该按钮使用与 Excel 下载相同的列和行 — 按筛选，且与文件一样不含您无权查看的数据。"],
     },
     {
-      q: ["รายงานยอดขายมี 20,000 แถว (เกิน 50,000 ช่อง) แล้วคุณกด \"เปิดใน Excel ของแอป\" จะเกิดอะไรขึ้น", "A sales report has 20,000 rows (over 50,000 cells) and you press \"Open in app Excel\". What happens?", "销售报表有 20,000 行（超过 50,000 个单元格），点「在应用 Excel 中打开」会怎样？"],
+      q: ["คุณนำเข้าไฟล์ Excel ของตัวเองที่มี 300,000 ช่อง ในหน้าชีตงาน จะเกิดอะไรขึ้น", "You import your own Excel file with 300,000 cells on the Sheets page. What happens?", "您在工作表页面导入一个有 300,000 个单元格的 Excel 文件，会怎样？"],
       choices: [
         ["ระบบตัดแถวท้ายทิ้งเงียบ ๆ", "Trailing rows are silently dropped", "末尾行被静默删除"],
-        ["ระบบถามก่อน: เปิดแถวแรกที่รับได้ หรือดาวน์โหลดทั้งหมดเป็นไฟล์ Excel (ค่าเดียวกันทุกช่อง)", "You're asked first: open the first rows that fit, or download all rows as an Excel file (same values)", "先询问：打开可容纳的前几行，或把全部行下载为 Excel 文件（数值相同）"],
-        ["เปิดไม่ได้เลย ต้องดาวน์โหลดเท่านั้น", "It can't open at all; download only", "完全无法打开，只能下载"],
-        ["ชีตเปิดครบทุกแถวแต่ตัวเลขถูกปัด", "All rows open but numbers are rounded", "全部行打开但数字被四舍五入"],
+        ["ระบบถามก่อน: เปิดเฉพาะแถวแรกที่ไม่เกิน 200,000 ช่อง หรือยกเลิก — ต้องการทั้งไฟล์ให้แจ้งทิว (ผู้ดูแลระบบ) ขยายเพดาน", "You're asked first: open only the first rows up to 200,000 cells, or cancel — for the whole file ask Tiw (system admin) to raise the limit", "先询问：仅打开不超过 200,000 个单元格的前几行，或取消 — 需要整个文件请联系 Tiw（系统管理员）提高上限"],
+        ["เปิดครบทุกช่องเสมอ ไม่มีเพดาน", "It always opens every cell; there is no limit", "总是全部打开，没有上限"],
+        ["เปิดครบทุกแถวแต่ตัวเลขถูกปัด", "All rows open but numbers are rounded", "全部行打开但数字被四舍五入"],
       ],
       answer: 1,
-      explain: ["ชีตในแอปรับได้ 50,000 ช่อง — เกินแล้วระบบไม่ตัดเงียบ ๆ แต่ให้เลือก \"เปิด N แถวแรก\" หรือ \"ทั้งหมดในไฟล์ Excel\" (ไฟล์เดียวกับปุ่มดาวน์โหลด) · ชีตที่เปิดขึ้น \"กำลังบันทึก…\" ก่อน แล้วจึงแก้ได้", "The in-app sheet holds 50,000 cells — beyond that you choose \"Open first N rows\" or \"All rows as Excel file\" (same file as the download button) instead of a silent cut · the sheet shows \"Saving…\" first, then becomes editable", "应用表格最多 50,000 个单元格 — 超出时不会静默截断，而是选择「打开前 N 行」或「全部导出为 Excel」（与下载按钮相同的文件）· 表格先显示「保存中…」，之后才能编辑"],
+      explain: ["ไฟล์ทั่วไป (สร้างเอง/นำเข้า) สูงสุด 200,000 ช่อง — เกินแล้วไม่ตัดเงียบ ๆ แต่ถามก่อน · ผู้ดูแลที่มีสิทธิ์ \"ขยายเพดานชีต\" ตั้งเพดานรายไฟล์ได้ · รายงานจากระบบ (ยอดขาย/การเงิน/สต๊อก ฯลฯ) เปิดได้ใหญ่กว่า เพราะต้องใช้ประมวลผล", "Regular files (created/imported) hold up to 200,000 cells — beyond that you're asked instead of a silent cut · an admin with \"Raise sheet limit\" can set a per-file limit · system reports (sales/finance/stock…) can be bigger because they're needed for processing", "普通文件（自建/导入）最多 200,000 个单元格 — 超出时不会静默截断，而是先询问 · 拥有「提高工作表上限」权限的管理员可为单个文件设定上限 · 系统报表（销售/财务/库存等）因需处理可以更大"],
     },
     {
       q: ["อยากเปิดตารางจากหน้ายอดขายเพื่อแก้และใส่สูตรต่อในแอป ควรกดปุ่มไหน", "You want to take a sales report table and keep working on it with formulas in the app. Which button?", "想把销售报表的数据在应用内继续编辑并加公式，应点哪个按钮？"],

@@ -5,7 +5,7 @@
 //   ผสานเซลล์ · ซ่อน/แสดง · จัดกลุ่ม · ลบข้อมูลซ้ำ · แยกข้อความเป็นคอลัมน์ · ค้นหา/แทนที่ · ไปที่แบบพิเศษ · ชีต (ย้าย/ซ่อน/สี)
 // =====================================================================
 import { renameSheetRefs, shiftFormula, structuralShift, Engine, FErr, editText, type Val } from "./formula";
-import { LIMITS, addr, blankSheet, cellFromInput, cleanSheetName, extent, parseAddr, parseRange, rangeText, type Cell, type CellStyle, type BorderSide, type Group, type NumFmt, type Sheet, type Workbook } from "./model";
+import { LIMITS, addr, blankSheet, copyCells, markCell, cellFromInput, cleanSheetName, extent, parseAddr, parseRange, rangeText, type Cell, type CellStyle, type BorderSide, type Group, type NumFmt, type Sheet, type Workbook } from "./model";
 import { nfKind } from "./numfmt";
 
 export type Rect = { r1: number; c1: number; r2: number; c2: number };
@@ -14,18 +14,28 @@ export const norm = (a: { r: number; c: number }, b: { r: number; c: number }): 
 export function withSheet(wb: Workbook, si: number, fn: (s: Sheet) => Sheet): Workbook {
   return { ...wb, sheets: wb.sheets.map((s, i) => (i === si ? fn(s) : s)) };
 }
+/** เขียนหลายช่องลงอ็อบเจกต์ช่องที่ผู้เรียกเป็นเจ้าของ (แก้ในที่) — คืนแถว/คอลัมน์ที่ต้องมีอย่างน้อย (ใช้ร่วม setCells + applyOps แบบชุด) */
+export function writeCells(cells: Record<string, Cell>, updates: Record<string, Cell | null>): { needR: number; needC: number } {
+  let needR = 0, needC = 0;
+  for (const k in updates) {
+    const v = updates[k];
+    markCell(cells, k);
+    if (v == null || (v.v === null && !v.f && !v.fmt && !v.nf && !v.st)) delete cells[k];
+    else if (v.ppl && (v.f || typeof v.v !== "string")) { const { ppl: _drop, ...rest } = v; void _drop; cells[k] = rest; }
+    else { cells[k] = v; const p = parseAddr(k); if (p) { needR = Math.max(needR, p.r + 1); needC = Math.max(needC, p.c + 1); } }
+  }
+  return { needR, needC };
+}
+/** ขยายตารางเมื่อข้อมูลใกล้ขอบล่าง/ขวา */
+export const grownSheet = (s: Sheet, cells: Record<string, Cell>, needR: number, needC: number): Sheet =>
+  ({ ...s, cells, rows: Math.min(LIMITS.rows, Math.max(s.rows ?? 100, needR + 20)), cols: Math.min(LIMITS.cols, Math.max(s.cols ?? 26, needC + 1)) });
 /** เขียนหลายช่อง (null = ลบช่อง) */
 export function setCells(wb: Workbook, si: number, updates: Record<string, Cell | null>): Workbook {
   return withSheet(wb, si, (s) => {
-    const cells = { ...s.cells };
-    let needR = 0, needC = 0;
-    for (const [k, v] of Object.entries(updates)) {
-      if (v == null || (v.v === null && !v.f && !v.fmt && !v.nf && !v.st)) delete cells[k];
-      else if (v.ppl && (v.f || typeof v.v !== "string")) { const { ppl: _drop, ...rest } = v; void _drop; cells[k] = rest; }
-      else { cells[k] = v; const p = parseAddr(k); if (p) { needR = Math.max(needR, p.r + 1); needC = Math.max(needC, p.c + 1); } }
-    }
+    const cells = copyCells(s.cells);
+    const { needR, needC } = writeCells(cells, updates);
     // ข้อมูลใกล้ขอบล่าง/ขวา → ขยายตารางให้มีที่ว่างต่อ
-    return { ...s, cells, rows: Math.min(LIMITS.rows, Math.max(s.rows ?? 100, needR + 20)), cols: Math.min(LIMITS.cols, Math.max(s.cols ?? 26, needC + 1)) };
+    return grownSheet(s, cells, needR, needC);
   });
 }
 export function clearRange(wb: Workbook, si: number, r: Rect, keepFmt = true): Workbook {

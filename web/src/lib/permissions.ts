@@ -29,6 +29,8 @@ export const PERMISSION_KEYS = [
   "sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert",
   // AI ช่วยทำในชีต (เสนอการแก้เป็นตัวอย่างก่อน-หลัง ผู้ใช้กดรับเอง · ไม่ส่งข้อมูลส่วนบุคคล)
   "sheet.ai",
+  // ขยาย/ตั้งเพดานจำนวนช่องรายไฟล์ (0166 · ไฟล์ทั่วไปค่าเริ่ม 200,000 ช่อง) — ปลายทางของ "แจ้งผู้ดูแลเพื่อขยายเพดาน"
+  "sheet.limit_manage",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];

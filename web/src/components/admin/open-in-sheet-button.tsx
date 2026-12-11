@@ -3,7 +3,8 @@
 // ปุ่ม "เปิดใน Excel ของแอป" ใช้ร่วมได้ทุกหน้าที่มีปุ่มดาวน์โหลด Excel/CSV เอง (ไม่ได้ใช้ ExportShareBar)
 //   <OpenInSheetButton title="..." columns={cols} rows={rows} />  ← columns/rows ชุดเดียวกับ downloadExcel()
 //   • แปลง ExcelCol (key/label/map) → ค่าในช่อง ด้วย excelCellValue ตัวเดียวกับไฟล์ที่ดาวน์โหลด (ตัวเลขตรงกัน)
-//   • เกิน 50,000 ช่อง → ถามก่อน (เปิดแถวแรก / ทั้งหมดในไฟล์ Excel) · เปิดหน้าแก้ทันทีระหว่างบันทึก (lib/sheets-client)
+//   • เพดานช่องตามที่มา (lib/sheets/limits): รายงานระบบเปิดได้ถึงเพดานทางเทคนิค · ไฟล์ทั่วไป 200,000 ช่อง — เกิน = ถามก่อน
+//     (เปิดเฉพาะ N แถวแรก / ดาวน์โหลด .xlsx ทั้งหมด) · ตารางใหญ่แบ่งส่ง · เปิดหน้าแก้ทันทีระหว่างบันทึก (lib/sheets-client)
 //   • ซ่อนเมื่อไม่มีสิทธิ์ sheet.use · ปิดปุ่มเมื่อไม่มีแถว · เซิร์ฟเวอร์ตรวจสิทธิ์ซ้ำ
 //   • useOpenInSheet() — สำหรับเมนูดาวน์โหลดที่อยากใส่เป็นรายการในเมนูแทนปุ่ม
 // =====================================================================
@@ -16,19 +17,22 @@ import { useSession } from "@/lib/store/session";
 import { canUseSheets, openTableInSheet } from "@/lib/sheets-client";
 import { useToast } from "@/components/toast-host";
 import { askSheetLimit } from "@/components/admin/sheet-limit-dialog";
+import { sheetCellLimit } from "@/lib/sheets/limits";
 
-/** คอลัมน์แบบ downloadExcel → ชีตในแอป: ข้อมูลเกิน 50,000 ช่อง = ถามก่อน (เปิดแถวแรก / ดาวน์โหลดทั้งหมด) แล้วเปิดหน้าแก้ทันที
+/** คอลัมน์แบบ downloadExcel → ชีตในแอป: เกินเพดานช่องของที่มานี้ = ถามก่อน (เปิดแถวแรก / ดาวน์โหลดทั้งหมด) แล้วเปิดหน้าแก้ทันที
  *  ค่าในช่องมาจาก excelCellValue ตัวเดียวกับไฟล์ดาวน์โหลด (lib/export · tableFromExcel) — ไม่มีทางต่างกัน */
 export async function openExcelInSheet<T>(p: { title: string; source?: string; columns: ExcelCol<T>[]; rows: T[]; filename?: string; navigate?: (href: string) => void }): Promise<boolean> {
   try { performance.mark("sheet-open:start"); } catch { /* */ }
-  const t = tableFromExcel(p.columns, p.rows);
+  const source = p.source ?? (typeof window !== "undefined" ? window.location.pathname : null);
+  const cap = sheetCellLimit({ source });
+  const t = tableFromExcel(p.columns, p.rows, undefined, cap.limit);
   try { performance.mark("sheet-open:table"); } catch { /* */ }
   if (t.total > t.maxRows) {
-    const choice = await askSheetLimit({ total: t.total, max: t.maxRows, cols: t.payload.columns.length, canDownload: true });
+    const choice = await askSheetLimit({ total: t.total, max: t.maxRows, cols: t.payload.columns.length, canDownload: true, limit: cap.limit, kind: cap.kind });
     if (choice === "cancel") return false;
     if (choice === "download") { downloadExcel(p.filename || p.title || "sheet", p.columns, p.rows, p.title); return false; }
   }
-  await openTableInSheet({ title: p.title || "Sheet", source: p.source, payload: t.payload, total: t.total }, { navigate: p.navigate });
+  await openTableInSheet({ title: p.title || "Sheet", source: source ?? undefined, payload: t.payload, total: t.total }, { navigate: p.navigate });
   return true;
 }
 

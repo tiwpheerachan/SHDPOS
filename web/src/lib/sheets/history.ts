@@ -3,6 +3,7 @@
 //   ใช้ฝั่งเซิร์ฟเวอร์ (/api/admin/sheets) — ตัวแก้ชีตส่งข้อมูลทั้งไฟล์เหมือนเดิม ส่วนต่างคำนวณที่เซิร์ฟเวอร์เท่านั้น
 //   ไม่ผูกกับรูปร่างของช่อง/ชีต: ช่อง = อ็อบเจ็กต์ใดก็ได้ (v, f, fmt, รูปแบบ…) · คุณสมบัติชีต = ทุกคีย์ยกเว้น name/cells
 // =====================================================================
+import { changedKeys } from "./model";
 
 export type AnyCell = Record<string, unknown> & { v?: unknown; f?: unknown };
 export type AnySheet = Record<string, unknown> & { name: string; cells: Record<string, AnyCell> };
@@ -23,6 +24,8 @@ export type ChangeRow = {
 export const MAX_CELL_ROWS = 2000;
 /** เก็บภาพเต็มทุก N เวอร์ชัน (สร้างเวอร์ชันย้อนหลังได้เร็ว ไม่ต้องไล่ patch ยาว) */
 export const SNAPSHOT_EVERY = 20;
+/** ชีตใหญ่กว่านี้ใช้ทางลัด (เทียบเฉพาะช่องที่แก้) — ไม่เกินนี้ทำเหมือนเดิมทุกอย่าง */
+export const BIG_SHEET = 50_000;
 
 // ── ตัวช่วย ────────────────────────────────────────────────────
 export function stable(x: unknown): string {
@@ -115,13 +118,16 @@ export function diffWorkbooks(a: AnyWb, b: AnyWb): { patch: WbPatch; changes: Ch
     }
     const delta: Record<string, AnyCell | null> = {};
     let n = 0;
-    for (const k of new Set([...Object.keys(sa.cells), ...Object.keys(sb.cells)])) {
+    // ชีตใหญ่: รู้คีย์ที่แก้จากสายการคัดลอก (lib/sheets/model copyCells) → เทียบเฉพาะคีย์นั้น · ไม่รู้ = เทียบทั้งชีตตามเดิม
+    const known = changedKeys(sa.cells, sb.cells);
+    for (const k of known ?? new Set([...Object.keys(sa.cells), ...Object.keys(sb.cells)])) {
       const ca = sa.cells[k] ?? null, cb = sb.cells[k] ?? null;
       if (same(ca, cb)) continue;
       delta[k] = cb ? clone(cb) : null; n++;
       cellRows.push({ kind: "cell", sheet_name: sb.name, cell: k, old_value: cellText(ca), old_formula: cellFormula(ca), new_value: cellText(cb), new_formula: cellFormula(cb), old_cell: ca, new_cell: cb });
     }
-    if (n) { p.cells = delta; cellsChanged += n; if (n >= 10) structural.push(...shiftSummary(sa, sb)); }
+    // สรุปแทรก/ลบแถว-คอลัมน์ต้องไล่ทั้งชีต — ชีตเกิน 50,000 ช่องที่รู้คีย์ที่แก้ (แก้รายช่อง) ข้ามได้ · รายการช่องยังเก็บครบ
+    if (n) { p.cells = delta; cellsChanged += n; if (n >= 10 && !(known && Object.keys(sa.cells).length > BIG_SHEET)) structural.push(...shiftSummary(sa, sb)); }
     return p;
   });
   for (const i of removed) { cellsChanged += Object.keys(a.sheets[i].cells).length; structural.push({ kind: "sheet_delete", sheet_name: a.sheets[i].name, detail: { cells: Object.keys(a.sheets[i].cells).length } }); }

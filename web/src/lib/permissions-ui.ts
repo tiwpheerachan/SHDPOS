@@ -17,7 +17,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
   { th: "แอดมิน", en: "Admin", zh: "管理", keys: ["admin.employee_manage", "admin.permission_manage", "admin.product_manage", "product.bulk_activate", "product.sale_block", "product.cost_manage", "product.pending_map", "admin.branch_manage", "admin.settings", "integration.manage", "integration.reconcile", "audit.view", "presence.view", "sales.annotate", "sales.annotate_own", "guide.view", "guide.manage"] },
   { th: "ราคา & ค่าคอม", en: "Pricing & commission", zh: "价格与佣金", keys: ["price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage"] },
   { th: "เอกสารภาษี", en: "Tax documents", zh: "税务单据", keys: ["tax.issue_full", "tax.credit_note"] },
-  { th: "ชีตงาน (Excel ในแอป)", en: "Sheets (in-app Excel)", zh: "工作表（应用内 Excel）", keys: ["sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert", "sheet.ai"] },
+  { th: "ชีตงาน (Excel ในแอป)", en: "Sheets (in-app Excel)", zh: "工作表（应用内 Excel）", keys: ["sheet.use", "sheet.share", "sheet.apply", "sheet.history", "sheet.revert", "sheet.ai", "sheet.limit_manage"] },
 ];
 
 // Record<PermissionKey,…> → ถ้าเพิ่มคีย์ใหม่ใน permissions.ts แต่ลืมใส่ป้ายตรงนี้ TypeScript จะ error ทันที
@@ -108,6 +108,7 @@ export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: str
   "sheet.apply": { th: "นำข้อมูลจากชีตไปอัปเดตระบบ (ราคา/ต้นทุน — ต้องมีสิทธิ์ของข้อมูลนั้นด้วย)", en: "Apply sheet data to the system (prices/costs; also needs that data permission)", zh: "将工作表数据更新到系统（价格/成本 — 还需该数据的权限）" },
   "sheet.history": { th: "ดูประวัติการแก้ชีตงานแบบละเอียด (ใครแก้ช่องไหน เดิม → ใหม่) — เฉพาะไฟล์ที่แก้ได้", en: "View detailed sheet change history (who changed which cell, old → new) — files you can edit", zh: "查看工作表详细修改历史（谁改了哪个单元格，原 → 新）— 仅限可编辑的文件" },
   "sheet.ai": { th: "AI ช่วยทำในชีต — เขียน/อธิบายสูตร จัดข้อมูล ตรวจข้อผิดพลาด สรุป (เสนอเป็นตัวอย่าง ผู้ใช้กดรับเอง · ปิดบังข้อมูลส่วนบุคคล)", en: "AI assist in sheets — write/explain formulas, clean data, find errors, summarise (shown as a preview; you accept · personal data masked)", zh: "工作表 AI 助手 — 编写/解释公式、整理数据、查错、汇总（先预览后由用户确认 · 隐去个人信息）" },
+  "sheet.limit_manage": { th: "ขยายเพดานจำนวนช่องรายไฟล์ (ไฟล์ทั่วไปค่าเริ่ม 200,000 ช่อง · สูงสุดเท่าเพดานทางเทคนิค) — ผู้ใช้ที่ชีตเกินจะถูกแนะนำให้แจ้งผู้ดูแล", en: "Raise a sheet's cell limit (default 200,000 cells for regular files, up to the technical maximum) — users over the limit are told to ask an admin", zh: "提高单个工作表的单元格上限（普通文件默认 200,000，最高至技术上限）— 超限用户会被提示联系管理员" },
   "sheet.revert": { th: "ย้อนการแก้/กู้คืนเวอร์ชันชีตงาน + ย้อนการนำไปใช้กับระบบ (ย้อนระบบต้องมีสิทธิ์ราคา/ต้นทุนด้วย) · เจ้าของไฟล์ทำได้เสมอ", en: "Revert sheet edits / restore versions + undo applies to the system (system undo also needs price/cost permission) · file owners always can", zh: "撤销工作表修改/恢复版本 + 撤销应用到系统（撤销系统还需价格/成本权限）· 文件所有者始终可以" },
   "tax.credit_note": { th: "ออกใบลดหนี้ (ลดราคา/คืนเงินหลังขาย)", en: "Issue credit note", zh: "开具红字发票" },
 };

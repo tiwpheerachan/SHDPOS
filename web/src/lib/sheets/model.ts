@@ -2,9 +2,11 @@
 // ชีตงาน (Excel ในแอป) — โครงข้อมูลกลาง ใช้ทั้งเบราว์เซอร์และเซิร์ฟเวอร์
 //   Workbook = { sheets: Sheet[] } · Sheet.cells = แผนที่แบบเบาบาง "A1" → { v, f?, fmt? }
 //   v = ค่าที่เก็บ (ตัวเลข/ข้อความ/จริงเท็จ) · f = สูตร (ไม่มี "=" นำหน้า) · fmt = รูปแบบตัวเลข
-//   ขีดจำกัด: ≤ 50,000 ช่องต่อไฟล์ · ≤ 5 MB (JSON) · ≤ 50 ชีต · ≤ 200 คอลัมน์ · ≤ 100,000 แถว
+//   ขีดจำกัด: ช่องต่อไฟล์ตามเพดาน (lib/sheets/limits — ไฟล์ทั่วไป 200,000 · รายงานระบบ/รายไฟล์ ≤ เพดานทางเทคนิค) · ไม่จำกัดขนาด JSON
+//            ≤ 50 ชีต · ≤ 200 คอลัมน์ · ≤ 1,048,576 แถว (เท่า Excel)
 // =====================================================================
 import { detectHint, parseLooseDateTime, sanitizeBillRef, sanitizeRef, type BillRef, type SheetHint, type TableRef } from "./table-types";
+import { SHEET_HARD_CAP } from "./limits";
 
 export type CellValue = number | string | boolean | null;
 export type NumFmt = "general" | "number" | "int" | "percent" | "thb" | "date" | "datetime" | "time" | "text";
@@ -115,7 +117,10 @@ export type Sheet = {
 export type NamedRange = { name: string; ref: string; note?: string };
 export type Workbook = { sheets: Sheet[]; names?: NamedRange[]; protect?: { structure: boolean; hash?: string } };
 
-export const LIMITS = { cells: 50_000, bytes: 5 * 1024 * 1024, sheets: 50, cols: 200, rows: 100_000, formula: 4000, text: 32_000 };
+/** ขีดจำกัดชีต — cells = เพดานทางเทคนิค (ตัวทำความสะอาดปฏิเสธเกินนี้เสมอ · เพดานรายไฟล์/ค่าเริ่ม 200,000 ตรวจแยกที่ lib/sheets/limits)
+ *  ไม่จำกัดขนาด JSON (ส่งตารางใหญ่แบบแบ่งส่ง · lib/sheets-client) · แถวสูงสุดเท่า Excel (1,048,576) เพื่อให้ดาวน์โหลด .xlsx ได้ครบ */
+export const NO_LIMIT = Number.MAX_SAFE_INTEGER;
+export const LIMITS = { cells: SHEET_HARD_CAP, bytes: NO_LIMIT, sheets: 50, cols: 200, rows: 1_048_576, formula: 4000, text: 32_000 };
 export const NUM_FMTS: NumFmt[] = ["general", "number", "int", "percent", "thb", "date", "datetime", "time", "text"];
 
 // ── A1 ↔ ตำแหน่ง ─────────────────────────────────────────────
@@ -136,11 +141,83 @@ export function parseAddr(a: string): { r: number; c: number } | null {
   return m ? { r: Number(m[2]) - 1, c: colIndex(m[1]) } : null;
 }
 
-/** ขนาดจริงของข้อมูลในชีต (แถว/คอลัมน์สุดท้ายที่มีค่า + 1) */
+// ── ช่องที่เปลี่ยนตามสายการคัดลอก (ชีตใหญ่: เทียบ/คำนวณเฉพาะช่องที่แก้ แทนการไล่ทั้งชีตทุกครั้ง) ──────────
+//   copyCells(เดิม) → อ็อบเจกต์ช่องใหม่ที่จำ "มาจากไหน + คีย์ที่เขียนหลังคัดลอก" (คุณสมบัติซ่อน · ไม่ติดไปกับ JSON/Object.keys)
+//   ทุกการเขียนลงอ็อบเจกต์ที่ได้จาก copyCells ต้องผ่าน writeCells (lib/sheets/ops) หรือ markCell — ที่อื่นสร้างอ็อบเจกต์ใหม่เสมอ (ไม่มีสาย = เทียบทั้งชีตตามเดิม)
+const DELTA = Symbol("cellsDelta");
+type CellsDelta = { base: WeakRef<object> | { deref: () => object }; keys: Set<string> };
+const weak = (o: object): CellsDelta["base"] => (typeof WeakRef === "function" ? new WeakRef(o) : { deref: () => o });
+/** คัดลอกอ็อบเจกต์ช่อง (ตื้น) + จำที่มา — เร็วกว่า {...cells} ราว 2 เท่าเมื่อมีหลายแสนช่อง */
+export function copyCells(cells: Record<string, Cell>): Record<string, Cell> {
+  const n: Record<string, Cell> = {};
+  for (const k in cells) n[k] = cells[k];
+  Object.defineProperty(n, DELTA, { value: { base: weak(cells), keys: new Set<string>() } satisfies CellsDelta, enumerable: false });
+  return n;
+}
+/** จดว่าเขียนคีย์นี้ (ใช้คู่กับ copyCells) */
+export function markCell(cells: Record<string, Cell>, k: string): void { ((cells as unknown as Record<symbol, CellsDelta | undefined>)[DELTA])?.keys.add(k); }
+/** คีย์ที่อาจต่างกันระหว่าง from → to (ตามสายการคัดลอก) · null = ไม่รู้ ต้องเทียบทั้งชีต */
+export function changedKeys(from: object, to: object, maxDepth = 64): Set<string> | null {
+  if (from === to) return new Set();
+  const out = new Set<string>();
+  let cur: object = to;
+  for (let i = 0; i < maxDepth; i++) {
+    const d = (cur as Record<symbol, CellsDelta | undefined>)[DELTA];
+    if (!d) return null;
+    for (const k of d.keys) out.add(k);
+    const b = d.base.deref();
+    if (!b) return null;
+    if (b === from) return out;
+    cur = b;
+  }
+  return null;
+}
+
+/** ขนาดจริงของข้อมูลในชีต (แถว/คอลัมน์สุดท้ายที่มีค่า + 1) — จำผลต่ออ็อบเจกต์ช่อง · มีสายการคัดลอก = คำนวณต่อจากเดิมเฉพาะช่องที่แก้ */
+const extentCache = new WeakMap<object, { rows: number; cols: number }>();
 export function extent(sh: Sheet): { rows: number; cols: number } {
-  let rows = 0, cols = 0;
-  for (const k of Object.keys(sh.cells)) { const p = parseAddr(k); if (p) { if (p.r + 1 > rows) rows = p.r + 1; if (p.c + 1 > cols) cols = p.c + 1; } }
-  return { rows, cols };
+  const cells = sh.cells;
+  const hit = extentCache.get(cells);
+  if (hit) return { ...hit };
+  let out: { rows: number; cols: number } | null = null;
+  const d = (cells as unknown as Record<symbol, CellsDelta | undefined>)[DELTA];
+  const base = d?.base.deref(), prev = base ? extentCache.get(base) : undefined;
+  if (d && prev) {
+    // เพิ่ม/แก้ช่อง = ขยายได้อย่างเดียว · ลบช่องที่อยู่ขอบ = ต้องนับใหม่ทั้งชีต
+    let rows = prev.rows, cols = prev.cols, edge = false;
+    for (const k of d.keys) {
+      const p = parseAddr(k); if (!p) continue;
+      if (k in cells) { if (p.r + 1 > rows) rows = p.r + 1; if (p.c + 1 > cols) cols = p.c + 1; }
+      else if (p.r + 1 >= prev.rows || p.c + 1 >= prev.cols) { edge = true; break; }
+    }
+    if (!edge) out = { rows, cols };
+  }
+  if (!out) {
+    let rows = 0, cols = 0;
+    for (const k of Object.keys(cells)) { const p = parseAddr(k); if (p) { if (p.r + 1 > rows) rows = p.r + 1; if (p.c + 1 > cols) cols = p.c + 1; } }
+    out = { rows, cols };
+  }
+  extentCache.set(cells, out);
+  return { ...out };
+}
+/** ตัดสมุดงานให้ไม่เกิน cap ช่อง — เก็บทีละแถวตามลำดับ (ชีตแรกก่อน) · ใช้ตอนนำเข้า "เปิดเฉพาะแถวแรก" (lib/sheets/limits) */
+export function capWorkbook(wb: Workbook, cap: number): { wb: Workbook; cells: number; keptRows: number; totalRows: number; cols: number; truncated: boolean } {
+  let budget = cap, kept = 0, total = 0, cols = 0, cells = 0, truncated = false;
+  const sheets = wb.sheets.map((s) => {
+    const byRow = new Map<number, string[]>();
+    for (const k of Object.keys(s.cells)) { const p = parseAddr(k); if (!p) continue; const a = byRow.get(p.r); if (a) a.push(k); else byRow.set(p.r, [k]); if (p.c + 1 > cols) cols = p.c + 1; }
+    const rows = [...byRow.keys()].sort((a, b) => a - b);
+    total += rows.length;
+    const out: Record<string, Cell> = {};
+    for (const r of rows) {
+      const ks = byRow.get(r)!;
+      if (ks.length > budget) { truncated = true; budget = 0; break; }
+      for (const k of ks) out[k] = s.cells[k];
+      budget -= ks.length; cells += ks.length; kept++;
+    }
+    return { ...s, cells: out };
+  });
+  return { wb: { ...wb, sheets }, cells, keptRows: kept, totalRows: total, cols, truncated };
 }
 export function cellCount(wb: Workbook): number {
   return wb.sheets.reduce((n, s) => n + Object.keys(s.cells).length, 0);
@@ -400,7 +477,7 @@ export function sanitizeWorkbook(raw: unknown): { wb: Workbook; cells: number; b
       if (c.bill && typeof cell.v === "string" && cell.v) { const br = sanitizeBillRef(c.bill); if (br) cell.bill = br; }
       if (cell.v === null && !cell.f && !cell.fmt && !cell.nf && !cell.st && !cell.note) continue;
       cells[k] = cell;
-      if (++total > LIMITS.cells) throw new SheetDataError(`ข้อมูลเกิน ${LIMITS.cells.toLocaleString()} ช่อง — แบ่งเป็นหลายไฟล์`);
+      if (++total > LIMITS.cells) throw new SheetDataError(`ข้อมูลเกิน ${LIMITS.cells.toLocaleString()} ช่อง (เพดานสูงสุดของชีตในแอป) — กรองให้แคบลงหรือแบ่งเป็นหลายไฟล์`);
     }
     const sheet: Sheet = { name, cells };
     if (s.colWidths && typeof s.colWidths === "object") {
@@ -476,8 +553,9 @@ export function sanitizeWorkbook(raw: unknown): { wb: Workbook; cells: number; b
     if (names.length) wb.names = names;
   }
   if (isObj(r0.protect) && r0.protect.structure === true) { const h = sHash(r0.protect.hash); wb.protect = { structure: true, ...(h ? { hash: h } : {}) }; }
-  const bytes = new TextEncoder().encode(JSON.stringify(wb)).length;
-  if (bytes > LIMITS.bytes) throw new SheetDataError("ไฟล์ใหญ่เกิน 5 MB — แบ่งเป็นหลายไฟล์");
+  // ไม่จำกัดขนาด (NO_LIMIT) = ไม่ต้องนับไบต์ทั้งไฟล์ (ชีตใหญ่ใช้เวลาหลายร้อย ms)
+  const bytes = LIMITS.bytes >= NO_LIMIT ? -1 : new TextEncoder().encode(JSON.stringify(wb)).length;
+  if (bytes > LIMITS.bytes) throw new SheetDataError("ไฟล์ใหญ่เกินกำหนด — แบ่งเป็นหลายไฟล์");
   return { wb, cells: total, bytes };
 }
 

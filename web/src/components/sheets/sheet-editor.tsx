@@ -71,11 +71,15 @@ import { ChartBox, DatePicker, isoToSerial, KIND_META, OptChip, PageSetupDialog,
 import { PICKER_KINDS, TYPEAHEAD_KINDS, headerRowOf, nfOfKind, parseTyped, splitMulti, typeAt } from "@/lib/sheets/typed";
 import { SourceBanner, useSheetSource, useSourceMarks } from "@/components/sheets/source-banner";
 import type { TypeDef } from "@/lib/sheets/model";
+import { SHEET_ADMIN_NAME, SHEET_HARD_CAP, SHEET_LIMIT_MIN, limitText, type LimitKind } from "@/lib/sheets/limits";
 
 const ROW_H = 26, DEF_W = 104, OVER = 6;
 type Pos = { r: number; c: number };
-type Meta = { title: string; owner_name: string | null; mine: boolean; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; updated_by_name: string | null; updated_at: string };
-type Can = { edit: boolean; share: boolean; rename: boolean; delete: boolean; apply: boolean };
+type Meta = { title: string; owner_name: string | null; mine: boolean; source: string | null; visibility: "private" | "team" | "people"; share_mode: "edit" | "view"; updated_by_name: string | null; updated_at: string; /** เพดานช่องของไฟล์ (0166 · lib/sheets/limits) */ limit?: { limit: number; kind: LimitKind } | null };
+type Can = { edit: boolean; share: boolean; rename: boolean; delete: boolean; apply: boolean; limit_manage?: boolean };
+/** จำนวนช่องต่ออ็อบเจกต์ช่อง (จำไว้ — ชีตที่ไม่ได้แก้ไม่ต้องนับใหม่) */
+const cellsN = new WeakMap<object, number>();
+const countCells = (w: Workbook) => w.sheets.reduce((a, x) => { let n = cellsN.get(x.cells); if (n == null) { n = Object.keys(x.cells).length; cellsN.set(x.cells, n); } return a + n; }, 0);
 type Edit = { si: number; r: number; c: number; text: string; from: "cell" | "bar"; caret?: number };
 type Dlg = "share" | "history" | "apply" | "tplcheck" | "preview" | "reconcile" | "funcs" | "format" | "sort" | "dedupe" | "t2c" | "goto" | "gotoSpecial" | "pasteSpecial" | "names" | "protect" | "protectWb" | "table" | "size" | "valid" | "cf" | "type" | "note" | "link" | "pageSetup" | "viewName";
 type TPick = { kind: "date" | "time" | "datetime" | "select" | "multi" | "product" | "lookup" | "pricedisc"; r: number; c: number; x: number; y: number; q?: string };
@@ -160,7 +164,7 @@ export function SheetEditor({ id }: { id: string }) {
   const seedRef = useRef<CollabInitial | null>(null);
   const applyLoaded = useCallback((j: OpenData) => {
     const s = j.sheet as Record<string, unknown> & Meta & { version: number; data?: unknown };
-    setMeta({ title: s.title, owner_name: s.owner_name, mine: s.mine, source: s.source, visibility: s.visibility, share_mode: s.share_mode, updated_by_name: s.updated_by_name, updated_at: s.updated_at });
+    setMeta({ title: s.title, owner_name: s.owner_name, mine: s.mine, source: s.source, visibility: s.visibility, share_mode: s.share_mode, updated_by_name: s.updated_by_name, updated_at: s.updated_at, limit: (s.limit as Meta["limit"]) ?? null });
     setCan(j.can as Can);
     setShare({ visibility: s.visibility, share_mode: s.share_mode, shared: j.shared ?? [], groups: j.groups ?? [] });
     const data = s.data as Workbook;
@@ -229,7 +233,7 @@ export function SheetEditor({ id }: { id: string }) {
       if (rej.length) { const r = rej[0]; toast.push({ tone: "warn", title: r.kind === "rejected" ? L(guardReasonText(r.reason).th, guardReasonText(r.reason).en, guardReasonText(r.reason).zh) : "" }); }
       if (dropped.length) toast.push({ tone: "info", title: L(`การแก้ ${dropped.length} รายการถูกยกเลิก เพราะแถว/คอลัมน์/ชีตถูกลบโดยคนอื่น`, `${dropped.length} edit(s) were dropped because the row/column/sheet was deleted by someone else`, `${dropped.length} 项修改因行/列/表被他人删除而取消`) });
     },
-    onError: (msg) => toast.push({ tone: "warn", title: msg }),
+    onError: (msg, data) => toast.push({ tone: "warn", title: limitMsg(data) ?? msg }),
   });
   // ใช้โหมดแก้พร้อมกันเมื่อเชื่อมได้ (0148) — ไม่ได้ → บันทึกทั้งไฟล์แบบเดิม
   const live = collab.ready && collab.status !== "error";
@@ -324,7 +328,7 @@ export function SheetEditor({ id }: { id: string }) {
     for (const i of mine) { const o = m.get(i.cell); if (!o) m.set(i.cell, { level: i.level, text: tx(i.msg) }); else m.set(i.cell, { level: rank[i.level] < rank[o.level] ? i.level : o.level, text: `${o.text}\n${tx(i.msg)}` }); }
     return m;
   }, [lint, wb, si, locale]);
-  useEffect(() => { if (sp.get("truncated")) toast.push({ tone: "warn", title: L("ข้อมูลยาวเกิน — ตัดแถวท้ายออก (สูงสุด 50,000 ช่อง)", "Too much data — trailing rows were cut (max 50,000 cells)", "数据过多 — 已截断末尾行（最多 50,000 个单元格）") }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sp.get("truncated")) toast.push({ tone: "warn", title: L("เปิดเฉพาะแถวแรก — ข้อมูลเกินเพดานของชีต (ต้องการครบทุกแถว: ดาวน์โหลดไฟล์ Excel จากหน้ารายงาน)", "Only the first rows were opened — the data is over the sheet limit (download the Excel file from the report for every row)", "仅打开了前面的行 — 数据超出工作表上限（需要全部行请在报表页下载 Excel）") }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sh: Sheet | null = wb?.sheets[si] ?? null;
   const eng = useMemo(() => (wb ? new Engine(wb) : null), [wb, recalc]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -390,6 +394,8 @@ export function SheetEditor({ id }: { id: string }) {
   }, [lay, colLeft, fr, fcN, frozenW, Z, HEAD_H, RN_W]);
 
   // ── แก้ข้อมูล / undo ─────────────────────────────────────────
+  /** ขั้นย้อนกลับสูงสุด — 100 ขั้น · ชีตใหญ่ลดลงให้หน่วยความจำรวมไม่เกินราว 3 ล้านช่อง (อย่างน้อย 5 ขั้น) */
+  const undoMax = (w: Workbook) => { const n = w.sheets.reduce((a, x) => a + Object.keys(x.cells).length, 0); return Math.max(5, Math.min(100, Math.floor(3_000_000 / Math.max(1, n)))); };
   /** โหมดแก้พร้อมกัน: ตรวจแม่แบบ → ส่งคำสั่ง → แสดงผลจากสถานะ collab (ไม่ทับงานคนอื่นที่เพิ่งเข้ามา) · false = ถูกปฏิเสธ */
   const pushLive = (ops: Op[]): boolean => {
     if (!ops.length) return true;
@@ -408,11 +414,11 @@ export function SheetEditor({ id }: { id: string }) {
       if (structBusyRef.current) { toast.push({ tone: "info", title: L("รอสักครู่ — กำลังแทรก/ลบแถวให้ทุกคน", "One moment — syncing the row/column change", "请稍候 — 正在同步行/列更改") }); return; }
       const ops = opts.op ? [opts.op] : diffToOps(shownRef.current ?? cur, next);
       if (!pushLiveRef.current(ops)) return;
-      undoRef.current.push(cur); if (undoRef.current.length > 100) undoRef.current.shift();
+      undoRef.current.push(cur); while (undoRef.current.length > undoMax(cur)) undoRef.current.shift();
       redoRef.current = [];
       return;
     }
-    undoRef.current.push(cur); if (undoRef.current.length > 100) undoRef.current.shift();
+    undoRef.current.push(cur); while (undoRef.current.length > undoMax(cur)) undoRef.current.shift();
     redoRef.current = [];
     wbRef.current = next; setWb(next);
     if (can.edit) { setDirty(true); setSaveErr(""); }
@@ -421,6 +427,25 @@ export function SheetEditor({ id }: { id: string }) {
   const pushLiveRef = useRef(pushLive); pushLiveRef.current = pushLive;
   const undo = () => { const p = undoRef.current.pop(); if (!p || !wb) return; redoRef.current.push(wb); if (live && can.edit) pushLive(diffToOps(wb, p)); else { setWb(p); if (can.edit) setDirty(true); } bump((x) => x + 1); };
   const redo = () => { const n = redoRef.current.pop(); if (!n || !wb) return; undoRef.current.push(wb); if (live && can.edit) pushLive(diffToOps(wb, n)); else { setWb(n); if (can.edit) setDirty(true); } bump((x) => x + 1); };
+
+  // ── เพดานจำนวนช่อง (0166 · lib/sheets/limits) ──────────────────
+  /** คำตอบ 413 {code:"cell_limit", msg} → ข้อความตามภาษา · ไม่ใช่ = null */
+  function limitMsg(j: unknown): string | null {
+    const x = j as { code?: unknown; msg?: { th: string; en: string; zh: string } } | null | undefined;
+    return x && x.code === "cell_limit" && x.msg ? L(x.msg.th, x.msg.en, x.msg.zh) : null;
+  }
+  /** ผู้มีสิทธิ์ sheet.limit_manage: ขยาย/ตั้งเพดานของไฟล์นี้ (ว่าง = กลับไปใช้ค่าเริ่ม) */
+  async function manageLimit() {
+    if (!meta?.limit) return;
+    const t = window.prompt(L(`เพดานจำนวนช่องของไฟล์นี้ (${SHEET_LIMIT_MIN.toLocaleString()} – ${SHEET_HARD_CAP.toLocaleString()} · เว้นว่าง = ค่าเริ่ม)`, `Cell limit for this file (${SHEET_LIMIT_MIN.toLocaleString()} – ${SHEET_HARD_CAP.toLocaleString()} · blank = default)`, `此文件的单元格上限（${SHEET_LIMIT_MIN.toLocaleString()} – ${SHEET_HARD_CAP.toLocaleString()} · 留空 = 默认）`), meta.limit.kind === "custom" ? String(meta.limit.limit) : "");
+    if (t == null) return;
+    const v = t.replace(/[,\s]/g, "");
+    const r = await fetch("/api/admin/sheets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "set_limit", id, limit: v === "" ? null : Number(v) }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast.push({ tone: "danger", title: j.error ?? String(r.status) }); return; }
+    setMeta((m) => (m ? { ...m, limit: j.limit } : m));
+    toast.push({ tone: "ok", title: L(`ตั้งเพดานเป็น ${Number(j.limit?.limit ?? 0).toLocaleString()} ช่องแล้ว`, `Limit set to ${Number(j.limit?.limit ?? 0).toLocaleString()} cells`, `上限已设为 ${Number(j.limit?.limit ?? 0).toLocaleString()} 个单元格`) });
+  }
 
   // ── บันทึกอัตโนมัติ ─────────────────────────────────────────
   const save = useCallback(async () => {
@@ -431,7 +456,7 @@ export function SheetEditor({ id }: { id: string }) {
       const r = await fetch("/api/admin/sheets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save", id, version: versionRef.current, data: snap }) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 409) { setConflict({ version: j.current?.version, by: j.current?.updated_by_name ?? null, at: j.current?.updated_at }); return; }
-      if (!r.ok) throw Error(j.error || String(r.status));
+      if (!r.ok) throw Error(limitMsg(j) ?? (j.error || String(r.status)));
       versionRef.current = j.version; setSavedAt(new Date(j.saved_at)); setSaveErr("");
       if (wbRef.current === snap) setDirty(false);
     } catch (e) { setSaveErr(e instanceof Error ? e.message : String(e)); }
@@ -1209,7 +1234,8 @@ export function SheetEditor({ id }: { id: string }) {
     if (rect.r1 === rect.r2 && rect.c1 === rect.c2) return null;
     let n = 0, s = 0, k = 0; const area = (rect.r2 - rect.r1 + 1) * (rect.c2 - rect.c1 + 1);
     if (area > 50_000) return null;
-    for (const [key] of Object.entries(sh.cells)) { const p = parseAddr(key)!; if (!inR(rect, p.r, p.c) || hiddenR.has(p.r)) continue; const v = eng.value(si, p.r, p.c); if (v != null && v !== "") k++; if (typeof v === "number") { n++; s += v; } }
+    // ไล่เฉพาะช่องในช่วงที่เลือก (≤ 50,000) แทนทุกช่องในชีต — ชีตใหญ่ไม่หน่วงทุกครั้งที่วาด
+    for (let r = rect.r1; r <= rect.r2; r++) { if (hiddenR.has(r)) continue; for (let c = rect.c1; c <= rect.c2; c++) { if (!sh.cells[addr(r, c)]) continue; const v = eng.value(si, r, c); if (v != null && v !== "") k++; if (typeof v === "number") { n++; s += v; } } }
     return { n, s, k };
   })();
   const inSel = (r: number, c: number) => inR(rect, r, c) || extra.some((g) => inR(g, r, c));
@@ -1401,6 +1427,7 @@ export function SheetEditor({ id }: { id: string }) {
         {painter ? <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-brand/10 text-brand text-[11px]"><Paintbrush size={11} />{L("คัดลอกรูปแบบ — ลากเลือกช่องปลายทาง (Esc เลิก)", "Format painter — drag over target cells (Esc to stop)", "格式刷 — 拖选目标单元格（Esc 退出）")}</span> : null}
         {!meta.mine ? <span className="text-[11.5px] text-muted">{L("เจ้าของ", "Owner", "所有者")}: {meta.owner_name ?? "?"}</span> : null}
         {meta.source ? <span className="text-[11px] text-muted truncate max-w-[220px]" title={meta.source}>· {meta.source}</span> : null}
+        {meta.limit ? <LimitChip used={countCells(wb)} limit={meta.limit} canManage={!!can.limit_manage} onManage={() => void manageLimit()} L={L} /> : null}
         {live ? <span className="ml-auto" /> : null}
         {live ? <PeerStack peers={collab.peers} L={L} onJump={(pr) => { const i = wb.sheets.findIndex((x) => x.name === pr.sheet); const pos = pr.cell ? parseAddr(pr.cell) : null; if (i >= 0) setSi(i); if (pos) select(pos); }} /> : null}
         {live ? <CollabChip status={collab.status} pending={collab.pending} busy={structBusy} viewOnly={!can.edit} L={L} /> : null}
@@ -1867,6 +1894,23 @@ function PeerStack({ peers, onJump, L }: { peers: CollabPeer[]; onJump: (p: Coll
   );
 }
 /** ไฟล์ที่กำลังบันทึกครั้งแรก (สร้างจากรายงาน) — จำนวนแถว + เวลาที่ใช้ · ไม่สำเร็จ = ลองอีกครั้ง */
+/** ป้ายการใช้ช่อง "ใช้ 180,000 / 200,000 ช่อง" — ใกล้เต็ม (≥ 90%) สีเตือน · เกิน สีแดง · ผู้มีสิทธิ์กดตั้งเพดานได้ */
+function LimitChip({ used, limit, canManage, onManage, L }: { used: number; limit: { limit: number; kind: LimitKind }; canManage: boolean; onManage: () => void; L: (th: string, en: string, zh: string) => string }) {
+  const pct = used / Math.max(1, limit.limit);
+  const tone = pct > 1 ? "bg-danger/10 text-danger" : pct >= 0.9 ? "bg-warn/10 text-warn" : "bg-surface2 text-muted";
+  const m = pct > 1 ? limitText(limit.limit, limit.kind, used) : null;
+  const tip = [m ? L(m.th, m.en, m.zh) : "",
+    limit.kind === "system" ? L("รายงานจากระบบ — เพดานสูงสุดของชีตในแอป", "System report — in-app maximum", "系统报表 — 应用表格上限")
+      : limit.kind === "custom" ? L("เพดานที่ผู้ดูแลตั้งให้ไฟล์นี้", "Limit set by an admin for this file", "管理员为此文件设定的上限")
+      : L(`เพดานปกติ — ต้องการมากกว่านี้ แจ้ง${SHEET_ADMIN_NAME} (ผู้ดูแลระบบ)`, `Default limit — ask ${SHEET_ADMIN_NAME} (system admin) for more`, `默认上限 — 需要更多请联系 ${SHEET_ADMIN_NAME}（系统管理员）`),
+    canManage ? L("กดเพื่อตั้งเพดานของไฟล์นี้", "Click to set this file's limit", "点击设置此文件上限") : ""].filter(Boolean).join("\n");
+  const text = L(`ใช้ ${used.toLocaleString()} / ${limit.limit.toLocaleString()} ช่อง`, `${used.toLocaleString()} / ${limit.limit.toLocaleString()} cells`, `已用 ${used.toLocaleString()} / ${limit.limit.toLocaleString()} 个单元格`);
+  const cls = `inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] tabular-nums ${tone}`;
+  return canManage
+    ? <button type="button" data-guide="sheet-cell-limit" className={`${cls} hover:ring-1 hover:ring-line`} title={tip} onClick={onManage}>{text}</button>
+    : <span data-guide="sheet-cell-limit" className={cls} title={tip}>{text}</span>;
+}
+
 function PendingChip({ p, err, onRetry, L }: { p: PendingSheet; err: string | null; onRetry: () => void; L: Lf }) {
   const [, tick] = useState(0);
   useEffect(() => { if (err) return; const t = setInterval(() => tick((x) => x + 1), 500); return () => clearInterval(t); }, [err]);

@@ -209,7 +209,7 @@ export function transferTables(list: Transfer[], c: TfCtx) {
   };
 }
 
-/** สร้างไฟล์หลายแท็บ (ใช้ทั้งดาวน์โหลด .xlsx และเปิดในชีต) — ตัดแถวตามเพดาน 50,000 ช่องของทั้งไฟล์ (แท็บรายการได้ก่อน) */
+/** สร้างไฟล์หลายแท็บ (ใช้ทั้งดาวน์โหลด .xlsx และเปิดในชีต) — ตัดแถวตามเพดานทางเทคนิคของชีต (LIMITS.cells · รายงานระบบ — lib/sheets/limits) */
 export function transferWorkbook(list: Transfer[], c: TfCtx): { wb: Workbook; truncated: boolean; counts: Record<string, number> } {
   const { tabs, personKey } = transferTables(list, c);
   let budget = LIMITS.cells, truncated = false;

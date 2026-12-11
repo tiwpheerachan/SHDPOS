@@ -32,7 +32,8 @@ export type CollabOptions = {
   initial?: () => CollabInitial | null;
   onChange: (view: Workbook, info: CollabChangeInfo) => void;
   onConflict?: (items: CollabConflict[]) => void;
-  onError?: (msg: string) => void;
+  /** data = คำตอบจากเซิร์ฟเวอร์ (เช่น {code:"cell_limit", msg:{th,en,zh}} เมื่อเกินเพดานช่อง) */
+  onError?: (msg: string, data?: Record<string, unknown>) => void;
 };
 export type SheetCollab = {
   status: CollabStatus; ready: boolean; peers: CollabPeer[];
@@ -132,7 +133,7 @@ export function useSheetCollab(sheetId: string | null, opts: CollabOptions): She
       const r = await post<{ entries?: LogEntry[]; conflicts?: CollabConflict[]; noop?: boolean; seq?: number }>({ action: "ops", id: sheetId, client_id: clientId, batch_id: b.batch_id, base_seq: b.base_seq, ops: b.ops, ...(ai ? { source: "ai", ai_action: b.source!.slice(3) } : {}) });
       if (!r.ok) {
         if (r.status === 409 && r.data.resync) { await loadState("resync"); return; }
-        if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { d.reject(b.batch_id); optsRef.current.onError?.(r.data.error || "ส่งการแก้ไม่สำเร็จ"); await loadState("resync"); return; }
+        if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) { d.reject(b.batch_id); optsRef.current.onError?.(r.data.error || "ส่งการแก้ไม่สำเร็จ", r.data as Record<string, unknown>); await loadState("resync"); return; }
         throw Error(r.data.error || String(r.status));
       }
       await absorb(r.data.entries ?? [], r.data.resync);

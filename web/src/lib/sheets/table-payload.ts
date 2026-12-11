@@ -10,8 +10,8 @@
 import { LIMITS, parseAddr, type Person, type Sheet, type TableColumn, type Workbook } from "./model";
 import { SHEET_HINTS, sanitizeRef, type BillRef, type SheetHint, type TableRef } from "./table-types";
 
-/** แถวข้อมูลสูงสุด (ไม่รวมหัวตาราง) ที่ชีตรับได้เมื่อมี n คอลัมน์ — ตรงกับ sheetFromTable (50,000 ช่อง) */
-export const tableMaxRows = (ncols: number) => Math.max(1, Math.min(Math.floor(LIMITS.cells / Math.max(1, ncols)) - 1, LIMITS.rows - 1));
+/** แถวข้อมูลสูงสุด (ไม่รวมหัวตาราง) ที่ชีตรับได้เมื่อมี n คอลัมน์ ภายใต้เพดาน cap ช่อง (ค่าเริ่ม = เพดานทางเทคนิค · ไฟล์ทั่วไปส่ง SHEET_CELL_CAP — lib/sheets/limits) · ไม่เกินแถวสูงสุดของ Excel */
+export const tableMaxRows = (ncols: number, cap: number = LIMITS.cells) => Math.max(1, Math.min(Math.floor(Math.min(cap, LIMITS.cells) / Math.max(1, ncols)) - 1, LIMITS.rows - 1));
 
 /** ค่าในช่องที่ส่งได้ (วันที่ → YYYY-MM-DD · อาร์เรย์ → คั่นจุลภาค · อ็อบเจกต์ → JSON) */
 export function plainCell(v: unknown): string | number | boolean | null {
@@ -94,5 +94,27 @@ export function cleanRefColumn(src: (TableRef | null | undefined)[] | undefined,
   if (!src?.some(Boolean)) return undefined;
   const out: (TableRef | null)[] = new Array(n);
   for (let i = 0; i < n; i++) out[i] = sanitizeRef(src[i]);
+  return out;
+}
+
+// ── แบ่งส่งตารางใหญ่ (ไม่ติดเพดานขนาดคำขอของเครือข่าย/เซิร์ฟเวอร์) ──
+//   ตารางเล็ก (JSON ไม่เกิน partBytes) = ส่วนเดียว (ส่งแบบเดิมทุกอย่าง) · ใหญ่ = แบ่งตามแถว ส่วนละไม่เกิน ~partBytes
+//   เซิร์ฟเวอร์ต่อแถว/refs ทุกส่วนตามลำดับก่อนสร้างชีต (ผลเท่ากับส่งก้อนเดียว)
+export const UPLOAD_PART_BYTES = 6 * 1024 * 1024;
+export function splitTablePayload(p: TablePayload, partBytes = UPLOAD_PART_BYTES): { payload: TablePayload }[] {
+  const n = p.rows.length;
+  if (n < 2) return [{ payload: p }];
+  // ประมาณขนาดจากตัวอย่างแถว (ไม่แปลงทั้งก้อน)
+  const step = Math.max(1, Math.floor(n / 200));
+  let sample = 0, k = 0;
+  for (let i = 0; i < n; i += step) { sample += JSON.stringify(p.rows[i]).length + 1; k++; }
+  const perRow = sample / k + (p.refs ? 40 * Object.keys(p.refs).length : 0);
+  if (perRow * n <= partBytes) return [{ payload: p }];
+  const size = Math.max(1, Math.floor(partBytes / perRow));
+  const out: { payload: TablePayload }[] = [];
+  for (let a = 0; a < n; a += size) {
+    const refs = p.refs ? Object.fromEntries(Object.entries(p.refs).map(([key, v]) => [key, v.slice(a, a + size)])) : undefined;
+    out.push({ payload: { v: 2, columns: p.columns, rows: p.rows.slice(a, a + size), ...(refs ? { refs } : {}) } });
+  }
   return out;
 }

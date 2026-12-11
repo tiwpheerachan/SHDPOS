@@ -10,8 +10,8 @@
 //     — แสดงเมื่อเซิร์ฟเวอร์ยืนยัน (≈ 1 รอบเครือข่าย) แล้วการแก้ที่ยังค้างส่งจะถูกแปลงตำแหน่งตาม → ไม่ต้องล็อก ไม่ต้องรอคนอื่น
 //     (การแก้ช่อง/คุณสมบัติชีตแสดงทันที เพราะไม่เลื่อนตำแหน่งของใคร)
 // =====================================================================
-import { LIMITS, addr, cleanSheetName, parseAddr, sanitizeWorkbook, type Cell, type Sheet, type Workbook } from "./model";
-import { deleteSheet, moveSheet, renameSheet, setCells, setSheetProps, shiftStructure } from "./ops";
+import { LIMITS, addr, changedKeys, cleanSheetName, copyCells, extent, parseAddr, sanitizeWorkbook, type Cell, type Sheet, type Workbook } from "./model";
+import { deleteSheet, grownSheet, moveSheet, renameSheet, setCells, setSheetProps, shiftStructure, writeCells } from "./ops";
 import { renameSheetRefs, structuralShift } from "./formula";
 
 // ── ชนิดคำสั่ง ─────────────────────────────────────────────
@@ -100,7 +100,25 @@ export function applyOp(wb: Workbook, op: Op): Workbook {
   }
   return wb;
 }
-export const applyOps = (wb: Workbook, ops: Op[]) => ops.reduce(applyOp, wb);
+/** ใช้คำสั่งแก้ช่องโดยเขียนลงอ็อบเจกต์ช่องที่คัดลอกไว้แล้วในรอบนี้ (owned) — ชีตใหญ่ไม่ต้องคัดลอกทั้งชีตทุกคำสั่ง · ผลเท่ากับ applyOp */
+function applyOpOwned(wb: Workbook, op: Op, owned: WeakSet<object>): Workbook {
+  if (op.t !== "cell") return applyOp(wb, op);
+  const si = sheetIndex(wb, op.s);
+  if (si < 0 || !parseAddr(op.a)) return wb;
+  const s = wb.sheets[si];
+  let cells = s.cells;
+  if (!owned.has(cells)) { cells = copyCells(cells); owned.add(cells); }
+  const { needR, needC } = writeCells(cells, { [op.a]: op.v ? clone(op.v) : null });
+  const ns = grownSheet(s, cells, needR, needC);
+  return { ...wb, sheets: wb.sheets.map((x, i) => (i === si ? ns : x)) };
+}
+/** ใช้หลายคำสั่งตามลำดับ (ผลเท่ากับ ops.reduce(applyOp) — แต่คัดลอกช่องของแต่ละชีตครั้งเดียวต่อรอบ) */
+export function applyOps(wb: Workbook, ops: Op[]): Workbook {
+  if (!ops.length) return wb;
+  const owned = new WeakSet<object>();
+  for (const op of ops) wb = applyOpOwned(wb, op, owned);
+  return wb;
+}
 
 // ── แปลงตำแหน่ง: op (เกิดพร้อมกัน) ผ่าน prior (ใช้ไปก่อนแล้ว) — ทั้งคู่อ้างสภาพเดียวกัน ──
 type Tx = { ops: Op[]; dropped?: CollabConflict };
@@ -287,6 +305,7 @@ export function integrate(current: Workbook, concurrent: Pick<LogEntry, "ops" | 
   }
   let wb = current;
   const applied: Op[] = [];
+  const owned = new WeakSet<object>(); // ช่องที่คัดลอกแล้วในรอบนี้ (ไม่แตะ current)
   ops.forEach((op0, i) => {
     let op = op0;
     const why = guard?.(op, wb);
@@ -302,11 +321,42 @@ export function integrate(current: Workbook, concurrent: Pick<LogEntry, "ops" | 
     // ชื่อชีตสุดท้ายที่ระบบตั้งจริง (ซ้ำ/อักขระต้องห้าม) — เก็บชื่อจริงใน log
     if (op.t === "sheet_add") { const name = cleanSheetName(op.name, wb.sheets.map((x) => x.name)); op = { ...op, name, ...(op.sheet ? { sheet: { ...op.sheet, name } } : {}) }; }
     if (op.t === "sheet_rename") { const si = sheetIndex(wb, op.from); const to = cleanSheetName(op.to, wb.sheets.filter((_, j) => j !== si).map((x) => x.name)); op = { ...op, from: wb.sheets[si].name, to }; if (op.from === to) return; }
-    const next = applyOp(wb, op);
+    const next = applyOpOwned(wb, op, owned);
     if (next === wb) return;
     wb = next; applied.push(op);
   });
   return { wb, applied, conflicts };
+}
+
+// ── ทางลัดชีตใหญ่ (เซิร์ฟเวอร์): ทำความสะอาดเฉพาะช่องที่แก้ แล้วยืนยันว่าเท่ากับ sanitizeWorkbook ทั้งไฟล์ ──
+//   ใช้เมื่อ next มาจาก prev ด้วยการแก้ช่อง/คุณสมบัติ (สายการคัดลอก copyCells) และไฟล์ใหญ่กว่า bigCells ช่อง
+//   ผลไม่ตรง/ไม่รู้ = null → ผู้เรียกใช้ทางเต็มเหมือนเดิม · cells = จำนวนช่องหลังแก้ (prevCells + เพิ่ม − ลบ)
+export function sanitizeDelta(prev: Workbook, next: Workbook, prevCells: number, bigCells = 50_000): { cells: number } | null {
+  if (prevCells <= bigCells || prev.sheets.length !== next.sheets.length) return null;
+  const keys: Set<string>[] = [];
+  for (let i = 0; i < next.sheets.length; i++) {
+    if (prev.sheets[i].name !== next.sheets[i].name) return null;
+    const k = changedKeys(prev.sheets[i].cells, next.sheets[i].cells);
+    if (!k) return null;
+    keys.push(k);
+  }
+  const metaOf = (o: object, skip: string) => { const m: Record<string, unknown> = {}; for (const [k, v] of Object.entries(o)) if (k !== skip && k !== "cells") m[k] = v; return m; };
+  const mini = { ...metaOf(next, "sheets"), sheets: next.sheets.map((s, i) => { const cells: Record<string, Cell> = {}; for (const k of keys[i]) if (s.cells[k]) cells[k] = s.cells[k]; return { ...s, cells }; }) };
+  let san: Workbook;
+  try { san = sanitizeWorkbook(mini).wb; } catch { return null; }
+  if (stableJson(metaOf(san, "sheets")) !== stableJson(metaOf(next, "sheets"))) return null;
+  let cells = prevCells;
+  for (let i = 0; i < next.sheets.length; i++) {
+    const a = san.sheets[i], b = next.sheets[i];
+    if (stableJson(metaOf(a, "name")) !== stableJson(metaOf(b, "name")) || a.name !== b.name) return null;
+    const ex = extent(b);
+    if (ex.rows > (a.rows ?? 0) || ex.cols > (a.cols ?? 0)) return null;
+    for (const k of keys[i]) {
+      if (stableJson(a.cells[k] ?? null) !== stableJson(b.cells[k] ?? null)) return null;
+      cells += (k in b.cells ? 1 : 0) - (k in prev.sheets[i].cells ? 1 : 0);
+    }
+  }
+  return { cells };
 }
 
 // ── ส่วนต่างสองสมุดงาน → คำสั่ง (ใช้ในตัวแก้: prev → next ของการแก้แต่ละครั้ง) ──
@@ -321,7 +371,8 @@ export function diffToOps(prev: Workbook, next: Workbook): Op[] {
     if (!sa) { out.push({ t: "sheet_add", name: sb.name, sheet: clone(sb), at: j }); return; }
     if (sa === sb) return;
     if (sa.cells !== sb.cells) {
-      for (const k of new Set([...Object.keys(sa.cells), ...Object.keys(sb.cells)])) {
+      // ชีตใหญ่: รู้คีย์ที่แก้จากสายการคัดลอก → เทียบเฉพาะคีย์นั้น (ช่องอื่นเป็นอ็อบเจกต์เดียวกัน) · ไม่รู้ = เทียบทั้งชีต
+      for (const k of changedKeys(sa.cells, sb.cells) ?? new Set([...Object.keys(sa.cells), ...Object.keys(sb.cells)])) {
         const ca = sa.cells[k] ?? null, cb = sb.cells[k] ?? null;
         if (ca === cb || sameCell(ca, cb)) continue;
         out.push({ t: "cell", s: sb.name, a: k, v: cb ? clone(cb) : null, b: ca ? clone(ca) : null });

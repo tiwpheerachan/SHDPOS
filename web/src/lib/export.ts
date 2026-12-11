@@ -56,10 +56,10 @@ const escHtml = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/
 export const excelCellValue = <T,>(c: ExcelCol<T>, r: T): unknown => (c.map ? c.map(r) : (r as Record<string, unknown>)[c.key]);
 
 /** คอลัมน์/แถวแบบ downloadExcel → ข้อมูลสำหรับชีตในแอป (เฉพาะแถวที่ชีตรับได้ · ไม่แปลงแถวที่เกิน) */
-export function tableFromExcel<T>(columns: ExcelCol<T>[], rows: T[], limit?: number): { payload: TablePayload; total: number; maxRows: number } {
+export function tableFromExcel<T>(columns: ExcelCol<T>[], rows: T[], limit?: number, cellCap?: number): { payload: TablePayload; total: number; maxRows: number } {
   const valid = columns.filter((c) => c && c.key).slice(0, 200);
   const cols = cleanColumns(valid);
-  const maxRows = tableMaxRows(cols.length || 1);
+  const maxRows = tableMaxRows(cols.length || 1, cellCap);
   const n = Math.min(rows.length, maxRows, limit ?? Infinity);
   const out: TablePayload["rows"] = new Array(n);
   for (let i = 0; i < n; i++) { const r = rows[i]; const a = new Array(valid.length); for (let j = 0; j < valid.length; j++) a[j] = plainCell(excelCellValue(valid[j], r)); out[i] = a; }

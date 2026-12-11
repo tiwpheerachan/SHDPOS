@@ -12,6 +12,7 @@
 //     "leave" id, client_id
 //     "bind_template" id, template: {id, sheet} | null   (เจ้าของไฟล์) — ผูก/เลิกผูกแม่แบบ (ต้องผ่านตรวจโครงสร้างก่อน)
 //   ไม่ไว้ใจข้อมูลลูกข่าย: ทุกคำสั่งผ่าน sanitizeOp + กติกาแม่แบบ + ขีดจำกัดเดียวกับการบันทึกทั้งไฟล์ (sanitizeWorkbook)
+//   เพดานจำนวนช่อง (0166 · lib/sheets/limits): คำสั่งที่ทำให้เกินเพดานของไฟล์ (และเพิ่มช่อง) → 413 {code:"cell_limit", …} ไม่บันทึก
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
 import { withCompression } from "@/lib/server/with-compression";
@@ -19,16 +20,18 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { loadPriceTypes } from "@/lib/server/price-types";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { SheetDataError, sanitizeWorkbook } from "@/lib/sheets/model";
-import { integrate, isStructural, sanitizeOp, stableJson, type LogEntry, type Op } from "@/lib/sheets/collab-ops";
+import { integrate, isStructural, sanitizeDelta, sanitizeOp, stableJson, type LogEntry, type Op } from "@/lib/sheets/collab-ops";
 import { parseBinding, resolveTemplate, templateGuard, templateKeys, validateAgainstTemplate } from "@/lib/sheets/templates";
 import { assertBind } from "@/lib/server/sheet-source-policy";
-import { asWorkbook, collabCommit, collabCtx, loadRow, needAccess, peerColor, pingRealtime, type CollabCtx } from "@/lib/server/sheet-collab";
+import { asWorkbook, cachedWb, collabCommit, collabCtx, loadRow, needAccess, peerColor, pingRealtime, rememberWb, wbCellCount, type CollabCtx } from "@/lib/server/sheet-collab";
+import { BIG_SHEET } from "@/lib/sheets/history";
+import { SheetLimitError, assertCellLimit, limitReply } from "@/lib/server/sheet-limits";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
-const fail = (e: unknown) => reply({ error: e instanceof Error ? e.message : "ทำรายการไม่สำเร็จ" }, e instanceof PosError ? e.status : e instanceof SheetDataError ? 400 : 503);
+const fail = (e: unknown) => e instanceof SheetLimitError ? limitReply(e) : reply({ error: e instanceof Error ? e.message : "ทำรายการไม่สำเร็จ" }, e instanceof PosError ? e.status : e instanceof SheetDataError ? 400 : 503);
 const CLIENT = /^[A-Za-z0-9_-]{4,64}$/;
 const MAX_OPS = 20_000, MAX_ENTRIES = 2000, CURSOR_TTL_MS = 30_000;
 
@@ -141,9 +144,15 @@ export async function POST(req: NextRequest) {
     const baseSeq = Math.max(0, Math.floor(Number(b.base_seq) || 0));
     const aiAction = typeof b.ai_action === "string" ? b.ai_action.slice(0, 60) : null;
 
+    // จับเวลาแต่ละช่วง → Server-Timing (ดูใน DevTools ว่าช้าตรงไหน)
+    const tm: string[] = []; let tp = performance.now(); const mark = (n: string) => { const x = performance.now(); tm.push(`${n};dur=${(x - tp).toFixed(0)}`); tp = x; };
     for (let attempt = 0; attempt < 5; attempt++) {
-      const row = await loadRow(sb, id, true);
+      // ชีตใหญ่ที่จำไว้ (เวอร์ชันตรง) = อ่านแค่หัวไฟล์ · ไม่งั้นอ่านข้อมูลทั้งไฟล์ในคำถามเดียวกัน (สอดคล้องกับเวอร์ชัน/seq เสมอ)
+      let row = await loadRow(sb, id, false);
+      let hit = cachedWb(row.id, row.version);
+      if (!hit) row = await loadRow(sb, id, true);
       needAccess(c, row, "edit");
+      mark(hit ? "load_cached" : "load");
       // ส่งซ้ำ (เครือข่ายหลุดหลังเซิร์ฟเวอร์บันทึกแล้ว) → คืนผลเดิม ไม่ใช้ซ้ำ
       const dup = await sb.from("app_sheet_ops").select("seq,version").eq("sheet_id", row.id).eq("client_id", clientId).eq("batch_id", batchId).maybeSingle();
       if (dup.data) { const s = await entriesSince(sb, row.id, Math.min(baseSeq, Number(dup.data.seq) - 1)); return reply({ seq: Number(dup.data.seq), version: dup.data.version, entries: s.entries, conflicts: [], duplicate: true, ...(s.truncated ? { resync: true } : {}) }); }
@@ -151,24 +160,37 @@ export async function POST(req: NextRequest) {
       const conc = await entriesSince(sb, row.id, baseSeq, 5000);
       if (conc.truncated) return reply({ error: "ออฟไลน์นานเกินไป — โหลดไฟล์ใหม่แล้วส่งการแก้อีกครั้ง", resync: true }, 409);
       const bind = parseBinding(row.template), tpl = resolveTemplate(bind);
-      const r = integrate(asWorkbook(row.data), conc.entries, ops, tpl && bind ? templateGuard(tpl, bind) : undefined);
+      mark("dup_conc");
+      const cur = hit ? hit.wb : asWorkbook(row.data);
+      if (!hit) { const n = wbCellCount(cur); if (n > BIG_SHEET) hit = { version: row.version, wb: cur, cells: n, at: Date.now() }; }
+      const r = integrate(cur, conc.entries, ops, tpl && bind ? templateGuard(tpl, bind) : undefined);
       if (!r.applied.length) return reply({ noop: true, seq: Number(row.op_seq), version: row.version, entries: conc.entries, conflicts: r.conflicts });
-      const { wb, cells } = sanitizeWorkbook(r.wb);
+      // ชีตใหญ่: ทำความสะอาด/ตรวจเฉพาะช่องที่แก้ (ยืนยันผลเท่าทางเต็ม) · อื่น ๆ = ทางเต็มเหมือนเดิม
+      const fast = hit ? sanitizeDelta(cur, r.wb, hit.cells, BIG_SHEET) : null;
+      const { wb, cells } = fast ? { wb: r.wb, cells: fast.cells } : sanitizeWorkbook(r.wb);
+      // เพดานช่องของไฟล์ (ไฟล์ที่เกินอยู่แล้ว = แก้ได้ถ้าไม่เพิ่มช่อง)
+      assertCellLimit(row, cells, hit ? hit.cells : wbCellCount(cur));
       // ตัวทำความสะอาดเปลี่ยนข้อมูล (ไม่ควรเกิด) → ให้ทุกเครื่องโหลดใหม่ เพื่อให้ตรงกันแน่นอน
-      const resync = stableJson(wb) !== stableJson(r.wb);
+      const resync = fast ? false : stableJson(wb) !== stableJson(r.wb);
+      mark(fast ? "integrate_fast" : "integrate");
       const res = await collabCommit(sb, {
-        sheetId: row.id, expect: row.version, oldData: row.data, wb, cells, byKey: c.key, byName: ai ? `AI ช่วย (โดย ${c.name})`.slice(0, 120) : c.name,
-        clientId, batchId, kind: ai ? "ai" : structural ? "structural" : "edit", ops: r.applied,
+        sheetId: row.id, expect: row.version, oldData: cur, wb, cells, byKey: c.key, byName: ai ? `AI ช่วย (โดย ${c.name})`.slice(0, 120) : c.name,
+        clientId, batchId, kind: ai ? "ai" : structural ? "structural" : "edit", ops: r.applied, storage: row.storage,
         conflicts: r.conflicts, detail: { via: ai ? "ai" : "collab", client: clientId, ...(aiAction ? { ai_action: aiAction } : {}), ...(r.conflicts.length ? { conflicts: r.conflicts.length } : {}) },
       });
       if (res == null) continue; // มีคนบันทึกพร้อมกัน → ลองใหม่กับข้อมูลล่าสุด
       if ("noop" in res) return reply({ noop: true, seq: Number(row.op_seq), version: row.version, entries: conc.entries, conflicts: r.conflicts });
+      rememberWb(row.id, res.version, wb, cells);
+      mark("commit");
       if (resync) await sb.from("app_sheet_ops").update({ conflicts: { resync: true, items: r.conflicts.slice(0, 200) } }).eq("sheet_id", row.id).eq("seq", res.seq);
       void pingRealtime(row.id, res.seq);
       await lastEditedEvent(sb, c, row.id, { cells, sheets: wb.sheets.length, via: ai ? "ai" : "collab" });
       if (ai) await sb.from("audit_logs").insert({ action: "sheet_ai_apply", actor_id: c.actor, actor_name: c.name, ref_table: "app_sheets", ref_id: row.id, ref_no: row.title.slice(0, 80), before_data: { version: row.version }, after_data: { version: res.version, ai_action: aiAction, ops: r.applied.length } });
       const after = await entriesSince(sb, row.id, baseSeq);
-      return reply({ seq: res.seq, version: res.version, entries: after.entries, conflicts: r.conflicts, ...(resync || after.truncated ? { resync: true } : {}) });
+      mark("after");
+      const out = reply({ seq: res.seq, version: res.version, entries: after.entries, conflicts: r.conflicts, ...(resync || after.truncated ? { resync: true } : {}) });
+      out.headers.set("Server-Timing", tm.join(", "));
+      return out;
     }
     throw new PosError("มีคนแก้ไฟล์นี้พร้อมกันมาก — ลองอีกครั้ง", 409);
   } catch (e) { return fail(e); }

@@ -20,7 +20,9 @@ import { ShareDialog, type ShareState } from "@/components/sheets/share-dialog";
 import { TemplatePicker } from "@/components/sheets/template-picker";
 import { templateById } from "@/lib/sheets/templates";
 import { importFile, exportXlsx, saveBlob, safeFileName } from "@/lib/sheets/io";
-import type { Workbook } from "@/lib/sheets/model";
+import { capWorkbook, cellCount, type Workbook } from "@/lib/sheets/model";
+import { SHEET_CELL_CAP } from "@/lib/sheets/limits";
+import { askSheetLimit } from "@/components/admin/sheet-limit-dialog";
 import { useWorkspaceTabs } from "@/lib/store/workspace-tabs";
 import { stampFilename, type ExcelCol } from "@/lib/export";
 import { useSession } from "@/lib/store/session";
@@ -89,6 +91,15 @@ export default function SheetsPage() {
     for (const f of files.slice(0, 10)) {
       try {
         const im = await importFile(f);
+        // เกินเพดานไฟล์ทั่วไป (lib/sheets/limits) → ถามก่อน: เปิดเฉพาะแถวแรก / ยกเลิก (แจ้งผู้ดูแลเพื่อขยายเพดาน)
+        const n = cellCount(im.wb);
+        if (n > SHEET_CELL_CAP) {
+          const cut = capWorkbook(im.wb, SHEET_CELL_CAP);
+          const choice = await askSheetLimit({ total: cut.totalRows, max: cut.keptRows, cols: cut.cols, cells: n, canDownload: false, limit: SHEET_CELL_CAP, kind: "default" });
+          if (choice !== "first") continue;
+          im.wb = cut.wb;
+          im.warnings.push(L(`เปิดเฉพาะ ${cut.keptRows.toLocaleString()} แถวแรก (เพดาน ${SHEET_CELL_CAP.toLocaleString()} ช่อง)`, `Only the first ${cut.keptRows.toLocaleString()} rows (limit ${SHEET_CELL_CAP.toLocaleString()} cells)`, `仅前 ${cut.keptRows.toLocaleString()} 行（上限 ${SHEET_CELL_CAP.toLocaleString()} 个单元格）`));
+        }
         const j = await post({ action: "create", title: im.title, data: im.wb, source: f.name, imported: true });
         made.push(j.id);
         toast.push({ tone: im.warnings.length ? "warn" : "ok", title: L(`นำเข้า “${f.name}” แล้ว (${im.wb.sheets.length} ชีต)`, `Imported “${f.name}” (${im.wb.sheets.length} sheets)`, `已导入“${f.name}”（${im.wb.sheets.length} 个工作表）`), body: im.warnings.join(" · ") || undefined });
@@ -223,7 +234,7 @@ export default function SheetsPage() {
         className={`rounded-xl border border-dashed px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 cursor-pointer transition-colors ${drag ? "border-brand bg-brand/5" : "border-line hover:bg-surface2/60"}`}>
         {busy === "import" ? <span className="text-[12.5px] text-muted inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" />{L("กำลังอ่านไฟล์…", "Reading file…", "正在读取文件…")}</span> : <>
           <span className="text-[12.5px] font-medium inline-flex items-center gap-1.5"><Upload size={14} className="text-brand" />{L("ลากไฟล์มาวางที่นี่ หรือคลิกเพื่อเลือก", "Drop files here or click to choose", "拖放文件到此处或点击选择")}</span>
-          <span className="text-[11px] text-muted">{L(".xlsx · .xls · .csv — หลายชีตและสูตรติดมาด้วย · สูงสุด 50,000 ช่องต่อไฟล์", ".xlsx · .xls · .csv — sheets and formulas come along · up to 50,000 cells per file", ".xlsx · .xls · .csv — 保留多个工作表和公式 · 每个文件最多 50,000 个单元格")}</span></>}
+          <span className="text-[11px] text-muted">{L(`.xlsx · .xls · .csv — หลายชีตและสูตรติดมาด้วย · สูงสุด ${SHEET_CELL_CAP.toLocaleString()} ช่องต่อไฟล์`, `.xlsx · .xls · .csv — sheets and formulas come along · up to ${SHEET_CELL_CAP.toLocaleString()} cells per file`, `.xlsx · .xls · .csv — 保留多个工作表和公式 · 每个文件最多 ${SHEET_CELL_CAP.toLocaleString()} 个单元格`)}</span></>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

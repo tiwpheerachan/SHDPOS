@@ -11,6 +11,7 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
+import { loadBlocks } from "@/lib/server/sheet-blocks";
 import { asWorkbook, collabCtx, loadRow, needAccess } from "@/lib/server/sheet-collab";
 import { applyFields, previewFields, sourceInfo, type SheetSrcRow } from "@/lib/server/sheet-source-policy";
 
@@ -28,10 +29,13 @@ async function ctx(req: NextRequest) {
   return { sb, c, who: { email: profile.email, authz } };
 }
 async function srcRow(sb: ReturnType<typeof supabaseAdmin>, id: string, withData: boolean): Promise<SheetSrcRow & { version: number }> {
-  const r = await sb.from("app_sheets").select(`id,title,source,template,source_meta,created_at,version${withData ? ",data" : ""}`).eq("id", id).maybeSingle();
+  const r = await sb.from("app_sheets").select(`id,title,source,template,source_meta,created_at,version,storage${withData ? ",data" : ""}`).eq("id", id).maybeSingle();
   if (r.error) throw Error(r.error.message);
   if (!r.data) throw new PosError("ไม่พบไฟล์", 404);
-  return r.data as unknown as SheetSrcRow & { version: number };
+  const row = r.data as unknown as SheetSrcRow & { version: number; storage?: string; data?: unknown };
+  // ไฟล์ใหญ่แบบก้อนแถว (0167): ประกอบช่องจากก้อน
+  if (withData && row.storage === "blocks") row.data = await loadBlocks(sb, row.id, row.data);
+  return row;
 }
 
 export async function GET(req: NextRequest) {

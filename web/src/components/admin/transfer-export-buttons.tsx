@@ -4,6 +4,7 @@
 //   ไฟล์หลายแท็บจาก lib/transfer/sheet-export (รายการ · SN · ผลต่าง · ใบส่งคืน) — ดาวน์โหลดกับชีตในแอปเป็นข้อมูลชุดเดียวกัน
 //   ต้นทุน/มูลค่า เฉพาะผู้มีสิทธิ์ report.cost (ทั้งสองทาง) · ชีตที่เปิด = ภาพนิ่ง (ที่มา /admin/transfers)
 // =====================================================================
+import { LIMITS } from "@/lib/sheets/model";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileDown, FileText, Loader2 } from "lucide-react";
@@ -43,7 +44,7 @@ export function TransferExportButtons({ transfers, branches, employees, products
         carrierName: (id) => (id ? carriers?.find((x) => x.id === id)?.name ?? id : ""),
       });
       const title = `${L("ใบโอนย้าย", "Transfers", "调拨单")} · ${new Date().toISOString().slice(0, 10)}`;
-      if (truncated) toast.push({ tone: "warn", title: L("ข้อมูลเกิน 50,000 ช่อง — ตัดแถวท้าย ๆ ออก (กรองให้แคบลง)", "Over 50,000 cells — trailing rows cut (narrow the filter)", "超过 50,000 单元格 — 已截断"), body: Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(" · ") });
+      if (truncated) toast.push({ tone: "warn", title: L(`ข้อมูลเกินเพดานของชีต (${LIMITS.cells.toLocaleString()} ช่อง) — ตัดแถวท้าย ๆ ออก (กรองให้แคบลง)`, `Over the sheet limit (${LIMITS.cells.toLocaleString()} cells) — trailing rows cut (narrow the filter)`, `超过工作表上限（${LIMITS.cells.toLocaleString()} 个单元格）— 已截断`), body: Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(" · ") });
       if (mode === "xlsx") { const io = await import("@/lib/sheets/io"); io.saveBlob(await io.exportXlsx(title, wb), `${io.safeFileName(title)}.xlsx`); return; }
       const r = await fetch("/api/admin/sheets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "create", title, source, data: wb }) });
       const j = await r.json().catch(() => ({}));

@@ -373,7 +373,7 @@ export function templateSheet(t: SheetTemplate, name?: string, lang: keyof T3 = 
 /** ชีตแม่แบบพร้อมข้อมูล (แถว = { คีย์คอลัมน์: ค่า }) — ใช้ทั้งเบราว์เซอร์ (template-client) และเซิร์ฟเวอร์ (สร้างจากแม่แบบ) · ค่า enum แสดงเป็นป้ายภาษาของไฟล์ */
 export function templateSheetWithRows(t: SheetTemplate, rows: Record<string, unknown>[], lang: keyof T3 = "th", name?: string) {
   const sh = templateSheet(t, name, lang);
-  const max = Math.min(rows.length, t.maxRows, Math.floor(45_000 / t.columns.length));
+  const max = Math.min(rows.length, t.maxRows);
   for (let i = 0; i < max; i++) Object.assign(sh.cells, templateRowCells(t, rows[i], t.headerRow + 1 + i, lang));
   sh.rows = Math.max(200, max + 50);
   return { sheet: sh, rows: max, truncated: rows.length > max };

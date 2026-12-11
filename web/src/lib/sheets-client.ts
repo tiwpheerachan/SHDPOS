@@ -9,14 +9,16 @@
 //     3) เซิร์ฟเวอร์ตอบ links (บิล/คนที่ผูกได้) + hash → applyRefLinks + sanitizeWorkbook ในเครื่อง → hash ตรง = ใช้ชีตในเครื่องเลย
 //        (ไม่ต้องโหลดทั้งไฟล์กลับ) · ไม่ตรง/ผิดพลาด = โหลดจากเซิร์ฟเวอร์ตามปกติ · บันทึกไม่สำเร็จ = หน้าแก้มีปุ่ม "ลองอีกครั้ง"
 //   ต้องมีสิทธิ์ sheet.use (เช็กด้วย canUseSheets(employee) ก่อนแสดงปุ่ม · เซิร์ฟเวอร์ตรวจซ้ำ)
-//   ข้อมูลเกิน 50,000 ช่อง → ผู้เรียกถามผู้ใช้ก่อน (เปิดแถวแรก ๆ / ดาวน์โหลดทั้งหมดเป็นไฟล์ Excel) · result.truncated
+//   เพดานช่องตามที่มา (lib/sheets/limits: ไฟล์ทั่วไป 200,000 · รายงานระบบถึงเพดานทางเทคนิค) — เกิน = ผู้เรียกถามก่อน · result.truncated
+//   ตารางใหญ่แบ่งส่งหลายคำขอ (splitTablePayload) · เซิร์ฟเวอร์ตรวจเพดานซ้ำ (413 code:"cell_limit")
 // =====================================================================
 import { can } from "@/lib/permissions";
 import type { Employee } from "@/lib/types";
 import type { SheetHint, TableRef } from "@/lib/sheets/table-types";
 import { sanitizeWorkbook, sheetFromTable, type Workbook } from "@/lib/sheets/model";
-import { applyRefLinks, decodeTable, wbHash, type RefLinks, type TablePayload } from "@/lib/sheets/table-payload";
+import { applyRefLinks, decodeTable, splitTablePayload, wbHash, type RefLinks, type TablePayload } from "@/lib/sheets/table-payload";
 import { tableFromExcel, type ExcelCol } from "@/lib/export";
+import { sheetCellLimit } from "@/lib/sheets/limits";
 
 export type SheetColumn = { key: string; label: string; /** ชนิดคอลัมน์ (เลขบิล/คน/วันที่/เงิน…) — ไม่ใส่ = ระบบเดาจากหัวคอลัมน์ */ type?: SheetHint };
 export type OpenInSheetInput = {
@@ -67,12 +69,24 @@ async function gzipJson(s: string): Promise<{ body: BodyInit; gz: boolean }> {
   } catch { return { body: s, gz: false }; }
 }
 
-async function postCreate(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function postOnce(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { body: data, gz } = await gzipJson(JSON.stringify(body));
   const res = await fetch("/api/admin/sheets", { method: "POST", headers: { "Content-Type": "application/json", ...(gz ? { "Content-Encoding": "gzip" } : {}) }, body: data });
   const j = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw Object.assign(new Error((j.error as string) || `เปิดใน Excel ของแอปไม่สำเร็จ (${res.status})`), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error((j.error as string) || `เปิดใน Excel ของแอปไม่สำเร็จ (${res.status})`), { status: res.status, ...(j.code === "cell_limit" ? { limit: j } : {}) });
   return j;
+}
+const uploadKey = () => newUuid() ?? `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+/** สร้างไฟล์ — ตารางใหญ่แบ่งส่งทีละส่วน (create_part) แล้วส่วนสุดท้ายสร้างชีตจากทุกส่วน (ไม่จำกัดจำนวนช่อง · ไม่ติดเพดานขนาดคำขอ) */
+async function postCreate(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (body.v !== 2 || !Array.isArray(body.rows)) return postOnce(body);
+  const parts = splitTablePayload({ v: 2, columns: body.columns as TablePayload["columns"], rows: body.rows as TablePayload["rows"], ...(body.refs ? { refs: body.refs as TablePayload["refs"] } : {}) });
+  if (parts.length === 1) return postOnce(body);
+  const key = uploadKey();
+  for (let i = 0; i < parts.length - 1; i++) await postOnce({ action: "create_part", upload: { key, part: i, parts: parts.length }, rows: parts[i].payload.rows, ...(parts[i].payload.refs ? { refs: parts[i].payload.refs } : {}) });
+  const last = parts[parts.length - 1].payload;
+  const { refs: _r, ...rest } = body; void _r;
+  return postOnce({ ...rest, rows: last.rows, ...(last.refs ? { refs: last.refs } : {}), upload: { key, part: parts.length - 1, parts: parts.length } });
 }
 
 const mark = (n: string) => { try { performance.mark(n); } catch { /* ไม่มี performance — ไม่เป็นไร */ } };
@@ -162,7 +176,7 @@ export async function openTableInSheet(input: TableOpenInput, opts: OpenInSheetO
 export function tableOf(input: OpenInSheetInput) {
   const idx = input.rows.map((_, i) => i);
   const cols: ExcelCol<number>[] = input.columns.filter((c) => c && c.key).map((c) => ({ key: String(c.key), label: String(c.label ?? c.key), ...(c.type ? { type: c.type } : {}), map: (i: number) => (input.rows[i] as Record<string, unknown>)[c.key] as string | number, ...(input.refs?.[c.key] ? { ref: (i: number) => input.refs![c.key]![i] } : {}) }));
-  return tableFromExcel(cols, idx);
+  return tableFromExcel(cols, idx, undefined, sheetCellLimit({ source: input.source ?? (typeof window !== "undefined" ? window.location.pathname : null) }).limit);
 }
 
 /** สร้างชีตจากตาราง แล้วคืน id (ไม่เปลี่ยนหน้า — รอบันทึกเสร็จ) */
