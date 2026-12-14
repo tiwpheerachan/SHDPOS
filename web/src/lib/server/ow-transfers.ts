@@ -215,8 +215,19 @@ async function ensureOw(rec: Rec): Promise<{ transfer: Transfer; warning?: strin
 }
 
 /** ดำเนินการต่อเฉพาะส่วนที่ค้าง (สร้างใบที่ขาด/เดินขั้น/รีเฟรชผลจาก OW) — ปลอดภัยเพราะ opKey เดิม */
+/** ของค้าง put-away ในคลังกลาง → ลอง receive-retry ทุกใบ OW ของใบนี้ · หายหมด = ล้างคำเตือน */
+async function retryPutaway(rec: Rec): Promise<Rec> {
+  const left: string[] = [];
+  for (const l of uniq(await loadLines(rec.pos_transfer_id))) {
+    const r = await owCall<{ putawayPending?: unknown[] }>("POST", `transfers/${encodeURIComponent(l.ow_id)}/receive-retry`, { opKey: opKey("tf-receive-retry", rec.pos_transfer_id, l.ow_id, String(rec.revision)) });
+    const still = r.ok ? r.data?.putawayPending ?? [] : null;
+    if (still === null || (Array.isArray(still) && still.length)) left.push(`${l.state?.orderNo || l.ow_id}: ${still === null ? (r.error?.message ?? r.status) : still.length}`);
+  }
+  return commit(rec, rec.pos_snapshot, rec.link_state, left.length ? `ของยังไม่ขึ้นชั้นในคลังกลาง (put-away) ${left.join(" · ")} — แจ้งทีมคลัง` : null);
+}
 async function owResumeImpl(posId: string) {
-  const rec = await loadRec(posId);
+  let rec = await loadRec(posId);
+  if (rec.last_error?.includes("put-away")) rec = await retryPutaway(rec);
   if (rec.origin === "ow") return { transfer: (await refreshFromOw(rec)).pos_snapshot };
   if (["pending_approval", "approved", "picking"].includes(rec.pos_snapshot.status)) return ensureOw(rec);
   return { transfer: (await refreshFromOw(rec)).pos_snapshot };
@@ -344,6 +355,7 @@ async function owScanInImpl(posId: string, actor: string, input: { product_id: s
   // รวมคำสั่งต่อใบ OW (ใบจากคลังกลางอาจมีหลายสินค้าในใบเดียว)
   const perOw = new Map<string, { serials: { serialNo: string; stockType: string }[]; quantities: { sku: string; receivedQty: number; stockType: string }[] }>();
   const moves: (() => Promise<void>)[] = [];
+  const putaway: string[] = []; // OW รับแล้วแต่ของยังไม่ขึ้นชั้นใน JST (putawayPending) — ยังขายไม่ได้
   for (const inp of input) {
     const it = items.find((x) => x.product_id === inp.product_id || x.sku === inp.product_id);
     if (!it) continue;
@@ -396,6 +408,14 @@ async function owScanInImpl(posId: string, actor: string, input: { product_id: s
       rec = await commit(rec, { ...t, ...owSummary(await loadLines(posId)) }, isTimeout(r) ? "checking" : "ok", `รับเข้าไม่สำเร็จ: ${r.error?.message ?? ""}`);
       throw err(r.error, r.status);
     }
+    // ของยังไม่ขึ้นชั้น (put-away) → ลองยืนยันซ้ำ 1 ครั้งทันที (คีย์คงที่ต่อรอบ = กดซ้ำปลอดภัย) · ยังค้าง = แจ้งในใบ
+    const pend = (r.data as { putawayPending?: unknown[] } | null)?.putawayPending;
+    if (Array.isArray(pend) && pend.length) {
+      const rk = opKey("tf-receive-retry", posId, id, key);
+      const rr = await owCall<{ putawayPending?: unknown[] }>("POST", `transfers/${encodeURIComponent(id)}/receive-retry`, { opKey: rk });
+      const still = rr.ok ? rr.data?.putawayPending ?? [] : pend;
+      if (Array.isArray(still) && still.length) putaway.push(`${(await read(id).catch(() => cur)).orderNo || id}: ${still.length}`);
+    }
   }
   for (const m of moves) await m();
   // ยังมีสินค้าที่ไม่อยู่ใน POS (ยังไม่ได้รับ) → ใบยังไม่ครบ ห้ามปิดเป็น "รับครบ"
@@ -404,7 +424,7 @@ async function owScanInImpl(posId: string, actor: string, input: { product_id: s
     ...t, items, discrepancies, status: done ? "completed" : "partial_received",
     receipts: [...(t.receipts ?? []), ...(receiptLines.length ? [{ id: randomUUID(), at, by: actor, lines: receiptLines }] : [])],
     ...(done ? { received_by: actor, received_at: at } : {}), ...owSummary(await loadLines(posId)),
-  } as Transfer, "ok");
+  } as Transfer, "ok", putaway.length ? `รับเข้าแล้ว แต่ของยังไม่ขึ้นชั้นในคลังกลาง (put-away) ${putaway.join(" · ")} — ยังขายในคลังกลางไม่ได้ กด “ดำเนินการต่อ” เพื่อลองใหม่ หรือแจ้งทีมคลัง` : null);
   return { transfer: rec.pos_snapshot };
 }
 

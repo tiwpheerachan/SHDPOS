@@ -1,5 +1,6 @@
 "use client";
 import { MissingProductsBanner } from "@/components/transfers/missing-products-banner";
+import { SmartReceive, ScanToOpen } from "@/components/transfers/smart-receive";
 import { IntegrationNotice } from "@/components/pos/integration-notice";
 
 import { useEffect, useMemo, useState } from "react";
@@ -67,6 +68,7 @@ export default function PosTransfersPage() {
   const [prodImg, setProdImg] = useState<Map<string, { image_url?: string | null; sku: string }>>(new Map());
   useEffect(() => { void listProducts().then((ps) => setProdImg(new Map(ps.map((p) => [p.id, { image_url: p.image_url, sku: p.sku }])))); }, []);
   const [busy, setBusy] = useState(false);
+  const [scanCode, setScanCode] = useState<string | null>(null); // SN ที่สแกนจากหน้ารายการ → นับให้ตอนเปิดใบ
 
   async function reload() {
     if (!branchId) { setLoading(false); return; }
@@ -274,6 +276,7 @@ export default function PosTransfersPage() {
     >
       <IntegrationNotice kind="transfer" />
       <div className="w-full px-4 sm:px-6 py-4 space-y-3">
+        {branchId ? <ScanToOpen list={list} branchId={branchId} onOpen={(tr, code) => { setDetail(tr); setScanCode(code); }} /> : null}
         <KpiStrip data-guide="pos-transfer-stats" className="grid-cols-3 xl:grid-cols-6" items={[
           { key: "mine", label: L("รอฉันทำ", "Needs me", "待我处理"), value: mineN, icon: <UserCheck size={15} />, tone: mineN ? "brand" : "neutral", active: bucket === "mine", onClick: () => { setBucket("mine"); setDir("all"); }, hint: L("ใบที่คุณต้องรับเข้า / สแกนออก / จัดส่ง / อนุมัติ", "Transfers you need to receive / scan out / dispatch / approve", "需您收货/扫出/发货/审批的单") },
           { key: "in", label: L("รอรับเข้า", "To receive", "待收货"), value: stats.incoming, icon: <ArrowDownLeft size={15} />, tone: stats.incoming ? "warn" : "neutral", active: bucket === "active" && dir === "in", onClick: () => { setBucket("active"); setDir("in"); } },
@@ -397,6 +400,7 @@ export default function PosTransfersPage() {
                 <MissingProductsBanner transfer={detail} incoming={dirOf(detail) === "in"} canAdd={!!employee && dirOf(detail) === "in" && can(employee, "product.add_from_transfer")}
                   onUpdated={async (t) => { await reload(); setDetail(t); }} />
                 {hasBlocked(detail) ? <p className="text-[11px] text-danger flex items-center gap-1.5"><CircleAlert size={13} /> {L("มีสินค้ายังไม่จัดประเภท Serial — ส่งไม่ได้จนกว่าจะจัดประเภท", "Unclassified serial item — cannot ship", "有未分类序列商品 — 不可发货")}</p> : null}
+                {canReceive(detail) && branchId ? <SmartReceive transfer={detail} branchId={branchId} scanned={scanned} setScanned={setScanned} recvQty={recvQty} setRecvQty={setRecvQty} initialCode={scanCode} onInitialUsed={() => setScanCode(null)} /> : null}
                 {canReceive(detail) ? <p className="text-[11px] text-muted flex items-center gap-1.5"><ScanLine size={13} /> {L("สแกน SN ที่รับจริงเทียบกับที่ส่งมา · กรอกจำนวนสำหรับสินค้าไม่ใช้ SN", "Scan received SNs vs shipped · enter qty for non-serial", "扫描实收序列")}</p> : null}
 
                 {/* lines */}

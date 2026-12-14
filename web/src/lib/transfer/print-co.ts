@@ -4,6 +4,12 @@
 //   โลโก้/ตราประทับ: ส่ง logoUrl / stampUrl (data URL หรือ path) ได้ ถ้าไม่ส่งจะโชว์กรอบว่างรอแปะ
 // =====================================================================
 import type { Transfer } from "@/lib/types";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QRCodeSVG } from "qrcode.react";
+
+/** QR เลขใบโอน — สาขาปลายทางสแกนจากใบที่แนบมากับพัสดุ เพื่อเปิดใบรับทันที */
+const qrOf = (v: string) => { try { return renderToStaticMarkup(createElement(QRCodeSVG, { value: v, size: 68, level: "M" })); } catch { return ""; } };
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c] as string));
 
@@ -148,6 +154,7 @@ export function printTransferCO(tr: Transfer, meta: CoDocMeta): void {
         <div class="st">
           <span class="badge">${esc(meta.statusLabel)}</span>
           <div class="docno">${L("เลขที่", "No.")} <b>${esc(tr.transfer_no)}</b></div>
+          <div style="margin-top:4px;display:flex;align-items:center;gap:6px;justify-content:flex-end">${qrOf(tr.transfer_no)}<span style="font-size:9px;color:#666;max-width:70px;text-align:left">${L("สแกนเพื่อเปิดใบรับ", "Scan to open")}</span></div>
           <div class="docno">${L("วันที่", "Date")} ${esc(dOnly(tr.created_at))}</div>
         </div>
       </div>
