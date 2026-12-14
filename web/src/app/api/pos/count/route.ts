@@ -10,7 +10,7 @@ import { posContext, PosError, requireSameOrigin } from "@/lib/server/pos-contex
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { object, UUID } from "@/lib/server/sale-validation";
 import { assertNotOwStockBranch, owWarehouseOf } from "@/lib/server/ow-branch";
-import { owSerialLookup, owSerialStatusTh } from "@/lib/server/ow-serials";
+import { owSerialLookup, owSerialStatusTh, owSerialsInWarehouse } from "@/lib/server/ow-serials";
 import { owCentral } from "@/lib/server/count-central";
 
 export const runtime = "nodejs";
@@ -188,6 +188,8 @@ export async function POST(req: NextRequest) {
         if (need.length) return reply({ error: `ต้องระบุเหตุผลของรายการที่ไม่ตรง ${need.length} รายการ (${need.slice(0, 5).map((x) => x.sku).join(", ")}${need.length > 5 ? " …" : ""})`, need_reason: need.map((x) => x.product_id) }, 409);
         await verifyOwSerials(String(b.id), branch);
         const res = await call("pos_count_submit", { p_actor: ctx.actorId, p_session: b.id });
+        // สาขาผูกคลังกลาง: เติม "SN หาย" รายเลขจากรายการ SN ของคลังกลาง (รายงาน — ไม่ปรับยอด) · ล้มเหลวไม่ขวางการส่งตรวจ
+        await sb.rpc("pos_count_apply_ow_missing", { p_session: b.id }).then(() => null, () => null);
         // ส่งตรวจสำเร็จ → งาน "ตรวจอนุมัติผลนับ" + แจ้งเตือนหัวหน้า/ผู้จัดการสาขา (ล้มเหลวไม่ขวางการส่งตรวจ)
         if ((res as { status?: string })?.status === "review") await sb.rpc("pos_count_review_task", { p_actor: ctx.actorId, p_session: b.id, p_open: true }).then(() => null, () => null);
         return reply(res);
@@ -288,6 +290,14 @@ async function verifyOwSerials(sessionId: string, branch: string) {
     });
     const { error } = await sb.rpc("pos_count_set_sn_check", { p_session: sessionId, p_product: l.product_id, p_check: check });
     if (error) throw new PosError(friendly(error.message), 409);
+  }
+  // 0170: SN ที่คลังกลางบอกว่าควรอยู่สาขานี้ (ต่อ SKU) → หลังส่งตรวจคำนวณ "SN หาย" รายเลข · อ่านไม่ได้ = ข้าม (ไม่เดาว่าหาย)
+  for (const l of lines) {
+    try {
+      const sns = await owSerialsInWarehouse(wh, String(l.sku));
+      const { error } = await sb.rpc("pos_count_set_ow_expected", { p_session: sessionId, p_product: l.product_id, p_sns: sns });
+      if (error) console.error("[count] ow expected", error.message);
+    } catch (e) { console.error("[count] ow serial list", l.sku, e instanceof Error ? e.message : e); }
   }
 }
 

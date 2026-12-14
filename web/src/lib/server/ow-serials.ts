@@ -39,3 +39,20 @@ export async function checkSaleSerials(warehouseId: string, items: { sku: string
   }
   return { issues, unchecked };
 }
+
+/** SN ทั้งหมดที่คลังกลางบอกว่าอยู่ในคลังนี้ (สถานะในคลัง: received/in_stock/returned) ของ SKU หนึ่ง — GET /v1/serials?warehouseId=&sku= ไล่ cursor
+ *  ล่ม/อ่านไม่ครบ = throw (ห้ามตีความว่าคลังไม่มี SN — จะกลายเป็น "หาย" ทั้งหมด) */
+export async function owSerialsInWarehouse(warehouseId: string, sku: string, maxItems = 20_000): Promise<string[]> {
+  const out: string[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 40; page++) {
+    const q: URLSearchParams = new URLSearchParams({ warehouseId, sku, limit: "1000", ...(cursor ? { cursor } : {}) });
+    const r: Awaited<ReturnType<typeof owCall<{ items?: { serialNo?: string }[]; nextCursor?: string | null }>>> = await owCall<{ items?: { serialNo?: string }[]; nextCursor?: string | null }>("GET", `serials?${q}`, undefined, 15_000);
+    if (!r.ok || !r.data) throw new Error(r.error?.message ?? `คลังกลางไม่ตอบ (${r.status})`);
+    for (const it of r.data.items ?? []) if (it.serialNo) out.push(it.serialNo.trim().toUpperCase());
+    cursor = r.data.nextCursor ?? null;
+    if (!cursor) return out;
+    if (out.length >= maxItems) throw new Error(`SN ของ ${sku} ในคลังมากเกิน ${maxItems} — แบ่งรอบนับ`);
+  }
+  throw new Error(`อ่านรายการ SN ของ ${sku} ไม่ครบ (หน้ามากเกินไป)`);
+}
