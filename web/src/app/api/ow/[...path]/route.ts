@@ -25,6 +25,7 @@ const ALLOW: RegExp[] = [
   /^stock$/,
   /^warehouses$/,
   /^serials\/[^/]+$/,
+  /^serials$/, // รายการ SN ของคลัง (?warehouseId= บังคับ · ต้องเป็นคลังที่ผูกกับสาขาที่ผู้ใช้เข้าถึง)
   /^carriers$/,
   /^openapi\.json$/,
 ];
@@ -78,6 +79,11 @@ export async function GET(req: NextRequest, { params }: { params: { path?: strin
     return NextResponse.json({ error: "ow_auth_not_configured", configured: false, authConfigured: false }, { status: 503 });
   }
 
+  if (path === "serials") {
+    const wh = req.nextUrl.searchParams.get("warehouseId") ?? "";
+    if (!wh) return NextResponse.json({ error: "warehouseId_required" }, { status: 400 });
+    if (branches !== null && !(await warehouseLinks(branches)).some((m) => m.warehouse_id === wh)) return NextResponse.json({ error: "warehouse_forbidden" }, { status: 403 });
+  }
   const url = `${base}/v1/${path}${req.nextUrl.search}`;
   const headers: Record<string, string> = { accept: "application/json" };
   if (!isPublic) {
