@@ -5,6 +5,7 @@
   "description": "SHD POS — หน้าร้าน (POS) + หลังบ้าน (Admin) บน Next.js + Supabase",
   "scripts": {
     "dev": "next dev -p 3000",
+    "dev:turbo": "next dev --turbo -p 3100",
     "ow:worker": "node scripts/ow-sync-worker.mjs",
     "build": "NODE_OPTIONS=--max-old-space-size=1536 next build && node -e \"require('fs').accessSync((process.env.NEXT_BUILD_DIR||'.next')+'/BUILD_ID')\"",
     "start": "next start",
