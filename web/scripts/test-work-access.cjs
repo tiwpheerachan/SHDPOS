@@ -5,6 +5,8 @@ const query=table=>{const q={select(){return q},order(){return q},limit(){return
 const sb={from:query,rpc:async(name,args)=>{if(!['pos_work_visible'].includes(name))writes.push([name,args]);return{data:true,error:null}}};
 const cache={},deps={
  'next/server':{NextResponse:{json:(data,options={})=>({data,status:options.status??200})}},
+ // route ห่อด้วยตัวบีบอัดคำตอบ — ในเทสส่งผ่านตรง ๆ (ทดสอบสิทธิ์/ข้อมูล ไม่ใช่การบีบอัด)
+ '@/lib/server/with-compression':{withCompression:(h)=>h},
  '@/lib/sso/session-cookie':{SSO_COOKIE:'session',readSession:()=>authenticated?{email:'test@local',name:'Test'}:null},
  '@/lib/sso/grants':{resolveAuthz:async()=>auth()},'@/lib/sso/scope':{visibleBranchIds:async()=>[A]},
  '@/lib/sso/guard':{hasPerm:()=>true},'@/lib/supabase/admin':{supabaseAdmin:()=>sb},'@/lib/money':{round2:n=>Math.round(n*100)/100},

@@ -145,3 +145,11 @@ export async function owTimelineFor(tr: Transfer): Promise<AuditEntry[]> {
   } catch { /* คลังกลางไม่ตอบ → ใช้ประวัติในเครื่อง */ }
   return listTransferTimeline(tr.transfer_no);
 }
+
+/** สินค้าในใบโอนที่ยังไม่มีใน POS → เพิ่มจากข้อมูลคลังกลาง (ปิดขาย รอตั้งราคา) แล้วผูกเข้าใบ (0169) */
+export type AddMissingResult = { transfer: Transfer; product: { id: string; sku: string; created: boolean; brand_matched?: boolean; category_matched?: boolean; barcode_note?: string | null } | null; from_ow?: boolean; already?: boolean };
+export async function owAddMissingProduct(tr: Transfer, sku: string): Promise<AddMissingResult> {
+  const res = (await call("POST", { action: "add-missing-product", pos_transfer_id: tr.id, sku })) as unknown as AddMissingResult;
+  await settle({ transfer: res.transfer });
+  return res;
+}

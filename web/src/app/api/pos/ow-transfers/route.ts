@@ -6,7 +6,7 @@
 //   POST {action,...}                   → create | approve | cancel | reject | scan-out | dispatch | scan-in | close-short | resume
 //   ทุกคำสั่งตอบ { transfer, warning? } = ใบรูปแบบ POS ที่เซิร์ฟเวอร์สร้างจากผลจริงของ OW
 //   สิทธิ์: create/scan-out = transfer.request (ต้นทาง) · approve/cancel/reject/dispatch = transfer.approve (ต้นทาง)
-//           scan-in = transfer.receive (ปลายทาง) · close-short = transfer.approve (ปลายทาง) · resume = ฝ่ายใดฝ่ายหนึ่ง
+//           scan-in = transfer.receive (ปลายทาง) · add-missing-product = product.add_from_transfer (ปลายทาง) · close-short = transfer.approve (ปลายทาง) · resume = ฝ่ายใดฝ่ายหนึ่ง
 // =====================================================================
 import { NextRequest, NextResponse } from "next/server";
 import { posContext, PosError, requireSameOrigin } from "@/lib/server/pos-context";
@@ -21,7 +21,7 @@ import { owCall } from "@/lib/server/ow-write";
 import type { PermissionKey } from "@/lib/permissions";
 import {
   owCreateTransfer, owApproveTransfer, owCancelTransfer, owScanOut, owDispatch, owScanIn, owCloseShort, owResume,
-  owListCopies, owGetCopy, owSyncInbound, OwTransferError,
+  owListCopies, owGetCopy, owSyncInbound, owAddMissingProduct, OwTransferError,
 } from "@/lib/server/ow-transfers";
 import { withCompression } from "@/lib/server/with-compression";
 
@@ -147,6 +147,13 @@ export async function POST(req: NextRequest) {
         return reply(await owScanIn(posId, c.actorId, b.lines.map((l: Record<string, unknown>) => ({
           product_id: String(l.product_id), serials: strs(l.serials), damaged: strs(l.damaged), receivedQty: Number(l.receivedQty) || 0, damagedQty: Number(l.damagedQty) || 0,
         }))));
+      }
+      case "add-missing-product": {
+        // สินค้าในใบโอนที่ยังไม่มีใน POS → สร้างจากข้อมูลคลังกลาง (ปิดขาย รอตรวจราคา) แล้วผูกเข้าใบ · สิทธิ์ที่สาขาปลายทาง
+        const c = await auth("product.add_from_transfer", br.to);
+        const sku = String(b.sku ?? "").trim();
+        if (!sku || sku.length > 200) throw new PosError("SKU ไม่ถูกต้อง");
+        return reply(await owAddMissingProduct(posId, c.actorId, sku));
       }
       case "close-short": { const c = await auth("transfer.approve", br.to); return reply(await owCloseShort(posId, c.actorId, String(b.reason ?? ""))); }
       case "resume": {

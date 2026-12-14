@@ -10,7 +10,8 @@
 import { randomUUID, createHash } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { Transfer, TransferItem, TransferStatus, TransferDiscrepancy } from "@/lib/types";
-import { owConfig } from "./ow-gateway";
+import { owConfig, gatewayRead } from "./ow-gateway";
+import { decodeProduct, skuKey } from "@/lib/catalog-sync/model";
 import { owCall, opKey, type OwApiError, type OwResult } from "./ow-write";
 
 export interface OwTransferView {
@@ -397,7 +398,8 @@ async function owScanInImpl(posId: string, actor: string, input: { product_id: s
     }
   }
   for (const m of moves) await m();
-  const done = items.every((x) => x.qty_received >= x.qty_shipped);
+  // ยังมีสินค้าที่ไม่อยู่ใน POS (ยังไม่ได้รับ) → ใบยังไม่ครบ ห้ามปิดเป็น "รับครบ"
+  const done = items.every((x) => x.qty_received >= x.qty_shipped) && !(t.missing_items?.length);
   rec = await commit(rec, {
     ...t, items, discrepancies, status: done ? "completed" : "partial_received",
     receipts: [...(t.receipts ?? []), ...(receiptLines.length ? [{ id: randomUUID(), at, by: actor, lines: receiptLines }] : [])],
@@ -438,6 +440,75 @@ async function owCloseShortImpl(posId: string, actor: string, reason: string) {
 }
 
 // ── ใบที่คลังกลางเปิดเอง → "รอรับจากคลังกลาง" ───────────────────────────────
+type OwLine = OwTransferView["lines"][number];
+type ProdLite = { id: string; sku: string; name_th: string; track_serial: boolean | null };
+/** บรรทัดใบ OW → รายการในใบ POS (ใช้ทั้งตอนดึงใบใหม่ และตอนผูกสินค้าที่เพิ่งเพิ่มเข้า POS) */
+function itemOf(l: OwLine, p: ProdLite, at: string): TransferItem {
+  const serialized = l.isSerialized ?? !!p.track_serial;
+  const shipped = (l.shippedSerials ?? []).map((x) => ({ serialNo: x.serialNo, at: x.at ?? at }));
+  const got = (l.receivedSerials ?? []).map((x) => ({ serialNo: x.serialNo, at: x.at ?? at }));
+  return { product_id: p.id, sku: l.sku, name: l.name || p.name_th, qty_requested: l.qty, qty_shipped: serialized ? shipped.length || l.qty : l.qty, qty_received: got.length, isSerialized: serialized, shippedSerials: shipped, receivedSerials: got } as TransferItem;
+}
+const missingOf = (owId: string, lines: OwLine[], known: Map<string, unknown>) =>
+  lines.filter((l) => !known.has(l.sku)).map((l) => ({ sku: l.sku, name: l.name || l.sku, qty: l.qty, serialized: l.isSerialized ?? null, ow_id: owId }));
+/** งาน/กระดิ่งถึงหัวหน้าสาขา (รายการว่าง = ปิดงาน) — แจ้งไม่สำเร็จไม่ทำให้ดึงใบล้ม */
+async function missingTask(posId: string, branch: string, actor: string | null, no: string, items: NonNullable<Transfer["missing_items"]>) {
+  const { error } = await sb().rpc("pos_missing_product_task", { p_transfer: posId, p_branch: branch, p_actor: actor, p_transfer_no: no, p_items: items });
+  if (error) console.error("[ow] missing product task", error.message);
+}
+
+/** สินค้าที่เพิ่งมีใน POS → ผูกเข้าใบโอน (เพิ่มรายการ + ใบย่อย + ตัดสต๊อกต้นทางที่ค้าง) · เรียกภายใต้ล็อกของใบ */
+async function attachMissing(rec: Rec, actor: string | null): Promise<Rec> {
+  const missing = rec.pos_snapshot.missing_items ?? [];
+  if (!missing.length || rec.origin !== "ow") return rec;
+  const { data: prods, error } = await sb().from("products").select("id,sku,name_th,track_serial").in("sku", missing.map((m) => m.sku));
+  if (error) throw new OwTransferError("อ่านสินค้าไม่สำเร็จ", 503, "products_read");
+  const pm = new Map((prods ?? []).map((p) => [p.sku as string, p as ProdLite]));
+  const found = missing.filter((m) => pm.has(m.sku));
+  if (!found.length) return rec;
+  const at = now();
+  const t: Transfer = { ...rec.pos_snapshot, items: [...rec.pos_snapshot.items] };
+  for (const owId of [...new Set(found.map((m) => m.ow_id))]) {
+    const v = await read(owId);
+    for (const m of found.filter((x) => x.ow_id === owId)) {
+      const l = v.lines.find((x) => x.sku === m.sku);
+      const p = pm.get(m.sku)!;
+      if (!l || t.items.some((x) => x.sku === m.sku)) continue;
+      const it = itemOf(l, p, at);
+      t.items.push(it);
+      const u = await sb().from("pos_ow_transfer_lines").update({ product_id: p.id, updated_at: at }).eq("source", src()).eq("ow_id", owId).eq("sku", m.sku);
+      if (u.error) throw new OwTransferError("บันทึกใบ OW ย่อยไม่สำเร็จ: " + u.error.message, 503, "lines_write");
+      // ตัดสต๊อกต้นทาง (สาขาที่ผูกคลัง) ด้วยคีย์เดียวกับตอนดึงใบ → ไม่ตัดซ้ำ
+      if (t.from_branch_id) await stockMove(`${owId}:out:${m.sku}`, t.from_branch_id, p.id, -it.qty_shipped, 0, (it.shippedSerials ?? []).map((x) => x.serialNo), it.isSerialized ? "transferred" : null, t.transfer_no);
+    }
+  }
+  t.missing_items = missing.filter((m) => !t.items.some((x) => x.sku === m.sku));
+  const next = await commit(rec, t, rec.link_state, rec.last_error);
+  await missingTask(rec.pos_transfer_id, rec.to_branch_id, actor, t.transfer_no, t.missing_items);
+  return next;
+}
+
+/** "เพิ่มเข้า POS" จากใบโอน: ดึงข้อมูลสินค้าจากคลังกลาง → สร้างสินค้า (ปิดขาย รอตรวจ) → ผูกเข้าใบให้รับของได้ทันที */
+export const owAddMissingProduct = (posId: string, actor: string, sku: string) => withLock(posId, async () => {
+  const rec = await loadRec(posId);
+  const m = (rec.pos_snapshot.missing_items ?? []).find((x) => skuKey(x.sku) === skuKey(sku));
+  if (!m) return { transfer: (await attachMissing(rec, actor)).pos_snapshot, product: null, already: true };
+  let detail: Record<string, unknown> | null = null;
+  try {
+    const raw = await gatewayRead(`products?q=${encodeURIComponent(m.sku)}`);
+    if (Array.isArray(raw)) detail = (raw.map(decodeProduct).find((p) => skuKey(p.sku) === skuKey(m.sku)) as unknown as Record<string, unknown>) ?? null;
+  } catch (e) { console.error("[ow] product lookup", e instanceof Error ? e.message : e); }
+  // คลังกลางไม่ตอบ/ไม่พบในรายการสินค้า → ใช้ข้อมูลจากบรรทัดใบโอน (ชื่อ + การติดตาม SN) ซึ่งมาจากคลังกลางเช่นกัน
+  const d = { ...(detail ?? {}), sku: m.sku, name: (detail?.name as string) || m.name, serial_tracking: (detail?.serial_tracking as boolean | null) ?? m.serialized };
+  const r = await sb().rpc("pos_add_product_from_ow", { p_actor: actor, p_sku: m.sku, p_detail: d, p_branch: rec.to_branch_id, p_ref: rec.transfer_no });
+  if (r.error) {
+    const msg: Record<string, string> = { duplicate_sku_in_pos: "มีสินค้า SKU นี้ซ้ำใน POS — ให้ผู้ดูแลสินค้าตรวจ", branch_forbidden: "ไม่มีสิทธิ์ที่สาขานี้", ow_sku_mismatch: "ข้อมูลคลังกลางไม่ตรง SKU" };
+    const code = Object.keys(msg).find((k) => r.error!.message.includes(k));
+    throw new OwTransferError(code ? msg[code] : "เพิ่มสินค้าไม่สำเร็จ: " + r.error.message, code ? 409 : 503, code ?? "product_create");
+  }
+  const next = await attachMissing(rec, actor);
+  return { transfer: next.pos_snapshot, product: r.data as { id: string; sku: string; created: boolean; brand_matched?: boolean; category_matched?: boolean; barcode_note?: string | null }, from_ow: !!detail, already: false };
+});
 const posStatusOf = (s: string): TransferStatus =>
   s === "void" ? "cancelled" : s === "closed" ? "completed" : s === "received" ? "partial_received" : reached(s, "shipped") ? "in_transit" : "approved";
 
@@ -463,8 +534,10 @@ export async function owSyncInbound(branchId: string, actor: string | null): Pro
         const posId = known.pos_transfer_id as string;
         try {
           await withLock(posId, async () => {
-            const rec = await loadRec(posId).catch(() => null);
+            let rec = await loadRec(posId).catch(() => null);
             if (!rec || rec.origin !== "ow") return;
+            // สินค้าที่เคยไม่มีใน POS แต่ตอนนี้มีแล้ว (เพิ่มจากหน้านำเข้า/หน้าอื่น) → ผูกเข้าใบให้เอง
+            if (rec.pos_snapshot.missing_items?.length) rec = await attachMissing(rec, actor);
             const v = await read(row.id);
             await saveLine({ ow_id: row.id, state: toState(v) });
             const next = posStatusOf(v.status);
@@ -486,18 +559,13 @@ export async function owSyncInbound(branchId: string, actor: string | null): Pro
       const { data: prods, error: pErr } = await sb().from("products").select("id,sku,name_th,track_serial").in("sku", skus);
       if (pErr) throw new OwTransferError("อ่านสินค้าไม่สำเร็จ", 503, "products_read");
       const pm = new Map((prods ?? []).map((p) => [p.sku, p]));
-      const missingSku = skus.filter((x) => !pm.has(x));
       const posId = randomUUID(), at = now();
+      const missingItems = missingOf(v.id, v.lines, pm);
       const t: Transfer = {
         id: posId, transfer_no: v.orderNo || row.docNo || row.id, from_branch_id: reverse.get(v.fromWarehouseId ?? "") ?? "", to_branch_id: branchId, from_kind: "warehouse",
-        status: posStatusOf(v.status), note: `เปิดจากคลังกลาง OW${v.remark ? ` · ${v.remark}` : ""}${missingSku.length ? ` · ไม่พบสินค้าใน POS: ${missingSku.join(", ")}` : ""}`,
-        items: v.lines.filter((l) => pm.has(l.sku)).map((l) => {
-          const p = pm.get(l.sku)!;
-          const serialized = l.isSerialized ?? !!p.track_serial;
-          const shipped = (l.shippedSerials ?? []).map((x) => ({ serialNo: x.serialNo, at: x.at ?? at }));
-          const got = (l.receivedSerials ?? []).map((x) => ({ serialNo: x.serialNo, at: x.at ?? at }));
-          return { product_id: p.id, sku: l.sku, name: l.name || p.name_th, qty_requested: l.qty, qty_shipped: serialized ? shipped.length || l.qty : l.qty, qty_received: got.length, isSerialized: serialized, shippedSerials: shipped, receivedSerials: got };
-        }),
+        status: posStatusOf(v.status), note: `เปิดจากคลังกลาง OW${v.remark ? ` · ${v.remark}` : ""}`,
+        items: v.lines.filter((l) => pm.has(l.sku)).map((l) => itemOf(l, pm.get(l.sku)! as ProdLite, at)),
+        missing_items: missingItems,
         created_at: at, version: 0, sync_state: "synced", jst_allocation_no: v.jstAllocationNo ?? null, ow_owned: true,
       };
       // จองใบย่อยก่อน (PK source+ow_id+sku) — อีกเครื่องดึงพร้อมกันจะชน PK แล้วข้าม ไม่เกิดใบซ้ำ
@@ -518,6 +586,7 @@ export async function owSyncInbound(branchId: string, actor: string | null): Pro
           await stockMove(`${v.id}:out:${it.sku}`, t.from_branch_id, it.product_id, -it.qty_shipped, 0, (it.shippedSerials ?? []).map((x) => x.serialNo), it.isSerialized ? "transferred" : null, t.transfer_no);
         }
       }
+      if (missingItems.length) await missingTask(posId, branchId, actor, t.transfer_no, missingItems);
       added++;
     }
     const size = r.data?.pageSize ?? 20;

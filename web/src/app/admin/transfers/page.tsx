@@ -1,4 +1,5 @@
 "use client";
+import { MissingProductsBanner } from "@/components/transfers/missing-products-banner";
 
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
 import { isLiveMode } from "@/lib/supabase/client";
@@ -740,6 +741,8 @@ export default function AdminTransfersPage() {
                   ) : null}
                   {detail.note ? <DetailRow label={t.common.note}>{detail.note}</DetailRow> : null}
                 </div>
+                <MissingProductsBanner transfer={detail} incoming={atDest(detail)} canAdd={!!employee && atDest(detail) && can(employee, "product.add_from_transfer")}
+                  onUpdated={async (tr) => { await reload(); setDetail(tr); }} />
                 {/* ขั้นตอน & ผู้รับผิดชอบ — แต่ละขั้นใครทำไปแล้ว (ชื่อ+เวลา) และขั้นถัดไปใครต้องกด */}
                 {(() => {
                   const S = detail.status;

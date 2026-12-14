@@ -1,4 +1,5 @@
 "use client";
+import { MissingProductsBanner } from "@/components/transfers/missing-products-banner";
 import { IntegrationNotice } from "@/components/pos/integration-notice";
 
 import { useEffect, useMemo, useState } from "react";
@@ -153,6 +154,9 @@ export default function PosTransfersPage() {
   const nextOf = (tr: Transfer): Next => {
     const d = dirOf(tr); const sn = snOf(tr);
     const snTxt = sn.total ? ` · SN ${sn.done}/${sn.total}` : "";
+    const miss = d === "in" ? tr.missing_items?.length ?? 0 : 0;
+    if (miss && ["in_transit", "shipped", "partial_received"].includes(tr.status))
+      return { short: L("เพิ่มสินค้าเข้า POS", "Add products", "添加商品"), long: L(`มีสินค้า ${miss} รายการยังไม่มีใน POS — เปิดใบแล้วกด “เพิ่มเข้า POS” ก่อนรับ`, `${miss} item(s) not in POS — open and tap “Add to POS” before receiving`, `${miss} 个商品不在 POS — 先添加再收货`), tone: can(employee, "product.add_from_transfer") ? "mine" : "issue" };
     if (canReceive(tr)) return tr.status === "partial_received"
       ? { short: L("รับส่วนที่เหลือ", "Receive rest", "收余量"), long: L(`รับส่วนที่เหลือเข้าสาขา${snTxt}`, `Receive the remainder${snTxt}`, `收取剩余${snTxt}`), tone: "mine" }
       : { short: L("รับเข้า", "Receive", "收货"), long: L(`ของมาถึง — สแกน SN/ใส่จำนวน แล้วกดรับสินค้า${snTxt}`, `Arrived — scan SN / enter qty, then receive${snTxt}`, `已到 — 扫描SN/填数量后收货${snTxt}`), tone: "mine" };
@@ -232,7 +236,8 @@ export default function PosTransfersPage() {
     { key: "qty", label: L("ชิ้น", "Qty", "件"), w: 64, type: "number", right: true, text: (r) => String(r.qty), total: String(rows.reduce((s, r) => s + r.qty, 0)) },
     { key: "sn", label: "SN", w: 84, center: true, text: (r) => (r.sn.total ? `${r.sn.done}/${r.sn.total}` : ""), render: (r) => (r.sn.total ? snChip(r.sn.done, r.sn.total) : <span className="text-[10px] text-muted">—</span>) },
     { key: "disc", label: L("ผลต่าง", "Issues", "差异"), w: 88, type: "number", center: true, text: (r) => String(r.disc),
-      render: (r) => r.disc ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-danger bg-danger/10 rounded-full px-2 py-0.5"><CircleAlert size={11} />{r.disc}</span> : hasShortage(r.tr) ? <span className="text-[11px] text-warn">{L("ขาด", "Short", "缺")}</span> : <span className="text-muted/60">—</span>,
+      render: (r) => r.tr.missing_items?.length ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warn bg-warn/10 rounded-full px-2 py-0.5" title={L("สินค้ายังไม่มีใน POS", "Products not in POS", "商品不在POS")}><CircleAlert size={11} />{L(`ไม่มีใน POS ${r.tr.missing_items.length}`, `Not in POS ${r.tr.missing_items.length}`, `缺 ${r.tr.missing_items.length}`)}</span>
+        : r.disc ? <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-danger bg-danger/10 rounded-full px-2 py-0.5"><CircleAlert size={11} />{r.disc}</span> : hasShortage(r.tr) ? <span className="text-[11px] text-warn">{L("ขาด", "Short", "缺")}</span> : <span className="text-muted/60">—</span>,
       total: String(rows.reduce((s, r) => s + r.disc, 0)) },
     { key: "age", label: L("อายุ", "Age", "时长"), w: 86, type: "number", right: true, text: (r) => String(Math.round(r.age)),
       render: (r) => <span className={r.over ? "inline-flex items-center gap-1 text-danger font-semibold" : "text-muted"}>{r.over ? <Clock size={11} /> : null}{ageText(r.age)}</span> },
@@ -389,6 +394,8 @@ export default function PosTransfersPage() {
                   {detail.note ? <DetailRow label={t.common.note}>{detail.note}</DetailRow> : null}
                 </div>
 
+                <MissingProductsBanner transfer={detail} incoming={dirOf(detail) === "in"} canAdd={!!employee && dirOf(detail) === "in" && can(employee, "product.add_from_transfer")}
+                  onUpdated={async (t) => { await reload(); setDetail(t); }} />
                 {hasBlocked(detail) ? <p className="text-[11px] text-danger flex items-center gap-1.5"><CircleAlert size={13} /> {L("มีสินค้ายังไม่จัดประเภท Serial — ส่งไม่ได้จนกว่าจะจัดประเภท", "Unclassified serial item — cannot ship", "有未分类序列商品 — 不可发货")}</p> : null}
                 {canReceive(detail) ? <p className="text-[11px] text-muted flex items-center gap-1.5"><ScanLine size={13} /> {L("สแกน SN ที่รับจริงเทียบกับที่ส่งมา · กรอกจำนวนสำหรับสินค้าไม่ใช้ SN", "Scan received SNs vs shipped · enter qty for non-serial", "扫描实收序列")}</p> : null}
 

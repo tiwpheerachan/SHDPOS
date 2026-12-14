@@ -554,6 +554,8 @@ export interface Transfer {
   priority?: "normal" | "high" | null;
   /** ไฟล์/รูปแนบ (รูปสินค้า, เอกสาร) — ไม่จำกัดจำนวน */
   attachments?: TransferAttachment[];
+  /** บรรทัดในใบโอนจากคลังกลางที่ยังไม่มีสินค้าใน POS (0169) — ต้องกด "เพิ่มเข้า POS" ก่อนรับของ */
+  missing_items?: { sku: string; name: string; qty: number; serialized: boolean | null; ow_id: string }[];
 }
 
 /** ไฟล์แนบในใบโอนย้าย (รูป/เอกสาร) — เก็บ data URL ในโหมด demo */

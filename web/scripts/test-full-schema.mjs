@@ -9,7 +9,8 @@ await db.exec('create extension pgcrypto with schema extensions');
 const files=fs.readdirSync('../supabase/migrations').filter(f=>f.endsWith('.sql')).sort();
 for(const f of files){try{
  if(f.startsWith('0033_')) await db.exec("alter type employee_role add value if not exists 'owner'"); // Documented prerequisite of existing 0033.
- await db.exec(fs.readFileSync('../supabase/migrations/'+f,'utf8'));}catch(e){console.error('FAILED migration',f,e.message);process.exitCode=1;await db.close();process.exit();}}
+ // คำสั่ง CALL ระดับบนสุด (procedure ที่ commit เองเช่น 0151) ต้องรันแยกนอกก้อน transaction โดยนัย
+ for(const part of fs.readFileSync('../supabase/migrations/'+f,'utf8').replace(/set compression lz4/g,'set compression pglz').split(/^(call [^;]+;)\s*$/m)){if(!part.trim())continue;if(/^call /.test(part))await db.query(part.replace(/;\s*$/,''));else await db.exec(part);}}catch(e){console.error('FAILED migration',f,e.message);process.exitCode=1;await db.close();process.exit();}}
 console.log('PASS: '+files.length+' complete migrations applied to isolated PostgreSQL');
 // Production writer, not the stub used by the focused locking tests.
 const ids={branch:'00000000-0000-4000-8000-000000000001',actor:'00000000-0000-4000-8000-000000000002',product:'00000000-0000-4000-8000-000000000003',sale:'00000000-0000-4000-8000-000000000004'};
@@ -46,4 +47,5 @@ await (await import('./test-vat-engine.mjs')).testVatEngine(db);
 await (await import('./test-pickups.mjs')).testPickups(db,ids);
 await (await import('./test-stock-adjust.mjs')).testStockAdjust(db,ids);
 await (await import('./test-edc.mjs')).testEdc(db,ids);
+await (await import('./test-missing-products.mjs')).testMissingProducts(db,ids);
 await db.close();

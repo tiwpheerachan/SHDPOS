@@ -19,7 +19,7 @@ export const PERMISSION_KEYS = [
   "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
   "price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage", "product.bulk_activate", "product.sale_block", "product.cost_manage",
   // สินค้าที่ยังไม่มี SKU ในระบบ (0161): หน้าร้านขายแบบรอผูก SKU · หลังบ้านผูก SKU จริง
-  "sale.pending_item", "product.pending_map",
+  "sale.pending_item", "product.pending_map", "product.add_from_transfer",
   // ── สิทธิ์เข้าฟีเจอร์ (เมนูหลังบ้าน) — กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ที่นี่ + PERM_GROUPS ใน permissions-ui.ts ──
   "admin.access", "dashboard.view", "work.view", "sales.view", "product.view", "document.view",
   "deferred_sale.manage", "approval.view",
@@ -110,6 +110,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "inventory.count": { effect: "allow" },
     "transfer.request": { effect: "allow" },
     "transfer.receive": { effect: "allow" },
+    "product.add_from_transfer": { effect: "allow" },
     "shift.open": { effect: "allow" },
     "shift.close": { effect: "allow" },
     "cash.adjust": { effect: "approval" },
@@ -167,6 +168,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "transfer.request": { effect: "allow" },
     "transfer.approve": { effect: "allow" },
     "transfer.receive": { effect: "allow" },
+    "product.add_from_transfer": { effect: "allow" },
     "shift.open": { effect: "allow" },
     "shift.close": { effect: "allow" },
     "shift.force_close": { effect: "allow" },
