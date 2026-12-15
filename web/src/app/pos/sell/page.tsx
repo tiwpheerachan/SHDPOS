@@ -47,6 +47,7 @@ import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { isLiveMode } from "@/lib/supabase/client";
 import { uuidv4 } from "@/lib/uuid";
 import { buildReceipt } from "@/lib/printing/receipt";
+import { loadBranchReceipt, cachedBranchReceipt, type BranchReceipt } from "@/lib/receipt-template-client";
 import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
@@ -116,6 +117,7 @@ export default function SellPage() {
   const [cartExpanded, setCartExpanded] = useState(false);
   const [brandLogo, setBrandLogo] = useState<string | null>(null);
   const [brandName, setBrandName] = useState<string | null>(null);
+  const [receiptTpl, setReceiptTpl] = useState<BranchReceipt | null>(null); // แม่แบบใบเสร็จของแบรนด์สาขานี้ (0171)
   const [banners, setBanners] = useState<DisplayPayload["banners"]>([]);
   const [promos, setPromos] = useState<PromoCampaign[]>([]);
   const [promoOpen, setPromoOpen] = useState(false); // การ์ดเลือกแคมเปญส่วนลด
@@ -216,6 +218,15 @@ export default function SellPage() {
     });
     return () => { alive = false; };
   }, [branch?.brand_id, pick]);
+
+  // แม่แบบใบเสร็จของสาขา (โลโก้/ข้อมูลบริษัท/ช่องที่แสดง/เงื่อนไข) — ออฟไลน์ใช้ที่จำไว้
+  useEffect(() => {
+    if (!branch?.id) { setReceiptTpl(null); return; }
+    let alive = true;
+    setReceiptTpl(cachedBranchReceipt(branch.id));
+    if (isLiveMode()) void loadBranchReceipt(branch.id).then((v) => { if (alive && v) setReceiptTpl(v); });
+    return () => { alive = false; };
+  }, [branch?.id]);
 
   useEffect(() => {
     let alive = true;
@@ -995,6 +1006,7 @@ export default function SellPage() {
       cashier: employee ?? undefined,
       salesperson: staff.find((s) => s.id === order.salesperson_id),
       company: COMPANY,
+      template: receiptTpl?.template ?? null,
       width: session.printer.width,
     });
     const res = await printEscPos(session.printer, builder);
@@ -1730,7 +1742,8 @@ export default function SellPage() {
         branch={branch}
         cashier={employee}
         company={COMPANY}
-        logoUrl={brandLogo}
+        logoUrl={receiptTpl ? receiptTpl.logo_url : brandLogo}
+        template={receiptTpl?.template ?? null}
         pointsEarned={lastOrder?.customer_id ? earnedActual ?? 0 : 0}
         printStatus={printStatus}
         printError={printError}

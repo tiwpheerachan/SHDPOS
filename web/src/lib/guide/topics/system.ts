@@ -146,6 +146,38 @@ export const SYSTEM: GuideTopic[] = [
     ],
   },
 
+  // ───────────────────────── แม่แบบใบเสร็จรายแบรนด์ ─────────────────────────
+  {
+    id: "sys-receipt-templates",
+    group: "promo",
+    title: ["แม่แบบใบเสร็จรายแบรนด์", "Per-brand receipt templates", "品牌收据模板"],
+    summary: ["ตั้งโลโก้ ข้อมูลบริษัท ช่องที่แสดง และเงื่อนไขรับประกัน ให้ใบเสร็จแต่ละแบรนด์ พร้อมดูตัวอย่างสด", "Set logo, company info, visible fields and warranty terms per brand, with a live preview", "按品牌设置收据的标志、公司信息、显示项和保修条款，实时预览"],
+    pages: ["/admin/receipts"],
+    start: "/admin/receipts",
+    minutes: 3,
+    perm: "receipt.manage",
+    steps: [
+      {
+        target: "sys-receipt-brands",
+        title: ["ค่ากลาง กับ แบรนด์", "Default vs brand", "默认与品牌"],
+        body: ["“ค่ากลาง” = ข้อมูลบริษัท (ชื่อ เลขผู้เสียภาษี ที่อยู่) และหน้าตาเริ่มต้นของทุกแบรนด์\nเลือกแบรนด์เพื่อปรับเฉพาะส่วนที่ต่าง — ช่องที่ไม่ได้แก้จะตามค่ากลางเสมอ", "“Default” holds company info (name, tax ID, address) and the base look for every brand.\nPick a brand to change only what differs — untouched fields always follow the default.", "“默认”包含公司信息（名称、税号、地址）及所有品牌的基础样式。\n选择品牌只修改不同之处 — 未修改的项始终跟随默认。"],
+        tip: ["แก้เลขผู้เสียภาษีที่ค่ากลางครั้งเดียว ทุกแบรนด์เปลี่ยนตาม · ป้าย “ตั้งเอง” บอกว่าแบรนด์ไหนปรับแล้ว", "Fix the tax ID once in Default and every brand follows · the “Custom” tag shows which brands differ.", "在默认中改一次税号，所有品牌同步 ·「自定义」标签表示该品牌已调整。"],
+      },
+      {
+        target: "sys-receipt-editor",
+        title: ["โลโก้ ข้อมูลที่แสดง และท้ายใบเสร็จ", "Logo, fields and footer", "标志、显示项与页脚"],
+        body: ["อัปโหลดโลโก้แบรนด์ (PNG ไม่เกิน 1MB) · เปิด/ปิดช่อง เช่น SN, รหัสสินค้า, ยอดเป็นตัวหนังสือ · ใส่เงื่อนไขรับประกันทีละบรรทัด", "Upload the brand logo (PNG ≤1MB) · toggle fields such as SN, SKU, amount in words · enter warranty terms one per line.", "上传品牌标志（PNG ≤1MB）· 开关 SN、SKU、金额大写等项 · 逐行填写保修条款。"],
+        tip: ["ปุ่ม “ใส่เงื่อนไขรับประกันมาตรฐาน” เติมข้อความตัวอย่างให้ แล้วค่อยแก้ตามแบรนด์", "“Insert standard warranty terms” fills in sample text you can then edit.", "「插入标准保修条款」会填入示例文字，再按品牌修改。"],
+      },
+      {
+        target: "sys-receipt-preview",
+        title: ["ดูตัวอย่างก่อนบันทึก", "Preview before saving", "保存前预览"],
+        body: ["ตัวอย่างขวามือเปลี่ยนทันทีที่แก้ สลับ 80/58 มม. ได้ · กดบันทึกแล้วใช้ตั้งแต่บิลถัดไปทุกสาขาของแบรนด์ ทั้งใบเสร็จบนจอและสลิปที่พิมพ์", "The preview updates as you edit; switch 80/58 mm · once saved it applies from the next bill at every branch of the brand, on screen and on printed slips.", "右侧预览随编辑即时更新，可切换 80/58 毫米 · 保存后该品牌所有门店从下一单起生效（屏幕与打印小票）。"],
+        tip: ["มีคนแก้พร้อมกัน ระบบจะเตือนให้โหลดใหม่ ไม่เขียนทับกัน · ทุกการแก้ลงบันทึกตรวจสอบ", "If someone else edited meanwhile you'll be asked to reload — no silent overwrite · every save is audited.", "如有他人同时修改会提示重新加载，不会覆盖 · 每次保存均有审计记录。"],
+      },
+    ],
+  },
+
   // ───────────────────────── แบนเนอร์จอลูกค้า ─────────────────────────
   {
     id: "sys-display-banners",

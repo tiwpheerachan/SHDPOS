@@ -9,17 +9,18 @@ import { useEffect, useState } from "react";
 import { Printer, Inbox, Receipt, X, ChevronDown, AlertTriangle, CheckCircle2, Loader2, FileText } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import type { Order, Branch, Employee } from "@/lib/types";
-import { formatTHB } from "@/lib/money";
 import type { PrintStatus } from "@/components/pos/sale-modals";
 import { OwSaleLive, type OwSaleStatus } from "@/components/pos/ow-sale-badge";
 import { TaxRequestButton } from "@/components/tax-request";
+import { ReceiptPaper } from "@/components/receipt-paper";
+import { mergeReceipt, type ReceiptTemplate } from "@/lib/receipt-template";
 import { OrderTraceButton } from "@/components/order-trace";
 import { isOwSaleFailed } from "@/lib/ow/sale-status";
 
 interface Company { name_th: string; tax_id: string; address?: string; phone?: string }
 
 export function ReceiptPreview({
-  order, branch, cashier, company, logoUrl, pointsEarned,
+  order, branch, cashier, company, logoUrl, template, pointsEarned,
   printStatus, printError, onPrint, onBrowserPrint, onOpenDrawer, onNewSale, canOpenDrawer,
 }: {
   order: Order | null;
@@ -27,6 +28,8 @@ export function ReceiptPreview({
   cashier?: Employee;
   company: Company;
   logoUrl?: string | null;
+  /** แม่แบบใบเสร็จของแบรนด์ (0171) — ไม่มี = ใช้ข้อมูลบริษัทเดิม */
+  template?: ReceiptTemplate | null;
   pointsEarned?: number;
   printStatus: PrintStatus;
   printError?: string | null;
@@ -42,6 +45,7 @@ export function ReceiptPreview({
   const [ow, setOw] = useState<OwSaleStatus | null>(null);
   const jstRejected = !!ow && !(ow.reason ?? "").startsWith("พักไว้ไม่ส่ง:") && (isOwSaleFailed(ow.ow_status) || ["blocked", "dead"].includes(ow.state));
   useEffect(() => { if (order) setMin(false); }, [order?.id]);
+  const tpl = template ?? mergeReceipt({ company_name: company.name_th, tax_id: company.tax_id, company_address: company.address ?? "", company_phone: company.phone ?? "" }, null);
   if (!order) return null;
 
   // ย่อ → แท็บลอยมุมล่างขวา
@@ -55,8 +59,6 @@ export function ReceiptPreview({
     );
   }
 
-  const dt = new Date(order.created_at);
-  const dateStr = dt.toLocaleString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-US", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
@@ -92,70 +94,17 @@ export function ReceiptPreview({
           </div>
         )}
 
-        {/* บิลเสมือน (เลื่อนได้) */}
-        <div className="flex-1 overflow-y-auto p-4 bg-surface2/50">
-          <div id="shd-receipt" data-guide="pos-receipt-paper" className="mx-auto w-full max-w-[320px] bg-white text-[#1d1d24] rounded-xl shadow-sm px-5 py-5 text-[12px] leading-relaxed">
-            {/* โลโก้ + บริษัท */}
-            <div className="text-center">
-              {logoUrl ? (
-                <img src={logoUrl} alt="logo" className="h-12 mx-auto object-contain mb-2" />
-              ) : null}
-              <div className="font-bold text-[13px]">{company.name_th}</div>
-              {branch && <div>{branch.name_th || branch.name}</div>}
-              {company.address && <div className="text-[11px] text-neutral-500">{company.address}</div>}
-              <div className="text-[11px] text-neutral-500">{L("เลขภาษี", "Tax ID", "税号")} {company.tax_id}{branch?.tax_branch_no ? ` · ${L("สาขา", "Branch", "门店")} ${branch.tax_branch_no}` : ""}</div>
-              {company.phone && <div className="text-[11px] text-neutral-500">{L("โทร.", "Tel.", "电话")} {company.phone}</div>}
-            </div>
-
-            <div className="border-t border-dashed border-neutral-300 my-2.5" />
-
-            <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("เลขที่บิล", "Receipt No.", "单号")}</span><span className="font-mono font-semibold">{order.order_no}</span></div>
-            <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("วันที่", "Date", "日期")}</span><span>{dateStr}</span></div>
-            {cashier && <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("พนักงาน", "Cashier", "员工")}</span><span>{cashier.nickname ?? cashier.first_name}</span></div>}
-            {order.customer_name && <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("ลูกค้า", "Customer", "客户")}</span><span>{order.customer_name}</span></div>}
-
-            <div className="border-t border-dashed border-neutral-300 my-2.5" />
-
-            {/* รายการ */}
-            <div className="space-y-1.5">
-              {order.items.map((it) => (
-                <div key={it.id}>
-                  <div className="flex justify-between gap-2">
-                    <span className="flex-1">{it.name}{it.is_gift && <span className="ml-1 text-[9px] font-bold px-1 rounded bg-neutral-900 text-white">{L("ของแถม", "Gift", "赠品")}</span>}</span>
-                    <span className="tnum font-semibold shrink-0">{formatTHB(it.line_total, false)}</span>
-                  </div>
-                  <div className="text-[10px] text-neutral-400">{it.qty} × {formatTHB(it.unit_price, false)}{it.sku ? ` · ${it.sku}` : ""}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="border-t border-dashed border-neutral-300 my-2.5" />
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("รวมก่อนลด", "Subtotal", "折前合计")}</span><span className="tnum">{formatTHB(order.subtotal, false)}</span></div>
-              {order.discount_total > 0 && <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("ส่วนลด", "Discount", "折扣")}</span><span className="tnum">-{formatTHB(order.discount_total, false)}</span></div>}
-              <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("ภาษีมูลค่าเพิ่ม 7%", "VAT 7%", "增值税 7%")}</span><span className="tnum">{formatTHB(order.vat_amount, false)}</span></div>
-              <div className="flex justify-between items-baseline pt-1 border-t border-neutral-200 mt-1">
-                <span className="font-bold text-[13px]">{L("ยอดสุทธิ", "Grand total", "应付总额")}</span>
-                <span className="tnum font-bold text-[16px]">{formatTHB(order.grand_total, false)}</span>
-              </div>
-            </div>
-
-            <div className="border-t border-dashed border-neutral-300 my-2.5" />
-
-            {order.payments.map((p, i) => (
-              <div key={i} className="flex justify-between text-[11px]"><span className="text-neutral-500">{p.method}</span><span className="tnum">{formatTHB(p.amount, false)}</span></div>
-            ))}
-            <div className="flex justify-between text-[11px]"><span className="text-neutral-500">{L("รับเงิน", "Received", "收款")}</span><span className="tnum">{formatTHB(order.paid_total, false)}</span></div>
-            {order.change_amount > 0 && <div className="flex justify-between text-[12px] font-semibold"><span>{L("เงินทอน", "Change", "找零")}</span><span className="tnum">{formatTHB(order.change_amount, false)}</span></div>}
-
-            {!!pointsEarned && pointsEarned > 0 && (
-              <div className="mt-2 text-center text-[11px] text-neutral-500">{L("ได้รับ", "Earned", "获得")} {pointsEarned} {L("แต้ม", "points", "积分")}</div>
-            )}
-
-            <div className="border-t border-dashed border-neutral-300 my-2.5" />
-            <div className="text-center text-[11px] text-neutral-500">{L("ขอบคุณที่ใช้บริการ", "Thank you", "谢谢惠顾")} 🙏</div>
-          </div>
+        {/* บิลเสมือน (เลื่อนได้) — หน้าตาตามแม่แบบใบเสร็จของแบรนด์ (ตรงกับสลิปที่พิมพ์) */}
+        <div className="flex-1 overflow-y-auto p-4 bg-surface2/50" data-guide="pos-receipt-paper">
+          <ReceiptPaper
+            id="shd-receipt"
+            tpl={tpl}
+            logoUrl={logoUrl}
+            order={order}
+            branch={branch}
+            cashier={cashier ? cashier.nickname ?? cashier.first_name : null}
+            points={pointsEarned}
+          />
         </div>
 
         {/* ปุ่มล่างค้าง */}

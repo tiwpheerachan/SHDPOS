@@ -9,7 +9,7 @@ import clsx from "clsx";
 import {
   LayoutDashboard, TrendingUp, Coins, Users, Package, Boxes, ArrowLeftRight, ScanLine,
   ShieldCheck, ScrollText, Settings2, Store, Sun, Moon, Menu, X, Bell,
-  Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, Cloud,
+  Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, ReceiptText, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
   CalendarCheck,
   Share2, GitCompareArrows, GraduationCap, Sheet, RotateCcw, PackagePlus,
@@ -69,6 +69,7 @@ const NAV: NavGroup[] = [
         { href: "/admin/campaigns", icon: Ticket, key: "campaigns", perm: "campaign.manage" },
         { href: "/admin/discounts", icon: BadgePercent, key: "discounts", perm: "report.discount" },
         { href: "/admin/display", icon: MonitorPlay, key: "display", perm: "display.manage" },
+        { href: "/admin/receipts", icon: ReceiptText, key: "receipts", perm: "receipt.manage" },
       ] },
       { hub: "crm", icon: Contact, children: [
         { href: "/admin/customers", icon: Contact, key: "customers", perm: "customer.view" },
@@ -222,6 +223,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     loyalty: L("แต้มสะสม", "Loyalty points", "积分"),
     discounts: L("ประวัติส่วนลด", "Discount history", "折扣明细"),
     display: L("จอลูกค้า", "Customer display", "客显"),
+    receipts: L("แม่แบบใบเสร็จ", "Receipt templates", "收据模板"),
     coupons: L("คูปอง", "Coupons", "优惠券"),
     branches: L("สาขา", "Branches", "门店"),
     activity: L("บันทึกการแก้ไข", "Activity log", "操作日志"),

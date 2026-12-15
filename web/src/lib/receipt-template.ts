@@ -1,0 +1,128 @@
+// =====================================================================
+// แม่แบบใบเสร็จรายแบรนด์ (0171) — ใช้ทั้งหน้าจอ (ตัวอย่าง/ใบเสร็จบนจอ) และสลิปเครื่องพิมพ์ (ESC/POS)
+//   ลำดับการเลือก: แม่แบบของแบรนด์ (ของสาขา) → แม่แบบกลาง (ไม่ผูกแบรนด์) → ค่าเริ่มต้นในโค้ด
+//   แม่แบบกลางเก็บข้อมูลบริษัท (ชื่อ เลขผู้เสียภาษี ที่อยู่ โทร) — แบรนด์ override ได้เฉพาะช่องที่กรอก
+// =====================================================================
+
+export type ReceiptTemplate = {
+  // หัว
+  show_logo: boolean;
+  logo_url: string | null;          // ว่าง = ใช้โลโก้ของแบรนด์
+  logo_size: "s" | "m" | "l";
+  company_name: string;
+  tax_id: string;
+  company_address: string;
+  company_phone: string;
+  show_branch_name: boolean;
+  show_branch_address: boolean;
+  show_branch_phone: boolean;
+  header_lines: string[];           // ข้อความเพิ่มใต้หัว เช่น เบอร์ร้าน/Line OA
+  title: string;                    // ชื่อเอกสาร
+  // เนื้อหา
+  show_cashier: boolean;
+  show_salesperson: boolean;
+  show_customer: boolean;
+  show_sku: boolean;
+  show_unit_price: boolean;
+  show_serials: boolean;
+  show_line_discount: boolean;
+  show_vat_breakdown: boolean;
+  show_amount_words: boolean;       // ยอดชำระเป็นตัวหนังสือ (บาทถ้วน)
+  show_payment_detail: boolean;     // เลขท้ายบัตร / เลขอนุมัติ / งวดผ่อน
+  show_points: boolean;
+  // ท้าย
+  footer_title: string;             // หัวข้อเงื่อนไข เช่น "เงื่อนไขการรับประกันสินค้า"
+  footer_lines: string[];           // เงื่อนไข/หมายเหตุทีละบรรทัด
+  thank_you: string;
+  show_qr: boolean;                 // QR ลิงก์ใบเสร็จออนไลน์/ขอใบกำกับเต็มรูป
+  qr_caption: string;
+  font_scale: "s" | "m";
+};
+
+export const DEFAULT_RECEIPT: ReceiptTemplate = {
+  show_logo: true, logo_url: null, logo_size: "m",
+  company_name: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด", tax_id: "", company_address: "", company_phone: "",
+  show_branch_name: true, show_branch_address: false, show_branch_phone: true, header_lines: [],
+  title: "ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ",
+  show_cashier: true, show_salesperson: true, show_customer: true, show_sku: true, show_unit_price: true, show_serials: true,
+  show_line_discount: true, show_vat_breakdown: true, show_amount_words: false, show_payment_detail: true, show_points: true,
+  footer_title: "", footer_lines: ["กรุณาเก็บใบเสร็จไว้เป็นหลักฐานการรับประกัน"], thank_you: "ขอบคุณที่ใช้บริการ",
+  show_qr: true, qr_caption: "สแกนดูใบเสร็จออนไลน์ · ขอใบกำกับภาษีเต็มรูป", font_scale: "m",
+};
+
+const BOOL_KEYS = Object.keys(DEFAULT_RECEIPT).filter((k) => typeof DEFAULT_RECEIPT[k as keyof ReceiptTemplate] === "boolean") as (keyof ReceiptTemplate)[];
+const TEXT_LIMIT: Partial<Record<keyof ReceiptTemplate, number>> = { company_name: 120, tax_id: 30, company_address: 240, company_phone: 60, title: 80, footer_title: 80, thank_you: 120, qr_caption: 120, logo_url: 1000 };
+
+/** ทำความสะอาดค่าที่รับมา (จาก UI/ฐานข้อมูล) — เก็บเฉพาะคีย์ที่รู้จัก ตัดความยาว · คืนเฉพาะคีย์ที่ส่งมา (partial) */
+export function sanitizeReceipt(raw: unknown): Partial<ReceiptTemplate> {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: Partial<ReceiptTemplate> = {};
+  for (const k of BOOL_KEYS) if (typeof r[k] === "boolean") (out as Record<string, unknown>)[k] = r[k];
+  for (const [k, n] of Object.entries(TEXT_LIMIT) as [keyof ReceiptTemplate, number][]) {
+    if (typeof r[k] === "string") (out as Record<string, unknown>)[k] = (r[k] as string).trim().slice(0, n);
+    else if (r[k] === null && k === "logo_url") out.logo_url = null;
+  }
+  if (typeof out.tax_id === "string") out.tax_id = out.tax_id.replace(/\D/g, "").slice(0, 13);
+  if (r.logo_size === "s" || r.logo_size === "m" || r.logo_size === "l") out.logo_size = r.logo_size;
+  if (r.font_scale === "s" || r.font_scale === "m") out.font_scale = r.font_scale;
+  for (const k of ["header_lines", "footer_lines"] as const) {
+    if (Array.isArray(r[k])) out[k] = (r[k] as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 12);
+  }
+  if (typeof out.logo_url === "string" && out.logo_url && !/^(https:\/\/|\/)/.test(out.logo_url)) delete out.logo_url;
+  return out;
+}
+
+/** รวมชั้น: ค่าเริ่มต้น ← แม่แบบกลาง ← แม่แบบแบรนด์ (ข้อความว่างในแบรนด์ = ใช้ของกลาง) */
+export function mergeReceipt(base: Partial<ReceiptTemplate> | null | undefined, brand: Partial<ReceiptTemplate> | null | undefined): ReceiptTemplate {
+  const out: ReceiptTemplate = { ...DEFAULT_RECEIPT, ...(base ?? {}) };
+  for (const [k, v] of Object.entries(brand ?? {}) as [keyof ReceiptTemplate, unknown][]) {
+    if (v === undefined) continue;
+    if (typeof v === "string" && v === "" && ["company_name", "tax_id", "company_address", "company_phone"].includes(k)) continue;
+    (out as Record<string, unknown>)[k] = v;
+  }
+  return out;
+}
+
+/** เลขประจำตัวผู้เสียภาษี 13 หลัก + หลักตรวจสอบ */
+export function taxIdValid(t: string): boolean {
+  if (!/^\d{13}$/.test(t)) return false;
+  let s = 0;
+  for (let i = 0; i < 12; i++) s += Number(t[i]) * (13 - i);
+  return (11 - (s % 11)) % 10 === Number(t[12]);
+}
+
+// ── จำนวนเงินเป็นตัวหนังสือภาษาไทย (บาท/สตางค์) ──
+const DIGIT = ["", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+const UNIT = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
+function readGroup(n: number, higher = false): string {
+  // n < 1,000,000
+  const s = String(n);
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const d = Number(s[i]), pos = s.length - i - 1;
+    if (!d) continue;
+    if (pos === 1 && d === 1) out += "สิบ";
+    else if (pos === 1 && d === 2) out += "ยี่สิบ";
+    else if (pos === 0 && d === 1 && (s.length > 1 || higher)) out += "เอ็ด";
+    else out += DIGIT[d] + UNIT[pos];
+  }
+  return out;
+}
+function readNumber(n: number): string {
+  if (n === 0) return "ศูนย์";
+  let out = "", millions = Math.floor(n / 1_000_000), rest = n % 1_000_000;
+  if (millions) out += readNumber(millions) + "ล้าน";
+  if (rest) out += readGroup(rest, millions > 0);
+  return out;
+}
+export function bahtText(amount: number): string {
+  if (!Number.isFinite(amount)) return "";
+  const neg = amount < 0;
+  const satangTotal = Math.round(Math.abs(amount) * 100);
+  const baht = Math.floor(satangTotal / 100), satang = satangTotal % 100;
+  let out = "";
+  if (baht) out += readNumber(baht) + "บาท";
+  if (satang) out += readNumber(satang) + "สตางค์";
+  else out += baht ? "ถ้วน" : "ศูนย์บาทถ้วน";
+  return (neg ? "ลบ" : "") + out;
+}

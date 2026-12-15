@@ -63,6 +63,7 @@ const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "commission.view": { th: "ดูรายงานค่าคอม", en: "View commission", zh: "查看佣金" },
   "commission.self": { th: "ดูค่าคอมของตัวเอง (ค่าเริ่มต้นปิด)", en: "Own commission (off by default)", zh: "本人佣金（默认关闭）" },
   "tax.credit_note": { th: "ออกใบลดหนี้", en: "Issue credit note", zh: "开具红字发票" },
+  "receipt.manage": { th: "ตั้งค่าใบเสร็จ", en: "Receipt templates", zh: "收据模板" },
   "edc.manage": { th: "จัดการเครื่อง EDC", en: "Manage EDC", zh: "管理EDC" },
   "edc.mdr_manage": { th: "ตั้งอัตรา MDR", en: "Manage MDR", zh: "设置MDR" },
   "report.share": { th: "แชร์รายงานภาพนิ่ง", en: "Share report links", zh: "分享报表" },

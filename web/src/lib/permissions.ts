@@ -16,7 +16,7 @@ export const PERMISSION_KEYS = [
   "admin.employee_manage", "admin.permission_manage", "admin.product_manage",
   "admin.branch_manage", "admin.settings", "audit.view",
   "customer.view", "customer.manage", "customer.insights", "tax.issue_full", "tax.credit_note",
-  "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage",
+  "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage", "receipt.manage",
   "price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage", "product.bulk_activate", "product.sale_block", "product.cost_manage",
   // สินค้าที่ยังไม่มี SKU ในระบบ (0161): หน้าร้านขายแบบรอผูก SKU · หลังบ้านผูก SKU จริง
   "sale.pending_item", "product.pending_map", "product.add_from_transfer",

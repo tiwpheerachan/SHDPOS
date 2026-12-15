@@ -5,6 +5,8 @@
 import { EscPosBuilder, fit } from "./escpos";
 import { formatTHB } from "../money";
 import type { Branch, Employee, Order } from "../types";
+import { bahtText, type ReceiptTemplate } from "../receipt-template";
+import { cachedReceiptTemplate } from "../receipt-template-client";
 
 export interface ReceiptContext {
   order: Order;
@@ -25,11 +27,13 @@ export interface ReceiptContext {
   docUrl?: string | null;
   /** ใบรับเงินชั่วคราว (รายการขายก่อน/สินค้ารอผูก SKU) — ยังไม่ใช่ใบกำกับภาษี · ออกใบกำกับเมื่อปิดบิล */
   temporary?: boolean;
+  /** แม่แบบใบเสร็จของแบรนด์ (0171) — ไม่ส่ง = ใช้ที่หน้าร้านโหลดไว้ของสาขานี้ (ถ้ามี) ไม่งั้นหน้าตาเดิม */
+  template?: ReceiptTemplate | null;
   /** หมายเหตุใต้สินค้ารายบรรทัด (เช่น "รหัสสินค้ารอยืนยัน") */
   lineNote?: (index: number) => string | null | undefined;
 }
 
-const PAYMENT_LABEL: Record<string, string> = {
+export const PAYMENT_LABEL: Record<string, string> = {
   cash: "เงินสด",
   credit_card: "บัตรเครดิต",
   debit_card: "บัตรเดบิต",
@@ -48,41 +52,49 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   const b = new EscPosBuilder(w);
   const o = ctx.order;
   const dt = new Date(o.created_at);
+  const t = ctx.template ?? cachedReceiptTemplate(ctx.branch?.id);
+  const show = (k: keyof ReceiptTemplate) => (t ? t[k] !== false : true);
+  const companyName = t?.company_name || ctx.company.name_th;
+  const taxId = t ? t.tax_id || ctx.company.tax_id : ctx.company.tax_id;
+  const address = t?.show_branch_address && ctx.branch?.address ? ctx.branch.address : t?.company_address || ctx.company.address;
+  const phone = t?.show_branch_phone && ctx.branch?.phone ? ctx.branch.phone : t?.company_phone || ctx.company.phone;
 
   b.align("center").bold(true).double(true);
-  b.line(fit(ctx.company.name_th, Math.floor(w / 2)));
+  b.line(fit(companyName, Math.floor(w / 2)));
   b.double(false).bold(false);
-  if (ctx.branch) b.line(fit(ctx.branch.name_th || ctx.branch.name, w));
-  if (ctx.company.address) b.line(fit(ctx.company.address, w));
-  b.line(`เลขประจำตัวผู้เสียภาษี ${ctx.company.tax_id}`);
+  if (ctx.branch && show("show_branch_name")) b.line(fit(ctx.branch.name_th || ctx.branch.name, w));
+  if (address) b.line(fit(address, w));
+  if (taxId) b.line(`เลขประจำตัวผู้เสียภาษี ${taxId}`);
   if (ctx.branch?.tax_branch_no) b.line(`สาขาที่ ${ctx.branch.tax_branch_no}`);
-  if (ctx.company.phone) b.line(`โทร. ${ctx.company.phone}`);
+  if (phone) b.line(`โทร. ${phone}`);
+  for (const l of t?.header_lines ?? []) b.line(fit(l, w));
   b.line();
   if (ctx.temporary) {
     b.bold(true).line("ใบรับเงิน (ชั่วคราว) / PAYMENT RECEIPT").bold(false);
     b.line(fit("ยังไม่ใช่ใบกำกับภาษี · ออกใบกำกับเมื่อปิดบิล", w));
-  } else b.bold(true).line("ใบกำกับภาษีอย่างย่อ / ABB TAX INVOICE").bold(false);
+  } else b.bold(true).line(fit(t?.title || "ใบกำกับภาษีอย่างย่อ / ABB TAX INVOICE", w)).bold(false);
   if (ctx.copyLabel) b.line(`*** ${ctx.copyLabel} ***`);
   b.divider("=");
 
   b.align("left");
   b.row(`เลขที่ ${o.order_no}`, dt.toLocaleDateString("th-TH"));
   b.row(
-    `แคชเชียร์ ${ctx.cashier?.nickname ?? ctx.cashier?.first_name ?? "-"}`,
+    show("show_cashier") ? `แคชเชียร์ ${ctx.cashier?.nickname ?? ctx.cashier?.first_name ?? "-"}` : "",
     dt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })
   );
-  if (ctx.salesperson) b.line(`พนักงานขาย ${ctx.salesperson.nickname ?? ctx.salesperson.first_name}`);
-  if (o.customer_name) b.line(`ลูกค้า ${fit(o.customer_name, w - 7)}`);
+  if (ctx.salesperson && show("show_salesperson")) b.line(`พนักงานขาย ${ctx.salesperson.nickname ?? ctx.salesperson.first_name}`);
+  if (o.customer_name && show("show_customer")) b.line(`ลูกค้า ${fit(o.customer_name, w - 7)}`);
   b.divider();
 
   for (const [idx, it] of o.items.entries()) {
-    b.line(fit(it.name, w));
+    b.line(fit(it.is_gift ? `${it.name} (ของแถม)` : it.name, w));
     const note = ctx.lineNote?.(idx);
     if (note) b.line(fit(`  * ${note}`, w));
-    const qtyPart = `  ${it.qty} x ${formatTHB(it.unit_price, false)}`;
+    const qtyPart = show("show_unit_price") ? `  ${it.qty} x ${formatTHB(it.unit_price, false)}` : `  x ${it.qty}`;
     b.row(qtyPart, formatTHB(it.line_total, false));
-    if (it.discount_amount > 0) b.row("  ส่วนลด", `-${formatTHB(it.discount_amount, false)}`);
-    for (const sn of it.serials) b.line(`  SN: ${sn}`);
+    if (t?.show_sku && it.sku) b.line(fit(`  ${it.sku}`, w));
+    if (it.discount_amount > 0 && show("show_line_discount")) b.row("  ส่วนลด", `-${formatTHB(it.discount_amount, false)}`);
+    if (show("show_serials")) for (const sn of it.serials) b.line(`  SN: ${sn}`);
   }
 
   b.divider();
@@ -91,32 +103,42 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   b.bold(true).double(true);
   b.row("สุทธิ", formatTHB(o.grand_total, false));
   b.double(false).bold(false);
+  if (t?.show_amount_words) b.align("center").line(fit(`(${bahtText(o.grand_total)})`, w)).align("left");
 
   const base = o.grand_total - o.vat_amount;
-  if (ctx.temporary) b.line("ราคารวมภาษีมูลค่าเพิ่มแล้ว");
+  if (ctx.temporary || !show("show_vat_breakdown")) b.line("ราคารวมภาษีมูลค่าเพิ่มแล้ว");
   else {
     b.row("มูลค่าก่อน VAT", formatTHB(base, false));
     b.row("ภาษีมูลค่าเพิ่ม 7%", formatTHB(o.vat_amount, false));
   }
   b.divider();
 
+  const detail = show("show_payment_detail");
   for (const p of o.payments) {
     const label = PAYMENT_LABEL[p.method] ?? p.method;
-    const extra = p.card_last4 ? ` ****${p.card_last4}` : "";
+    const extra = detail && p.card_last4 ? ` ****${p.card_last4}` : "";
     b.row(`${label}${extra}`, formatTHB(p.amount, false));
-    if (p.approval_code) b.line(`  เลขอนุมัติ ${p.approval_code}`);
-    if (p.installment_months) b.line(`  ผ่อน ${p.installment_months} งวด`);
+    if (detail && p.approval_code) b.line(`  เลขอนุมัติ ${p.approval_code}`);
+    if (detail && p.installment_months) b.line(`  ผ่อน ${p.installment_months} งวด`);
   }
   if (o.change_amount > 0) b.row("เงินทอน", formatTHB(o.change_amount, false));
 
   b.divider("=");
-  b.align("center");
-  b.line(ctx.footerNote ?? "ขอบคุณที่ใช้บริการ");
-  b.line("กรุณาเก็บใบเสร็จไว้เป็นหลักฐานการรับประกัน");
+  if (t) {
+    if (t.footer_title) b.bold(true).line(fit(t.footer_title, w)).bold(false);
+    for (const l of t.footer_lines) b.line(fit(l, w));
+    if (t.footer_title || t.footer_lines.length) b.divider();
+    b.align("center");
+    b.line(ctx.footerNote ?? t.thank_you);
+  } else {
+    b.align("center");
+    b.line(ctx.footerNote ?? "ขอบคุณที่ใช้บริการ");
+    b.line("กรุณาเก็บใบเสร็จไว้เป็นหลักฐานการรับประกัน");
+  }
   b.line();
-  if (ctx.docUrl) {
-    b.line("สแกนดูใบเสร็จออนไลน์ · ใบรับประกัน");
-    b.line("ขอใบกำกับภาษีเต็มรูปได้ที่ลิงก์นี้");
+  if (ctx.docUrl && show("show_qr")) {
+    if (t) { if (t.qr_caption) b.line(fit(t.qr_caption, w)); }
+    else { b.line("สแกนดูใบเสร็จออนไลน์ · ใบรับประกัน"); b.line("ขอใบกำกับภาษีเต็มรูปได้ที่ลิงก์นี้"); }
     b.qr(ctx.docUrl, 5);
   }
   b.line(o.order_no);

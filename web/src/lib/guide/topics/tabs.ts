@@ -212,7 +212,7 @@ export const TABS: GuideTopic[] = [
     group: "promo",
     title: ["เมนูแคมเปญ & ส่วนลด", "Campaigns & discounts menu", "活动与折扣菜单"],
     summary: ["แคมเปญ (จัดการ / วิเคราะห์การใช้งาน) · ประวัติส่วนลด · จอลูกค้า", "Campaigns (manage / usage) · Discount history · Customer display", "活动（管理/使用分析）· 折扣明细 · 客显"],
-    pages: ["/admin/campaigns", "/admin/discounts", "/admin/display"],
+    pages: ["/admin/campaigns", "/admin/discounts", "/admin/display", "/admin/receipts"],
     start: "/admin/campaigns",
     minutes: 5,
     perm: "campaign.manage",

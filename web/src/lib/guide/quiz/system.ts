@@ -272,6 +272,30 @@ export const BANK: QuizBank = {
     },
   ],
 
+  "sys-receipt-templates": [
+    {
+      q: ["แบรนด์ที่ยังไม่ได้ตั้งแม่แบบใบเสร็จเอง จะพิมพ์ใบเสร็จแบบไหน", "What receipt does a brand without its own template print?", "未自定义模板的品牌打印什么样的收据？"],
+      choices: [
+        ["ไม่พิมพ์ใบเสร็จ", "No receipt", "不打印"],
+        ["ใช้ค่ากลาง (ข้อมูลบริษัทและหน้าตาเริ่มต้น)", "The Default (company info and base look)", "使用默认（公司信息与基础样式）"],
+        ["ใช้แม่แบบของแบรนด์ที่ขายดีที่สุด", "The best-selling brand's template", "使用最畅销品牌的模板"],
+        ["ต้องเลือกเองทุกบิล", "Pick one every bill", "每单手动选择"],
+      ],
+      answer: 1,
+      explain: ["แบรนด์เก็บเฉพาะส่วนที่ต่างจากค่ากลาง ที่เหลือตามค่ากลางเสมอ", "A brand stores only what differs; everything else follows the Default.", "品牌只保存与默认不同之处，其余始终跟随默认。"],
+    },
+    {
+      q: ["อยากแก้เลขผู้เสียภาษีให้ทุกแบรนด์พร้อมกัน ควรแก้ที่ไหน", "Where do you change the tax ID for every brand at once?", "在哪里一次性修改所有品牌的税号？"],
+      choices: [
+        ["แก้ทีละแบรนด์", "Brand by brand", "逐个品牌修改"],
+        ["หน้าจอลูกค้า", "Customer display page", "客显页"],
+        ["ที่ “ค่ากลาง · ข้อมูลบริษัท”", "In “Default · company info”", "在「默认 · 公司信息」"],
+        ["ที่เครื่องพิมพ์", "On the printer", "在打印机上"],
+      ],
+      answer: 2,
+      explain: ["ช่องบริษัทในแบรนด์เว้นว่างได้ = ใช้ค่ากลาง จึงแก้ครั้งเดียวที่ค่ากลาง", "Brand company fields can stay empty to use the Default, so edit it once there.", "品牌的公司字段可留空以使用默认，因此只需在默认中改一次。"],
+    },
+  ],
   "sys-display-banners": [
     {
       q: ["แบนเนอร์จอลูกค้าแสดงตอนไหน", "When do customer display banners show?", "客显横幅何时显示？"],
