@@ -59,7 +59,7 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   const address = t?.show_branch_address && ctx.branch?.address ? ctx.branch.address : t?.company_address || ctx.company.address;
   const phone = t?.show_branch_phone && ctx.branch?.phone ? ctx.branch.phone : t?.company_phone || ctx.company.phone;
 
-  b.align("center").bold(true).double(true);
+  b.align(t?.design?.slip_align === "left" ? "left" : "center").bold(true).double(true);
   b.line(fit(companyName, Math.floor(w / 2)));
   b.double(false).bold(false);
   if (t?.company_name_en) b.line(fit(t.company_name_en, w));

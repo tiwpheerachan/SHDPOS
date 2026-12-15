@@ -4,6 +4,49 @@
 //   แม่แบบกลางเก็บข้อมูลบริษัท (ชื่อ เลขผู้เสียภาษี ที่อยู่ โทร) — แบรนด์ override ได้เฉพาะช่องที่กรอก
 // =====================================================================
 
+/** การจัดหน้า (แท็บ "ออกแบบ") — สลิป (จอ/พิมพ์) และใบเสร็จออนไลน์ A4 แยกกัน */
+export type ReceiptDesign = {
+  slip_logos: "brand" | "company" | "both";   // โลโก้บนหัวสลิป
+  slip_logo_w: number;                        // ความกว้างโลโก้แบรนด์ (% ของกระดาษ)
+  slip_company_logo_w: number;                // ความกว้างโลโก้บริษัท (%)
+  slip_align: "center" | "left";              // จัดหัวสลิป
+  slip_font: number;                          // ตัวอักษรเนื้อหา (px บนจอ)
+  slip_name_size: number;                     // ชื่อบริษัท (px)
+  slip_total_size: number;                    // ยอดสุทธิ (px)
+  slip_spacing: "tight" | "normal" | "loose"; // ระยะบรรทัด
+  slip_divider: "dashed" | "dotted" | "solid" | "none";
+  doc_logos: "brand" | "company" | "both";    // โลโก้บนใบเสร็จออนไลน์ A4
+  doc_layout: "split" | "center";             // หัวเอกสาร: แยกซ้าย-ขวา / จัดกลาง
+  doc_brand_logo_h: number;                   // ความสูงโลโก้แบรนด์ (px บน A4)
+  doc_company_logo_h: number;                 // ความสูงโลโก้บริษัท (px)
+  doc_accent: string;                         // สีเส้นหัว + หัวตาราง
+  doc_font: number;                           // ตัวอักษรเนื้อหา A4 (px)
+  doc_name_size: number;                      // ชื่อบริษัทบน A4 (px)
+};
+export const DEFAULT_DESIGN: ReceiptDesign = {
+  slip_logos: "brand", slip_logo_w: 45, slip_company_logo_w: 35, slip_align: "center", slip_font: 12, slip_name_size: 13, slip_total_size: 16, slip_spacing: "normal", slip_divider: "dashed",
+  doc_logos: "both", doc_layout: "split", doc_brand_logo_h: 56, doc_company_logo_h: 46, doc_accent: "#111827", doc_font: 11.5, doc_name_size: 15,
+};
+const DESIGN_RANGE: Partial<Record<keyof ReceiptDesign, [number, number]>> = {
+  slip_logo_w: [15, 100], slip_company_logo_w: [10, 90], slip_font: [10, 15], slip_name_size: [11, 22], slip_total_size: [13, 28],
+  doc_brand_logo_h: [24, 120], doc_company_logo_h: [20, 100], doc_font: [9.5, 14], doc_name_size: [12, 24],
+};
+const DESIGN_ENUM: Partial<Record<keyof ReceiptDesign, string[]>> = {
+  slip_logos: ["brand", "company", "both"], doc_logos: ["brand", "company", "both"], slip_align: ["center", "left"], doc_layout: ["split", "center"],
+  slip_spacing: ["tight", "normal", "loose"], slip_divider: ["dashed", "dotted", "solid", "none"],
+};
+/** ทำความสะอาดค่าการจัดหน้า — ตัวเลขถูกบีบให้อยู่ในช่วง · ค่าตัวเลือกต้องรู้จัก · สีต้องเป็น #rrggbb */
+export function sanitizeDesign(raw: unknown): Partial<ReceiptDesign> {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, [lo, hi]] of Object.entries(DESIGN_RANGE) as [string, [number, number]][]) {
+    const v = Number(r[k]); if (r[k] !== undefined && r[k] !== null && Number.isFinite(v)) out[k] = Math.round(Math.min(hi, Math.max(lo, v)) * 2) / 2;
+  }
+  for (const [k, ok] of Object.entries(DESIGN_ENUM) as [string, string[]][]) if (typeof r[k] === "string" && ok.includes(r[k] as string)) out[k] = r[k];
+  if (typeof r.doc_accent === "string" && /^#[0-9a-f]{6}$/i.test(r.doc_accent)) out.doc_accent = r.doc_accent.toLowerCase();
+  return out as Partial<ReceiptDesign>;
+}
+
 export type ReceiptTemplate = {
   // หัว
   show_logo: boolean;
@@ -39,6 +82,7 @@ export type ReceiptTemplate = {
   show_qr: boolean;                 // QR ลิงก์ใบเสร็จออนไลน์/ขอใบกำกับเต็มรูป
   qr_caption: string;
   font_scale: "s" | "m";
+  design: ReceiptDesign;
 };
 
 export const DEFAULT_RECEIPT: ReceiptTemplate = {
@@ -50,6 +94,7 @@ export const DEFAULT_RECEIPT: ReceiptTemplate = {
   show_line_discount: true, show_vat_breakdown: true, show_amount_words: false, show_payment_detail: true, show_points: true,
   footer_title: "", footer_lines: ["กรุณาเก็บใบเสร็จไว้เป็นหลักฐานการรับประกัน"], thank_you: "ขอบคุณที่ใช้บริการ",
   show_qr: true, qr_caption: "สแกนดูใบเสร็จออนไลน์ · ขอใบกำกับภาษีเต็มรูป", font_scale: "m",
+  design: DEFAULT_DESIGN,
 };
 
 const BOOL_KEYS = Object.keys(DEFAULT_RECEIPT).filter((k) => typeof DEFAULT_RECEIPT[k as keyof ReceiptTemplate] === "boolean") as (keyof ReceiptTemplate)[];
@@ -72,14 +117,16 @@ export function sanitizeReceipt(raw: unknown): Partial<ReceiptTemplate> {
     if (Array.isArray(r[k])) out[k] = (r[k] as unknown[]).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 12);
   }
   if (typeof out.logo_url === "string" && out.logo_url && !/^(https:\/\/|\/)/.test(out.logo_url)) delete out.logo_url;
+  if (r.design && typeof r.design === "object") { const d = sanitizeDesign(r.design); if (Object.keys(d).length) (out as Record<string, unknown>).design = d; }
   return out;
 }
 
 /** รวมชั้น: ค่าเริ่มต้น ← แม่แบบกลาง ← แม่แบบแบรนด์ (ข้อความว่างในแบรนด์ = ใช้ของกลาง) */
 export function mergeReceipt(base: Partial<ReceiptTemplate> | null | undefined, brand: Partial<ReceiptTemplate> | null | undefined): ReceiptTemplate {
-  const out: ReceiptTemplate = { ...DEFAULT_RECEIPT, ...(base ?? {}) };
+  const out: ReceiptTemplate = { ...DEFAULT_RECEIPT, ...(base ?? {}), design: { ...DEFAULT_DESIGN, ...(base?.design ?? {}) } };
   for (const [k, v] of Object.entries(brand ?? {}) as [keyof ReceiptTemplate, unknown][]) {
     if (v === undefined) continue;
+    if (k === "design") { out.design = { ...out.design, ...(v as Partial<ReceiptDesign>) }; continue; }
     if (typeof v === "string" && v === "" && ["company_name", "company_name_en", "tax_id", "company_address", "company_phone"].includes(k)) continue;
     (out as Record<string, unknown>)[k] = v;
   }

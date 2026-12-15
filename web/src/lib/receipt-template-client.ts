@@ -4,7 +4,7 @@
 // =====================================================================
 import { mergeReceipt, sanitizeReceipt, type ReceiptTemplate } from "./receipt-template";
 
-export type BranchReceipt = { template: ReceiptTemplate; logo_url: string | null; brand: { id: string; name: string } | null };
+export type BranchReceipt = { template: ReceiptTemplate; logo_url: string | null; company_logo_url?: string | null; brand: { id: string; name: string } | null };
 const KEY = "shd.receipt-template.v1:";
 const mem = new Map<string, BranchReceipt>();
 
@@ -36,7 +36,7 @@ export async function loadBranchReceipt(branchId: string): Promise<BranchReceipt
     const r = await fetch(`/api/pos/receipt-template?branch=${encodeURIComponent(branchId)}`, { cache: "no-store" });
     if (!r.ok) return cachedBranchReceipt(branchId);
     const j = (await r.json()) as BranchReceipt;
-    const v: BranchReceipt = { template: mergeReceipt(null, sanitizeReceipt(j.template)), logo_url: j.logo_url ?? null, brand: j.brand ?? null };
+    const v: BranchReceipt = { template: mergeReceipt(null, sanitizeReceipt(j.template)), logo_url: j.logo_url ?? null, company_logo_url: j.company_logo_url ?? null, brand: j.brand ?? null };
     mem.set(branchId, v);
     try { localStorage.setItem(KEY + branchId, JSON.stringify(v)); } catch { /* โหมดส่วนตัว/เต็ม — ใช้หน่วยความจำ */ }
     return v;

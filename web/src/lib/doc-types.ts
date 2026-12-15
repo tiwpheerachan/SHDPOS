@@ -1,6 +1,8 @@
 // รูปแบบเอกสารกลาง (ใช้ทั้งฝั่งเซิร์ฟเวอร์สร้าง และหน้า /doc/[token] แสดงผล/พิมพ์/PDF)
 export type DocParty = { label: string; name: string; tax_id?: string | null; branch_label?: string | null; address?: string | null; phone?: string | null };
 export type DocTable = { columns: { label: string; align?: "left" | "right" | "center"; width?: string }[]; rows: { cells: string[]; sub?: string | null; muted?: boolean }[] };
+import type { ReceiptDesign } from "@/lib/receipt-template";
+
 export type DocPayload = {
   kind: "receipt" | "tax_invoice" | "credit_note" | "return" | "warranty" | "trace" | "transfer_out" | "transfer_in" | "transfer_diff";
   title: string; title_en: string; subtitle?: string | null;
@@ -18,7 +20,9 @@ export type DocPayload = {
   internal?: boolean;
   issued_by?: string | null;
   /** จากแม่แบบใบเสร็จของแบรนด์ (0171): โลโก้ · ข้อความใต้หัว · เงื่อนไขท้ายเอกสาร · คำขอบคุณ */
-  brand?: { logo_url?: string | null; company_logo_url?: string | null; logo_size?: "s" | "m" | "l"; header_lines?: string[]; footer_title?: string | null; footer_lines?: string[]; thank_you?: string | null } | null;
+  brand?: { logo_url?: string | null; company_logo_url?: string | null; logo_size?: "s" | "m" | "l"; header_lines?: string[]; footer_title?: string | null; footer_lines?: string[]; thank_you?: string | null;
+    /** การจัดหน้า A4 จากแท็บ "ออกแบบ" */
+    design?: Partial<Pick<ReceiptDesign, "doc_logos" | "doc_layout" | "doc_brand_logo_h" | "doc_company_logo_h" | "doc_accent" | "doc_font" | "doc_name_size">> } | null;
 };
 export type OrderDocItem = {
   kind: DocPayload["kind"]; key: string; title: string; doc_no: string | null; stage: string;

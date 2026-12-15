@@ -77,7 +77,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<{ doc: DocPay
     const rt = await resolveBranchReceipt(out.branch_id);
     const br = out.branch_id ? (await supabaseAdmin().from("branches").select("*").eq("id", out.branch_id).maybeSingle()).data as Row | null : null;
     out.doc.seller = seller(br, rt.template);
-    out.doc.brand = { logo_url: rt.logo_url, company_logo_url: rt.company_logo_url, logo_size: rt.template.logo_size, header_lines: rt.template.header_lines,
+    out.doc.brand = { logo_url: rt.logo_url, company_logo_url: rt.company_logo_url, logo_size: rt.template.logo_size, header_lines: rt.template.header_lines, design: (({ doc_logos, doc_layout, doc_brand_logo_h, doc_company_logo_h, doc_accent, doc_font, doc_name_size }) => ({ doc_logos, doc_layout, doc_brand_logo_h, doc_company_logo_h, doc_accent, doc_font, doc_name_size }))(rt.template.design),
       // ใบรับประกัน: แสดงเงื่อนไขรับประกันของแบรนด์ด้วย
       ...(kind === "warranty" ? { footer_title: rt.template.footer_title || null, footer_lines: rt.template.footer_lines } : {}) };
   } catch { /* อ่านแม่แบบไม่ได้ = ใช้หัวเอกสารเดิม (ไม่ให้ลิงก์ลูกค้าเสีย) */ }
@@ -216,7 +216,7 @@ async function buildDocRaw(kind: DocKind, id: string): Promise<{ doc: DocPayload
         ...(show("show_vat_breakdown") ? [{ label: "มูลค่าก่อน VAT", value: num(Number(o.grand_total) - Number(o.vat_amount)) }, { label: "ภาษีมูลค่าเพิ่ม 7%", value: num(o.vat_amount) }] : [])],
       payments: [...pays, ...(Number(o.change_amount) > 0 ? [{ label: "เงินทอน", value: num(o.change_amount) }] : [])],
       notes: [ti ? `ออกใบกำกับภาษีเต็มรูปแล้ว เลขที่ ${ti.invoice_no}` : "ต้องการใบกำกับภาษีเต็มรูป กดปุ่ม “ขอใบกำกับภาษีเต็มรูป” ด้านบน หรือติดต่อสาขาพร้อมบิลนี้", o.status === "partially_refunded" ? "บิลนี้มีการคืนสินค้าบางส่วน" : "", show("show_vat_breakdown") ? "" : "ราคารวมภาษีมูลค่าเพิ่มแล้ว"].filter(Boolean),
-      brand: { logo_url: rt?.logo_url ?? null, company_logo_url: rt?.company_logo_url ?? null, logo_size: tp?.logo_size ?? "m", header_lines: tp?.header_lines ?? [], footer_title: tp?.footer_title || null, footer_lines: tp?.footer_lines ?? [], thank_you: tp ? tp.thank_you || null : "ขอบคุณที่ใช้บริการ" },
+      brand: { design: tp ? (({ doc_logos, doc_layout, doc_brand_logo_h, doc_company_logo_h, doc_accent, doc_font, doc_name_size }) => ({ doc_logos, doc_layout, doc_brand_logo_h, doc_company_logo_h, doc_accent, doc_font, doc_name_size }))(tp.design) : undefined, logo_url: rt?.logo_url ?? null, company_logo_url: rt?.company_logo_url ?? null, logo_size: tp?.logo_size ?? "m", header_lines: tp?.header_lines ?? [], footer_title: tp?.footer_title || null, footer_lines: tp?.footer_lines ?? [], thank_you: tp ? tp.thank_you || null : "ขอบคุณที่ใช้บริการ" },
     } };
   }
   if (kind === "warranty") {

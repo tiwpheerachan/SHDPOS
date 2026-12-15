@@ -1744,6 +1744,7 @@ export default function SellPage() {
         company={COMPANY}
         logoUrl={receiptTpl ? receiptTpl.logo_url : brandLogo}
         template={receiptTpl?.template ?? null}
+        companyLogoUrl={receiptTpl?.company_logo_url ?? null}
         pointsEarned={lastOrder?.customer_id ? earnedActual ?? 0 : 0}
         printStatus={printStatus}
         printError={printError}

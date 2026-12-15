@@ -1,6 +1,6 @@
 // แม่แบบใบเสร็จ: จำนวนเงินเป็นตัวหนังสือ · ตรวจเลขผู้เสียภาษี · ทำความสะอาด/รวมชั้นแม่แบบ
 import assert from "node:assert/strict";
-import { bahtText, taxIdValid, sanitizeReceipt, mergeReceipt, DEFAULT_RECEIPT } from "../src/lib/receipt-template";
+import { bahtText, taxIdValid, sanitizeReceipt, mergeReceipt, sanitizeDesign, DEFAULT_RECEIPT, DEFAULT_DESIGN } from "../src/lib/receipt-template";
 let n = 0;
 const cases: [number, string][] = [
   [0, "ศูนย์บาทถ้วน"], [1, "หนึ่งบาทถ้วน"], [11, "สิบเอ็ดบาทถ้วน"], [21, "ยี่สิบเอ็ดบาทถ้วน"], [101, "หนึ่งร้อยเอ็ดบาทถ้วน"],
@@ -30,3 +30,15 @@ for (const no of ["SN-ABC", "4821", "999"]) assert.ok(!out.includes(no), `ต้
 const legacy = txt(buildReceipt({ order, company: { name_th: "เดิม", tax_id: "0" } }));
 assert.ok(legacy.includes("SN: SN-ABC") && legacy.includes("ABB TAX INVOICE"), "ไม่มีแม่แบบ = หน้าตาเดิม");
 console.log("PASS: ESC/POS slip follows template (hidden fields omitted, words/footer/title printed, legacy unchanged)");
+
+// การจัดหน้า: บีบช่วงค่า · ตัดค่าที่ไม่รู้จัก · สีต้องเป็น #rrggbb · แบรนด์ทับเฉพาะช่องที่ตั้ง (ค่ากลางเปลี่ยนแล้วตาม)
+{
+  const d = sanitizeDesign({ slip_logo_w: 500, slip_font: 2, doc_accent: "red;background:url(x)", slip_logos: "both", doc_layout: "diagonal", bogus: 1 });
+  assert.equal(d.slip_logo_w, 100); assert.equal(d.slip_font, 10); assert.equal("doc_accent" in d, false); assert.equal(d.slip_logos, "both"); assert.equal("doc_layout" in d, false); assert.equal("bogus" in d, false);
+  const base = sanitizeReceipt({ design: { doc_accent: "#1E40AF", slip_font: 13 } });
+  const own = sanitizeReceipt({ design: { slip_logos: "both" } });
+  const m = mergeReceipt(base, own);
+  assert.equal(m.design.doc_accent, "#1e40af", "สีจากค่ากลาง"); assert.equal(m.design.slip_font, 13); assert.equal(m.design.slip_logos, "both", "แบรนด์ตั้งเอง"); assert.equal(m.design.doc_layout, DEFAULT_DESIGN.doc_layout);
+  assert.deepEqual(mergeReceipt(null, null).design, DEFAULT_DESIGN, "ไม่มีแม่แบบ = ค่าเริ่มต้น");
+  console.log("PASS: design sanitize (clamp/enum/color) + layered merge (brand overrides only its fields)");
+}

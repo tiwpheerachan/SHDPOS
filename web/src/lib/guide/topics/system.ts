@@ -170,6 +170,12 @@ export const SYSTEM: GuideTopic[] = [
         tip: ["ปุ่ม “ใส่เงื่อนไขรับประกันมาตรฐาน” เติมข้อความตัวอย่างให้ แล้วค่อยแก้ตามแบรนด์", "“Insert standard warranty terms” fills in sample text you can then edit.", "「插入标准保修条款」会填入示例文字，再按品牌修改。"],
       },
       {
+        target: "sys-receipt-design",
+        title: ["ออกแบบ / จัดหน้า", "Design / layout", "设计 / 版式"],
+        body: ["ปรับละเอียดแยกสองแบบ: สลิป (โลโก้แบรนด์/บริษัท/ทั้งสอง · ขนาดโลโก้ · จัดกลาง/ชิดซ้าย · ขนาดตัวอักษร · ระยะบรรทัด · เส้นคั่น) และใบเสร็จออนไลน์ A4 (โลโก้ · หัวแยกซ้าย-ขวา/จัดกลาง · ความสูงโลโก้ · สีเส้นหัว)\nแก้ค่าของ A4 ตัวอย่างจะสลับเป็น A4 ให้เอง", "Fine-tune two formats: the slip (brand/company/both logos, logo size, align, font sizes, spacing, dividers) and the online A4 receipt (logos, split/centered header, logo heights, accent colour).\nEditing an A4 setting switches the preview to A4 automatically.", "分别微调两种格式：小票（品牌/公司/两者标志、标志大小、对齐、字号、行距、分隔线）与在线 A4 收据（标志、左右/居中页眉、标志高度、主题色）。\n修改 A4 设置时预览自动切换到 A4。"],
+        tip: ["เครื่องพิมพ์ความร้อนพิมพ์เป็นตัวอักษร ใช้ได้แค่การจัดหัวกลาง/ชิดซ้าย — ขนาดและโลโก้มีผลบนจอ/PDF/ใบออนไลน์", "Thermal printers print text only — only header alignment applies; sizes and logos affect screen/PDF/online.", "热敏打印机仅打印文字，只应用页眉对齐；字号与标志作用于屏幕/PDF/在线。"],
+      },
+      {
         target: "sys-receipt-preview",
         title: ["ดูตัวอย่างก่อนบันทึก", "Preview before saving", "保存前预览"],
         body: ["ตัวอย่างขวามือเปลี่ยนทันทีที่แก้ สลับ 80/58 มม. ได้ · กดบันทึกแล้วใช้ตั้งแต่บิลถัดไปทุกสาขาของแบรนด์ ทั้งใบเสร็จบนจอและสลิปที่พิมพ์", "The preview updates as you edit; switch 80/58 mm · once saved it applies from the next bill at every branch of the brand, on screen and on printed slips.", "右侧预览随编辑即时更新，可切换 80/58 毫米 · 保存后该品牌所有门店从下一单起生效（屏幕与打印小票）。"],

@@ -20,7 +20,7 @@ import { isOwSaleFailed } from "@/lib/ow/sale-status";
 interface Company { name_th: string; tax_id: string; address?: string; phone?: string }
 
 export function ReceiptPreview({
-  order, branch, cashier, company, logoUrl, template, pointsEarned,
+  order, branch, cashier, company, logoUrl, companyLogoUrl, template, pointsEarned,
   printStatus, printError, onPrint, onBrowserPrint, onOpenDrawer, onNewSale, canOpenDrawer,
 }: {
   order: Order | null;
@@ -28,6 +28,7 @@ export function ReceiptPreview({
   cashier?: Employee;
   company: Company;
   logoUrl?: string | null;
+  companyLogoUrl?: string | null;
   /** แม่แบบใบเสร็จของแบรนด์ (0171) — ไม่มี = ใช้ข้อมูลบริษัทเดิม */
   template?: ReceiptTemplate | null;
   pointsEarned?: number;
@@ -100,6 +101,7 @@ export function ReceiptPreview({
             id="shd-receipt"
             tpl={tpl}
             logoUrl={logoUrl}
+            companyLogoUrl={companyLogoUrl}
             order={order}
             branch={branch}
             cashier={cashier ? cashier.nickname ?? cashier.first_name : null}
