@@ -62,6 +62,7 @@ export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   b.align("center").bold(true).double(true);
   b.line(fit(companyName, Math.floor(w / 2)));
   b.double(false).bold(false);
+  if (t?.company_name_en) b.line(fit(t.company_name_en, w));
   if (ctx.branch && show("show_branch_name")) b.line(fit(ctx.branch.name_th || ctx.branch.name, w));
   if (address) b.line(fit(address, w));
   if (taxId) b.line(`เลขประจำตัวผู้เสียภาษี ${taxId}`);

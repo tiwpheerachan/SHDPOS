@@ -40,6 +40,7 @@ export function ReceiptPaper({ tpl, logoUrl, order, branch, cashier, salesperson
       <div className="text-center">
         {tpl.show_logo && logoUrl ? <img src={logoUrl} alt="" className={`${LOGO_H[tpl.logo_size]} max-w-[70%] mx-auto object-contain mb-2`} /> : null}
         {tpl.company_name ? <div className="font-bold text-[13px]">{tpl.company_name}</div> : null}
+        {tpl.company_name_en ? <div className="text-[10px] tracking-wide text-neutral-500">{tpl.company_name_en}</div> : null}
         {tpl.show_branch_name && branch ? <div>{branch.name_th || branch.name}</div> : null}
         {tpl.show_branch_address && branch?.address ? <div className="text-[11px] text-neutral-500">{branch.address}</div> : tpl.company_address ? <div className="text-[11px] text-neutral-500">{tpl.company_address}</div> : null}
         {tpl.tax_id ? <div className="text-[11px] text-neutral-500">เลขประจำตัวผู้เสียภาษี {tpl.tax_id}{branch?.tax_branch_no ? ` · สาขาที่ ${branch.tax_branch_no}` : ""}</div> : null}

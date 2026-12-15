@@ -23,7 +23,7 @@ export function seller(branch: Row | null, tpl?: ReceiptTemplate | null): DocPay
   const addr = [branch?.address, branch?.district, branch?.province, branch?.postcode].filter(Boolean).join(" ");
   if (tpl) return {
     name: tpl.company_name || process.env.NEXT_PUBLIC_COMPANY_NAME || "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
-    name_en: process.env.COMPANY_NAME_EN || null,
+    name_en: tpl.company_name_en || process.env.COMPANY_NAME_EN || null,
     tax_id: tpl.tax_id || process.env.NEXT_PUBLIC_COMPANY_TAX_ID || null,
     branch_label: `${branchLabel(branch?.tax_branch_no)}${branch && tpl.show_branch_name ? ` · ${branch.name_th || branch.name}` : ""}`,
     // เอกสารภาษีต้องมีที่อยู่ผู้ขาย: เปิด "ที่อยู่สาขา" = ใช้ของสาขา · ไม่งั้นใช้ที่อยู่บริษัท (ว่าง = ของสาขา)
@@ -76,7 +76,7 @@ export async function buildDoc(kind: DocKind, id: string): Promise<{ doc: DocPay
   try {
     const rt = await resolveBranchReceipt(out.branch_id);
     const br = out.branch_id ? (await supabaseAdmin().from("branches").select("*").eq("id", out.branch_id).maybeSingle()).data as Row | null : null;
-    out.doc.seller = { ...seller(br, rt.template), name_en: out.doc.seller.name_en };
+    out.doc.seller = seller(br, rt.template);
     out.doc.brand = { logo_url: rt.logo_url, logo_size: rt.template.logo_size, header_lines: rt.template.header_lines,
       // ใบรับประกัน: แสดงเงื่อนไขรับประกันของแบรนด์ด้วย
       ...(kind === "warranty" ? { footer_title: rt.template.footer_title || null, footer_lines: rt.template.footer_lines } : {}) };

@@ -11,6 +11,7 @@ import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle
 import clsx from "clsx";
 import { useToast } from "@/components/toast-host";
 import { ReceiptPaper, type PaperOrder } from "@/components/receipt-paper";
+import { COMPANIES, companyByKey, type Company } from "@/lib/companies";
 import { DEFAULT_RECEIPT, mergeReceipt, sanitizeReceipt, taxIdValid, type ReceiptTemplate } from "@/lib/receipt-template";
 
 type BrandRow = { id: string; code: string; name: string; name_th?: string | null; logo_url?: string | null; color?: string | null };
@@ -137,6 +138,12 @@ export default function ReceiptTemplatesPage() {
   const isOwn = (k: keyof ReceiptTemplate) => sel === "default" || !same(draft[k], base[k]);
   const logo = draft.logo_url || (sel === "default" ? null : brand?.logo_url) || null;
 
+  function applyCompany(c: Company) {
+    setDraft((d) => ({
+      ...d, company_key: c.key, company_name: c.name_th, company_name_en: c.name_en, tax_id: c.tax_id, company_address: c.address, company_phone: c.phone,
+      ...(sel === "default" || !brand?.logo_url ? { logo_url: c.logo, show_logo: true } : {}),
+    }));
+  }
   function pick(id: string) {
     if (dirty && !window.confirm("มีการแก้ที่ยังไม่บันทึก — ทิ้งการแก้แล้วไปแบรนด์อื่น?")) return;
     setSel(id);
@@ -194,7 +201,7 @@ export default function ReceiptTemplatesPage() {
   const ph = (k: (typeof COMPANY_KEYS)[number]) => (sel === "default" ? "" : base[k] ? `ค่ากลาง: ${base[k]}` : "");
 
   const ownCount = (keys: (keyof ReceiptTemplate)[]) => (sel === "default" ? 0 : keys.filter((k) => isOwn(k)).length);
-  const HEAD_KEYS: (keyof ReceiptTemplate)[] = ["show_logo", "logo_url", "logo_size", "company_name", "tax_id", "company_address", "company_phone", "title", "header_lines", ...TOGGLES.filter((t) => t.group === "head").map((t) => t.k)];
+  const HEAD_KEYS: (keyof ReceiptTemplate)[] = ["show_logo", "logo_url", "logo_size", "company_key", "company_name", "company_name_en", "tax_id", "company_address", "company_phone", "title", "header_lines", ...TOGGLES.filter((t) => t.group === "head").map((t) => t.k)];
   const BODY_KEYS: (keyof ReceiptTemplate)[] = [...TOGGLES.filter((t) => t.group === "body").map((t) => t.k), "font_scale"];
   const FOOT_KEYS: (keyof ReceiptTemplate)[] = ["footer_title", "footer_lines", "thank_you", "show_qr", "qr_caption"];
   const own = (k: keyof ReceiptTemplate) => sel !== "default" && isOwn(k);
@@ -282,6 +289,25 @@ export default function ReceiptTemplatesPage() {
 
           <div className="p-4 space-y-4">
             {tab === "head" ? (<>
+              {/* บริษัทผู้ออกใบเสร็จ (นิติบุคคล) — กดแล้วเติมชื่อ/ที่อยู่/เลขภาษี/โทร/โลโก้ */}
+              <div>
+                <p className="text-[11.5px] text-muted mb-1.5 flex items-center gap-1">บริษัทผู้ออกใบเสร็จ{own("company_key") ? <span className="h-1.5 w-1.5 rounded-full bg-warn" /> : null}<span className="ml-1 text-muted/80">· กดเพื่อเติมข้อมูลบริษัทให้อัตโนมัติ</span></p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-1.5">
+                  {COMPANIES.map((c) => {
+                    const on = draft.company_key === c.key || (!draft.company_key && draft.tax_id === c.tax_id);
+                    return (
+                      <button key={c.key} type="button" onClick={() => applyCompany(c)} title={`${c.name_th}\n${c.name_en}\nเลขผู้เสียภาษี ${c.tax_id}`}
+                        className={clsx("relative h-[62px] rounded-xl border bg-white px-2 pt-1.5 pb-1 flex flex-col items-center justify-between transition", on ? "border-brand ring-2 ring-brand/25" : "border-line hover:border-ink/30")}>
+                        <img src={c.logo} alt={c.short} className="h-8 max-w-full object-contain" />
+                        <span className={clsx("text-[10px] leading-tight truncate max-w-full", on ? "text-brand font-semibold" : "text-neutral-500")}>{c.short}</span>
+                        {on ? <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-brand text-brandInk grid place-items-center"><Check size={10} strokeWidth={3} /></span> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => { const c = companyByKey(draft.company_key); return c && (c.tax_id !== draft.tax_id || c.name_th !== draft.company_name) ? <p className="mt-1 text-[11px] text-warn">ข้อมูลด้านล่างถูกแก้ต่างจากของ {c.short} — กดการ์ดอีกครั้งเพื่อใช้ข้อมูลทางการ</p> : null; })()}
+              </div>
+
               {/* โลโก้: แถวเดียว */}
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => fileRef.current?.click()} title="อัปโหลดโลโก้" className="group relative h-14 w-28 rounded-xl border border-dashed border-line bg-white grid place-items-center overflow-hidden hover:border-brand">
@@ -301,11 +327,12 @@ export default function ReceiptTemplatesPage() {
 
               <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2">
                 <Field label="ชื่อบริษัท / ผู้ขาย" own={own("company_name")}><input value={draft.company_name} onChange={(e) => set("company_name", e.target.value)} placeholder={ph("company_name")} className={inputCls} /></Field>
+                <Field label="ชื่อภาษาอังกฤษ" own={own("company_name_en")}><input value={draft.company_name_en} onChange={(e) => set("company_name_en", e.target.value)} placeholder={sel === "default" ? "SHD TECHNOLOGY CO., LTD." : base.company_name_en ? `ค่ากลาง: ${base.company_name_en}` : ""} className={inputCls} /></Field>
                 <Field label="เลขผู้เสียภาษี" own={own("tax_id")} hint={taxBad ? <span className="text-danger inline-flex items-center gap-0.5"><AlertTriangle size={11} />ไม่ถูกต้อง</span> : draft.tax_id ? <span className="text-ok inline-flex items-center gap-0.5"><CheckCircle2 size={11} />ถูกต้อง</span> : null}>
                   <input value={draft.tax_id} onChange={(e) => set("tax_id", e.target.value.replace(/\D/g, "").slice(0, 13))} placeholder={ph("tax_id") || "13 หลัก"} className={clsx(inputCls, "font-mono tracking-wide", taxBad && "border-danger")} />
                 </Field>
-                <Field label="ที่อยู่" own={own("company_address")}><input value={draft.company_address} onChange={(e) => set("company_address", e.target.value)} placeholder={ph("company_address")} className={inputCls} /></Field>
                 <Field label="โทรศัพท์" own={own("company_phone")}><input value={draft.company_phone} onChange={(e) => set("company_phone", e.target.value)} placeholder={ph("company_phone")} className={inputCls} /></Field>
+                <Field label="ที่อยู่" own={own("company_address")} className="sm:col-span-2"><input value={draft.company_address} onChange={(e) => set("company_address", e.target.value)} placeholder={ph("company_address")} className={inputCls} /></Field>
                 <Field label="ชื่อเอกสาร" own={own("title")}><input value={draft.title} onChange={(e) => set("title", e.target.value)} placeholder="ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ" className={inputCls} /></Field>
                 <Field label="ข้อความใต้หัว (บรรทัดละ 1)" own={own("header_lines")}><textarea rows={1} value={draft.header_lines.join("\n")} onChange={(e) => set("header_lines", e.target.value.split("\n").slice(0, 12))} placeholder="LINE: @dreamethailand" className={clsx(areaCls, "min-h-9")} /></Field>
               </div>

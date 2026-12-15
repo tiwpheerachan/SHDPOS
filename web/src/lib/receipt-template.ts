@@ -9,7 +9,9 @@ export type ReceiptTemplate = {
   show_logo: boolean;
   logo_url: string | null;          // ว่าง = ใช้โลโก้ของแบรนด์
   logo_size: "s" | "m" | "l";
+  company_key: string;             // บริษัทผู้ออกเอกสาร (lib/companies) — ว่าง = กรอกเอง
   company_name: string;
+  company_name_en: string;
   tax_id: string;
   company_address: string;
   company_phone: string;
@@ -41,7 +43,7 @@ export type ReceiptTemplate = {
 
 export const DEFAULT_RECEIPT: ReceiptTemplate = {
   show_logo: true, logo_url: null, logo_size: "m",
-  company_name: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด", tax_id: "", company_address: "", company_phone: "",
+  company_key: "", company_name: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด", company_name_en: "", tax_id: "", company_address: "", company_phone: "",
   show_branch_name: true, show_branch_address: false, show_branch_phone: true, header_lines: [],
   title: "ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ",
   show_cashier: true, show_salesperson: true, show_customer: true, show_sku: true, show_unit_price: true, show_serials: true,
@@ -51,7 +53,7 @@ export const DEFAULT_RECEIPT: ReceiptTemplate = {
 };
 
 const BOOL_KEYS = Object.keys(DEFAULT_RECEIPT).filter((k) => typeof DEFAULT_RECEIPT[k as keyof ReceiptTemplate] === "boolean") as (keyof ReceiptTemplate)[];
-const TEXT_LIMIT: Partial<Record<keyof ReceiptTemplate, number>> = { company_name: 120, tax_id: 30, company_address: 240, company_phone: 60, title: 80, footer_title: 80, thank_you: 120, qr_caption: 120, logo_url: 1000 };
+const TEXT_LIMIT: Partial<Record<keyof ReceiptTemplate, number>> = { company_key: 20, company_name: 120, company_name_en: 120, tax_id: 30, company_address: 240, company_phone: 60, title: 80, footer_title: 80, thank_you: 120, qr_caption: 120, logo_url: 1000 };
 
 /** ทำความสะอาดค่าที่รับมา (จาก UI/ฐานข้อมูล) — เก็บเฉพาะคีย์ที่รู้จัก ตัดความยาว · คืนเฉพาะคีย์ที่ส่งมา (partial) */
 export function sanitizeReceipt(raw: unknown): Partial<ReceiptTemplate> {
@@ -63,6 +65,7 @@ export function sanitizeReceipt(raw: unknown): Partial<ReceiptTemplate> {
     else if (r[k] === null && k === "logo_url") out.logo_url = null;
   }
   if (typeof out.tax_id === "string") out.tax_id = out.tax_id.replace(/\D/g, "").slice(0, 13);
+  if (typeof out.company_key === "string" && !/^[a-z0-9_-]*$/.test(out.company_key)) delete out.company_key;
   if (r.logo_size === "s" || r.logo_size === "m" || r.logo_size === "l") out.logo_size = r.logo_size;
   if (r.font_scale === "s" || r.font_scale === "m") out.font_scale = r.font_scale;
   for (const k of ["header_lines", "footer_lines"] as const) {
@@ -77,7 +80,7 @@ export function mergeReceipt(base: Partial<ReceiptTemplate> | null | undefined, 
   const out: ReceiptTemplate = { ...DEFAULT_RECEIPT, ...(base ?? {}) };
   for (const [k, v] of Object.entries(brand ?? {}) as [keyof ReceiptTemplate, unknown][]) {
     if (v === undefined) continue;
-    if (typeof v === "string" && v === "" && ["company_name", "tax_id", "company_address", "company_phone"].includes(k)) continue;
+    if (typeof v === "string" && v === "" && ["company_name", "company_name_en", "tax_id", "company_address", "company_phone"].includes(k)) continue;
     (out as Record<string, unknown>)[k] = v;
   }
   return out;
