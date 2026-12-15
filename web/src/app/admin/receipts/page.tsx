@@ -1,13 +1,13 @@
 "use client";
 // =====================================================================
 // Admin → แม่แบบใบเสร็จรายแบรนด์ (0171)
-//   ซ้าย: ค่ากลาง + รายชื่อแบรนด์ (โลโก้ · จุดส้ม = ตั้งเอง · จำนวนสาขา) · กลาง: การ์ดเดียว แท็บ หัว/ข้อมูลที่แสดง/ท้าย + ปุ่มบันทึกบนหัวการ์ด
+//   ซ้าย: การ์ดเดียว — หัวการ์ดเป็นดรอปดาวน์เลือก ค่ากลาง/แบรนด์ (ค้นหาได้ · ป้ายตั้งเอง · จำนวนสาขา) + ปุ่มบันทึก · แท็บ หัว/ข้อมูลที่แสดง/ท้าย
 //   ขวา: ตัวอย่างสด 58/80 มม. (ค้างบนจอ) · เปิด/ปิดเป็นปุ่มเม็ดยา · จุดส้มที่ช่อง = ต่างจากค่ากลาง
 //   แบรนด์เก็บเฉพาะส่วนที่ต่างจากค่ากลาง → แก้ค่ากลางทีเดียว ทุกแบรนด์ที่ไม่ได้ตั้งเองเปลี่ยนตาม
 //   ใบเสร็จบนจอหน้าร้าน + สลิปเครื่องพิมพ์ ใช้แม่แบบเดียวกัน
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle, CheckCircle2, Search, ImageOff, Sparkles, Eye, Check } from "lucide-react";
+import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle, CheckCircle2, Search, ImageOff, Sparkles, Eye, Check, ChevronDown } from "lucide-react";
 import clsx from "clsx";
 import { useToast } from "@/components/toast-host";
 import { ReceiptPaper, type PaperOrder } from "@/components/receipt-paper";
@@ -109,6 +109,13 @@ export default function ReceiptTemplatesPage() {
   const [q, setQ] = useState("");
   const [paper, setPaper] = useState<"80" | "58">("80");
   const [tab, setTab] = useState<"head" | "body" | "foot">("head");
+  const [pickOpen, setPickOpen] = useState(false);
+  const pickRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pickOpen) return;
+    const out = (e: MouseEvent) => { if (pickRef.current && !pickRef.current.contains(e.target as Node)) setPickOpen(false); };
+    document.addEventListener("mousedown", out); return () => document.removeEventListener("mousedown", out);
+  }, [pickOpen]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -203,46 +210,57 @@ export default function ReceiptTemplatesPage() {
         <span className="ml-auto text-[11.5px] text-muted"><b className="text-ink">{customCount}</b> / {data.brands.length} แบรนด์ตั้งเอง</span>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)_330px] items-start">
-        {/* ซ้าย: แบรนด์ */}
-        <aside data-guide="sys-receipt-brands" className="rounded-2xl border border-line bg-surface p-1.5 lg:sticky lg:top-3 max-h-[calc(100vh-110px)] flex flex-col">
-          {data.can_default ? (
-            <button onClick={() => pick("default")} className={clsx("flex items-center gap-2 rounded-xl px-2 py-1.5 text-left", sel === "default" ? "bg-ink text-surface" : "hover:bg-surface2")}>
-              <span className={clsx("h-7 w-7 rounded-lg grid place-items-center shrink-0", sel === "default" ? "bg-surface/15" : "bg-brand/10 text-brand")}><Building2 size={14} /></span>
-              <span className="min-w-0"><span className="block text-[12.5px] font-semibold leading-tight">ค่ากลาง</span><span className={clsx("block text-[10.5px] leading-tight", sel === "default" ? "opacity-70" : "text-muted")}>ข้อมูลบริษัท · ทุกแบรนด์</span></span>
-            </button>
-          ) : null}
-          <div className="relative my-1.5">
-            <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาแบรนด์" className="w-full h-8 rounded-lg bg-surface2/70 pl-7 pr-2 text-[12.5px] outline-none focus:ring-1 focus:ring-brand/40" />
-          </div>
-          <div className="overflow-y-auto min-h-0 -mr-1 pr-1">
-            {brands.map((b) => {
-              const tplLogo = sanitizeReceipt(data.templates[b.id]?.config).logo_url;
-              return (
-                <button key={b.id} onClick={() => pick(b.id)} className={clsx("w-full flex items-center gap-2 rounded-lg px-1.5 py-1 text-left transition", sel === b.id ? "bg-brand/10 ring-1 ring-brand/40" : "hover:bg-surface2")}>
-                  <BrandLogo b={{ ...b, logo_url: tplLogo || b.logo_url }} size={26} />
-                  <span className="flex-1 min-w-0 truncate text-[12.5px] font-medium">{b.name}</span>
-                  {isCustom(b.id) ? <span className="h-1.5 w-1.5 rounded-full bg-warn shrink-0" title="ตั้งเอง" /> : null}
-                  <span className="text-[10.5px] text-muted tnum w-4 text-right">{data.branch_count[b.id] ?? 0}</span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="px-1.5 pt-1.5 mt-1 border-t border-line text-[10.5px] text-muted flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-warn" />ตั้งเอง · ตัวเลข = จำนวนสาขา</p>
-        </aside>
-
-        {/* กลาง: แก้ไข */}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_330px] items-start">
+        {/* แก้ไข */}
         <section data-guide="sys-receipt-editor" className="rounded-2xl border border-line bg-surface min-w-0">
-          {/* แถบบน: ชื่อ + บันทึก */}
+          {/* แถบบน: เลือกแบรนด์ (ดรอปดาวน์) + บันทึก */}
           <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 border-b border-line">
-            {sel === "default" ? <span className="h-9 w-9 rounded-xl bg-brand/10 text-brand grid place-items-center"><Building2 size={17} /></span> : brand ? <BrandLogo b={{ ...brand, logo_url: logo }} size={36} /> : null}
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold text-[14.5px] leading-tight">{sel === "default" ? "ค่ากลาง (ทุกแบรนด์)" : brand?.name}</div>
-              <div className="text-[11.5px] text-muted truncate">
-                {sel === "default" ? "แบรนด์ที่ไม่ได้ตั้งเองใช้ค่านี้" : `${data.branch_count[sel] ?? 0} สาขา · ช่องที่มีจุดสีส้ม = ตั้งเอง ที่เหลือตามค่ากลาง`}
-                {data.templates[sel]?.updated_at ? ` · แก้ ${new Date(data.templates[sel].updated_at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}
-              </div>
+            <div data-guide="sys-receipt-brands" ref={pickRef} className="relative min-w-0 flex-1">
+              <button type="button" onClick={() => { setPickOpen((v) => !v); setQ(""); }} aria-expanded={pickOpen}
+                className={clsx("w-full max-w-[460px] flex items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left transition", pickOpen ? "border-brand ring-2 ring-brand/15" : "border-line hover:border-ink/30")}>
+                {sel === "default" ? <span className="h-9 w-9 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0"><Building2 size={17} /></span> : brand ? <BrandLogo b={{ ...brand, logo_url: logo }} size={36} /> : null}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-[14px] leading-tight truncate">{sel === "default" ? "ค่ากลาง (ทุกแบรนด์)" : brand?.name}</span>
+                  <span className="block text-[11px] text-muted truncate">
+                    {sel === "default" ? "ข้อมูลบริษัท · แบรนด์ที่ไม่ได้ตั้งเองใช้ค่านี้" : `${data.branch_count[sel] ?? 0} สาขา · ${isCustom(sel) ? "ตั้งเอง (จุดส้ม = ต่างจากค่ากลาง)" : "ใช้ค่ากลางทั้งหมด"}`}
+                    {data.templates[sel]?.updated_at ? ` · แก้ ${new Date(data.templates[sel].updated_at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}
+                  </span>
+                </span>
+                <ChevronDown size={16} className={clsx("text-muted shrink-0 transition", pickOpen && "rotate-180")} />
+              </button>
+              {pickOpen ? (
+                <div className="absolute left-0 top-full mt-1.5 z-30 w-[min(360px,90vw)] rounded-2xl border border-line bg-surface shadow-pop p-1.5">
+                  <div className="relative mb-1">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+                    <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`ค้นหาแบรนด์ (${data.brands.length})`}
+                      onKeyDown={(e) => { if (e.key === "Escape") setPickOpen(false); if (e.key === "Enter" && brands[0]) { pick(brands[0].id); setPickOpen(false); } }}
+                      className="w-full h-9 rounded-lg bg-surface2/70 pl-8 pr-2 text-[13px] outline-none focus:ring-1 focus:ring-brand/40" />
+                  </div>
+                  <div className="max-h-[min(420px,60vh)] overflow-y-auto">
+                    {data.can_default && !q ? (
+                      <button onClick={() => { pick("default"); setPickOpen(false); }} className={clsx("w-full flex items-center gap-2 rounded-lg px-2 py-1.5 text-left", sel === "default" ? "bg-brand/10" : "hover:bg-surface2")}>
+                        <span className="h-7 w-7 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0"><Building2 size={14} /></span>
+                        <span className="flex-1 min-w-0"><span className="block text-[13px] font-semibold leading-tight">ค่ากลาง</span><span className="block text-[10.5px] text-muted leading-tight">ข้อมูลบริษัท · ทุกแบรนด์</span></span>
+                        {sel === "default" ? <Check size={14} className="text-brand" /> : null}
+                      </button>
+                    ) : null}
+                    {data.can_default && !q ? <div className="my-1 border-t border-line" /> : null}
+                    {brands.map((b) => {
+                      const tplLogo = sanitizeReceipt(data.templates[b.id]?.config).logo_url;
+                      return (
+                        <button key={b.id} onClick={() => { pick(b.id); setPickOpen(false); }} className={clsx("w-full flex items-center gap-2 rounded-lg px-2 py-1 text-left", sel === b.id ? "bg-brand/10" : "hover:bg-surface2")}>
+                          <BrandLogo b={{ ...b, logo_url: tplLogo || b.logo_url }} size={26} />
+                          <span className="flex-1 min-w-0 truncate text-[13px]">{b.name}</span>
+                          {isCustom(b.id) ? <span className="text-[10px] font-semibold rounded-full bg-warn/15 text-warn px-1.5 py-0.5">ตั้งเอง</span> : null}
+                          <span className="text-[10.5px] text-muted tnum w-12 text-right">{data.branch_count[b.id] ?? 0} สาขา</span>
+                          {sel === b.id ? <Check size={14} className="text-brand" /> : <span className="w-3.5" />}
+                        </button>
+                      );
+                    })}
+                    {!brands.length ? <p className="text-center text-[12px] text-muted py-4">ไม่พบแบรนด์</p> : null}
+                  </div>
+                </div>
+              ) : null}
             </div>
             {sel !== "default" && isCustom(sel) ? <button onClick={resetToBase} disabled={saving} title="กลับไปใช้ค่ากลางทั้งหมด" className="h-8 px-2.5 rounded-lg text-[12px] text-muted inline-flex items-center gap-1 hover:bg-surface2 hover:text-ink"><RotateCcw size={13} /> ใช้ค่ากลาง</button> : null}
             {dirty ? <button onClick={() => setDraft(saved)} className="h-8 px-2.5 rounded-lg text-[12px] text-muted hover:bg-surface2 hover:text-ink">ยกเลิก</button> : null}
@@ -331,7 +349,7 @@ export default function ReceiptTemplatesPage() {
         </section>
 
         {/* ขวา: ตัวอย่าง */}
-        <aside data-guide="sys-receipt-preview" className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-3 rounded-2xl border border-line bg-surface2/60 p-2.5">
+        <aside data-guide="sys-receipt-preview" className="xl:sticky xl:top-3 rounded-2xl border border-line bg-surface2/60 p-2.5">
           <div className="flex items-center justify-between gap-2 px-1 pb-2">
             <span className="text-[12.5px] font-semibold inline-flex items-center gap-1.5"><Eye size={14} className="text-brand" />ตัวอย่าง{dirty ? <span className="text-[10.5px] font-normal text-warn">· ยังไม่บันทึก</span> : null}</span>
             <Seg value={paper} onChange={setPaper} options={[["80", "80 มม."], ["58", "58 มม."]]} />
