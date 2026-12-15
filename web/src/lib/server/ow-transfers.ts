@@ -30,7 +30,8 @@ type Rec = {
 };
 type LineRow = { ow_id: string; pos_transfer_id: string; product_id: string | null; sku: string; qty: number; serialized: boolean | null; state: Partial<OwLineState>; last_op: unknown };
 
-const ORDER = ["draft", "submitted", "reviewed", "picklist_created", "shipped", "sn_moved", "in_transit", "received", "closed"];
+// dispatch_partial = ส่งเข้า JST ได้บางส่วน (บาง SKU ค้าง) — ยังไม่ถือว่าออกเดินทาง ต้องกดส่งซ้ำด้วย opKey ใหม่
+const ORDER = ["draft", "submitted", "reviewed", "picklist_created", "shipped", "sn_moved", "dispatch_partial", "in_transit", "received", "closed"];
 const reached = (status: string, target: string) => status !== "void" && ORDER.indexOf(status) >= ORDER.indexOf(target);
 const src = () => owConfig().source;
 const now = () => new Date().toISOString();
@@ -316,13 +317,19 @@ async function owDispatchImpl(posId: string, actor: string, opts: { carrier?: st
   for (const l of uniq(lines)) {
     const cur = await read(l.ow_id);
     if (reached(cur.status, "in_transit")) { await saveLine({ ow_id: l.ow_id, state: toState(cur) }); continue; }
-    const key = opKey("tf-dispatch", posId, l.ow_id);
+    // ส่ง JST ได้บางส่วนรอบก่อน → OW ให้ส่งซ้ำด้วย opKey ใหม่ (opKey เดิมจะได้ผลรอบเดิมกลับมา = ค้างตลอด) · ผูกกับ version → กดซ้ำรอบเดียวกันยังปลอดภัย
+    const key = cur.status === "dispatch_partial" ? opKey("tf-dispatch-retry", posId, l.ow_id, cur.version) : opKey("tf-dispatch", posId, l.ow_id);
     const r = await owCall("POST", `transfers/${encodeURIComponent(l.ow_id)}/dispatch`, {
       opKey: key, expectedVersion: cur.version, ...(opts.carrier ? { carrier: opts.carrier } : {}), ...(opts.tracking ? { tracking: opts.tracking } : {}),
       ...(opts.shippingCost != null ? { shippingCost: opts.shippingCost } : {}),
     }, 60_000);
     const after = await read(l.ow_id).catch(() => cur);
     await lineOp(l.ow_id, "dispatch", key, r, toState(after));
+    if (after.status === "dispatch_partial") {
+      const msg = `${after.orderNo || l.sku}: ส่งเข้า JST ได้บางส่วน — กด “ยืนยันส่ง” อีกครั้ง ระบบจะส่งเฉพาะสินค้าที่ค้าง${r.error?.message ? ` (${r.error.message})` : ""}`;
+      rec = await commit(rec, { ...t, ...owSummary(await loadLines(posId)) }, "ok", msg);
+      throw new OwTransferError(msg, 409, "dispatch_partial", l.sku);
+    }
     if (!reached(after.status, "in_transit")) {
       rec = await commit(rec, { ...t, ...owSummary(await loadLines(posId)) }, isTimeout(r) ? "checking" : "ok", `${l.sku}: ${r.error?.message ?? "ส่งไม่สำเร็จ"} (ส่งซ้ำได้ ไม่สร้าง allocation ซ้ำ)`);
       throw err(r.error, r.ok ? 409 : r.status, l.sku);
@@ -530,7 +537,7 @@ export const owAddMissingProduct = (posId: string, actor: string, sku: string) =
   return { transfer: next.pos_snapshot, product: r.data as { id: string; sku: string; created: boolean; brand_matched?: boolean; category_matched?: boolean; barcode_note?: string | null }, from_ow: !!detail, already: false };
 });
 const posStatusOf = (s: string): TransferStatus =>
-  s === "void" ? "cancelled" : s === "closed" ? "completed" : s === "received" ? "partial_received" : reached(s, "shipped") ? "in_transit" : "approved";
+  s === "void" ? "cancelled" : s === "closed" ? "completed" : s === "received" ? "partial_received" : s === "dispatch_partial" ? "packed" : reached(s, "shipped") ? "in_transit" : "approved";
 
 /** ดึงใบขาเข้าของคลังสาขานี้จาก OW (OW transfer id = รหัสหลัก ไม่ดึงซ้ำ) และอัปเดตใบที่มีอยู่ */
 export async function owSyncInbound(branchId: string, actor: string | null): Promise<number> {
