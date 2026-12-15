@@ -86,13 +86,15 @@ export default function DocPage() {
           {doc.watermark ? <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden"><span className="text-[110px] font-bold text-red-500/10 -rotate-[30deg] whitespace-nowrap">{doc.watermark}</span></div> : null}
 
           {/* หัวเอกสาร */}
-          <header className="flex items-start gap-6 pb-4 border-b-2 border-gray-900">
+          <header className="flex items-start gap-5 pb-4 border-b-2 border-gray-900">
+            {doc.brand?.logo_url ? <img src={doc.brand.logo_url} alt="" crossOrigin="anonymous" className={`shrink-0 object-contain ${doc.brand.logo_size === "l" ? "h-[72px] max-w-[160px]" : doc.brand.logo_size === "s" ? "h-[40px] max-w-[110px]" : "h-[56px] max-w-[140px]"}`} /> : null}
             <div className="flex-1 min-w-0">
               <p className="text-[15px] font-bold">{doc.seller.name}</p>
               {doc.seller.name_en ? <p className="text-gray-600">{doc.seller.name_en}</p> : null}
               {doc.seller.address ? <p className="text-gray-600">{doc.seller.address}</p> : null}
               <p className="text-gray-600">{[doc.seller.tax_id ? `${L("เลขประจำตัวผู้เสียภาษี", "Tax ID", "税号")} ${doc.seller.tax_id}` : null, doc.seller.branch_label].filter(Boolean).join(" · ")}</p>
               {doc.seller.phone ? <p className="text-gray-600">{L("โทร", "Tel", "电话")} {doc.seller.phone}</p> : null}
+              {(doc.brand?.header_lines ?? []).map((l, i) => <p key={i} className="text-gray-600">{l}</p>)}
             </div>
             <div className="text-right shrink-0">
               <p className="text-[18px] font-bold leading-tight">{doc.title}</p>
@@ -155,6 +157,14 @@ export default function DocPage() {
           ) : null}
 
           {doc.notes?.length ? <ul className="mt-4 space-y-0.5 text-[10.5px] text-gray-600 list-disc pl-4">{doc.notes.map((n, i) => <li key={i}>{n}</li>)}</ul> : null}
+
+          {doc.brand?.footer_title || doc.brand?.footer_lines?.length ? (
+            <section className="mt-4 rounded-lg border border-gray-300 px-3 py-2.5 avoid-break">
+              {doc.brand.footer_title ? <p className="font-semibold text-[11.5px] mb-1">{doc.brand.footer_title}</p> : null}
+              {(doc.brand.footer_lines ?? []).map((l, i) => <p key={i} className="text-[10.5px] text-gray-700">{l}</p>)}
+            </section>
+          ) : null}
+          {doc.brand?.thank_you ? <p className="mt-4 text-center text-[12.5px] font-semibold">{doc.brand.thank_you}</p> : null}
 
           {doc.signatures?.length ? (
             <section className="mt-10 grid gap-10 avoid-break" style={{ gridTemplateColumns: `repeat(${doc.signatures.length}, 1fr)` }}>

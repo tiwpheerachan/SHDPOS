@@ -9,6 +9,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { buildOrderTrace, loadOrder, baht, fmt, type Row } from "./order-trace";
 import { signDocToken, type DocKind } from "./doc-token";
 import type { DocPayload, OrderDocItem } from "@/lib/doc-types";
+import { resolveBranchReceipt, type BranchReceiptServer } from "./receipt-template";
+import { bahtText, type ReceiptTemplate } from "@/lib/receipt-template";
 
 const METHOD: Record<string, string> = { cash: "เงินสด", credit_card: "บัตรเครดิต", debit_card: "บัตรเดบิต", qr_promptpay: "พร้อมเพย์", bank_transfer: "โอนเงิน", edc: "EDC", gift: "บัตรของขวัญ" };
 export const branchLabel = (no?: string | null) => (!no || /^0+$/.test(no) ? "สำนักงานใหญ่" : `สาขาที่ ${String(no).padStart(5, "0")}`);
@@ -17,8 +19,17 @@ const num = (n: unknown) => Number(n ?? 0).toLocaleString("th-TH", { minimumFrac
 const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "long", year: "numeric" }) : "—");
 
 /** ข้อมูลผู้ขาย — ตั้งใน env (Render): NEXT_PUBLIC_COMPANY_NAME, NEXT_PUBLIC_COMPANY_TAX_ID, COMPANY_NAME_EN, COMPANY_ADDRESS, COMPANY_PHONE */
-export function seller(branch: Row | null): DocPayload["seller"] {
+export function seller(branch: Row | null, tpl?: ReceiptTemplate | null): DocPayload["seller"] {
   const addr = [branch?.address, branch?.district, branch?.province, branch?.postcode].filter(Boolean).join(" ");
+  if (tpl) return {
+    name: tpl.company_name || process.env.NEXT_PUBLIC_COMPANY_NAME || "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
+    name_en: process.env.COMPANY_NAME_EN || null,
+    tax_id: tpl.tax_id || process.env.NEXT_PUBLIC_COMPANY_TAX_ID || null,
+    branch_label: `${branchLabel(branch?.tax_branch_no)}${branch && tpl.show_branch_name ? ` · ${branch.name_th || branch.name}` : ""}`,
+    // เอกสารภาษีต้องมีที่อยู่ผู้ขาย: เปิด "ที่อยู่สาขา" = ใช้ของสาขา · ไม่งั้นใช้ที่อยู่บริษัท (ว่าง = ของสาขา)
+    address: (tpl.show_branch_address ? addr || tpl.company_address : tpl.company_address || addr) || process.env.COMPANY_ADDRESS || null,
+    phone: (tpl.show_branch_phone ? branch?.phone || tpl.company_phone : tpl.company_phone || branch?.phone) || process.env.COMPANY_PHONE || null,
+  };
   return {
     name: process.env.NEXT_PUBLIC_COMPANY_NAME || "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
     name_en: process.env.COMPANY_NAME_EN || null,
@@ -60,6 +71,20 @@ export async function listOrderDocs(o: Row): Promise<OrderDocItem[]> {
 
 /** สร้างเอกสาร 1 ใบ — คืน branch_id ให้ผู้เรียกตรวจสิทธิ์สาขา (กรณีเอกสารภายใน) */
 export async function buildDoc(kind: DocKind, id: string): Promise<{ doc: DocPayload; branch_id: string } | null> {
+  const out = await buildDocRaw(kind, id);
+  if (!out || out.doc.internal || out.doc.brand !== undefined) return out;
+  try {
+    const rt = await resolveBranchReceipt(out.branch_id);
+    const br = out.branch_id ? (await supabaseAdmin().from("branches").select("*").eq("id", out.branch_id).maybeSingle()).data as Row | null : null;
+    out.doc.seller = { ...seller(br, rt.template), name_en: out.doc.seller.name_en };
+    out.doc.brand = { logo_url: rt.logo_url, logo_size: rt.template.logo_size, header_lines: rt.template.header_lines,
+      // ใบรับประกัน: แสดงเงื่อนไขรับประกันของแบรนด์ด้วย
+      ...(kind === "warranty" ? { footer_title: rt.template.footer_title || null, footer_lines: rt.template.footer_lines } : {}) };
+  } catch { /* อ่านแม่แบบไม่ได้ = ใช้หัวเอกสารเดิม (ไม่ให้ลิงก์ลูกค้าเสีย) */ }
+  return out;
+}
+
+async function buildDocRaw(kind: DocKind, id: string): Promise<{ doc: DocPayload; branch_id: string } | null> {
   const sb = supabaseAdmin();
   if (kind === "tax_invoice") {
     const { data: ti } = await sb.from("tax_invoices").select("*").eq("id", id).maybeSingle();
@@ -156,20 +181,42 @@ export async function buildDoc(kind: DocKind, id: string): Promise<{ doc: DocPay
   const t = await buildOrderTrace(o, false);
   const s = seller(t.raw.branch);
   if (kind === "receipt") {
+    let rt: BranchReceiptServer | null = null;
+    try { rt = await resolveBranchReceipt(o.branch_id); } catch { rt = null; }
+    const tp = rt?.template ?? null;
     const gross = t.raw.items.reduce((n, i) => n + Number(i.unit_price) * Number(i.qty), 0);
     const ti = (await sb.from("tax_invoices").select("invoice_no").eq("order_id", o.id).eq("status", "issued").maybeSingle()).data;
+    const show = (k: keyof ReceiptTemplate) => (tp ? tp[k] !== false : true);
+    const cashier = t.raw.who(o.cashier_id), sales = o.salesperson_id && o.salesperson_id !== o.cashier_id ? t.raw.who(o.salesperson_id) : null;
+    const table = itemsTable(t.raw.items);
+    if (table && tp) {
+      // ซ่อน SKU / SN / ส่วนลดรายสินค้า ตามแม่แบบ
+      table.rows = table.rows.map((r, i) => {
+        const it = t.raw.items[i];
+        const sns = ((it?.order_item_serials ?? []) as Row[]).map((x) => x.serial_no);
+        const sub = [tp.show_sku ? it?.sku : "", tp.show_serials && sns.length ? `SN ${sns.join(", ")}` : ""].filter(Boolean).join(" · ");
+        const cells = [...r.cells]; if (!tp.show_line_discount) cells.splice(3, 1);
+        return { ...r, cells, sub: sub || undefined };
+      });
+      if (!tp.show_line_discount) table.columns = table.columns.filter((_, i) => i !== 3);
+    }
+    const pays = show("show_payment_detail") ? payRows(t.raw.payments) : t.raw.payments.map((p) => ({ label: METHOD[p.method] ?? String(p.method), value: num(p.amount) }));
     return { branch_id: o.branch_id, doc: {
-      kind, title: "ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ", title_en: "RECEIPT / ABB. TAX INVOICE",
+      kind, title: tp?.title || "ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ", title_en: "RECEIPT / ABB. TAX INVOICE",
       doc_no: o.order_no, date: day(o.sale_occurred_at ?? o.created_at),
       watermark: o.status === "voided" ? "ยกเลิก" : o.status === "refunded" ? "คืนสินค้าแล้ว" : null,
-      seller: s, party: customerParty(t.raw.customer, o, true),
-      refs: [{ label: "เลขที่", value: o.order_no }, { label: "วันที่/เวลา", value: fmt(o.sale_occurred_at ?? o.created_at) }, { label: "แคชเชียร์", value: t.raw.who(o.cashier_id) ?? "—" },
-        ...(o.salesperson_id && o.salesperson_id !== o.cashier_id ? [{ label: "พนักงานขาย", value: t.raw.who(o.salesperson_id) ?? "—" }] : [])],
-      table: itemsTable(t.raw.items),
+      seller: seller(t.raw.branch, tp), party: show("show_customer") ? customerParty(t.raw.customer, o, true) : null,
+      refs: [{ label: "เลขที่", value: o.order_no }, { label: "วันที่/เวลา", value: fmt(o.sale_occurred_at ?? o.created_at) },
+        ...(show("show_cashier") ? [{ label: "แคชเชียร์", value: cashier ?? "—" }] : []),
+        ...(sales && show("show_salesperson") ? [{ label: "พนักงานขาย", value: sales ?? "—" }] : [])],
+      table,
       totals: [{ label: "รวมราคาสินค้า", value: num(gross) }, ...(Number(o.discount_total) > 0 ? [{ label: "ส่วนลด", value: `−${num(o.discount_total)}` }] : []),
-        { label: "ยอดสุทธิ (รวม VAT)", value: num(o.grand_total), strong: true }, { label: "มูลค่าก่อน VAT", value: num(Number(o.grand_total) - Number(o.vat_amount)) }, { label: "ภาษีมูลค่าเพิ่ม 7%", value: num(o.vat_amount) }],
-      payments: [...payRows(t.raw.payments), ...(Number(o.change_amount) > 0 ? [{ label: "เงินทอน", value: num(o.change_amount) }] : [])],
-      notes: [ti ? `ออกใบกำกับภาษีเต็มรูปแล้ว เลขที่ ${ti.invoice_no}` : "ต้องการใบกำกับภาษีเต็มรูป ติดต่อสาขาพร้อมบิลนี้", o.status === "partially_refunded" ? "บิลนี้มีการคืนสินค้าบางส่วน" : "", "ราคารวมภาษีมูลค่าเพิ่มแล้ว · ขอบคุณที่ใช้บริการ"].filter(Boolean),
+        { label: "ยอดสุทธิ (รวม VAT)", value: num(o.grand_total), strong: true },
+        ...(tp?.show_amount_words ? [{ label: "", value: `(${bahtText(Number(o.grand_total))})` }] : []),
+        ...(show("show_vat_breakdown") ? [{ label: "มูลค่าก่อน VAT", value: num(Number(o.grand_total) - Number(o.vat_amount)) }, { label: "ภาษีมูลค่าเพิ่ม 7%", value: num(o.vat_amount) }] : [])],
+      payments: [...pays, ...(Number(o.change_amount) > 0 ? [{ label: "เงินทอน", value: num(o.change_amount) }] : [])],
+      notes: [ti ? `ออกใบกำกับภาษีเต็มรูปแล้ว เลขที่ ${ti.invoice_no}` : "ต้องการใบกำกับภาษีเต็มรูป กดปุ่ม “ขอใบกำกับภาษีเต็มรูป” ด้านบน หรือติดต่อสาขาพร้อมบิลนี้", o.status === "partially_refunded" ? "บิลนี้มีการคืนสินค้าบางส่วน" : "", show("show_vat_breakdown") ? "" : "ราคารวมภาษีมูลค่าเพิ่มแล้ว"].filter(Boolean),
+      brand: { logo_url: rt?.logo_url ?? null, logo_size: tp?.logo_size ?? "m", header_lines: tp?.header_lines ?? [], footer_title: tp?.footer_title || null, footer_lines: tp?.footer_lines ?? [], thank_you: tp ? tp.thank_you || null : "ขอบคุณที่ใช้บริการ" },
     } };
   }
   if (kind === "warranty") {

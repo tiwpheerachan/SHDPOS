@@ -17,6 +17,8 @@ export type DocPayload = {
   signatures?: string[];
   internal?: boolean;
   issued_by?: string | null;
+  /** จากแม่แบบใบเสร็จของแบรนด์ (0171): โลโก้ · ข้อความใต้หัว · เงื่อนไขท้ายเอกสาร · คำขอบคุณ */
+  brand?: { logo_url?: string | null; logo_size?: "s" | "m" | "l"; header_lines?: string[]; footer_title?: string | null; footer_lines?: string[]; thank_you?: string | null } | null;
 };
 export type OrderDocItem = {
   kind: DocPayload["kind"]; key: string; title: string; doc_no: string | null; stage: string;
