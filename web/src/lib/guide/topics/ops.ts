@@ -104,11 +104,24 @@ export const OPS: GuideTopic[] = [
         tip: ["ใส่รหัสคูปองแล้วจะเห็นทุกบิลที่ใช้โค้ดนั้น — เช็กได้ว่าคูปองถูกใช้เกินจำนวนที่ตั้งไหม", "Enter a coupon code to see every bill that used it — handy to check it wasn't over-used.", "输入优惠券码可看到所有使用它的单据 — 便于检查是否超量使用。"],
       },
       {
+        target: "ops-disc-insights",
+        title: ["ข้อสังเกตอัตโนมัติ", "Automatic insights", "自动洞察"],
+        body: ["มุมมองกราฟ (ค่าเริ่มต้น) สรุปสิ่งที่ควรดูให้เอง เช่น บิลที่ JST ไม่รับ/ยอดส่งไม่ตรง ส่วนลดท้ายบิลที่ไม่มีผู้อนุมัติ บิลที่ลดเกิน 20% หรือพนักงานที่ให้ส่วนลดสูงกว่าค่าเฉลี่ย\nกด “ดูบิล” แล้วระบบกรองและพาไปมุมมองตารางให้ทันที", "The chart view (default) surfaces what to check: JST rejections/mismatches, bill discounts without approval, bills over 20% off, staff above average.\nClick “View” to filter and jump to the table.", "图表视图（默认）自动列出需关注事项：JST 拒收/不一致、无审批的整单折扣、超过 20% 的单据、高于平均的员工。\n点“查看”即筛选并跳到表格。"],
+        tip: ["กราฟรายวัน แถบที่มา สาขา และอันดับ กดได้ทุกอัน = กรองทั้งหน้า · กดบิลใน “บิลที่ลดมากที่สุด” เพื่อเปิดรายละเอียด", "Every chart, bar and ranking is clickable to filter · click a bill in “Biggest discounts” to open it.", "每个图表、条形和排名都可点击筛选 · 点击“折扣最大的单据”中的单据查看详情。"],
+      },
+      {
+        target: "ops-disc-tabs",
+        action: "click",
+        title: ["สลับมุมมองกราฟ / ตาราง", "Switch chart / table", "切换图表 / 表格"],
+        body: ["กด “มุมมองตาราง” เพื่อดูทุกบิลเรียงเป็นแถว ตัวกรองด้านบนใช้ร่วมกันทั้งสองมุมมอง", "Click “Table” to list every bill; the filters above apply to both views.", "点击“表格”逐行查看所有单据，上方筛选对两个视图通用。"],
+        tip: ["มุมมองที่เลือกถูกบันทึกไปกับ “มุมมอง” ที่บันทึก/แชร์ด้วย", "The chosen view is saved with saved/shared views.", "所选视图会随保存/分享的视图一起保存。"],
+      },
+      {
         target: "ops-disc-row",
         action: "click",
-        title: ["เปิดรายละเอียดบิล", "Expand a bill", "展开单据"],
-        body: ["กดแถวบิลเพื่อกางรายละเอียดด้านล่าง (กดซ้ำเพื่อพับ) คอลัมน์ “ผู้ให้ส่วนลด” บอกพนักงาน และผู้อนุมัติถ้ามี", "Click a bill row to expand details below (click again to collapse). “Given by” shows the cashier and approver if any.", "点击单据行在下方展开详情（再点收起）。「折扣给予人」显示收银员及审批人（如有）。"],
-        tip: ["กดแถวเดิมอีกครั้งเพื่อพับ — เปิดหลายบิลพร้อมกันไม่ได้", "Click the same row again to collapse it.", "再点同一行即可收起。"],
+        title: ["เปิดรายละเอียดบิล (แผงขวา)", "Open a bill (side panel)", "打开单据（右侧面板）"],
+        body: ["กดแถวบิล แผงด้านขวาจะเปิด: ยอดก่อนลด → ส่วนลดแต่ละก้อน → สุทธิ, ข้อสังเกตของบิลนี้, รายการสินค้า, ใครให้/อนุมัติ และที่ส่งไป JST\nปุ่ม “ติดตามออเดอร์” เปิดแผนภาพที่มาของบิลตั้งแต่ขายจนเข้า JST", "Click a row to open the side panel: gross → each discount → net, notes for this bill, items, who gave/approved, and what JST got.\n“Track order” opens the bill's full trace from sale to JST.", "点击行打开右侧面板：折前 → 各项折扣 → 净额、本单提示、商品、给予/审批人及 JST 内容。\n“追踪订单”打开从销售到 JST 的完整轨迹。"],
+        tip: ["กดปุ่ม ↑ ↓ บนคีย์บอร์ดเพื่อเลื่อนไปบิลก่อน/ถัดไปโดยไม่ต้องปิดแผง", "Press ↑ ↓ to move to the previous/next bill without closing.", "按 ↑ ↓ 可切换上一单/下一单，无需关闭面板。"],
       },
       {
         target: "ops-disc-detail",

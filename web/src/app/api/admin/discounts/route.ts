@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   if (branch && allowed && !allowed.includes(branch)) return reply({ error: "ไม่มีสิทธิ์สาขานี้" }, 403);
   const sb = supabaseAdmin();
   let q = sb.from("orders")
-    .select("id,order_no,client_uuid,branch_id,status,created_at,sale_occurred_at,grand_total,discount_total,cashier_id,discount_approved_by,promo_snapshot,order_items(sku,name,qty,unit_price,discount_amount,is_gift,gift_source,gift_campaign_id)")
+    .select("id,order_no,client_uuid,branch_id,status,created_at,sale_occurred_at,grand_total,discount_total,cashier_id,salesperson_id,channel,note,discount_approved_by,promo_snapshot,order_items(sku,name,qty,unit_price,discount_amount,is_gift,gift_source,gift_campaign_id)")
     .gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(LIMIT);
   if (branch) q = q.eq("branch_id", branch);
   else if (allowed) q = q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
   for (const o of withDisc) {
     const c = (o.promo_snapshot as { coupon?: { campaign_id?: string } } | null)?.coupon?.campaign_id; if (c) campIds.add(c);
     for (const i of o.order_items as { gift_campaign_id: string | null }[]) if (i.gift_campaign_id) campIds.add(i.gift_campaign_id);
-    if (o.cashier_id) empIds.add(o.cashier_id as string); if (o.discount_approved_by) empIds.add(o.discount_approved_by as string);
+    if (o.cashier_id) empIds.add(o.cashier_id as string); if (o.salesperson_id) empIds.add(o.salesperson_id as string); if (o.discount_approved_by) empIds.add(o.discount_approved_by as string);
   }
   const [camps, emps, evs] = await Promise.all([
     campIds.size ? sb.from("campaigns").select("id,name,code").in("id", [...campIds]) : Promise.resolve({ data: [] as { id: string; name: string | null; code: string | null }[] }),
@@ -57,7 +57,10 @@ export async function GET(req: NextRequest) {
     const sale = (ev?.response as { sale?: { saleNo?: string; status?: string; jstProgress?: { jstOrderNo?: string } } } | null)?.sale;
     const sent = (ev?.payload as { request?: { body?: { lines?: { lineDiscount?: number }[]; billDiscount?: number; remark?: string } } } | null)?.request?.body;
     return {
-      order_no: o.order_no, branch_id: o.branch_id, status: o.status, sale_at: o.sale_occurred_at ?? o.created_at, grand_total: Number(o.grand_total),
+      order_no: o.order_no, client_uuid: o.client_uuid as string, channel: (o.channel as string | null) ?? null, note: (o.note as string | null) ?? null,
+      salesperson: ename(o.salesperson_id as string),
+      items: (o.order_items as { sku: string; name: string; qty: number; unit_price: number; discount_amount: number; is_gift: boolean | null }[]).map((i) => ({ sku: i.sku, name: i.name, qty: Number(i.qty), unit_price: Number(i.unit_price), discount: Number(i.discount_amount ?? 0), gift: !!i.is_gift })),
+      branch_id: o.branch_id, status: o.status, sale_at: o.sale_occurred_at ?? o.created_at, grand_total: Number(o.grand_total),
       breakdown: b, cashier_id: (o.cashier_id as string | null) ?? null, cashier: ename(o.cashier_id as string), approved_by: ename(o.discount_approved_by as string),
       jst: ev ? {
         state: ev.state, ow_status: sale?.status ?? null, sale_no: sale?.saleNo ?? null, jst_order_no: sale?.jstProgress?.jstOrderNo ?? null,

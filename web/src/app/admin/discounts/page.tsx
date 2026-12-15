@@ -2,12 +2,13 @@
 // =====================================================================
 // ประวัติส่วนลด (หน้ารายงานมาตรฐาน) — ส่วนลดแต่ละก้อนมาจากไหน (พนักงาน/โปร/คูปอง/แต้ม/ของแถม) ใครให้ ส่งไป JST แบบไหน JST รับหรือยัง
 //   ตัวกรองแถวเดียว (ช่วงวันที่ · สาขา/แบรนด์ · ที่มา · ผู้ให้ส่วนลด · สถานะ JST · ค้นหา) + มุมมอง/แชร์ + ความสดข้อมูล
-//   KPI เทียบช่วงก่อนหน้ายาวเท่ากัน · กราฟรายวันแยกที่มา · อันดับผู้ให้/แคมเปญ — ทุกตัวกดแล้วกรองทั้งหน้า · แถวกดดูที่มา · Excel
+//   KPI เทียบช่วงก่อนหน้ายาวเท่ากัน · แท็บย่อย: มุมมองกราฟ (ค่าเริ่มต้น: ข้อสังเกตอัตโนมัติ · รายวัน · บิลลดมากสุด · ผู้ให้ · สาขา · โปร)
+//   / มุมมองตาราง (กดแถว → แผงขวา DiscountBillDrawer + ติดตามออเดอร์ + ↑↓) — ทุกตัวเลขกดแล้วกรองทั้งหน้า · Excel
 //   JST รับส่วนลดได้ 2 ระดับ: รายสินค้า (lineDiscount) · ทั้งบิล (billDiscount) — แคมเปญ/คูปองคำนวณในระบบเรา แล้วบอกที่มาในหมายเหตุบิล
 // =====================================================================
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { BadgePercent, Search, ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, RefreshCw, Layers, UserRound, Cloud, Gift, Ticket, Tag, Receipt, Coins, X, Info, Trophy } from "lucide-react";
+import { BadgePercent, Search, ChevronRight, CheckCircle2, AlertTriangle, RefreshCw, Layers, UserRound, Cloud, Gift, Ticket, Tag, Receipt, Coins, X, Info, Trophy, BarChart3, Table2, Sparkles, Lightbulb, Flame, Store } from "lucide-react";
 import clsx from "clsx";
 import { useL } from "@/lib/i18n/provider";
 import { formatTHB } from "@/lib/money";
@@ -17,19 +18,20 @@ import { DropdownFilter, type DdOpt } from "@/components/admin/dropdown-filter";
 import { PageViews } from "@/components/admin/page-views";
 import { DataFreshnessBadge } from "@/components/admin/data-freshness-badge";
 import { ExportShareBar } from "@/components/admin/export-share";
-import { KpiTile, Card, EmptyState, SkeletonTable, type KpiAccent } from "@/components/ui";
+import { KpiTile, Card, EmptyState, SkeletonTable, Segmented, type KpiAccent } from "@/components/ui";
 import type { DiscountBreakdown } from "@/lib/discount-breakdown";
+import { DiscountBillDrawer, type DiscRow } from "@/components/admin/discount-bill-drawer";
 
-type Row = {
-  order_no: string; branch_id: string; status: string; sale_at: string; grand_total: number; breakdown: DiscountBreakdown; cashier_id: string | null; cashier: string | null; approved_by: string | null;
-  jst: { state: string; ow_status: string | null; sale_no: string | null; jst_order_no: string | null; sent_line_discount: number | null; sent_bill_discount: number | null; remark: string | null; consistent: boolean | null } | null;
-};
+type Row = DiscRow;
 type Data = { from: string; to: string; rows: Row[]; truncated?: boolean };
 type Src = "line" | "bill" | "promo" | "coupon" | "points" | "gift";
 type Jst = "ok" | "pending" | "failed" | "mismatch" | "not_sent";
-type DF = { src: Src | "all"; staff: string[]; jst: Jst[]; q: string; day: string | null };
+type Flag = "high" | "noappr";
+type DF = { view: "chart" | "table"; src: Src | "all"; staff: string[]; jst: Jst[]; q: string; day: string | null; flag: Flag | null; branch: string | null };
 type St = { filter: Record<string, unknown>; df: DF };
-const DF0: DF = { src: "all", staff: [], jst: [], q: "", day: null };
+const DF0: DF = { view: "chart", src: "all", staff: [], jst: [], q: "", day: null, flag: null, branch: null };
+const rateOf = (b: DiscountBreakdown) => (b.gross ? (b.total / b.gross) * 100 : 0);
+const HIGH = 20; // ลดตั้งแต่ 20% = ส่วนลดสูง
 
 // สีแยกที่มา (คงที่ทุกที่ในหน้า: กราฟ · แถบสัดส่วน · ป้าย)
 const SRC_META: Record<Src, { color: string; icon: typeof Tag; th: string; en: string; zh: string }> = {
@@ -67,7 +69,7 @@ export default function DiscountHistoryPage() {
   const [df, setDf] = useState<DF>(DF0);
   const [cur, setCur] = useState<Data | null>(null), [prev, setPrev] = useState<Data | null>(null);
   const [error, setError] = useState(""), [loading, setLoading] = useState(true), [nonce, setNonce] = useState(0);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null); // เลขบิลที่เปิดแผงขวา
 
   // ── โหลดช่วงปัจจุบัน + ช่วงก่อนหน้ายาวเท่ากัน ──
   const prevRange = useMemo(() => { const span = +filter.to - +filter.from; return { from: new Date(+filter.from - span), to: new Date(filter.from) }; }, [filter.from, filter.to]);
@@ -102,6 +104,9 @@ export default function DiscountHistoryPage() {
     if (skip !== "staff" && df.staff.length && !df.staff.includes(r.cashier_id ?? "-")) return false;
     if (skip !== "jst" && df.jst.length && !df.jst.includes(jstOf(r))) return false;
     if (skip !== "day" && df.day && dayKey(r.sale_at) !== df.day) return false;
+    if (skip !== "flag" && df.flag === "high" && rateOf(b) < HIGH) return false;
+    if (skip !== "flag" && df.flag === "noappr" && !(b.billManual > 0 && !r.approved_by)) return false;
+    if (skip !== "branch" && df.branch && r.branch_id !== df.branch) return false;
     const q = df.q.trim().toLowerCase();
     if (q && ![r.order_no, b.coupon?.code ?? "", r.cashier ?? "", ...(b.lineCampaigns ?? []).map((x) => x.code), ...b.gifts.map((g) => g.sku)].some((x) => x.toLowerCase().includes(q))) return false;
     return true;
@@ -144,6 +149,42 @@ export default function DiscountHistoryPage() {
     return [...m.values()].sort((a, b) => b.amount - a.amount).slice(0, 6);
   }, [rows]);
   const topStaff = staffOpts.slice(0, 6);
+  const avgRate = k.gross ? (k.total / k.gross) * 100 : 0, avgRatePrev = kp.gross ? (kp.total / kp.gross) * 100 : 0;
+
+  // ── รายสาขา (ยอดส่วนลด + อัตราลด) — กดเพื่อกรอง ──
+  const byBranch = useMemo(() => {
+    const m = new Map<string, { id: string; total: number; gross: number; bills: number }>();
+    for (const r of base) { if (!pass(r, "branch")) continue; const x = m.get(r.branch_id) ?? { id: r.branch_id, total: 0, gross: 0, bills: 0 }; x.total += r.breakdown.total; x.gross += r.breakdown.gross; x.bills += 1; m.set(r.branch_id, x); }
+    return [...m.values()].sort((a, b) => b.total - a.total).slice(0, 8);
+  }, [base, pass]);
+  const branchMax = Math.max(1, ...byBranch.map((x) => x.total));
+  const topBills = useMemo(() => [...rows].sort((a, b) => b.breakdown.total - a.breakdown.total).slice(0, 5), [rows]);
+
+  // ── ข้อสังเกตอัตโนมัติ (กดแล้วกรองให้ดูทันที) ──
+  const insights = useMemo(() => {
+    const out: { tone: "danger" | "warn" | "info" | "ok"; text: string; act?: () => void; cta?: string }[] = [];
+    const mism = rows.filter((r) => jstOf(r) === "mismatch").length, fail = rows.filter((r) => jstOf(r) === "failed").length;
+    if (mism) out.push({ tone: "danger", text: L(`${mism} บิลส่งยอดส่วนลดไป JST ไม่ตรงกับระบบ`, `${mism} bills sent a mismatched discount to JST`, `${mism} 单发送到 JST 的折扣不一致`), act: () => setDf((d) => ({ ...d, jst: ["mismatch"], view: "table" })), cta: L("ดูบิล", "View", "查看") });
+    if (fail) out.push({ tone: "danger", text: L(`${fail} บิลที่มีส่วนลด JST ยังไม่รับ`, `${fail} discounted bills rejected by JST`, `${fail} 单 JST 未接收`), act: () => setDf((d) => ({ ...d, jst: ["failed"], view: "table" })), cta: L("ดูบิล", "View", "查看") });
+    const noAppr = rows.filter((r) => r.breakdown.billManual > 0 && !r.approved_by);
+    if (noAppr.length) out.push({ tone: "warn", text: L(`ส่วนลดท้ายบิลไม่มีผู้อนุมัติ ${noAppr.length} บิล รวม ${formatTHB(noAppr.reduce((a, r) => a + r.breakdown.billManual, 0))}`, `${noAppr.length} bill discounts without approval`, `${noAppr.length} 单整单折扣无审批`), act: () => setDf((d) => ({ ...d, flag: "noappr", view: "table" })), cta: L("ดูบิล", "View", "查看") });
+    const high = rows.filter((r) => rateOf(r.breakdown) >= HIGH);
+    if (high.length) out.push({ tone: "warn", text: L(`${high.length} บิลลดตั้งแต่ ${HIGH}% ขึ้นไป (สูงสุด ${Math.max(...high.map((r) => rateOf(r.breakdown))).toFixed(0)}%)`, `${high.length} bills at ≥${HIGH}% off`, `${high.length} 单折扣 ≥${HIGH}%`), act: () => setDf((d) => ({ ...d, flag: "high", view: "table" })), cta: L("ดูบิล", "View", "查看") });
+    // พนักงานที่อัตราลดสูงสุด (อย่างน้อย 3 บิล) เทียบค่าเฉลี่ย
+    const st = new Map<string, { name: string; t: number; g: number; n: number }>();
+    for (const r of rows) { if (!r.cashier_id) continue; const x = st.get(r.cashier_id) ?? { name: r.cashier ?? "—", t: 0, g: 0, n: 0 }; x.t += r.breakdown.lineTotal + r.breakdown.billManual; x.g += r.breakdown.gross; x.n += 1; st.set(r.cashier_id, x); }
+    const top = [...st.entries()].filter(([, x]) => x.n >= 3 && x.g > 0).map(([id, x]) => ({ id, ...x, rate: (x.t / x.g) * 100 })).sort((a, b) => b.rate - a.rate)[0];
+    if (top && avgRate > 0 && top.rate > avgRate * 1.5) out.push({ tone: "info", text: L(`${top.name} ให้ส่วนลดเอง ${top.rate.toFixed(1)}% ของยอด — สูงกว่าค่าเฉลี่ยทั้งหมด (${avgRate.toFixed(1)}%)`, `${top.name} gives ${top.rate.toFixed(1)}% staff discount — above average (${avgRate.toFixed(1)}%)`, `${top.name} 自主折扣 ${top.rate.toFixed(1)}%，高于平均（${avgRate.toFixed(1)}%）`), act: () => setDf((d) => ({ ...d, staff: [top.id] })), cta: L("กรองคนนี้", "Filter", "筛选") });
+    if (hasPrev && avgRatePrev > 0) { const dpp = avgRate - avgRatePrev; if (Math.abs(dpp) >= 0.5) out.push({ tone: dpp > 0 ? "warn" : "ok", text: L(`อัตราส่วนลด ${avgRate.toFixed(1)}% ${dpp > 0 ? "เพิ่มขึ้น" : "ลดลง"} ${Math.abs(dpp).toFixed(1)} จุด จากช่วงก่อน`, `Discount rate ${avgRate.toFixed(1)}%, ${dpp > 0 ? "up" : "down"} ${Math.abs(dpp).toFixed(1)}pp vs previous`, `折扣率 ${avgRate.toFixed(1)}%，较上期${dpp > 0 ? "上升" : "下降"} ${Math.abs(dpp).toFixed(1)} 点`) }); }
+    const lead = mix.slice().sort((a, b) => b.v - a.v)[0];
+    if (lead && k.total > 0) out.push({ tone: "info", text: L(`ส่วนลดส่วนใหญ่ (${((lead.v / k.total) * 100).toFixed(0)}%) มาจาก “${SRC_META[lead.s].th}”`, `Most discount (${((lead.v / k.total) * 100).toFixed(0)}%) comes from “${SRC_META[lead.s].en}”`, `大部分折扣（${((lead.v / k.total) * 100).toFixed(0)}%）来自“${SRC_META[lead.s].zh}”`), act: () => setDf((d) => ({ ...d, src: lead.s })), cta: L("กรอง", "Filter", "筛选") });
+    if (!out.length && rows.length) out.push({ tone: "ok", text: L("ไม่พบสิ่งผิดปกติในช่วงนี้", "Nothing unusual in this period", "此期间无异常") });
+    return out;
+  }, [rows, avgRate, avgRatePrev, hasPrev, mix, k.total, L]);
+
+  // แผงขวา: บิลที่เปิด + ก่อน/ถัดไปตามลำดับในตาราง
+  const detailIdx = detail ? rows.findIndex((r) => r.order_no === detail) : -1;
+  const detailRow = detailIdx >= 0 ? rows[detailIdx] : detail ? base.find((r) => r.order_no === detail) ?? null : null;
 
   // ── มุมมอง ──
   const viewState: St = { filter: { ...filter, from: filter.from.toISOString(), to: filter.to.toISOString() }, df };
@@ -179,6 +220,8 @@ export default function DiscountHistoryPage() {
     ...(df.src !== "all" ? [{ label: L(SRC_META[df.src].th, SRC_META[df.src].en, SRC_META[df.src].zh), clear: () => setDf({ ...df, src: "all" }) }] : []),
     ...df.staff.map((s) => ({ label: staffOpts.find((o) => o.value === s)?.label ?? s, clear: () => setDf({ ...df, staff: df.staff.filter((x) => x !== s) }) })),
     ...df.jst.map((j) => ({ label: JST_LABEL[j], clear: () => setDf({ ...df, jst: df.jst.filter((x) => x !== j) }) })),
+    ...(df.flag ? [{ label: df.flag === "high" ? L(`ลด ≥ ${HIGH}%`, `≥ ${HIGH}% off`, `折扣 ≥ ${HIGH}%`) : L("ท้ายบิลไม่มีผู้อนุมัติ", "No approval", "无审批"), clear: () => setDf({ ...df, flag: null }) }] : []),
+    ...(df.branch ? [{ label: branchName(df.branch), clear: () => setDf({ ...df, branch: null }) }] : []),
   ];
   const tile = (label: string, value: string, cur: number, prv: number, accent: KpiAccent, icon: React.ReactNode, onClick?: () => void, sub?: string, active?: boolean) => (
     <button type="button" onClick={onClick} disabled={!onClick} className={clsx("text-left rounded-[22px] transition", onClick && "hover:-translate-y-0.5 hover:shadow-pop", active && "ring-2 ring-brand")}>
@@ -226,7 +269,7 @@ export default function DiscountHistoryPage() {
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="text-muted">{L("กรองอยู่:", "Filtered:", "已筛选：")}</span>
           {chips.map((c, i) => <button key={i} onClick={c.clear} className="h-7 pl-2.5 pr-1.5 rounded-full bg-ink text-surface inline-flex items-center gap-1">{c.label}<X size={12} /></button>)}
-          <button onClick={() => setDf({ ...DF0, q: df.q })} className="h-7 px-2 text-muted hover:text-ink">{L("ล้างทั้งหมด", "Clear all", "清除全部")}</button>
+          <button onClick={() => setDf({ ...DF0, q: df.q, view: df.view })} className="h-7 px-2 text-muted hover:text-ink">{L("ล้างทั้งหมด", "Clear all", "清除全部")}</button>
         </div>
       ) : null}
 
@@ -246,146 +289,177 @@ export default function DiscountHistoryPage() {
           hasPrev ? L(`ช่วงก่อน ${kp.gifts} ชิ้น`, `prev ${kp.gifts} pcs`, `上期 ${kp.gifts} 件`) : undefined, df.src === "gift")}
       </div>
 
-      {/* กราฟ + อันดับ */}
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card className="p-4">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h3 className="text-[13px] font-semibold">{L("ส่วนลดรายวัน แยกตามที่มา", "Daily discount by source", "每日折扣（按来源）")}</h3>
-            <span className="text-[11px] text-muted">{L("กดแท่งเพื่อดูเฉพาะวันนั้น", "Click a bar to filter that day", "点击柱形筛选当天")}</span>
-          </div>
-          {daily.length ? (
-            <div className="h-[230px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={daily} margin={{ top: 6, right: 4, left: -8, bottom: 0 }} onClick={(e) => { const key = (e?.activePayload?.[0]?.payload as { key?: string } | undefined)?.key; if (key) setDf((d) => ({ ...d, day: d.day === key ? null : key })); }}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--c-line, #e7e4ee)" />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: "var(--c-muted, #8a8597)" }} interval="preserveStartEnd" minTickGap={12} />
-                  <YAxis tickLine={false} axisLine={false} width={48} tick={{ fontSize: 10, fill: "var(--c-muted, #8a8597)" }} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-                  <Tooltip cursor={{ fill: "rgba(121,80,216,0.06)" }} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid var(--c-line, #e7e4ee)" }}
-                    formatter={(v: number, name: string) => [formatTHB(v), L(SRC_META[name as Src].th, SRC_META[name as Src].en, SRC_META[name as Src].zh)]} />
-                  {MONEY_SRC.map((s, i) => <Bar key={s} dataKey={s} stackId="a" maxBarSize={36} fill={SRC_META[s].color} radius={i === MONEY_SRC.length - 1 ? [4, 4, 0, 0] : 0} cursor="pointer" opacity={df.day ? 0.85 : 1} />)}
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <div className="h-[230px] grid place-items-center text-xs text-muted">{loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("ไม่มีข้อมูลในช่วงนี้", "No data in this period", "此期间无数据")}</div>}
-          {/* สัดส่วนตามที่มา (คลิกกรอง) */}
-          <div className="mt-3 space-y-1.5">
-            {mix.map(({ s, v, p }) => {
-              const M = SRC_META[s], d = hasPrev ? pct(v, p) : null;
-              return (
-                <button key={s} onClick={() => pickSrc(s)} className={clsx("w-full grid grid-cols-[150px_1fr_auto_52px] items-center gap-2 text-[12px] rounded-lg px-1.5 py-1 hover:bg-surface2", df.src === s && "bg-surface2")}>
-                  <span className="flex items-center gap-1.5 truncate text-left"><span className="h-2.5 w-2.5 rounded-sm shrink-0" style={{ background: M.color }} />{L(M.th, M.en, M.zh)}</span>
-                  <span className="h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(v / mixMax) * 100}%`, background: M.color }} /></span>
-                  <span className="tnum font-medium">{formatTHB(v)}</span>
-                  <span className={clsx("tnum text-[10.5px] text-right", d == null ? "text-muted" : d > 0 ? "text-danger" : "text-ok")}>{d == null ? "—" : `${d > 0 ? "↑" : "↓"}${Math.abs(d).toFixed(0)}%`}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Card>
-
-        <div className="grid gap-3">
-          <Card className="p-4">
-            <h3 className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Trophy size={14} className="text-brand" />{L("ผู้ให้ส่วนลดสูงสุด", "Top discount givers", "折扣最多的员工")}</h3>
-            {topStaff.length ? topStaff.map((o, i) => (
-              <button key={o.value} onClick={() => setDf((d) => ({ ...d, staff: d.staff.includes(o.value) ? d.staff.filter((x) => x !== o.value) : [...d.staff, o.value] }))}
-                className={clsx("w-full flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-surface2", df.staff.includes(o.value) && "bg-surface2")}>
-                <span className={clsx("h-6 w-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0", i === 0 ? "bg-brand text-brandInk" : "bg-surface2 text-muted")}>{i + 1}</span>
-                <span className="flex-1 truncate text-left">{o.label}</span>
-                <span className="text-[11px] text-muted">{o.count} {L("บิล", "bills", "单")}</span>
-                <span className="tnum font-semibold w-24 text-right">{formatTHB(o.amount ?? 0)}</span>
-              </button>
-            )) : <p className="text-xs text-muted py-4 text-center">—</p>}
-          </Card>
-          <Card className="p-4">
-            <h3 className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Ticket size={14} className="text-brand" />{L("โปร / คูปองที่ใช้มากสุด", "Top promos / coupons", "最常用促销/优惠券")}</h3>
-            {campaigns.length ? campaigns.map((c) => (
-              <button key={c.code} onClick={() => setDf((d) => ({ ...d, q: d.q === c.code ? "" : c.code }))} className={clsx("w-full flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-surface2", df.q === c.code && "bg-surface2")}>
-                <span className="font-mono text-[11.5px] rounded-md bg-surface2 px-1.5 py-0.5 shrink-0" translate="no">{c.code}</span>
-                <span className="flex-1 truncate text-left text-muted">{c.name ?? ""}</span>
-                <span className="text-[11px] text-muted">{c.bills} {L("บิล", "bills", "单")}</span>
-                <span className="tnum font-semibold w-24 text-right">{formatTHB(c.amount)}</span>
-              </button>
-            )) : <p className="text-xs text-muted py-4 text-center">{L("ไม่มีการใช้โปร/คูปองในช่วงนี้", "No promos/coupons used", "此期间无促销/优惠券")}</p>}
-          </Card>
-        </div>
+      {/* แท็บย่อย: กราฟ (ค่าเริ่มต้น) · ตาราง */}
+      <div data-guide="ops-disc-tabs" className="flex flex-wrap items-center gap-3">
+        <Segmented value={df.view} onChange={(v) => setDf({ ...df, view: v })} options={[
+          { value: "chart", label: <span className="inline-flex items-center gap-1.5 px-1"><BarChart3 size={14} />{L("มุมมองกราฟ", "Charts", "图表")}</span> },
+          { value: "table", label: <span className="inline-flex items-center gap-1.5 px-1"><Table2 size={14} />{L("มุมมองตาราง", "Table", "表格")}<span className="text-[10.5px] rounded-full bg-surface2 px-1.5 tnum">{rows.length}</span></span> },
+        ]} />
+        <span className="text-[11.5px] text-muted">{df.view === "chart" ? L("กดกราฟ/อันดับ/ข้อสังเกต เพื่อกรองทั้งหน้า · กดบิลเพื่อดูรายละเอียด", "Click charts, rankings or insights to filter · click a bill for details", "点击图表/排名/洞察以筛选 · 点击单据查看详情") : L("กดแถวเพื่อเปิดรายละเอียดด้านขวา · ↑ ↓ เลื่อนบิล", "Click a row to open details · ↑ ↓ to move", "点击行打开详情 · ↑ ↓ 切换")}</span>
       </div>
 
-      {/* ตารางรายบิล */}
-      <Card className="overflow-hidden">
-        <div className="px-4 py-3 flex items-center gap-2 border-b border-line">
-          <h3 className="text-[13px] font-semibold">{L("รายบิล", "By bill", "按单据")}</h3>
-          <span className="text-[11px] text-muted">{rows.length.toLocaleString()} {L("บิล · กดแถวดูที่มาของส่วนลดและสิ่งที่ส่งไป JST", "bills · click a row for sources and what was sent to JST", "单 · 点击行查看来源与发送到 JST 的内容")}</span>
-        </div>
-        <div className="max-h-[calc(100vh-260px)] min-h-[240px] overflow-auto">
-          {loading && !cur ? <SkeletonTable rows={8} cols={8} /> : rows.length ? (
-            <table className="w-full text-xs">
-              <thead className="bg-surface2 text-muted sticky top-0 z-10"><tr>
-                {["", L("บิล", "Bill", "单据"), L("เวลา", "Time", "时间"), L("สาขา", "Branch", "门店"), L("ที่มา", "Sources", "来源"), L("รายละเอียด", "Detail", "明细"), L("รวมส่วนลด", "Total discount", "折扣合计"), "%", L("ยอดสุทธิ", "Net total", "净额"), L("ผู้ให้ส่วนลด", "Given by", "给予人"), "JST"].map((h, i) => <th key={i} className={clsx("font-medium px-3 py-2 whitespace-nowrap", i >= 6 && i <= 8 ? "text-right" : "text-left")}>{h}</th>)}
-              </tr></thead>
-              <tbody className="divide-y divide-line/60">
-                {rows.slice(0, 800).map((r) => {
-                  const b = r.breakdown, isOpen = expanded === r.order_no, j = jstOf(r);
+      {df.view === "chart" ? (
+        <div className="space-y-3">
+          {/* ข้อสังเกตอัตโนมัติ */}
+          {insights.length ? (
+            <Card data-guide="ops-disc-insights" className="p-4">
+              <h3 className="text-[13px] font-semibold flex items-center gap-1.5 mb-2"><Sparkles size={14} className="text-brand" />{L("ข้อสังเกตอัตโนมัติ", "Automatic insights", "自动洞察")}</h3>
+              <div className="grid gap-2 md:grid-cols-2">
+                {insights.map((n, i) => (
+                  <button key={i} onClick={n.act} disabled={!n.act} className={clsx("flex items-start gap-2 rounded-xl px-3 py-2 text-left text-[12.5px] border transition", n.act && "hover:shadow-sm",
+                    n.tone === "danger" ? "bg-danger/8 border-danger/25" : n.tone === "warn" ? "bg-warn/10 border-warn/30" : n.tone === "ok" ? "bg-ok/8 border-ok/25" : "bg-surface2/60 border-line")}>
+                    {n.tone === "danger" ? <AlertTriangle size={14} className="text-danger mt-0.5 shrink-0" /> : n.tone === "warn" ? <AlertTriangle size={14} className="text-warn mt-0.5 shrink-0" /> : n.tone === "ok" ? <CheckCircle2 size={14} className="text-ok mt-0.5 shrink-0" /> : <Lightbulb size={14} className="text-brand mt-0.5 shrink-0" />}
+                    <span className="flex-1">{n.text}</span>
+                    {n.cta ? <span className="text-[11px] font-semibold text-brand whitespace-nowrap inline-flex items-center">{n.cta}<ChevronRight size={12} /></span> : null}
+                  </button>
+                ))}
+              </div>
+            </Card>
+          ) : null}
+
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <Card className="p-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="text-[13px] font-semibold">{L("ส่วนลดรายวัน แยกตามที่มา", "Daily discount by source", "每日折扣（按来源）")}</h3>
+                <span className="text-[11px] text-muted">{L("กดแท่งเพื่อดูเฉพาะวันนั้น", "Click a bar to filter that day", "点击柱形筛选当天")}</span>
+              </div>
+              {daily.length ? (
+                <div className="h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={daily} margin={{ top: 6, right: 4, left: -8, bottom: 0 }} onClick={(e) => { const key = (e?.activePayload?.[0]?.payload as { key?: string } | undefined)?.key; if (key) setDf((d) => ({ ...d, day: d.day === key ? null : key })); }}>
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--c-line, #e7e4ee)" />
+                      <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: "var(--c-muted, #8a8597)" }} interval="preserveStartEnd" minTickGap={12} />
+                      <YAxis tickLine={false} axisLine={false} width={48} tick={{ fontSize: 10, fill: "var(--c-muted, #8a8597)" }} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
+                      <Tooltip cursor={{ fill: "rgba(121,80,216,0.06)" }} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid var(--c-line, #e7e4ee)" }}
+                        formatter={(v: number, name: string) => [formatTHB(v), L(SRC_META[name as Src].th, SRC_META[name as Src].en, SRC_META[name as Src].zh)]} />
+                      {MONEY_SRC.map((s, i) => <Bar key={s} dataKey={s} stackId="a" maxBarSize={36} fill={SRC_META[s].color} radius={i === MONEY_SRC.length - 1 ? [4, 4, 0, 0] : 0} cursor="pointer" />)}
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : <div className="h-[240px] grid place-items-center text-xs text-muted">{loading ? L("กำลังโหลด…", "Loading…", "加载中…") : L("ไม่มีข้อมูลในช่วงนี้", "No data in this period", "此期间无数据")}</div>}
+              <div className="mt-3 space-y-1.5">
+                {mix.map(({ s, v, p }) => {
+                  const M = SRC_META[s], d = hasPrev ? pct(v, p) : null;
                   return (
-                    <Fragment key={r.order_no}>
-                      <tr data-guide="ops-disc-row" className={clsx("cursor-pointer", isOpen ? "bg-brand/[0.05]" : "hover:bg-surface2/50")} onClick={() => setExpanded(isOpen ? null : r.order_no)}>
-                        <td className="pl-3 w-6 text-muted">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
-                        <td className="px-3 py-2 font-mono whitespace-nowrap" translate="no">{r.order_no}</td>
+                    <button key={s} onClick={() => pickSrc(s)} className={clsx("w-full grid grid-cols-[150px_1fr_auto_52px] items-center gap-2 text-[12px] rounded-lg px-1.5 py-1 hover:bg-surface2", df.src === s && "bg-surface2")}>
+                      <span className="flex items-center gap-1.5 truncate text-left"><span className="h-2.5 w-2.5 rounded-sm shrink-0" style={{ background: M.color }} />{L(M.th, M.en, M.zh)}</span>
+                      <span className="h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(v / mixMax) * 100}%`, background: M.color }} /></span>
+                      <span className="tnum font-medium">{formatTHB(v)}</span>
+                      <span className={clsx("tnum text-[10.5px] text-right", d == null ? "text-muted" : d > 0 ? "text-danger" : "text-ok")}>{d == null ? "—" : `${d > 0 ? "↑" : "↓"}${Math.abs(d).toFixed(0)}%`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+
+            <div className="grid gap-3 content-start">
+              <Card className="p-4">
+                <h3 className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Flame size={14} className="text-danger" />{L("บิลที่ลดมากที่สุด", "Biggest discounts", "折扣最大的单据")}</h3>
+                {topBills.length ? topBills.map((r) => (
+                  <button key={r.order_no} onClick={() => setDetail(r.order_no)} className="w-full flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-surface2">
+                    <span className="flex gap-0.5 shrink-0">{MONEY_SRC.filter((s) => amt(r.breakdown, s) > 0).map((s) => <span key={s} className="h-2 w-2 rounded-full" style={{ background: SRC_META[s].color }} />)}</span>
+                    <span className="font-mono text-[11.5px] truncate text-left flex-1" translate="no">{r.order_no}</span>
+                    <span className="text-[11px] text-muted tnum">{rateOf(r.breakdown).toFixed(0)}%</span>
+                    <span className="tnum font-semibold text-danger w-20 text-right">{formatTHB(r.breakdown.total)}</span>
+                    <ChevronRight size={13} className="text-muted" />
+                  </button>
+                )) : <p className="text-xs text-muted py-4 text-center">—</p>}
+              </Card>
+              <Card className="p-4">
+                <h3 className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Trophy size={14} className="text-brand" />{L("ผู้ให้ส่วนลดสูงสุด", "Top discount givers", "折扣最多的员工")}</h3>
+                {topStaff.length ? topStaff.map((o, i) => (
+                  <button key={o.value} onClick={() => setDf((d) => ({ ...d, staff: d.staff.includes(o.value) ? d.staff.filter((x) => x !== o.value) : [...d.staff, o.value] }))}
+                    className={clsx("w-full flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-surface2", df.staff.includes(o.value) && "bg-surface2")}>
+                    <span className={clsx("h-6 w-6 rounded-full grid place-items-center text-[11px] font-bold shrink-0", i === 0 ? "bg-brand text-brandInk" : "bg-surface2 text-muted")}>{i + 1}</span>
+                    <span className="flex-1 truncate text-left">{o.label}</span>
+                    <span className="text-[11px] text-muted">{o.count} {L("บิล", "bills", "单")}</span>
+                    <span className="tnum font-semibold w-20 text-right">{formatTHB(o.amount ?? 0)}</span>
+                  </button>
+                )) : <p className="text-xs text-muted py-4 text-center">—</p>}
+              </Card>
+            </div>
+          </div>
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Card className="p-4">
+              <h3 className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Store size={14} className="text-brand" />{L("รายสาขา", "By branch", "按门店")}<span className="ml-auto text-[11px] font-normal text-muted">{L("อัตรา = ส่วนลด ÷ ยอดก่อนลด", "rate = discount ÷ gross", "比率 = 折扣 ÷ 折前")}</span></h3>
+              {byBranch.length ? byBranch.map((x) => {
+                const rt = x.gross ? (x.total / x.gross) * 100 : 0;
+                return (
+                  <button key={x.id} onClick={() => setDf((d) => ({ ...d, branch: d.branch === x.id ? null : x.id }))} className={clsx("w-full grid grid-cols-[minmax(0,1fr)_110px_auto_44px] items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12px] hover:bg-surface2", df.branch === x.id && "bg-surface2")}>
+                    <span className="truncate text-left">{branchName(x.id)} <span className="text-muted">· {x.bills}</span></span>
+                    <span className="h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand" style={{ width: `${(x.total / branchMax) * 100}%` }} /></span>
+                    <span className="tnum font-medium">{formatTHB(x.total)}</span>
+                    <span className={clsx("tnum text-[11px] text-right", rt >= avgRate * 1.5 && rt > 0 ? "text-danger font-semibold" : "text-muted")}>{rt.toFixed(1)}%</span>
+                  </button>
+                );
+              }) : <p className="text-xs text-muted py-4 text-center">—</p>}
+            </Card>
+            <Card className="p-4">
+              <h3 className="text-[13px] font-semibold mb-2 flex items-center gap-1.5"><Ticket size={14} className="text-brand" />{L("โปร / คูปองที่ใช้มากสุด", "Top promos / coupons", "最常用促销/优惠券")}</h3>
+              {campaigns.length ? campaigns.map((c) => (
+                <button key={c.code} onClick={() => setDf((d) => ({ ...d, q: d.q === c.code ? "" : c.code }))} className={clsx("w-full flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-[12.5px] hover:bg-surface2", df.q === c.code && "bg-surface2")}>
+                  <span className="font-mono text-[11.5px] rounded-md bg-surface2 px-1.5 py-0.5 shrink-0" translate="no">{c.code}</span>
+                  <span className="flex-1 truncate text-left text-muted">{c.name ?? ""}</span>
+                  <span className="text-[11px] text-muted">{c.bills} {L("บิล", "bills", "单")}</span>
+                  <span className="tnum font-semibold w-20 text-right">{formatTHB(c.amount)}</span>
+                </button>
+              )) : <p className="text-xs text-muted py-4 text-center">{L("ไม่มีการใช้โปร/คูปองในช่วงนี้", "No promos/coupons used", "此期间无促销/优惠券")}</p>}
+            </Card>
+          </div>
+        </div>
+      ) : (
+        /* มุมมองตาราง */
+        <Card className="overflow-hidden">
+          <div className="max-h-[calc(100vh-240px)] min-h-[260px] overflow-auto">
+            {loading && !cur ? <SkeletonTable rows={8} cols={8} /> : rows.length ? (
+              <table className="w-full text-xs">
+                <thead className="bg-surface2 text-muted sticky top-0 z-10"><tr>
+                  {[L("บิล", "Bill", "单据"), L("เวลา", "Time", "时间"), L("สาขา", "Branch", "门店"), L("ที่มา", "Sources", "来源"), L("รายละเอียด", "Detail", "明细"), L("รวมส่วนลด", "Total discount", "折扣合计"), "%", L("ยอดสุทธิ", "Net total", "净额"), L("ผู้ให้ / อนุมัติ", "Given / approved", "给予 / 审批"), "JST", ""].map((h, i) => <th key={i} className={clsx("font-medium px-3 py-2 whitespace-nowrap", i >= 5 && i <= 7 ? "text-right" : "text-left")}>{h}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-line/60">
+                  {rows.slice(0, 800).map((r) => {
+                    const b = r.breakdown, j = jstOf(r), rt = rateOf(b), sel = detail === r.order_no;
+                    return (
+                      <tr key={r.order_no} data-guide="ops-disc-row" onClick={() => setDetail(r.order_no)} className={clsx("cursor-pointer transition-colors", sel ? "bg-brand/[0.07]" : "hover:bg-surface2/60")}>
+                        <td className={clsx("px-3 py-2 font-mono whitespace-nowrap border-l-2", sel ? "border-brand" : "border-transparent")} translate="no">{r.order_no}</td>
                         <td className="px-3 py-2 whitespace-nowrap text-muted">{new Date(r.sale_at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
                         <td className="px-3 py-2 whitespace-nowrap max-w-[160px] truncate">{branchName(r.branch_id)}</td>
                         <td className="px-3 py-2"><span className="flex gap-1">{(Object.keys(SRC_META) as Src[]).filter((s) => has(b, s)).map((s) => { const M = SRC_META[s], I = M.icon; return <span key={s} title={L(M.th, M.en, M.zh)} className="h-5 w-5 rounded-md grid place-items-center text-white" style={{ background: M.color }}><I size={11} /></span>; })}</span></td>
-                        <td className="px-3 py-2 min-w-[180px]">
+                        <td className="px-3 py-2 min-w-[170px]">
                           {(b.lineCampaigns ?? []).map((x, i) => <span key={i} className="block whitespace-nowrap"><span translate="no" className="font-mono">{x.code}</span> · {formatTHB(x.amount)}</span>)}
                           {b.coupon ? <span className="block whitespace-nowrap"><span translate="no" className="font-mono">{b.coupon.code}</span> · {formatTHB(b.coupon.amount)}</span> : null}
                           {b.points ? <span className="block whitespace-nowrap">{b.points.points} {L("แต้ม", "pts", "积分")} · {formatTHB(b.points.value)}</span> : null}
-                          {amt(b, "line") ? <span className="block whitespace-nowrap text-muted">{L("รายการ", "Line", "单品")} {formatTHB(amt(b, "line"))}</span> : null}
-                          {b.billManual ? <span className="block whitespace-nowrap text-muted">{L("ท้ายบิล", "Bill", "整单")} {formatTHB(b.billManual)}</span> : null}
+                          {b.lineTotal ? <span className="block whitespace-nowrap text-muted">{L("รายการ", "Line", "单品")} {formatTHB(b.lineTotal)}</span> : null}
+                          {b.billManual ? <span className={clsx("block whitespace-nowrap", r.approved_by ? "text-muted" : "text-warn")}>{L("ท้ายบิล", "Bill", "整单")} {formatTHB(b.billManual)}{r.approved_by ? "" : ` · ${L("ไม่มีผู้อนุมัติ", "no approval", "无审批")}`}</span> : null}
                           {b.gifts.length ? <span className="block whitespace-nowrap text-muted" translate="no">🎁 {b.gifts.map((g) => `${g.sku}×${g.qty}`).join(", ")}</span> : null}
                         </td>
                         <td className="px-3 py-2 tnum text-right font-semibold text-danger">{formatTHB(b.total)}</td>
-                        <td className="px-3 py-2 tnum text-right text-muted">{b.gross ? `${((b.total / b.gross) * 100).toFixed(0)}%` : "—"}</td>
+                        <td className="px-3 py-2 text-right"><span className={clsx("tnum rounded-md px-1.5 py-0.5", rt >= HIGH ? "bg-danger/10 text-danger font-semibold" : "text-muted")}>{b.gross ? `${rt.toFixed(0)}%` : "—"}</span></td>
                         <td className="px-3 py-2 tnum text-right">{formatTHB(r.grand_total)}</td>
                         <td className="px-3 py-2 whitespace-nowrap">{r.cashier ?? "—"}{r.approved_by ? <span className="block text-[10px] text-muted">{L("อนุมัติ", "Approved", "审批")}: {r.approved_by}</span> : null}</td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           {j === "mismatch" ? <span className="inline-flex items-center gap-1 text-danger font-medium"><AlertTriangle size={12} />{JST_LABEL.mismatch}</span>
                             : <OwSaleBadge status={r.jst ? { state: r.jst.state, reason: null, ow_status: r.jst.ow_status, sale_no: r.jst.sale_no, jst_order_no: r.jst.jst_order_no, sent_at: null } : null} />}
                         </td>
+                        <td className="pr-3 text-muted"><ChevronRight size={14} /></td>
                       </tr>
-                      {isOpen ? (
-                        <tr><td colSpan={11} className="bg-surface2/40 px-4 py-3">
-                          <div className="grid sm:grid-cols-2 gap-3 text-[11.5px]">
-                            <div data-guide="ops-disc-detail" className="rounded-xl bg-surface border border-line p-3 space-y-1">
-                              <p className="font-semibold text-xs mb-1">{L("ที่มาของส่วนลด (ระบบเรา)", "Discount sources (our system)", "折扣来源（本系统）")}</p>
-                              <p className="flex justify-between"><span>{L("ยอดก่อนลด", "Before discount", "折前金额")}</span><span className="tnum">{formatTHB(b.gross)}</span></p>
-                              {b.lines.map((l, i) => <p key={i} className="flex justify-between gap-2"><span>{L("ส่วนลดรายการ", "Line discount", "单品折扣")} <span translate="no" className="font-mono">{l.sku}</span> <span className="text-muted">({L("พนักงาน", "staff", "员工")})</span></span><span className="tnum text-danger">-{formatTHB(l.amount)}</span></p>)}
-                              {(b.lineCampaigns ?? []).map((x, i) => <p key={`lc${i}`} className="flex justify-between gap-2"><span>{L("โปรรายสินค้า", "Product promo", "商品促销")} <span translate="no" className="font-mono">{x.code}</span>{x.campaign ? ` · ${x.campaign}` : ""} (<span translate="no">{x.sku}</span>)</span><span className="tnum text-danger">-{formatTHB(x.amount)}</span></p>)}
-                              {b.billManual ? <p className="flex justify-between"><span>{L("ส่วนลดท้ายบิล", "Bill discount", "整单折扣")} <span className="text-muted">({L("พนักงาน", "staff", "员工")})</span></span><span className="tnum text-danger">-{formatTHB(b.billManual)}</span></p> : null}
-                              {b.coupon ? <p className="flex justify-between gap-2"><span>{L("คูปอง", "Coupon", "优惠券")} <span translate="no" className="font-mono">{b.coupon.code}</span>{b.coupon.campaign ? ` · ${b.coupon.campaign}` : ""}</span><span className="tnum text-danger">-{formatTHB(b.coupon.amount)}</span></p> : null}
-                              {b.points ? <p className="flex justify-between"><span>{L("ใช้แต้ม", "Points redeemed", "使用积分")} {b.points.points}</span><span className="tnum text-danger">-{formatTHB(b.points.value)}</span></p> : null}
-                              {b.gifts.map((g, i) => <p key={i}>{L("ของแถม", "Gift", "赠品")} <span translate="no" className="font-mono">{g.sku}</span>×{g.qty}{g.campaign ? ` · ${g.campaign}` : ""} <span className="text-muted">({L("ราคา 0", "price 0", "价格 0")})</span></p>)}
-                              <p className="flex justify-between font-semibold pt-1 border-t border-line/60"><span>{L("ยอดสุทธิ", "Net total", "净额")}</span><span className="tnum">{formatTHB(r.grand_total)}</span></p>
-                            </div>
-                            <div data-guide="ops-disc-jst" className="rounded-xl bg-surface border border-line p-3 space-y-1">
-                              <p className="font-semibold text-xs mb-1 flex items-center gap-1.5">{L("ที่ส่งไป JST", "Sent to JST", "已发送到 JST")} {r.jst?.consistent === true ? <CheckCircle2 size={13} className="text-ok" /> : r.jst?.consistent === false ? <AlertTriangle size={13} className="text-danger" /> : null}</p>
-                              {r.jst ? <>
-                                <p className="flex justify-between gap-2"><span>{L("ส่วนลดรายสินค้า", "Line discount", "单品折扣")} (lineDiscount)</span><span><span className="tnum">{r.jst.sent_line_discount != null ? formatTHB(r.jst.sent_line_discount) : "—"}</span> <span className="text-muted">/ {L("ควรเป็น", "expected", "应为")} {formatTHB(b.jst.lineDiscount)}</span></span></p>
-                                <p className="flex justify-between gap-2"><span>{L("ส่วนลดทั้งบิล", "Bill discount", "整单折扣")} (billDiscount)</span><span><span className="tnum">{r.jst.sent_bill_discount != null ? formatTHB(r.jst.sent_bill_discount) : "—"}</span> <span className="text-muted">/ {L("ควรเป็น", "expected", "应为")} {formatTHB(b.jst.billDiscount)}</span></span></p>
-                                <p>{L("ของแถม (บรรทัดราคา 0)", "Gifts (zero-price lines)", "赠品（0 价行）")}: {b.jst.freebieLines}</p>
-                                <p className="break-words">{L("หมายเหตุบิลใน JST", "JST bill remark", "JST 单据备注")}: <span className="text-muted">{r.jst.remark ?? "—"}</span></p>
-                                <p>{L("คลังกลาง", "Central warehouse", "中央仓")}: <span className="font-mono" translate="no">{r.jst.sale_no ?? "—"}</span> · JST: <span className="font-mono" translate="no">{r.jst.jst_order_no ?? "—"}</span></p>
-                              </> : <p className="text-muted">{L("บิลนี้ไม่ได้ส่งคลังกลาง (สาขายังไม่ผูก)", "Not sent to central warehouse (branch not linked)", "此单据未发送到中央仓（门店未绑定）")}</p>}
-                            </div>
-                          </div>
-                        </td></tr>
-                      ) : null}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          ) : <EmptyState icon={<BadgePercent size={26} />} title={L("ไม่มีบิลที่มีส่วนลดตามตัวกรองนี้", "No discounted bills match these filters", "没有符合筛选的折扣单据")} />}
-          {rows.length > 800 ? <p className="text-center text-[11px] text-muted py-2">{L(`แสดง 800 จาก ${rows.length.toLocaleString()} บิล — ดาวน์โหลด Excel เพื่อดูทั้งหมด`, `Showing 800 of ${rows.length} — download Excel for all`, `显示 800 / ${rows.length} — 下载 Excel 查看全部`)}</p> : null}
-        </div>
-      </Card>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : <EmptyState icon={<BadgePercent size={26} />} title={L("ไม่มีบิลที่มีส่วนลดตามตัวกรองนี้", "No discounted bills match these filters", "没有符合筛选的折扣单据")} />}
+            {rows.length > 800 ? <p className="text-center text-[11px] text-muted py-2">{L(`แสดง 800 จาก ${rows.length.toLocaleString()} บิล — ดาวน์โหลด Excel เพื่อดูทั้งหมด`, `Showing 800 of ${rows.length} — download Excel for all`, `显示 800 / ${rows.length} — 下载 Excel 查看全部`)}</p> : null}
+          </div>
+        </Card>
+      )}
+
+      {detailRow ? (
+        <DiscountBillDrawer row={detailRow} branch={branchName(detailRow.branch_id)} avgRate={avgRate} meta={SRC_META} onClose={() => setDetail(null)}
+          pos={detailIdx >= 0 ? `${detailIdx + 1} / ${rows.length}` : undefined}
+          onPrev={detailIdx > 0 ? () => setDetail(rows[detailIdx - 1].order_no) : undefined}
+          onNext={detailIdx >= 0 && detailIdx < rows.length - 1 ? () => setDetail(rows[detailIdx + 1].order_no) : undefined} />
+      ) : null}
     </div>
   );
 }
