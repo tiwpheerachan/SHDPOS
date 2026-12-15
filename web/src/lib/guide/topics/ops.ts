@@ -79,14 +79,14 @@ export const OPS: GuideTopic[] = [
       },
       {
         target: "ops-disc-range",
-        title: ["เลือกช่วงเวลา", "Pick a period", "选择时间范围"],
-        body: ["เลือก วันนี้ · 7 วัน · 30 วัน · 90 วัน ระบบโหลดข้อมูลใหม่ตามช่วงที่เลือก", "Choose Today · 7 · 30 · 90 days; data reloads for that range.", "选择 今天 · 7 · 30 · 90 天，系统按所选范围重新加载。"],
+        title: ["ตัวกรองแถวเดียว", "One-row filters", "单行筛选"],
+        body: ["เลือกช่วงวันที่ (หรือกำหนดเอง) · สาขา/แบรนด์ · ที่มาส่วนลด · ผู้ให้ส่วนลด · สถานะ JST · ค้นเลขบิล/คูปอง/พนักงาน\nตัวเลือกแต่ละอันบอกจำนวนบิลและยอดส่วนลด · บันทึกเป็นมุมมองแล้วแชร์ให้ทีมได้", "Pick a date range (or custom) · branch/brand · source · giver · JST status · search bill/coupon/staff.\nEach option shows bills and amount · save as a view and share it with the team.", "选择日期范围（或自定义）· 门店/品牌 · 来源 · 给予人 · JST 状态 · 搜索单号/优惠码/员工。\n每个选项显示单数与金额 · 可保存为视图并分享给团队。"],
         tip: ["เปิดดู 90 วันโหลดนานกว่า — ใช้เมื่อสืบย้อนเท่านั้น งานประจำใช้ 7 วัน", "90 days loads slower — use it only for investigations; 7 days for routine checks.", "90 天加载较慢 — 仅追查时使用；日常检查用 7 天。"],
       },
       {
         target: "ops-disc-kpis",
         title: ["ภาพรวมส่วนลด", "Discount overview", "折扣概览"],
-        body: ["จำนวนบิลที่มีส่วนลด ส่วนลดรวม แยกส่วนลดรายการ ส่วนลดท้ายบิล โปร/คูปอง + แต้ม และจำนวนบรรทัดของแถม", "Discounted bills, total discount, then line, bill, promo/coupon + points, and gift lines.", "有折扣的单据数、折扣总额，并拆分单品、整单、促销/优惠券 + 积分和赠品行数。"],
+        body: ["ส่วนลดรวม (และ % ของยอดก่อนลด) · บิลที่มีส่วนลด · พนักงานให้ · โปร/คูปอง · ใช้แต้ม · ของแถม — ทุกตัวเทียบช่วงก่อนหน้ายาวเท่ากัน กดการ์ดเพื่อกรองทั้งหน้า", "Total discount (and % of gross) · discounted bills · staff-given · promo/coupon · points · gifts — each vs the previous equal period; click a card to filter the page.", "折扣总额（及占折前%）· 有折扣单据 · 员工给予 · 促销/优惠券 · 积分 · 赠品 — 均与上一同长期间对比，点击卡片筛选整页。"],
         tip: ["ถ้าส่วนลดท้ายบิลสูงผิดปกติ ให้เจาะดูว่าใครเป็นผู้ให้และใครอนุมัติ", "If bill discounts look unusually high, drill in to see who gave and who approved them.", "若整单折扣异常偏高，请查看给予人和审批人。"],
       },
       {

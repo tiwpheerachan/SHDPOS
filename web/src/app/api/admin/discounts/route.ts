@@ -11,6 +11,7 @@ import { discountBreakdown, type BreakdownOrder } from "@/lib/discount-breakdown
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIMIT = 3000; // บิลต่อคำขอ — เกินนี้บอกหน้าจอว่า "แสดงไม่ครบ" ให้ย่อช่วงวันที่
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 
 export async function GET(req: NextRequest) {
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
   let q = sb.from("orders")
     .select("id,order_no,client_uuid,branch_id,status,created_at,sale_occurred_at,grand_total,discount_total,cashier_id,discount_approved_by,promo_snapshot,order_items(sku,name,qty,unit_price,discount_amount,is_gift,gift_source,gift_campaign_id)")
-    .gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(1000);
+    .gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(LIMIT);
   if (branch) q = q.eq("branch_id", branch);
   else if (allowed) q = q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
   const { data: orders, error } = await q;
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
     const sent = (ev?.payload as { request?: { body?: { lines?: { lineDiscount?: number }[]; billDiscount?: number; remark?: string } } } | null)?.request?.body;
     return {
       order_no: o.order_no, branch_id: o.branch_id, status: o.status, sale_at: o.sale_occurred_at ?? o.created_at, grand_total: Number(o.grand_total),
-      breakdown: b, cashier: ename(o.cashier_id as string), approved_by: ename(o.discount_approved_by as string),
+      breakdown: b, cashier_id: (o.cashier_id as string | null) ?? null, cashier: ename(o.cashier_id as string), approved_by: ename(o.discount_approved_by as string),
       jst: ev ? {
         state: ev.state, ow_status: sale?.status ?? null, sale_no: sale?.saleNo ?? null, jst_order_no: sale?.jstProgress?.jstOrderNo ?? null,
         sent_line_discount: sent ? Math.round((sent.lines ?? []).reduce((a, l) => a + (l.lineDiscount ?? 0), 0) * 100) / 100 : null,
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
   });
   const sum = (f: (r: (typeof rows)[number]) => number) => Math.round(rows.reduce((a, r) => a + f(r), 0) * 100) / 100;
   return reply({
-    from, to, rows,
+    from, to, rows, truncated: (orders ?? []).length >= LIMIT,
     summary: {
       bills: rows.length, total: sum((r) => r.breakdown.total), line: sum((r) => r.breakdown.lineTotal), line_campaign: sum((r) => r.breakdown.lineCampaignTotal), bill_manual: sum((r) => r.breakdown.billManual),
       coupon: sum((r) => r.breakdown.coupon?.amount ?? 0), points: sum((r) => r.breakdown.points?.value ?? 0), gifts: rows.reduce((a, r) => a + r.breakdown.gifts.length, 0),
