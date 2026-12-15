@@ -1,12 +1,13 @@
 "use client";
 // =====================================================================
 // Admin → แม่แบบใบเสร็จรายแบรนด์ (0171)
-//   ซ้าย: ค่ากลาง (ข้อมูลบริษัท) + รายชื่อแบรนด์พร้อมโลโก้ · กลาง: แก้หัว/ช่องที่แสดง/ท้าย · ขวา: ตัวอย่างสด 58/80 มม.
+//   ซ้าย: ค่ากลาง + รายชื่อแบรนด์ (โลโก้ · จุดส้ม = ตั้งเอง · จำนวนสาขา) · กลาง: การ์ดเดียว แท็บ หัว/ข้อมูลที่แสดง/ท้าย + ปุ่มบันทึกบนหัวการ์ด
+//   ขวา: ตัวอย่างสด 58/80 มม. (ค้างบนจอ) · เปิด/ปิดเป็นปุ่มเม็ดยา · จุดส้มที่ช่อง = ต่างจากค่ากลาง
 //   แบรนด์เก็บเฉพาะส่วนที่ต่างจากค่ากลาง → แก้ค่ากลางทีเดียว ทุกแบรนด์ที่ไม่ได้ตั้งเองเปลี่ยนตาม
 //   ใบเสร็จบนจอหน้าร้าน + สลิปเครื่องพิมพ์ ใช้แม่แบบเดียวกัน
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle, CheckCircle2, Search, ImageOff, Sparkles, Eye, LayoutList, PanelBottom } from "lucide-react";
+import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle, CheckCircle2, Search, ImageOff, Sparkles, Eye, Check } from "lucide-react";
 import clsx from "clsx";
 import { useToast } from "@/components/toast-host";
 import { ReceiptPaper, type PaperOrder } from "@/components/receipt-paper";
@@ -57,53 +58,46 @@ const TOGGLES: { k: keyof ReceiptTemplate; label: string; group: "head" | "body"
 const COMPANY_KEYS = ["company_name", "tax_id", "company_address", "company_phone"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function BrandLogo({ b, size = 36 }: { b: Pick<BrandRow, "name" | "logo_url" | "color">; size?: number }) {
+function BrandLogo({ b, size = 28 }: { b: Pick<BrandRow, "name" | "logo_url" | "color">; size?: number }) {
   const [err, setErr] = useState(false);
-  if (b.logo_url && !err) return <img src={b.logo_url} alt="" onError={() => setErr(true)} style={{ width: size, height: size }} className="rounded-xl object-contain bg-white border border-line p-1 shrink-0" />;
+  if (b.logo_url && !err) return <img src={b.logo_url} alt="" onError={() => setErr(true)} style={{ width: size, height: size }} className="rounded-lg object-contain bg-white ring-1 ring-line p-0.5 shrink-0" />;
   return (
-    <div style={{ width: size, height: size, background: b.color || "#7950D8" }} className="rounded-xl grid place-items-center text-white font-bold shrink-0 text-[13px] shadow-sm">
+    <div style={{ width: size, height: size, background: b.color || "#7950D8", fontSize: Math.max(10, size * 0.36) }} className="rounded-lg grid place-items-center text-white font-bold shrink-0">
       {b.name.replace(/[^A-Za-z0-9ก-๙]/g, "").slice(0, 2).toUpperCase()}
     </div>
   );
 }
 
-function Toggle({ on, onChange, label, inherited }: { on: boolean; onChange: (v: boolean) => void; label: string; inherited?: boolean }) {
+/** ปุ่มเปิด/ปิดแบบเม็ดยา (ประหยัดพื้นที่) · จุดสี = แบรนด์ตั้งเอง ต่างจากค่ากลาง */
+function Pill({ on, onChange, label, own }: { on: boolean; onChange: (v: boolean) => void; label: string; own?: boolean }) {
   return (
-    <button type="button" onClick={() => onChange(!on)}
-      className={clsx("flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left text-[13px] transition",
-        on ? "border-brand/40 bg-brand/5" : "border-line bg-surface hover:bg-surface2")}>
-      <span className="min-w-0">{label}{inherited === false ? <span className="ml-1.5 text-[10px] text-brand font-semibold">ตั้งเอง</span> : null}</span>
-      <span className={clsx("relative h-5 w-9 rounded-full transition shrink-0", on ? "bg-brand" : "bg-line")}>
-        <span className={clsx("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all", on ? "left-[18px]" : "left-0.5")} />
-      </span>
+    <button type="button" onClick={() => onChange(!on)} aria-pressed={on}
+      className={clsx("relative h-8 pl-2 pr-3 rounded-full border text-[12.5px] inline-flex items-center gap-1.5 transition",
+        on ? "border-brand/50 bg-brand/10 text-ink" : "border-line bg-surface text-muted hover:text-ink hover:border-ink/25")}>
+      <span className={clsx("h-4 w-4 rounded-full grid place-items-center shrink-0 transition", on ? "bg-brand text-brandInk" : "ring-1 ring-line")}>{on ? <Check size={10} strokeWidth={3} /> : null}</span>
+      {label}
+      {own ? <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-warn ring-2 ring-surface" title="ตั้งเองในแบรนด์นี้" /> : null}
     </button>
   );
 }
 
-function Section({ icon: Icon, title, hint, children }: { icon: typeof ReceiptText; title: string; hint?: string; children: React.ReactNode }) {
+const inputCls = "w-full h-9 rounded-lg border border-line bg-surface px-2.5 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 placeholder:text-muted/60";
+const areaCls = "w-full rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[13px] leading-relaxed outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 placeholder:text-muted/60 resize-y";
+function Field({ label, own, hint, children, className }: { label: string; own?: boolean; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
-      <div className="flex items-start gap-2.5 mb-3">
-        <div className="h-8 w-8 rounded-lg bg-brand/10 text-brand grid place-items-center shrink-0"><Icon size={16} /></div>
-        <div><h3 className="font-semibold text-[14px] leading-tight">{title}</h3>{hint ? <p className="text-[11.5px] text-muted mt-0.5">{hint}</p> : null}</div>
-      </div>
-      {children}
-    </section>
-  );
-}
-
-const inputCls = "w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 placeholder:text-muted/70";
-const areaCls = "w-full rounded-xl border border-line bg-surface px-3 py-2 text-[13px] leading-relaxed outline-none focus:border-brand focus:ring-2 focus:ring-brand/15 placeholder:text-muted/70";
-function Text({ label, value, onChange, placeholder, mono, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; mono?: boolean; hint?: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-[12px] font-medium text-muted">{label}</span>
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={clsx(inputCls, "mt-1", mono && "font-mono")} />
-      {hint ? <span className="block mt-1 text-[11px]">{hint}</span> : null}
+    <label className={clsx("block min-w-0", className)}>
+      <span className="text-[11.5px] text-muted flex items-center gap-1">{label}{own ? <span className="h-1.5 w-1.5 rounded-full bg-warn" title="ตั้งเองในแบรนด์นี้" /> : null}{hint ? <span className="ml-auto">{hint}</span> : null}</span>
+      <div className="mt-1">{children}</div>
     </label>
   );
 }
-
+function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="inline-flex rounded-lg bg-surface2 p-0.5 text-[12px]">
+      {options.map(([v, l]) => <button key={v} type="button" onClick={() => onChange(v)} className={clsx("h-7 px-2.5 rounded-md transition", value === v ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink")}>{l}</button>)}
+    </div>
+  );
+}
 export default function ReceiptTemplatesPage() {
   const toast = useToast();
   const [data, setData] = useState<Data | null>(null);
@@ -114,6 +108,7 @@ export default function ReceiptTemplatesPage() {
   const [uploading, setUploading] = useState(false);
   const [q, setQ] = useState("");
   const [paper, setPaper] = useState<"80" | "58">("80");
+  const [tab, setTab] = useState<"head" | "body" | "foot">("head");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -191,162 +186,162 @@ export default function ReceiptTemplatesPage() {
   const taxBad = !!draft.tax_id && !taxIdValid(draft.tax_id);
   const ph = (k: (typeof COMPANY_KEYS)[number]) => (sel === "default" ? "" : base[k] ? `ค่ากลาง: ${base[k]}` : "");
 
+  const ownCount = (keys: (keyof ReceiptTemplate)[]) => (sel === "default" ? 0 : keys.filter((k) => isOwn(k)).length);
+  const HEAD_KEYS: (keyof ReceiptTemplate)[] = ["show_logo", "logo_url", "logo_size", "company_name", "tax_id", "company_address", "company_phone", "title", "header_lines", ...TOGGLES.filter((t) => t.group === "head").map((t) => t.k)];
+  const BODY_KEYS: (keyof ReceiptTemplate)[] = [...TOGGLES.filter((t) => t.group === "body").map((t) => t.k), "font_scale"];
+  const FOOT_KEYS: (keyof ReceiptTemplate)[] = ["footer_title", "footer_lines", "thank_you", "show_qr", "qr_caption"];
+  const own = (k: keyof ReceiptTemplate) => sel !== "default" && isOwn(k);
+  const TABS: [typeof tab, string, number][] = [["head", "หัวใบเสร็จ", ownCount(HEAD_KEYS)], ["body", "ข้อมูลที่แสดง", ownCount(BODY_KEYS)], ["foot", "ท้ายใบเสร็จ", ownCount(FOOT_KEYS)]];
+  const isCustom = (id: string) => !!data.templates[id] && Object.keys(data.templates[id].config ?? {}).length > 0;
+
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="p-4 sm:p-6 space-y-3">
       {/* หัวหน้า */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold flex items-center gap-2"><ReceiptText size={20} className="text-brand" /> แม่แบบใบเสร็จ</h1>
-          <p className="text-[13px] text-muted mt-0.5">ตั้งหน้าตาใบเสร็จแยกแต่ละแบรนด์ — โลโก้ ข้อมูลที่แสดง เงื่อนไขรับประกัน · ใช้ทั้งใบเสร็จบนจอและสลิปที่พิมพ์</p>
-        </div>
-        <div className="flex gap-2 text-[12px]">
-          <span className="rounded-full bg-surface2 border border-line px-3 py-1">{data.brands.length} แบรนด์</span>
-          <span className="rounded-full bg-brand/10 text-brand px-3 py-1 font-semibold">ตั้งเอง {customCount}</span>
-        </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="text-lg font-bold flex items-center gap-2"><ReceiptText size={18} className="text-brand" /> แม่แบบใบเสร็จ</h1>
+        <span className="text-[12px] text-muted">ตั้งรายแบรนด์ · ใช้ทั้งใบเสร็จบนจอและสลิปที่พิมพ์</span>
+        <span className="ml-auto text-[11.5px] text-muted"><b className="text-ink">{customCount}</b> / {data.brands.length} แบรนด์ตั้งเอง</span>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_360px]">
-        {/* ซ้าย: รายชื่อ */}
-        <aside data-guide="sys-receipt-brands" className="rounded-2xl border border-line bg-surface p-2 lg:sticky lg:top-4 self-start max-h-[calc(100vh-120px)] flex flex-col">
+      <div className="grid gap-3 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[210px_minmax(0,1fr)_330px] items-start">
+        {/* ซ้าย: แบรนด์ */}
+        <aside data-guide="sys-receipt-brands" className="rounded-2xl border border-line bg-surface p-1.5 lg:sticky lg:top-3 max-h-[calc(100vh-110px)] flex flex-col">
           {data.can_default ? (
-            <button onClick={() => pick("default")} className={clsx("flex items-center gap-2.5 rounded-xl p-2 text-left", sel === "default" ? "bg-brand text-brandInk shadow-sm" : "hover:bg-surface2")}>
-              <div className={clsx("h-9 w-9 rounded-xl grid place-items-center shrink-0", sel === "default" ? "bg-white/20" : "bg-brand/10 text-brand")}><Building2 size={17} /></div>
-              <div className="min-w-0"><div className="font-semibold text-[13px]">ค่ากลาง · ข้อมูลบริษัท</div><div className={clsx("text-[11px]", sel === "default" ? "opacity-80" : "text-muted")}>ใช้กับทุกแบรนด์ที่ไม่ได้ตั้งเอง</div></div>
+            <button onClick={() => pick("default")} className={clsx("flex items-center gap-2 rounded-xl px-2 py-1.5 text-left", sel === "default" ? "bg-ink text-surface" : "hover:bg-surface2")}>
+              <span className={clsx("h-7 w-7 rounded-lg grid place-items-center shrink-0", sel === "default" ? "bg-surface/15" : "bg-brand/10 text-brand")}><Building2 size={14} /></span>
+              <span className="min-w-0"><span className="block text-[12.5px] font-semibold leading-tight">ค่ากลาง</span><span className={clsx("block text-[10.5px] leading-tight", sel === "default" ? "opacity-70" : "text-muted")}>ข้อมูลบริษัท · ทุกแบรนด์</span></span>
             </button>
           ) : null}
-          <div className="relative my-2 mx-1">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาแบรนด์" className="w-full h-9 rounded-lg border border-line bg-surface2/60 pl-8 pr-2 text-[13px] outline-none focus:border-brand" />
+          <div className="relative my-1.5">
+            <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหาแบรนด์" className="w-full h-8 rounded-lg bg-surface2/70 pl-7 pr-2 text-[12.5px] outline-none focus:ring-1 focus:ring-brand/40" />
           </div>
-          <div className="overflow-y-auto space-y-0.5 min-h-0">
+          <div className="overflow-y-auto min-h-0 -mr-1 pr-1">
             {brands.map((b) => {
-              const custom = !!data.templates[b.id] && Object.keys(data.templates[b.id].config ?? {}).length > 0;
               const tplLogo = sanitizeReceipt(data.templates[b.id]?.config).logo_url;
               return (
-                <button key={b.id} onClick={() => pick(b.id)} className={clsx("w-full flex items-center gap-2.5 rounded-xl p-2 text-left transition", sel === b.id ? "bg-brand/10 ring-1 ring-brand/40" : "hover:bg-surface2")}>
-                  <BrandLogo b={{ ...b, logo_url: tplLogo || b.logo_url }} />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-[13px] truncate">{b.name}</div>
-                    <div className="text-[11px] text-muted">{data.branch_count[b.id] ?? 0} สาขา</div>
-                  </div>
-                  {custom ? <span className="text-[10px] font-semibold rounded-full bg-brand text-brandInk px-2 py-0.5">ตั้งเอง</span> : <span className="text-[10px] text-muted">ค่ากลาง</span>}
+                <button key={b.id} onClick={() => pick(b.id)} className={clsx("w-full flex items-center gap-2 rounded-lg px-1.5 py-1 text-left transition", sel === b.id ? "bg-brand/10 ring-1 ring-brand/40" : "hover:bg-surface2")}>
+                  <BrandLogo b={{ ...b, logo_url: tplLogo || b.logo_url }} size={26} />
+                  <span className="flex-1 min-w-0 truncate text-[12.5px] font-medium">{b.name}</span>
+                  {isCustom(b.id) ? <span className="h-1.5 w-1.5 rounded-full bg-warn shrink-0" title="ตั้งเอง" /> : null}
+                  <span className="text-[10.5px] text-muted tnum w-4 text-right">{data.branch_count[b.id] ?? 0}</span>
                 </button>
               );
             })}
           </div>
+          <p className="px-1.5 pt-1.5 mt-1 border-t border-line text-[10.5px] text-muted flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-warn" />ตั้งเอง · ตัวเลข = จำนวนสาขา</p>
         </aside>
 
         {/* กลาง: แก้ไข */}
-        <div data-guide="sys-receipt-editor" className="space-y-4 min-w-0">
-          <div className="rounded-2xl border border-line bg-surface p-4 flex flex-wrap items-center gap-3">
-            {sel === "default" ? <div className="h-12 w-12 rounded-2xl bg-brand/10 text-brand grid place-items-center"><Building2 size={22} /></div> : brand ? <BrandLogo b={{ ...brand, logo_url: logo }} size={48} /> : null}
+        <section data-guide="sys-receipt-editor" className="rounded-2xl border border-line bg-surface min-w-0">
+          {/* แถบบน: ชื่อ + บันทึก */}
+          <div className="flex flex-wrap items-center gap-2.5 px-4 py-3 border-b border-line">
+            {sel === "default" ? <span className="h-9 w-9 rounded-xl bg-brand/10 text-brand grid place-items-center"><Building2 size={17} /></span> : brand ? <BrandLogo b={{ ...brand, logo_url: logo }} size={36} /> : null}
             <div className="min-w-0 flex-1">
-              <div className="font-bold text-[16px]">{sel === "default" ? "ค่ากลาง (ทุกแบรนด์)" : brand?.name}</div>
-              <div className="text-[12px] text-muted">
-                {sel === "default" ? "ข้อมูลบริษัทและค่าเริ่มต้น — แบรนด์ที่ตั้งเองจะทับเฉพาะช่องที่ต่าง" : `ใช้กับ ${data.branch_count[sel] ?? 0} สาขา · ช่องที่ไม่ได้แก้จะตามค่ากลาง`}
-                {data.templates[sel]?.updated_at ? ` · แก้ล่าสุด ${new Date(data.templates[sel].updated_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}` : ""}
+              <div className="font-semibold text-[14.5px] leading-tight">{sel === "default" ? "ค่ากลาง (ทุกแบรนด์)" : brand?.name}</div>
+              <div className="text-[11.5px] text-muted truncate">
+                {sel === "default" ? "แบรนด์ที่ไม่ได้ตั้งเองใช้ค่านี้" : `${data.branch_count[sel] ?? 0} สาขา · ช่องที่มีจุดสีส้ม = ตั้งเอง ที่เหลือตามค่ากลาง`}
+                {data.templates[sel]?.updated_at ? ` · แก้ ${new Date(data.templates[sel].updated_at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}
               </div>
             </div>
-            {sel !== "default" && data.templates[sel] ? <button onClick={resetToBase} disabled={saving} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 hover:bg-surface2"><RotateCcw size={14} /> กลับไปใช้ค่ากลาง</button> : null}
+            {sel !== "default" && isCustom(sel) ? <button onClick={resetToBase} disabled={saving} title="กลับไปใช้ค่ากลางทั้งหมด" className="h-8 px-2.5 rounded-lg text-[12px] text-muted inline-flex items-center gap-1 hover:bg-surface2 hover:text-ink"><RotateCcw size={13} /> ใช้ค่ากลาง</button> : null}
+            {dirty ? <button onClick={() => setDraft(saved)} className="h-8 px-2.5 rounded-lg text-[12px] text-muted hover:bg-surface2 hover:text-ink">ยกเลิก</button> : null}
+            <button onClick={save} disabled={!dirty || saving || taxBad}
+              className={clsx("h-8 px-3.5 rounded-lg text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition", dirty ? "bg-brand text-brandInk shadow-sm" : "bg-surface2 text-muted")}>
+              {saving ? <Loader2 size={13} className="animate-spin" /> : dirty ? <Save size={13} /> : <CheckCircle2 size={13} />}{dirty ? "บันทึก" : "บันทึกแล้ว"}
+            </button>
           </div>
 
-          <Section icon={Building2} title="โลโก้และหัวใบเสร็จ" hint={sel === "default" ? undefined : "ช่องบริษัทเว้นว่าง = ใช้ค่ากลาง (เช่น แบรนด์ที่ออกใบเสร็จในนามบริษัทอื่นค่อยกรอก)"}>
-            <div className="flex flex-wrap items-center gap-4 rounded-xl bg-surface2/60 border border-line p-3 mb-3">
-              <div className="h-20 w-36 rounded-xl bg-white border border-line grid place-items-center overflow-hidden">
-                {logo && draft.show_logo ? <img src={logo} alt="" className="max-h-16 max-w-[120px] object-contain" /> : <ImageOff size={22} className="text-neutral-300" />}
-              </div>
-              <div className="space-y-2 min-w-0 flex-1">
-                <div className="flex flex-wrap gap-2">
-                  <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
-                  <button onClick={() => fileRef.current?.click()} disabled={uploading} className="h-9 px-3 rounded-xl bg-brand text-brandInk text-[12.5px] font-semibold inline-flex items-center gap-1.5">
-                    {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} อัปโหลดโลโก้
-                  </button>
-                  {draft.logo_url ? <button onClick={() => set("logo_url", null)} className="h-9 px-3 rounded-xl border border-line text-[12.5px] hover:bg-surface2">{sel === "default" ? "ลบโลโก้" : "ใช้โลโก้แบรนด์เดิม"}</button> : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                  <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={draft.show_logo} onChange={(e) => set("show_logo", e.target.checked)} className="accent-[var(--c-brand,#7950D8)]" /> แสดงโลโก้</label>
-                  <span className="text-muted">ขนาด</span>
-                  {(["s", "m", "l"] as const).map((s) => (
-                    <button key={s} onClick={() => set("logo_size", s)} className={clsx("h-7 px-2.5 rounded-lg border text-[12px]", draft.logo_size === s ? "border-brand bg-brand/10 text-brand font-semibold" : "border-line")}>{{ s: "เล็ก", m: "กลาง", l: "ใหญ่" }[s]}</button>
-                  ))}
-                </div>
-                <p className="text-[11px] text-muted">PNG พื้นใส/ขาว ไม่เกิน 1MB · สลิปเครื่องพิมพ์ความร้อนพิมพ์เป็นขาวดำ</p>
-              </div>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Text label="ชื่อบริษัท / ผู้ขาย" value={draft.company_name} onChange={(v) => set("company_name", v)} placeholder={ph("company_name")} />
-              <Text label="เลขประจำตัวผู้เสียภาษี" value={draft.tax_id} onChange={(v) => set("tax_id", v.replace(/\D/g, "").slice(0, 13))} placeholder={ph("tax_id") || "13 หลัก"} mono
-                hint={taxBad ? <span className="text-danger inline-flex items-center gap-1"><AlertTriangle size={12} /> เลขไม่ถูกต้อง (ตรวจหลักสุดท้าย)</span> : draft.tax_id ? <span className="text-ok inline-flex items-center gap-1"><CheckCircle2 size={12} /> รูปแบบถูกต้อง</span> : null} />
-              <Text label="ที่อยู่" value={draft.company_address} onChange={(v) => set("company_address", v)} placeholder={ph("company_address")} />
-              <Text label="โทรศัพท์" value={draft.company_phone} onChange={(v) => set("company_phone", v)} placeholder={ph("company_phone")} />
-              <Text label="ชื่อเอกสาร" value={draft.title} onChange={(v) => set("title", v)} placeholder="ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ" />
-              <label className="block">
-                <span className="text-[12px] font-medium text-muted">ข้อความใต้หัว (บรรทัดละ 1 ข้อความ)</span>
-                <textarea rows={2} value={draft.header_lines.join("\n")} onChange={(e) => set("header_lines", e.target.value.split("\n").slice(0, 12))} placeholder={"LINE: @dreamethailand\nwww.dreame.co.th"} className={clsx(areaCls, "mt-1")} />
-              </label>
-            </div>
-            <div className="mt-3 grid sm:grid-cols-3 gap-2">
-              {TOGGLES.filter((t) => t.group === "head").map((t) => <Toggle key={t.k} label={t.label} on={draft[t.k] as boolean} onChange={(v) => set(t.k, v as never)} inherited={sel === "default" ? undefined : !isOwn(t.k)} />)}
-            </div>
-          </Section>
+          {/* แท็บ */}
+          <div className="flex gap-1 px-3 border-b border-line">
+            {TABS.map(([v, l, n]) => (
+              <button key={v} onClick={() => setTab(v)} className={clsx("relative h-10 px-3 text-[13px] transition", tab === v ? "text-ink font-semibold" : "text-muted hover:text-ink")}>
+                {l}{n ? <span className="ml-1.5 text-[10px] rounded-full bg-warn/15 text-warn px-1.5 py-0.5 font-semibold tnum">{n}</span> : null}
+                {tab === v ? <span className="absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-brand" /> : null}
+              </button>
+            ))}
+          </div>
 
-          <Section icon={LayoutList} title="ข้อมูลที่แสดงในใบเสร็จ" hint="เลือกสิ่งที่จะพิมพ์ — ตัวอย่างทางขวาเปลี่ยนทันที">
-            <div className="grid sm:grid-cols-2 gap-2">
-              {TOGGLES.filter((t) => t.group === "body").map((t) => <Toggle key={t.k} label={t.label} on={draft[t.k] as boolean} onChange={(v) => set(t.k, v as never)} inherited={sel === "default" ? undefined : !isOwn(t.k)} />)}
-            </div>
-            <div className="mt-3 flex items-center gap-2 text-[12px]">
-              <span className="text-muted">ขนาดตัวอักษรบนจอ</span>
-              {(["s", "m"] as const).map((s) => (
-                <button key={s} onClick={() => set("font_scale", s)} className={clsx("h-7 px-2.5 rounded-lg border", draft.font_scale === s ? "border-brand bg-brand/10 text-brand font-semibold" : "border-line")}>{s === "s" ? "เล็ก" : "ปกติ"}</button>
-              ))}
-            </div>
-          </Section>
+          <div className="p-4 space-y-4">
+            {tab === "head" ? (<>
+              {/* โลโก้: แถวเดียว */}
+              <div className="flex flex-wrap items-center gap-3">
+                <button type="button" onClick={() => fileRef.current?.click()} title="อัปโหลดโลโก้" className="group relative h-14 w-28 rounded-xl border border-dashed border-line bg-white grid place-items-center overflow-hidden hover:border-brand">
+                  {logo && draft.show_logo ? <img src={logo} alt="" className="max-h-11 max-w-[96px] object-contain" /> : <ImageOff size={18} className="text-neutral-300" />}
+                  <span className="absolute inset-0 bg-black/45 text-white text-[11px] font-medium grid place-items-center opacity-0 group-hover:opacity-100 transition">{uploading ? <Loader2 size={14} className="animate-spin" /> : <span className="inline-flex items-center gap-1"><Upload size={12} />เปลี่ยน</span>}</span>
+                </button>
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Pill on={draft.show_logo} onChange={(v) => set("show_logo", v)} label="แสดงโลโก้" own={own("show_logo")} />
+                    <Seg value={draft.logo_size} onChange={(v) => set("logo_size", v)} options={[["s", "เล็ก"], ["m", "กลาง"], ["l", "ใหญ่"]]} />
+                    {draft.logo_url ? <button onClick={() => set("logo_url", null)} className="text-[11.5px] text-muted underline-offset-2 hover:underline">{sel === "default" ? "ลบโลโก้" : "ใช้โลโก้แบรนด์เดิม"}</button> : null}
+                  </div>
+                  <p className="text-[10.5px] text-muted">กดกรอบเพื่ออัปโหลด · PNG พื้นใส ≤ 1MB</p>
+                </div>
+              </div>
 
-          <Section icon={PanelBottom} title="ท้ายใบเสร็จ" hint="เงื่อนไขการรับประกัน ข้อความขอบคุณ และ QR ใบเสร็จออนไลน์">
-            <div className="flex flex-wrap gap-2 mb-3">
-              <button onClick={() => setDraft((d) => ({ ...d, ...WARRANTY_PRESET }))} className="h-8 px-3 rounded-lg border border-brand/40 text-brand bg-brand/5 text-[12px] font-semibold inline-flex items-center gap-1.5"><Sparkles size={13} /> ใส่เงื่อนไขรับประกันมาตรฐาน</button>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <Text label="หัวข้อเงื่อนไข" value={draft.footer_title} onChange={(v) => set("footer_title", v)} placeholder="เงื่อนไขการรับประกันสินค้า" />
-              <Text label="ข้อความขอบคุณ" value={draft.thank_you} onChange={(v) => set("thank_you", v)} placeholder="ขอบคุณที่ใช้บริการ Thank You :)" />
-              <label className="block sm:col-span-2">
-                <span className="text-[12px] font-medium text-muted">เงื่อนไข / หมายเหตุ (บรรทัดละ 1 ข้อ · สูงสุด 12 บรรทัด)</span>
-                <textarea rows={5} value={draft.footer_lines.join("\n")} onChange={(e) => set("footer_lines", e.target.value.split("\n").slice(0, 12))} className={clsx(areaCls, "mt-1")} />
-              </label>
-              <Toggle label="QR ดูใบเสร็จออนไลน์ / ขอใบกำกับเต็มรูป" on={draft.show_qr} onChange={(v) => set("show_qr", v)} inherited={sel === "default" ? undefined : !isOwn("show_qr")} />
-              <Text label="ข้อความใต้ QR" value={draft.qr_caption} onChange={(v) => set("qr_caption", v)} />
-            </div>
-          </Section>
-        </div>
+              <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2">
+                <Field label="ชื่อบริษัท / ผู้ขาย" own={own("company_name")}><input value={draft.company_name} onChange={(e) => set("company_name", e.target.value)} placeholder={ph("company_name")} className={inputCls} /></Field>
+                <Field label="เลขผู้เสียภาษี" own={own("tax_id")} hint={taxBad ? <span className="text-danger inline-flex items-center gap-0.5"><AlertTriangle size={11} />ไม่ถูกต้อง</span> : draft.tax_id ? <span className="text-ok inline-flex items-center gap-0.5"><CheckCircle2 size={11} />ถูกต้อง</span> : null}>
+                  <input value={draft.tax_id} onChange={(e) => set("tax_id", e.target.value.replace(/\D/g, "").slice(0, 13))} placeholder={ph("tax_id") || "13 หลัก"} className={clsx(inputCls, "font-mono tracking-wide", taxBad && "border-danger")} />
+                </Field>
+                <Field label="ที่อยู่" own={own("company_address")}><input value={draft.company_address} onChange={(e) => set("company_address", e.target.value)} placeholder={ph("company_address")} className={inputCls} /></Field>
+                <Field label="โทรศัพท์" own={own("company_phone")}><input value={draft.company_phone} onChange={(e) => set("company_phone", e.target.value)} placeholder={ph("company_phone")} className={inputCls} /></Field>
+                <Field label="ชื่อเอกสาร" own={own("title")}><input value={draft.title} onChange={(e) => set("title", e.target.value)} placeholder="ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ" className={inputCls} /></Field>
+                <Field label="ข้อความใต้หัว (บรรทัดละ 1)" own={own("header_lines")}><textarea rows={1} value={draft.header_lines.join("\n")} onChange={(e) => set("header_lines", e.target.value.split("\n").slice(0, 12))} placeholder="LINE: @dreamethailand" className={clsx(areaCls, "min-h-9")} /></Field>
+              </div>
+
+              <div>
+                <p className="text-[11.5px] text-muted mb-1.5">ข้อมูลสาขาบนหัว</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {TOGGLES.filter((t) => t.group === "head").map((t) => <Pill key={t.k} label={t.label} on={draft[t.k] as boolean} onChange={(v) => set(t.k, v as never)} own={own(t.k)} />)}
+                </div>
+              </div>
+            </>) : null}
+
+            {tab === "body" ? (<>
+              <div>
+                <p className="text-[11.5px] text-muted mb-1.5">เลือกสิ่งที่จะพิมพ์ — ตัวอย่างด้านขวาเปลี่ยนทันที</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {TOGGLES.filter((t) => t.group === "body").map((t) => <Pill key={t.k} label={t.label} on={draft[t.k] as boolean} onChange={(v) => set(t.k, v as never)} own={own(t.k)} />)}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 text-[12px]">
+                <span className="text-muted">ขนาดตัวอักษรบนจอ</span>
+                <Seg value={draft.font_scale} onChange={(v) => set("font_scale", v)} options={[["s", "เล็ก"], ["m", "ปกติ"]]} />
+              </div>
+            </>) : null}
+
+            {tab === "foot" ? (<>
+              <div className="grid gap-x-3 gap-y-2.5 sm:grid-cols-2">
+                <Field label="หัวข้อเงื่อนไข" own={own("footer_title")}><input value={draft.footer_title} onChange={(e) => set("footer_title", e.target.value)} placeholder="เงื่อนไขการรับประกันสินค้า" className={inputCls} /></Field>
+                <Field label="ข้อความขอบคุณ" own={own("thank_you")}><input value={draft.thank_you} onChange={(e) => set("thank_you", e.target.value)} placeholder="ขอบคุณที่ใช้บริการ" className={inputCls} /></Field>
+                <Field label={`เงื่อนไข / หมายเหตุ (บรรทัดละ 1 ข้อ · ${draft.footer_lines.length}/12)`} own={own("footer_lines")} className="sm:col-span-2"
+                  hint={<button type="button" onClick={(e) => { e.preventDefault(); setDraft((d) => ({ ...d, ...WARRANTY_PRESET })); }} className="text-brand font-medium inline-flex items-center gap-0.5 hover:underline"><Sparkles size={11} />ใส่เงื่อนไขรับประกันมาตรฐาน</button>}>
+                  <textarea rows={4} value={draft.footer_lines.join("\n")} onChange={(e) => set("footer_lines", e.target.value.split("\n").slice(0, 12))} className={areaCls} />
+                </Field>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <Pill on={draft.show_qr} onChange={(v) => set("show_qr", v)} label="QR ใบเสร็จออนไลน์" own={own("show_qr")} />
+                {draft.show_qr ? <Field label="ข้อความใต้ QR" own={own("qr_caption")} className="flex-1 min-w-[220px]"><input value={draft.qr_caption} onChange={(e) => set("qr_caption", e.target.value)} className={inputCls} /></Field> : null}
+              </div>
+            </>) : null}
+          </div>
+        </section>
 
         {/* ขวา: ตัวอย่าง */}
-        <div data-guide="sys-receipt-preview" className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-4 self-start space-y-3">
-          <div className="rounded-2xl border border-line bg-surface p-3">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span className="text-[13px] font-semibold inline-flex items-center gap-1.5"><Eye size={15} className="text-brand" /> ตัวอย่างใบเสร็จ</span>
-              <div className="inline-flex rounded-lg bg-surface2 border border-line p-0.5 text-[12px]">
-                {(["80", "58"] as const).map((p) => <button key={p} onClick={() => setPaper(p)} className={clsx("h-7 px-2.5 rounded-md", paper === p ? "bg-surface shadow-sm font-semibold" : "text-muted")}>{p} มม.</button>)}
-              </div>
-            </div>
-            <div className="rounded-xl bg-[repeating-linear-gradient(45deg,var(--c-surface2,#f3f1f8),var(--c-surface2,#f3f1f8)_10px,transparent_10px,transparent_20px)] p-3 max-h-[calc(100vh-220px)] overflow-y-auto">
-              <div style={{ maxWidth: paper === "80" ? 320 : 240 }} className="mx-auto">
-                <ReceiptPaper tpl={draft} logoUrl={logo} order={SAMPLE} branch={SAMPLE_BRANCH} cashier="น้องมิ้นท์" salesperson="พี่ต้น" points={249} qrValue="https://pos.shd-technology.co.th/r/sample" />
-              </div>
-            </div>
-            <p className="text-[11px] text-muted mt-2">ข้อมูลตัวอย่าง · สลิปจริงพิมพ์ตามแม่แบบเดียวกัน (โลโก้บนสลิปความร้อนแสดงเฉพาะบนจอ/PDF)</p>
+        <aside data-guide="sys-receipt-preview" className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-3 rounded-2xl border border-line bg-surface2/60 p-2.5">
+          <div className="flex items-center justify-between gap-2 px-1 pb-2">
+            <span className="text-[12.5px] font-semibold inline-flex items-center gap-1.5"><Eye size={14} className="text-brand" />ตัวอย่าง{dirty ? <span className="text-[10.5px] font-normal text-warn">· ยังไม่บันทึก</span> : null}</span>
+            <Seg value={paper} onChange={setPaper} options={[["80", "80 มม."], ["58", "58 มม."]]} />
           </div>
-        </div>
-      </div>
-
-      {/* แถบบันทึก */}
-      <div className={clsx("sticky bottom-3 z-20 transition", dirty ? "opacity-100 translate-y-0" : "opacity-0 pointer-events-none translate-y-2")}>
-        <div className="mx-auto max-w-xl rounded-2xl glass shadow-pop border border-line px-4 py-2.5 flex items-center gap-3">
-          <span className="text-[13px] flex-1">มีการแก้ที่ยังไม่บันทึก · <b>{sel === "default" ? "ค่ากลาง" : brand?.name}</b></span>
-          <button onClick={() => setDraft(saved)} className="h-9 px-3 rounded-xl border border-line text-[12.5px] hover:bg-surface2">ยกเลิก</button>
-          <button onClick={save} disabled={saving || taxBad} className="h-9 px-4 rounded-xl bg-brand text-brandInk text-[13px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50">
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} บันทึก
-          </button>
-        </div>
+          <div className="rounded-xl bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.06)_1px,transparent_0)] [background-size:12px_12px] p-3 max-h-[calc(100vh-170px)] overflow-y-auto">
+            <div style={{ maxWidth: paper === "80" ? 300 : 230 }} className="mx-auto transition-all drop-shadow-md">
+              <ReceiptPaper tpl={draft} logoUrl={logo} order={SAMPLE} branch={SAMPLE_BRANCH} cashier="น้องมิ้นท์" salesperson="พี่ต้น" points={249} qrValue="https://pos.shd-technology.co.th/r/sample" />
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
   );
