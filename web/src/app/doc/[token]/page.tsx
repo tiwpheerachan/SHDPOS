@@ -88,13 +88,16 @@ export default function DocPage() {
           {/* หัวเอกสาร */}
           <header className="flex items-start gap-5 pb-4 border-b-2 border-gray-900">
             {doc.brand?.logo_url ? <img src={doc.brand.logo_url} alt="" crossOrigin="anonymous" className={`shrink-0 object-contain ${doc.brand.logo_size === "l" ? "h-[72px] max-w-[160px]" : doc.brand.logo_size === "s" ? "h-[40px] max-w-[110px]" : "h-[56px] max-w-[140px]"}`} /> : null}
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 flex items-start gap-3">
+              {doc.brand?.company_logo_url && doc.brand.company_logo_url !== doc.brand.logo_url ? <img src={doc.brand.company_logo_url} alt="" crossOrigin="anonymous" className="h-[46px] max-w-[120px] object-contain shrink-0 mt-0.5" /> : null}
+              <div className="min-w-0">
               <p className="text-[15px] font-bold">{doc.seller.name}</p>
               {doc.seller.name_en ? <p className="text-gray-600">{doc.seller.name_en}</p> : null}
               {doc.seller.address ? <p className="text-gray-600">{doc.seller.address}</p> : null}
               <p className="text-gray-600">{[doc.seller.tax_id ? `${L("เลขประจำตัวผู้เสียภาษี", "Tax ID", "税号")} ${doc.seller.tax_id}` : null, doc.seller.branch_label].filter(Boolean).join(" · ")}</p>
               {doc.seller.phone ? <p className="text-gray-600">{L("โทร", "Tel", "电话")} {doc.seller.phone}</p> : null}
               {(doc.brand?.header_lines ?? []).map((l, i) => <p key={i} className="text-gray-600">{l}</p>)}
+              </div>
             </div>
             <div className="text-right shrink-0">
               <p className="text-[18px] font-bold leading-tight">{doc.title}</p>

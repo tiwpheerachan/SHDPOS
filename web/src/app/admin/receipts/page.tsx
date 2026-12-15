@@ -136,12 +136,14 @@ export default function ReceiptTemplatesPage() {
 
   const set = <K extends keyof ReceiptTemplate>(k: K, v: ReceiptTemplate[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const isOwn = (k: keyof ReceiptTemplate) => sel === "default" || !same(draft[k], base[k]);
-  const logo = draft.logo_url || (sel === "default" ? null : brand?.logo_url) || null;
+  const companyLogo = companyByKey(draft.company_key)?.logo ?? null;
+  // ลำดับเดียวกับเซิร์ฟเวอร์: แบรนด์อัปโหลดเอง → โลโก้แบรนด์ → โลโก้ค่ากลาง → โลโก้บริษัท
+  const logo = sel === "default" ? draft.logo_url || companyLogo : (isOwn("logo_url") ? draft.logo_url : null) || brand?.logo_url || base.logo_url || companyLogo;
 
   function applyCompany(c: Company) {
     setDraft((d) => ({
       ...d, company_key: c.key, company_name: c.name_th, company_name_en: c.name_en, tax_id: c.tax_id, company_address: c.address, company_phone: c.phone,
-      ...(sel === "default" || !brand?.logo_url ? { logo_url: c.logo, show_logo: true } : {}),
+      // โลโก้บริษัทมาจาก company_key เอง (ไม่เขียนทับช่องโลโก้ → แบรนด์คงโลโก้แบรนด์)
     }));
   }
   function pick(id: string) {

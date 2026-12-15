@@ -4,8 +4,10 @@
 // =====================================================================
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { mergeReceipt, sanitizeReceipt, type ReceiptTemplate } from "@/lib/receipt-template";
+import { companyByKey } from "@/lib/companies";
 
-export type BranchReceiptServer = { template: ReceiptTemplate; logo_url: string | null; brand: { id: string; name: string } | null };
+/** logo_url = โลโก้หัวใบเสร็จ (แบรนด์) · company_logo_url = โลโก้บริษัทผู้ออกเอกสาร (ใช้ในใบเสร็จ/ใบกำกับออนไลน์) */
+export type BranchReceiptServer = { template: ReceiptTemplate; logo_url: string | null; company_logo_url: string | null; brand: { id: string; name: string } | null };
 
 /** ข้อมูลบริษัทจาก env (ใช้เมื่อแม่แบบกลางยังไม่ได้กรอก) */
 function envCompany(): Partial<ReceiptTemplate> {
@@ -32,6 +34,8 @@ export async function resolveBranchReceipt(branchId: string | null | undefined):
   const merged = { ...env, ...Object.fromEntries(Object.entries(base).filter(([k, v]) => !(typeof v === "string" && v === "" && k in env))) };
   const template = mergeReceipt(merged, own);
   const b = brand.data as { id: string; name: string; logo_url?: string | null } | null;
-  const logo = template.logo_url || b?.logo_url || null;
-  return { template, logo_url: template.show_logo ? logo : null, brand: b ? { id: b.id, name: b.name } : null };
+  const companyLogo = companyByKey(template.company_key)?.logo ?? null;
+  // หัวใบเสร็จ: โลโก้ที่แบรนด์อัปโหลดเอง → โลโก้แบรนด์ในระบบ → (ไม่มีแบรนด์) โลโก้ของค่ากลาง → โลโก้บริษัท
+  const logo = (brandId ? own?.logo_url || b?.logo_url : null) || base.logo_url || companyLogo;
+  return { template, logo_url: template.show_logo ? logo : null, company_logo_url: companyLogo, brand: b ? { id: b.id, name: b.name } : null };
 }
