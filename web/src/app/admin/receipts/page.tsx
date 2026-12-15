@@ -7,13 +7,13 @@
 //   ใบเสร็จบนจอหน้าร้าน + สลิปเครื่องพิมพ์ ใช้แม่แบบเดียวกัน
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle, CheckCircle2, Search, ImageOff, Sparkles, Eye, Check, ChevronDown, Palette, FileText, Receipt as ReceiptIcon } from "lucide-react";
+import { ReceiptText, Building2, Upload, RotateCcw, Save, Loader2, AlertTriangle, CheckCircle2, Search, ImageOff, Sparkles, Eye, Check, ChevronDown, Palette, FileText, Receipt as ReceiptIcon, Plus, Trash2, PenLine, MousePointerClick } from "lucide-react";
 import clsx from "clsx";
 import { useToast } from "@/components/toast-host";
 import { ReceiptPaper, type PaperOrder } from "@/components/receipt-paper";
 import { COMPANIES, companyByKey, type Company } from "@/lib/companies";
-import { DEFAULT_RECEIPT, DEFAULT_DESIGN, mergeReceipt, sanitizeReceipt, taxIdValid, bahtText, type ReceiptTemplate, type ReceiptDesign } from "@/lib/receipt-template";
-import { DocSheet } from "@/components/doc-sheet";
+import { DEFAULT_RECEIPT, DEFAULT_DESIGN, DOC_LABELS, mergeReceipt, sanitizeReceipt, taxIdValid, bahtText, type ReceiptTemplate, type ReceiptDesign, type DocLabelKey } from "@/lib/receipt-template";
+import { DocSheet, type DocEdit } from "@/components/doc-sheet";
 import type { DocPayload } from "@/lib/doc-types";
 
 type BrandRow = { id: string; code: string; name: string; name_th?: string | null; logo_url?: string | null; color?: string | null };
@@ -109,7 +109,7 @@ function Row2({ label, own, children }: { label: string; own?: boolean; children
 const ACCENTS = ["#111827", "#7950d8", "#1e40af", "#0f766e", "#b45309", "#b91c1c", "#9d174d"];
 
 /** ย่อกระดาษ A4 (794px) ให้พอดีความกว้างกล่องตัวอย่าง */
-function A4Preview({ doc }: { doc: DocPayload }) {
+function A4Preview({ doc, edit }: { doc: DocPayload; edit?: DocEdit }) {
   const box = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.45), [h, setH] = useState(1123);
   useEffect(() => {
@@ -120,7 +120,7 @@ function A4Preview({ doc }: { doc: DocPayload }) {
   }, []);
   return (
     <div ref={box} className="w-full overflow-hidden" style={{ height: h * k }}>
-      <div ref={inner} style={{ width: 794, transform: `scale(${k})`, transformOrigin: "top left" }}><DocSheet doc={doc} url="https://pos.shd-technology.co.th/doc/sample" /></div>
+      <div ref={inner} style={{ width: 794, transform: `scale(${k})`, transformOrigin: "top left" }}><DocSheet doc={doc} edit={edit} url="https://pos.shd-technology.co.th/doc/sample" /></div>
     </div>
   );
 }
@@ -193,6 +193,7 @@ export default function ReceiptTemplatesPage() {
       config = {};
       for (const k of Object.keys(draft) as (keyof ReceiptTemplate)[]) {
         if (k === "design") { const dd = Object.fromEntries((Object.keys(draft.design) as (keyof ReceiptDesign)[]).filter((x) => draft.design[x] !== base.design[x]).map((x) => [x, draft.design[x]])); if (Object.keys(dd).length) (config as Record<string, unknown>).design = dd; continue; }
+        if (k === "doc_labels") { const ll = Object.fromEntries((Object.keys(DOC_LABELS) as DocLabelKey[]).filter((x) => (draft.doc_labels[x] ?? "") !== (base.doc_labels[x] ?? "")).map((x) => [x, draft.doc_labels[x] ?? ""])); if (Object.keys(ll).length) (config as Record<string, unknown>).doc_labels = ll; continue; }
         if (!same(draft[k], base[k])) (config as Record<string, unknown>)[k] = draft[k];
       }
     }
@@ -243,7 +244,15 @@ export default function ReceiptTemplatesPage() {
   const BODY_KEYS: (keyof ReceiptTemplate)[] = [...TOGGLES.filter((t) => t.group === "body").map((t) => t.k), "font_scale"];
   const FOOT_KEYS: (keyof ReceiptTemplate)[] = ["footer_title", "footer_lines", "thank_you", "show_qr", "qr_caption"];
   const dOwn = (k: keyof ReceiptDesign) => sel !== "default" && draft.design[k] !== base.design[k];
-  const designOwnCount = sel === "default" ? 0 : (Object.keys(draft.design) as (keyof ReceiptDesign)[]).filter(dOwn).length;
+  const designOwnCount = sel === "default" ? 0 : (Object.keys(draft.design) as (keyof ReceiptDesign)[]).filter(dOwn).length
+    + (Object.keys(DOC_LABELS) as DocLabelKey[]).filter((x) => (draft.doc_labels[x] ?? "") !== (base.doc_labels[x] ?? "")).length
+    + (["show_signatures", "doc_signatures", "doc_remarks"] as const).filter((x) => !same(draft[x], base[x])).length;
+  const setLabel = (k: DocLabelKey, v: string) => setDraft((d) => { const l = { ...d.doc_labels }; const clean = v.replace(/\s+/g, " ").trim(); if (!clean || clean === DOC_LABELS[k]) delete l[k]; else l[k] = clean; return { ...d, doc_labels: l }; });
+  const docEdit: DocEdit = {
+    label: setLabel,
+    signature: (i, v) => setDraft((d) => ({ ...d, doc_signatures: d.doc_signatures.map((x, j) => (j === i ? { ...x, label: v.replace(/\s+/g, " ").trim() || x.label } : x)) })),
+    remarks: (v) => setDraft((d) => ({ ...d, doc_remarks: v.slice(0, 500) })),
+  };
   // ปรับค่าการจัดหน้า → สลับตัวอย่างไปแบบที่กำลังแก้ (doc_* = A4 · slip_* = สลิป)
   const setD = <K extends keyof ReceiptDesign>(k: K, v: ReceiptDesign[K]) => { setDraft((d) => ({ ...d, design: { ...d.design, [k]: v } })); if (String(k).startsWith("doc_")) setPaper("a4"); else if (paper === "a4") setPaper("80"); };
   const own = (k: keyof ReceiptTemplate) => sel !== "default" && isOwn(k);
@@ -267,7 +276,8 @@ export default function ReceiptTemplatesPage() {
       ...(draft.show_vat_breakdown ? [{ label: "มูลค่าก่อน VAT", value: num(SAMPLE.grand_total - SAMPLE.vat_amount) }, { label: "ภาษีมูลค่าเพิ่ม 7%", value: num(SAMPLE.vat_amount) }] : [])],
     payments: [{ label: draft.show_payment_detail ? "บัตรเครดิต ••4821 · อนุมัติ 093117" : "บัตรเครดิต", value: num(SAMPLE.grand_total) }],
     notes: ["ต้องการใบกำกับภาษีเต็มรูป กดปุ่ม “ขอใบกำกับภาษีเต็มรูป” ด้านบน หรือติดต่อสาขาพร้อมบิลนี้", ...(draft.show_vat_breakdown ? [] : ["ราคารวมภาษีมูลค่าเพิ่มแล้ว"])],
-    brand: { logo_url: logo, company_logo_url: companyLogo, header_lines: draft.header_lines, footer_title: draft.footer_title || null, footer_lines: draft.footer_lines, thank_you: draft.thank_you || null, design: draft.design },
+    brand: { logo_url: logo, company_logo_url: companyLogo, header_lines: draft.header_lines, footer_title: draft.footer_title || null, footer_lines: draft.footer_lines, thank_you: draft.thank_you || null, design: draft.design,
+      labels: draft.doc_labels, signatures: draft.show_signatures ? draft.doc_signatures : null, remarks: draft.doc_remarks || null },
   };
   const isCustom = (id: string) => !!data.templates[id] && Object.keys(data.templates[id].config ?? {}).length > 0;
 
@@ -451,6 +461,54 @@ export default function ReceiptTemplatesPage() {
                   </div>
                 </Row2>
               </section>
+              <section className="space-y-2.5 pt-3 border-t border-line">
+                <h4 className="text-[12.5px] font-semibold flex items-center gap-1.5"><PenLine size={14} className="text-brand" />รูปแบบเอกสาร · ช่องเซ็น · ข้อความ</h4>
+                <Row2 label="รูปแบบ A4" own={dOwn("doc_style")}><Seg value={draft.design.doc_style} onChange={(v) => setD("doc_style", v)} options={[["formal", "ทางการ (สองภาษา)"], ["modern", "ทันสมัย"]]} /></Row2>
+                {draft.design.doc_style === "formal" ? <>
+                  <Slider label="ความสูงตารางสินค้า" value={draft.design.doc_table_h} min={0} max={600} step={10} unit="px" onChange={(v) => setD("doc_table_h", v)} own={dOwn("doc_table_h")} />
+                  <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[12px] text-amber-900">
+                    <MousePointerClick size={14} className="mt-0.5 shrink-0" />
+                    <span>คลิกข้อความบนตัวอย่าง A4 เพื่อพิมพ์แก้ได้ทันที — หัวเรื่อง · ป้ายทุกช่อง · หัวคอลัมน์ · หมายเหตุ · ชื่อผู้เซ็น (รูปแบบ “ไทย / English”)</span>
+                  </div>
+                </> : null}
+                <Row2 label="ช่องเซ็นท้ายเอกสาร" own={sel !== "default" && !same(draft.show_signatures, base.show_signatures)}>
+                  <Pill on={draft.show_signatures} onChange={(v) => { set("show_signatures", v); setPaper("a4"); }} label={draft.show_signatures ? `มี ${draft.doc_signatures.length} ช่อง` : "ไม่มีช่องเซ็น"} />
+                </Row2>
+                {draft.show_signatures ? (
+                  <div className="space-y-1.5 pl-[142px] max-sm:pl-0">
+                    {draft.doc_signatures.map((g, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <span className="h-6 w-6 rounded-md bg-surface2 grid place-items-center text-[11px] font-semibold text-muted shrink-0">{i + 1}</span>
+                        <input value={g.label} onChange={(e) => setDraft((d) => ({ ...d, doc_signatures: d.doc_signatures.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) }))} onFocus={() => setPaper("a4")}
+                          placeholder="เช่น ผู้รับเงิน / Received by" className={clsx(inputCls, "h-8")} />
+                        <label className="flex items-center gap-1 text-[11.5px] text-muted whitespace-nowrap"><input type="checkbox" checked={g.date} onChange={(e) => setDraft((d) => ({ ...d, doc_signatures: d.doc_signatures.map((x, j) => (j === i ? { ...x, date: e.target.checked } : x)) }))} />วันที่</label>
+                        <button type="button" onClick={() => setDraft((d) => ({ ...d, doc_signatures: d.doc_signatures.filter((_, j) => j !== i) }))} title="ลบช่องนี้" className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-danger hover:bg-danger/10"><Trash2 size={14} /></button>
+                      </div>
+                    ))}
+                    <div className="flex flex-wrap gap-1.5">
+                      {draft.doc_signatures.length < 4 ? <button type="button" onClick={() => { setDraft((d) => ({ ...d, doc_signatures: [...d.doc_signatures, { label: "ผู้รับสินค้า / Received goods by", date: true }] })); setPaper("a4"); }} className="h-7 px-2.5 rounded-lg border border-dashed border-line text-[12px] inline-flex items-center gap-1 hover:border-brand hover:text-brand"><Plus size={12} />เพิ่มผู้เซ็น</button> : null}
+                      {["ผู้ขาย / Seller", "ผู้ซื้อ / Buyer", "ผู้ตรวจสอบ / Checked by", "ผู้มีอำนาจลงนาม / Authorized signature"].filter((x) => !draft.doc_signatures.some((g) => g.label === x)).slice(0, 4 - draft.doc_signatures.length).map((x) => (
+                        <button key={x} type="button" onClick={() => { setDraft((d) => ({ ...d, doc_signatures: [...d.doc_signatures, { label: x, date: true }].slice(0, 4) })); setPaper("a4"); }} className="h-7 px-2.5 rounded-lg bg-surface2 text-[11.5px] text-muted hover:text-ink">+ {x.split(" / ")[0]}</button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <Field label="หมายเหตุประจำเอกสาร (แสดงในช่องหมายเหตุ)" own={sel !== "default" && !same(draft.doc_remarks, base.doc_remarks)}>
+                  <textarea rows={2} value={draft.doc_remarks} onChange={(e) => set("doc_remarks", e.target.value.slice(0, 500))} onFocus={() => setPaper("a4")} placeholder="เช่น สินค้ารับประกันตามเงื่อนไขผู้ผลิต" className={areaCls} />
+                </Field>
+                <details className="group rounded-xl border border-line">
+                  <summary className="cursor-pointer list-none px-3 py-2 text-[12px] font-medium flex items-center gap-1.5"><ChevronDown size={13} className="transition group-open:rotate-180" />แก้ข้อความทุกช่องแบบรายการ ({Object.keys(DOC_LABELS).length} ช่อง)
+                    {Object.keys(draft.doc_labels).length ? <span className="ml-auto text-[11px] text-warn">แก้แล้ว {Object.keys(draft.doc_labels).length}</span> : null}</summary>
+                  <div className="px-3 pb-3 grid gap-x-3 gap-y-1.5 sm:grid-cols-2">
+                    {(Object.keys(DOC_LABELS) as DocLabelKey[]).map((k) => (
+                      <input key={k} value={draft.doc_labels[k] ?? ""} placeholder={DOC_LABELS[k] || (k === "title_th" ? "ใบเสร็จรับเงิน / ใบกำกับภาษีอย่างย่อ" : "RECEIPT / ABB. TAX INVOICE")} onFocus={() => setPaper("a4")}
+                        onChange={(e) => { const v = e.target.value; setDraft((d) => { const l = { ...d.doc_labels }; if (v) l[k] = v; else delete l[k]; return { ...d, doc_labels: l }; }); }}
+                        className={clsx(inputCls, "h-8 text-[12px]", draft.doc_labels[k] ? "border-warn/50" : "")} />
+                    ))}
+                    <button type="button" onClick={() => setDraft((d) => ({ ...d, doc_labels: sel === "default" ? {} : base.doc_labels }))} className="sm:col-span-2 justify-self-end text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1"><RotateCcw size={12} />คืนข้อความ{sel === "default" ? "เริ่มต้น" : "ตามค่ากลาง"}</button>
+                  </div>
+                </details>
+              </section>
               <div className="flex justify-end pt-1">
                 <button type="button" onClick={() => setDraft((d) => ({ ...d, design: sel === "default" ? DEFAULT_DESIGN : base.design }))} className="text-[11.5px] text-muted hover:text-ink inline-flex items-center gap-1"><RotateCcw size={12} />คืนค่าการจัดหน้า{sel === "default" ? "เริ่มต้น" : "ตามค่ากลาง"}</button>
               </div>
@@ -480,7 +538,7 @@ export default function ReceiptTemplatesPage() {
             <Seg value={paper} onChange={setPaper} options={[["80", "สลิป 80"], ["58", "สลิป 58"], ["a4", "A4 ออนไลน์"]]} />
           </div>
           <div className="rounded-xl bg-[radial-gradient(circle_at_1px_1px,rgba(0,0,0,0.06)_1px,transparent_0)] [background-size:12px_12px] p-3 max-h-[calc(100vh-170px)] overflow-y-auto">
-            {paper === "a4" ? <A4Preview doc={sampleDoc} /> : <div style={{ maxWidth: paper === "80" ? 300 : 230 }} className="mx-auto transition-all drop-shadow-md">
+            {paper === "a4" ? <A4Preview doc={sampleDoc} edit={docEdit} /> : <div style={{ maxWidth: paper === "80" ? 300 : 230 }} className="mx-auto transition-all drop-shadow-md">
               <ReceiptPaper tpl={draft} logoUrl={logo} companyLogoUrl={companyLogo} order={SAMPLE} branch={SAMPLE_BRANCH} cashier="น้องมิ้นท์" salesperson="พี่ต้น" points={249} qrValue="https://pos.shd-technology.co.th/r/sample" />
             </div>}
           </div>

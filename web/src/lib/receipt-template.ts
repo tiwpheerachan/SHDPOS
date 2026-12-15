@@ -22,18 +22,20 @@ export type ReceiptDesign = {
   doc_accent: string;                         // สีเส้นหัว + หัวตาราง
   doc_font: number;                           // ตัวอักษรเนื้อหา A4 (px)
   doc_name_size: number;                      // ชื่อบริษัทบน A4 (px)
+  doc_style: "formal" | "modern";             // ทางการ (ป้ายสองภาษา ตารางมีเส้น ช่องเซ็น) / ทันสมัย
+  doc_table_h: number;                        // ความสูงขั้นต่ำของตารางสินค้า (px) — เส้นคอลัมน์ยาวลงถึงยอดรวม
 };
 export const DEFAULT_DESIGN: ReceiptDesign = {
   slip_logos: "brand", slip_logo_w: 45, slip_company_logo_w: 35, slip_align: "center", slip_font: 12, slip_name_size: 13, slip_total_size: 16, slip_spacing: "normal", slip_divider: "dashed",
-  doc_logos: "both", doc_layout: "split", doc_brand_logo_h: 56, doc_company_logo_h: 46, doc_accent: "#111827", doc_font: 11.5, doc_name_size: 15,
+  doc_logos: "both", doc_layout: "split", doc_brand_logo_h: 56, doc_company_logo_h: 46, doc_accent: "#111827", doc_font: 11.5, doc_name_size: 15, doc_style: "formal", doc_table_h: 320,
 };
 const DESIGN_RANGE: Partial<Record<keyof ReceiptDesign, [number, number]>> = {
   slip_logo_w: [15, 100], slip_company_logo_w: [10, 90], slip_font: [10, 15], slip_name_size: [11, 22], slip_total_size: [13, 28],
-  doc_brand_logo_h: [24, 120], doc_company_logo_h: [20, 100], doc_font: [9.5, 14], doc_name_size: [12, 24],
+  doc_brand_logo_h: [24, 120], doc_company_logo_h: [20, 100], doc_font: [9.5, 14], doc_name_size: [12, 24], doc_table_h: [0, 600],
 };
 const DESIGN_ENUM: Partial<Record<keyof ReceiptDesign, string[]>> = {
   slip_logos: ["brand", "company", "both"], doc_logos: ["brand", "company", "both"], slip_align: ["center", "left"], doc_layout: ["split", "center"],
-  slip_spacing: ["tight", "normal", "loose"], slip_divider: ["dashed", "dotted", "solid", "none"],
+  slip_spacing: ["tight", "normal", "loose"], slip_divider: ["dashed", "dotted", "solid", "none"], doc_style: ["formal", "modern"],
 };
 /** ทำความสะอาดค่าการจัดหน้า — ตัวเลขถูกบีบให้อยู่ในช่วง · ค่าตัวเลือกต้องรู้จัก · สีต้องเป็น #rrggbb */
 export function sanitizeDesign(raw: unknown): Partial<ReceiptDesign> {
@@ -46,6 +48,21 @@ export function sanitizeDesign(raw: unknown): Partial<ReceiptDesign> {
   if (typeof r.doc_accent === "string" && /^#[0-9a-f]{6}$/i.test(r.doc_accent)) out.doc_accent = r.doc_accent.toLowerCase();
   return out as Partial<ReceiptDesign>;
 }
+
+/** ป้ายข้อความบนเอกสาร A4 แบบทางการ — "ไทย / English" (แสดงไทยตัวหนา อังกฤษตัวบาง) · ว่าง = ค่าเริ่มต้น */
+export const DOC_LABELS = {
+  title_th: "", title_en: "", copy: "ต้นฉบับ / original",
+  customer: "ลูกค้า / Customer", address: "ที่อยู่ / Address", tax_id: "เลขผู้เสียภาษี / Tax ID", phone: "โทร / Tel.",
+  no: "เลขที่ / No.", date: "วันที่ / Issue", ref: "อ้างอิง / Ref.",
+  issuer: "ผู้ออก / Issuer", prepared: "จัดเตรียมโดย / Prepared by",
+  col_no: "ลำดับ / No.", col_desc: "คำอธิบาย / Description", col_qty: "จำนวน / Quantity", col_price: "ราคาต่อหน่วย / Unit Price", col_disc: "ส่วนลด / Disc.", col_amount: "มูลค่า / Amount",
+  remarks: "หมายเหตุ / Remarks", subtotal: "รวมเป็นเงิน (บาท) / Subtotal", discount: "ส่วนลด (บาท) / Discount",
+  pre_vat: "ราคาสุทธิสินค้าที่เสียภาษี (บาท) / Pre-VAT Amount", vat: "ภาษีมูลค่าเพิ่ม (บาท) / VAT", grand: "จำนวนเงินรวมทั้งสิ้น (บาท) / Grand Total",
+  words: "จำนวนเงินรวมทั้งสิ้น / Total in words", payment: "การชำระเงิน / Payment", sign_date: "วันที่ / Date",
+} as const;
+export type DocLabelKey = keyof typeof DOC_LABELS;
+export type DocSignature = { label: string; date: boolean };
+export const DEFAULT_SIGNATURES: DocSignature[] = [{ label: "อนุมัติโดย / Approved by", date: true }, { label: "รับชำระ / Received by", date: true }];
 
 export type ReceiptTemplate = {
   // หัว
@@ -83,6 +100,10 @@ export type ReceiptTemplate = {
   qr_caption: string;
   font_scale: "s" | "m";
   design: ReceiptDesign;
+  doc_labels: Partial<Record<DocLabelKey, string>>; // ป้ายที่แก้เอง (ทับค่าเริ่มต้น)
+  show_signatures: boolean;                         // มีช่องเซ็นท้ายเอกสาร A4
+  doc_signatures: DocSignature[];                   // ใครเซ็นบ้าง (สูงสุด 4)
+  doc_remarks: string;                              // หมายเหตุประจำเอกสาร
 };
 
 export const DEFAULT_RECEIPT: ReceiptTemplate = {
@@ -95,10 +116,11 @@ export const DEFAULT_RECEIPT: ReceiptTemplate = {
   footer_title: "", footer_lines: ["กรุณาเก็บใบเสร็จไว้เป็นหลักฐานการรับประกัน"], thank_you: "ขอบคุณที่ใช้บริการ",
   show_qr: true, qr_caption: "สแกนดูใบเสร็จออนไลน์ · ขอใบกำกับภาษีเต็มรูป", font_scale: "m",
   design: DEFAULT_DESIGN,
+  doc_labels: {}, show_signatures: true, doc_signatures: DEFAULT_SIGNATURES, doc_remarks: "",
 };
 
 const BOOL_KEYS = Object.keys(DEFAULT_RECEIPT).filter((k) => typeof DEFAULT_RECEIPT[k as keyof ReceiptTemplate] === "boolean") as (keyof ReceiptTemplate)[];
-const TEXT_LIMIT: Partial<Record<keyof ReceiptTemplate, number>> = { company_key: 20, company_name: 120, company_name_en: 120, tax_id: 30, company_address: 240, company_phone: 60, title: 80, footer_title: 80, thank_you: 120, qr_caption: 120, logo_url: 1000 };
+const TEXT_LIMIT: Partial<Record<keyof ReceiptTemplate, number>> = { doc_remarks: 500, company_key: 20, company_name: 120, company_name_en: 120, tax_id: 30, company_address: 240, company_phone: 60, title: 80, footer_title: 80, thank_you: 120, qr_caption: 120, logo_url: 1000 };
 
 /** ทำความสะอาดค่าที่รับมา (จาก UI/ฐานข้อมูล) — เก็บเฉพาะคีย์ที่รู้จัก ตัดความยาว · คืนเฉพาะคีย์ที่ส่งมา (partial) */
 export function sanitizeReceipt(raw: unknown): Partial<ReceiptTemplate> {
@@ -118,15 +140,23 @@ export function sanitizeReceipt(raw: unknown): Partial<ReceiptTemplate> {
   }
   if (typeof out.logo_url === "string" && out.logo_url && !/^(https:\/\/|\/)/.test(out.logo_url)) delete out.logo_url;
   if (r.design && typeof r.design === "object") { const d = sanitizeDesign(r.design); if (Object.keys(d).length) (out as Record<string, unknown>).design = d; }
+  if (r.doc_labels && typeof r.doc_labels === "object") {
+    const l: Partial<Record<DocLabelKey, string>> = {};
+    for (const k of Object.keys(DOC_LABELS) as DocLabelKey[]) { const v = (r.doc_labels as Record<string, unknown>)[k]; if (typeof v === "string") l[k] = v.replace(/\s+/g, " ").trim().slice(0, 120); }
+    if (Object.keys(l).length) out.doc_labels = l;
+  }
+  if (Array.isArray(r.doc_signatures)) out.doc_signatures = (r.doc_signatures as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+    .map((x) => ({ label: String(x.label ?? "").replace(/\s+/g, " ").trim().slice(0, 60), date: x.date !== false })).filter((x) => x.label).slice(0, 4);
   return out;
 }
 
 /** รวมชั้น: ค่าเริ่มต้น ← แม่แบบกลาง ← แม่แบบแบรนด์ (ข้อความว่างในแบรนด์ = ใช้ของกลาง) */
 export function mergeReceipt(base: Partial<ReceiptTemplate> | null | undefined, brand: Partial<ReceiptTemplate> | null | undefined): ReceiptTemplate {
-  const out: ReceiptTemplate = { ...DEFAULT_RECEIPT, ...(base ?? {}), design: { ...DEFAULT_DESIGN, ...(base?.design ?? {}) } };
+  const out: ReceiptTemplate = { ...DEFAULT_RECEIPT, ...(base ?? {}), design: { ...DEFAULT_DESIGN, ...(base?.design ?? {}) }, doc_labels: { ...(base?.doc_labels ?? {}) } };
   for (const [k, v] of Object.entries(brand ?? {}) as [keyof ReceiptTemplate, unknown][]) {
     if (v === undefined) continue;
     if (k === "design") { out.design = { ...out.design, ...(v as Partial<ReceiptDesign>) }; continue; }
+    if (k === "doc_labels") { out.doc_labels = { ...out.doc_labels, ...(v as Partial<Record<DocLabelKey, string>>) }; continue; }
     if (typeof v === "string" && v === "" && ["company_name", "company_name_en", "tax_id", "company_address", "company_phone"].includes(k)) continue;
     (out as Record<string, unknown>)[k] = v;
   }
@@ -176,3 +206,6 @@ export function bahtText(amount: number): string {
   else out += baht ? "ถ้วน" : "ศูนย์บาทถ้วน";
   return (neg ? "ลบ" : "") + out;
 }
+
+/** ป้ายที่ใช้จริง: แก้เอง → ค่าเริ่มต้น */
+export const docLabel = (labels: Partial<Record<DocLabelKey, string>> | null | undefined, k: DocLabelKey) => (labels?.[k] || DOC_LABELS[k]);

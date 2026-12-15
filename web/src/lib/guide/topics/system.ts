@@ -173,7 +173,7 @@ export const SYSTEM: GuideTopic[] = [
         target: "sys-receipt-design",
         title: ["ออกแบบ / จัดหน้า", "Design / layout", "设计 / 版式"],
         body: ["ปรับละเอียดแยกสองแบบ: สลิป (โลโก้แบรนด์/บริษัท/ทั้งสอง · ขนาดโลโก้ · จัดกลาง/ชิดซ้าย · ขนาดตัวอักษร · ระยะบรรทัด · เส้นคั่น) และใบเสร็จออนไลน์ A4 (โลโก้ · หัวแยกซ้าย-ขวา/จัดกลาง · ความสูงโลโก้ · สีเส้นหัว)\nแก้ค่าของ A4 ตัวอย่างจะสลับเป็น A4 ให้เอง", "Fine-tune two formats: the slip (brand/company/both logos, logo size, align, font sizes, spacing, dividers) and the online A4 receipt (logos, split/centered header, logo heights, accent colour).\nEditing an A4 setting switches the preview to A4 automatically.", "分别微调两种格式：小票（品牌/公司/两者标志、标志大小、对齐、字号、行距、分隔线）与在线 A4 收据（标志、左右/居中页眉、标志高度、主题色）。\n修改 A4 设置时预览自动切换到 A4。"],
-        tip: ["เครื่องพิมพ์ความร้อนพิมพ์เป็นตัวอักษร ใช้ได้แค่การจัดหัวกลาง/ชิดซ้าย — ขนาดและโลโก้มีผลบนจอ/PDF/ใบออนไลน์", "Thermal printers print text only — only header alignment applies; sizes and logos affect screen/PDF/online.", "热敏打印机仅打印文字，只应用页眉对齐；字号与标志作用于屏幕/PDF/在线。"],
+        tip: ["A4 แบบ “ทางการ” มีป้ายสองภาษา ตารางเส้นเต็ม และช่องเซ็น — ตั้งได้ว่ามีช่องเซ็นไหม ใครเซ็น (สูงสุด 4) มีวันที่หรือไม่ · คลิกข้อความบนตัวอย่าง A4 เพื่อพิมพ์แก้ได้ทันที · เครื่องพิมพ์ความร้อนใช้ได้แค่การจัดหัว", "The “formal” A4 has bilingual labels, full table lines and signature boxes — choose whether to sign, who signs (up to 4) and dates · click text on the A4 preview to edit it · thermal printers apply only header alignment.", "“正式”A4 含双语标签、完整表格线与签名栏 — 可设置是否签名、签名人（最多 4 位）及日期 · 点击 A4 预览上的文字即可直接编辑 · 热敏打印机仅应用页眉对齐。"],
       },
       {
         target: "sys-receipt-preview",
