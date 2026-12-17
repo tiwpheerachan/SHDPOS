@@ -21,7 +21,7 @@ import { QuizModal, AttemptReviewHost } from "@/components/guide/quiz";
 import { DEMOS } from "@/components/guide/demos";
 import { enterSandbox, exitSandbox, setSandboxMessage, useSandbox } from "@/lib/guide/sandbox";
 import { needsSellSetup, prepareSellPractice, cleanupStalePractice, practiceHints } from "@/lib/guide/practice-setup";
-import { speakGuideStep, stopVoice, voiceFor, onVoicesReady, useVoiceState } from "@/lib/guide/voice";
+import { speakGuideStep, prefetchGuideSteps, stopVoice, voiceFor, onVoicesReady, useVoiceState } from "@/lib/guide/voice";
 import { PracticeModal } from "@/components/guide/practice/shell";
 import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
 
@@ -501,6 +501,8 @@ function GuideTour() {
     void speakGuideStep({ topic: topic.id, step }, text, locale as "th" | "en" | "zh", rate).then((src) => setHasVoice(src !== "none"));
   }, [s, tx, L, locale, rate, topic.id, step]);
   useEffect(() => { if (voice) readStep(); return () => stopVoice(); }, [voice, step, topic.id, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  // เปิดลำโพงอยู่ → เตรียมเสียง 2 ขั้นถัดไปไว้ก่อน (กดถัดไปแล้วอ่านทันที · ไม่เตรียมทั้งเรื่องเพื่อไม่เปลืองเครดิต)
+  useEffect(() => { if (voice) prefetchGuideSteps(topic.id, [step + 1, step + 2].filter((x) => x < topic.steps.length), locale as "th" | "en" | "zh"); }, [voice, step, topic.id, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onVoicesReady(() => setHasVoice(!!voiceFor(locale as "th" | "en" | "zh"))), [locale]);
   useEffect(() => { reportProgress(topic.id, step, step === 0 ? { start: true } : {}); }, [topic.id, step]);
   const back = useCallback(() => step > 0 && go(step - 1), [step, go]);
