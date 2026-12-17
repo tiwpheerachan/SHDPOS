@@ -6,7 +6,7 @@ import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw
 import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
 import { exercisesForTopic } from "@/lib/guide/practice/registry";
-import { speak, stopVoice } from "@/lib/guide/voice";
+import { speakQuiz, stopVoice } from "@/lib/guide/voice";
 import { useGuide } from "@/lib/guide/store";
 import { useLearning } from "@/lib/guide/learning";
 import type { T3 } from "@/lib/guide/types";
@@ -117,7 +117,7 @@ export function QuizModal({ topicId, onClose }: { topicId: string; onClose: () =
               </div>
               <div className="mt-2 flex gap-1">{qs.map((x, k) => <button key={x.id} onClick={() => setI(k)} className={`h-1.5 flex-1 rounded-full ${k === i ? "bg-brand" : ans[x.id] != null ? "bg-brand/40" : "bg-surface2"}`} aria-label={`${k + 1}`} />)}</div>
               <p className="mt-4 text-[16px] font-semibold leading-snug flex items-start gap-2"><span className="flex-1">{tx(q.q)}</span>
-                <button onClick={() => speak([tx(q.q), ...(q.type === "written" ? [] : q.choices.map((c, k) => `${q.type === "order" ? "" : "ABCDE"[k] + ". "}${tx(c)}`))].join(". "), locale as "th" | "en" | "zh")} title={L("อ่านโจทย์ให้ฟัง", "Read aloud", "朗读题目")} className="shrink-0 p-1.5 rounded-lg hover:bg-surface2 text-muted hover:text-brand"><Volume2 size={16} /></button></p>
+                <button onClick={() => void speakQuiz(q.id, [tx(q.q), ...(q.type === "written" || q.type === "order" ? [] : q.choices.map((c, k) => `${"ABCDE"[k]}. ${tx(c)}`))].join(". "), locale as "th" | "en" | "zh")} title={L("อ่านโจทย์ให้ฟัง", "Read aloud", "朗读题目")} className="shrink-0 p-1.5 rounded-lg hover:bg-surface2 text-muted hover:text-brand"><Volume2 size={16} /></button></p>
               {q.type === "written" ? (
                 <div className="mt-3">
                   <p className="text-[12px] text-muted mb-1.5">{L(`ข้อเขียน · ${q.points ?? 1} คะแนน — หัวหน้าจะตรวจและให้คะแนนภายหลัง`, `Written · ${q.points ?? 1} pts — your leader grades it later`, `问答 · ${q.points ?? 1} 分 — 组长稍后批改`)}</p>

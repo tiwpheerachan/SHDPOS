@@ -58,13 +58,21 @@ const preloaded = new Map<string, HTMLAudioElement>();
 const keyOf = (topic: string, step: number, locale: Locale) => `${topic}|${step}|${locale}`;
 
 function ttsUrl(topic: string, step: number, locale: Locale): Promise<string | null> {
-  const k = keyOf(topic, step, locale);
+  return ttsFetch(keyOf(topic, step, locale), `topic=${encodeURIComponent(topic)}&step=${step}&lang=${locale}`);
+}
+/** ถามเซิร์ฟเวอร์ครั้งเดียวต่อข้อความ · จำผลเฉพาะ "ได้ไฟล์" หรือ "ไม่มีเสียง AI" — ล้มเหลวชั่วคราว (502/เน็ต) ไม่จำ → ครั้งหน้าลองใหม่ */
+function ttsFetch(k: string, qs: string): Promise<string | null> {
   if (ttsCache.has(k)) return Promise.resolve(ttsCache.get(k) ?? null);
   const running = inflight.get(k); if (running) return running;
-  const p = fetch(`/api/guide/tts?topic=${encodeURIComponent(topic)}&step=${step}&lang=${locale}`, { cache: "no-store" })
-    .then(async (r) => (r.ok ? ((await r.json()) as { url?: string }).url ?? null : null))
+  const p = fetch(`/api/guide/tts?${qs}`, { cache: "no-store" })
+    .then(async (r) => {
+      const j = (await r.json().catch(() => ({}))) as { url?: string };
+      if (r.ok && j.url) { ttsCache.set(k, j.url); return j.url; }
+      if (r.status === 404 || r.status === 403) ttsCache.set(k, null); // ไม่มี key/ไม่มีข้อความนี้ = ใช้เสียงเครื่องถาวร
+      return null;
+    })
     .catch(() => null)
-    .then((url) => { ttsCache.set(k, url); inflight.delete(k); return url; });
+    .finally(() => inflight.delete(k));
   inflight.set(k, p);
   return p;
 }
@@ -80,10 +88,19 @@ export function prefetchGuideSteps(topic: string, steps: number[], locale: Local
   for (const st of steps) void ttsUrl(topic, st, locale).then((url) => { if (url) preload(url); });
 }
 
+/** อ่านโจทย์ข้อสอบด้วยเสียง AI (เหมือนคู่มือ) → ไม่มี = เสียงของเครื่อง */
+export function speakQuiz(questionId: string, fallbackText: string, locale: Locale, rate = 1) {
+  return playTts(ttsFetch(`q|${questionId}|${locale}`, `q=${encodeURIComponent(questionId)}&lang=${locale}`), fallbackText, locale, rate);
+}
+
 /** อ่านขั้นของคู่มือ: ลองเสียง AI ที่สร้างไว้ก่อน → ไม่มี = เสียงของเครื่อง */
-export async function speakGuideStep(key: { topic: string; step: number }, fallbackText: string, locale: Locale, rate = 1): Promise<"ai" | "device" | "none"> {
+export function speakGuideStep(key: { topic: string; step: number }, fallbackText: string, locale: Locale, rate = 1): Promise<"ai" | "device" | "none"> {
+  return playTts(ttsUrl(key.topic, key.step, locale), fallbackText, locale, rate);
+}
+
+async function playTts(urlP: Promise<string | null>, fallbackText: string, locale: Locale, rate: number): Promise<"ai" | "device" | "none"> {
   stopVoice(); const my = ++token;
-  const url = await ttsUrl(key.topic, key.step, locale);
+  const url = await urlP;
   if (my !== token) return "none"; // ผู้ใช้เปลี่ยนขั้นไปแล้ว
   if (url) {
     audio = preloaded.get(url) ?? new Audio(url);
