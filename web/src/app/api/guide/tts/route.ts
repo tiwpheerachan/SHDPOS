@@ -2,7 +2,8 @@
 // เสียงอ่านคู่มือแบบ AI (ธรรมชาติ) — สร้างครั้งเดียวต่อข้อความ แล้วเก็บไว้ใช้ซ้ำตลอด
 //   GET ?topic=<id>&step=<n>&lang=th|en|zh → { url } ไฟล์ MP3 สาธารณะใน Storage (bucket guide-tts)
 //   ชื่อไฟล์ = sha256(ผู้ให้บริการ|เสียง|ภาษา|ข้อความ) → ข้อความเดิม = ไฟล์เดิม (ไม่เรียก AI ซ้ำ) · แก้ข้อความ = ไฟล์ใหม่เฉพาะขั้นนั้น
-//   ผู้ให้บริการ (ตั้งใน env อย่างใดอย่างหนึ่ง): GOOGLE_TTS_API_KEY (Google Cloud Text-to-Speech) หรือ OPENAI_API_KEY (OpenAI TTS)
+//   ผู้ให้บริการ (ใช้ตัวแรกที่มี key): ELEVENLABS_API_KEY (เสียงธรรมชาติที่สุด · โมเดล eleven_v3 รองรับไทย) → GOOGLE_TTS_API_KEY → OPENAI_API_KEY
+//     ElevenLabs: ELEVENLABS_VOICE_ID (ค่าเริ่มต้น Sarah) · ELEVENLABS_MODEL (ค่าเริ่มต้น eleven_v3)
 //     เลือกเสียงได้: GOOGLE_TTS_VOICE_TH / _EN / _ZH · OPENAI_TTS_VOICE · OPENAI_TTS_MODEL
 //   ไม่มี key → 404 { fallback: true } → เบราว์เซอร์ใช้เสียงของเครื่องแทน (ฟรี)
 //   รับเฉพาะข้อความในคู่มือ (อ้างด้วย topic/step) — ส่งข้อความอิสระมาให้สร้างเสียงไม่ได้ กันค่าใช้จ่ายบานปลาย
@@ -20,7 +21,8 @@ const BUCKET = "guide-tts";
 const reply = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: { "Cache-Control": "no-store" } });
 type Lang = "th" | "en" | "zh";
 
-function provider(): { name: "google" | "openai"; voice: (l: Lang) => string } | null {
+function provider(): { name: "elevenlabs" | "google" | "openai"; voice: (l: Lang) => string } | null {
+  if (process.env.ELEVENLABS_API_KEY) return { name: "elevenlabs", voice: () => `${process.env.ELEVENLABS_VOICE_ID || "EXAVITQu4vr4xnSDxMaL"}:${process.env.ELEVENLABS_MODEL || "eleven_v3"}` };
   if (process.env.GOOGLE_TTS_API_KEY) return { name: "google", voice: (l) => (l === "th" ? process.env.GOOGLE_TTS_VOICE_TH || "th-TH-Neural2-C" : l === "zh" ? process.env.GOOGLE_TTS_VOICE_ZH || "cmn-CN-Wavenet-A" : process.env.GOOGLE_TTS_VOICE_EN || "en-US-Neural2-F") };
   if (process.env.OPENAI_API_KEY) return { name: "openai", voice: () => process.env.OPENAI_TTS_VOICE || "nova" };
   return null;
@@ -35,6 +37,16 @@ function stepText(topicId: string, step: number, l: Lang) {
 }
 
 async function synthesize(p: NonNullable<ReturnType<typeof provider>>, text: string, l: Lang): Promise<Buffer> {
+  if (p.name === "elevenlabs") {
+    const [voice, model] = p.voice(l).split(":");
+    // eleven_v3: แท็กอารมณ์ [warmly] ทำให้น้ำเสียงอบอุ่นเป็นธรรมชาติ (ไม่ถูกอ่านออกเสียง) · language_code ช่วยให้ออกเสียงไทยถูก
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
+      method: "POST", headers: { "Content-Type": "application/json", "xi-api-key": process.env.ELEVENLABS_API_KEY! },
+      body: JSON.stringify({ text: model === "eleven_v3" ? `[warmly] ${text}` : text, model_id: model, language_code: l, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
+    });
+    if (!r.ok) throw Error(`ElevenLabs TTS: ${r.status} ${(await r.text()).slice(0, 200)}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
   if (p.name === "google") {
     const voice = p.voice(l), languageCode = voice.split("-").slice(0, 2).join("-");
     const r = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(process.env.GOOGLE_TTS_API_KEY!)}`, { method: "POST", headers: { "Content-Type": "application/json" },
