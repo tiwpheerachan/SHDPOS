@@ -16,7 +16,7 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { provider, quizText, stepText, synthesize, type Lang } from "@/lib/server/guide-tts";
+import { provider, quizText, stepText, synthesize, ttsQuotaBlocked, type Lang } from "@/lib/server/guide-tts";
 
 export const dynamic = "force-dynamic";
 const BUCKET = "guide-tts";
@@ -41,6 +41,8 @@ export async function GET(req: NextRequest) {
     // มีไฟล์แล้ว = ใช้เลย (ไม่เรียก AI)
     const ex = await sb.storage.from(BUCKET).list(l, { search: `${hash}.mp3`, limit: 1 });
     if (!ex.error && ex.data?.some((f) => f.name === `${hash}.mp3`)) return reply({ url: pub, cached: true });
+    // เครดิตหมดอยู่ → ไม่เรียก ElevenLabs (503 = ชั่วคราว เบราว์เซอร์ไม่จำ ลองใหม่ได้ภายหลัง)
+    if (ttsQuotaBlocked()) return reply({ fallback: true, reason: "tts_quota" }, 503);
     // ยังไม่มี → สร้างครั้งเดียว แล้วเก็บ
     const audio = await synthesize(p, text, l);
     let up = await sb.storage.from(BUCKET).upload(path, audio, { contentType: "audio/mpeg", upsert: true, cacheControl: "31536000" });

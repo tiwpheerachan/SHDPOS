@@ -274,6 +274,28 @@ export const BANK: QuizBank = {
 
   "sys-receipt-templates": [
     {
+      q: ["แบรนด์หนึ่งออกใบเสร็จในนามบริษัท Hashtag Selection ไม่ใช่ SHD ตั้งอย่างไรเร็วที่สุด", "A brand issues receipts as Hashtag Selection, not SHD. Fastest setup?", "某品牌以 Hashtag Selection 名义开票而非 SHD，最快怎么设置？"],
+      choices: [
+        ["พิมพ์ชื่อ ที่อยู่ เลขภาษีใหม่ทั้งหมดเอง", "Type the name, address and tax ID yourself", "自行输入名称、地址和税号"],
+        ["เลือกแบรนด์นั้น แล้วกดการ์ดบริษัท Hashtag Selection ในหัวใบเสร็จ", "Pick the brand, then click the Hashtag Selection company card", "选择该品牌，点击 Hashtag Selection 公司卡片"],
+        ["แก้ค่ากลางเป็น Hashtag", "Change the Default to Hashtag", "把默认改为 Hashtag"],
+        ["ทำไม่ได้", "It can't be done", "无法设置"],
+      ],
+      answer: 1,
+      explain: ["การ์ดบริษัทเติมชื่อไทย/อังกฤษ ที่อยู่ เลขภาษี โทร ให้ครบ · แก้ค่ากลางจะเปลี่ยนทุกแบรนด์ที่ไม่ได้ตั้งเอง", "The company card fills names, address, tax ID and phone · changing the Default affects every brand that didn't customise.", "公司卡片会自动填写名称、地址、税号与电话 · 改默认会影响所有未自定义的品牌。"],
+    },
+    {
+      q: ["ใบเสร็จ A4 แบบทางการ อยากให้มีช่องเซ็น “ผู้รับเงิน” และ “ผู้ตรวจสอบ” ทำอย่างไร", "On the formal A4 receipt you want “Received by” and “Checked by” signature boxes. How?", "正式 A4 收据想要「收款人」和「审核人」签名栏，怎么做？"],
+      choices: [
+        ["แท็บ ออกแบบ › เปิดช่องเซ็น แล้วตั้งชื่อผู้เซ็น (เพิ่ม/ลบได้สูงสุด 4 ช่อง)", "Design tab › turn on signatures and name the signers (up to 4)", "设计标签 › 开启签名栏并设置签名人（最多 4 个）"],
+        ["พิมพ์ใบเสร็จแล้วเขียนเพิ่มด้วยมือ", "Print it and write them in by hand", "打印后手写"],
+        ["ส่งให้ไอทีแก้โค้ด", "Ask IT to change the code", "让 IT 改代码"],
+        ["ใส่ไว้ในเงื่อนไขรับประกัน", "Put them in the warranty terms", "写进保修条款"],
+      ],
+      answer: 0,
+      explain: ["ตั้งได้ว่ามีช่องเซ็นไหม ใครเซ็น และมีวันที่หรือไม่ · คลิกข้อความบนตัวอย่าง A4 เพื่อแก้ชื่อได้ทันทีด้วย", "Choose whether to have signatures, who signs and whether there's a date · you can also click the A4 preview text to edit it.", "可设置是否签名、签名人及是否含日期 · 也可点击 A4 预览上的文字直接修改。"],
+    },
+    {
       q: ["แบรนด์ที่ยังไม่ได้ตั้งแม่แบบใบเสร็จเอง จะพิมพ์ใบเสร็จแบบไหน", "What receipt does a brand without its own template print?", "未自定义模板的品牌打印什么样的收据？"],
       choices: [
         ["ไม่พิมพ์ใบเสร็จ", "No receipt", "不打印"],

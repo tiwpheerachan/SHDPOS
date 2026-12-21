@@ -28,6 +28,10 @@ export async function quizText(id: string, l: Lang): Promise<string | null> {
   return clean(parts.filter(Boolean).join(". "));
 }
 
+// เครดิต ElevenLabs หมด (quota_exceeded) → พักเรียก 30 นาที ใช้เสียงเครื่องแทน (ไม่ยิงซ้ำให้โดนปฏิเสธทุกครั้งที่กดฟัง)
+let quotaUntil = 0;
+export const ttsQuotaBlocked = () => Date.now() < quotaUntil;
+
 // คิวคำขอสร้างเสียง: ไม่เกิน 2 พร้อมกันต่อเซิร์ฟเวอร์ (ตามเพดานของ key)
 let running = 0; const waiting: (() => void)[] = [];
 async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
@@ -57,6 +61,7 @@ export async function synthesize(p: NonNullable<ReturnType<typeof provider>>, te
       }));
       if (r.ok) return Buffer.from(await r.arrayBuffer());
       const msg = (await r.text()).slice(0, 200);
+      if (/quota_exceeded/.test(msg)) quotaUntil = Date.now() + 30 * 60_000;
       if (r.status === 429 && attempt < 5) { await new Promise((ok) => setTimeout(ok, 700 * (attempt + 1) + Math.random() * 400)); continue; }
       throw Error(`ElevenLabs TTS: ${r.status} ${msg}`);
     }

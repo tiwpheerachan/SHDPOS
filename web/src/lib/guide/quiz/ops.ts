@@ -110,7 +110,7 @@ export const BANK: QuizBank = {
       explain: ["ช่องค้นหารับทั้งเลขบิลและรหัสคูปอง/โปร แสดงทุกบิลที่ใช้โค้ดนั้น", "Search takes bill numbers and coupon/promo codes and lists every bill that used the code.", "搜索支持单号和优惠码/促销码，列出所有使用该码的单据。"],
     },
     {
-      q: ["กางบิลแล้วช่องเทียบ JST ขึ้น ⚠ สีแดง หมายความว่าอะไร", "On an expanded bill the JST comparison shows a red ⚠. Meaning?", "展开单据后 JST 对比显示红色 ⚠，代表什么？"],
+      q: ["เปิดบิลในแผงขวาแล้ว ช่อง “ส่งไป JST” ขึ้น ⚠ สีแดง หมายความว่าอะไร", "In the bill side panel, “Sent to JST” shows a red ⚠. Meaning?", "在单据侧面板中「发送到 JST」显示红色 ⚠，代表什么？"],
       choices: [
         ["ลูกค้ายังไม่จ่ายเงิน", "The customer hasn't paid", "客户尚未付款"],
         ["ส่วนลดที่ส่งไป JST ไม่ตรงกับที่ควรเป็น ต้องตามแก้", "The discount sent to JST differs from expected — follow up", "发送到 JST 的折扣与应为值不符，需跟进"],
@@ -159,11 +159,33 @@ export const BANK: QuizBank = {
       items: [
         ["เลือกช่วงเวลา", "Choose the period", "选择时间范围"],
         ["ค้นเลขบิลในช่องค้นหา", "Search the bill number", "搜索单号"],
-        ["กดแถวบิลเพื่อกางรายละเอียด", "Click the bill row to expand", "点击单据行展开"],
+        ["สลับเป็นมุมมองตาราง แล้วกดแถวบิลเพื่อเปิดแผงขวา", "Switch to Table and click the bill row to open the side panel", "切换到表格并点击单据行打开侧面板"],
         ["ไล่ที่มาของส่วนลดแต่ละก้อน", "Walk through each discount source", "逐项查看折扣来源"],
         ["เทียบกับค่าที่ส่ง JST (✓/⚠)", "Compare with what JST received (✓/⚠)", "对比发送到 JST 的值（✓/⚠）"],
       ],
-      explain: ["ต้องอยู่ในช่วงเวลาที่ถูกก่อนจึงค้นเจอ จากนั้นกางบิลดูที่มา แล้วจึงเทียบ JST", "The right period must be selected before search finds it; then expand, read sources and compare JST.", "须先选对时间范围才能搜到，再展开查看来源并对比 JST。"],
+      explain: ["ต้องอยู่ในช่วงเวลาที่ถูกก่อนจึงค้นเจอ จากนั้นเปิดบิลในแผงขวาดูที่มา แล้วจึงเทียบ JST", "The right period must be selected before search finds it; then open the side panel, read sources and compare JST.", "须先选对时间范围才能搜到，再打开侧面板查看来源并对比 JST。"],
+    },
+    {
+      q: ["เปิดหน้าประวัติส่วนลดแล้ว ข้อสังเกตอัตโนมัติขึ้นว่า “ส่วนลดท้ายบิลไม่มีผู้อนุมัติ 3 บิล” ทางที่เร็วที่สุดในการดูบิลเหล่านั้นคืออะไร", "Automatic insights say “3 bill discounts without approval”. Fastest way to see those bills?", "自动洞察显示「3 单整单折扣无审批」，最快查看这些单据的方法？"],
+      choices: [
+        ["ค้นเลขบิลทีละใบ", "Search each bill number", "逐张搜索单号"],
+        ["กด “ดูบิล” ที่ข้อสังเกตนั้น ระบบกรองและพาไปมุมมองตารางให้", "Click “View” on that insight — it filters and jumps to the table", "点击该洞察的「查看」— 自动筛选并跳到表格"],
+        ["ดาวน์โหลด Excel แล้วกรองเอง", "Download Excel and filter yourself", "下载 Excel 自行筛选"],
+        ["ถามแคชเชียร์", "Ask the cashier", "询问收银员"],
+      ],
+      answer: 1,
+      explain: ["ข้อสังเกตทุกข้อกดได้ ระบบกรองเฉพาะบิลที่เกี่ยวข้องแล้วสลับไปตารางให้ทันที", "Every insight is clickable — it filters to the related bills and switches to the table.", "每条洞察可点击 — 自动筛选相关单据并切换到表格。"],
+    },
+    {
+      q: ["อยากรู้ว่าบิลที่ลดเยอะผิดปกติ เกิดอะไรขึ้นตั้งแต่ขายจนเข้า JST ควรกดอะไรในแผงขวา", "To see what happened to an unusually discounted bill from sale to JST, what do you click in the side panel?", "想查看异常折扣单据从销售到 JST 的全过程，应在侧面板点什么？"],
+      choices: [
+        ["ติดตามออเดอร์", "Track order", "追踪订单"],
+        ["ดาวน์โหลด Excel", "Download Excel", "下载 Excel"],
+        ["ปิดแผงแล้วเปิดใหม่", "Close and reopen the panel", "关闭后重新打开面板"],
+        ["รีเฟรชหน้า", "Refresh the page", "刷新页面"],
+      ],
+      answer: 0,
+      explain: ["“ติดตามออเดอร์” เปิดแผนภาพที่มาของบิลทุกขั้น · กดปุ่ม ↑ ↓ เพื่อเลื่อนดูบิลก่อน/ถัดไปได้โดยไม่ต้องปิดแผง", "“Track order” opens the bill's full trace · use ↑ ↓ to move between bills without closing.", "「追踪订单」打开单据全流程图 · 按 ↑ ↓ 切换上一单/下一单无需关闭面板。"],
     },
   ],
 
