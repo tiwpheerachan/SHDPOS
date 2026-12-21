@@ -1882,6 +1882,17 @@ export const BANK: QuizBank = {
   ],
 
   "sales-bills-grid": [
+    {
+      q: ["อยากแนบสลิปโอนเงินให้บิลในชีตยอดขาย แล้วส่งรูปนั้นให้ฝ่ายบัญชีทางแชต ทำอย่างไรเร็วที่สุด", "You want to attach a transfer slip to a bill in the sales sheet and then send it to accounting via chat. Fastest way?", "想在销售表的单据上附转账凭证，再通过聊天发给财务，最快怎么做？"],
+      choices: [
+        ["พิมพ์เลขอ้างอิงสลิปลงคอลัมน์ข้อความ", "Type the slip reference into a text column", "在文本列输入凭证编号"],
+        ["แนบในคอลัมน์หลักฐาน (ลาก/วาง/กด +) แล้วกดรูป → “คัดลอก” ไปวางในแชต", "Attach it in the evidence column (drag/paste/+), then open it → “Copy” and paste in chat", "在凭证列附上（拖放/粘贴/+），点开 →「复制」后粘贴到聊天"],
+        ["ส่งไฟล์ให้แอดมินอัปโหลดแทน", "Send the file to an admin to upload", "把文件发给管理员上传"],
+        ["ถ่ายหน้าจอทั้งตาราง", "Screenshot the whole table", "截图整张表"],
+      ],
+      answer: 1,
+      explain: ["คอลัมน์ไฟล์แนบรับรูป/PDF ต่อบิล เปิดดูเต็มจอแล้วเลื่อน/ดาวน์โหลด/คัดลอกรูปได้ทันที", "The attachments column stores images/PDFs per bill; open full screen to browse, download or copy the image.", "附件列按单据保存图片/PDF；全屏打开即可浏览、下载或复制图片。"],
+    },
     Q(
       ["ค้นหาบิลเก่าแล้วไม่เจอ ควรลองอะไรก่อน", "You search for an old bill and can't find it. What do you try first?", "搜索旧账单找不到，应先尝试什么？"],
       [

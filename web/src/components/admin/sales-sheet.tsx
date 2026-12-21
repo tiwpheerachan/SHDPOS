@@ -642,7 +642,7 @@ export function SalesSheet({ orders, branches, brands, employees, products, catN
                     <td key={c.id} translate={c.noTr ? "no" : undefined} style={{ ...z.style, ...(edge ? { boxShadow: edge } : {}), ...(on ? { background: "rgb(var(--c-brand) / 0.10)" } : {}) }}
                       onMouseDown={(e) => onCellDown(e, ri, i)} onMouseEnter={() => onCellEnter(ri, i)} onContextMenu={(e) => onCellContext(e, ri, i)}
                       className={`relative border-b border-line/70 py-2 whitespace-nowrap max-w-[260px] truncate ${i === 0 ? "pl-4 pr-2" : "px-2"} ${z.className} ${c.kind === "num" || c.kind === "money" ? "text-right tnum" : ""} ${c.id === "total" || c.id === "l_total" ? "font-semibold" : ""} ${r.o.status === "voided" && (c.id === "total" || c.id === "l_total") ? "line-through text-muted" : ""} ${c.id === "gp" || c.id === "l_gp" ? "text-ok" : ""}`}>
-                      {c.custom ? <FieldCell field={c.custom} value={cf.values[r.o.id]?.[c.custom.id]} editable={cf.canEdit} onSave={(v) => void cf.setValue(r.o.id, c.custom!, v)} /> : fmt(c, r)}
+                      {c.custom ? <FieldCell field={c.custom} value={cf.values[r.o.id]?.[c.custom.id]} editable={cf.canEdit} orderKey={r.o.id} onSave={(v) => cf.setValue(r.o.id, c.custom!, v)} /> : fmt(c, r)}
                       {fillable && box && ri === box.r1 && i === box.c1 ? <span onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); dragging.current = "fill"; setFillTo(ri); }} title={tr("ลากลงเพื่อเติมค่า (แบบ Google Sheets)", "Drag down to fill", "向下拖动填充")} className="absolute -bottom-[4px] -right-[4px] w-[8px] h-[8px] bg-brand border border-surface cursor-crosshair z-10" /> : null}
                     </td>
                   ); })}

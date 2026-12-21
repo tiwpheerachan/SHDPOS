@@ -159,6 +159,14 @@ export const SALES: GuideTopic[] = [
         tip: ["ซ่อนคอลัมน์ที่ไม่ใช้ก่อนส่งออก Excel — ไฟล์จะสั้นและอ่านง่ายขึ้น", "Hide unused columns before exporting — the Excel file is shorter and easier to read.", "导出前隐藏不用的列 — Excel 文件更短更易读。"],
       },
       {
+        target: "sales-sheet-columns",
+        title: ["คอลัมน์หลักฐาน (รูป/PDF)", "Evidence column (images/PDF)", "凭证列（图片/PDF）"],
+        body: ["เพิ่มคอลัมน์ชนิด “ไฟล์แนบ / หลักฐาน” แล้วแนบสลิป/รูปบิล/PDF ต่อบิลได้: กด + ในช่อง · ลากไฟล์มาวาง · หรือวาง (Ctrl+V) รูปที่คัดลอกไว้\nช่องแสดงรูปย่อ กดรูปเพื่อเปิดเต็มจอ — เลื่อนดูรูปถัดไป (ปุ่ม/ลูกศร ←→/ปัด) · ซูม · ดาวน์โหลด · คัดลอกรูปไปวางในแชต · ลบ/เพิ่มรูปได้ในหน้าต่างเดียว",
+          "Add a column of type “Attachments” to attach slips/bill photos/PDFs per bill: tap + in the cell · drag files in · or paste (Ctrl+V) a copied image\nThe cell shows thumbnails — click one to open full screen: next/previous (buttons, ←→ or swipe) · zoom · download · copy the image to paste into chat · delete/add in the same window.",
+          "添加「附件」类型的列即可为每张单据附上转账凭证/单据照片/PDF：点格子里的 + · 拖入文件 · 或粘贴 (Ctrl+V) 已复制的图片\n格子显示缩略图，点击全屏查看 — 上一张/下一张（按钮、←→ 或滑动）· 缩放 · 下载 · 复制图片粘贴到聊天 · 在同一窗口删除/添加。"],
+        tip: ["ไฟล์เก็บแบบส่วนตัว เปิดได้เฉพาะคนที่เห็นบิลของสาขานั้น (ลิงก์หมดอายุใน 6 ชม.) · แนบได้สูงสุด 30 ไฟล์ต่อช่อง ไฟล์ละไม่เกิน 15MB", "Files are private — only people who can see that branch's bills can open them (links expire after 6h) · up to 30 files per cell, 15MB each.", "文件私有存储 — 仅能查看该门店单据的人可打开（链接 6 小时后失效）· 每格最多 30 个文件，每个不超过 15MB。"],
+      },
+      {
         target: "sales-sheet-excel",
         title: ["ส่งออก Excel", "Export to Excel", "导出 Excel"],
         body: ["ดาวน์โหลดเฉพาะแถวและคอลัมน์ที่เห็นตามตัวกรองตอนนี้ ปุ่ม CSV ข้าง ๆ ได้รายการบิลแบบดิบ", "Downloads exactly the filtered rows and visible columns. CSV next to it gives the raw bill list.", "下载当前筛选的行和可见列。旁边的 CSV 为原始单据列表。"],

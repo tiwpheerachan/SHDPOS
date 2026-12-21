@@ -5,11 +5,13 @@
 // =====================================================================
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, Type, Hash, ListChecks, CheckSquare, Calendar, Trash2, X, Check, Loader2 } from "lucide-react";
+import { Plus, Type, Hash, ListChecks, CheckSquare, Calendar, Trash2, X, Check, Loader2, Paperclip, FileText, Lock } from "lucide-react";
+import { Lightbox } from "@/components/ui/lightbox";
 import { tr } from "@/lib/i18n/tr";
 import { TagChip, TAG_BG } from "@/components/admin/sheet-tags";
 
-export type FieldType = "text" | "number" | "select" | "checkbox" | "date";
+export type FieldType = "text" | "number" | "select" | "checkbox" | "date" | "file";
+export type FileVal = { path?: string; thumb?: string | null; name: string; type: string; size: number; w?: number | null; h?: number | null; url?: string | null; thumb_url?: string | null; locked?: boolean };
 export type FieldOpt = { id: string; label: string; color: number };
 export type SalesField = { id: string; name: string; type: FieldType; options: FieldOpt[]; position: number };
 type Values = Record<string, Record<string, unknown>>;
@@ -20,6 +22,7 @@ export const FIELD_TYPES: { type: FieldType; icon: typeof Type; label: () => str
   { type: "select", icon: ListChecks, label: () => tr("ตัวเลือก (มีสี)", "Single select", "单选") },
   { type: "checkbox", icon: CheckSquare, label: () => tr("ติ๊กถูก", "Checkbox", "复选框") },
   { type: "date", icon: Calendar, label: () => tr("วันที่", "Date", "日期") },
+  { type: "file", icon: Paperclip, label: () => tr("ไฟล์แนบ / หลักฐาน (รูป, PDF)", "Attachments (images, PDF)", "附件（图片、PDF）") },
 ];
 export const fieldIcon = (t: FieldType) => FIELD_TYPES.find((x) => x.type === t)?.icon ?? Type;
 
@@ -65,11 +68,86 @@ export function fieldText(f: SalesField, v: unknown): string | number | null {
   if (f.type === "select") return f.options.find((o) => o.id === v)?.label ?? "";
   if (f.type === "checkbox") return v ? "✓" : "";
   if (f.type === "number") return Number(v);
+  if (f.type === "file") return Array.isArray(v) && v.length ? tr(`${v.length} ไฟล์`, `${v.length} file(s)`, `${v.length} 个文件`) : null;
   return String(v);
 }
 
 /** ช่องในตาราง — แสดงค่า · กดเพื่อแก้ (ถ้ามีสิทธิ์) */
-export function FieldCell({ field, value, editable, onSave }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void }) {
+export function FieldCell({ field, value, editable, onSave, orderKey }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void | Promise<void>; orderKey?: string }) {
+  if (field.type === "file") return <FileCell field={field} value={value} editable={editable && !!orderKey} onSave={onSave} orderKey={orderKey ?? ""} />;
+  return <BasicCell field={field} value={value} editable={editable} onSave={onSave} />;
+}
+
+/** รูปย่อสำหรับแสดงในตาราง (เบราว์เซอร์ทำเอง ไม่ต้องโหลดรูปเต็มทุกแถว) */
+async function makeThumb(file: File): Promise<{ blob: Blob | null; w: number | null; h: number | null }> {
+  if (!file.type.startsWith("image/")) return { blob: null, w: null, h: null };
+  try {
+    const bmp = await createImageBitmap(file), s = Math.min(1, 240 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * s)); c.height = Math.max(1, Math.round(bmp.height * s));
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.78));
+    return { blob, w: bmp.width, h: bmp.height };
+  } catch { return { blob: null, w: null, h: null }; } // HEIC ฯลฯ ที่เบราว์เซอร์อ่านไม่ได้ → ไม่มีรูปย่อ
+}
+
+async function uploadFile(orderKey: string, fieldId: string, file: File): Promise<FileVal> {
+  const t = await makeThumb(file);
+  const fd = new FormData();
+  fd.set("order_key", orderKey); fd.set("field_id", fieldId); fd.set("file", file);
+  if (t.blob) fd.set("thumb", new File([t.blob], "thumb.jpg", { type: "image/jpeg" }));
+  if (t.w) fd.set("w", String(t.w)); if (t.h) fd.set("h", String(t.h));
+  const r = await fetch("/api/admin/sales-fields/upload", { method: "POST", body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(j.error ?? `HTTP ${r.status}`);
+  return j.item as FileVal;
+}
+
+/** ช่องไฟล์แนบ: รูปย่อเรียงในช่อง · กดรูป = เปิดดูเต็มจอ (เลื่อน/ดาวน์โหลด/คัดลอก) · ลากไฟล์มาวาง/กด + เพื่อแนบ */
+function FileCell({ field, value, editable, onSave, orderKey }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void | Promise<void>; orderKey: string }) {
+  const list = (Array.isArray(value) ? value : []) as FileVal[];
+  const [open, setOpen] = useState<number | null>(null), [busy, setBusy] = useState(0), [err, setErr] = useState(""), [over, setOver] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  const locked = list.some((f) => f.locked);
+  const add = async (files: File[]) => {
+    if (!files.length || !editable) return;
+    setErr(""); setBusy(files.length);
+    const done: FileVal[] = [];
+    for (const f of files.slice(0, 30 - list.length)) {
+      try { done.push(await uploadFile(orderKey, field.id, f)); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+      setBusy((n) => n - 1);
+    }
+    setBusy(0);
+    if (done.length) await onSave([...list, ...done]);
+  };
+  const remove = async (i: number) => { const next = list.filter((_, k) => k !== i); await onSave(next.length ? next : null); if (!next.length) setOpen(null); };
+  const items = list.map((f) => ({ url: f.url ?? null, thumbUrl: f.thumb_url ?? null, name: f.name, type: f.type, size: f.size }));
+  return (
+    <div onClick={(e) => e.stopPropagation()}
+      onDragOver={(e) => { if (editable && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { if (!editable) return; e.preventDefault(); setOver(false); void add([...e.dataTransfer.files]); }}
+      onPaste={(e) => { if (!editable) return; const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); void add(fs); } }}
+      tabIndex={editable ? 0 : undefined}
+      title={err || (editable ? tr("กดรูปเพื่อเปิดดู · ลากไฟล์มาวาง/วาง (Ctrl+V)/กด + เพื่อแนบ", "Click to view · drop, paste (Ctrl+V) or + to attach", "点击查看 · 拖放/粘贴/点 + 添加") : undefined)}
+      className={`flex items-center gap-1 min-h-[24px] -mx-1 px-1 rounded outline-none ${over ? "ring-2 ring-brand bg-brand/[0.06]" : editable ? "focus:ring-1 focus:ring-brand/40" : ""} ${err ? "ring-1 ring-danger/50" : ""}`}>
+      {locked ? <span className="inline-flex items-center gap-1 text-muted"><Lock size={11} />{tr(`${list.length} ไฟล์`, `${list.length} file(s)`, `${list.length} 个文件`)}</span> : <>
+        {list.slice(0, 4).map((f, k) => (
+          <button key={k} onClick={() => setOpen(k)} className="h-[22px] w-[22px] shrink-0 rounded-[5px] overflow-hidden border border-line bg-surface2 hover:ring-2 hover:ring-brand/50 transition" title={f.name}>
+            {f.type.startsWith("image/") && (f.thumb_url || f.url) ? <img src={f.thumb_url || f.url!} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileText size={13} className="m-auto text-muted" />}
+          </button>
+        ))}
+        {list.length > 4 ? <button onClick={() => setOpen(4)} className="h-[22px] px-1.5 rounded-[5px] bg-surface2 text-[10.5px] text-muted hover:text-ink">+{list.length - 4}</button> : null}
+        {busy ? <Loader2 size={13} className="animate-spin text-brand shrink-0" /> : null}
+        {editable && !busy ? <button onClick={() => pick.current?.click()} className={`h-[22px] w-[22px] shrink-0 rounded-[5px] grid place-items-center text-muted hover:text-brand hover:bg-brand/[0.08] ${list.length ? "opacity-50 hover:opacity-100" : ""}`} title={tr("แนบไฟล์", "Attach files", "添加附件")}><Plus size={13} /></button> : null}
+        {!list.length && !editable ? <span className="text-muted/40">—</span> : null}
+      </>}
+      <input ref={pick} type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; void add(fs); }} />
+      {open != null && items.length ? <Lightbox items={items} index={open} onClose={() => setOpen(null)} onDelete={editable ? remove : undefined} onAdd={editable ? () => pick.current?.click() : undefined} /> : null}
+    </div>
+  );
+}
+
+function BasicCell({ field, value, editable, onSave }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void | Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pick, setPick] = useState<DOMRect | null>(null);

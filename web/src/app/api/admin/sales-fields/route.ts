@@ -11,13 +11,14 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { cleanFieldValue as cleanValue, orderKeyLock } from "@/lib/server/sales-field-values";
+import { cleanFieldValue as cleanValue, orderKeyLock, visibleOrderKeys, signFileValues, type FileItem } from "@/lib/server/sales-field-values";
+import { visibleBranchIds } from "@/lib/sso/scope";
 import { fieldAuthz } from "@/lib/server/sheet-source-policy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
-const TYPES = ["text", "number", "select", "checkbox", "date"] as const;
+const TYPES = ["text", "number", "select", "checkbox", "date", "file"] as const;
 type FieldType = (typeof TYPES)[number];
 type Opt = { id: string; label: string; color: number };
 
@@ -55,6 +56,17 @@ export async function GET(req: NextRequest) {
     if (r.error) return reply({ error: r.error.message }, 503);
     for (const v of r.data ?? []) (values[v.order_key] ??= {})[v.field_id] = v.value;
     if ((r.data ?? []).length < 1000 || i > 200_000) break;
+  }
+  // คอลัมน์ไฟล์: เซ็นลิงก์เฉพาะบิลที่ผู้ใช้เห็นได้ตามสาขา · บิลอื่นส่งแค่จำนวน (ไม่มีลิงก์)
+  const fileFields = new Set((f.data ?? []).filter((x) => x.type === "file").map((x) => x.id as string));
+  if (fileFields.size) {
+    const hits: { key: string; fid: string; list: FileItem[] }[] = [];
+    for (const [key, row] of Object.entries(values)) for (const fid of Object.keys(row)) if (fileFields.has(fid) && Array.isArray(row[fid])) hits.push({ key, fid, list: row[fid] as FileItem[] });
+    const vis = await visibleOrderKeys(sb, await visibleBranchIds(w.authz), [...new Set(hits.map((h) => h.key))]);
+    const urls = await signFileValues(sb, hits.filter((h) => vis.has(h.key)));
+    for (const h of hits) values[h.key][h.fid] = vis.has(h.key)
+      ? h.list.map((x) => ({ ...x, url: urls.get(x.path) ?? null, thumb_url: x.thumb ? urls.get(x.thumb) ?? null : null }))
+      : h.list.map((x) => ({ name: x.name, type: x.type, size: x.size, locked: true }));
   }
   return reply({ fields: f.data ?? [], values, can_edit: w.edit || w.own, own_only: w.own });
 }
