@@ -15,7 +15,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { pool } from "@/lib/ow-sync/model";
 import { owConfig } from "./ow-gateway";
 import { owCall, type OwResult } from "./ow-write";
-import { warehouseLinks, OwTransferError } from "./ow-transfers";
+import { warehouseLinks, OwTransferError, owListActive } from "./ow-transfers";
 
 type OwSerial = { serialNo: string; sku: string; warehouseId: string | null; status: string; stockType?: string | null };
 export interface ReconcileReport {
@@ -159,34 +159,37 @@ export async function owReconcileBranch(branchId: string, actor: string, extraSe
   }, 5);
 
   // ยอดจองตาม JST (ใบโอนขาออกที่ยังไม่ส่ง) — กันขายของที่ JST กันไว้แล้ว
-  const reserved = await owSyncReservations(branchId);
+  const reserved = await owSyncReservations(branchId, { fresh: true });
   return { run, branch_id: branchId, warehouse_id: wh, stock, not_in_ow: skus.length - owQty.size, serials: rep, reserved };
 }
 
 // ── ยอดจองตาม JST ────────────────────────────────────────────────────────
 /** สถานะใบโอนขาออกที่ JST/OW กันของไว้แล้วแต่ยังไม่ส่งออก (ของยังอยู่คลังแต่ขายไม่ได้) */
 const RESERVING = new Set(["reviewed", "picklist_created", "shipped", "sn_moved"]);
+const linesCache = new Map<string, { sig: string; lines: { sku: string; qty: number }[] }>(); // ow_id → รายการสินค้า ณ updatedAt นั้น
 
 /** ตั้งยอด "จอง" ของสาขา = ผลรวมจำนวนในใบโอนขาออกที่ยังไม่ส่ง (รวมใบที่ OW/ทีมอื่นเปิดเอง) → checkout หักออกให้อัตโนมัติ */
-export async function owSyncReservations(branchId: string): Promise<{ sku: string; qty: number }[]> {
+export async function owSyncReservations(branchId: string, opts: { fresh?: boolean } = {}): Promise<{ sku: string; qty: number }[]> {
   const sb = supabaseAdmin();
   const links = await warehouseLinks();
   const wh = links.get(branchId);
   if (!wh) return [];
-  type Row = { id: string; direction: string; status: string };
-  const ids: string[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const r = await owCall<{ items?: Row[]; total?: number; pageSize?: number }>("GET", `transfers?warehouseId=${encodeURIComponent(wh)}&status=active&page=${page}`);
-    if (!r.ok) throw new OwTransferError(`อ่านใบโอนขาออกจาก OW ไม่สำเร็จ: ${r.error?.message ?? r.status}`, 502, "list_failed");
-    for (const t of r.data?.items ?? []) if (t.direction === "out" && RESERVING.has(t.status)) ids.push(t.id);
-    if (!(r.data?.items ?? []).length || page * (r.data?.pageSize ?? 20) >= (r.data?.total ?? 0)) break;
-  }
+  // รายการ active ใช้ร่วมกับการดึงใบขาเข้า (แคช 60 วิ) · รายละเอียดใบอ่านใหม่เฉพาะใบที่ updatedAt/สถานะเปลี่ยน
+  const rows = (await owListActive(wh, opts.fresh ? 0 : 60_000)).filter((t) => t.direction === "out" && RESERVING.has(t.status));
   const bySku = new Map<string, number>();
-  await pool(ids, async (id) => {
-    const d = await owCall<{ status: string; lines: { sku: string; qty: number }[] }>("GET", `transfers/${encodeURIComponent(id)}`);
-    if (!d.ok || !d.data) throw new OwTransferError("อ่านใบโอนขาออกไม่สำเร็จ", 502, "read_failed");
-    if (!RESERVING.has(d.data.status)) return; // เปลี่ยนสถานะระหว่างอ่าน
-    for (const l of d.data.lines) bySku.set(l.sku, (bySku.get(l.sku) ?? 0) + Number(l.qty));
+  await pool(rows, async (t) => {
+    const sig = `${t.updatedAt ?? ""}|${t.status}`, hit = t.updatedAt ? linesCache.get(t.id) : undefined;
+    let lines: { sku: string; qty: number }[];
+    if (hit && hit.sig === sig) lines = hit.lines;
+    else {
+      const d = await owCall<{ status: string; lines: { sku: string; qty: number }[] }>("GET", `transfers/${encodeURIComponent(t.id)}`);
+      if (!d.ok || !d.data) throw new OwTransferError("อ่านใบโอนขาออกไม่สำเร็จ", 502, "read_failed");
+      if (!RESERVING.has(d.data.status)) { linesCache.delete(t.id); return; } // เปลี่ยนสถานะระหว่างอ่าน
+      lines = d.data.lines;
+      linesCache.set(t.id, { sig, lines });
+      if (linesCache.size > 2000) linesCache.delete(linesCache.keys().next().value as string);
+    }
+    for (const l of lines) bySku.set(l.sku, (bySku.get(l.sku) ?? 0) + Number(l.qty));
   }, 4);
   const skus = [...bySku.keys()];
   const prods = skus.length ? await sb.from("products").select("id,sku").in("sku", skus) : { data: [], error: null };

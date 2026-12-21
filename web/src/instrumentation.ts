@@ -5,7 +5,9 @@ export async function register() {
     const { startDailyJobs } = await import("./lib/server/daily-jobs");
     startDailyJobs();
   }
-  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.OW_INPROCESS_WORKER !== "0") {
+  // เครื่อง dev ไม่รันวงรอบคลังกลางเอง (กันยิง OW ซ้ำกับเซิร์ฟเวอร์จริงตลอด 24 ชม.) — เปิดได้ด้วย OW_INPROCESS_WORKER=1
+  const worker = process.env.OW_INPROCESS_WORKER ?? (process.env.NODE_ENV === "production" ? "1" : "0");
+  if (process.env.NEXT_RUNTIME === "nodejs" && worker !== "0") {
     const { startOwOutboxLoop } = await import("./lib/server/ow-outbox-loop");
     startOwOutboxLoop();
   }

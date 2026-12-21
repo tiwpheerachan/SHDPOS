@@ -542,17 +542,35 @@ const posStatusOf = (s: string): TransferStatus =>
   s === "void" ? "cancelled" : s === "closed" ? "completed" : s === "received" ? "partial_received" : s === "dispatch_partial" ? "packed" : reached(s, "shipped") ? "in_transit" : "approved";
 
 /** ดึงใบขาเข้าของคลังสาขานี้จาก OW (OW transfer id = รหัสหลัก ไม่ดึงซ้ำ) และอัปเดตใบที่มีอยู่ */
+// ── ลดการยิง OW: รายการใบ active ต่อคลังใช้ร่วมกัน (ยอดจอง + ใบขาเข้า) ภายใน 60 วิ · ใบที่ updatedAt ไม่เปลี่ยน ไม่ต้อง GET รายละเอียดซ้ำ ──
+export type OwActiveRow = { id: string; docNo?: string; direction: string; status: string; referenceNo?: string | null; updatedAt?: string | null };
+const activeCache = new Map<string, { at: number; items: OwActiveRow[] }>();
+export async function owListActive(warehouseId: string, maxAgeMs = 60_000): Promise<OwActiveRow[]> {
+  const hit = activeCache.get(warehouseId);
+  if (hit && Date.now() - hit.at < maxAgeMs) return hit.items;
+  const items: OwActiveRow[] = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await owCall<{ items?: OwActiveRow[]; total?: number; pageSize?: number }>("GET", `transfers?warehouseId=${encodeURIComponent(warehouseId)}&status=active&page=${page}`);
+    if (!r.ok) throw new OwTransferError(`อ่านรายการใบโอนจาก OW ไม่สำเร็จ: ${r.error?.message ?? r.status}`, 502, r.error?.code ?? "list_failed");
+    const list = r.data?.items ?? [];
+    items.push(...list);
+    if (!list.length || page * (r.data?.pageSize ?? 20) >= (r.data?.total ?? 0)) break;
+  }
+  activeCache.set(warehouseId, { at: Date.now(), items });
+  return items;
+}
+/** ล้างแคชรายการเมื่อ POS เปลี่ยนใบเอง (สร้าง/ส่ง/รับ) — รอบถัดไปเห็นสถานะใหม่ทันที */
+export function owActiveInvalidate(warehouseId?: string) { if (warehouseId) activeCache.delete(warehouseId); else activeCache.clear(); }
+const inboundSeen = new Map<string, string>(); // ow_id → updatedAt|status ที่ประมวลผลแล้ว
+
 export async function owSyncInbound(branchId: string, actor: string | null): Promise<number> {
   const links = await warehouseLinks();
   const wh = links.get(branchId);
   if (!wh) return 0;
   const reverse = new Map([...links].map(([b, w]) => [w, b]));
   let added = 0;
-  type Row = { id: string; docNo?: string; direction: string; status: string; referenceNo?: string | null };
-  for (let page = 1; page <= 10; page++) {
-    const r = await owCall<{ items?: Row[]; total?: number; pageSize?: number }>("GET", `transfers?warehouseId=${encodeURIComponent(wh)}&status=active&page=${page}`);
-    if (!r.ok) throw new OwTransferError(`อ่านใบขาเข้าจาก OW ไม่สำเร็จ: ${r.error?.message ?? r.status}`, 502, r.error?.code ?? "list_failed");
-    const list = r.data?.items ?? [];
+  {
+    const list = await owListActive(wh);
     for (const row of list) {
       if (row.direction !== "in" || !reached(row.status, "shipped")) continue;
       const kn = await sb().from("pos_ow_transfer_lines").select("pos_transfer_id").eq("source", src()).eq("ow_id", row.id).limit(1);
@@ -567,7 +585,11 @@ export async function owSyncInbound(branchId: string, actor: string | null): Pro
             if (!rec || rec.origin !== "ow") return;
             // สินค้าที่เคยไม่มีใน POS แต่ตอนนี้มีแล้ว (เพิ่มจากหน้านำเข้า/หน้าอื่น) → ผูกเข้าใบให้เอง
             if (rec.pos_snapshot.missing_items?.length) rec = await attachMissing(rec, actor);
+            // ใบไม่เปลี่ยนตั้งแต่รอบก่อน (updatedAt+สถานะเดิม) → ไม่ต้องอ่านรายละเอียดซ้ำ
+            const sig = `${row.updatedAt ?? ""}|${row.status}`;
+            if (row.updatedAt && inboundSeen.get(row.id) === sig && !rec.pos_snapshot.missing_items?.length) return;
             const v = await read(row.id);
+            inboundSeen.set(row.id, sig);
             await saveLine({ ow_id: row.id, state: toState(v) });
             const next = posStatusOf(v.status);
             // ปรับเฉพาะสถานะที่ POS ยังไม่ได้ทำเอง (ยังรอรับ) — ไม่ทับผลรับที่ POS บันทึกแล้ว
@@ -618,9 +640,8 @@ export async function owSyncInbound(branchId: string, actor: string | null): Pro
       if (missingItems.length) await missingTask(posId, branchId, actor, t.transfer_no, missingItems);
       added++;
     }
-    const size = r.data?.pageSize ?? 20;
-    if (!list.length || page * size >= (r.data?.total ?? 0)) break;
   }
+  if (added) owActiveInvalidate(wh);
   return added;
 }
 

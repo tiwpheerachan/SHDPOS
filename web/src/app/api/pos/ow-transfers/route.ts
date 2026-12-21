@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
       });
       const canApprove = hasPerm(ctx.profile.email, ctx.authz, "transfer.approve");
       const created = await owCreateTransfer(ctx.actorId, canApprove, { from_branch_id: b.from_branch_id, to_branch_id: b.to_branch_id, note: typeof b.note === "string" ? b.note.slice(0, 200) : null, auto_approve: !!b.auto_approve, lines });
-      void owSyncReservations(b.from_branch_id).catch((e) => console.error("[ow-reserved]", e instanceof Error ? e.message : e));
+      void owSyncReservations(b.from_branch_id, { fresh: true }).catch((e) => console.error("[ow-reserved]", e instanceof Error ? e.message : e));
       return reply(created);
     }
 
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
     // หลังทำรายการเสร็จ (สำเร็จ) ที่เปลี่ยนการกันของใน JST → ปรับยอดจองของต้นทาง (ไม่รอ)
     const syncReserved = <T,>(r: T): T => {
       if (["approve", "cancel", "reject", "scan-out", "dispatch", "resume"].includes(action))
-        void owSyncReservations(br.from).catch((e) => console.error("[ow-reserved]", e instanceof Error ? e.message : e));
+        void owSyncReservations(br.from, { fresh: true }).catch((e) => console.error("[ow-reserved]", e instanceof Error ? e.message : e));
       return r;
     };
     switch (action) {

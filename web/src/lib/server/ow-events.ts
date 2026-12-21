@@ -37,7 +37,7 @@ export async function handleOwEvent(e: OwEnvelope): Promise<{ status: "duplicate
       const fromBranch = d.fromWarehouseId ? byWh.get(d.fromWarehouseId) : undefined;
       const parts: string[] = [];
       if (toBranch) parts.push(`ขาเข้า ${await owSyncInbound(toBranch, null)} ใบใหม่`);
-      if (fromBranch) { await owSyncReservations(fromBranch); parts.push("อัปเดตยอดจองต้นทาง"); }
+      if (fromBranch) { await owSyncReservations(fromBranch, { fresh: true }); parts.push("อัปเดตยอดจองต้นทาง"); }
       if (!toBranch && !fromBranch) { status = "ignored"; parts.push("ไม่เกี่ยวกับสาขาที่ผูกไว้"); }
       detail = `${d.orderNo ?? e.aggregate?.id ?? ""} ${d.status ?? ""} · ${parts.join(" · ")}`.trim();
     } else { status = "ignored"; detail = "บันทึกไว้ (ไม่ต้องทำอะไร)"; }
