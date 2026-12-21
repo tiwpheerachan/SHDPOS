@@ -76,7 +76,7 @@ export function Lightbox({ items, index, onClose, onIndex, onDelete, onAdd }: {
   if (!it) return null;
   const btn = "h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40 transition";
   return createPortal(
-    <div className="fixed inset-0 z-[120] bg-black/90 backdrop-blur-sm flex flex-col select-none" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex flex-col select-none" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
       {/* แถบบน */}
       <div className="flex items-center gap-2 px-3 sm:px-4 h-14 shrink-0 text-white">
         <div className="min-w-0 flex-1">

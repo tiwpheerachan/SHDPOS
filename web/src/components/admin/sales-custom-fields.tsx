@@ -106,6 +106,7 @@ async function uploadFile(orderKey: string, fieldId: string, file: File): Promis
 function FileCell({ field, value, editable, onSave, orderKey }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void | Promise<void>; orderKey: string }) {
   const list = (Array.isArray(value) ? value : []) as FileVal[];
   const [open, setOpen] = useState<number | null>(null), [busy, setBusy] = useState(0), [err, setErr] = useState(""), [over, setOver] = useState(false);
+  const [peek, setPeek] = useState<{ f: FileVal; r: DOMRect } | null>(null); // ชี้เมาส์ = เห็นรูปใหญ่ทันที
   const pick = useRef<HTMLInputElement>(null);
   const locked = list.some((f) => f.locked);
   const add = async (files: File[]) => {
@@ -132,7 +133,8 @@ function FileCell({ field, value, editable, onSave, orderKey }: { field: SalesFi
       className={`flex items-center gap-1 min-h-[24px] -mx-1 px-1 rounded outline-none ${over ? "ring-2 ring-brand bg-brand/[0.06]" : editable ? "focus:ring-1 focus:ring-brand/40" : ""} ${err ? "ring-1 ring-danger/50" : ""}`}>
       {locked ? <span className="inline-flex items-center gap-1 text-muted"><Lock size={11} />{tr(`${list.length} ไฟล์`, `${list.length} file(s)`, `${list.length} 个文件`)}</span> : <>
         {list.slice(0, 4).map((f, k) => (
-          <button key={k} onClick={() => setOpen(k)} className="h-[22px] w-[22px] shrink-0 rounded-[5px] overflow-hidden border border-line bg-surface2 hover:ring-2 hover:ring-brand/50 transition" title={f.name}>
+          <button key={k} onClick={() => { setPeek(null); setOpen(k); }} onMouseEnter={(e) => f.type.startsWith("image/") && (f.url || f.thumb_url) && setPeek({ f, r: e.currentTarget.getBoundingClientRect() })} onMouseLeave={() => setPeek(null)}
+            className="h-[26px] w-[26px] shrink-0 rounded-[5px] overflow-hidden border border-line bg-surface2 hover:ring-2 hover:ring-brand/50 transition">
             {f.type.startsWith("image/") && (f.thumb_url || f.url) ? <img src={f.thumb_url || f.url!} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileText size={13} className="m-auto text-muted" />}
           </button>
         ))}
@@ -142,6 +144,11 @@ function FileCell({ field, value, editable, onSave, orderKey }: { field: SalesFi
         {!list.length && !editable ? <span className="text-muted/40">—</span> : null}
       </>}
       <input ref={pick} type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; void add(fs); }} />
+      {peek && open == null ? createPortal(
+        <div className="fixed z-[110] pointer-events-none rounded-xl border border-line bg-surface shadow-pop p-1.5" style={{ left: Math.max(8, Math.min(peek.r.left - 140, window.innerWidth - 340)), top: peek.r.top > window.innerHeight / 2 ? undefined : peek.r.bottom + 6, bottom: peek.r.top > window.innerHeight / 2 ? window.innerHeight - peek.r.top + 6 : undefined }}>
+          <img src={peek.f.url || peek.f.thumb_url!} alt="" className="block max-w-[320px] max-h-[360px] rounded-lg object-contain" />
+          <p className="px-1 pt-1 text-[10.5px] text-muted truncate max-w-[320px]">{peek.f.name} · {tr("กดเพื่อเปิดเต็มจอ", "click to open full screen", "点击全屏查看")}</p>
+        </div>, document.body) : null}
       {open != null && items.length ? <Lightbox items={items} index={open} onClose={() => setOpen(null)} onDelete={editable ? remove : undefined} onAdd={editable ? () => pick.current?.click() : undefined} /> : null}
     </div>
   );
