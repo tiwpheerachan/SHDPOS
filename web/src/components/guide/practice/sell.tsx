@@ -66,6 +66,19 @@ export function SellSim({ seed, onFinish }: SimProps) {
       { label: ["ใส่เลขอ้างอิงการชำระ และติ๊กยืนยันว่าเงินเข้าจริง", "Payment reference entered and receipt verified", "填写付款参考号并确认到账"], ok: ref.replace(/\s/g, "") === sc.ref && verified, hint: ["เลขอ้างอิงต้องตรงกับสลิป/เครื่อง EDC และติ๊กยืนยันหลังเห็นเงินเข้าจริงเท่านั้น", "The reference must match the slip/EDC; tick only after seeing the money arrive", "参考号须与凭条一致，确认到账后再勾选"] },
       { label: ["แจ้งยอดสุทธิให้ลูกค้าถูกต้อง", "Told the customer the correct net total", "告知客户正确的应付金额"], ok: Math.abs((Number(told.replace(/,/g, "")) || -1) - expNet) < 0.01, hint: [`ยอดที่ถูกคือ ${money(expNet)} บาท (หลังหักส่วนลด)`, `Correct total: ${money(expNet)} THB after discount`, `正确金额：${money(expNet)} 泰铢（折后）`] },
     ];
+    // คำตอบของผู้ทำ เทียบกับที่ถูก (หัวหน้าเห็นในผลภาคปฏิบัติ)
+    const cartTxt = (xs: { sku: string; qty: number }[]) => xs.map((x) => `${x.sku}×${x.qty}`).join(", ") || "—";
+    const ans: [string, string][] = [
+      [staff || "—", sc.staff],
+      [cartTxt(cart), cartTxt(sc.items)],
+      [cart.filter((c) => P.get(c.sku)?.sn).map((c) => `${c.sku}: ${c.sn || "—"}`).join(", ") || "—", sc.items.filter((e) => e.sn).map((e) => `${e.sku}: ${e.sn}`).join(", ")],
+      [`${d}%`, `${sc.disc}%`],
+      [cust === undefined ? "—" : custName(cust), custName(sc.phone)],
+      [method ? mlabel(method) : "—", mlabel(sc.method)],
+      [`${ref || "—"} · ${verified ? L("ติ๊กยืนยันแล้ว", "verified", "已确认") : L("ไม่ได้ติ๊กยืนยัน", "not verified", "未确认")}`, `${sc.ref} · ${L("ติ๊กยืนยัน", "verified", "已确认")}`],
+      [told || "—", money(expNet)],
+    ];
+    tasks.forEach((t, i) => { if (ans[i]) { t.answer = ans[i][0]; t.expect = ans[i][1]; } });
     onFinish(tasks);
   };
   const box = "rounded-2xl border border-line bg-surface p-3.5";

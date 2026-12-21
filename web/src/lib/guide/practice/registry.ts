@@ -3,12 +3,15 @@
 //   โจทย์สุ่มทุกครั้ง (scenario) — ต้องอ่านโจทย์ ไม่ใช่จำคำตอบ
 import type { T3 } from "../types";
 
-export type Exercise = { id: string; kind: "sell" | "customer" | "price" | "receive" | "ai-prompt" | "ai-dash" | "team"; topics: string[]; title: T3; summary: T3; minutes: number; pass_pct: number };
+export type Exercise = { id: string; kind: "sell" | "customer" | "price" | "receive" | "ai-prompt" | "ai-dash" | "team" | "order"; topics: string[]; title: T3; summary: T3; minutes: number; pass_pct: number };
 
 export const EXERCISES: Exercise[] = [
   { id: "sell-bill", kind: "sell", topics: ["pos-sell", "pos-payment", "pos-discount", "pos-customer-points"], minutes: 5, pass_pct: 80,
     title: ["ฝึกออกบิลขาย (จำลอง)", "Practice: issue a sales bill", "练习：开销售单"],
     summary: ["รับโจทย์ลูกค้า แล้วค้นสินค้า ใส่ SN จำนวน ส่วนลด เลือกลูกค้า และรับชำระให้ถูกทุกขั้น", "Follow a customer scenario: find items, SN, qty, discount, customer and payment — all correct", "按客户情景：查找商品、SN、数量、折扣、客户与付款"] },
+  { id: "order-stock", kind: "order", topics: ["tf-request-stock", "tf-create", "tf-overview"], minutes: 4, pass_pct: 80,
+    title: ["ฝึกขอสินค้าเข้าสาขา (จำลอง)", "Practice: request stock into your branch", "练习：申请调货到本店"],
+    summary: ["ลูกค้าอยากได้ของที่สาขาไม่มี — เลือกรุ่นให้ถูก ขอจากที่ใกล้สุดที่มีของพอ คำนวณจำนวน เลือกเหตุผล/ความด่วน และใส่ข้อมูลที่ปลายทางต้องรู้", "A customer wants something you don't stock — right model, nearest source with enough, correct qty, reason/urgency and the note the other side needs", "客户想要本店没有的商品 — 选对型号、库存足够的最近来源、正确数量、原因/紧急程度及备注"] },
   { id: "customer-new", kind: "customer", topics: ["cust-manage", "pos-customer-points"], minutes: 3, pass_pct: 80,
     title: ["ฝึกเพิ่มลูกค้า/สมาชิก (จำลอง)", "Practice: add a customer / member", "练习：添加客户/会员"],
     summary: ["ค้นหาก่อนสร้างใหม่ กรอกเบอร์ ชื่อ และความยินยอมให้ถูก ไม่สร้างรายชื่อซ้ำ", "Search before creating, enter phone/name/consent correctly, avoid duplicates", "先搜索再新建，正确填写电话、姓名与同意，避免重复"] },

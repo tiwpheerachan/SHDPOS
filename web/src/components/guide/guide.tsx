@@ -23,6 +23,7 @@ import { enterSandbox, exitSandbox, setSandboxMessage, useSandbox } from "@/lib/
 import { needsSellSetup, prepareSellPractice, cleanupStalePractice, practiceHints } from "@/lib/guide/practice-setup";
 import { speakGuideStep, prefetchGuideSteps, stopVoice, voiceFor, onVoicesReady, useVoiceState } from "@/lib/guide/voice";
 import { PracticeModal } from "@/components/guide/practice/shell";
+import { ExamGate } from "@/components/guide/exam-gate";
 import { EXERCISES, exerciseById, exercisesForTopic } from "@/lib/guide/practice/registry";
 
 function useT3() {
@@ -65,7 +66,7 @@ export function GuideHost() {
   const pathname = usePathname();
   const { start } = useGuide();
   const { employee } = useSession();
-  const { load, quizTopic, openQuiz, practiceId, openPractice } = useLearning();
+  const { load, quizTopic, openQuiz, practiceId, practiceExam, openPractice } = useLearning();
   // โหลดประวัติการเรียน/งานที่ต้องเรียนของฉัน (ล็อกอินแล้ว)
   useEffect(() => { if (employee) void load(); }, [employee?.id, load]); // eslint-disable-line react-hooks/exhaustive-deps
   // กะฝึก/สาขาฝึกค้างจากการปิดแท็บกลางโหมดพาทำ → คืนค่าเดิม (ถ้าตอนนี้ไม่ได้อยู่ในโหมดพาทำ)
@@ -86,7 +87,7 @@ export function GuideHost() {
     w.__guideStart = (id: string) => { if (!topicById(id)) return false; start(id, 0); return true; };
     return () => { delete w.__guideStart; };
   }, [start]);
-  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}{practiceId && exerciseById(practiceId) ? <PracticeModal exerciseId={practiceId} onClose={() => openPractice(null)} /> : null}<AttemptReviewHost /></>;
+  return <>{pickerOpen ? <GuidePicker /> : null}{topicId && topicById(topicId) ? <GuideTour key={topicId} /> : null}{quizTopic && topicById(quizTopic) ? <QuizModal topicId={quizTopic} onClose={() => openQuiz(null)} /> : null}{practiceId && exerciseById(practiceId) ? <PracticeModal key={`${practiceId}|${practiceExam}`} exerciseId={practiceId} exam={practiceExam} onClose={() => openPractice(null)} /> : null}<ExamGate /><AttemptReviewHost /></>;
 }
 
 // ── แผงเลือกเรื่อง ─────────────────────────────────────────────────

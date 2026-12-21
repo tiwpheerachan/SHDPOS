@@ -13,13 +13,14 @@ type S = {
   rules: Record<string, { pass_pct: number; min_correct: number | null; question_count: number | null }>;
   pending: Record<string, number>;
   reviewed: { attempt_id: string; topic_id: string; pct: number; points: number; max_points: number; passed: boolean; grader: string | null; graded_at: string; items: { q: [string, string, string]; answer: string; points: number | null; max: number; comment: string | null }[] }[];
-  quizTopic: string | null; practiceId: string | null;
-  openPractice: (id: string | null) => void;
+  quizTopic: string | null; practiceId: string | null; practiceExam: boolean;
+  /** exam = โหมดสอบภาคปฏิบัติ (ไม่มีตัวช่วย ไม่ผ่านต้องเริ่มใหม่) */
+  openPractice: (id: string | null, exam?: boolean) => void;
   load: () => Promise<void>;
   openQuiz: (topic: string | null) => void;
 };
 export const useLearning = create<S>((set) => ({
-  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], rules: {}, pending: {}, reviewed: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceId: null,
+  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], rules: {}, pending: {}, reviewed: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceExam: false, practiceId: null,
   load: async () => {
     try {
       const r = await fetch("/api/guide?kind=me", { cache: "no-store" });
@@ -30,7 +31,7 @@ export const useLearning = create<S>((set) => ({
     } catch { set({ loaded: true, online: false }); }
   },
   openQuiz: (topic) => set({ quizTopic: topic }),
-  openPractice: (id) => set({ practiceId: id }),
+  openPractice: (id, exam = false) => set({ practiceId: id, practiceExam: !!id && exam }),
 }));
 
 let timer: ReturnType<typeof setTimeout> | null = null;

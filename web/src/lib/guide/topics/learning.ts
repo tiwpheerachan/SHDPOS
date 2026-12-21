@@ -145,7 +145,7 @@ export const LEARNING: GuideTopic[] = [
       },
       {
         title: ["ตัวเลือกการสอบ", "Quiz options", "测验选项"],
-        body: ["• ต้องสอบผ่าน (ปิด = เรียนจบก็พอ)\n• ต้องผ่านแบบฝึกจำลองด้วย (บทที่มีแบบฝึก)\n• ไม่ผ่าน ต้องกลับไปเรียนใหม่ก่อนสอบอีก\n• สุ่มลำดับข้อ · สลับตัวเลือก (ช้อยส์) กันจำตำแหน่ง", "• Must pass (off = finishing is enough)\n• Fail → must relearn before retrying\n• Shuffle questions · shuffle choices", "• 必须通过（关=学完即可）\n• 未过需重学\n• 打乱题序 · 打乱选项"],
+        body: ["• ต้องสอบผ่าน (ปิด = เรียนจบก็พอ)\n• ต้องผ่านแบบฝึกจำลองด้วย (บทที่มีแบบฝึก) — ระบบเด้งให้สอบภาคปฏิบัติแบบไม่มีตัวช่วย ไม่ผ่านต้องเริ่มใหม่ · เลยกำหนดแล้วปิดหน้าต่างไม่ได้จนกว่าจะผ่าน\n• ไม่ผ่าน ต้องกลับไปเรียนใหม่ก่อนสอบอีก\n• สุ่มลำดับข้อ · สลับตัวเลือก (ช้อยส์) กันจำตำแหน่ง", "• Must pass (off = finishing is enough)\n• Must pass the hands-on practice — staff get a no-hints exam prompt; fail = restart · once overdue it can't be dismissed\n• Fail → must relearn before retrying\n• Shuffle questions · shuffle choices", "• 必须通过（关=学完即可）\n• 须通过模拟练习 — 系统弹出无提示实操考试，未过需重来 · 逾期后无法关闭\n• 未过需重学\n• 打乱题序 · 打乱选项"],
         tip: ["ถ้ามีหลายงานกำหนดบทเดียวกัน ระบบใช้ค่าที่เข้มที่สุด (เกณฑ์สูงสุด · เวลาน้อยสุด · จำนวนครั้งน้อยสุด)", "If several assignments cover a chapter, the strictest rules apply.", "多个分配覆盖同一章节时，采用最严格的规则。"],
       },
       {
@@ -175,6 +175,14 @@ export const LEARNING: GuideTopic[] = [
         title: ["ติดตามทีม", "Track your team", "跟踪团队"],
         body: ["แท็บนี้แสดงทุกคนในกลุ่มที่คุณดูแล ว่าเรียนไปถึงไหนและได้คะแนนเท่าไร", "Shows everyone in the groups you manage — how far they've got and their scores.", "显示你管理的小组所有人的进度与分数。"],
         tip: ["ดูสัปดาห์ละครั้งพอ — วันศุกร์ดูว่าใครยังค้าง แล้วเตือนก่อนสุดสัปดาห์", "Once a week is enough — check on Friday who's behind and remind them before the weekend.", "每周看一次即可 — 周五查看谁落后并在周末前提醒。"],
+      },
+      {
+        target: "learn-tab-practice",
+        title: ["ผลภาคปฏิบัติ", "Hands-on results", "实操结果"],
+        body: ["ดูว่าใครทำแบบฝึก/สอบภาคปฏิบัติอะไร ได้กี่ % ผ่านในครั้งที่เท่าไร และใช้เวลาเท่าไร\nกดแถวเพื่อเปิดรายละเอียด: ตอบอะไรในแต่ละขั้นเทียบกับคำตอบที่ถูก และไทม์ไลน์ทุกอย่างที่พิมพ์/เลือก/กด",
+          "See who did which hands-on exercise, their %, which try they passed on and how long it took.\nClick a row for details: each step's answer vs the correct one, plus a timeline of everything typed, picked and clicked.",
+          "查看谁做了哪个实操练习、得分、第几次通过及用时。\n点击行查看详情：每步作答与正确答案对比，以及输入/选择/点击的完整时间线。"],
+        tip: ["“ผ่านในครั้งที่” สูง = เข้าใจงานช้า ควรสอนเพิ่ม · ดูไทม์ไลน์จะรู้ว่าพลาดตรงไหนจริง ๆ", "A high “Passed on try #” means they learn slowly — coach them · the timeline shows exactly where they slipped.", "「第几次通过」越高说明掌握越慢，需要辅导 · 时间线可看出具体错在哪。"],
       },
       {
         target: "learn-tab-team",

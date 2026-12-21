@@ -18,6 +18,7 @@ import { useGuide } from "@/lib/guide/store";
 import { useLearning, topicStatus } from "@/lib/guide/learning";
 import { useVisibleTopics } from "@/components/guide/guide";
 import { LearningReport, type Report, type ReportRow } from "@/components/guide/learning-report";
+import { PracticeBoard } from "@/components/guide/practice-board";
 import type { EmployeeRole } from "@/lib/types";
 
 type Person = { key: string; name: string; role: string; branch: string; active: boolean; avatar?: string | null; title?: string | null };
@@ -83,7 +84,7 @@ function useTx() {
 export function LearningCenter() {
   const { L, locale } = useI18n();
   const lr = useLearning();
-  const [tab, setTab] = useState<"me" | "team" | "review" | "assign" | "bank" | "groups">(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); return (["me", "team", "review", "assign", "bank", "groups"].includes(t ?? "") ? t : "me") as "me"; } catch { return "me"; } });
+  const [tab, setTab] = useState<"me" | "team" | "practice" | "review" | "assign" | "bank" | "groups">(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); return (["me", "team", "practice", "review", "assign", "bank", "groups"].includes(t ?? "") ? t : "me") as "me"; } catch { return "me"; } });
 
   const setT = (t: typeof tab) => { setTab(t); try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
   const [group, setGroup] = useState("all");
@@ -116,6 +117,7 @@ export function LearningCenter() {
           <span data-guide="learn-tab-me" className="inline-flex">{tabBtn("me", <BookOpen size={14} />, L("การเรียนของฉัน", "My learning", "我的学习"))}</span>
           {lr.canAdmin ? <>
             <span data-guide="learn-tab-team" className="inline-flex">{tabBtn("team", <Users size={14} />, L("ความคืบหน้าทีม", "Team progress", "团队进度"))}</span>
+            <span data-guide="learn-tab-practice" className="inline-flex">{tabBtn("practice", <Dumbbell size={14} />, L("ผลภาคปฏิบัติ", "Hands-on results", "实操结果"))}</span>
             <span data-guide="learn-tab-review" className="relative inline-flex">{tabBtn("review", <Pencil size={14} />, L("ตรวจข้อเขียน", "Grade written", "批改问答"))}{toReview ? <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold grid place-items-center tnum">{toReview}</span> : null}</span>
             <span data-guide="learn-tab-assign" className="inline-flex">{tabBtn("assign", <CalendarClock size={14} />, L("กำหนดการเรียน", "Assign chapters", "分配章节"))}</span>
             <span data-guide="learn-tab-bank" className="inline-flex">{tabBtn("bank", <ClipboardCheck size={14} />, L("ข้อสอบ", "Questions", "试题"))}</span>
@@ -132,6 +134,7 @@ export function LearningCenter() {
       {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-3 py-2">{err}</p> : null}
       {tab === "me" ? <MyLearning /> : null}
       {d && tab === "team" ? <Team d={d} group={group} roleL={roleL} onChanged={reload} /> : null}
+      {lr.canAdmin && tab === "practice" ? <PracticeBoard /> : null}
       {d && tab === "review" ? <Reviews group={group} roleL={roleL} onChanged={reload} /> : null}
       {d && tab === "assign" ? <Assignments d={d} group={group} roleL={roleL} onSaved={reload} /> : null}
       {d && tab === "bank" ? <Bank d={d} group={group} onSaved={reload} /> : null}
@@ -177,7 +180,7 @@ function MyLearning() {
           </div>
           <div className="flex flex-col gap-1.5 shrink-0">
             {!s.done || s.relearn ? <button onClick={() => go(s.id)} className="h-9 px-3 rounded-xl bg-brand text-white text-[12.5px] font-medium inline-flex items-center gap-1.5"><PlayCircle size={14} />{s.learned && !s.relearn ? L("ทบทวน", "Review", "复习") : L("เรียน", "Learn", "学习")}</button> : null}
-            {s.exercises.length && (!s.practiced || !s.needPractice) ? <button onClick={() => lr.openPractice(s.exercises[0].id)} className="h-9 px-3 rounded-xl border border-ok/40 text-ok text-[12.5px] inline-flex items-center gap-1.5"><Dumbbell size={14} />{L("ฝึกทำ", "Practice", "练习")}</button> : null}
+            {s.exercises.length && (!s.practiced || !s.needPractice) ? <button onClick={() => lr.openPractice(s.exercises[0].id, s.needPractice && !s.practiced)} className="h-9 px-3 rounded-xl border border-ok/40 text-ok text-[12.5px] inline-flex items-center gap-1.5"><Dumbbell size={14} />{L("ฝึกทำ", "Practice", "练习")}</button> : null}
             {s.needQuiz && (lr.qcount[s.id] ?? 0) > 0 && !s.passed ? <button onClick={() => lr.openQuiz(s.id)} disabled={!s.learned || s.relearn} title={!s.learned ? L("เรียนให้จบก่อนสอบ", "Finish the chapter first", "请先学完") : undefined} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-40"><ClipboardCheck size={14} />{L("ทำแบบทดสอบ", "Take quiz", "参加测验")}</button> : null}
           </div>
         </div>

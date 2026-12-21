@@ -25,7 +25,7 @@ import { allAssignments, appliesTo, gradeAttempt, reviewAttempt, groupReport, li
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
-import { exerciseById, pxKey } from "@/lib/guide/practice/registry";
+import { EXERCISES, exerciseById, pxKey } from "@/lib/guide/practice/registry";
 import { withCompression } from "@/lib/server/with-compression";
 
 export const dynamic = "force-dynamic";
@@ -163,6 +163,41 @@ async function getHandler(req: NextRequest) {
       if (r.error) throw Error(r.error.message);
       return reply({ attempts: r.data ?? [] });
     }
+    if (kind === "practice_board") {
+      // ผลภาคปฏิบัติของคนที่ฉันดูได้ (เจ้าของ/ผู้ดูแลทั้งหมด = ทุกคน · หัวหน้ากลุ่ม = สมาชิกกลุ่มที่เห็น · คนทั่วไป = ของตัวเอง)
+      const everyone = scope.owner || (scope.manageAll && !scope.brandScope);
+      const people = new Set<string>([me.key, ...scope.members.filter((m) => scope.visible.has(m.group_id)).map((m) => m.person_key)]);
+      let q = sb.from("guide_attempts").select("id,person_key,person_name,topic_id,score,total,pct,pass_pct,passed,seconds,created_at,mode:answers->>mode").eq("kind", "practice").order("created_at", { ascending: false }).limit(5000);
+      if (!everyone) q = q.in("person_key", [...people]);
+      const r = await q;
+      if (r.error) throw Error(r.error.message);
+      type Row = { person_key: string; person_name: string; exercise_id: string; attempts: number; exams: number; fails: number; best_pct: number; passed: boolean; last_pct: number; last_at: string; last_id: string; best_id: string; avg_seconds: number | null; first_pass_try: number | null };
+      const by = new Map<string, Row & { _secs: number[]; _order: { pct: number; passed: boolean }[] }>();
+      for (const a of r.data ?? []) {
+        const ex = String(a.topic_id).replace(/^px:/, ""); const k = `${a.person_key}|${ex}`;
+        const x = by.get(k) ?? { person_key: a.person_key as string, person_name: (a.person_name as string) || (a.person_key as string), exercise_id: ex, attempts: 0, exams: 0, fails: 0, best_pct: -1, passed: false, last_pct: Number(a.pct), last_at: a.created_at as string, last_id: a.id as string, best_id: a.id as string, avg_seconds: null, first_pass_try: null, _secs: [], _order: [] };
+        x.attempts++; if (a.mode === "exam") x.exams++; if (!a.passed) x.fails++;
+        if (Number(a.pct) > x.best_pct) { x.best_pct = Number(a.pct); x.best_id = a.id as string; }
+        if (a.passed) x.passed = true;
+        if (a.seconds != null) x._secs.push(Number(a.seconds));
+        x._order.unshift({ pct: Number(a.pct), passed: !!a.passed }); // เก่า → ใหม่
+        by.set(k, x);
+      }
+      const rows = [...by.values()].map(({ _secs, _order, ...x }) => ({ ...x, avg_seconds: _secs.length ? Math.round(_secs.reduce((s, v) => s + v, 0) / _secs.length) : null,
+        first_pass_try: (() => { const i = _order.findIndex((o) => o.passed); return i < 0 ? null : i + 1; })() }));
+      return reply({ rows, exercises: EXERCISES.map((e) => ({ id: e.id, title: e.title, pass_pct: e.pass_pct, minutes: e.minutes })) });
+    }
+    if (kind === "practice_review") {
+      // รายละเอียดการทำแบบฝึก 1 ครั้ง: ตอบอะไรรายขั้น + ไทม์ไลน์การกระทำ (เจ้าของเอง หรือหัวหน้าที่เห็นคนนี้)
+      const id = sp.get("id") ?? "";
+      const a = await sb.from("guide_attempts").select("id,person_key,person_name,topic_id,score,total,pct,pass_pct,passed,seconds,answers,created_at").eq("id", id).eq("kind", "practice").maybeSingle();
+      if (!a.data) return reply({ error: "ไม่พบผลนี้" }, 404);
+      const person = a.data.person_key as string;
+      const allowed = person === me.key || scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
+      if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูผลนี้" }, 403);
+      const hist = await sb.from("guide_attempts").select("id,pct,passed,seconds,created_at,mode:answers->>mode").eq("person_key", person).eq("topic_id", a.data.topic_id).eq("kind", "practice").order("created_at", { ascending: false }).limit(50);
+      return reply({ attempt: a.data, history: hist.data ?? [] });
+    }
     if (kind === "attempt_review") {
       // เฉลยรายข้อของการสอบย้อนหลัง: เจ้าของผลสอบเอง หรือหัวหน้าที่เห็นคนนี้ (สิทธิ์เดียวกับดูประวัติ)
       const id = sp.get("id") ?? "";
@@ -238,8 +273,15 @@ export async function POST(req: NextRequest) {
       const mine = (await allAssignments(sb)).filter((a) => appliesTo(a, me.key, c.authz.role, scope.members));
       const pass = Math.max(ex.pass_pct, ...mine.filter((a) => a.require_practice && a.topics.some((t) => ex.topics.includes(t))).map((a) => a.pass_pct));
       const pct = Math.round((score / total) * 1000) / 10;
-      const details = Array.isArray(body.details) ? body.details.slice(0, 100) : [];
-      const ins = await sb.from("guide_attempts").insert({ person_key: me.key, person_name: me.name, topic_id: pxKey(ex.id), kind: "practice", score, total, pct, pass_pct: pass, passed: pct >= pass, answers: { details } }).select("id").single();
+      // คำตอบรายขั้น (ตอบอะไร/ที่ถูกคืออะไร) + การกระทำบนหน้าจอจำลอง (พิมพ์/เลือก/กด + เวลา) — ตัดความยาวกันข้อมูลบวม
+      const str = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : v == null ? null : String(v).slice(0, n));
+      const details = (Array.isArray(body.details) ? body.details.slice(0, 100) : []).map((d: Record<string, unknown>) => ({
+        label: str(d?.label, 200), ok: !!d?.ok, answer: str(d?.answer, 300), expect: str(d?.expect, 300), hint: str(d?.hint, 300) }));
+      const events = (Array.isArray(body.events) ? body.events.slice(0, 250) : []).map((e: Record<string, unknown>) => ({
+        s: Math.max(0, Math.min(36000, Number(e?.s) || 0)), k: ["type", "pick", "click"].includes(String(e?.k)) ? String(e?.k) : "click", t: str(e?.t, 80) ?? "", v: str(e?.v, 120) ?? undefined }));
+      const mode = body.mode === "exam" ? "exam" : "practice";
+      const seconds = int(body.seconds, 0, 36000);
+      const ins = await sb.from("guide_attempts").insert({ person_key: me.key, person_name: me.name, topic_id: pxKey(ex.id), kind: "practice", score, total, pct, pass_pct: pass, passed: pct >= pass, seconds, answers: { details, events, mode, seed: int(body.seed, 0, 2e9) } }).select("id").single();
       if (ins.error) throw Error(ins.error.message);
       return reply({ ok: true, attempt_id: ins.data.id, pct, passed: pct >= pass, pass_pct: pass });
     }
