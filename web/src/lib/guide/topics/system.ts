@@ -549,6 +549,13 @@ export const SYSTEM: GuideTopic[] = [
         tip: ["ก่อนแก้ SN ให้ตรวจกล่องจริงก่อนทุกครั้ง เหตุผลที่ใส่จะถูกเก็บในประวัติ SN ของบิล", "Always check the physical box before fixing an SN — your reason is kept in the bill's SN history.", "修正 SN 前务必核对实物包装 — 填写的原因会记入单据的 SN 历史。"],
       },
       {
+        target: "sys-ow-sales-send",
+        title: ["แก้ SN แบบมีผู้ช่วย", "Assisted SN fixing", "辅助修正 SN"],
+        body: ["กด “แก้ SN” ที่บิลรอแก้ SN → ด้านบนของแผงจะตรวจ SN ทีละตัวกับคลังกลางให้: อยู่ไหน · ขอโอนแล้วหรือยัง · เหลือเวลาแก้บิลกี่วัน\nSN อยู่คลังอื่น = ปุ่มขอโอนเข้าสาขาของบิล (ด่วน) · SN ผิดเล็กน้อย = ปุ่ม “หมายถึง …” · ทุก SN พร้อม = ระบบส่งแก้บิลให้เองแล้วปิดงานในงานของฉันอัตโนมัติ",
+          "Tap “Fix SN” on a bill awaiting SN → the top of the panel checks every SN against the warehouse: where it is · whether a transfer is requested · days left to edit\nSN at another warehouse = button to request it into the bill's branch (urgent) · SN slightly wrong = “Did you mean …” · all ready = the bill is fixed automatically and the task closes itself.",
+          "在待补 SN 单据点「修正 SN」→ 面板顶部逐个向中央仓检查：位置 · 是否已申请调货 · 剩余修改天数\nSN 在其他仓 = 申请调入该单据门店（紧急）· SN 小错 = 「是否是…」· 全部就绪 = 自动修正并自动关闭任务。"],
+      },
+      {
         target: "sys-ow-tabs",
         action: "click",
         title: ["ไปแท็บ \"ตรวจความตรงกัน\"", "Go to \"Reconciliation\"", "前往「核对」"],

@@ -2470,6 +2470,28 @@ export const BANK: QuizBank = {
 
   "tf-request-stock": [
     {
+      q: ["บิลขึ้นในกล่อง “บิลรอแก้ SN” ว่า SN อยู่คลังอื่น และคุณกดขอโอนแล้ว ต่อไปต้องทำอะไร", "A bill in “Bills awaiting SN fix” shows the SN at another warehouse and you've requested the transfer. What next?", "「待补 SN 单据」显示 SN 在其他仓且你已申请调货，接下来做什么？"],
+      choices: [
+        ["เปิดบิลใหม่ให้ลูกค้าอีกใบ", "Open a new bill for the customer", "给客户重新开单"],
+        ["รอสาขาสแกนรับของ — ระบบส่งแก้บิลเดิมให้เองเมื่อ SN เข้าคลังสาขาครบ (ภายใน 7 วัน)", "Wait for the branch to scan the goods in — the original bill is fixed automatically once the SN is in your branch (within 7 days)", "等待本店扫描收货 — SN 到本店仓后系统自动修正原单（7 天内）"],
+        ["ลบ SN ออกจากบิล", "Remove the SN from the bill", "从单据删除 SN"],
+        ["ยกเลิกบิล", "Void the bill", "作废单据"],
+      ],
+      answer: 1,
+      explain: ["บิลรอแก้ SN แก้ด้วยการส่งบิลเดิมซ้ำหลังของเข้า ระบบทำให้เองตอนสแกนรับและตรวจซ้ำทุก ~10 นาที", "An awaiting-SN bill is fixed by resubmitting the same bill once goods arrive — done automatically on scan-in and every ~10 minutes.", "待补 SN 单据在到货后重新提交原单即可 — 收货时及每约 10 分钟自动执行。"],
+    },
+    {
+      q: ["SN ในบิลรอแก้ SN ขึ้นว่า “ไม่พบ SN นี้” และมีปุ่ม “หมายถึง SHDT171824-BRK3” ควรทำอย่างไร", "An SN on an awaiting-SN bill says “SN not found” with a “Did you mean SHDT171824-BRK3” button. What do you do?", "待补 SN 单据中的 SN 显示「无此 SN」并有「是否是 SHDT171824-BRK3」按钮，应怎么做？"],
+      choices: [
+        ["กดเลยโดยไม่ต้องดู", "Tap it without checking", "不检查直接点"],
+        ["ตรวจ SN บนกล่อง/เครื่องที่ขายจริงก่อน ถ้าตรงจึงกดเลือก SN ที่แนะนำ", "Check the SN on the box/unit actually sold first; tap the suggestion only if it matches", "先核对实际售出机器/包装上的 SN，一致才点推荐 SN"],
+        ["ปล่อยไว้ ระบบแก้เอง", "Leave it; the system will fix it", "不管，系统会自动修正"],
+        ["ขอโอนเข้าสาขา", "Request a transfer", "申请调货"],
+      ],
+      answer: 1,
+      explain: ["SN ที่แนะนำคือ SN ในคลังสาขาที่ต่างจากที่สแกนแค่ 1–2 ตัวอักษร (มักสแกน/พิมพ์ผิด) แต่ต้องยืนยันกับเครื่องจริงก่อน เพราะการแก้จะถูกบันทึกในประวัติ SN", "Suggestions are branch SNs 1–2 characters away from the scan (usually a typo), but confirm with the real unit — the fix is logged in the SN history.", "推荐 SN 是本店仓中与扫描值仅差 1–2 个字符的 SN（多为输错），但须先核对实物 — 修正会记入 SN 历史。"],
+    },
+    {
       q: ["ลูกค้าเลือกเครื่องที่หน้าร้าน สแกน SN แล้วขึ้นว่า “SN นี้อยู่ที่สาขาอื่น — ต้องทำใบโอนเข้าสาขาก่อนขาย” ควรทำอย่างไร", "A customer picks a unit; scanning its SN says “This SN is at another branch — transfer it in before selling”. What do you do?", "客户选了一台机器，扫描 SN 提示「此 SN 在其他门店 — 需先调入才能销售」，应怎么做？"],
       choices: [
         ["ขายไปก่อน แล้วค่อยโอนตามหลัง", "Sell now and transfer later", "先卖再补调拨"],

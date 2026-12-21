@@ -33,6 +33,7 @@ const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "inventory.adjust_approve": { th: "อนุมัติปรับสต๊อก", en: "Approve stock adjustment", zh: "审批库存调整" },
   "inventory.count_approve": { th: "อนุมัติผลนับสต๊อก", en: "Approve stock count", zh: "审批盘点" },
   "transfer.request": { th: "ขอโอนย้าย", en: "Request transfer", zh: "申请调货" },
+  "pos.sn_fix": { th: "แก้ SN บิลรอแก้ SN", en: "Fix SNs on pending bills", zh: "修正待补SN单据" },
   "transfer.request_sn": { th: "ขอโอนจากการสแกน SN", en: "Request transfer from SN scan", zh: "扫描SN申请调货" },
   "transfer.approve": { th: "อนุมัติโอน", en: "Approve transfer", zh: "审批调货" },
   "transfer.receive": { th: "รับของโอน", en: "Receive transfer", zh: "接收调货" },

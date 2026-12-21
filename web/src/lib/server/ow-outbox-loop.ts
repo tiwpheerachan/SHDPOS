@@ -8,6 +8,7 @@
 // =====================================================================
 import { owConfig } from "./ow-gateway";
 import { processSaleOutbox, followUpSales } from "./ow-sales";
+import { autoHealSnPending } from "./ow-sn-pending";
 import { runRecon } from "./ow-recon";
 import { owSyncAllReservations } from "./ow-reconcile";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -39,6 +40,11 @@ export function startOwOutboxLoop(): void {
         await step("followup", async () => {
           const f = await followUpSales(source, 20);
           if (f.changed) console.log(JSON.stringify({ at: new Date().toISOString(), ow_followup: f }));
+        });
+        // บิลรอแก้ SN: วินิจฉัยทีละ SN · SN เข้าคลังสาขาครบแล้ว = ส่งแก้บิลให้เอง (ไม่ต้องรอคนกด)
+        await step("sn-pending", async () => {
+          const h = await autoHealSnPending(source);
+          if (h.healed) console.log(JSON.stringify({ at: new Date().toISOString(), ow_sn_healed: h }));
         });
         // กันสต๊อกที่หมดอายุ → คืนเป็นยอดขายได้ (ไม่ต้องรอให้มีคนขายที่สาขานั้น)
         await step("holds", async () => { await supabaseAdmin().rpc("pos_expire_stock_holds", { p_branch: null }); });

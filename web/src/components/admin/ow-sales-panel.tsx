@@ -8,12 +8,14 @@ import { formatTHB } from "@/lib/money";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { pollWhileVisible } from "@/lib/poll";
+import { SnDiagView, type Diag, type DiagItem } from "@/components/pos/ow-sn-pending";
 
 interface Ev {
   id: string; state: string; reason: string | null; attempts: number; available_at: string; created_at: string;
   order_no: string | null; branch_id: string | null; grand_total: number | null;
   ow_sale_no: string | null; ow_status: string | null; jst_order_no: string | null;
   problems: { code: string; message: string }[]; lines: { sku: string; qty: number; serials?: string[] }[]; error: { code?: string; message?: string } | null;
+  sn_diag?: Diag | null;
 }
 const STATE: Record<string, { label: string; tone: "ok" | "warn" | "danger" | "neutral" | "info" }> = {
   delivered: { get label() { return tr("ส่ง OW แล้ว", "Sent to OW", "已发送至 OW"); }, tone: "ok" }, queued: { get label() { return tr("รอส่ง", "Queued", "待发送"); }, tone: "info" }, processing: { get label() { return tr("กำลังส่ง", "Sending", "发送中"); }, tone: "info" },
@@ -24,6 +26,7 @@ export function OwSalesPanel() {
   const L = useL();
   const [data, setData] = useState<{ events: Ev[]; branches: { id: string; name: string; name_th: string | null }[] } | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [filter, setFilter] = useState("all");
+  const [diag, setDiag] = useState<Diag | null>(null);
   const [fix, setFix] = useState<Ev | null>(null), [fixSn, setFixSn] = useState<Record<number, string>>({}), [fixReason, setFixReason] = useState("");
   async function load() {
     try { const r = await fetch("/api/admin/ow-outbox", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setData(j); setError(""); }
@@ -85,7 +88,7 @@ export function OwSalesPanel() {
                   </td>
                   <td className="px-3 py-2 max-w-[280px]"><p className="truncate" title={e.reason ?? ""}>{e.reason ?? "—"}</p></td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
-                    {e.ow_status === "sn_pending" ? <Button variant="soft" onClick={() => { setFix(e); setFixReason(""); setFixSn(Object.fromEntries(e.lines.map((l, i) => [i, (l.serials ?? []).join("\n")]))); }}><ScanLine size={13} />{L("แก้ SN", "Fix SN", "修正序列号")}</Button> : null}
+                    {e.ow_status === "sn_pending" ? <Button variant="soft" onClick={() => { setFix(e); setDiag(e.sn_diag ?? null); if (!e.sn_diag) void post({ action: "sn-diagnose", id: e.id }).then((j) => j?.diag && setDiag(j.diag)); setFixReason(""); setFixSn(Object.fromEntries(e.lines.map((l, i) => [i, (l.serials ?? []).join("\n")]))); }}><ScanLine size={13} />{L("แก้ SN", "Fix SN", "修正序列号")}</Button> : null}
                     {["blocked", "dead", "retry"].includes(e.state) && e.ow_status !== "sn_pending" ? <Button variant="ghost" disabled={busy} onClick={() => void post({ action: "retry", id: e.id })}><RotateCcw size={13} />{L("ลองใหม่", "Retry", "重试")}</Button> : null}
                   </td>
                 </tr>
@@ -104,6 +107,16 @@ export function OwSalesPanel() {
         {fix ? (
           <div className="p-5 space-y-4">
             {fix.problems.length ? <div className="rounded-xl bg-warn/10 text-warn text-xs p-3 space-y-1">{fix.problems.map((p, i) => <p key={i}>{p.message || p.code}</p>)}</div> : null}
+            {diag ? <div className="rounded-2xl border border-line p-3" data-guide="sys-ow-sn-diag"><SnDiagView diag={diag} actions={{
+              check: async () => { const j = await post({ action: "sn-diagnose", id: fix.id }); if (!j) throw Error(L("ตรวจไม่สำเร็จ", "Check failed", "检查失败")); setDiag(j.diag); if (j.diag?.healed || j.diag?.verdict === "resolved") setFix(null); },
+              request: async (it: DiagItem) => { const j = await post({ action: "sn-request", id: fix.id, sn: it.sn, sku: it.sku, from_warehouse_id: it.found?.warehouseId, from_warehouse_name: it.found?.warehouseName ?? null }); if (!j) throw Error(L("ขอโอนไม่สำเร็จ", "Request failed", "申请失败")); if (j.diag) setDiag(j.diag); },
+              fix: async (it: DiagItem, newSn: string, reason: string) => {
+                const cur = (fix.lines[it.line]?.serials ?? []).map((x) => x.toUpperCase());
+                const next = it.sn ? cur.map((x) => (x === it.sn ? newSn : x)) : [...cur, newSn];
+                const j = await post({ action: "patch-serials", id: fix.id, serials: { [it.line]: next }, reason }); if (!j?.ok) throw Error(L("คลังกลางไม่รับการแก้", "Warehouse rejected the fix", "中央仓未接受修正"));
+                const d = await post({ action: "sn-diagnose", id: fix.id }); if (d?.diag) setDiag(d.diag);
+              },
+            }} /></div> : <p className="text-xs text-muted">{L("กำลังตรวจ SN ทีละตัว…", "Checking each SN…", "正在逐个检查 SN…")}</p>}
             {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-lg p-2.5">{error}</p> : null}
             {fix.lines.map((l, i) => (
               <label key={i} className="block">

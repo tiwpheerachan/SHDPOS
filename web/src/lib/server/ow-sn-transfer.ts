@@ -54,14 +54,14 @@ const KNOWN = new Set(["draft", "submitted", "reviewed", "picklist_created", "sh
 export class SnTransferError extends Error { constructor(message: string, public status = 400) { super(message); } }
 
 /** สร้างคำขอโอน (หรือคืนคำขอที่ยังเปิดอยู่ของ SN เดิม) แล้วส่งเข้า OW */
-export async function requestSnTransfer(input: { branchId: string; actorId: string; sku: string; serialNo: string; productId?: string | null; fromWarehouseId: string; fromWarehouseName?: string | null; priority: "normal" | "urgent"; note?: string | null }): Promise<SnRequestRow> {
+export async function requestSnTransfer(input: { branchId: string; actorId: string; sku: string; serialNo: string; productId?: string | null; fromWarehouseId: string; fromWarehouseName?: string | null; priority: "normal" | "urgent"; note?: string | null; excludeSaleId?: string | null }): Promise<SnRequestRow> {
   const sb = supabaseAdmin();
   const sn = input.serialNo.trim().toUpperCase();
   const to = await owWarehouseOf(input.branchId);
   if (!to) throw new SnTransferError("สาขานี้ยังไม่ผูกคลัง OneWarehouse — ขอโอนผ่านระบบไม่ได้", 409);
   if (to === input.fromWarehouseId) throw new SnTransferError("SN นี้อยู่คลังของสาขาอยู่แล้ว ไม่ต้องขอโอน", 409);
   // ตรวจซ้ำกับ OW ว่า SN อยู่คลังต้นทางที่ส่งมาจริง (กันส่งคลังต้นทางผิดจากหน้าจอ)
-  const v = await checkSerialAtBranch(input.branchId, input.sku, sn);
+  const v = await checkSerialAtBranch(input.branchId, input.sku, sn, input.excludeSaleId);
   if (v.mode === "checked" && (v.result.code !== "serial_wrong_warehouse" || v.result.found?.warehouseId !== input.fromWarehouseId))
     throw new SnTransferError(v.result.ok ? "SN นี้ขายที่สาขาได้แล้ว ไม่ต้องขอโอน" : v.result.message || "สถานะ SN เปลี่ยนไป — สแกนใหม่อีกครั้ง", 409);
   // คำขอเปิดอยู่ของ SN นี้ = คืนใบเดิม (ไม่สร้างซ้ำ)
@@ -114,14 +114,22 @@ export async function retrySnTransfer(id: string, branchId: string): Promise<SnR
 /** อัปเดตสถานะคำขอที่ยังเปิดอยู่จาก OW (ทีละไม่เกิน 15 ใบ · อ่านอย่างเดียว) */
 export async function refreshSnTransfers(branchId: string): Promise<void> {
   const sb = supabaseAdmin();
+  let closedNow = false;
   const r = await sb.from("pos_ow_sn_transfer_requests").select("id,ow_transfer_id").eq("branch_id", branchId).in("status", OPEN.filter((s) => s !== "sending")).not("ow_transfer_id", "is", null).order("checked_at", { ascending: true, nullsFirst: true }).limit(15);
   await Promise.all((r.data ?? []).map(async (x) => {
     const g = await owCall<OwTransfer>("GET", `transfers/${encodeURIComponent(x.ow_transfer_id as string)}`, undefined, 8_000);
     const now = new Date().toISOString();
     if (!g.ok) { await sb.from("pos_ow_sn_transfer_requests").update({ checked_at: now, last_error: g.error?.message ?? null }).eq("id", x.id); return; }
     const st = String(g.data?.status ?? "");
+    if (st === "closed") closedNow = true;
     await sb.from("pos_ow_sn_transfer_requests").update({ status: KNOWN.has(st) ? st : "draft", order_no: g.data?.orderNo ?? undefined, approvers: g.data?.approval?.approvers ?? null, last_error: null, checked_at: now, updated_at: now }).eq("id", x.id);
   }));
+  // ของเข้าสาขาแล้ว → ตรวจบิลรอแก้ SN ของสาขานี้ทันที (ไม่รอรอบ worker)
+  if (closedNow) {
+    const { autoHealSnPending } = await import("./ow-sn-pending");
+    const { owConfig } = await import("./ow-gateway");
+    await autoHealSnPending(owConfig().source, { force: true, branchId }).catch(() => {});
+  }
 }
 
 export async function listSnTransfers(branchId: string): Promise<SnRequestRow[]> {

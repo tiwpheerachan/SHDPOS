@@ -20,6 +20,8 @@ import { owReconcileBranch } from "@/lib/server/ow-reconcile";
 import { syncSaleIssues } from "@/lib/server/ow-issues";
 import { OwTransferError } from "@/lib/server/ow-transfers";
 import { withCompression } from "@/lib/server/with-compression";
+import { healSnPending } from "@/lib/server/ow-sn-pending";
+import { requestSnTransfer, SnTransferError } from "@/lib/server/ow-sn-transfer";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,7 +64,7 @@ async function getHandler(req: NextRequest) {
           id: e.id, state: e.state, reason: e.reason, attempts: e.attempts, available_at: e.available_at, created_at: e.created_at, updated_at: e.updated_at,
           order_no: o?.order_no ?? null, branch_id: o?.branch_id ?? null, grand_total: o?.grand_total ?? null,
           ow_sale_no: r.sale?.saleNo ?? null, ow_status: r.sale?.status ?? null, jst_order_no: r.sale?.jstProgress?.jstOrderNo ?? null,
-          problems: r.sale?.problems ?? [], lines: r.request?.lines ?? [], error: r.error ?? null,
+          problems: r.sale?.problems ?? [], lines: r.request?.lines ?? [], error: r.error ?? null, sn_diag: (r as { sn_diag?: unknown }).sn_diag ?? null,
         };
       }),
       warehouse_links: wl.data ?? [], sale_links: sl.data ?? [], branches: br.data ?? [],
@@ -78,6 +80,22 @@ export async function POST(req: NextRequest) {
     const sb = supabaseAdmin(), source = owConfig().source;
     switch (b.action) {
       case "process": { const results = await processSaleOutbox(source, 5), followup = await followUpSales(source, 20); return reply({ results, followup, issues: await syncSaleIssues(source) }); }
+      case "sn-diagnose": {
+        // บิลรอแก้ SN: ตรวจทีละ SN ตอนนี้ · พร้อมครบ = ส่งแก้บิลให้เลย
+        if (!UUID.test(String(b.id))) throw new PosError("ข้อมูลไม่ถูกต้อง");
+        return reply({ diag: await healSnPending(b.id) });
+      }
+      case "sn-request": {
+        // SN ของบิลอยู่คลังอื่น → ขอโอนเข้าสาขาของบิล (OW draft)
+        if (!UUID.test(String(b.id)) || !b.sn || !b.sku || !b.from_warehouse_id) throw new PosError("ข้อมูลไม่ถูกต้อง");
+        const ev = await supabaseAdmin().from("pos_integration_events").select("aggregate_id,response").eq("id", b.id).single();
+        const o = ev.data ? (await supabaseAdmin().from("orders").select("branch_id,order_no").eq("client_uuid", ev.data.aggregate_id).maybeSingle()).data : null;
+        if (!o?.branch_id) throw new PosError("ไม่พบบิล", 404);
+        try {
+          const row = await requestSnTransfer({ branchId: o.branch_id as string, actorId: actor, sku: String(b.sku), serialNo: String(b.sn), fromWarehouseId: String(b.from_warehouse_id), fromWarehouseName: b.from_warehouse_name ? String(b.from_warehouse_name) : null, priority: "urgent", note: `ขายแล้ว บิล ${o.order_no} รอแก้ SN`, excludeSaleId: (ev.data?.response as { sale?: { id?: string } } | null)?.sale?.id ?? null });
+          return reply({ row, diag: await healSnPending(b.id).catch(() => null) });
+        } catch (e) { if (e instanceof SnTransferError) throw new PosError(e.message, e.status); throw e; }
+      }
       case "retry": {
         if (!UUID.test(String(b.id))) throw new PosError("รายการไม่ถูกต้อง");
         const ev = await sb.from("pos_integration_events").select("payload,aggregate_id,state,response").eq("id", b.id).single();

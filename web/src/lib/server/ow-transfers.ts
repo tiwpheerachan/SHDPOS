@@ -425,6 +425,8 @@ async function owScanInImpl(posId: string, actor: string, input: { product_id: s
     }
   }
   for (const m of moves) await m();
+  // ของเข้าสาขาแล้ว → บิลรอแก้ SN ของสาขานี้ตรวจใหม่และส่งแก้ให้เองทันที (ไม่รอรอบ worker · ไม่ขวางการรับ)
+  if (perOw.size) void import("./ow-sn-pending").then(({ autoHealSnPending }) => autoHealSnPending(owConfig().source, { force: true, branchId: t.to_branch_id })).catch(() => {});
   // ยังมีสินค้าที่ไม่อยู่ใน POS (ยังไม่ได้รับ) → ใบยังไม่ครบ ห้ามปิดเป็น "รับครบ"
   const done = items.every((x) => x.qty_received >= x.qty_shipped) && !(t.missing_items?.length);
   rec = await commit(rec, {
