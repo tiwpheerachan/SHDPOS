@@ -177,6 +177,14 @@ export const LEARNING: GuideTopic[] = [
         tip: ["ดูสัปดาห์ละครั้งพอ — วันศุกร์ดูว่าใครยังค้าง แล้วเตือนก่อนสุดสัปดาห์", "Once a week is enough — check on Friday who's behind and remind them before the weekend.", "每周看一次即可 — 周五查看谁落后并在周末前提醒。"],
       },
       {
+        target: "learn-tab-evaluators",
+        title: ["ผู้ประเมินรายคน", "Per-person evaluators", "逐人评估人"],
+        body: ["นอกจากหัวหน้ากลุ่ม ยังกำหนดได้ว่า \"ใครประเมินใคร\" รายคน — กด \"กำหนดผู้ประเมิน\" เลือกผู้ประเมิน แล้วเพิ่มคนที่ให้เขาดูแล\nผู้ประเมินจะมีแท็บ \"ผู้ที่ฉันประเมิน\" เห็นความคืบหน้า ผลสอบ ผลภาคปฏิบัติ (ตอบอะไรทีละขั้น) และตรวจข้อเขียนให้คนนั้นได้",
+          "Besides group leaders, you can set who evaluates whom — click \"Assign an evaluator\", pick the evaluator, then add their people.\nEvaluators get a \"People I evaluate\" tab with progress, quiz and hands-on results (step-by-step answers) and can grade written answers.",
+          "除组长外，还可逐人设置谁评估谁 — 点击“设置评估人”，选择评估人并添加其负责的人。\n评估人会看到“我评估的人”标签：进度、测验与实操结果（逐步作答），并可批改问答。"],
+        tip: ["หัวหน้ากลุ่มกำหนดได้เฉพาะคนในกลุ่มที่ตัวเองดูแล · ผู้ประเมินเห็นแค่คนที่ได้รับมอบหมาย และไม่ได้สิทธิ์แก้กลุ่ม/กำหนดการเรียน", "Group leaders can only assign for their own members · evaluators only see their assigned people and get no admin rights.", "组长只能为本组成员设置 · 评估人只能查看分配给他的人，无管理权限。"],
+      },
+      {
         target: "learn-tab-practice",
         title: ["ผลภาคปฏิบัติ", "Hands-on results", "实操结果"],
         body: ["ดูว่าใครทำแบบฝึก/สอบภาคปฏิบัติอะไร ได้กี่ % ผ่านในครั้งที่เท่าไร และใช้เวลาเท่าไร\nกดแถวเพื่อเปิดรายละเอียด: ตอบอะไรในแต่ละขั้นเทียบกับคำตอบที่ถูก และไทม์ไลน์ทุกอย่างที่พิมพ์/เลือก/กด",

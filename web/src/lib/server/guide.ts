@@ -42,9 +42,15 @@ export type Scope = {
   groups: Group[]; members: Member[];
   led: Set<string>; memberOf: Set<string>; visible: Set<string>;
   canManageGroup: (gid: string | null) => boolean;
+  /** คนที่ฉันเป็นผู้ประเมิน (0172) */
+  evaluees: Set<string>;
+  /** ฉันดูผลการเรียน/สอบ/ภาคปฏิบัติของคนนี้ได้ไหม: ตัวเอง · เจ้าของ · ผู้ดูแลทั้งบริษัท · หัวหน้ากลุ่มของเขา · ผู้ประเมินของเขา */
+  canSee: (person: string) => boolean;
+  /** ตรวจข้อเขียนของคนนี้ได้ไหม (ไม่รวมตัวเอง ยกเว้นเจ้าของ) */
+  canGrade: (person: string) => boolean;
 };
 export async function scopeFor(sb: SB, key: string, authz: AppAuthz, manage: boolean): Promise<Scope> {
-  const [g, m] = await Promise.all([sb.from("guide_groups").select("*").order("name"), sb.from("guide_group_members").select("*")]);
+  const [g, m, ev] = await Promise.all([sb.from("guide_groups").select("*").order("name"), sb.from("guide_group_members").select("*"), sb.from("guide_evaluators").select("learner_key").eq("evaluator_key", key)]);
   if (g.error) throw Error(g.error.message);
   const groups = (g.data ?? []) as Group[], members = (m.data ?? []) as Member[];
   const owner = !!authz.isSuperadmin || authz.role === "owner";
@@ -53,8 +59,13 @@ export async function scopeFor(sb: SB, key: string, authz: AppAuthz, manage: boo
   const memberOf = new Set(members.filter((x) => x.person_key === key).map((x) => x.group_id));
   const visible = new Set<string>(led);
   if (manage) for (const gr of groups) if (!brandScope || (gr.brand_id && brandScope.includes(gr.brand_id))) visible.add(gr.id);
-  return { manageAll: manage, owner, brandScope, groups, members, led, memberOf, visible,
-    canManageGroup: (gid) => (gid ? visible.has(gid) : manage) };
+  const evaluees = new Set<string>((ev.data ?? []).map((x) => x.learner_key as string));
+  const inMyGroups = (p: string, memberOnly = false) => members.some((x) => x.person_key === p && visible.has(x.group_id) && (!memberOnly || x.role === "member"));
+  const all = owner || (manage && !brandScope);
+  return { manageAll: manage, owner, brandScope, groups, members, led, memberOf, visible, evaluees,
+    canManageGroup: (gid) => (gid ? visible.has(gid) : manage),
+    canSee: (p) => p === key || all || inMyGroups(p) || evaluees.has(p),
+    canGrade: (p) => (p === key ? owner : all || inMyGroups(p, true) || evaluees.has(p)) };
 }
 
 // ── งานที่ใช้กับคนนี้ ────────────────────────────────────────────

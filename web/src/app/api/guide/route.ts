@@ -87,7 +87,7 @@ async function getHandler(req: NextRequest) {
         required: mine.map((a) => ({ id: a.id, title: a.title, group: a.group_id ? gname.get(a.group_id) ?? null : null, topics: a.topics.filter((t) => topicById(t)), pass_pct: a.pass_pct, require_quiz: a.require_quiz, require_practice: a.require_practice, start_date: a.start_date, due_date: a.due_date, time_limit_min: a.time_limit_min, max_attempts: a.max_attempts, relearn_on_fail: a.relearn_on_fail, question_count: a.question_count })),
         upcoming: mineAll.filter((a) => !started(a)).map((a) => ({ id: a.id, title: a.title, start_date: a.start_date, topics: a.topics.length })),
         groups: scope.groups.filter((g) => scope.memberOf.has(g.id)).map((g) => ({ id: g.id, name: g.name, role: scope.led.has(g.id) ? "leader" : "member" })),
-        manage: scope.manageAll, lead: scope.led.size > 0, canAdmin: scope.manageAll || scope.led.size > 0,
+        manage: scope.manageAll, lead: scope.led.size > 0, canAdmin: scope.manageAll || scope.led.size > 0, evaluator: scope.evaluees.size > 0,
       });
     }
 
@@ -104,7 +104,43 @@ async function getHandler(req: NextRequest) {
       return reply({ topic, ...s, pass_pct: st.pass_pct, min_correct: st.min_correct ? Math.min(st.min_correct, s.questions.length) : null, time_limit_min: st.time_limit_min, max_attempts: st.max_attempts, attempts_used: used.count ?? 0, relearn_on_fail: st.relearn_on_fail, assigned: st.assigned });
     }
 
-    if (!scope.manageAll && !scope.led.size) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
+    if (kind === "my_evaluees") {
+      // คนที่ฉันเป็นผู้ประเมิน: ความคืบหน้า · ผลสอบดีสุดรายบท · ผลภาคปฏิบัติรายแบบฝึก · ข้อเขียนรอตรวจ
+      const keys = [...scope.evaluees];
+      if (!keys.length) return reply({ rows: [] });
+      const [people, prog, att] = await Promise.all([
+        listPeople(sb),
+        sb.from("guide_progress").select("person_key,topic_id,status").in("person_key", keys),
+        sb.from("guide_attempts").select("id,person_key,topic_id,kind,pct,passed,status,seconds,created_at").in("person_key", keys).order("created_at", { ascending: false }).limit(5000),
+      ]);
+      const pm = new Map(people.map((x) => [x.key, x]));
+      const names = new Map(((await sb.from("guide_evaluators").select("learner_key,learner_name").eq("evaluator_key", me.key)).data ?? []).map((x) => [x.learner_key as string, x.learner_name as string | null]));
+      const rows = keys.map((k) => {
+        const mine = (att.data ?? []).filter((a) => a.person_key === k);
+        const best = (kind: string) => {
+          const m = new Map<string, { topic_id: string; best_pct: number; passed: boolean; best_id: string; last_id: string; attempts: number; last_at: string }>();
+          for (const a of mine.filter((x) => x.kind === kind)) {
+            const t = a.topic_id as string, cur = m.get(t);
+            if (!cur) m.set(t, { topic_id: t, best_pct: Number(a.pct), passed: !!a.passed, best_id: a.id as string, last_id: a.id as string, attempts: 1, last_at: a.created_at as string });
+            else { cur.attempts++; if (Number(a.pct) > cur.best_pct) { cur.best_pct = Number(a.pct); cur.best_id = a.id as string; } if (a.passed) cur.passed = true; }
+          }
+          return [...m.values()];
+        };
+        const p = pm.get(k);
+        return {
+          person_key: k, name: p?.name || names.get(k) || k, avatar: p?.avatar ?? null, title: p?.title ?? null, branch: p?.branch ?? "",
+          learned: (prog.data ?? []).filter((x) => x.person_key === k && x.status === "completed").length,
+          started: (prog.data ?? []).filter((x) => x.person_key === k).length,
+          quizzes: best("quiz"), practice: best("practice"),
+          pending_written: mine.filter((a) => a.kind === "quiz" && a.status === "pending").length,
+          last_at: mine[0]?.created_at ?? null,
+        };
+      });
+      return reply({ rows });
+    }
+    // ข้อมูลที่ตรวจสิทธิ์รายคนเองแล้ว (canSee) เปิดให้ทุกคน · ข้อเขียนรอตรวจเปิดให้ผู้ประเมินด้วย · ที่เหลือเฉพาะหัวหน้ากลุ่ม/ผู้ดูแล
+    const selfChecked = ["attempts", "attempt_review", "practice_review", "practice_board"].includes(kind) || (kind === "reviews" && scope.evaluees.size > 0);
+    if (!scope.manageAll && !scope.led.size && !selfChecked) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
     const gq = sp.get("group");
     const groupIds = gq && gq !== "all" ? (scope.visible.has(gq) ? [gq] : []) : [...scope.visible];
 
@@ -149,13 +185,13 @@ async function getHandler(req: NextRequest) {
       q = want === "pending" ? q.eq("status", "pending") : q.eq("status", "final").not("graded_at", "is", null);
       const r = await q; if (r.error) throw Error(r.error.message);
       const all = scope.owner || (scope.manageAll && !scope.brandScope);
-      const allowed = new Set(scope.members.filter((m) => m.role === "member" && groupIds.includes(m.group_id)).map((m) => m.person_key));
+      const allowed = new Set([...scope.members.filter((m) => m.role === "member" && groupIds.includes(m.group_id)).map((m) => m.person_key), ...scope.evaluees]);
       const people = new Map((await listPeople(sb)).map((p) => [p.key, p]));
       return reply({ items: (r.data ?? []).filter((x) => all || allowed.has(x.person_key as string)).map((x) => ({ ...x, avatar: people.get(x.person_key as string)?.avatar ?? null, title: people.get(x.person_key as string)?.title ?? null, branch: people.get(x.person_key as string)?.branch ?? "", display: people.get(x.person_key as string)?.name ?? x.person_name })) });
     }
     if (kind === "attempts") {
       const rawP = (sp.get("person") ?? "").toLowerCase(), person = rawP === "me" ? me.key : rawP;
-      const allowed = person === me.key || scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
+      const allowed = scope.canSee(person);
       if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูคนนี้" }, 403);
       const r = await sb.from("guide_attempts").select("id,topic_id,score,total,pct,pass_pct,passed,created_at,seconds,share_token").eq("person_key", person).eq("kind", "quiz").order("created_at", { ascending: false }).limit(300);
       const topicF = sp.get("topic");
@@ -163,10 +199,22 @@ async function getHandler(req: NextRequest) {
       if (r.error) throw Error(r.error.message);
       return reply({ attempts: r.data ?? [] });
     }
+    if (kind === "evaluators") {
+      // ใครประเมินใคร: ผู้ดูแลทั้งบริษัทเห็นทั้งหมด · หัวหน้ากลุ่มเห็นเฉพาะที่ผู้ถูกประเมินอยู่ในกลุ่มที่ดูแล
+      const r = await sb.from("guide_evaluators").select("*").order("created_at", { ascending: false }).limit(2000);
+      if (r.error) throw Error(r.error.message);
+      const everyone = scope.owner || (scope.manageAll && !scope.brandScope);
+      const mine = new Set(scope.members.filter((m) => scope.visible.has(m.group_id)).map((m) => m.person_key));
+      const people = new Map((await listPeople(sb)).map((x) => [x.key, x]));
+      const face = (k: string, n: string | null) => ({ name: people.get(k)?.name || n || k, avatar: people.get(k)?.avatar ?? null, title: people.get(k)?.title ?? null });
+      return reply({ rows: (r.data ?? []).filter((x) => everyone || mine.has(x.learner_key as string)).map((x) => ({
+        id: x.id, evaluator_key: x.evaluator_key, learner_key: x.learner_key, created_by: x.created_by, created_at: x.created_at,
+        evaluator: face(x.evaluator_key as string, x.evaluator_name as string | null), learner: face(x.learner_key as string, x.learner_name as string | null) })) });
+    }
     if (kind === "practice_board") {
       // ผลภาคปฏิบัติของคนที่ฉันดูได้ (เจ้าของ/ผู้ดูแลทั้งหมด = ทุกคน · หัวหน้ากลุ่ม = สมาชิกกลุ่มที่เห็น · คนทั่วไป = ของตัวเอง)
       const everyone = scope.owner || (scope.manageAll && !scope.brandScope);
-      const people = new Set<string>([me.key, ...scope.members.filter((m) => scope.visible.has(m.group_id)).map((m) => m.person_key)]);
+      const people = new Set<string>([me.key, ...scope.members.filter((m) => scope.visible.has(m.group_id)).map((m) => m.person_key), ...scope.evaluees]);
       let q = sb.from("guide_attempts").select("id,person_key,person_name,topic_id,score,total,pct,pass_pct,passed,seconds,created_at,mode:answers->>mode").eq("kind", "practice").order("created_at", { ascending: false }).limit(5000);
       if (!everyone) q = q.in("person_key", [...people]);
       const r = await q;
@@ -193,8 +241,7 @@ async function getHandler(req: NextRequest) {
       const a = await sb.from("guide_attempts").select("id,person_key,person_name,topic_id,score,total,pct,pass_pct,passed,seconds,answers,created_at").eq("id", id).eq("kind", "practice").maybeSingle();
       if (!a.data) return reply({ error: "ไม่พบผลนี้" }, 404);
       const person = a.data.person_key as string;
-      const allowed = person === me.key || scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
-      if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูผลนี้" }, 403);
+      if (!scope.canSee(person)) return reply({ error: "ไม่มีสิทธิ์ดูผลนี้" }, 403);
       const hist = await sb.from("guide_attempts").select("id,pct,passed,seconds,created_at,mode:answers->>mode").eq("person_key", person).eq("topic_id", a.data.topic_id).eq("kind", "practice").order("created_at", { ascending: false }).limit(50);
       return reply({ attempt: a.data, history: hist.data ?? [] });
     }
@@ -204,7 +251,7 @@ async function getHandler(req: NextRequest) {
       const own = await sb.from("guide_attempts").select("person_key").eq("id", id).maybeSingle();
       if (!own.data) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
       const person = own.data.person_key as string;
-      const allowed = person === me.key || scope.owner || scope.members.some((m) => m.person_key === person && scope.visible.has(m.group_id)) || (scope.manageAll && !scope.brandScope);
+      const allowed = scope.canSee(person);
       if (!allowed) return reply({ error: "ไม่มีสิทธิ์ดูผลสอบนี้" }, 403);
       const out = await reviewAttempt(sb, id, [...new Set([...scope.memberOf, ...scope.visible])]);
       if ("error" in out) return reply({ error: out.error }, out.status);
@@ -288,14 +335,43 @@ export async function POST(req: NextRequest) {
     if (action === "share") {
       const id = String(body.attempt_id ?? "");
       const a = await sb.from("guide_attempts").select("id,person_key,share_token").eq("id", id).maybeSingle();
-      const canOther = a.data && (scope.owner || scope.members.some((m) => m.person_key === a.data!.person_key && scope.visible.has(m.group_id)));
+      const canOther = a.data && scope.canSee(a.data.person_key as string);
       if (!a.data || (a.data.person_key !== me.key && !canOther)) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
       let token = a.data.share_token as string | null;
       if (!token) { token = crypto.randomBytes(12).toString("base64url"); const u = await sb.from("guide_attempts").update({ share_token: token }).eq("id", id); if (u.error) throw Error(u.error.message); }
       return reply({ token, path: `/share/quiz/${token}` });
     }
 
-    if (!scope.manageAll && !scope.led.size) return reply({ error: "เฉพาะหัวหน้ากลุ่มหรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
+    if (!scope.manageAll && !scope.led.size && !(action === "review_grade" && scope.evaluees.size)) return reply({ error: "เฉพาะหัวหน้ากลุ่ม ผู้ประเมิน หรือผู้มีสิทธิ์จัดการการเรียน" }, 403);
+
+    // ── ผู้ประเมินรายคน (0172) ──
+    if (action === "evaluator_add" || action === "evaluator_remove") {
+      const everyone = scope.owner || (scope.manageAll && !scope.brandScope);
+      const mine = new Set(scope.members.filter((m) => scope.visible.has(m.group_id)).map((m) => m.person_key));
+      const canFor = (learner: string) => everyone || mine.has(learner);
+      if (action === "evaluator_remove") {
+        const id = String(body.id ?? ""); if (!UUID.test(id)) return reply({ error: "รายการไม่ถูกต้อง" }, 400);
+        const row = await sb.from("guide_evaluators").select("learner_key").eq("id", id).maybeSingle();
+        if (!row.data) return reply({ error: "ไม่พบรายการนี้" }, 404);
+        if (!canFor(row.data.learner_key as string)) return reply({ error: "ไม่มีสิทธิ์แก้ผู้ประเมินของคนนี้" }, 403);
+        const d = await sb.from("guide_evaluators").delete().eq("id", id); if (d.error) throw Error(d.error.message);
+        return reply({ ok: true });
+      }
+      const KEY = /^(emp:[0-9a-f-]{36}|[^\s@]+@[^\s@]+\.[^\s@]+)$/i;
+      const ev = String(body.evaluator_key ?? "").trim().toLowerCase();
+      if (!KEY.test(ev)) return reply({ error: "เลือกผู้ประเมินให้ถูกต้อง" }, 400);
+      const learners = (Array.isArray(body.learners) ? body.learners : []).slice(0, 200)
+        .map((x: { key?: unknown; name?: unknown }) => ({ key: String(x?.key ?? "").trim().toLowerCase(), name: typeof x?.name === "string" ? x.name.slice(0, 120) : null }))
+        .filter((x: { key: string }) => KEY.test(x.key) && x.key !== ev);
+      if (!learners.length) return reply({ error: "เลือกผู้ถูกประเมินอย่างน้อย 1 คน (ไม่ใช่ตัวผู้ประเมินเอง)" }, 400);
+      const denied = learners.filter((x: { key: string }) => !canFor(x.key));
+      if (denied.length) return reply({ error: `ไม่มีสิทธิ์กำหนดผู้ประเมินให้ ${denied.map((x: { name: string | null; key: string }) => x.name || x.key).join(", ")} (ต้องอยู่ในกลุ่มที่คุณดูแล)` }, 403);
+      const evName = typeof body.evaluator_name === "string" ? body.evaluator_name.slice(0, 120) : null;
+      const up = await sb.from("guide_evaluators").upsert(learners.map((x: { key: string; name: string | null }) => ({ evaluator_key: ev, evaluator_name: evName, learner_key: x.key, learner_name: x.name, created_by: by })),
+        { onConflict: "evaluator_key,learner_key", ignoreDuplicates: true });
+      if (up.error) throw Error(up.error.message);
+      return reply({ ok: true, added: learners.length });
+    }
 
     // ── ตรวจข้อเขียน ──
     if (action === "review_grade") {
@@ -304,9 +380,8 @@ export async function POST(req: NextRequest) {
       const a = await sb.from("guide_attempts").select("person_key").eq("id", id).maybeSingle();
       if (!a.data) return reply({ error: "ไม่พบผลสอบนี้" }, 404);
       const pk = a.data.person_key as string;
-      const ok = scope.owner || (scope.manageAll && !scope.brandScope) || scope.members.some((m) => m.person_key === pk && m.role === "member" && scope.visible.has(m.group_id));
-      if (!ok) return reply({ error: "ไม่มีสิทธิ์ตรวจของคนนี้ (ต้องเป็นหัวหน้ากลุ่มของเขา)" }, 403);
       if (pk === me.key && !scope.owner) return reply({ error: "ตรวจคำตอบของตัวเองไม่ได้" }, 403);
+      if (!scope.canGrade(pk)) return reply({ error: "ไม่มีสิทธิ์ตรวจของคนนี้ (ต้องเป็นหัวหน้ากลุ่มหรือผู้ประเมินของเขา)" }, 403);
       const grades = body.grades && typeof body.grades === "object" ? (body.grades as Record<string, { points?: unknown; comment?: unknown }>) : {};
       const r = await gradeAttempt(sb, id, grades, { key: me.key, name: me.name });
       if ("error" in r) return reply({ error: r.error }, r.status as number);

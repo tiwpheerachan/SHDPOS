@@ -8,6 +8,8 @@ export type Best = { pct: number; passed: boolean; at: string; attempts: number;
 export type Progress = { topic_id: string; status: "started" | "completed"; last_step: number; steps: number; completed_at: string | null };
 type S = {
   loaded: boolean; online: boolean; manage: boolean; canAdmin: boolean;
+  /** เป็นผู้ประเมินของใครบางคน (0172) */
+  evaluator: boolean;
   groups: { id: string; name: string; role: "leader" | "member" }[]; upcoming: { id: string; title: string; start_date: string | null; topics: number }[];
   progress: Record<string, Progress>; best: Record<string, Best>; required: Required[]; qcount: Record<string, number>;
   rules: Record<string, { pass_pct: number; min_correct: number | null; question_count: number | null }>;
@@ -20,13 +22,13 @@ type S = {
   openQuiz: (topic: string | null) => void;
 };
 export const useLearning = create<S>((set) => ({
-  loaded: false, online: false, manage: false, canAdmin: false, groups: [], upcoming: [], rules: {}, pending: {}, reviewed: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceExam: false, practiceId: null,
+  loaded: false, online: false, manage: false, canAdmin: false, evaluator: false, groups: [], upcoming: [], rules: {}, pending: {}, reviewed: [], progress: {}, best: {}, required: [], qcount: {}, quizTopic: null, practiceExam: false, practiceId: null,
   load: async () => {
     try {
       const r = await fetch("/api/guide?kind=me", { cache: "no-store" });
       if (!r.ok) { set({ loaded: true, online: false }); return; }
       const j = await r.json();
-      set({ loaded: true, online: true, manage: !!j.manage, canAdmin: !!j.canAdmin, groups: j.groups ?? [], upcoming: j.upcoming ?? [], required: j.required ?? [], best: j.best ?? {}, qcount: j.qcount ?? {}, rules: j.rules ?? {}, pending: j.pending ?? {}, reviewed: j.reviewed ?? [],
+      set({ loaded: true, online: true, manage: !!j.manage, canAdmin: !!j.canAdmin, evaluator: !!j.evaluator, groups: j.groups ?? [], upcoming: j.upcoming ?? [], required: j.required ?? [], best: j.best ?? {}, qcount: j.qcount ?? {}, rules: j.rules ?? {}, pending: j.pending ?? {}, reviewed: j.reviewed ?? [],
         progress: Object.fromEntries((j.progress ?? []).map((p: Progress) => [p.topic_id, p])) });
     } catch { set({ loaded: true, online: false }); }
   },
