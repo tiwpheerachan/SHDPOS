@@ -2469,6 +2469,17 @@ export const BANK: QuizBank = {
   ],
 
   "tf-request-stock": [
+    {
+      q: ["ลูกค้าเลือกเครื่องที่หน้าร้าน สแกน SN แล้วขึ้นว่า “SN นี้อยู่ที่สาขาอื่น — ต้องทำใบโอนเข้าสาขาก่อนขาย” ควรทำอย่างไร", "A customer picks a unit; scanning its SN says “This SN is at another branch — transfer it in before selling”. What do you do?", "客户选了一台机器，扫描 SN 提示「此 SN 在其他门店 — 需先调入才能销售」，应怎么做？"],
+      choices: [
+        ["ขายไปก่อน แล้วค่อยโอนตามหลัง", "Sell now and transfer later", "先卖再补调拨"],
+        ["กด “ขอโอนจาก …” ในหน้าต่างนั้น (ด่วนถ้าลูกค้ารอ) แล้วขายหลังสาขารับของ", "Tap “Request from …” in that window (urgent if the customer waits), then sell after your branch receives it", "在该窗口点「从…申请」（客户等待选紧急），本店收货后再销售"],
+        ["พิมพ์ SN อื่นแทน", "Type a different SN", "改填其他 SN"],
+        ["ลบสินค้าออกจากระบบ", "Delete the product", "删除该商品"],
+      ],
+      answer: 1,
+      explain: ["JST ตรวจว่า SN ต้องอยู่คลังสาขาตอนส่งบิล ขายก่อนโอน = บิลถูกปฏิเสธ · ขอโอนจากหน้าต่างได้เลย ระบบใส่ SN ในใบให้", "JST requires the SN to be in your branch when the bill is sent — selling first gets rejected · request from the window; the SN is added for you.", "开单时 JST 要求 SN 在本店仓 — 先卖会被拒 · 直接在窗口申请，系统自动注明 SN。"],
+    },
     Q(
       ["ใครเป็นคนเปิด \"คำขอสินค้าเข้าสาขา\"", "Who opens a \"request stock into branch\"?", "谁发起「申请商品入店」？"],
       [

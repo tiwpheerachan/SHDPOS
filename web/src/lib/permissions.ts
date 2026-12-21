@@ -10,7 +10,7 @@ export const PERMISSION_KEYS = [
   "pos.open_drawer", "pos.quotation",
   "return.create", "return.approve", "return.view", "return.policy_manage", "return.paperwork",
   "inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.count_plan", "inventory.count_ai", "inventory.adjust_approve", "inventory.hold",
-  "transfer.request", "transfer.approve", "transfer.receive",
+  "transfer.request", "transfer.request_sn", "transfer.approve", "transfer.receive",
   "shift.open", "shift.close", "shift.force_close", "cash.adjust",
   "report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount",
   "admin.employee_manage", "admin.permission_manage", "admin.product_manage",
@@ -53,6 +53,7 @@ export const DEFAULT_OFF: readonly PermissionKey[] = ["commission.self"];
 
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
+    "transfer.request_sn": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "guide.view": { effect: "allow" },
     "admin.access": { effect: "allow" },
@@ -109,6 +110,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "inventory.view": { effect: "allow" },
     "inventory.count": { effect: "allow" },
     "transfer.request": { effect: "allow" },
+    "transfer.request_sn": { effect: "allow" },
     "transfer.receive": { effect: "allow" },
     "product.add_from_transfer": { effect: "allow" },
     "shift.open": { effect: "allow" },
@@ -166,6 +168,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "inventory.adjust_approve": { effect: "allow" },
     "inventory.count": { effect: "allow" },
     "transfer.request": { effect: "allow" },
+    "transfer.request_sn": { effect: "allow" },
     "transfer.approve": { effect: "allow" },
     "transfer.receive": { effect: "allow" },
     "product.add_from_transfer": { effect: "allow" },
@@ -237,6 +240,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "inventory.count_ai": { effect: "allow" },
     "inventory.adjust_approve": { effect: "allow" },
     "transfer.request": { effect: "allow" },
+    "transfer.request_sn": { effect: "allow" },
     "transfer.approve": { effect: "allow" },
     "report.employee_perf": { effect: "allow" },
     "report.compare": { effect: "allow" },

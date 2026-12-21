@@ -48,6 +48,7 @@ import { isLiveMode } from "@/lib/supabase/client";
 import { uuidv4 } from "@/lib/uuid";
 import { buildReceipt } from "@/lib/printing/receipt";
 import { loadBranchReceipt, cachedBranchReceipt, type BranchReceipt } from "@/lib/receipt-template-client";
+import { owSerialGate, OwSerialDialogHost } from "@/components/pos/ow-serial-dialog";
 import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
@@ -444,10 +445,15 @@ export default function SellPage() {
       const label = `${j.sku ?? ""}${j.brand_name ? ` · ${j.brand_name}` : ""}`;
       if (j.status === "sold") { toast.push({ tone: "danger", title: L(`SN ${sn} ขายออกไปแล้ว`, `SN ${sn} already sold`, `${sn} 已售出`), body: label }); return; }
       if (!j.brand_sold_here) { toast.push({ tone: "danger", title: L(`SN ${sn} เป็นสินค้าแบรนด์ ${j.brand_name ?? "—"} ซึ่งสาขานี้ไม่ได้ขาย`, `SN ${sn} is a ${j.brand_name ?? "—"} product, not sold at this branch`, `SN ${sn} 属于 ${j.brand_name ?? "—"}，本门店不销售`), body: label }); return; }
-      if (!j.at_branch) { toast.push({ tone: "danger", title: L(`SN ${sn} ไม่ได้อยู่ที่สาขานี้`, `SN ${sn} is not at this branch`, `SN ${sn} 不在本门店`), body: `${label}${j.branch_label ? ` — ${j.branch_label}` : ""}` }); return; }
-      if (j.status && j.status !== "in_stock") {
-        const st: Record<string, string> = { reserved: L("ถูกจองอยู่", "reserved", "已预留"), returned: L("รับคืนแล้ว รอตรวจ", "returned, pending check", "已退回待检"), transferred: L("โอนออกแล้ว", "transferred out", "已调出"), defective: L("ชำรุด/พักตรวจ", "defective / quarantined", "损坏/暂扣"), scrapped: L("ตัดจำหน่ายแล้ว", "written off", "已报废"), missing: L("สูญหาย", "missing", "丢失") };
-        toast.push({ tone: "danger", title: L(`SN ${sn} ขายไม่ได้ — ${st[j.status] ?? j.status}`, `SN ${sn} can't be sold — ${st[j.status] ?? j.status}`, `SN ${sn} 不可销售 — ${st[j.status] ?? j.status}`), body: label }); return;
+      // สาขาผูกคลังกลาง: ถาม OneWarehouse ว่าขายที่นี่ได้ไหม (ไม่ได้ = หน้าต่างบอกเหตุ + ขอโอนเข้าสาขา) · OW ยังไม่พร้อม = ใช้การตรวจของ POS
+      const gate = j.sku ? await owSerialGate(branchId!, j.sku, j.serial_no ?? sn, j.product_id) : "skip";
+      if (gate === "blocked") return;
+      if (gate === "skip") {
+        if (!j.at_branch) { toast.push({ tone: "danger", title: L(`SN ${sn} ไม่ได้อยู่ที่สาขานี้`, `SN ${sn} is not at this branch`, `SN ${sn} 不在本门店`), body: `${label}${j.branch_label ? ` — ${j.branch_label}` : ""}` }); return; }
+        if (j.status && j.status !== "in_stock") {
+          const st: Record<string, string> = { reserved: L("ถูกจองอยู่", "reserved", "已预留"), returned: L("รับคืนแล้ว รอตรวจ", "returned, pending check", "已退回待检"), transferred: L("โอนออกแล้ว", "transferred out", "已调出"), defective: L("ชำรุด/พักตรวจ", "defective / quarantined", "损坏/暂扣"), scrapped: L("ตัดจำหน่ายแล้ว", "written off", "已报废"), missing: L("สูญหาย", "missing", "丢失") };
+          toast.push({ tone: "danger", title: L(`SN ${sn} ขายไม่ได้ — ${st[j.status] ?? j.status}`, `SN ${sn} can't be sold — ${st[j.status] ?? j.status}`, `SN ${sn} 不可销售 — ${st[j.status] ?? j.status}`), body: label }); return;
+        }
       }
       const p = products.find((x) => x.id === j.product_id);
       if (!p) { toast.push({ tone: "warn", title: L("สินค้านี้ยังไม่อยู่ในเครื่อง — ซิงก์แคตตาล็อกแล้วลองใหม่", "Product not on this device yet — sync the catalog and retry", "商品尚未同步到本机 — 请同步目录后重试"), body: label }); return; }
@@ -1694,6 +1700,7 @@ export default function SellPage() {
           toast.push({ tone: "ok", title: L("ใส่งานติดฟิล์มแล้ว", "Film job added", "已加入贴膜工单"), body: `${quote.label} · ${formatTHB(quote.price)}` });
         }} />
 
+      <OwSerialDialogHost />
       <SerialModal
         open={Boolean(serialLineId)}
         onClose={() => setSerialLineId(null)}
@@ -1711,6 +1718,8 @@ export default function SellPage() {
             const info = await resolveSerial(sn);
             if (info.status === "in_transit") { toast.push({ tone: "danger", title: L(`SN ${sn} กำลังอยู่ระหว่างโอน — ขายไม่ได้`, `SN ${sn} is in transit — cannot sell`, `${sn} 在途中，不能售出`) }); continue; }
             if (info.status === "sold") { toast.push({ tone: "danger", title: L(`SN ${sn} ขายออกไปแล้ว`, `SN ${sn} already sold`, `${sn} 已售出`) }); continue; }
+            // คลังกลาง: SN นี้ขายที่สาขานี้ได้ไหม (ไม่ได้ = ไม่ใส่ + หน้าต่างบอกเหตุ/ขอโอน)
+            if (isLiveMode() && branchId && activeLine?.sku && (await owSerialGate(branchId, activeLine.sku, sn, activeLine.product_id)) === "blocked") continue;
             ok.push(sn);
           }
           try {

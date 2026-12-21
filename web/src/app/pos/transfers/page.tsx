@@ -1,5 +1,6 @@
 "use client";
 import { MissingProductsBanner } from "@/components/transfers/missing-products-banner";
+import { OwSnRequests } from "@/components/pos/ow-serial-dialog";
 import { SmartReceive, ScanToOpen } from "@/components/transfers/smart-receive";
 import { IntegrationNotice } from "@/components/pos/integration-notice";
 
@@ -277,6 +278,7 @@ export default function PosTransfersPage() {
       <IntegrationNotice kind="transfer" />
       <div className="w-full px-4 sm:px-6 py-4 space-y-3">
         {branchId ? <ScanToOpen list={list} branchId={branchId} onOpen={(tr, code) => { setDetail(tr); setScanCode(code); }} /> : null}
+        {branchId && employee && can(employee, "transfer.request_sn") ? <OwSnRequests branchId={branchId} /> : null}
         <KpiStrip data-guide="pos-transfer-stats" className="grid-cols-3 xl:grid-cols-6" items={[
           { key: "mine", label: L("รอฉันทำ", "Needs me", "待我处理"), value: mineN, icon: <UserCheck size={15} />, tone: mineN ? "brand" : "neutral", active: bucket === "mine", onClick: () => { setBucket("mine"); setDir("all"); }, hint: L("ใบที่คุณต้องรับเข้า / สแกนออก / จัดส่ง / อนุมัติ", "Transfers you need to receive / scan out / dispatch / approve", "需您收货/扫出/发货/审批的单") },
           { key: "in", label: L("รอรับเข้า", "To receive", "待收货"), value: stats.incoming, icon: <ArrowDownLeft size={15} />, tone: stats.incoming ? "warn" : "neutral", active: bucket === "active" && dir === "in", onClick: () => { setBucket("active"); setDir("in"); } },
