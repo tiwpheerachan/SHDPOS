@@ -145,7 +145,7 @@ export const LEARNING: GuideTopic[] = [
       },
       {
         title: ["ตัวเลือกการสอบ", "Quiz options", "测验选项"],
-        body: ["• ต้องสอบผ่าน (ปิด = เรียนจบก็พอ)\n• ต้องผ่านแบบฝึกจำลองด้วย (บทที่มีแบบฝึก) — ระบบเด้งให้สอบภาคปฏิบัติแบบไม่มีตัวช่วย ไม่ผ่านต้องเริ่มใหม่ · เลยกำหนดแล้วปิดหน้าต่างไม่ได้จนกว่าจะผ่าน\n• ไม่ผ่าน ต้องกลับไปเรียนใหม่ก่อนสอบอีก\n• สุ่มลำดับข้อ · สลับตัวเลือก (ช้อยส์) กันจำตำแหน่ง", "• Must pass (off = finishing is enough)\n• Must pass the hands-on practice — staff get a no-hints exam prompt; fail = restart · once overdue it can't be dismissed\n• Fail → must relearn before retrying\n• Shuffle questions · shuffle choices", "• 必须通过（关=学完即可）\n• 须通过模拟练习 — 系统弹出无提示实操考试，未过需重来 · 逾期后无法关闭\n• 未过需重学\n• 打乱题序 · 打乱选项"],
+        body: ["• ต้องสอบผ่าน (ปิด = เรียนจบก็พอ)\n• ต้องผ่านแบบฝึกจำลองด้วย (บทที่มีแบบฝึก) — ระบบชวนสอบภาคปฏิบัติแบบไม่มีตัวช่วย (หลังบ้าน = หน้าต่างชวน · หน้าร้าน = แถบเตือนเล็ก ไม่ขวางการขาย) ทำตอนไหนก็ได้ ไม่ผ่านกลับมาทำใหม่ได้\n• ไม่ผ่าน ต้องกลับไปเรียนใหม่ก่อนสอบอีก\n• สุ่มลำดับข้อ · สลับตัวเลือก (ช้อยส์) กันจำตำแหน่ง", "• Must pass (off = finishing is enough)\n• Must pass the hands-on practice — staff are invited to a no-hints exam (back office = prompt · POS = small banner that never blocks sales); do it any time, retry if failed\n• Fail → must relearn before retrying\n• Shuffle questions · shuffle choices", "• 必须通过（关=学完即可）\n• 须通过模拟练习 — 系统邀请参加无提示实操考试（后台=弹窗 · 门店=小提示条，不影响销售），随时可做，未过可重来\n• 未过需重学\n• 打乱题序 · 打乱选项"],
         tip: ["ถ้ามีหลายงานกำหนดบทเดียวกัน ระบบใช้ค่าที่เข้มที่สุด (เกณฑ์สูงสุด · เวลาน้อยสุด · จำนวนครั้งน้อยสุด)", "If several assignments cover a chapter, the strictest rules apply.", "多个分配覆盖同一章节时，采用最严格的规则。"],
       },
       {

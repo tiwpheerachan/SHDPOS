@@ -1,7 +1,7 @@
 "use client";
 // กรอบแบบฝึกหัดจำลอง: หัว (โจทย์) · หน้าจอจำลอง · ส่งงาน → ตรวจทีละข้อ (✓/✗ + คำแนะนำ) · คะแนน · ทำใหม่ (สุ่มโจทย์ใหม่) · บันทึกผล
 //   ทุกอย่างอยู่ในเบราว์เซอร์ ไม่แตะข้อมูลจริง — บันทึกแค่คะแนนฝึก (guide_attempts kind='practice')
-//   โหมดสอบ (exam): ทำเองทั้งหมด ไม่มีปุ่มคู่มือ · จับเวลา · ไม่ผ่าน = ต้องเริ่มใหม่ด้วยโจทย์ใหม่
+//   โหมดสอบ (exam): ทำเองทั้งหมด ไม่มีปุ่มคู่มือ · จับเวลา · ไม่ผ่าน = เริ่มใหม่ด้วยโจทย์ใหม่ (ทันที หรือกลับมาทีหลัง)
 //   บันทึกการกระทำ (พิมพ์/เลือก/กด + เวลา) แบบอัตโนมัติจากหน้าจอจำลอง → หัวหน้าเห็นว่าทำอะไรไปบ้างทีละขั้น
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Dumbbell, Check, XCircle, RotateCcw, Award, Loader2, BookOpen, Timer, ShieldAlert, ClipboardCheck } from "lucide-react";
@@ -145,7 +145,7 @@ export function PracticeModal({ exerciseId, onClose, exam = false }: { exerciseI
                 <p className="mt-1 text-[13px]">{L(`ทำถูก ${res.filter((t) => t.ok).length} จาก ${res.length} ขั้น`, `${res.filter((t) => t.ok).length} of ${res.length} steps correct`, `正确 ${res.filter((t) => t.ok).length}/${res.length} 步`)} · {L(`เกณฑ์ผ่าน ${passPct}%`, `pass mark ${passPct}%`, `及格线 ${passPct}%`)} · {L(`ใช้เวลา ${mmss(elapsed)}`, `time ${mmss(elapsed)}`, `用时 ${mmss(elapsed)}`)}</p>
                 <p className={`mt-2 text-[14px] font-semibold ${passed ? "text-ok" : "text-warn"}`}>{passed
                   ? L("ผ่าน! พร้อมทำงานจริงแล้ว 🎉", "Passed — ready for the real thing 🎉", "通过！可以实际操作了 🎉")
-                  : exam ? L("ยังไม่ผ่าน — ต้องเริ่มใหม่ด้วยโจทย์ใหม่จนกว่าจะผ่าน", "Not passed — start again with a new scenario until you pass", "未通过 — 需用新题目重新开始直到通过")
+                  : exam ? L("ยังไม่ผ่าน — เริ่มใหม่ด้วยโจทย์ใหม่ได้เลย หรือกลับมาทำทีหลังก็ได้", "Not passed — try a new scenario now or come back later", "未通过 — 可立即换新题重来，或稍后再做")
                     : L("ยังไม่ผ่าน — ดูข้อที่พลาด แล้วลองโจทย์ใหม่", "Not yet — check the misses and try a new scenario", "未通过 — 查看错误后换新题再试")}</p>
                 <p className="mt-1 text-[11px] text-muted">{saving ? <Loader2 size={11} className="inline animate-spin" /> : saved === "ok" ? L("บันทึกผลแล้ว — หัวหน้าดูรายละเอียดได้", "Result saved — your leader can review it", "已保存 — 组长可查看") : saved === "offline" ? L("ไม่ได้บันทึกผล (ยังไม่ได้เข้าสู่ระบบ)", "Not saved (not signed in)", "未保存（未登录）") : ""}</p>
               </div>
@@ -162,7 +162,7 @@ export function PracticeModal({ exerciseId, onClose, exam = false }: { exerciseI
           {!exam ? <button onClick={() => { onClose(); start(ex.topics[0], 0); }} className="h-10 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><BookOpen size={14} />{L("ดูคู่มือบทนี้", "Open the guide", "查看本章指南")}</button> : null}
           <span className="flex-1" />
           {res && (!exam || !passed) ? <button onClick={restart} className={`h-10 px-4 rounded-xl text-[13px] inline-flex items-center gap-1.5 ${exam ? "bg-brand text-white font-semibold" : "border border-line"}`}><RotateCcw size={14} />{exam ? L("เริ่มใหม่ (โจทย์ใหม่)", "Start again (new scenario)", "重新开始（新题目）") : L("ลองโจทย์ใหม่", "New scenario", "换新题目")}</button> : null}
-          {!exam || passed || !res ? <button onClick={onClose} className={`h-10 px-4 rounded-xl text-[13px] font-semibold ${exam && !res ? "border border-line" : "bg-brand text-white"}`}>{res ? L("เสร็จสิ้น", "Done", "完成") : exam ? L("ออก (ยังไม่นับผล)", "Leave (not counted)", "退出（不计成绩）") : L("ปิด", "Close", "关闭")}</button> : null}
+          <button onClick={onClose} className={`h-10 px-4 rounded-xl text-[13px] font-semibold ${exam && (!res || !passed) ? "border border-line" : "bg-brand text-white"}`}>{res ? (exam && !passed ? L("ไว้ทำทีหลัง", "Later", "稍后再做") : L("เสร็จสิ้น", "Done", "完成")) : exam ? L("ออก (ยังไม่นับผล)", "Leave (not counted)", "退出（不计成绩）") : L("ปิด", "Close", "关闭")}</button>
         </div>
       </div>
     </div>

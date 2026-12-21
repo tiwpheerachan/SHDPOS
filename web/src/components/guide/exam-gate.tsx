@@ -1,18 +1,20 @@
 "use client";
 // =====================================================================
-// บังคับสอบภาคปฏิบัติ — มีงานที่หัวหน้ากำหนด "ต้องผ่านแบบฝึกจำลอง" แต่ยังไม่ผ่าน → เด้งหน้าต่างให้ทำ
-//   ก่อนครบกำหนด: เลื่อนได้ครั้งละ 3 ชม. · เลยกำหนดแล้ว: ปิดไม่ได้ ต้องเริ่มสอบ (ปิดหน้าสอบกลางคัน = เด้งกลับมาใหม่)
+// เตือนสอบภาคปฏิบัติ — มีงานที่หัวหน้ากำหนด "ต้องผ่านแบบฝึกจำลอง" แต่ยังไม่ผ่าน → ชวนให้ทำ (ไม่บังคับ ทำตอนไหนก็ได้)
+//   หน้าร้าน (/pos): แถบเตือนเล็กมุมจอ ไม่ขวางการขาย · ซ่อนได้ (กลับมาเมื่อเปิดแอปครั้งใหม่)
+//   หลังบ้าน: หน้าต่างชวนสอบ · กด "ทำทีหลัง" เลื่อนได้ครั้งละ 3 ชม. เสมอ (เลยกำหนดแค่ขึ้นสีแดงให้รู้)
 //   ผ่านแล้วหายเอง (โหลดผลใหม่หลังส่ง) · ไม่แสดงในหน้าเอกสาร/ลิงก์แชร์/จอลูกค้า/หน้าเข้าสู่ระบบ
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, Clock, AlertTriangle, PlayCircle, Timer } from "lucide-react";
+import { ClipboardCheck, Clock, AlertTriangle, PlayCircle, Timer, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useLearning } from "@/lib/guide/learning";
 import { exercisesForTopic, pxKey, type Exercise } from "@/lib/guide/practice/registry";
 import type { T3 } from "@/lib/guide/types";
 
 const SNOOZE_KEY = "shd.exam-gate.snooze";
+const BANNER_KEY = "shd.exam-gate.banner-hidden";
 const HIDDEN = /^\/(doc|share|login|sso|pos\/display)(\/|$)/;
 
 /** แบบสอบภาคปฏิบัติที่ฉันยังต้องผ่าน (จากงานที่เริ่มแล้ว) + วันครบกำหนดที่เร็วสุด */
@@ -42,18 +44,38 @@ export function ExamGate() {
   const pathname = usePathname() ?? "";
   const pending = usePendingExams();
   const [now, setNow] = useState(() => Date.now());
-  const [snooze, setSnooze] = useState(0);
-  useEffect(() => { try { setSnooze(Number(localStorage.getItem(SNOOZE_KEY)) || 0); } catch { /* โหมดส่วนตัว */ } const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  const [snooze, setSnooze] = useState(0), [bannerHidden, setBannerHidden] = useState(false);
+  useEffect(() => {
+    try { setSnooze(Number(localStorage.getItem(SNOOZE_KEY)) || 0); setBannerHidden(sessionStorage.getItem(BANNER_KEY) === "1"); } catch { /* โหมดส่วนตัว */ }
+    const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t);
+  }, []);
   const today = new Date(now).toISOString().slice(0, 10);
   const overdue = pending.some((p) => p.due && p.due < today);
-  if (!lr.loaded || !lr.online || !pending.length || lr.practiceId || HIDDEN.test(pathname)) return null;
-  if (!overdue && snooze > now) return null;
   const later = () => { const t = Date.now() + 3 * 3600_000; setSnooze(t); try { localStorage.setItem(SNOOZE_KEY, String(t)); } catch { /* ไม่เป็นไร */ } };
   const dueTxt = (d: string | null) => {
     if (!d) return L("ไม่มีกำหนดส่ง", "No due date", "无截止日期");
     const days = Math.round((Date.parse(`${d}T00:00:00`) - Date.parse(`${today}T00:00:00`)) / 86400_000);
     return days < 0 ? L(`เลยกำหนด ${-days} วัน`, `${-days} day(s) overdue`, `逾期 ${-days} 天`) : days === 0 ? L("ครบกำหนดวันนี้", "Due today", "今天截止") : L(`เหลือ ${days} วัน`, `${days} day(s) left`, `剩 ${days} 天`);
   };
+  if (!lr.loaded || !lr.online || !pending.length || lr.practiceId || HIDDEN.test(pathname)) return null;
+
+  // หน้าร้าน: แถบเตือนเล็ก ไม่ขวางการขาย
+  if (/^\/pos(\/|$)/.test(pathname)) {
+    if (bannerHidden) return null;
+    const first = pending[0];
+    return (
+      <div className="fixed bottom-3 left-3 z-[60] max-w-[min(420px,calc(100vw-24px))] rounded-2xl border border-[#7950d8]/30 bg-surface/95 backdrop-blur shadow-pop px-3 py-2.5 flex items-center gap-2.5" role="status">
+        <span className={`h-8 w-8 rounded-xl grid place-items-center shrink-0 ${overdue ? "bg-danger/12 text-danger" : "bg-[#7950d8]/12 text-[#7950d8]"}`}><ClipboardCheck size={16} /></span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12.5px] font-semibold leading-tight">{L(`มีสอบภาคปฏิบัติ ${pending.length} รายการ`, `${pending.length} hands-on exam(s) to do`, `有 ${pending.length} 项实操考试`)}</p>
+          <p className={`text-[11px] truncate ${overdue ? "text-danger" : "text-muted"}`}>{tx(first.ex.title)} · {dueTxt(first.due)} · {L("ว่างเมื่อไรค่อยทำ", "do it when you're free", "有空再做")}</p>
+        </div>
+        <button onClick={() => lr.openPractice(first.ex.id, true)} className="h-8 px-2.5 rounded-lg bg-[#7950d8] text-white text-[12px] font-semibold inline-flex items-center gap-1 shrink-0"><PlayCircle size={13} />{L("เริ่ม", "Start", "开始")}</button>
+        <button onClick={() => { setBannerHidden(true); try { sessionStorage.setItem(BANNER_KEY, "1"); } catch { /* ไม่เป็นไร */ } }} aria-label={L("ซ่อน", "Hide", "隐藏")} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:bg-surface2 shrink-0"><X size={15} /></button>
+      </div>
+    );
+  }
+  if (snooze > now) return null;
   return (
     <div className="fixed inset-0 z-[95] grid place-items-center p-3" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px]" />
@@ -86,10 +108,8 @@ export function ExamGate() {
           })}
         </div>
         <div className="px-4 pb-4 flex items-center gap-2">
-          {overdue
-            ? <p className="text-[11.5px] text-danger flex items-center gap-1"><AlertTriangle size={12} />{L("เลยกำหนดแล้ว — ต้องสอบให้ผ่านก่อนจึงจะปิดหน้าต่างนี้ได้", "Overdue — pass the exam to dismiss this", "已逾期 — 通过考试后才能关闭")}</p>
-            : <><p className="text-[11.5px] text-muted flex-1">{L("หัวหน้าเห็นผลและสิ่งที่คุณทำทุกขั้น", "Your leader sees your result and every step", "组长可查看你的成绩与每一步")}</p>
-              <button onClick={later} className="h-9 px-3 rounded-xl border border-line text-[12.5px]">{L("ทำทีหลัง (3 ชม.)", "Later (3 h)", "稍后（3 小时）")}</button></>}
+          <p className={`text-[11.5px] flex-1 flex items-center gap-1 ${overdue ? "text-danger" : "text-muted"}`}>{overdue ? <><AlertTriangle size={12} />{L("เลยกำหนดแล้ว — ว่างเมื่อไรรีบทำนะ", "Overdue — please do it when you can", "已逾期 — 有空请尽快完成")}</> : L("ทำตอนไหนก็ได้ ไม่ผ่านกลับมาทำใหม่ได้ · หัวหน้าเห็นผลทุกครั้ง", "Do it any time; retry if you don't pass · your leader sees each result", "随时可做，未过可重来 · 组长可查看每次结果")}</p>
+          <button onClick={later} className="h-9 px-3 rounded-xl border border-line text-[12.5px] shrink-0">{L("ทำทีหลัง", "Later", "稍后")}</button>
         </div>
       </div>
     </div>
