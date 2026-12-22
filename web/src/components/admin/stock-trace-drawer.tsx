@@ -3,16 +3,17 @@
 // ตามรอยสต๊อก — แผงขวา (ลากขยายได้) เชื่อมกัน 3 ระดับ กดไปมาได้ + ย้อนกลับ
 //   สาขา  → สินค้าทุกตัว: จำนวน · พร้อมขาย · SN · รับเข้าครั้งแรก/ล่าสุด · ออกล่าสุด · อายุ (SN = วันรับ · ไม่มี SN = FIFO)
 //   สินค้า → อยู่สาขาไหน (ยังอยู่ / ออกหมดแล้ว) · เข้า/ออก/ขาย/โอนออก · ล็อตคงเหลือ+อายุ · SN ทุกตัว (รวมขายแล้ว)
-//   SN    → เส้นทางรายชิ้น: ปรับตาม JST / โอนออก / รับเข้า / ขาย / คืน พร้อมเวลา สาขา เอกสาร
+//   SN    → serial-journey-view.tsx: สิ่งที่ควรรู้ + แผนภาพ 6 ขั้น | ไทม์ไลน์ | เอกสารเปิดดู/พิมพ์ได้
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
-import { X, ArrowLeft, Loader2, Store, Package, ScanLine, Search, ChevronDown, ChevronRight, ArrowDownLeft, ArrowUpRight, ShoppingCart, RotateCcw, RefreshCw, CircleDot, AlertTriangle, BookOpen, Download } from "lucide-react";
+import { X, ArrowLeft, Loader2, Store, Package, ScanLine, Search, ChevronDown, ChevronRight, AlertTriangle, BookOpen, Download } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt, formatTHB } from "@/lib/money";
 import { useDrawerWidth } from "@/components/admin/drawer-resize";
 import { SkuImage } from "@/components/sku-image";
 import { useMoveTypes } from "@/components/admin/stock-insights";
 import { DocLink } from "@/components/admin/doc-link";
+import { SerialJourneyView, SnStatus } from "@/components/admin/serial-journey-view";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
@@ -61,7 +62,7 @@ export function StockTraceDrawer({ target, onClose, onLedger }: { target: TraceT
         <div className="flex-1 overflow-auto p-5">
           {cur.kind === "branch" ? <BranchView key={cur.id} id={cur.id} go={go} onLedger={onLedger} />
             : cur.kind === "product" ? <ProductView key={cur.id} id={cur.id} go={go} onLedger={onLedger} />
-            : <SerialView key={cur.sn} sn={cur.sn} go={go} />}
+            : <SerialJourneyView key={cur.sn} sn={cur.sn} go={go} />}
         </div>
       </div>
     </div>
@@ -74,13 +75,6 @@ function Age({ d }: { d: number | null }) {
   if (d == null) return <span className="text-muted">—</span>;
   const tone = d >= 180 ? "bg-danger/12 text-danger" : d >= 90 ? "bg-warn/15 text-warn" : d >= 30 ? "bg-aqua text-brand" : "bg-ok/12 text-ok";
   return <span className={`px-1.5 py-0.5 rounded-full text-[11px] tnum ${tone}`}>{L(`${formatInt(d)} วัน`, `${formatInt(d)} d`, `${formatInt(d)}天`)}</span>;
-}
-function SnStatus({ s }: { s: string }) {
-  const { L } = useI18n();
-  const m: Record<string, [string, string]> = { in_stock: [L("อยู่ในคลัง", "In stock", "在库"), "bg-ok/12 text-ok"], sold: [L("ขายแล้ว", "Sold", "已售"), "bg-surface2 text-muted"], defective: [L("ชำรุด/พักตรวจ", "Defective", "损坏"), "bg-danger/12 text-danger"],
-    transferred: [L("โอนออก/ระหว่างทาง", "Transferred", "已调出"), "bg-sky-100 text-sky-800"], returned: [L("รับคืน", "Returned", "已退"), "bg-warn/15 text-warn"], reserved: [L("จองแล้ว", "Reserved", "已预留"), "bg-lavender text-[#4B3A8C]"] };
-  const [t, c] = m[s] ?? [s, "bg-surface2 text-muted"];
-  return <span className={`px-1.5 py-0.5 rounded-full text-[11px] whitespace-nowrap ${c}`}>{t}</span>;
 }
 function Stat({ label, value, tone = "" }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-xl border border-line bg-surface px-3 py-2"><p className="text-[11px] text-muted">{label}</p><p className={`text-[17px] font-bold tnum leading-tight ${tone}`}>{value}</p></div>;
@@ -259,49 +253,6 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
           </div>))}</div>
       </section> : null}
       {p?.cost != null ? <p className="text-[11.5px] text-muted">{L("ต้นทุน", "Cost", "成本")} {formatTHB(Number(p.cost), false)} · {L("มูลค่าคงเหลือ", "Stock value", "库存价值")} {formatTHB(Number(p.cost) * d.totals.on_hand, false)}</p> : null}
-    </div>
-  );
-}
-
-function SerialView({ sn, go }: { sn: string; go: (t: TraceTarget) => void }) {
-  const { L, locale } = useI18n();
-  const { d, err } = useLoad<{ serial: { serial_no: string; status: string; branch_id: string | null; branch_code: string; received_at: string | null; sold_at: string | null; product_id: string; age_days: number | null; products: { sku: string; name_th: string } | null } | null;
-    events: { at: string; kind: string; branch_id: string | null; branch_code: string; ref: string | null; detail: string }[] }>(`/api/admin/stock-report?kind=serial&sn=${encodeURIComponent(sn)}`);
-  if (err) return <p className="text-sm text-danger">{err}</p>;
-  if (!d) return <p className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /></p>;
-  if (!d.serial) return <p className="py-12 text-center text-sm text-muted">{L(`ไม่พบ SN “${sn}” ในระบบ (หรืออยู่นอกสาขาที่คุณดูแล)`, `Serial “${sn}” not found (or outside your branches)`, `未找到SN`)}</p>;
-  const s = d.serial;
-  const K: Record<string, [string, React.ReactNode, string]> = {
-    in: [L("รับเข้าสาขา", "Received at branch", "入库"), <ArrowDownLeft key="i" size={14} />, "bg-ok text-white"], out: [L("ส่งออกจากสาขา", "Left branch", "出库"), <ArrowUpRight key="o" size={14} />, "bg-[#8E7CC3] text-white"],
-    sale: [L("ขาย", "Sold", "售出"), <ShoppingCart key="s" size={14} />, "bg-[#E26D5A] text-white"], return: [L("รับคืน", "Returned", "退货"), <RotateCcw key="r" size={14} />, "bg-warn text-white"], void: [L("ยกเลิกบิล", "Bill voided", "作废"), <RotateCcw key="v" size={14} />, "bg-warn text-white"],
-    sync: [L("ยืนยัน/ปรับตามคลังกลาง (JST)", "Synced with JST", "与JST同步"), <RefreshCw key="y" size={13} />, "bg-[#D9A53B] text-white"], status: [L("เปลี่ยนสถานะ", "Status change", "状态变更"), <CircleDot key="c" size={13} />, "bg-surface2 text-muted"],
-  };
-  return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-line bg-surface p-4 flex flex-wrap items-center gap-3">
-        <span className="h-12 w-12 rounded-xl bg-brand/10 text-brand grid place-items-center"><ScanLine size={20} /></span>
-        <div className="min-w-0 mr-auto"><p className="text-[16px] font-mono font-semibold">{s.serial_no}</p>
-          <button onClick={() => go({ kind: "product", id: s.product_id, label: s.products?.sku })} className="text-[12.5px] text-brand hover:underline" translate="no">{s.products?.name_th} · {s.products?.sku}</button></div>
-        <div className="flex flex-wrap items-center gap-2 text-[12px]"><SnStatus s={s.status} />
-          {s.branch_id ? <button onClick={() => go({ kind: "branch", id: s.branch_id!, label: s.branch_code })} className="px-2 py-0.5 rounded-full border border-line hover:border-brand">{L("ที่", "at", "在")} <b>{s.branch_code}</b></button> : null}
-          <span className="text-muted">{L("รับเข้า", "received", "入库")} {fmt(s.received_at, locale === "th", true)}</span><Age d={s.age_days} />
-          {s.sold_at ? <span className="text-muted">{L("ขาย", "sold", "售出")} {fmt(s.sold_at, locale === "th", true)}</span> : null}</div>
-      </div>
-      <section className="rounded-2xl border border-line bg-surface p-4">
-        <p className="text-[13.5px] font-semibold mb-3">{L(`เส้นทางของชิ้นนี้ (${d.events.length} เหตุการณ์)`, `Journey of this unit (${d.events.length} events)`, `轨迹（${d.events.length}）`)}</p>
-        <ol className="relative border-l-2 border-line ml-3 space-y-3">{d.events.map((e, i) => { const [t, icon, c] = K[e.kind] ?? K.status; return (
-          <li key={i} className="ml-5">
-            <span className={`absolute -left-[13px] h-6 w-6 rounded-full grid place-items-center ${c}`}>{icon}</span>
-            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-              <b>{t}</b>
-              {e.branch_id ? <button onClick={() => go({ kind: "branch", id: e.branch_id!, label: e.branch_code })} className="px-1.5 rounded-full border border-line text-[11.5px] hover:border-brand">{e.branch_code}</button> : null}
-              {e.ref ? <DocLink no={e.ref} table={e.kind === "sale" ? "orders" : null} /> : null}
-              <span className="ml-auto text-[11.5px] text-muted tnum">{fmt(e.at, locale === "th", true)}</span>
-            </div>
-            {e.detail ? <p className="text-[11px] text-muted truncate" title={e.detail}>{e.detail}</p> : null}
-          </li>); })}</ol>
-        {!d.events.length ? <p className="text-[12px] text-muted">{L("ยังไม่มีบันทึกการเคลื่อนไหวของชิ้นนี้", "No recorded movements yet", "暂无记录")}</p> : null}
-      </section>
     </div>
   );
 }

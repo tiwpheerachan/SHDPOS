@@ -104,39 +104,6 @@ export async function productDetail(sb: SB, product: string, scope: string[] | n
   };
 }
 
-/** เส้นทาง SN รายชิ้น */
-export async function serialJourney(sb: SB, sn: string, scope: string[] | null) {
-  const s = await sb.from("serials").select("id,serial_no,status,branch_id,received_at,sold_at,sold_order_id,product_id,note,updated_at,products(sku,name_th)").eq("serial_no", sn).limit(5);
-  if (s.error) throw Error(s.error.message);
-  const ser = (s.data ?? [])[0] as unknown as { id: string; serial_no: string; status: string; branch_id: string | null; received_at: string | null; sold_at: string | null; sold_order_id: string | null; product_id: string; updated_at: string; products: { sku: string; name_th: string } | null } | undefined;
-  if (!ser) return { serial: null, events: [] };
-  if (scope && ser.branch_id && !scope.includes(ser.branch_id)) return { serial: null, events: [] };
-  const [ow, ois, rets] = await Promise.all([
-    sb.from("pos_ow_movements").select("branch_id,qty_on_hand,qty_quarantine,serial_status,ref,applied_at,move_key").contains("serials", [sn]).order("applied_at"),
-    sb.from("order_item_serials").select("order_item_id,order_items(order_id,orders(order_no,status,branch_id,created_at))").eq("serial_no", sn),
-    sb.from("return_items").select("return_id,condition,returns(return_no,kind,status,branch_id,created_at)").or(`serial_id.eq.${ser.id},serials.cs.{${sn}}`),
-  ]);
-  type Ev = { at: string; kind: string; branch_id: string | null; ref: string | null; detail: string };
-  const ev: Ev[] = [];
-  for (const m of ow.data ?? []) {
-    const k = String(m.move_key).startsWith("reconcile") ? "sync" : Number(m.qty_on_hand) > 0 || m.serial_status === "in_stock" ? "in" : Number(m.qty_on_hand) < 0 || m.serial_status === "transferred" ? "out" : "status";
-    ev.push({ at: m.applied_at as string, kind: k, branch_id: m.branch_id as string, ref: String(m.ref ?? "").split(" ")[0] || null, detail: `${m.serial_status ?? ""}${Number(m.qty_quarantine) ? " · quarantine" : ""} · ${m.ref ?? ""}` });
-  }
-  for (const x of (ois.data ?? []) as unknown as { order_items: { order_id: string; orders: { order_no: string; status: string; branch_id: string; created_at: string } | null } | null }[]) {
-    const o = x.order_items?.orders; if (o) ev.push({ at: o.created_at, kind: "sale", branch_id: o.branch_id, ref: o.order_no, detail: o.status });
-  }
-  for (const x of (rets.data ?? []) as unknown as { condition: string; returns: { return_no: string; kind: string; status: string; branch_id: string; created_at: string } | null }[]) {
-    const r = x.returns; if (r) ev.push({ at: r.created_at, kind: r.kind === "void" ? "void" : "return", branch_id: r.branch_id, ref: r.return_no, detail: `${r.status} · ${x.condition}` });
-  }
-  if (ser.received_at && !ev.some((e) => e.kind === "in")) ev.push({ at: ser.received_at, kind: "in", branch_id: ser.branch_id, ref: null, detail: "received" });
-  ev.sort((a, b) => a.at.localeCompare(b.at));
-  const bids = [...new Set([ser.branch_id, ...ev.map((e) => e.branch_id)].filter(Boolean) as string[])];
-  const brs = bids.length ? (await sb.from("branches").select("id,code,name,name_th").in("id", bids)).data ?? [] : [];
-  const code = (id: string | null) => brs.find((b) => b.id === id)?.code ?? "";
-  return { serial: { ...ser, branch_code: code(ser.branch_id), age_days: ["in_stock", "defective", "reserved"].includes(ser.status) ? days(ser.received_at) : null },
-    events: ev.filter((e) => !scope || !e.branch_id || scope.includes(e.branch_id)).map((e) => ({ ...e, branch_code: code(e.branch_id) })) };
-}
-
 /** คำแนะนำ & ความผิดปกติ: เติมของ (พอขายกี่วัน) · โอนของค้าง · ยอดไม่ระบุที่มา · SN ไม่เท่ายอด · ยอดติดลบ */
 export async function stockAdvice(sb: SB, scope: string[] | null, opt: { coverDays: number; targetDays: number; ageDays: number }) {
   const since30 = new Date(Date.now() - 30 * 86400_000).toISOString();

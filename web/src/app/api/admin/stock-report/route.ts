@@ -12,7 +12,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { branchDetail, productDetail, serialJourney, serialRegister, snProducts, billDetail, stockAdvice, stockReport } from "@/lib/server/stock-trace";
+import { branchDetail, productDetail, serialRegister, snProducts, billDetail, stockAdvice, stockReport } from "@/lib/server/stock-trace";
+import { serialJourney } from "@/lib/server/serial-journey";
 import { stockProducts } from "@/lib/server/stock-products";
 import { aclAny, aclFor } from "@/lib/sso/access";
 import { requireSameOrigin } from "@/lib/server/pos-context";
@@ -78,7 +79,7 @@ async function getHandler(req: NextRequest) {
     }
     if (kind === "branch_detail") { if (!br) return reply({ error: "เลือกสาขา" }, 400); return reply(await branchDetail(sb, br, cost)); }
     if (kind === "product_detail") { const pid = sp.get("product") ?? ""; if (!UUID.test(pid)) return reply({ error: "สินค้าไม่ถูกต้อง" }, 400); return reply(await productDetail(sb, pid, scope, cost)); }
-    if (kind === "serial") { const sn = (sp.get("sn") ?? "").trim().slice(0, 120); if (!sn) return reply({ error: "ระบุ SN" }, 400); return reply(await serialJourney(sb, sn, allowed)); }
+    if (kind === "serial") { const sn = (sp.get("sn") ?? "").trim().slice(0, 120); if (!sn) return reply({ error: "ระบุ SN" }, 400); return reply(await serialJourney(sb, sn, allowed, await aclFor(profile.email, authz, "inventory.view"), { transferDocs: hasPerm(profile.email, authz, "transfer.request"), traceDocs: hasPerm(profile.email, authz, "sales.trace") })); }
     if (kind === "daily") { // กราฟรายวันของสินค้าเดียว (หน้าสมุดเข้า-ออก)
       const product = sp.get("product");
       const r = await sb.rpc("pos_stock_daily", { p_branches: scope, p_from: from, p_to: today, p_product: product && UUID.test(product) ? product : null });

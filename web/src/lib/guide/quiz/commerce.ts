@@ -706,6 +706,17 @@ const BASE: QuizBank = {
 
   "stock-trace-sn": [
     {
+      q: ["แผง SN ขึ้นว่า \"ใบโอนปิดแล้ว แต่ไม่พบว่ามีการรับชิ้นนี้\" ควรทำอะไรก่อน", "The SN panel says \"The transfer is closed, but this unit was never received\". What first?", "SN 面板提示「调拨单已关闭，但未收到此件」，首先应做什么？"],
+      choices: [
+        ["คีย์ขายไปก่อน", "Sell it anyway", "先录入销售"],
+        ["เปิดรายงานผลต่างของใบโอน แล้วตรวจกับสาขาปลายทาง", "Open the transfer's discrepancy report and check with the destination", "打开调拨差异报告并与收货门店核对"],
+        ["ลบ SN ออกจากระบบ", "Delete the serial", "从系统删除 SN"],
+        ["ไม่ต้องทำอะไร", "Do nothing", "无需处理"],
+      ],
+      answer: 1,
+      explain: ["ของออกจากต้นทางแล้วแต่ปลายทางไม่ได้รับ ต้องหาว่าอยู่ที่ไหนก่อน", "It left the source but never arrived — find out where it is first.", "货已发出但未收到，需先查明去向。"],
+    },
+    {
       q: ["ลูกค้านำเครื่องมาเคลม อยากรู้ว่าชิ้นนี้ขายไปบิลไหนและผ่านสาขาไหนมา ควรใช้อะไร", "A customer brings a unit for a claim. To see which bill sold it and where it's been, use what?", "顾客拿机器来保修，想知道它由哪张单售出、经过哪些门店，应使用什么？"],
       choices: [
         ["รายงานยอดขายรายเดือน", "The monthly sales report", "月度销售报表"],

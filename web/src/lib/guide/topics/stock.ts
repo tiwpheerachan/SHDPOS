@@ -244,6 +244,11 @@ export const STOCK: GuideTopic[] = [
         tip: ["SN พิมพ์เล็กก็ได้ ระบบแปลงเป็นตัวพิมพ์ใหญ่ให้เอง", "Lower-case is fine — the SN is converted to upper case automatically.", "小写也可以，系统会自动转为大写。"],
       },
       {
+        title: ["อ่านแผง SN: สิ่งที่ควรรู้ แผนภาพ และเอกสาร", "Read the SN panel: findings, diagram and documents", "阅读 SN 面板：提示、流程图与单据"],
+        body: ["บนสุดบอกสิ่งที่ควรรู้ของชิ้นนี้ เช่น ใบโอนปิดแล้วแต่ไม่มีการรับ หรือบิลถูกยกเลิกแต่คลังกลางยังไม่รับคืน\n• แผนภาพ: 6 ขั้น ที่มา → โอนย้าย → อยู่ที่ไหน → ตรวจสอบ → ขาย → หลังขาย กดแต่ละขั้นเพื่อดูรายละเอียด\n• ไทม์ไลน์: ทุกเหตุการณ์ พร้อมคนทำและเลขเอกสาร\n• เอกสาร: ใบเสร็จ ใบกำกับ ใบรับประกัน ใบคืน ใบโอน ใบรับ เปิดดูและพิมพ์ได้", "The top lists what matters for this unit, e.g. a closed transfer that never received it, or a voided bill JST hasn't taken back.\n• Diagram: 6 steps — origin → transfers → where now → checks → sale → after-sales; click one for details.\n• Timeline: every event with who did it and the document number.\n• Documents: receipt, tax invoice, warranty, return, transfer and goods-received notes to view or print.", "顶部列出此件需注意的事项，如调拨单已关闭但未收到，或账单已作废但 JST 未退货。\n• 流程图：来源 → 调拨 → 当前位置 → 核对 → 销售 → 售后，共 6 步，点击查看详情。\n• 时间线：每个事件及操作人、单号。\n• 单据：收据、发票、保修单、退货单、调拨单、收货单，可查看和打印。"],
+        tip: ["เห็นเอกสารตามสิทธิ์ของแต่ละคน ใบโอนต้องมีสิทธิ์โอนย้าย ถ้าไม่ขึ้นให้ถามหัวหน้า", "Documents follow your permissions; transfer documents need transfer access. Ask your manager if one is missing.", "单据按权限显示，调拨单需要调拨权限；如未显示请联系主管。"],
+      },
+      {
         title: ["ใช้กับงานจริง", "Real-life uses", "实际应用"],
         body: ["• ลูกค้าเคลม: สแกน SN → ดูบิลที่ขาย วันที่ขาย และประกันเหลือ\n• ของหาย: ดูเหตุการณ์ล่าสุดว่าอยู่สาขาไหน / ระหว่างโอนใบไหน\n• สถานะไม่ตรงคลังกลาง: ทำตามข้อความเตือน หรือแจ้งทีมคลังกลาง", "• Claims: scan → see the bill, sale date and warranty left.\n• Missing unit: the last event shows the branch or the transfer it's on.\n• Central mismatch: follow the warning, or notify the central warehouse team.", "• 保修：扫码 → 查看售出单、日期与剩余保修。\n• 丢件：最新事件显示所在门店或所在调拨单。\n• 与中央仓不符：按提示处理或通知中央仓团队。"],
         tip: ["จดเลขบิลและวันที่ขายจากไทม์ไลน์ลงใบรับเคลมทุกครั้ง — ทีมเคลมจะไม่ต้องถามซ้ำ", "Write the bill number and sale date from the timeline on the claim form — the claims team won't need to ask again.", "每次把时间线中的单号和销售日期写进保修单 — 售后团队无需再问。"],
