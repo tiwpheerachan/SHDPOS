@@ -15,6 +15,8 @@ import { Button, Card, Input, Field, Select, Segmented, Badge } from "@/componen
 import { LOCALES, LOCALE_LABEL } from "@/lib/i18n/dict";
 import { bridgeStatus, connectWebSerial, openCashDrawer, printEscPos, webSerialSupported, type PrintTransport } from "@/lib/printing/bridge";
 import { buildReceipt } from "@/lib/printing/receipt";
+import { cachedBranchReceipt } from "@/lib/receipt-template-client";
+import { can } from "@/lib/permissions";
 import { connectUsbPrinter, reconnectUsbPrinter, usbPrinterName, webUsbSupported } from "@/lib/printing/webusb";
 import { shellInfo, type ShellInfo } from "@/lib/printing/shell";
 import { openDisplayWindow } from "@/lib/customer-display";
@@ -60,7 +62,7 @@ export default function PosSettingsPage() {
   const [serialOk, setSerialOk] = useState(false);
   const [testing, setTesting] = useState(false);
   const [lastTest, setLastTest] = useState<{ ok: boolean; at: Date; msg?: string } | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null), [tplBrand, setTplBrand] = useState<string | null>(null), [tplTick, setTplTick] = useState(0);
   const [confirmReset, setConfirmReset] = useState(false);
   const [section, setSection] = useState<Section>("printer");
 
@@ -82,9 +84,14 @@ export default function PosSettingsPage() {
     let alive = true;
     void import("@/lib/printing/render-image").then(({ renderReceiptPng }) =>
       renderReceiptPng(sampleReceipt(L, session.printer.width, branch, session.employee), session.printer.width <= 32 ? 384 : 576))
-      .then((png) => { if (alive) setPreview(png); }).catch(() => undefined);
+      .then((png) => { if (alive) { setPreview(png); setTplBrand(cachedBranchReceipt(branch?.id)?.brand?.name ?? null); } }).catch(() => undefined);
     return () => { alive = false; };
-  }, [L, session.printer.width, branch, session.employee]);
+  }, [L, session.printer.width, branch, session.employee, tplTick]);
+  // แก้แม่แบบที่หลังบ้านอีกแท็บแล้วกลับมา → ตัวอย่างอัปเดตเอง
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === "visible") setTplTick((n) => n + 1); };
+    document.addEventListener("visibilitychange", on); return () => document.removeEventListener("visibilitychange", on);
+  }, []);
 
   async function connectUsb() {
     const r = await connectUsbPrinter();
@@ -330,7 +337,8 @@ export default function PosSettingsPage() {
                   <div className="px-5 pt-4 pb-3 flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-semibold">{L("ตัวอย่างใบเสร็จ", "Receipt preview", "小票预览")}</h3>
-                      <p className="text-[11px] text-muted">{L("หน้าตาที่จะพิมพ์จริง", "Exactly what will print", "实际打印效果")}</p>
+                      <p className="text-[11px] text-muted">{L("หน้าตาที่จะพิมพ์จริง · แม่แบบ", "Exactly what will print · template", "实际打印效果 · 模板")} {tplBrand ?? L("ค่ากลาง", "Default", "默认")}
+                        {session.employee && can(session.employee, "receipt.manage") ? <> · <a href="/admin/receipts" target="_blank" className="text-brand hover:underline">{L("แก้แม่แบบ", "Edit template", "编辑模板")}</a></> : null}</p>
                     </div>
                     <Badge tone="neutral">{session.printer.width <= 32 ? "58" : "80"} {L("มม.", "mm", "毫米")}</Badge>
                   </div>

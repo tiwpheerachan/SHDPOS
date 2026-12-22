@@ -285,7 +285,7 @@ export const BANK: QuizBank = {
       q: ["ช่องใดบังคับกรอกในหน้าต่าง “ขายก่อน” ก่อนรับชำระ", "Which field is required in the “Sell now” dialog before payment?", "「先售」弹窗中收款前必须填写哪一项？"],
       choices: [
         ["อีเมลลูกค้า", "Customer email", "客户邮箱"],
-        ["เหตุผลที่ต้องขายก่อน / ข้อมูลที่ยังขาด", "Reason / missing information", "先售原因 / 缺少的资料"],
+        ["เหตุผลที่ขายก่อน", "The reason for selling first", "先售的原因"],
         ["รหัสคูปอง", "Coupon code", "优惠券码"],
         ["รูปถ่ายสินค้า", "A product photo", "商品照片"],
       ],

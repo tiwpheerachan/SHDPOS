@@ -28,7 +28,7 @@ function Dash() {
   return <div className={`border-t border-neutral-300 ${GAP[d.slip_spacing]}`} style={{ borderTopStyle: d.slip_divider }} />;
 }
 
-export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cashier, salesperson, points, qrValue, id }: {
+export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cashier, salesperson, points, qrValue, id, temporary, copyLabel, footerNote, lineNote }: {
   tpl: ReceiptTemplate;
   logoUrl?: string | null;
   /** โลโก้บริษัทผู้ออกใบ — แสดงเมื่อแม่แบบเลือก "บริษัท" หรือ "ทั้งสอง" */
@@ -40,6 +40,12 @@ export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cash
   points?: number;
   qrValue?: string | null;
   id?: string;
+  /** ใบรับเงินชั่วคราว (ขายก่อน) — ยังไม่ใช่ใบกำกับภาษี */
+  temporary?: boolean;
+  /** เช่น "สำเนา / REPRINT" */
+  copyLabel?: string | null;
+  footerNote?: string | null;
+  lineNote?: (index: number) => string | null | undefined;
 }) {
   const dt = new Date(order.created_at);
   const d = { ...DEFAULT_DESIGN, ...(tpl.design ?? {}) };
@@ -66,7 +72,9 @@ export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cash
         {tpl.tax_id ? <div className="text-[0.92em] text-neutral-500">เลขประจำตัวผู้เสียภาษี {tpl.tax_id}{branch?.tax_branch_no ? ` · สาขาที่ ${branch.tax_branch_no}` : ""}</div> : null}
         {tpl.show_branch_phone && branch?.phone ? <div className="text-[0.92em] text-neutral-500">โทร. {branch.phone}</div> : tpl.company_phone ? <div className="text-[0.92em] text-neutral-500">โทร. {tpl.company_phone}</div> : null}
         {tpl.header_lines.map((l, i) => <div key={i} className="text-[0.92em] text-neutral-500">{l}</div>)}
-        {tpl.title ? <div className="mt-2 font-bold text-[1em]">{tpl.title}</div> : null}
+        {temporary ? <div className="mt-2"><div className="font-bold text-[1em]">ใบรับเงิน (ชั่วคราว)</div><div className="text-[0.84em] text-neutral-500">ยังไม่ใช่ใบกำกับภาษี · ออกใบกำกับเมื่อปิดบิล</div></div>
+          : tpl.title ? <div className="mt-2 font-bold text-[1em]">{tpl.title}</div> : null}
+        {copyLabel ? <div className="mt-1 text-[0.92em] font-semibold">*** {copyLabel} ***</div> : null}
       </div>
       <Dash />
       <div className="text-[0.92em] space-y-0.5">
@@ -82,9 +90,10 @@ export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cash
         {order.items.map((it, i) => (
           <div key={i}>
             <div className="flex justify-between gap-2">
-              <span className="flex-1">{it.name}{it.is_gift ? <span className="ml-1 text-[0.75em] font-bold px-1 rounded bg-neutral-900 text-white">ของแถม</span> : null}</span>
+              <span className="flex-1">{it.name}{it.is_gift ? <span className="rp-tag ml-1 text-[0.75em] font-bold px-1 rounded bg-neutral-900 text-white">ของแถม</span> : null}</span>
               <span className="tnum font-semibold shrink-0">{formatTHB(it.line_total, false)}</span>
             </div>
+            {lineNote?.(i) ? <div className="text-[0.84em] text-neutral-500">* {lineNote(i)}</div> : null}
             {tpl.show_unit_price || (tpl.show_sku && it.sku) ? (
               <div className="text-[0.84em] text-neutral-400">{tpl.show_unit_price ? `${it.qty} × ${formatTHB(it.unit_price, false)}` : `× ${it.qty}`}{tpl.show_sku && it.sku ? ` · ${it.sku}` : ""}</div>
             ) : null}
@@ -97,13 +106,13 @@ export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cash
       <div className="space-y-1 text-[0.92em]">
         <Row l="รวมก่อนส่วนลด" r={formatTHB(order.subtotal, false)} />
         {order.discount_total > 0 ? <Row l="ส่วนลดรวม" r={`-${formatTHB(order.discount_total, false)}`} /> : null}
-        {tpl.show_vat_breakdown ? <><Row l="มูลค่าก่อน VAT" r={formatTHB(base, false)} /><Row l="ภาษีมูลค่าเพิ่ม 7%" r={formatTHB(order.vat_amount, false)} /></> : null}
+        {tpl.show_vat_breakdown && !temporary ? <><Row l="มูลค่าก่อน VAT" r={formatTHB(base, false)} /><Row l="ภาษีมูลค่าเพิ่ม 7%" r={formatTHB(order.vat_amount, false)} /></> : null}
         <div className="flex justify-between items-baseline pt-1 border-t border-neutral-200 mt-1">
           <span className="font-bold text-[1.08em]">ยอดสุทธิ</span>
           <span className="tnum font-bold" style={{ fontSize: d.slip_total_size }}>{formatTHB(order.grand_total, false)}</span>
         </div>
         {tpl.show_amount_words ? <div className="text-center text-[0.88em] text-neutral-600 bg-neutral-50 rounded-md py-1 mt-1">({bahtText(order.grand_total)})</div> : null}
-        {!tpl.show_vat_breakdown ? <div className="text-[0.84em] text-neutral-400 text-right">ราคารวมภาษีมูลค่าเพิ่มแล้ว</div> : null}
+        {!tpl.show_vat_breakdown || temporary ? <div className="text-[0.84em] text-neutral-400 text-right">ราคารวมภาษีมูลค่าเพิ่มแล้ว</div> : null}
       </div>
       <Dash />
       <div className="space-y-0.5 text-[0.92em]">
@@ -126,7 +135,7 @@ export function ReceiptPaper({ tpl, logoUrl, companyLogoUrl, order, branch, cash
         </>
       ) : null}
       <Dash />
-      {tpl.thank_you ? <div className="text-center text-[1em] font-semibold">{tpl.thank_you}</div> : null}
+      {footerNote || tpl.thank_you ? <div className="text-center text-[1em] font-semibold">{footerNote || tpl.thank_you}</div> : null}
       {tpl.show_qr && qrValue ? (
         <div className="mt-3 flex flex-col items-center gap-1">
           <QRCodeSVG value={qrValue} size={96} level="M" marginSize={0} />

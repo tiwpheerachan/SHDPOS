@@ -19,6 +19,8 @@ export type ReceiptOp =
 export class EscPosBuilder {
   private parts: number[] = [];
   readonly ops: ReceiptOp[] = [];
+  /** ใบเสร็จขาย: ข้อมูลสำหรับวาดเป็นภาพตามแม่แบบ (printing/paper-image) — ไม่มี = วาดจาก ops */
+  paper?: import("./receipt").ReceiptContext;
   private st = { align: "left" as "left" | "center" | "right", bold: false, double: false };
   private pending = "";
   private rec = true;

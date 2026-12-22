@@ -443,7 +443,7 @@ export default function ReceiptTemplatesPage() {
                 <Slider label="ยอดสุทธิ" value={draft.design.slip_total_size} min={13} max={28} unit="px" onChange={(v) => setD("slip_total_size", v)} own={dOwn("slip_total_size")} />
                 <Row2 label="ระยะบรรทัด" own={dOwn("slip_spacing")}><Seg value={draft.design.slip_spacing} onChange={(v) => setD("slip_spacing", v)} options={[["tight", "ชิด"], ["normal", "ปกติ"], ["loose", "โปร่ง"]]} /></Row2>
                 <Row2 label="เส้นคั่น" own={dOwn("slip_divider")}><Seg value={draft.design.slip_divider} onChange={(v) => setD("slip_divider", v)} options={[["dashed", "ขีด"], ["dotted", "จุด"], ["solid", "ทึบ"], ["none", "ไม่มี"]]} /></Row2>
-                <p className="text-[10.5px] text-muted">เครื่องพิมพ์ความร้อนใช้ได้เฉพาะการจัดหัวกึ่งกลาง/ชิดซ้าย · ขนาดตัวอักษรและโลโก้มีผลกับใบเสร็จบนจอ/PDF</p>
+                <p className="text-[10.5px] text-muted">ใช้กับใบเสร็จบนจอ สลิปที่พิมพ์ และใบรับเงินชั่วคราว เหมือนกันทุกส่วน · โลโก้บนสลิปพิมพ์เป็นขาวดำ</p>
               </section>
               <section className="space-y-2.5 pt-3 border-t border-line">
                 <h4 className="text-[12.5px] font-semibold flex items-center gap-1.5"><FileText size={14} className="text-brand" />ใบเสร็จออนไลน์ A4 (ลูกค้าสแกน QR)

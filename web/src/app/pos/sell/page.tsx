@@ -47,7 +47,7 @@ import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { isLiveMode } from "@/lib/supabase/client";
 import { uuidv4 } from "@/lib/uuid";
 import { buildReceipt } from "@/lib/printing/receipt";
-import { loadBranchReceipt, cachedBranchReceipt, type BranchReceipt } from "@/lib/receipt-template-client";
+import { useBranchReceipt } from "@/lib/use-branch-receipt";
 import { owSerialGate, OwSerialDialogHost } from "@/components/pos/ow-serial-dialog";
 import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
@@ -129,7 +129,7 @@ export default function SellPage() {
   const [cartExpanded, setCartExpanded] = useState(false);
   const [brandLogo, setBrandLogo] = useState<string | null>(null);
   const [brandName, setBrandName] = useState<string | null>(null);
-  const [receiptTpl, setReceiptTpl] = useState<BranchReceipt | null>(null); // แม่แบบใบเสร็จของแบรนด์สาขานี้ (0171)
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null); // ลิงก์ใบเสร็จออนไลน์ (QR ท้ายใบ)
   const [banners, setBanners] = useState<DisplayPayload["banners"]>([]);
   const [promos, setPromos] = useState<PromoCampaign[]>([]);
   const [promoOpen, setPromoOpen] = useState(false); // การ์ดเลือกแคมเปญส่วนลด
@@ -244,14 +244,8 @@ export default function SellPage() {
     return () => { alive = false; };
   }, [branch?.brand_id, pick]);
 
-  // แม่แบบใบเสร็จของสาขา (โลโก้/ข้อมูลบริษัท/ช่องที่แสดง/เงื่อนไข) — ออฟไลน์ใช้ที่จำไว้
-  useEffect(() => {
-    if (!branch?.id) { setReceiptTpl(null); return; }
-    let alive = true;
-    setReceiptTpl(cachedBranchReceipt(branch.id));
-    if (isLiveMode()) void loadBranchReceipt(branch.id).then((v) => { if (alive && v) setReceiptTpl(v); });
-    return () => { alive = false; };
-  }, [branch?.id]);
+  // แม่แบบใบเสร็จของสาขา (0171) — ตามที่ตั้งไว้หลังบ้านล่าสุด · ออฟไลน์ใช้ที่จำไว้
+  const { receipt: receiptTpl, refresh: refreshReceiptTpl } = useBranchReceipt(branch?.id, isLiveMode());
 
   useEffect(() => {
     let alive = true;
@@ -294,9 +288,8 @@ export default function SellPage() {
   // ประเมินตะกร้า → เติม/ปรับของแถมอัตโนมัติ (บรรทัดของแถม = gift_source 'campaign')
   const hasPendingSku = cart.lines.some((l) => !!l.pending_sku);
   useEffect(() => {
-    if(deferredMode)return;
     // มีสินค้ารอผูก SKU → บิลนี้ปิดผ่าน "ขายก่อน" ซึ่งยังไม่รองรับของแถม → ถอดของแถมแคมเปญออก
-    if (hasPendingSku) { if (cart.lines.some((l) => l.gift_source === "campaign")) cart.setCampaignGifts([]); if (giftSlots.length) setGiftSlots([]); return; }
+    if (deferredMode || hasPendingSku) { if (cart.lines.some((l) => l.gift_source === "campaign")) cart.setCampaignGifts([]); if (giftSlots.length) setGiftSlots([]); if (giftWarns.length) setGiftWarns([]); return; }
     if (!giftCampaigns.length) {
       if (cart.lines.some((l) => l.gift_source === "campaign")) cart.setCampaignGifts([]);
       if (giftWarns.length) setGiftWarns([]);
@@ -1038,6 +1031,7 @@ export default function SellPage() {
 
       // ถึงตรงนี้ = ขายสำเร็จแล้ว (บิลถูกบันทึก + ตัดสต๊อกแล้ว)
       setPayOpen(false);
+      refreshReceiptTpl(); setReceiptUrl(null);
       setLastOrder(order);
       clearCheckoutIdentity(branchId, employee.id);
       checkoutId.current = null;
@@ -1081,6 +1075,7 @@ export default function SellPage() {
     setPrintStatus("printing");
     setPrintError(null);
     const docUrl = isLiveMode() ? await receiptLink(order.client_uuid) : null;
+    setReceiptUrl(docUrl);
     const builder = buildReceipt({
       docUrl,
       order,
@@ -1088,7 +1083,6 @@ export default function SellPage() {
       cashier: employee ?? undefined,
       salesperson: staff.find((s) => s.id === order.salesperson_id),
       company: COMPANY,
-      template: receiptTpl?.template ?? null,
       width: session.printer.width,
     });
     const res = await printEscPos(session.printer, builder);
@@ -1874,6 +1868,9 @@ export default function SellPage() {
         logoUrl={receiptTpl ? receiptTpl.logo_url : brandLogo}
         template={receiptTpl?.template ?? null}
         companyLogoUrl={receiptTpl?.company_logo_url ?? null}
+        salesperson={staff.find((x) => x.id === lastOrder?.salesperson_id)}
+        qrValue={receiptUrl}
+        paperMm={session.printer.width <= 32 ? 58 : 80}
         pointsEarned={lastOrder?.customer_id ? earnedActual ?? 0 : 0}
         printStatus={printStatus}
         printError={printError}

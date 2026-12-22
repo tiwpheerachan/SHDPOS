@@ -268,13 +268,13 @@ export const POS_MORE: GuideTopic[] = [
       {
         title: ["เมื่อไรต้องใช้ “ขายก่อน”", "When to use “Sell now”", "何时使用「先售」"],
         body: ["ลูกค้ารับของและจ่ายเงินไปแล้ว แต่ปิดบิลปกติไม่ได้ เช่น SN ยังไม่เข้าระบบ หรือรอยืนยันราคา\nระบบจะเก็บยอดเงินที่รับและเหตุผลไว้ที่เซิร์ฟเวอร์ (ยังไม่ใช่บิลขายที่ปิดสมบูรณ์) แล้วค่อยกลับมาเติมข้อมูลและปิดบิล", "The customer has paid and taken the goods, but a normal bill can't be closed — e.g. the SN isn't in the system or the price is pending.\nPayments and the reason are kept on the server (not yet a completed bill); you come back later to complete and close it.", "顾客已付款取货，但无法正常结单，例如 SN 未入系统或价格待确认。\n收款与原因保存在服务器（尚非完整结单），之后再补资料并结单。"],
-        tip: ["ใช้ได้เฉพาะระบบจริง · ไม่รองรับแต้ม คูปอง ของแถม โปรรายสินค้า และงานติดฟิล์ม", "Live mode only · points, coupons, gifts, item promotions and film jobs aren't supported.", "仅正式系统可用 · 不支持积分、优惠券、赠品、单品促销和贴膜工单。"],
+        tip: ["ใช้ได้เฉพาะระบบจริง · ไม่รองรับแต้ม คูปอง ของแถม โปรรายสินค้า และงานติดฟิล์ม — ถ้ามีของแถมหรือคูปองติดมา จะมีกรอบสีส้มพร้อมปุ่มแก้ให้", "Live mode only · points, coupons, gifts, item promotions and film jobs aren't supported — an orange box offers one-tap fixes for leftover gifts or coupons.", "仅正式系统可用 · 不支持积分、优惠券、赠品、单品促销和贴膜工单 — 若带有赠品或优惠券，橙色框会提供一键处理。"],
       },
       {
         path: "/pos/sell",
         target: "pos-later-options",
         title: ["เปิดโหมดที่หน้าขาย", "Turn it on at the sell screen", "在销售页开启"],
-        body: ["ในแถวนี้กด “ขายก่อน” แล้วปุ่มชำระจะเปลี่ยนเป็น “ขายก่อน / บันทึกรอปิดบิล”\nในหน้าต่างที่ขึ้นมา: ใส่วันเวลาขายจริง ราคาขายจริงต่อชิ้น ติ๊กว่าส่งมอบแล้วหรือยัง และกรอกเหตุผล (บังคับ) แล้วกด “บันทึก / รับชำระ” หรือ “เก็บไว้ก่อน”", "In this row choose “Sell now” and the pay button becomes “Sell now / save pending bill”.\nIn the dialog: enter the actual sale date/time and actual unit prices, tick whether goods were handed over, write the reason (required), then “Save / Take payment” or “Save for later”.", "在此行选择「先售」，收款按钮变为「先售 / 保存待结单」。\n弹窗中填写实际销售时间、实际单价，勾选是否已交付，填写原因（必填），再点「保存 / 收款」或「先保存」。"],
+        body: ["ในแถวนี้กด “ขายก่อน” แล้วปุ่มชำระจะเปลี่ยนเป็น “ขายก่อน / บันทึกรอปิดบิล”\nในหน้าต่างที่ขึ้นมา: ตรวจราคาขายจริงต่อชิ้น เลือก “ได้ของแล้ว / ยังไม่ได้ของ” แตะเหตุผลที่ตรง (บังคับ) แล้วกด “บันทึก / รับชำระ” หรือ “เก็บไว้ก่อน”\nรับเงินครบแล้ว ใบรับเงิน (ชั่วคราว) ขึ้นบนจอและพิมพ์ให้ พร้อมบอกว่าเหลืออะไรก่อนปิดบิล", "In this row choose “Sell now” and the pay button becomes “Sell now / save pending bill”.\nIn the dialog: check the actual unit prices, choose “Handed over / Not yet”, tap the matching reason (required), then “Save / Take payment” or “Save for later”.\nOnce paid, the temporary receipt shows on screen and prints, with what is left before closing.", "在此行选择「先售」，收款按钮变为「先售 / 保存待结单」。\n弹窗中核对实际单价，选择「已交付 / 尚未交付」，点选原因（必填），再点「保存 / 收款」或「先保存」。\n收款后屏幕显示并打印临时收据，并列出结单前待办。"],
         tip: ["ระหว่างรอปิดบิล ระบบกันสต๊อกขายไว้ให้ ส่วนยอด On Hand จะตัดตอนปิดบิลสำเร็จ", "While pending, sellable stock is reserved; On Hand is deducted when the bill closes.", "待结单期间会预留可售库存，On Hand 在结单成功后扣减。"],
       },
       {

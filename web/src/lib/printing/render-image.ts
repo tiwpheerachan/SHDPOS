@@ -61,6 +61,10 @@ export async function renderReceiptRaster(b: EscPosBuilder, widthPx: number, opt
 }
 
 async function renderReceiptCanvas(b: EscPosBuilder, widthPx: number): Promise<HTMLCanvasElement> {
+  if (b.paper) {
+    try { return await (await import("./paper-image")).renderPaperCanvas(b.paper, widthPx); }
+    catch (e) { console.warn("[receipt] วาดตามแม่แบบไม่ได้ ใช้สลิปข้อความแทน", e); } // การพิมพ์ต้องไม่ล้ม
+  }
   const cols = b.width;
   const family = (typeof document !== "undefined" && getComputedStyle(document.body).fontFamily) || "sans-serif";
   const base = Math.round((widthPx / cols) * 1.9); // 80มม./48คอลัมน์ ≈ 23px

@@ -50,6 +50,7 @@ export const PAYMENT_LABEL: Record<string, string> = {
 export function buildReceipt(ctx: ReceiptContext): EscPosBuilder {
   const w = ctx.width ?? 48;
   const b = new EscPosBuilder(w);
+  b.paper = ctx; // พิมพ์เป็นภาพตามแม่แบบเดียวกับหลังบ้าน — ข้อความด้านล่างเป็นทางสำรอง
   const o = ctx.order;
   const dt = new Date(o.created_at);
   const t = ctx.template ?? cachedReceiptTemplate(ctx.branch?.id);

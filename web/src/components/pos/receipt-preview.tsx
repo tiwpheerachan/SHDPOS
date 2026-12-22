@@ -20,7 +20,7 @@ import { isOwSaleFailed } from "@/lib/ow/sale-status";
 interface Company { name_th: string; tax_id: string; address?: string; phone?: string }
 
 export function ReceiptPreview({
-  order, branch, cashier, company, logoUrl, companyLogoUrl, template, pointsEarned,
+  order, branch, cashier, company, logoUrl, companyLogoUrl, template, pointsEarned, salesperson, qrValue, paperMm = 80,
   printStatus, printError, onPrint, onBrowserPrint, onOpenDrawer, onNewSale, canOpenDrawer,
 }: {
   order: Order | null;
@@ -32,6 +32,9 @@ export function ReceiptPreview({
   /** แม่แบบใบเสร็จของแบรนด์ (0171) — ไม่มี = ใช้ข้อมูลบริษัทเดิม */
   template?: ReceiptTemplate | null;
   pointsEarned?: number;
+  salesperson?: Employee;
+  qrValue?: string | null;
+  paperMm?: 58 | 80;
   printStatus: PrintStatus;
   printError?: string | null;
   onPrint: () => void;
@@ -97,6 +100,7 @@ export function ReceiptPreview({
 
         {/* บิลเสมือน (เลื่อนได้) — หน้าตาตามแม่แบบใบเสร็จของแบรนด์ (ตรงกับสลิปที่พิมพ์) */}
         <div className="flex-1 overflow-y-auto p-4 bg-surface2/50" data-guide="pos-receipt-paper">
+          <div className="mx-auto" style={{ maxWidth: paperMm === 58 ? 230 : 300 }}>
           <ReceiptPaper
             id="shd-receipt"
             tpl={tpl}
@@ -105,8 +109,11 @@ export function ReceiptPreview({
             order={order}
             branch={branch}
             cashier={cashier ? cashier.nickname ?? cashier.first_name : null}
+            salesperson={salesperson ? salesperson.nickname ?? salesperson.first_name : null}
+            qrValue={qrValue}
             points={pointsEarned}
           />
+          </div>
         </div>
 
         {/* ปุ่มล่างค้าง */}

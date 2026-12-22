@@ -145,7 +145,16 @@ export async function printEscPos(cfg: PrinterConfig, builder: EscPosBuilder): P
     }
   }
 
-  const payloadB64 = builder.toBase64();
+  // ใบเสร็จขาย → ส่งเป็นภาพตามแม่แบบเหมือนทุกช่องทาง · งานพิมพ์อื่น = ข้อความเดิม
+  let payloadB64 = builder.toBase64();
+  if (builder.paper && cfg.transport === "bridge") {
+    try {
+      const { renderReceiptRaster } = await import("./render-image");
+      const bytes = await renderReceiptRaster(builder, px);
+      let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      payloadB64 = btoa(s);
+    } catch { /* ใช้ข้อความเดิม */ }
+  }
 
   if (cfg.transport === "bridge") {
     try {

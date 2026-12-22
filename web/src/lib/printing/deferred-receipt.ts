@@ -17,7 +17,7 @@ export function deferredAsOrder(d: DeferredSale): Order {
     customer_name: d.draft.customer_name ?? null, status: "completed", channel: d.draft.channel ?? "offline",
     subtotal: Number(d.draft.subtotal ?? grand), discount_total: Number(d.draft.discount_total ?? 0),
     vat_amount: round2((grand * 7) / 107), grand_total: grand, paid_total: d.payments.reduce((n, p) => n + Number(p.amount), 0),
-    change_amount: 0, cost_total: 0, gross_profit: 0, payments: d.payments, is_offline_origin: false, created_at: d.occurred_at,
+    change_amount: 0, cashier_id: d.created_by, salesperson_id: d.draft.salesperson_id ?? null, cost_total: 0, gross_profit: 0, payments: d.payments, is_offline_origin: false, created_at: d.occurred_at,
     items: items.map((i, n) => ({
       id: String(n), product_id: i.product_id ?? null, sku: i.sku, name: i.pending_sku?.name ?? i.name, kind: i.kind ?? "goods",
       qty: Number(i.qty), unit_price: Number(i.unit_price), discount_amount: Number(i.discount_amount || 0),
@@ -28,12 +28,14 @@ export function deferredAsOrder(d: DeferredSale): Order {
   } as Order;
 }
 
+export const DEFERRED_FOOTER = "ขอบคุณที่ใช้บริการ · ใบกำกับภาษีออกเมื่อปิดบิล";
+export const deferredLineNote = (d: DeferredSale) => (n: number) => { const i = d.draft.items?.[n]; return i?.pending_sku && !i.product_id ? "รหัสสินค้ารอยืนยัน" : null; };
+
 export async function printDeferredReceipt(d: DeferredSale, opt: { printer: PrinterConfig; branch?: Branch; cashier?: Employee; company?: { name_th: string; tax_id: string; address?: string; phone?: string } }): Promise<PrintResult> {
-  const items = (d.draft.items ?? []) as any[];
   const builder = buildReceipt({
     order: deferredAsOrder(d), branch: opt.branch, cashier: opt.cashier, company: opt.company ?? RECEIPT_COMPANY, width: opt.printer.width, temporary: true,
-    lineNote: (n) => (items[n]?.pending_sku && !items[n]?.product_id ? "รหัสสินค้ารอยืนยัน" : null),
-    footerNote: "ขอบคุณที่ใช้บริการ · ใบกำกับภาษีออกเมื่อปิดบิล",
+    lineNote: deferredLineNote(d),
+    footerNote: DEFERRED_FOOTER,
   });
   return printEscPos(opt.printer, builder);
 }
