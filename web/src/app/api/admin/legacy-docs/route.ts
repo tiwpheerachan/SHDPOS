@@ -1,6 +1,7 @@
 // /api/admin/legacy-docs?bill=<id บิล Lark> — เอกสารแนบของบิลขายออฟไลน์ระบบเดิม (Dataverse scope commerce.offline_sales.documents)
 //   สลิปโอน · ใบกำกับ · ใบเสร็จ · PO · ใบกำกับภาษี — ลิงก์ชั่วคราว ~15 นาที
-//   ⚠ ทีม Dataverse: สลิป/ใบเสร็จมีข้อมูลบัญชีธนาคาร — ห้ามเก็บลิงก์หรือไฟล์ ห้ามส่งต่อ · ทุกการเรียกถูกบันทึกฝั่งเขา
+//   &file=<key>&action=download|copy → ส่งไฟล์ผ่านเซิร์ฟเวอร์ (สิทธิ์ finance.docs_export · บันทึก audit) ไม่เก็บไฟล์ไว้ในระบบ
+//   ⚠ ทีม Dataverse: สลิป/ใบเสร็จมีข้อมูลบัญชีธนาคาร — ระบบเราห้ามเก็บลิงก์หรือไฟล์ · ทุกการเรียกถูกบันทึกฝั่งเขา
 //   ฝั่งเรา: ต้องมีสิทธิ์ "ดูการเงิน" + เห็นบิลนั้นตามสิทธิ์รายแบรนด์/สาขา (ยอดขาย ∩ การเงิน) · ไม่ cache · บันทึก audit_logs ทุกครั้ง
 //   id บิล = lark:{place_key}|{วันที่}|{เลขบิล}|{คืน 0/1} (ตาม lib/legacy-expand)
 import { NextRequest, NextResponse } from "next/server";
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest) {
   const m = /^lark:(.+)\|(\d{4}-\d{2}-\d{2})\|(.+)\|(0|1|true|false)$/.exec(bill);
   if (!m) return reply({ error: "รหัสบิลไม่ถูกต้อง" }, 400);
   const [, place, date, billNo] = m;
+  const file = req.nextUrl.searchParams.get("file");
+  if (file && !hasPerm(profile.email, authz, "finance.docs_export")) return reply({ error: "ไม่มีสิทธิ์ดาวน์โหลด/คัดลอกเอกสารแนบ" }, 403);
   const docType = req.nextUrl.searchParams.get("doc_type");
   const sb = supabaseAdmin();
   // เลขบิล = order_no (หรือ line_id ถ้าบรรทัดไม่มีเลขบิล) — ใช้ .eq ไม่ประกอบตัวกรองจากข้อความผู้ใช้
@@ -37,12 +40,14 @@ export async function GET(req: NextRequest) {
   const visible = (lines.data ?? []).filter((l) => aclOk(acl, l.brand_id, l.branch_id));
   if (!visible.length) return reply({ error: (lines.data ?? []).length ? "ไม่มีสิทธิ์ดูบิลนี้" : "ไม่พบบรรทัดของบิลนี้" }, (lines.data ?? []).length ? 403 : 404);
 
+  // ขอไฟล์เดียว → ถามเฉพาะบรรทัดที่ไฟล์นั้นอยู่
+  const targets = file ? visible.filter((l) => file.startsWith(`${l.line_id}~`)) : visible;
   type Doc = { doc_type: string; mime: string | null; size_bytes: number | null; url: string; expires_at: string | null };
   const out: (Doc & { line_id: string })[] = [];
   const reqIds: string[] = [];
   let failed = 0;
-  for (let i = 0; i < visible.length; i += 5) {
-    await Promise.all(visible.slice(i, i + 5).map(async (l) => {
+  for (let i = 0; i < targets.length; i += 5) {
+    await Promise.all(targets.slice(i, i + 5).map(async (l) => {
       const qs = docType && TYPES.has(docType) ? `?doc_type=${docType}` : "";
       try {
         const r = await fetch(`${BASE()}/commerce/offline-sales/${encodeURIComponent(l.line_id)}/documents${qs}`, { headers: { "X-API-Key": process.env.DATAVERSE_API_KEY!, Accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
@@ -56,8 +61,21 @@ export async function GET(req: NextRequest) {
   // เอกสารเดียวกันแนบซ้ำทุกบรรทัดของบิล → เหลือชุดเดียว (ชนิด + ขนาดไฟล์)
   const seen = new Set<string>();
   const docs = out.filter((d) => { const k = `${d.doc_type}|${d.size_bytes}|${d.mime}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const keyOf = (d: (typeof docs)[number]) => `${d.line_id}~${d.doc_type}~${d.size_bytes ?? "x"}`;
+  if (file) {
+    const d = docs.find((x) => keyOf(x) === file);
+    if (!d) return reply({ error: failed ? "โหลดเอกสารจาก Dataverse ไม่สำเร็จ" : "ไม่พบเอกสารนี้" }, failed ? 502 : 404);
+    const f = await fetch(d.url, { cache: "no-store", signal: AbortSignal.timeout(60_000) }).catch(() => null);
+    if (!f?.ok || !f.body) return reply({ error: "โหลดไฟล์จาก Dataverse ไม่สำเร็จ" }, 502);
+    const action = req.nextUrl.searchParams.get("action") === "copy" ? "copy" : "download";
+    // บันทึกไม่ได้ = ไม่ส่งไฟล์ (เอกสารมีข้อมูลธนาคาร ต้องตามได้ว่าใครเอาออกไป)
+    const log = await sb.from("audit_logs").insert({ action: `legacy_doc_${action}`, actor_id: authz.employee_id ?? null, actor_name: profile.email, ref_table: "legacy_sales_lines", ref_no: billNo, after_data: { bill, doc: d.doc_type, size_bytes: d.size_bytes } });
+    if (log.error) { console.error("[legacy-docs:audit]", log.error.message); return reply({ error: "บันทึกประวัติไม่สำเร็จ ลองใหม่อีกครั้ง" }, 503); }
+    const mime = d.mime && /^(image\/(jpeg|png|webp|gif|heic|heif)|application\/pdf)$/.test(d.mime) ? d.mime : "application/octet-stream";
+    return new NextResponse(f.body, { headers: { "Content-Type": mime, "Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store, private" } });
+  }
   const au = await sb.from("audit_logs").insert({ action: "legacy_doc_view", actor_id: authz.employee_id ?? null, actor_name: profile.email, ref_table: "legacy_sales_lines", ref_no: billNo,
     after_data: { bill, lines: visible.length, docs: docs.map((d) => d.doc_type), dv_request_ids: reqIds.slice(0, 10) } });
   if (au.error) console.error("[legacy-docs:audit]", au.error.message);
-  return reply({ docs: docs.map(({ doc_type, mime, size_bytes, url, expires_at }) => ({ doc_type, mime, size_bytes, url, expires_at })), lines: visible.length, failed, request_id: reqIds[0] ?? null });
+  return reply({ docs: docs.map((d) => ({ key: keyOf(d), ...d })).map(({ key, doc_type, mime, size_bytes, url, expires_at }) => ({ key, doc_type, mime, size_bytes, url, expires_at })), lines: visible.length, failed, request_id: reqIds[0] ?? null });
 }

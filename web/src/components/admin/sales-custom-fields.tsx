@@ -73,8 +73,8 @@ export function fieldText(f: SalesField, v: unknown): string | number | null {
 }
 
 /** ช่องในตาราง — แสดงค่า · กดเพื่อแก้ (ถ้ามีสิทธิ์) */
-export function FieldCell({ field, value, editable, onSave, orderKey }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void | Promise<void>; orderKey?: string }) {
-  if (field.type === "file") return <FileCell field={field} value={value} editable={editable && !!orderKey} onSave={onSave} orderKey={orderKey ?? ""} />;
+export function FieldCell({ field, value, editable, onSave, orderKey, lead }: { field: SalesField; value: unknown; editable: boolean; onSave: (v: unknown) => void | Promise<void>; orderKey?: string; /** แสดงนำหน้าในช่องไฟล์ (เช่น เอกสารจาก Lark) */ lead?: React.ReactNode }) {
+  if (field.type === "file") return lead ? <div className="flex items-center gap-1.5">{lead}<FileCell field={field} value={value} editable={editable && !!orderKey} onSave={onSave} orderKey={orderKey ?? ""} /></div> : <FileCell field={field} value={value} editable={editable && !!orderKey} onSave={onSave} orderKey={orderKey ?? ""} />;
   return <BasicCell field={field} value={value} editable={editable} onSave={onSave} />;
 }
 

@@ -5,8 +5,9 @@
 //   เอกสารแนบ (สลิป/ใบกำกับ/ใบเสร็จ/PO/ใบกำกับภาษี): เฉพาะผู้มีสิทธิ์ดูการเงิน · รูปขึ้นเองเมื่อเปิดบิล · ลิงก์ชั่วคราว ~15 นาที ไม่เก็บ · ถูกบันทึกทุกครั้ง
 // =====================================================================
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText, Image as ImageIcon, Loader2, Lock, ExternalLink, Info, RefreshCw } from "lucide-react";
+import { FileText, Image as ImageIcon, Loader2, Lock, Info, RefreshCw } from "lucide-react";
 import { Drawer } from "@/components/ui";
+import { LegacyDocsLightbox, docExpired, docLabel, fetchLegacyDocs, type LegacyDoc } from "@/components/admin/legacy-docs";
 import { SkuImage } from "@/components/sku-image";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
@@ -14,7 +15,7 @@ import { tr } from "@/lib/i18n/tr";
 import { formatTHB } from "@/lib/money";
 import type { Order } from "@/lib/types";
 
-type Doc = { doc_type: string; mime: string | null; size_bytes: number | null; url: string; expires_at: string | null };
+
 
 export const pqLabel = (q: string | null | undefined) => (q ? ({
   discount_entered: tr("กรอกส่วนลดไว้", "Discount entered", "已录入折扣"), at_reference: tr("ราคาปกติ", "At list price", "标准价"),
@@ -23,18 +24,16 @@ export const pqLabel = (q: string | null | undefined) => (q ? ({
   mismatch: tr("ราคาไม่สอดคล้อง", "Price mismatch", "价格不一致"), unknown: tr("ไม่ทราบราคาอ้างอิง", "No reference price", "无参考价"),
 } as Record<string, string>)[q] ?? q : null);
 const pqTone = (q: string | null | undefined) => q === "implied_discount" || q === "mismatch" ? "bg-warn/12 text-warn" : q === "zero_amount" || q === "returned" ? "bg-surface2 text-muted" : q === "above_reference" ? "bg-ok/10 text-ok" : "bg-surface2 text-muted";
-const docLabel = (t: string) => ({ transfer_slip: tr("สลิปโอน", "Transfer slip", "转账凭证"), invoice: tr("ใบแจ้งหนี้/ใบกำกับ", "Invoice", "发票"), receipt: tr("ใบเสร็จ", "Receipt", "收据"),
-  po: "PO", tax_invoice: tr("ใบกำกับภาษี", "Tax invoice", "增值税发票") } as Record<string, string>)[t] ?? t;
 const payName = (m: string) => ({ credit_card: tr("บัตรเครดิต", "Credit card", "信用卡"), debit_card: tr("บัตรเดบิต", "Debit card", "借记卡"), qr_promptpay: tr("QR พร้อมเพย์", "QR PromptPay", "二维码"),
   bank_transfer: tr("โอนเงิน", "Bank transfer", "转账"), online_payment: tr("ชำระออนไลน์", "Online payment", "在线支付"), cash: tr("เงินสด", "Cash", "现金"), unspecified: tr("ไม่ระบุ", "Unspecified", "未注明") } as Record<string, string>)[m] ?? m;
 
 export function LarkBillDrawer({ order, branchName, onClose, actions }: { order: Order; branchName?: string; onClose: () => void; /** ปุ่มเพิ่มเติมบนสุด (เช่น เปิดในแท็บใหม่) */ actions?: React.ReactNode }) {
   const { employee } = useSession();
   const canDocs = can(employee, "finance.view");
-  const [docs, setDocs] = useState<Doc[] | null>(null);
+  const [docs, setDocs] = useState<LegacyDoc[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [view, setView] = useState<Doc | null>(null);
+  const [view, setView] = useState<number | null>(null);
   const o = order as Order & { payment_bank?: string | null; order_source?: string | null };
   const implied = o.items.reduce((s, i) => s + (Number(i.implied_discount) || 0), 0);
   const seq = useRef(0);
@@ -42,9 +41,8 @@ export function LarkBillDrawer({ order, branchName, onClose, actions }: { order:
     const n = ++seq.current;
     setBusy(true); setErr("");
     try {
-      const r = await fetch(`/api/admin/legacy-docs?bill=${encodeURIComponent(o.id)}`, { cache: "no-store" }); const j = await r.json();
+      const j = await fetchLegacyDocs(o.id);
       if (n !== seq.current) return;
-      if (!r.ok) throw Error(j.error);
       setDocs(j.docs);
       if (j.failed) setErr(tr("โหลดเอกสารบางส่วนไม่สำเร็จ — กดโหลดใหม่อีกครั้ง", "Some documents failed to load — try reloading", "部分文件加载失败 — 请重新加载"));
     } catch (e) { if (n === seq.current) setErr(e instanceof Error ? e.message : String(e)); } finally { if (n === seq.current) setBusy(false); }
@@ -57,7 +55,6 @@ export function LarkBillDrawer({ order, branchName, onClose, actions }: { order:
     const t = setTimeout(() => void loadDocs(), 250);
     return () => { clearTimeout(t); seq.current++; };
   }, [canDocs, loadDocs]);
-  const expired = (d: Doc) => !!d.expires_at && Date.now() > +new Date(d.expires_at) - 30_000;
 
   return (
     <Drawer open onClose={onClose} title={<span className="inline-flex items-center gap-2"><span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#00B4A6]/12 text-[#00897B]">Lark</span><span className="font-mono">{o.order_no}</span></span>}
@@ -108,14 +105,14 @@ export function LarkBillDrawer({ order, branchName, onClose, actions }: { order:
             {canDocs && !busy ? <button onClick={() => void loadDocs()} className="text-[11px] text-muted hover:text-ink inline-flex items-center gap-1"><RefreshCw size={11} />{tr("โหลดใหม่", "Reload", "重新加载")}</button> : null}
           </div>
           {!canDocs ? <p className="text-[12px] text-muted flex items-center gap-1.5"><Lock size={13} />{tr("ดูได้เฉพาะผู้มีสิทธิ์ดูการเงิน (สลิปมีข้อมูลบัญชีธนาคาร)", "Finance permission required (slips contain bank details)", "需财务权限（凭证含银行账户信息）")}</p>
-            : busy && !docs ? <p className="text-[12px] text-muted flex items-center gap-1.5 py-6 justify-center"><Loader2 size={14} className="animate-spin" />{tr("กำลังโหลดเอกสาร…", "Loading documents…", "正在加载文件…")}</p> : docs?.length ? <p className="text-[11px] text-muted">{tr("สลิปโอน · ใบกำกับ · ใบเสร็จ · PO · ใบกำกับภาษี — มีข้อมูลบัญชีธนาคาร ห้ามบันทึกหรือส่งต่อ · การเปิดดูถูกบันทึกไว้", "Slips · invoices · receipts · PO · tax invoices — contain bank details, do not save or forward · viewing is logged", "转账凭证·发票·收据·PO·增值税发票 — 含银行信息，禁止保存或转发 · 查看会被记录")}</p> : null}
+            : busy && !docs ? <p className="text-[12px] text-muted flex items-center gap-1.5 py-6 justify-center"><Loader2 size={14} className="animate-spin" />{tr("กำลังโหลดเอกสาร…", "Loading documents…", "正在加载文件…")}</p> : docs?.length ? <p className="text-[11px] text-muted">{tr("สลิปโอน · ใบกำกับ · ใบเสร็จ · PO · ใบกำกับภาษี — มีข้อมูลบัญชีธนาคาร ใช้เฉพาะงานภายใน · การเปิดดู/ดาวน์โหลด/คัดลอกถูกบันทึกไว้", "Slips · invoices · receipts · PO · tax invoices — contain bank details, internal use only · views, downloads and copies are logged", "转账凭证·发票·收据·PO·增值税发票 — 含银行信息，仅限内部使用 · 查看/下载/复制均会记录")}</p> : null}
           {err ? <p className="text-[12px] text-danger">{err}</p> : null}
           {docs ? (docs.length ? (
             <div className="grid grid-cols-2 gap-2">
               {docs.map((d, k) => {
                 const img = !!d.mime?.startsWith("image/");
                 return (
-                  <button key={`${k}|${d.url}`} onClick={() => (expired(d) ? void loadDocs() : setView(d))} onContextMenu={(e) => e.preventDefault()} className={`text-left rounded-lg border border-line overflow-hidden hover:border-ink/40 ${docs.length === 1 ? "col-span-2" : ""}`}>
+                  <button key={`${k}|${d.url}`} onClick={() => (docExpired(d) ? void loadDocs() : setView(k))} onContextMenu={(e) => e.preventDefault()} className={`text-left rounded-lg border border-line overflow-hidden hover:border-ink/40 ${docs.length === 1 ? "col-span-2" : ""}`}>
                     {img
                       // eslint-disable-next-line @next/next/no-img-element
                       ? <img src={d.url} alt={docLabel(d.doc_type)} draggable={false} referrerPolicy="no-referrer" className={`w-full object-contain bg-surface2/50 ${docs.length === 1 ? "h-80" : "h-52"}`} />
@@ -130,24 +127,7 @@ export function LarkBillDrawer({ order, branchName, onClose, actions }: { order:
         </div>
       </div>
 
-      {view ? (
-        <div className="fixed inset-0 z-[100] bg-black/70 grid place-items-center p-4" onClick={() => setView(null)}>
-          <div className="relative max-w-3xl w-full max-h-[90vh] bg-surface rounded-2xl overflow-hidden" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
-            <div className="flex items-center gap-2 px-4 py-2.5 border-b border-line text-[12.5px]">
-              <span className="font-semibold mr-auto">{docLabel(view.doc_type)} · <span className="font-mono">{o.order_no}</span></span>
-              {!view.mime?.startsWith("image/") ? <a href={view.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-brand">{tr("เปิดในแท็บใหม่", "Open in new tab", "新标签页打开")}<ExternalLink size={12} /></a> : null}
-              <button onClick={() => setView(null)} className="h-7 px-2.5 rounded-lg border border-line">{tr("ปิด", "Close", "关闭")}</button>
-            </div>
-            <div className="max-h-[80vh] overflow-auto bg-surface2/50 grid place-items-center">
-              {view.mime?.startsWith("image/")
-                // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={view.url} alt={docLabel(view.doc_type)} className="max-w-full h-auto" draggable={false} referrerPolicy="no-referrer" />
-                : <iframe src={view.url} title={docLabel(view.doc_type)} className="w-full h-[78vh]" referrerPolicy="no-referrer" />}
-            </div>
-            <p className="px-4 py-2 text-[11px] text-muted border-t border-line">{tr("เอกสารมีข้อมูลบัญชีธนาคาร — ห้ามบันทึก/ส่งต่อ · ลิงก์หมดอายุใน ~15 นาที", "Contains bank details — do not save/forward · link expires in ~15 min", "含银行信息 — 禁止保存/转发 · 链接约 15 分钟后失效")}</p>
-          </div>
-        </div>
-      ) : null}
+      {view != null && docs?.length ? <LegacyDocsLightbox bill={o.id} billNo={o.order_no} docs={docs} index={view} onClose={() => setView(null)} /> : null}
     </Drawer>
   );
 }

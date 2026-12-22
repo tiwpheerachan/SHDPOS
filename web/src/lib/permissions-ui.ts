@@ -13,7 +13,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
   { th: "โอนย้าย", en: "Transfers", zh: "调货", keys: ["transfer.request", "transfer.request_sn", "pos.sn_fix", "transfer.approve", "transfer.receive", "product.add_from_transfer"] },
   { th: "กะ & เงินสด", en: "Shift & cash", zh: "班次与现金", keys: ["shift.open", "shift.close", "shift.force_close", "cash.adjust"] },
   { th: "การตลาด & ลูกค้า", en: "Marketing & customers", zh: "营销与客户", keys: ["customer.view", "customer.manage", "customer.insights", "campaign.manage", "campaign.map", "loyalty.manage", "display.manage"] },
-  { th: "รายงาน & การเงิน", en: "Reports & finance", zh: "报表与财务", keys: ["report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount", "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage", "receipt.manage"] },
+  { th: "รายงาน & การเงิน", en: "Reports & finance", zh: "报表与财务", keys: ["report.employee_perf", "report.compare", "report.cost", "report.gross_profit", "report.discount", "finance.view", "finance.docs_export", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage", "receipt.manage"] },
   { th: "แอดมิน", en: "Admin", zh: "管理", keys: ["admin.employee_manage", "admin.permission_manage", "admin.product_manage", "product.bulk_activate", "product.sale_block", "product.cost_manage", "product.pending_map", "admin.branch_manage", "admin.settings", "integration.manage", "integration.reconcile", "audit.view", "presence.view", "sales.annotate", "sales.annotate_own", "guide.view", "guide.manage", "auth.pin_switch"] },
   { th: "ราคา & ค่าคอม", en: "Pricing & commission", zh: "价格与佣金", keys: ["price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage"] },
   { th: "เอกสารภาษี", en: "Tax documents", zh: "税务单据", keys: ["tax.issue_full", "tax.credit_note", "taxinv.request", "taxinv.manage"] },
@@ -24,6 +24,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
 export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: string }> = {
   "pos.discount": { th: "ให้ส่วนลด", en: "Give discount", zh: "折扣" },
   "finance.view": { th: "ดูการเงิน / รับชำระ", en: "View finance / payments", zh: "查看财务" },
+  "finance.docs_export": { th: "ดาวน์โหลด/คัดลอกเอกสารแนบของบิล Lark (สลิปมีข้อมูลธนาคาร · ต้องดูการเงินได้ด้วย)", en: "Download/copy Lark bill attachments (contain bank details · needs finance view)", zh: "下载/复制 Lark 单据附件（含银行信息 · 需财务查看权限）" },
   "receipt.manage": { th: "ตั้งค่าแม่แบบใบเสร็จรายแบรนด์ (โลโก้ ข้อมูลบริษัท เงื่อนไขรับประกัน)", en: "Manage per-brand receipt templates", zh: "管理品牌收据模板" },
   "edc.manage": { th: "จัดการทะเบียนเครื่อง EDC + ดูเลข MID/TID เต็ม + นำเข้าไฟล์ธนาคาร", en: "Manage EDC registry (full MID/TID, import)", zh: "管理EDC设备（完整MID/TID）" },
   "edc.mdr_manage": { th: "ตั้งอัตราค่าธรรมเนียมบัตร (MDR)", en: "Manage card fee rates (MDR)", zh: "设置刷卡手续费率" },

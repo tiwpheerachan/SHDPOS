@@ -16,7 +16,7 @@ export const PERMISSION_KEYS = [
   "admin.employee_manage", "admin.permission_manage", "admin.product_manage",
   "admin.branch_manage", "admin.settings", "audit.view",
   "customer.view", "customer.manage", "customer.insights", "tax.issue_full", "tax.credit_note",
-  "finance.view", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage", "receipt.manage",
+  "finance.view", "finance.docs_export", "period.close", "period.reopen", "report.share", "edc.manage", "edc.mdr_manage", "receipt.manage",
   "price.list", "price.period", "price.type_manage", "commission.manage", "commission.view", "commission.self", "film.manage", "product.bulk_activate", "product.sale_block", "product.cost_manage",
   // สินค้าที่ยังไม่มี SKU ในระบบ (0161): หน้าร้านขายแบบรอผูก SKU · หลังบ้านผูก SKU จริง
   "sale.pending_item", "product.pending_map", "product.add_from_transfer",
@@ -46,7 +46,7 @@ type Rule = { effect: PermissionEffect; limit?: number };
  * ค่าที่ไม่ได้ระบุ = deny
  */
 /** สิทธิ์ที่ตำแหน่งไม่ได้รับอัตโนมัติ (ยกเว้นเจ้าของกิจการ) — ต้องติ๊กให้รายคนที่ /admin/permissions */
-export const OWNER_ONLY: PermissionKey[] = ["finance.view", "auth.pin_switch"];
+export const OWNER_ONLY: PermissionKey[] = ["finance.view", "finance.docs_export", "auth.pin_switch"];
 /** ปิดเป็นค่าเริ่มต้นทุกตำแหน่ง (รวม HQ/เจ้าของ) — ต้องติ๊กให้รายคนเอง · ผู้ดูแลสูงสุดยังผ่านทุกสิทธิ์
  *  commission.self: เจ้าของยืนยันว่าไม่มีใครเห็น "ค่าคอมที่คาดว่าจะได้ของฉัน" จนกว่าจะได้รับสิทธิ์ */
 export const DEFAULT_OFF: readonly PermissionKey[] = ["commission.self"];

@@ -1883,6 +1883,17 @@ export const BANK: QuizBank = {
 
   "sales-bills-grid": [
     {
+      q: ["เปิดสลิปของบิล Lark ดูเต็มจอได้ แต่ไม่มีปุ่มดาวน์โหลด/คัดลอก เพราะอะไร", "You can open a Lark bill's slip full screen, but there are no Download/Copy buttons. Why?", "能全屏查看 Lark 单据的凭证，但没有下载/复制按钮，为什么？"],
+      choices: [
+        ["ไฟล์เสีย ต้องให้หน้าร้านส่งใหม่", "The file is broken; the store must resend it", "文件损坏，需门店重发"],
+        ["ต้องเปิดจากหน้าการเงินเท่านั้น", "It only works from the Finance page", "只能在财务页面操作"],
+        ["ยังไม่มีสิทธิ์ดาวน์โหลด/คัดลอกเอกสารแนบ ซึ่งแยกจากสิทธิ์ดู", "You lack the download/copy attachments permission, which is separate from viewing", "没有下载/复制附件的权限，该权限与查看权限分开"],
+        ["บิล Lark ดาวน์โหลดไม่ได้ทุกกรณี", "Lark bills can never be downloaded", "Lark 单据一律不能下载"],
+      ],
+      answer: 2,
+      explain: ["สลิปมีข้อมูลธนาคาร จึงแยกสิทธิ์ดูกับสิทธิ์นำไฟล์ออก และบันทึกทุกครั้งที่ดาวน์โหลด/คัดลอก", "Slips contain bank details, so viewing and exporting are separate permissions, and every download/copy is logged.", "凭证含银行信息，因此查看与导出权限分开，每次下载/复制都会记录。"],
+    },
+    {
       q: ["อยากแนบสลิปโอนเงินให้บิลในชีตยอดขาย แล้วส่งรูปนั้นให้ฝ่ายบัญชีทางแชต ทำอย่างไรเร็วที่สุด", "You want to attach a transfer slip to a bill in the sales sheet and then send it to accounting via chat. Fastest way?", "想在销售表的单据上附转账凭证，再通过聊天发给财务，最快怎么做？"],
       choices: [
         ["พิมพ์เลขอ้างอิงสลิปลงคอลัมน์ข้อความ", "Type the slip reference into a text column", "在文本列输入凭证编号"],

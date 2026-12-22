@@ -161,9 +161,9 @@ export const SALES: GuideTopic[] = [
       {
         target: "sales-sheet-columns",
         title: ["คอลัมน์หลักฐาน (รูป/PDF)", "Evidence column (images/PDF)", "凭证列（图片/PDF）"],
-        body: ["เพิ่มคอลัมน์ชนิด “ไฟล์แนบ / หลักฐาน” แล้วแนบสลิป/รูปบิล/PDF ต่อบิลได้: กด + ในช่อง · ลากไฟล์มาวาง · หรือวาง (Ctrl+V) รูปที่คัดลอกไว้\nช่องแสดงรูปย่อ กดรูปเพื่อเปิดเต็มจอ — เลื่อนดูรูปถัดไป (ปุ่ม/ลูกศร ←→/ปัด) · ซูม · ดาวน์โหลด · คัดลอกรูปไปวางในแชต · ลบ/เพิ่มรูปได้ในหน้าต่างเดียว",
-          "Add a column of type “Attachments” to attach slips/bill photos/PDFs per bill: tap + in the cell · drag files in · or paste (Ctrl+V) a copied image\nThe cell shows thumbnails — click one to open full screen: next/previous (buttons, ←→ or swipe) · zoom · download · copy the image to paste into chat · delete/add in the same window.",
-          "添加「附件」类型的列即可为每张单据附上转账凭证/单据照片/PDF：点格子里的 + · 拖入文件 · 或粘贴 (Ctrl+V) 已复制的图片\n格子显示缩略图，点击全屏查看 — 上一张/下一张（按钮、←→ 或滑动）· 缩放 · 下载 · 复制图片粘贴到聊天 · 在同一窗口删除/添加。"],
+        body: ["เพิ่มคอลัมน์ชนิด “ไฟล์แนบ / หลักฐาน” แล้วแนบสลิป/รูปบิล/PDF ต่อบิลได้: กด + ในช่อง · ลากไฟล์มาวาง · หรือวาง (Ctrl+V) รูปที่คัดลอกไว้\nช่องแสดงรูปย่อ กดรูปเพื่อเปิดเต็มจอ — เลื่อนดูรูปถัดไป (ปุ่ม/ลูกศร ←→/ปัด) · ซูม · ดาวน์โหลด · คัดลอกรูปไปวางในแชต · ลบ/เพิ่มรูปได้ในหน้าต่างเดียว\nบิล Lark มีปุ่ม 📎 Lark ในช่องนี้: ชี้เมาส์เพื่อเห็นสลิป/เอกสารเดิม กดเพื่อเปิดเต็มจอ (ดูต้องมีสิทธิ์การเงิน · ดาวน์โหลด/คัดลอกต้องมีสิทธิ์แยก)",
+          "Add a column of type “Attachments” to attach slips/bill photos/PDFs per bill: tap + in the cell · drag files in · or paste (Ctrl+V) a copied image\nThe cell shows thumbnails — click one to open full screen: next/previous (buttons, ←→ or swipe) · zoom · download · copy the image to paste into chat · delete/add in the same window.\nLark bills show a 📎 Lark button here: hover to preview the original slips/documents, click for full screen (viewing needs finance permission; download/copy needs its own permission).",
+          "添加「附件」类型的列即可为每张单据附上转账凭证/单据照片/PDF：点格子里的 + · 拖入文件 · 或粘贴 (Ctrl+V) 已复制的图片\n格子显示缩略图，点击全屏查看 — 上一张/下一张（按钮、←→ 或滑动）· 缩放 · 下载 · 复制图片粘贴到聊天 · 在同一窗口删除/添加。\nLark 单据在此格有 📎 Lark 按钮：悬停预览原始凭证/文件，点击全屏（查看需财务权限；下载/复制需单独权限）。"],
         tip: ["ไฟล์เก็บแบบส่วนตัว เปิดได้เฉพาะคนที่เห็นบิลของสาขานั้น (ลิงก์หมดอายุใน 6 ชม.) · แนบได้สูงสุด 30 ไฟล์ต่อช่อง ไฟล์ละไม่เกิน 15MB", "Files are private — only people who can see that branch's bills can open them (links expire after 6h) · up to 30 files per cell, 15MB each.", "文件私有存储 — 仅能查看该门店单据的人可打开（链接 6 小时后失效）· 每格最多 30 个文件，每个不超过 15MB。"],
       },
       {
@@ -223,7 +223,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         title: ["เท่านี้เอง!", "That's it!", "就这样！"],
-        body: ["บิลจาก Lark (ระบบเดิม) จะเปิดเป็นรายละเอียดบิลแบบย่อ เพราะไม่มีข้อมูลขั้นตอนเหมือน POS\nรูปสลิป/เอกสารแนบขึ้นให้เองด้านล่าง (เฉพาะผู้มีสิทธิ์ดูการเงิน) กดรูปเพื่อดูใหญ่\nปุ่ม “ที่มาของบิล” ยังมีในหน้าอื่นที่แสดงบิลด้วย เช่น ลูกค้า สต๊อก SN", "Lark (legacy) bills open as a simple bill detail — they have no step data.\nAttached slips/documents appear below automatically (finance permission only) — click to enlarge.\nThe bill-trace button also appears elsewhere bills are shown, e.g. Customers, Stock, Serials.", "Lark（旧系统）单据只显示简要详情，因为没有流程数据。\n凭证/附件会自动显示在下方（仅限有财务权限者），点击可放大。\n其他显示单据的页面（客户、库存、SN）也有「单据来源」按钮。"],
+        body: ["บิลจาก Lark (ระบบเดิม) จะเปิดเป็นรายละเอียดบิลแบบย่อ เพราะไม่มีข้อมูลขั้นตอนเหมือน POS\nรูปสลิป/เอกสารแนบขึ้นให้เองด้านล่าง (เฉพาะผู้มีสิทธิ์ดูการเงิน) กดรูปเพื่อดูเต็มจอ เลื่อนดูเอกสารถัดไป ดาวน์โหลด/คัดลอกได้ถ้ามีสิทธิ์\nปุ่ม “ที่มาของบิล” ยังมีในหน้าอื่นที่แสดงบิลด้วย เช่น ลูกค้า สต๊อก SN", "Lark (legacy) bills open as a simple bill detail — they have no step data.\nAttached slips/documents appear below automatically (finance permission only) — click for full screen, browse the rest, and download/copy if permitted.\nThe bill-trace button also appears elsewhere bills are shown, e.g. Customers, Stock, Serials.", "Lark（旧系统）单据只显示简要详情，因为没有流程数据。\n凭证/附件会自动显示在下方（仅限有财务权限者），点击全屏，可切换浏览；有权限者可下载/复制。\n其他显示单据的页面（客户、库存、SN）也有「单据来源」按钮。"],
         tip: ["คัดลอกลิงก์บิลส่งให้ทีมแทนการแคปหน้าจอ — ผู้รับเปิดแล้วเห็นสถานะล่าสุดเสมอ", "Share the bill link instead of a screenshot — the recipient always sees the latest status.", "分享账单链接而不是截图 — 对方打开总能看到最新状态。"],
       },
     ],
