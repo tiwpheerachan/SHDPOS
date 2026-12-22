@@ -12,7 +12,7 @@ import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 import { XTable, type XCol } from "@/components/admin/xtable";
 import type { StockProducts } from "@/lib/server/stock-products";
 import { focusBranch, transferRoutes } from "@/lib/stock-status";
-import { BLUE, useStockText, type ProductFilter, type Row } from "@/components/admin/stock-ui";
+import { VIOLET, useStockText, type ProductFilter, type Row } from "@/components/admin/stock-ui";
 
 type BR = { id: string; code: string; name: string; skus: number; on_hand: number; available: number; sold: number; cover: number | null; move: number; order: number; check: number; blocked: number; old: number; qty_in: number; qty_out: number; value: number | null; last_move: string | null; counted: string | null };
 
@@ -37,7 +37,7 @@ export function StockBranches({ d, days, onBranch }: { d: StockProducts; days: n
   const n = (k: keyof BR, label: string, width = 90, tone = "", status?: ProductFilter["status"]): XCol<BR> => ({ key: k, label, type: "number", right: true, width, text: (r) => String(r[k] ?? ""), render: (r) => { const v = Number(r[k] ?? 0); return !v ? <span className="text-muted/40">0</span> : status ? <button onClick={(e) => { e.stopPropagation(); onBranch(r.id, { status }); }} className={`font-semibold hover:underline ${tone}`}>{formatInt(v)}</button> : <span className={tone}>{formatInt(v)}</span>; } });
   const cols: XCol<BR>[] = [
     { key: "code", label: L("สาขา", "Branch", "门店"), width: 250, text: (r) => `${r.code} ${r.name}`, render: (r) => <span className="block py-1.5"><b className="block truncate">{r.code}</b><span className="block text-[11px] text-muted truncate">{r.name}</span></span> },
-    { key: "on_hand", label: L("คงเหลือ", "On hand", "在库"), type: "number", right: true, width: 150, text: (r) => String(r.on_hand), render: (r) => <span className="flex items-center gap-2"><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, (r.on_hand / max) * 100)}%`, background: BLUE }} /></span><b>{formatInt(r.on_hand)}</b></span> },
+    { key: "on_hand", label: L("คงเหลือ", "On hand", "在库"), type: "number", right: true, width: 150, text: (r) => String(r.on_hand), render: (r) => <span className="flex items-center gap-2"><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, (r.on_hand / max) * 100)}%`, background: VIOLET }} /></span><b>{formatInt(r.on_hand)}</b></span> },
     n("available", L("พร้อมขาย", "Available", "可售"), 90, "text-ok"), n("skus", L("สินค้า", "Products", "商品"), 75),
     n("sold", L(`ขาย ${days} วัน`, `Sold ${days}d`, `${days}天销量`), 90),
     { key: "cover", label: L("พอขาย (วัน)", "Cover (days)", "可售天数"), type: "number", right: true, width: 100, text: (r) => (r.cover == null ? "" : String(Math.round(r.cover))), render: (r) => (r.cover == null ? <span className="text-muted/50">—</span> : X.dayT(r.cover)) },

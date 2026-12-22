@@ -18,13 +18,13 @@ type Data = { serial: (JSerial & { serial_no: string; branch_id: string | null; 
   events: Ev[]; findings: Finding[]; docs: { ref: string; type: "order" | "transfer"; at: string; status: string; list: OrderDocItem[] }[] };
 type Tone = "ok" | "info" | "warn" | "error" | "none";
 const TONE: Record<Tone, { dot: string; ring: string; text: string; soft: string }> = {
-  ok: { dot: "bg-ok", ring: "border-ok/40", text: "text-ok", soft: "bg-ok/8" }, info: { dot: "bg-sky-500", ring: "border-sky-500/40", text: "text-sky-600 dark:text-sky-400", soft: "bg-sky-500/8" },
-  warn: { dot: "bg-warn", ring: "border-warn/50", text: "text-warn", soft: "bg-warn/10" }, error: { dot: "bg-danger", ring: "border-danger/50", text: "text-danger", soft: "bg-danger/8" }, none: { dot: "bg-line", ring: "border-line", text: "text-muted", soft: "bg-surface2/60" },
+  ok: { dot: "bg-ok", ring: "border-ok/40", text: "text-ok", soft: "bg-ok/[0.08]" }, info: { dot: "bg-sky-500", ring: "border-sky-500/40", text: "text-sky-600 dark:text-sky-400", soft: "bg-sky-500/8" },
+  warn: { dot: "bg-warn", ring: "border-warn/50", text: "text-warn", soft: "bg-warn/10" }, error: { dot: "bg-danger", ring: "border-danger/50", text: "text-danger", soft: "bg-danger/[0.08]" }, none: { dot: "bg-line", ring: "border-line", text: "text-muted", soft: "bg-surface2/60" },
 };
 
 export function SnStatus({ s }: { s: string }) {
   const { L } = useI18n();
-  const m: Record<string, [string, string]> = { in_stock: [L("อยู่ในคลัง", "In stock", "在库"), "bg-ok/12 text-ok"], sold: [L("ขายแล้ว", "Sold", "已售"), "bg-surface2 text-muted"], defective: [L("ชำรุด/พักตรวจ", "Defective", "损坏"), "bg-danger/12 text-danger"],
+  const m: Record<string, [string, string]> = { in_stock: [L("อยู่ในคลัง", "In stock", "在库"), "bg-ok/[0.12] text-ok"], sold: [L("ขายแล้ว", "Sold", "已售"), "bg-surface2 text-muted"], defective: [L("ชำรุด/พักตรวจ", "Defective", "损坏"), "bg-danger/[0.12] text-danger"],
     transferred: [L("โอนออก/ระหว่างทาง", "Transferred", "已调出"), "bg-sky-100 text-sky-800"], returned: [L("รับคืน", "Returned", "已退"), "bg-warn/15 text-warn"], reserved: [L("จองแล้ว", "Reserved", "已预留"), "bg-lavender text-[#4B3A8C]"] };
   const [t, c] = m[s] ?? [s, "bg-surface2 text-muted"];
   return <span className={`px-1.5 py-0.5 rounded-full text-[11px] whitespace-nowrap ${c}`}>{t}</span>;

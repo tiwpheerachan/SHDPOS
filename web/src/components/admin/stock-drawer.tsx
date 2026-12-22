@@ -91,7 +91,7 @@ export function StockDrawer({ open, onClose, analysis, locale, L, onRestock }: {
                     <Td align="right" className="tnum text-muted">{r.velocity ? r.velocity : "—"}</Td>
                     <Td align="right" className="tnum">{dl == null ? <span className="text-muted inline-flex items-center gap-0.5"><InfIcon size={12} /></span> : <span className={r.status === "out" || r.status === "critical" ? "text-danger font-semibold" : r.status === "low" ? "text-amber-600" : ""}>{dl}</span>}</Td>
                     <Td><Badge tone={STATUS[r.status].tone}>{sL(r.status)}</Badge></Td>
-                    <Td align="right">{(r.status === "out" || r.status === "critical" || r.status === "low") ? <button onClick={() => onRestock(r)} title={L("สร้างงานเติมสต๊อก", "Create restock task", "创建补货任务")} className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg border border-brand/30 text-brand hover:bg-brand/8"><ListPlus size={12} />{L("เติม", "Restock", "补货")}</button> : null}</Td>
+                    <Td align="right">{(r.status === "out" || r.status === "critical" || r.status === "low") ? <button onClick={() => onRestock(r)} title={L("สร้างงานเติมสต๊อก", "Create restock task", "创建补货任务")} className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg border border-brand/30 text-brand hover:bg-brand/[0.08]"><ListPlus size={12} />{L("เติม", "Restock", "补货")}</button> : null}</Td>
                   </tr>
                 );
               })}</tbody>

@@ -72,7 +72,7 @@ export const STOCK: GuideTopic[] = [
       {
         target: "stock-cover",
         title: ["ของพอขายอีกนานแค่ไหน", "How long will stock last?", "库存还能卖多久"],
-        body: ["แท่งแบ่งของตามจำนวนวันที่ยังพอขาย คิดจากความเร็วขายในช่วงที่เลือก · กล่องข้าง ๆ แบ่งตามอายุของ\nกดแท่งเพื่อดูว่าเป็นสินค้าตัวไหน", "Bars split stock by days of cover at the current sales pace · the next box splits it by age.\nClick a bar to see which products.", "按当前销速将库存分为可售天数段 · 旁边按库龄划分。\n点击柱条查看商品。"],
+        body: ["แถบเดียวแบ่งของทั้งหมดตามจำนวนวันที่ยังพอขาย คิดจากความเร็วขายในช่วงที่เลือก ม่วงยิ่งเข้มยิ่งนาน · กล่องข้าง ๆ แบ่งตามอายุของ\nกดชื่อช่วงใต้แถบเพื่อดูว่าเป็นสินค้าตัวไหน", "One bar splits all stock by days of cover at the current sales pace; darker violet means longer · the next box splits it by age.\nClick a range under the bar to see which products.", "按当前销速将库存分为可售天数段 · 旁边按库龄划分。\n点击柱条查看商品。"],
         tip: ["ของเยอะในช่อง \"เกิน 120 วัน\" หรือ \"ยังไม่มียอดขาย\" = เงินจมอยู่ในสต๊อก", "A lot in \"Over 120 days\" or \"No sales yet\" means money tied up in stock.", "「超 120 天」或「暂无销售」过多 = 资金积压。"],
       },
       {
@@ -84,13 +84,13 @@ export const STOCK: GuideTopic[] = [
       {
         target: "stock-chart",
         title: ["คงเหลือและเข้า-ออกรายวัน", "Daily level and flow", "每日库存与进出"],
-        body: ["กราฟบน = ยอดคงเหลือสิ้นวัน · กราฟล่าง = เข้า (น้ำเงิน เหนือเส้น) และออก (ส้ม ใต้เส้น)\nชี้เมาส์ที่วันใดวันหนึ่งเพื่ออ่านตัวเลขของวันนั้นทั้งสองกราฟ", "Top = closing on hand · bottom = in (blue, above the line) and out (orange, below).\nHover a day to read both charts.", "上图 = 日末库存 · 下图 = 入（蓝，线上）与出（橙，线下）。\n悬停某日可同时查看两图。"],
+        body: ["เริ่มที่เข้า-ออก: เข้า (ม่วง เหนือเส้น) และออก (ส้ม ใต้เส้น) ยังไม่รวมการปรับยอด ติ๊กเพิ่มได้ใต้กราฟ\nกด \"คงเหลือ\" เพื่อดูยอดสิ้นวัน ถ้ายอดกระโดดเพราะการปรับยอด จะมีคำอธิบายใต้กราฟ", "Starts on in and out: in (violet, above the line) and out (orange, below). Adjustments are left out; tick the box under the chart to include them.\nSwitch to \"Stock level\" for closing stock; if an adjustment caused a jump, a note under the chart says so.", "默认显示进出：入（紫，线上）与出（橙，线下），不含调整，可在图下勾选加入。\n切换到「库存」查看日末库存；若因调整突变，图下会有说明。"],
         tip: ["แท่งส้มสูงผิดปกติในวันที่ไม่ใช่วันขายดี ให้กดประเภทในกล่องถัดไปดูว่าออกเพราะอะไร", "A tall orange bar on a quiet day? Use the breakdown next to it to see why stock left.", "平日出现异常高的橙柱时，在旁边的分类中查看出库原因。"],
       },
       {
         target: "stock-movers",
-        title: ["แยกประเภท และสินค้าเคลื่อนไหวมาก", "By type and top movers", "按类型与变动最多"],
-        body: ["ซ้าย: ยอดเปลี่ยนแยกตามประเภท (ขาย คืน รับโอน โอนออก ปรับยอด…) กดเพื่อเปิดสมุดเฉพาะประเภทนั้น\nขวา: สินค้าที่ออก/เข้ามากที่สุด กดเพื่อตามรอยสินค้านั้น", "Left: changes by type (sale, return, transfer in/out, adjustment…) — click to open the ledger for that type.\nRight: most-out / most-in products — click to trace a product.", "左：按类型的变动（销售、退货、调入/调出、调整…），点击打开该类型流水。\n右：出入库最多的商品，点击追溯该商品。"],
+        title: ["สินค้าเคลื่อนไหวมาก และยอดเปลี่ยนเพราะอะไร", "Top movers and why stock changed", "变动最多商品与变动原因"],
+        body: ["กล่องนี้คือสินค้าที่ออกหรือเข้ามากที่สุด สลับที่ปุ่มมุมขวา กดเพื่อเปิดรายละเอียดสินค้า\nกล่อง \"ยอดเปลี่ยนเพราะอะไร\" ด้านบน แยกตามประเภท (ขาย คืน โอน ปรับยอด) กดเพื่อเปิดสมุดเฉพาะประเภทนั้น", "This box lists the products that moved out or in the most; switch at the top right, click one for details.\nThe \"Why stock changed\" box above splits changes by type (sale, return, transfer, adjustment) — click to open the ledger for that type.", "此处列出出库或入库最多的商品，可在右上角切换，点击查看详情。\n上方「变动原因」按类型（销售、退货、调拨、调整）划分，点击打开该类型流水。"],
         tip: ["\"ปรับยอด\" หรือ \"ชำรุด\" เยอะกว่าปกติ = สัญญาณให้ตรวจ — กดเพื่อเปิดสมุดเฉพาะประเภทนั้นดูว่าใครทำ", "More \"Adjustments\" or \"Damaged\" than usual is a warning — click to open the ledger for that type and see who did it.", "「调整」或「损坏」比平时多是警示 — 点击打开该类型台账查看操作人。"],
       },
       {

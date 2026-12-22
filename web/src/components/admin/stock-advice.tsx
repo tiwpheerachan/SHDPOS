@@ -73,7 +73,7 @@ export function StockAdvice({ branch, product, tick, onTrace }: { branch: string
         {busy ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
         <span className="text-[11.5px] text-muted ml-auto">{L("ยอดขายเฉลี่ยคิดจาก 30 วันล่าสุด (ขาย − คืน)", "Velocity = last 30 days (sales − returns)", "按近30天销量")}</span>
       </div>
-      {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/8 text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
+      {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/[0.08] text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
 
       {/* ① เติมของ */}
       <section data-guide="stock-advice-restock" className={`${card} overflow-hidden`}>
@@ -85,7 +85,7 @@ export function StockAdvice({ branch, product, tick, onTrace }: { branch: string
           <thead className="bg-surface2/70 text-[11px] text-muted"><tr>{[L("สินค้า", "Product", "商品"), L("สาขา", "Branch", "门店"), L("พร้อมขาย", "Avail.", "可售"), L("ขาย/วัน", "Per day", "日销"), L("พอขายอีก", "Cover", "可售"), L("ควรเติม", "Need", "需补"), L("ดึงจาก", "From", "来源"), ""].map((h, i) => <th key={i} className={`px-3 py-2 font-semibold ${i >= 2 && i <= 5 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line/60">{d.reorder.map((r, i) => (
             <tr key={i}><td className="px-3 py-2 max-w-[260px]">{prodCell(r)}</td><td className="px-3 py-2">{brBtn(r.to)}</td><td className="px-3 py-2 text-right tnum">{formatInt(r.avail)}</td><td className="px-3 py-2 text-right tnum">{r.per_day}</td>
-              <td className="px-3 py-2 text-right"><span className={`px-1.5 py-0.5 rounded-full text-[11px] tnum ${(r.cover_days ?? 0) < 3 ? "bg-danger/12 text-danger" : "bg-warn/15 text-warn"}`}>{r.cover_days != null ? L(`${r.cover_days} วัน`, `${r.cover_days} d`, `${r.cover_days}天`) : "—"}</span></td>
+              <td className="px-3 py-2 text-right"><span className={`px-1.5 py-0.5 rounded-full text-[11px] tnum ${(r.cover_days ?? 0) < 3 ? "bg-danger/[0.12] text-danger" : "bg-warn/15 text-warn"}`}>{r.cover_days != null ? L(`${r.cover_days} วัน`, `${r.cover_days} d`, `${r.cover_days}天`) : "—"}</span></td>
               <td className="px-3 py-2 text-right tnum font-semibold">{formatInt(r.need)}</td>
               <td className="px-3 py-2">{r.from ? <span>{brBtn(r.from)} <span className="text-[11px] text-muted">{L(`เหลือเกิน ${formatInt(r.from.surplus)}`, `surplus ${formatInt(r.from.surplus)}`, `富余 ${formatInt(r.from.surplus)}`)}</span></span> : <span className="text-[11.5px] text-warn">{L("ไม่มีสาขาที่เหลือพอ — ต้องสั่งเข้า", "No branch has surplus — order in", "无富余，需采购")}</span>}</td>
               <td className="px-3 py-2 text-right">{r.from ? <a href={reqUrl(r.to.id, r.from.id, r.product_id, r.qty)} className={`${btn} bg-brand text-white`}><Truck size={12} />{L(`ขอโอน ${formatInt(r.qty)}`, `Request ${formatInt(r.qty)}`, `申请 ${formatInt(r.qty)}`)}</a>
@@ -126,7 +126,7 @@ export function StockAdvice({ branch, product, tick, onTrace }: { branch: string
             </div>))}
           {a.negative.map((r, i) => (
             <div key={`n${i}`} className="px-4 py-2.5 flex flex-wrap items-center gap-3 text-[12.5px]">
-              <span className="px-2 py-0.5 rounded-full text-[11px] bg-danger/12 text-danger">{L("ยอดติดลบ", "Negative", "负库存")}</span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] bg-danger/[0.12] text-danger">{L("ยอดติดลบ", "Negative", "负库存")}</span>
               <span className="max-w-[260px]">{prodCell(r)}</span>{brBtn(r.branch)}<span className="text-danger tnum font-semibold">{formatInt(r.on_hand)}</span>
               <span className="ml-auto flex gap-1.5">
                 <button disabled={!!working} onClick={() => openCount(r.branch.id, [r.product_id], L(`นับเจาะจุด: ยอดติดลบ (${r.sku})`, `Spot count: negative`, `抽盘`))} className={`${btn} bg-brand text-white`}><ClipboardList size={12} />{L("สร้างใบนับ", "Spot count", "抽盘")}</button>

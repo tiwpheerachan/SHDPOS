@@ -112,7 +112,7 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
     return () => { alive = false; };
   }, [p.product_id, branch, tick]);
   const stLabel = (s: string) => ({ in_stock: L("ในคลัง (พร้อมขาย)", "In stock", "在库"), reserved: L("จองแล้ว", "Reserved", "预留"), defective: L("ชำรุด / พักตรวจ", "Defective", "损坏"), sold: L("ขายแล้ว", "Sold", "已售"), transferred: L("โอนออก / ระหว่างทาง", "Transferred", "调出"), returned: L("รับคืน", "Returned", "退回") }[s] ?? s);
-  const stTone = (s: string) => ({ in_stock: "bg-ok/12 text-ok", reserved: "bg-lavender text-[#4B3A8C]", defective: "bg-danger/12 text-danger", sold: "bg-[#FDE8E3] text-[#C2410C]", transferred: "bg-sky-100 text-sky-800", returned: "bg-warn/15 text-warn" }[s] ?? "bg-surface2");
+  const stTone = (s: string) => ({ in_stock: "bg-ok/[0.12] text-ok", reserved: "bg-lavender text-[#4B3A8C]", defective: "bg-danger/[0.12] text-danger", sold: "bg-[#FDE8E3] text-[#C2410C]", transferred: "bg-sky-100 text-sky-800", returned: "bg-warn/15 text-warn" }[s] ?? "bg-surface2");
   const where = (r: SRow) => r.status === "sold" ? L(`ขายจากสาขา ${r.branch_code}`, `Sold at ${r.branch_code}`, `售自 ${r.branch_code}`) : r.status === "transferred" ? L(`โอนออกจาก ${r.branch_code}`, `Sent from ${r.branch_code}`, `调出自 ${r.branch_code}`) : r.branch_code ? L(`อยู่ที่ ${r.branch_code}`, `At ${r.branch_code}`, `在 ${r.branch_code}`) : L("ไม่ผูกสาขา", "No branch", "无门店");
   const fmt = (iso: string | null, time = false) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) }) : "—");
   const list = useMemo(() => (rows ?? []).filter((r) => (st === "all" || (st === "here" ? ["in_stock", "reserved", "defective"].includes(r.status) : r.status === st)) && (!br || r.branch_code === br) && (!q.trim() || r.serial_no.toLowerCase().includes(q.trim().toLowerCase()) || (r.order_no ?? "").toLowerCase().includes(q.trim().toLowerCase()))), [rows, st, br, q]);
@@ -197,7 +197,7 @@ function SnTable({ p, branch, tick, onTrace, onBack }: { p: PRow; branch: string
         </table>
       </div>
       {!p.track_serial ? <p className="rounded-xl bg-surface2/70 px-3 py-2 text-[12.5px] text-muted">{L("สินค้านี้ไม่ติดตาม SN — นับเป็นจำนวน · ดูล็อตรับเข้า/อายุของได้ที่ปุ่ม \"ตามรอยสินค้า\"", "Not serialized — counted by quantity. Use \"Trace product\" for lots/age.", "非SN管理，可用追溯查看批次")} <button onClick={() => onTrace({ kind: "product", id: p.product_id, label: p.sku })} className="ml-1 text-brand hover:underline">{L("ตามรอยสินค้า", "Trace product", "追溯商品")}</button></p> : null}
-      {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/8 text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
+      {msg ? <p className={`rounded-xl px-3 py-2 text-[12.5px] ${msg.ok ? "bg-ok/10 text-ok" : "bg-danger/[0.08] text-danger"}`}>{msg.ok ? "✓ " : "⚠ "}{msg.t}</p> : null}
       {err ? <p className="text-sm text-danger">{err}</p> : null}
       <div data-guide="stock-sn-list" className="rounded-2xl border border-line bg-surface overflow-auto max-h-[64vh]">
         <table className="w-full min-w-[1150px] text-[12.5px] border-separate border-spacing-0">

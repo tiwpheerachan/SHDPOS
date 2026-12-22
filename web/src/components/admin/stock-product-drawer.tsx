@@ -16,7 +16,7 @@ import { useDrawerWidth } from "@/components/admin/drawer-resize";
 import { FlowCharts } from "@/components/admin/stock-charts";
 import { StockAction } from "@/components/admin/stock-products";
 import type { StockProducts } from "@/lib/server/stock-products";
-import { refOf, SEG, segs, StatusBadge, StockBar, BLUE, useBuckets, useStockText, type ProductRef, type Row } from "@/components/admin/stock-ui";
+import { refOf, SEG, segs, StatusBadge, StockBar, VIOLET, useBuckets, useStockText, type ProductRef, type Row } from "@/components/admin/stock-ui";
 
 export function StockProductDrawer({ d, id, ids, days, onStep, onClose, onBranch, onSerials, onLedger, onTrace }: { d: StockProducts | null; id: string; ids: string[]; days: number; onStep: (id: string) => void; onClose: () => void; onBranch: (id: string) => void; onSerials: (p: ProductRef, branch?: string) => void; onLedger: (p: ProductRef, branch?: string) => void; onTrace: (p: ProductRef) => void }) {
   const { L, locale } = useI18n(), { employee } = useSession();
@@ -63,7 +63,7 @@ export function StockProductDrawer({ d, id, ids, days, onStep, onClose, onBranch
               <div className="flex items-center gap-3">
                 <button onClick={() => onBranch(b.branch_id)} className="group min-w-0 flex-1 text-left">
                   <span className="flex items-baseline gap-1.5"><b className="text-[13px] group-hover:underline whitespace-nowrap">{X.bc(b.branch_id)}</b><span className="text-[11.5px] text-muted truncate">{X.bn(b.branch_id)}</span></span>
-                  <span className="block h-1.5 rounded-full bg-surface2 mt-1.5 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, (b.on_hand / max) * 100)}%`, background: BLUE }} /></span>
+                  <span className="block h-1.5 rounded-full bg-surface2 mt-1.5 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${Math.max(0, (b.on_hand / max) * 100)}%`, background: VIOLET }} /></span>
                 </button>
                 <span className="text-right w-20 shrink-0"><b className={`block text-[15px] tnum leading-none ${b.available > 0 ? "" : "text-danger"}`}>{formatInt(b.available)}</b><span className="text-[10.5px] text-muted">{L(`จาก ${formatInt(b.on_hand)}`, `of ${formatInt(b.on_hand)}`, `/ ${formatInt(b.on_hand)}`)}</span></span>
                 <span className="text-right w-20 shrink-0 hidden sm:block"><span className="block text-[12.5px] tnum">{L(`ขาย ${formatInt(b.sold)}`, `sold ${formatInt(b.sold)}`, `销 ${formatInt(b.sold)}`)}</span><span className="text-[10.5px] text-muted">{b.cover == null ? L("ไม่มียอดขาย", "no sales", "无销量") : L(`พอ ${X.day(b.cover)} วัน`, `${X.day(b.cover)}d cover`, `可售${X.day(b.cover)}天`)}</span></span>
@@ -84,7 +84,7 @@ export function StockProductDrawer({ d, id, ids, days, onStep, onClose, onBranch
 
         {ageT > 0 ? <section className="rounded-2xl border border-line bg-surface p-4">
           <p className="text-[13.5px] font-semibold mb-2">{L("ของที่เหลืออยู่มานานแค่ไหน", "How old is what's left", "剩余库存的库龄")}</p>
-          <div className="space-y-1.5">{age.map((v, i) => <div key={i} className="flex items-center gap-3 text-[12px]"><span className="w-24 text-muted">{B.age[i]}</span><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(v / ageT) * 100}%`, background: BLUE }} /></span><span className="w-14 text-right tnum">{formatInt(v)}</span></div>)}</div>
+          <div className="space-y-1.5">{age.map((v, i) => <div key={i} className="flex items-center gap-3 text-[12px]"><span className="w-24 text-muted">{B.age[i]}</span><span className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${(v / ageT) * 100}%`, background: VIOLET }} /></span><span className="w-14 text-right tnum">{formatInt(v)}</span></div>)}</div>
         </section> : null}
       </div>);
   };

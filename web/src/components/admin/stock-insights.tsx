@@ -60,11 +60,12 @@ function useJson<T>(url: string | null, tick: number) {
   return { d, err, busy };
 }
 
-export function IntegrityBanner({ i }: { i: Overview["integrity"] }) {
+export function IntegrityBanner({ i, compact }: { i: Overview["integrity"]; compact?: boolean }) {
   const { L } = useI18n();
   const ok = i.mismatch === 0;
+  if (compact && ok && !i.unknown) return <p data-guide="stock-integrity" className="px-1 text-[12px] text-muted flex items-center gap-1.5"><ShieldCheck size={14} className="text-ok" />{L(`สมุดเข้า-ออกตรงกับยอดคงเหลือครบ ${formatInt(i.rows)} รายการ`, `Ledger matches on-hand for all ${formatInt(i.rows)} rows`, `流水与库存全部一致（${formatInt(i.rows)}）`)}</p>;
   return (
-    <div data-guide="stock-integrity" className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center gap-3 ${ok ? "border-ok/30 bg-ok/8" : "border-danger/40 bg-danger/8"}`}>
+    <div data-guide="stock-integrity" className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center gap-3 ${ok ? "border-ok/30 bg-ok/[0.08]" : "border-danger/40 bg-danger/[0.08]"}`}>
       {ok ? <ShieldCheck size={20} className="text-ok" /> : <ShieldAlert size={20} className="text-danger" />}
       <div className="min-w-0">
         <p className={`text-[13.5px] font-semibold ${ok ? "text-ok" : "text-danger"}`}>{ok ? L(`สมุดเข้า-ออกตรงกับยอดคงเหลือทุกรายการ (${formatInt(i.rows)}/${formatInt(i.rows)})`, `Ledger matches on-hand for every row (${formatInt(i.rows)}/${formatInt(i.rows)})`, `流水与库存全部一致`)
@@ -215,7 +216,7 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
   const segBtn = (on: boolean) => `h-8 px-3 rounded-[10px] text-[12px] inline-flex items-center gap-1.5 ${on ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`;
   const boardBody = () => stock.err ? <p className="text-sm text-danger">{stock.err}</p> : !d ? <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
     : tab === "branches" && !branch ? <StockBranches d={d} days={d.days} onBranch={openBranch} />
-    : view === "dash" ? <div className="space-y-4">{integ.d?.integrity ? <IntegrityBanner i={integ.d.integrity} /> : null}<StockDashboard d={d} rows={rows} branch={branch} days={d.days} onFilter={(f) => { setPf((x) => ({ ...PRODUCT_FILTER, view: x.view, ...f })); setView("list"); top(); }} onOpen={(id, ids) => setPeek({ id, ids })} onBranch={openBranch} onLedgerType={(type) => openLedger({ type })} /></div>
+    : view === "dash" ? <div className="space-y-3"><StockDashboard d={d} rows={rows} branch={branch} days={d.days} onFilter={(f) => { setPf((x) => ({ ...PRODUCT_FILTER, view: x.view, ...f })); setView("list"); top(); }} onOpen={(id, ids) => setPeek({ id, ids })} onBranch={openBranch} onLedgerType={(type) => openLedger({ type })} />{integ.d?.integrity ? <IntegrityBanner compact i={integ.d.integrity} /> : null}</div>
     : <StockProductList d={d} rows={rows} branch={branch} days={d.days} busy={stock.busy} f={pf} setF={setPf} onOpen={(id, ids) => setPeek({ id, ids })} onSerials={(p) => openSerials(p)} onLedger={(p) => openLedger({ product: p })} />;
   return (
     <div className="space-y-4">

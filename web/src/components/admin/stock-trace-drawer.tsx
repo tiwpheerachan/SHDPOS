@@ -73,7 +73,7 @@ const fmt = (iso: string | null | undefined, th: boolean, time = false) => (iso 
 function Age({ d }: { d: number | null }) {
   const { L } = useI18n();
   if (d == null) return <span className="text-muted">—</span>;
-  const tone = d >= 180 ? "bg-danger/12 text-danger" : d >= 90 ? "bg-warn/15 text-warn" : d >= 30 ? "bg-aqua text-brand" : "bg-ok/12 text-ok";
+  const tone = d >= 180 ? "bg-danger/[0.12] text-danger" : d >= 90 ? "bg-warn/15 text-warn" : d >= 30 ? "bg-aqua text-brand" : "bg-ok/[0.12] text-ok";
   return <span className={`px-1.5 py-0.5 rounded-full text-[11px] tnum ${tone}`}>{L(`${formatInt(d)} วัน`, `${formatInt(d)} d`, `${formatInt(d)}天`)}</span>;
 }
 function Stat({ label, value, tone = "" }: { label: string; value: React.ReactNode; tone?: string }) {
@@ -216,7 +216,7 @@ function ProductView({ id, go, onLedger }: { id: string; go: (t: TraceTarget) =>
             <button onClick={() => setOpen(isOpen ? null : b.branch_id)} className="w-full grid grid-cols-[24px_minmax(170px,1.3fr)_96px_70px_70px_100px_100px_60px_70px_70px] gap-2 px-3 py-2 items-center text-left text-[12.5px] hover:bg-surface2/60">
               {isOpen ? <ChevronDown size={14} className="text-muted" /> : <ChevronRight size={14} className="text-muted" />}
               <span className="min-w-0 overflow-hidden"><span className="block font-semibold truncate">{b.code}</span><span className="block text-[11px] text-muted truncate" title={b.name}>{b.name}</span></span>
-              <span>{b.present ? <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-ok/12 text-ok">{L("ยังอยู่", "Present", "在库")}</span> : <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-surface2 text-muted">{L("ออกหมดแล้ว", "All out", "已出完")}</span>}</span>
+              <span>{b.present ? <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-ok/[0.12] text-ok">{L("ยังอยู่", "Present", "在库")}</span> : <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-surface2 text-muted">{L("ออกหมดแล้ว", "All out", "已出完")}</span>}</span>
               <span className="text-right tnum font-semibold">{formatInt(b.on_hand)}</span><span className="text-right tnum text-ok">{formatInt(b.available)}</span>
               <span className="text-[11.5px] text-muted whitespace-nowrap">{fmt(b.first_in, locale === "th")}</span><span className="text-[11.5px] text-muted whitespace-nowrap">{fmt(b.last_out, locale === "th")}</span>
               <span className="text-right tnum">{formatInt(b.sold)}</span><span className="text-right tnum">{formatInt(b.transferred_out)}</span><span>{b.present ? <Age d={b.oldest_days} /> : "—"}</span>

@@ -25,8 +25,8 @@ export function matchProduct(r: Row, f: ProductFilter, branch: string) {
 export const matchStatus = (r: Row, f: ProductFilter) => (f.status === "all" ? r.status !== "idle" : r.status === f.status);
 
 export const SEG = { available: "#2FA27B", reserved: "#8E7CC3", quarantine: "#D9A53B", held: "#94A3B8" };
-/** สีกราฟ (ตรวจแล้วแยกออกสำหรับตาบอดสี): เข้า/สต๊อก = น้ำเงิน · ออก/ขาย = ส้ม */
-export const BLUE = "#3A6EA5", ORANGE = "#C2702A";
+/** สีกราฟ (ตรวจแล้วแยกออกสำหรับตาบอดสี): เข้า/สต๊อก = ม่วง · ออก/ขาย = ส้ม */
+export const VIOLET = "#7B6CF0", ORANGE = "#C2702A";
 
 /** ประเภทการเคลื่อนไหว → ชื่อ + สี (ใช้ทุกจุด) */
 export function useMoveTypes() {
@@ -53,10 +53,10 @@ export function useStatusMeta() {
   return useMemo(() => ({
     check: { label: L("ต้องตรวจสอบ", "Needs checking", "需核查"), hint: L("ยอดติดลบ · SN หรือสมุดไม่ตรงยอด", "Negative, or serials/ledger don't match", "负数或 SN/流水不符"), icon: ShieldAlert, tone: "text-danger", bg: "bg-danger/10" },
     out: { label: L("หมด", "Out of stock", "缺货"), hint: L("ไม่มีของพร้อมขายที่ไหนเลย", "Nothing sellable anywhere", "各店均无可售"), icon: PackageX, tone: "text-danger", bg: "bg-danger/10" },
-    low: { label: L("ต้องสั่งเพิ่ม", "Reorder", "需补货"), hint: L("ใกล้หมด และของในสาขาอื่นไม่พอ", "Running low; other branches can't cover", "即将缺货且他店不足"), icon: TrendingDown, tone: "text-warn", bg: "bg-warn/12" },
+    low: { label: L("ต้องสั่งเพิ่ม", "Reorder", "需补货"), hint: L("ใกล้หมด และของในสาขาอื่นไม่พอ", "Running low; other branches can't cover", "即将缺货且他店不足"), icon: TrendingDown, tone: "text-warn", bg: "bg-warn/[0.12]" },
     move: { label: L("ควรโอนช่วย", "Transfer", "建议调拨"), hint: L("บางสาขาขาด แต่สาขาอื่นมีเหลือ", "Short at a branch, spare at another", "部分门店缺、他店有余"), icon: ArrowRightLeft, tone: "text-brand", bg: "bg-brand/10" },
-    blocked: { label: L("มีของ ยังไม่เปิดขาย", "Not on sale yet", "有货未开售"), hint: L("สินค้ายังปิดขายอยู่ หน้าร้านขายไม่ได้", "Product is inactive, stores can't sell it", "商品未启用，门店无法销售"), icon: EyeOff, tone: "text-warn", bg: "bg-warn/12" },
-    aged: { label: L("ค้างสต๊อก", "Aged", "滞销"), hint: L("อยู่นานเกิน 90 วันและขายช้า", "Over 90 days and slow", "超90天且滞销"), icon: Hourglass, tone: "text-warn", bg: "bg-warn/12" },
+    blocked: { label: L("มีของ ยังไม่เปิดขาย", "Not on sale yet", "有货未开售"), hint: L("สินค้ายังปิดขายอยู่ หน้าร้านขายไม่ได้", "Product is inactive, stores can't sell it", "商品未启用，门店无法销售"), icon: EyeOff, tone: "text-warn", bg: "bg-warn/[0.12]" },
+    aged: { label: L("ค้างสต๊อก", "Aged", "滞销"), hint: L("อยู่นานเกิน 90 วันและขายช้า", "Over 90 days and slow", "超90天且滞销"), icon: Hourglass, tone: "text-warn", bg: "bg-warn/[0.12]" },
     over: { label: L("มีมากเกิน", "Overstocked", "库存过多"), hint: L("พอขายเกิน 120 วัน", "Over 120 days of cover", "可售超120天"), icon: Layers, tone: "text-muted", bg: "bg-surface2" },
     nosale: { label: L("ยังไม่มียอดขาย", "No sales", "暂无销售"), hint: L("เปิดขายแล้ว แต่ไม่ขายในช่วงที่เลือก", "On sale but none sold in the period", "已开售但期内无销量"), icon: CircleSlash, tone: "text-muted", bg: "bg-surface2" },
     ok: { label: L("ปกติ", "Healthy", "正常"), hint: L("มีของพอขาย", "Enough stock", "库存充足"), icon: CircleCheck, tone: "text-ok", bg: "bg-ok/10" },
