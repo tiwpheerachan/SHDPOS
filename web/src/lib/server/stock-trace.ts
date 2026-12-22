@@ -144,7 +144,7 @@ export async function stockAdvice(sb: SB, scope: string[] | null, opt: { coverDa
   const [levels, hist, sers, unknown] = await Promise.all([
     pageAll<{ branch_id: string; product_id: string; qty_on_hand: number; qty_otwo: number; qty_reserved: number; qty_reserved_order: number; qty_quarantine: number; qty_held: number }>((f, t) => { let q = sb.from("stock_levels").select("branch_id,product_id,qty_on_hand,qty_otwo,qty_reserved,qty_reserved_order,qty_quarantine,qty_held").order("branch_id").order("product_id").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
     pageAll<Hist>((f, t) => { let q = sb.from("v_stock_history").select("branch_id,product_id,type,qty_delta,ref_no,note,occurred_at").order("occurred_at").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
-    pageAll<{ branch_id: string; product_id: string }>((f, t) => { let q = sb.from("serials").select("branch_id,product_id").in("status", ["in_stock", "reserved"]).order("serial_no").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }),
+    pageAll<{ branch_id: string; product_id: string }>((f, t) => { let q = sb.from("serials").select("branch_id,product_id").in("status", ["in_stock", "reserved", "defective"]).order("serial_no").range(f, t); if (scope) q = q.in("branch_id", scope); return q; }), // รวมชำรุด/พักตรวจ เพราะยอดคงเหลือนับรวมอยู่ (กฎเดียวกับหน้าภาพรวม)
     (() => { let q = sb.from("stock_movements").select("id,branch_id,product_id,qty_delta,qty_after,occurred_at,note").eq("type", "manual_adjust").like("note", "ปรับยอดโดยระบบ (ไม่ระบุที่มา)%").order("occurred_at", { ascending: false }).limit(100); if (scope) q = q.in("branch_id", scope); return q; })(),
   ]);
   const key = (b: string, p: string) => `${b}|${p}`;

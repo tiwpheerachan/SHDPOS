@@ -11,6 +11,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import { SkuImage } from "@/components/sku-image";
+import type { ProductRef } from "@/components/admin/stock-ui";
 import type { TraceTarget } from "@/components/admin/stock-trace-drawer";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
@@ -20,10 +21,10 @@ type Reorder = Prod & { to: B; avail: number; per_day: number; cover_days: numbe
 type Aged = Prod & { from: B; on_hand: number; oldest_days: number | null; per_day_here: number; to: (B & { per_day: number }) | null; qty: number };
 type Advice = { reorder: Reorder[]; aged: Aged[]; anomalies: { sn_mismatch: (Prod & { branch: B; on_hand: number; serials: number })[]; negative: (Prod & { branch: B; on_hand: number })[]; unknown: (Prod & { branch: B; qty_delta: number; qty_after: number; at: string })[] } };
 
-export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: number; onTrace: (t: TraceTarget) => void }) {
+export function StockAdvice({ branch, product, tick, onTrace }: { branch: string; product: ProductRef | null; tick: number; onTrace: (t: TraceTarget) => void }) {
   const { L, locale } = useI18n();
   const [cover, setCover] = useState(7), [target, setTarget] = useState(30), [age, setAge] = useState(90);
-  const [d, setD] = useState<Advice | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const [raw, setD] = useState<Advice | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null), [working, setWorking] = useState<string | null>(null);
   useEffect(() => {
     let alive = true; setBusy(true); setErr("");
@@ -56,6 +57,8 @@ export function StockAdvice({ branch, tick, onTrace }: { branch: string; tick: n
   const empty = (t: string) => <p className="px-4 py-6 text-center text-[12.5px] text-muted inline-flex w-full justify-center items-center gap-1.5"><CheckCircle2 size={14} className="text-ok" />{t}</p>;
 
   if (err) return <p className="text-sm text-danger">{err}</p>;
+  const mine = <T extends Prod>(x: T[]) => (product ? x.filter((r) => r.product_id === product.id) : x); // กำลังตามสินค้าเดียวจากแท็บอื่น
+  const d = raw && { reorder: mine(raw.reorder), aged: mine(raw.aged), anomalies: { sn_mismatch: mine(raw.anomalies.sn_mismatch), negative: mine(raw.anomalies.negative), unknown: mine(raw.anomalies.unknown) } };
   if (!d) return <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /></div>;
   const a = d.anomalies;
   const xlsRestock = () => xls("stock-restock", [{ key: "sku", label: "SKU" }, { key: "name", label: L("สินค้า", "Product", "商品") }, { key: "to", label: L("สาขา", "Branch", "门店"), map: ((r: Reorder) => r.to.code) as never }, { key: "avail", label: L("พร้อมขาย", "Available", "可售") }, { key: "per_day", label: L("ขาย/วัน", "Per day", "日销") }, { key: "cover_days", label: L("พอขาย (วัน)", "Cover (days)", "可售天数") }, { key: "need", label: L("ควรเติม", "Need", "需补") }, { key: "from", label: L("ต้นทางแนะนำ", "Suggested source", "建议来源"), map: ((r: Reorder) => r.from?.code ?? "") as never }, { key: "qty", label: L("จำนวนแนะนำ", "Suggested qty", "建议数量") }], d.reorder);

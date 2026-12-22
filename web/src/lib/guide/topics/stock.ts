@@ -47,8 +47,33 @@ export const STOCK: GuideTopic[] = [
       {
         target: "stock-product-list",
         title: ["สต๊อกรายสินค้า", "Stock by product", "商品库存列表"],
-        body: ["แต่ละแถวบอกคงเหลือ พร้อมขาย ยอดขาย พอขายอีกกี่วัน อายุของ และสิ่งที่ควรทำ\nกดแถวเพื่อกางดูรายสาขาและขอโอนได้ทันที · กดชื่อสินค้าเพื่อดูที่มาและ SN ทั้งหมด · สลับเป็นการ์ดหรือดาวน์โหลด Excel ได้", "Each row shows on hand, available, sales, days of cover, age and the next step.\nClick a row for branches and one-click transfer requests · click the name for its full trail and serials · switch to cards or download Excel.", "每行显示在库、可售、销量、可售天数、库龄和建议。\n点行展开门店并直接申请调拨 · 点名称查看完整追溯与 SN · 可切换卡片或下载 Excel。"],
+        body: ["แต่ละแถวบอกสถานะ สิ่งที่ควรทำ คงเหลือ พร้อมขาย ยอดขาย พอขายอีกกี่วัน และอายุของ\nกดหัวคอลัมน์เพื่อเรียง กรอง หรือซ่อน · กดแถวเพื่อเปิดแผงสินค้าทางขวา · สลับเป็นการ์ดหรือดาวน์โหลด Excel ได้", "Each row shows status, next step, on hand, available, sales, days of cover and age.\nClick a column header to sort, filter or hide · click a row to open the product panel on the right · switch to cards or download Excel.", "每行显示状态、建议、在库、可售、销量、可售天数与库龄。\n点击列头可排序、筛选或隐藏 · 点击行在右侧打开商品面板 · 可切换卡片或下载 Excel。"],
         tip: ["เรียง \"ด่วนก่อน\" ไว้เสมอ แล้วไล่จากบนลงล่าง — เรื่องที่ต้องลงมือจะอยู่บนสุด", "Keep \"most urgent\" sorting and work top-down — items needing action come first.", "保持「紧急优先」排序并从上往下处理 — 待办始终在最上方。"],
+      },
+      {
+        target: "stock-product-list",
+        title: ["แผงสินค้าทางขวา เชื่อมทุกแท็บ", "The product panel links every tab", "右侧商品面板连接各标签"],
+        body: ["แผงนี้บอกว่าของจะหมดเมื่อไร ยอดย้อนหลัง 60 วัน อายุของ และเทียบทุกสาขา\nกดชื่อสาขา = ไปแท็บรายสาขาของสาขานั้น · ปุ่มล่าง = SN ทุกตัว สมุดเข้า-ออก และตามรอยล็อตของสินค้านี้ · ลูกศรซ้าย/ขวาเลื่อนดูตัวถัดไป", "The panel shows when it runs out, the last 60 days, stock age and every branch.\nClick a branch to open it in By branch · the bottom buttons open its serials, ledger and lots · left/right arrows step through the list.", "面板显示预计售罄日、近 60 天、库龄及各门店对比。\n点击门店进入「按门店」· 底部按钮查看 SN、流水与批次 · 左右方向键切换商品。"],
+        tip: ["เปิด SN หรือสมุดจากแผงนี้แล้ว จะมีแถบ \"กำลังตามสินค้า\" ติดไปทุกแท็บ กด \"เลิกตาม\" เมื่อดูเสร็จ", "Opening serials or the ledger here keeps a \"Following\" bar across tabs — press \"Clear\" when done.", "从此打开 SN 或流水后，各标签会显示「正在跟踪」条，完成后点「取消」。"],
+      },
+      {
+        path: "/admin/inventory?tab=overview&view=dash",
+        target: "stock-view",
+        title: ["สลับเป็นมุมมองแดชบอร์ด", "Switch to the dashboard", "切换到仪表盘"],
+        body: ["\"รายการสินค้า\" ใช้ลงมือทำทีละตัว · \"แดชบอร์ด\" ใช้ดูภาพใหญ่เป็นกราฟ ทั้งบริษัทหรือสาขาเดียว", "\"Products\" is for working item by item · \"Dashboard\" shows the big picture in charts, for the company or one branch.", "「商品列表」用于逐个处理 ·「仪表盘」以图表看全局，可看全公司或单店。"],
+        tip: ["มุมมองที่เลือกอยู่ในลิงก์ ส่งให้ทีมเปิดเจอหน้าเดียวกันได้", "The chosen view is kept in the link, so teammates open the same page.", "所选视图保存在链接中，同事可打开同一页面。"],
+      },
+      {
+        target: "stock-facts",
+        title: ["สิ่งที่ควรรู้ตอนนี้", "What matters now", "当前要点"],
+        body: ["ระบบสรุปเรื่องที่ควรลงมือก่อน เช่น ยอดไม่ตรง โอนช่วยกันได้ ต้องสั่งเพิ่ม หรือของที่ยังไม่เปิดขาย\nกดแต่ละข้อเพื่อไปดูรายการสินค้าของเรื่องนั้น", "The system sums up what to act on first: mismatches, transfers that solve shortages, reorders, stock not on sale.\nClick one to see its products.", "系统汇总应先处理的事项：数量不符、可调拨、需补货、未开售等。\n点击查看对应商品。"],
+        tip: ["เริ่มเช้าด้วยกล่องนี้ก่อน แล้วค่อยลงรายละเอียด", "Start the morning here, then dig in.", "每天早上先看这里，再深入细节。"],
+      },
+      {
+        target: "stock-cover",
+        title: ["ของพอขายอีกนานแค่ไหน", "How long will stock last?", "库存还能卖多久"],
+        body: ["แท่งแบ่งของตามจำนวนวันที่ยังพอขาย คิดจากความเร็วขายในช่วงที่เลือก · กล่องข้าง ๆ แบ่งตามอายุของ\nกดแท่งเพื่อดูว่าเป็นสินค้าตัวไหน", "Bars split stock by days of cover at the current sales pace · the next box splits it by age.\nClick a bar to see which products.", "按当前销速将库存分为可售天数段 · 旁边按库龄划分。\n点击柱条查看商品。"],
+        tip: ["ของเยอะในช่อง \"เกิน 120 วัน\" หรือ \"ยังไม่มียอดขาย\" = เงินจมอยู่ในสต๊อก", "A lot in \"Over 120 days\" or \"No sales yet\" means money tied up in stock.", "「超 120 天」或「暂无销售」过多 = 资金积压。"],
       },
       {
         target: "stock-integrity",
@@ -58,9 +83,9 @@ export const STOCK: GuideTopic[] = [
       },
       {
         target: "stock-chart",
-        title: ["กราฟเข้า-ออกรายวัน", "Daily in/out chart", "每日进出图表"],
-        body: ["แท่งเขียว = เข้า · แท่งแดง = ออก · เส้น = ยอดคงเหลือสิ้นวัน\nติ๊ก \"ไม่รวมการปรับยอด\" เพื่อดูเฉพาะการเข้า-ออกจริง กด Excel เพื่อดาวน์โหลดตัวเลขรายวัน", "Green bars = in · red bars = out · line = closing on-hand.\nTick \"Hide adjustments\" to see real flow only; Excel downloads the daily figures.", "绿柱 = 入 · 红柱 = 出 · 折线 = 日末库存。\n勾选「隐藏调整」只看真实进出；Excel 可下载每日数据。"],
-        tip: ["แท่งแดงสูงผิดปกติในวันที่ไม่ใช่วันขายดี ให้กดประเภทในกล่องถัดไปดูว่าออกเพราะอะไร", "A tall red bar on a quiet day? Use the breakdown next to it to see why stock left.", "平日出现异常高的红柱时，在旁边的分类中查看出库原因。"],
+        title: ["คงเหลือและเข้า-ออกรายวัน", "Daily level and flow", "每日库存与进出"],
+        body: ["กราฟบน = ยอดคงเหลือสิ้นวัน · กราฟล่าง = เข้า (น้ำเงิน เหนือเส้น) และออก (ส้ม ใต้เส้น)\nชี้เมาส์ที่วันใดวันหนึ่งเพื่ออ่านตัวเลขของวันนั้นทั้งสองกราฟ", "Top = closing on hand · bottom = in (blue, above the line) and out (orange, below).\nHover a day to read both charts.", "上图 = 日末库存 · 下图 = 入（蓝，线上）与出（橙，线下）。\n悬停某日可同时查看两图。"],
+        tip: ["แท่งส้มสูงผิดปกติในวันที่ไม่ใช่วันขายดี ให้กดประเภทในกล่องถัดไปดูว่าออกเพราะอะไร", "A tall orange bar on a quiet day? Use the breakdown next to it to see why stock left.", "平日出现异常高的橙柱时，在旁边的分类中查看出库原因。"],
       },
       {
         target: "stock-movers",
@@ -123,7 +148,7 @@ export const STOCK: GuideTopic[] = [
       {
         target: "stock-sn-branches",
         title: ["แยกรายสาขา", "Per-branch breakdown", "按门店拆分"],
-        body: ["แต่ละสาขา: ยอดในระบบ · SN ในสาขา · SN ขายจากสาขานี้ · ต่าง (✓ = ตรง)\nกด \"ดู SN สาขานี้\" เพื่อกรองรายการ SN · \"ตามรอยสาขา\" ดูสต๊อกทั้งสาขา · \"ขอโอนจากสาขานี้\" เปิดใบขอโอนที่กรอกสาขาต้นทาง สินค้า และจำนวนให้แล้ว", "Per branch: on-hand · serials here · serials sold here · diff (✓ = matches).\n\"Serials here\" filters the list · \"Trace branch\" shows the branch's stock · \"Request transfer\" opens a request pre-filled with source branch, product and qty.", "每个门店：系统库存 · 在店SN · 本店售出SN · 差异（✓ = 一致）。\n「看本店SN」筛选列表 ·「追溯」查看门店库存 ·「申请调拨」打开已预填来源门店、商品与数量的申请。"],
+        body: ["แต่ละสาขา: ยอดในระบบ · SN ในสาขา · SN ขายจากสาขานี้ · ต่าง (✓ = ตรง)\nกด \"ดู SN สาขานี้\" เพื่อกรองรายการ SN · \"ตามรอยสาขา\" ไปหน้าสต๊อกของสาขานั้น · \"ขอโอนจากสาขานี้\" เปิดใบขอโอนที่กรอกสาขาต้นทาง สินค้า และจำนวนให้แล้ว", "Per branch: on-hand · serials here · serials sold here · diff (✓ = matches).\n\"Serials here\" filters the list · \"Trace branch\" shows the branch's stock · \"Request transfer\" opens a request pre-filled with source branch, product and qty.", "每个门店：系统库存 · 在店SN · 本店售出SN · 差异（✓ = 一致）。\n「看本店SN」筛选列表 ·「追溯」查看门店库存 ·「申请调拨」打开已预填来源门店、商品与数量的申请。"],
         tip: ["ปุ่ม \"ขอโอนจากสาขานี้\" ขึ้นเฉพาะสาขาที่ยังมีของ (ยอดมากกว่า 0)", "\"Request transfer\" only appears for branches that still have stock (qty above 0).", "「申请调拨」只在仍有库存（大于 0）的门店显示。"],
       },
       {
@@ -664,6 +689,7 @@ export const STOCK: GuideTopic[] = [
         tip: ["แก้ทีละสาขา — ดูหลายสาขาพร้อมกันจะสับสนว่าผลต่างมาจากไหน", "Fix one branch at a time — mixing branches hides where the difference comes from.", "一次处理一家门店 — 同时看多家容易混淆差异来源。"],
       },
       {
+        path: "/admin/inventory?tab=overview&view=dash",
         target: "stock-integrity",
         title: ["② ดูแถบตรวจสมุด", "② Read the integrity bar", "② 查看核对栏"],
         body: ["แดง = สมุดไม่ตรงยอดคงเหลือ · มีข้อความ \"รายการไม่ระบุที่มา\" = มีการเปลี่ยนยอดที่ไม่มีเอกสารอ้างอิง ต้องหาว่าใครทำ ทำไม", "Red = ledger doesn't match on-hand · \"entries without a source\" = changes with no document — find out who and why.", "红色 = 流水与库存不符 ·「无来源记录」= 无单据的变动 — 需查明谁做的、为什么。"],

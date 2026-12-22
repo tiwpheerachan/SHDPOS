@@ -1615,6 +1615,17 @@ const PRODUCT_PROMO_MORE: QuizBank = {
 const STOCK_MORE: QuizBank = {
   "stock-overview": [
     {
+      q: ["อยู่หน้าภาพรวม เห็นสินค้าตัวหนึ่งใกล้หมดที่บางสาขา อยากดูสต๊อกทั้งหมดของสาขานั้น ทำอย่างไรเร็วที่สุด", "On the overview, a product is running low at one branch and you want that branch's whole stock. What's the quickest way?", "在概览中发现某商品在一家门店将缺货，想看该店全部库存，最快怎么做？"],
+      choices: [
+        ["กดสินค้าเปิดแผงขวา แล้วกดชื่อสาขา", "Click the product to open the right panel, then click the branch", "点击商品打开右侧面板，再点门店"],
+        ["ดาวน์โหลด Excel แล้วค้นเอง", "Download Excel and search it yourself", "下载 Excel 自行查找"],
+        ["ออกไปเปิดหน้าโอนย้าย", "Leave and open the transfers page", "离开并打开调拨页"],
+        ["นำเข้าต้นทุนใหม่", "Import costs again", "重新导入成本"],
+      ],
+      answer: 0,
+      explain: ["แผงสินค้าทางขวาเทียบทุกสาขาไว้ให้ กดชื่อสาขาจะไปแท็บรายสาขาของสาขานั้นทันที", "The right panel compares every branch; clicking one opens it in the By branch tab.", "右侧面板对比各门店，点击门店即进入「按门店」中的该店。"],
+    },
+    {
       q: ["หัวหน้าถามว่า \"สาขา A ขายได้จริงกี่ชิ้น\" คุณเห็นคงเหลือ 10 จอง 2 พักตรวจ 1 กันไว้ 1 ควรตอบเท่าไร", "Your manager asks how many units branch A can really sell. You see on hand 10, reserved 2, quarantine 1, held 1. What do you answer?", "主管问 A 店实际可卖几件。你看到在库 10、预留 2、待检 1、锁定 1，应回答多少？"],
       choices: [
         ["10 ชิ้น", "10", "10 件"],

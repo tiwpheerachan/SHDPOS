@@ -3,7 +3,7 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { aclOk, type Acl } from "@/lib/sso/access";
 import { fifoLayers, type Hist } from "@/lib/server/stock-trace";
-import { evaluateProduct, RULES, type BranchIn } from "@/lib/stock-status";
+import { ageBucket, AGE_EDGES, evaluateProduct, RULES, type BranchIn, type Move } from "@/lib/stock-status";
 
 type SB = ReturnType<typeof supabaseAdmin>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,28 +34,47 @@ export async function stockProducts(sb: SB, scope: string[] | null, acl: Acl, co
   const brand = new Map((brandsR.data ?? []).map((b) => [b.id as string, b.name as string])), cat = new Map((catsR.data ?? []).map((c) => [c.id as string, c.name_th as string]));
   const G = new Map<string, SL[]>(); for (const l of levels) { const a = G.get(l.product_id); if (a) a.push(l); else G.set(l.product_id, [l]); }
 
+  // การเคลื่อนไหวรายวัน × สาขา × ประเภท (เฉพาะสินค้าที่มีสิทธิ์เห็น) — แดชบอร์ดคิดกราฟเองได้ทั้งรวมและรายสาขา
+  const seen = new Set(levels.map((l) => k(l.branch_id, l.product_id))), mv = new Map<string, Move>();
+  const bkk = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10);
+  for (const h of hist) {
+    const at = Date.parse(h.occurred_at), q = Number(h.qty_delta); if (at < start || !seen.has(k(h.branch_id, h.product_id))) continue;
+    const d = bkk(at), key = `${d}|${h.branch_id}|${h.type}`, m = mv.get(key) ?? { d, b: h.branch_id, t: h.type, in: 0, out: 0 };
+    if (q > 0) m.in += q; else m.out -= q; mv.set(key, m);
+  }
+  const dayList = Array.from({ length: days }, (_, i) => bkk(start + i * 86400_000));
+
   const rows = [...G].map(([pid, ls]) => {
     const p = ls[0].products!, spark = Array<number>(BUCKETS).fill(0);
     let qty_in = 0, qty_out = 0, last_move: string | null = null, last_sale: string | null = null;
     const input: BranchIn[] = ls.map((l) => {
-      const h = H.get(k(l.branch_id, pid)) ?? []; let sold = 0;
+      const h = H.get(k(l.branch_id, pid)) ?? []; let sold = 0, bin = 0, bout = 0, bmove: string | null = null, bsale: string | null = null;
       for (const x of h) {
         const at = Date.parse(x.occurred_at), d = Number(x.qty_delta), sale = x.type === "sale" || x.type === "return";
-        if (!last_move || x.occurred_at > last_move) last_move = x.occurred_at;
-        if (x.type === "sale" && (!last_sale || x.occurred_at > last_sale)) last_sale = x.occurred_at;
+        if (!bmove || x.occurred_at > bmove) bmove = x.occurred_at;
+        if (x.type === "sale" && (!bsale || x.occurred_at > bsale)) bsale = x.occurred_at;
         if (at < start) continue;
-        if (d > 0) qty_in += d; else qty_out -= d;
+        if (d > 0) bin += d; else bout -= d;
         if (sale) { sold -= d; spark[Math.min(BUCKETS - 1, Math.max(0, Math.floor(((at - start) / (days * 86400_000)) * BUCKETS)))] -= d; }
       }
-      const oldest = fifoLayers(h)[0]?.at ?? null;
+      const layers = fifoLayers(h);
+      // ขายก่อนรับเข้า (ยอดเคยติดลบ) ทำให้ล็อตรวมเกินยอดจริง — ตัดล็อตเก่าสุดออกให้เท่ายอดคงเหลือ
+      let extra = layers.reduce((a, x) => a + x.qty, 0) - Math.max(0, Number(l.qty_on_hand));
+      while (extra > 0.0005 && layers.length) { const t = Math.min(extra, layers[0].qty); layers[0].qty -= t; extra -= t; if (layers[0].qty <= 0.0005) layers.shift(); }
+      const oldest = layers[0]?.at ?? null, age = Array<number>(AGE_EDGES.length + 1).fill(0);
+      for (const x of layers) age[ageBucket(Math.floor((now - Date.parse(x.at)) / 86400_000))] += x.qty;
+      qty_in += bin; qty_out += bout;
+      if (bmove && (!last_move || bmove > last_move)) last_move = bmove;
+      if (bsale && (!last_sale || bsale > last_sale)) last_sale = bsale;
       return { branch_id: l.branch_id, on_hand: Number(l.qty_on_hand), otwo: Number(l.qty_otwo || 0), reserved: Number(l.qty_reserved || 0), reserved_order: Number(l.qty_reserved_order || 0), quarantine: Number(l.qty_quarantine || 0), held: Number(l.qty_held || 0),
-        reorder_point: Number(l.reorder_point || 0), max_level: l.max_level, sold, oldest_days: oldest ? Math.max(0, Math.floor((now - Date.parse(oldest)) / 86400_000)) : null, serials: p.track_serial ? sn.get(k(l.branch_id, pid)) ?? 0 : null, ledger: led.get(k(l.branch_id, pid)) ?? 0 };
+        reorder_point: Number(l.reorder_point || 0), max_level: l.max_level, sold, oldest_days: oldest ? Math.max(0, Math.floor((now - Date.parse(oldest)) / 86400_000)) : null, serials: p.track_serial ? sn.get(k(l.branch_id, pid)) ?? 0 : null, ledger: led.get(k(l.branch_id, pid)) ?? 0,
+        qty_in: bin, qty_out: bout, last_move: bmove, last_sale: bsale, counted_at: l.last_counted_at, age };
     });
     const showCost = costAcl !== false && ls.every((l) => aclOk(costAcl, p.brand_id, l.branch_id)), cost = Number(p.cost ?? 0), e = evaluateProduct(p, input, days);
-    return { product_id: pid, sku: p.sku, name: p.name_th, image_url: p.image_url, brand: p.brand_id ? brand.get(p.brand_id) ?? "" : "", category: p.category_id ? cat.get(p.category_id) ?? "" : "", price: Number(p.price || 0), is_active: p.is_active, track_serial: p.track_serial, condition: p.unit_condition,
-      ...e, qty_in, qty_out, last_move, last_sale, spark: spark.map((x) => Math.max(0, x)), value: showCost && cost > 0 ? cost * e.on_hand : null, no_cost: showCost && cost <= 0 && e.on_hand > 0 };
+    return { product_id: pid, sku: p.sku, name: p.name_th, image_url: p.image_url, brand: p.brand_id ? brand.get(p.brand_id) ?? "" : "", category: p.category_id ? cat.get(p.category_id) ?? "" : "", price: Number(p.price || 0), is_active: p.is_active, is_stocked: p.is_stocked, track_serial: p.track_serial, condition: p.unit_condition,
+      ...e, qty_in, qty_out, last_move, last_sale, spark: spark.map((x) => Math.max(0, x)), unit_cost: showCost && cost > 0 ? cost : null, value: showCost && cost > 0 ? cost * e.on_hand : null, no_cost: showCost && cost <= 0 && e.on_hand > 0 };
   });
   const used = new Set(levels.map((l) => l.branch_id));
-  return { days, rules: RULES, cost: costAcl !== false, rows, branches: (branchesR.data ?? []).filter((b) => used.has(b.id as string)).map((b) => ({ id: b.id as string, code: b.code as string, name: (b.name_th || b.name) as string })), at: new Date(now).toISOString() };
+  return { days, rules: RULES, cost: costAcl !== false, rows, moves: [...mv.values()], dayList, branches: (branchesR.data ?? []).filter((b) => used.has(b.id as string)).map((b) => ({ id: b.id as string, code: b.code as string, name: (b.name_th || b.name) as string })), at: new Date(now).toISOString() };
 }
 export type StockProducts = Awaited<ReturnType<typeof stockProducts>>;

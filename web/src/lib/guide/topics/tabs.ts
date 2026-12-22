@@ -351,14 +351,14 @@ export const TABS: GuideTopic[] = [
       {
         target: "stock-tabs", action: "click",
         title: ["ภาพรวม", "Overview", "概览"],
-        body: ["คงเหลือ พร้อมขาย มูลค่าตามทุน จอง ระหว่างทาง พักตรวจ กันไว้ หมด/ใกล้หมด + กราฟเข้า/ออกรายวัน แยกประเภท และสินค้าออก/เข้ามากสุด\nแถบด้านบนบอกว่าสมุดตรงกับยอดคงเหลือหรือไม่ — ลองกดแท็บ “ภาพรวม”", "On hand, available, value at cost, reserved, in transit, quarantine, held, out/low + daily in/out chart, by type, top in/out.\nA banner tells whether the ledger matches on-hand — try clicking “Overview”.", "现有、可售、成本价值、预留、在途、待检、保留、缺货/低 + 每日进出图、按类型、进出最多。\n顶部提示流水是否与库存一致 — 试点「概览」。"],
+        body: ["มี 2 มุมมอง: \"รายการสินค้า\" บอกสถานะและสิ่งที่ควรทำของแต่ละตัว · \"แดชบอร์ด\" สรุปเป็นกราฟ\nกดสินค้า = แผงขวาที่เชื่อมไปรายสาขา SN และสมุด — ลองกดแท็บ “ภาพรวม”", "Two views: \"Products\" shows each item's status and next step · \"Dashboard\" sums it up in charts.\nClick a product for a right-hand panel linking to branches, serials and the ledger — try clicking “Overview”.", "两种视图：「商品列表」显示状态与建议 ·「仪表盘」以图表汇总。\n点击商品打开右侧面板，可跳转门店、SN 与流水 — 试着点击“概览”。"],
         tip: ["“พร้อมขาย” น้อยกว่า “คงเหลือ” = มีของถูกจอง/พักตรวจ/กันไว้ ขายไม่ได้ทันที", "Available below On hand = some stock is reserved/quarantined/held.", "可售少于现有 = 部分库存被预留/待检/保留。"],
         demo: "tab-stock-overview",
       },
       {
         target: "stock-tabs",
         title: ["รายสาขา", "By branch", "按门店"],
-        body: ["1 แถว = 1 สาขา: จำนวน SKU คงเหลือ พร้อมขาย มูลค่า เข้า/ออก ขาย หมด/ใกล้หมด เคลื่อนไหวล่าสุด และ “สมุดไม่ตรง”\nกดสาขา = ดูภาพรวมของสาขานั้น", "1 row = 1 branch: SKUs, on hand, available, value, in/out, sold, out/low, last movement and ledger mismatches.\nClick a branch for its overview.", "1 行 = 1 门店：SKU 数、现有、可售、价值、进出、销售、缺货/低、最近变动及流水不符。\n点击门店查看其概览。"],
+        body: ["1 แถว = 1 สาขา: จำนวน SKU คงเหลือ พร้อมขาย มูลค่า เข้า/ออก ขาย หมด/ใกล้หมด เคลื่อนไหวล่าสุด และ “สมุดไม่ตรง”\nมีเส้นทางโอนที่แนะนำระหว่างสาขาอยู่ด้านบน · กดสาขา = ดูสต๊อกและแดชบอร์ดของสาขานั้น", "1 row = 1 branch: SKUs, on hand, available, value, in/out, sold, out/low, last movement and ledger mismatches.\nSuggested transfer routes sit on top · click a branch for its own stock and dashboard.", "1 行 = 1 门店：SKU 数、现有、可售、价值、进出、销售、缺货/低、最近变动及流水不符。\n上方为建议调拨路线 · 点击门店查看其库存与仪表盘。"],
         tip: ["สาขาที่ “เคลื่อนไหวล่าสุด” นานผิดปกติ อาจลืมรับโอนหรือเครื่องไม่ซิงก์", "A branch with a very old last movement may have forgotten to receive transfers or isn't syncing.", "最近变动很久的门店可能忘了收调拨或未同步。"],
         demo: "tab-stock-branches",
       },

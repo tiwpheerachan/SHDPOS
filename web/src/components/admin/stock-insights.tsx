@@ -1,20 +1,27 @@
 "use client";
 // =====================================================================
 // สต๊อก › ภาพรวม · รายสาขา · สมุดเข้า-ออก (ข้อมูลเซิร์ฟเวอร์ · สมุดครบทุกทาง 0133/0134)
-//   ภาพรวม: รายสินค้า + สถานะ (stock-products.tsx) แล้วตามด้วย ความตรงของสมุด · กราฟยอดคงเหลือ + เข้า/ออกรายวัน · แยกประเภท · ออก/เข้ามากสุด
-//   รายสาขา: สรุปต่อสาขา (กดเพื่อดูภาพรวมสาขานั้น)
+//   ภาพรวม: 2 มุมมอง — รายการสินค้า (stock-products) · แดชบอร์ด (stock-dashboard)
+//   รายสาขา: ตารางเทียบทุกสาขา (stock-branches) → กดสาขา = หน้าของสาขานั้น 2 มุมมองเหมือนภาพรวม
+//   ทุกแท็บใช้ "สาขา" และ "สินค้า" ที่กำลังดูร่วมกัน (อยู่ใน URL ?tab=&view=&branch=&product=) · แผงสินค้าขวาเปิดได้จากทุกแท็บ
 //   สมุดเข้า-ออก: ทุกรายการ เวลา/สาขา/สินค้า/ประเภท/จำนวน/ยอดหลังรายการ/เอกสาร/ผู้ทำ — กรองวันที่/ประเภท/ค้นหา · สินค้าเดียว = กราฟยอดคงเหลือ
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bar, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis, CartesianGrid, Legend, ReferenceLine } from "recharts";
-import { ShieldCheck, ShieldAlert, Loader2, Download, Search, ArrowUpRight, ArrowDownRight, Package, Store, BookOpen, X, RefreshCw, Lightbulb, Calculator } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ShieldCheck, ShieldAlert, Loader2, Download, Search, Package, Store, BookOpen, X, RefreshCw, Lightbulb, Calculator, ArrowLeft, LayoutDashboard, List, PanelRightOpen, Route } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { formatInt, formatTHB } from "@/lib/money";
+import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
-import { SkuImage } from "@/components/sku-image";
 import { StockTraceDrawer, type TraceTarget } from "@/components/admin/stock-trace-drawer";
 import { DocLink } from "@/components/admin/doc-link";
-import { StockProductList, PRODUCT_FILTER, type ProductFilter } from "@/components/admin/stock-products";
+import { StockProductList } from "@/components/admin/stock-products";
+import { StockProductDrawer } from "@/components/admin/stock-product-drawer";
+import { StockDashboard } from "@/components/admin/stock-dashboard";
+import { StockBranches } from "@/components/admin/stock-branches";
+import { FlowCharts } from "@/components/admin/stock-charts";
+import { PRODUCT_FILTER, useMoveTypes, type ProductFilter, type ProductRef, type Row } from "@/components/admin/stock-ui";
+import type { StockProducts } from "@/lib/server/stock-products";
+import { focusBranch } from "@/lib/stock-status";
 import { StockAdvice } from "@/components/admin/stock-advice";
 import { StockSerials } from "@/components/admin/stock-serials";
 import { CostImportDrawer } from "@/components/admin/cost-import-drawer";
@@ -22,33 +29,11 @@ import { PageViews } from "@/components/admin/page-views";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 type Daily = { day: string; qty_in: number; qty_out: number; by_type: Record<string, number>; closing_qty: number; closing_value: number | null };
-type Overview = { cost: boolean; days: number; kpi: Record<string, number>; daily: Daily[]; byType: Record<string, number>; topOut: Top[]; topIn: Top[]; integrity: { rows: number; mismatch: number; unknown: number } };
-type Top = { product_id: string; sku: string; name: string; qty: number; on_hand: number };
-type BrRow = { id: string; code: string; name: string; skus: number; on_hand: number; available: number; value: number | null; low: number; out: number; qty_in: number; qty_out: number; sold: number; last_move: string | null; mismatch: number; rows: number };
+export { useMoveTypes };
+type Overview = { cost: boolean; days: number; kpi: Record<string, number>; daily: Daily[]; byType: Record<string, number>; integrity: { rows: number; mismatch: number; unknown: number } };
 type LRow = { id: string; occurred_at: string; branch_id: string; product_id: string; sku: string; name: string; type: string; qty_delta: number; balance_after: number; ref_table: string | null; ref_no: string | null; employee_id: string | null; note: string | null; backfill: boolean };
 
-/** ประเภทการเคลื่อนไหว → ชื่อ + สี (ใช้ทุกจุด) */
-export function useMoveTypes() {
-  const { L } = useI18n();
-  return useMemo(() => ({
-    sale: { label: L("ขาย", "Sale", "销售"), color: "#E26D5A" },
-    return: { label: L("รับคืน", "Return", "退货"), color: "#2FA27B" },
-    exchange_in: { label: L("เปลี่ยน (เข้า)", "Exchange in", "换货入"), color: "#3BB89A" },
-    exchange_out: { label: L("เปลี่ยน (ออก)", "Exchange out", "换货出"), color: "#E89A6B" },
-    receive: { label: L("รับเข้า", "Receive", "入库"), color: "#1F9D72" },
-    transfer_in: { label: L("รับโอน", "Transfer in", "调入"), color: "#3A86C8" },
-    transfer_out: { label: L("โอนออก", "Transfer out", "调出"), color: "#8E7CC3" },
-    count_adjust: { label: L("ปรับตามนับ / JST", "Count / JST adjust", "盘点/JST调整"), color: "#D9A53B" },
-    manual_adjust: { label: L("ปรับยอด", "Manual adjust", "手动调整"), color: "#B5843A" },
-    damage: { label: L("ชำรุด / ตัดจำหน่าย", "Damage / write-off", "损坏"), color: "#C2410C" },
-    claim_out: { label: L("ส่งเคลม", "Claim out", "送修"), color: "#9A6FB0" },
-    claim_in: { label: L("รับเคลมคืน", "Claim in", "修回"), color: "#5B9BD5" },
-    opening: { label: L("ยอดยกมา", "Opening", "期初"), color: "#94A3B8" },
-  } as Record<string, { label: string; color: string }>), [L]);
-}
-
 const card = "rounded-2xl border border-line bg-surface";
-const fmtDay = (d: string, th: boolean) => new Date(d + "T00:00:00").toLocaleDateString(th ? "th-TH" : "en-GB", { day: "numeric", month: "short" });
 
 // คำขอ GET เดียวกัน (url + รอบรีเฟรช) ภายใน 5 วิ ใช้ผลเดียวกัน — แท็บภาพรวมกับภาพนิ่งสำหรับแชร์เคยยิง overview ซ้ำ 2 ครั้ง
 const RECENT = new Map<string, { at: number; p: Promise<unknown> }>();
@@ -90,122 +75,14 @@ export function IntegrityBanner({ i }: { i: Overview["integrity"] }) {
   );
 }
 
-export function StockOverview({ branch, days, onOpenLedger, onTrace, tick }: { branch: string; days: number; onOpenLedger: (f: { product?: { id: string; label: string }; type?: string }) => void; onTrace: (t: TraceTarget) => void; tick: number }) {
-  const { L, locale } = useI18n();
-  const T = useMoveTypes();
-  const [noAdj, setNoAdj] = useState(true);
-  const { d, err, busy } = useJson<Overview>(`/api/admin/stock-report?kind=overview&days=${days}${branch ? `&branch=${branch}` : ""}`, tick);
-  if (err) return <p className="text-sm text-danger">{err}</p>;
-  if (!d) return <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>;
-  const adjTypes = new Set(["count_adjust", "opening"]);
-  const chart = d.daily.map((x) => {
-    const bt = x.by_type ?? {}; let inn = 0, out = 0;
-    for (const [t, q] of Object.entries(bt)) { if (noAdj && adjTypes.has(t)) continue; if (q > 0) inn += q; else out += -q; }
-    return { day: fmtDay(x.day, locale === "th"), in: inn, out: -out, closing: Number(x.closing_qty), raw: bt };
-  });
-  const types = Object.entries(d.byType).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-  const xlsDaily = () => downloadExcel(stampFilename("stock-daily"), [{ key: "day", label: L("วันที่", "Date", "日期") }, { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "closing_qty", label: L("คงเหลือสิ้นวัน", "Closing on-hand", "日末库存") }, ...(d.cost ? [{ key: "closing_value", label: L("มูลค่าสิ้นวัน", "Closing value", "日末价值") }] : []), { key: "t", label: L("แยกประเภท", "By type", "按类型"), map: (r: Daily) => Object.entries(r.by_type ?? {}).map(([t, q]) => `${T[t]?.label ?? t} ${q}`).join(" · ") }], d.daily);
-  return (
-    <div className="space-y-4">
-      <IntegrityBanner i={d.integrity} />
-      <section data-guide="stock-chart" className={`${card} p-4`}>
-        <div className="flex flex-wrap items-center gap-2 mb-2">
-          <p className="text-[14px] font-semibold mr-auto">{L(`ยอดคงเหลือ และเข้า-ออกรายวัน (${days} วัน)`, `On-hand & daily in/out (${days} days)`, `库存与每日进出（${days}天）`)}</p>
-          {busy ? <Loader2 size={14} className="animate-spin text-muted" /> : null}
-          <button onClick={xlsDaily}
-            className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Download size={12} />Excel</button>
-          <OpenInSheetButton size="xs" from={xlsDaily} disabled={!d.daily.length} title={L("สต๊อกรายวัน", "Stock by day", "每日库存")} />
-          <label className="text-[12px] text-muted inline-flex items-center gap-1.5"><input type="checkbox" checked={noAdj} onChange={(e) => setNoAdj(e.target.checked)} className="accent-[#132436]" />{L("ไม่รวมการปรับยอด (ดูเฉพาะเข้า-ออกจริง)", "Hide adjustments (real flow only)", "隐藏调整")}</label>
-        </div>
-        <div className="h-[300px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chart} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} stackOffset="sign">
-              <CartesianGrid stroke="var(--c-line, #e5e7eb)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="day" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-              <YAxis yAxisId="q" tick={{ fontSize: 11 }} width={44} />
-              <YAxis yAxisId="c" orientation="right" tick={{ fontSize: 11 }} width={56} />
-              <ReferenceLine yAxisId="q" y={0} stroke="#94A3B8" />
-              <Tooltip formatter={(v: number, n: string) => [formatInt(Math.abs(Number(v))), n]} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar yAxisId="q" dataKey="in" name={L("เข้า", "In", "入")} fill="#2FA27B" radius={[4, 4, 0, 0]} stackId="s" />
-              <Bar yAxisId="q" dataKey="out" name={L("ออก", "Out", "出")} fill="#E26D5A" radius={[0, 0, 4, 4]} stackId="s" />
-              <Line yAxisId="c" type="monotone" dataKey="closing" name={L("คงเหลือสิ้นวัน", "Closing on-hand", "日末库存")} stroke="#132436" strokeWidth={2.2} dot={false} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      <div data-guide="stock-movers" className="grid gap-4 lg:grid-cols-3">
-        <section className={`${card} p-4`}>
-          <p className="text-[14px] font-semibold mb-2">{L("แยกตามประเภท (ช่วงที่เลือก)", "By movement type (period)", "按类型")}</p>
-          <div className="space-y-1.5">{types.map(([t, q]) => (
-            <button key={t} onClick={() => onOpenLedger({ type: t })} className="w-full flex items-center gap-2 text-[12.5px] hover:bg-surface2 rounded-lg px-2 py-1">
-              <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: T[t]?.color ?? "#999" }} /><span className="mr-auto">{T[t]?.label ?? t}</span>
-              <b className={`tnum ${q < 0 ? "text-danger" : "text-ok"}`}>{q > 0 ? "+" : ""}{formatInt(q)}</b></button>))}
-            {!types.length ? <p className="text-[12px] text-muted">{L("ไม่มีการเคลื่อนไหว", "No movements", "无变动")}</p> : null}</div>
-        </section>
-        {([[d.topOut, L("ออกมากที่สุด", "Most out", "出库最多"), <ArrowDownRight key="o" size={15} className="text-danger" />], [d.topIn, L("เข้ามากที่สุด", "Most in", "入库最多"), <ArrowUpRight key="i" size={15} className="text-ok" />]] as const).map(([list, title, icon]) => (
-          <section key={title} className={`${card} p-4`}>
-            <p className="text-[14px] font-semibold mb-2 flex items-center gap-1.5">{icon}{title}</p>
-            <div className="space-y-1">{list.map((x) => (
-              <button key={x.product_id} onClick={() => onTrace({ kind: "product", id: x.product_id, label: x.sku })} className="w-full flex items-center gap-2 hover:bg-surface2 rounded-lg px-1.5 py-1 text-left">
-                <span className="h-8 w-8 rounded-md overflow-hidden bg-surface2 shrink-0"><SkuImage sku={x.sku} className="h-full w-full" iconSize={12} /></span>
-                <span className="min-w-0 flex-1"><span className="block text-[12.5px] truncate" translate="no">{x.name}</span><span className="block text-[10.5px] text-muted font-mono truncate">{x.sku} · {L("คงเหลือ", "on hand", "在库")} {formatInt(x.on_hand)}</span></span>
-                <b className="tnum text-[12.5px]">{formatInt(x.qty)}</b></button>))}
-              {!list.length ? <p className="text-[12px] text-muted">{L("ไม่มีข้อมูล", "No data", "无数据")}</p> : null}</div>
-          </section>))}
-      </div>
-    </div>
-  );
-}
-
-export function StockBranches({ days, onPick, tick }: { days: number; onPick: (id: string) => void; tick: number }) {
-  const { L, locale } = useI18n();
-  const { d, err } = useJson<{ rows: BrRow[]; cost: boolean }>(`/api/admin/stock-report?kind=branches&days=${days}`, tick);
-  if (err) return <p className="text-sm text-danger">{err}</p>;
-  if (!d) return <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /></div>;
-  const ago = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
-  const max = Math.max(1, ...d.rows.map((r) => r.on_hand));
-  const th = "px-3 py-2 text-[11.5px] font-semibold text-left whitespace-nowrap";
-  const xlsBranches = () => downloadExcel(stampFilename("stock-branches"), [{ key: "code", label: L("สาขา", "Branch", "门店") }, { key: "name", label: L("ชื่อ", "Name", "名称") }, { key: "skus", label: "SKU" }, { key: "on_hand", label: L("คงเหลือ", "On hand", "在库") }, { key: "available", label: L("พร้อมขาย", "Available", "可售") }, ...(d.cost ? [{ key: "value", label: L("มูลค่า", "Value", "价值") }] : []), { key: "qty_in", label: L("เข้า", "In", "入") }, { key: "qty_out", label: L("ออก", "Out", "出") }, { key: "sold", label: L("ขาย", "Sold", "售") }, { key: "out", label: L("หมด", "Out", "缺货") }, { key: "low", label: L("ใกล้หมด", "Low", "低") }, { key: "last_move", label: L("เคลื่อนไหวล่าสุด", "Last movement", "最近变动") }, { key: "mismatch", label: L("สมุดไม่ตรง", "Ledger mismatches", "不符") }], d.rows);
-  return (
-    <div className="space-y-2">
-    <div className="flex justify-end"><button onClick={xlsBranches}
-      className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Download size={12} />Excel</button><OpenInSheetButton size="xs" className="ml-2 h-8 px-2.5 rounded-lg border border-line bg-surface text-[12px] inline-flex items-center gap-1 hover:bg-surface2 disabled:opacity-40" from={xlsBranches} disabled={!d.rows.length} title={L("สต๊อกรายสาขา", "Stock by branch", "门店库存")} /></div>
-    <div data-guide="stock-branch-table" className={`${card} overflow-auto`}>
-      <table className="w-full text-[12.5px]">
-        <thead className="bg-brand text-white"><tr>
-          <th className={th}>{L("สาขา", "Branch", "门店")}</th><th className={`${th} text-right`}>SKU</th><th className={`${th} w-[220px]`}>{L("คงเหลือ (ชิ้น)", "On hand", "在库")}</th>
-          <th className={`${th} text-right`}>{L("พร้อมขาย", "Available", "可售")}</th>{d.cost ? <th className={`${th} text-right`}>{L("มูลค่าตามทุน", "Value", "价值")}</th> : null}
-          <th className={`${th} text-right`}>{L(`เข้า ${days} วัน`, `In ${days}d`, `入${days}天`)}</th><th className={`${th} text-right`}>{L(`ออก ${days} วัน`, `Out ${days}d`, `出${days}天`)}</th><th className={`${th} text-right`}>{L("ขาย", "Sold", "售出")}</th>
-          <th className={`${th} text-right`}>{L("หมด / ใกล้หมด", "Out / low", "缺/低")}</th><th className={th}>{L("เคลื่อนไหวล่าสุด", "Last movement", "最近变动")}</th><th className={th}>{L("สมุด", "Ledger", "流水")}</th>
-        </tr></thead>
-        <tbody className="divide-y divide-line/70">{d.rows.map((r) => (
-          <tr key={r.id} onClick={() => onPick(r.id)} className="hover:bg-surface2/60 cursor-pointer">
-            <td className="px-3 py-2"><span className="font-semibold">{r.code}</span> <span className="text-muted">{r.name}</span></td>
-            <td className="px-3 py-2 text-right tnum">{formatInt(r.skus)}</td>
-            <td className="px-3 py-2"><div className="flex items-center gap-2"><div className="h-2 flex-1 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-brand" style={{ width: `${(r.on_hand / max) * 100}%` }} /></div><span className="tnum w-16 text-right">{formatInt(r.on_hand)}</span></div></td>
-            <td className="px-3 py-2 text-right tnum text-ok">{formatInt(r.available)}</td>{d.cost ? <td className="px-3 py-2 text-right tnum">{formatTHB(r.value ?? 0, false)}</td> : null}
-            <td className="px-3 py-2 text-right tnum text-ok">+{formatInt(r.qty_in)}</td><td className="px-3 py-2 text-right tnum text-danger">−{formatInt(r.qty_out)}</td><td className="px-3 py-2 text-right tnum">{formatInt(r.sold)}</td>
-            <td className="px-3 py-2 text-right tnum"><span className={r.out ? "text-danger" : ""}>{r.out}</span> / <span className={r.low ? "text-warn" : ""}>{r.low}</span></td>
-            <td className="px-3 py-2 text-muted whitespace-nowrap">{ago(r.last_move)}</td>
-            <td className="px-3 py-2">{r.mismatch ? <span className="text-danger text-[11.5px]">⚠ {L(`ไม่ตรง ${r.mismatch}`, `${r.mismatch} off`, `${r.mismatch} 不符`)}</span> : <span className="text-ok text-[11.5px]">✓ {L("ตรง", "OK", "一致")}</span>}</td>
-          </tr>))}</tbody>
-      </table>
-      {!d.rows.length ? <p className="py-10 text-center text-sm text-muted">{L("ไม่มีสาขาที่มีสต๊อก", "No branches with stock", "无")}</p> : null}
-    </div>
-    </div>
-  );
-}
-
-export function StockLedger({ branch, branchesById, initial, tick }: { branch: string; branchesById: Map<string, string>; initial?: { product?: { id: string; label: string }; type?: string }; tick: number }) {
+export function StockLedger({ branch, branchesById, initial, product, setProduct, tick }: { branch: string; branchesById: Map<string, string>; initial?: { type?: string }; product: ProductRef | null; setProduct: (p: ProductRef | null) => void; tick: number }) {
   const { L, locale } = useI18n();
   const T = useMoveTypes();
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
   const [from, setFrom] = useState(new Date(Date.now() + 7 * 3600_000 - 29 * 86400_000).toISOString().slice(0, 10)), [to, setTo] = useState(today);
   const [types, setTypes] = useState<string[]>(initial?.type ? [initial.type] : []), [q, setQ] = useState(""), [qd, setQd] = useState("");
-  const [product, setProduct] = useState(initial?.product ?? null);
   const [page, setPage] = useState(0); const SIZE = 300;
+  useEffect(() => setPage(0), [product, branch]);
   useEffect(() => { const t = setTimeout(() => { setQd(q); setPage(0); }, 300); return () => clearTimeout(t); }, [q]);
   const url = `/api/admin/stock-report?kind=ledger&limit=${SIZE}&offset=${page * SIZE}&from=${from}&to=${to}${branch ? `&branch=${branch}` : ""}${types.length ? `&types=${types.join(",")}` : ""}${product ? `&product=${product.id}` : ""}${qd ? `&q=${encodeURIComponent(qd)}` : ""}`;
   const { d, err, busy } = useJson<{ rows: LRow[]; total: number; employees: { id: string; first_name: string | null; last_name: string | null; nickname: string | null }[]; branches: { id: string; code: string }[] }>(url, tick);
@@ -239,13 +116,7 @@ export function StockLedger({ branch, branchesById, initial, tick }: { branch: s
       {product && daily.d ? (
         <section className={`${card} p-4`}>
           <p className="text-[13px] font-semibold mb-1">{L("ยอดคงเหลือสิ้นวัน 60 วัน", "Closing on-hand, 60 days", "60天日末库存")} · <span translate="no">{product.label}</span></p>
-          <div className="h-[180px]"><ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={daily.d.daily.map((x) => ({ day: fmtDay(x.day, locale === "th"), closing: Number(x.closing_qty), in: Number(x.qty_in), out: -Number(x.qty_out) }))} stackOffset="sign">
-              <CartesianGrid stroke="#e5e7eb" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="day" tick={{ fontSize: 10 }} interval="preserveStartEnd" /><YAxis yAxisId="q" tick={{ fontSize: 10 }} width={36} /><YAxis yAxisId="c" orientation="right" tick={{ fontSize: 10 }} width={44} />
-              <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} formatter={(v: number, n: string) => [formatInt(Math.abs(Number(v))), n]} />
-              <Bar yAxisId="q" dataKey="in" name={L("เข้า", "In", "入")} fill="#2FA27B" stackId="s" /><Bar yAxisId="q" dataKey="out" name={L("ออก", "Out", "出")} fill="#E26D5A" stackId="s" />
-              <Line yAxisId="c" type="stepAfter" dataKey="closing" name={L("คงเหลือ", "On hand", "库存")} stroke="#132436" strokeWidth={2} dot={false} />
-            </ComposedChart></ResponsiveContainer></div>
+          <FlowCharts compact th={locale === "th"} rows={daily.d.daily.map((x) => ({ day: x.day, in: Number(x.qty_in), out: -Number(x.qty_out), closing: Number(x.closing_qty) }))} />
         </section>) : null}
       {err ? <p className="text-sm text-danger">{err}</p> : null}
       <div data-guide="stock-ledger-table" className={`${card} overflow-auto max-h-[64vh]`}>
@@ -280,8 +151,12 @@ export function StockLedger({ branch, branchesById, initial, tick }: { branch: s
 export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: string) => void; branches: { id: string; code: string; name: string; name_th: string | null }[] }) {
   const { L, locale } = useI18n();
   const [pf, setPf] = useState<ProductFilter>(PRODUCT_FILTER);
-  const [branch, setBranch] = useState(""), [days, setDays] = useState(30), [tick, setTick] = useState(0);
-  const [ledgerInit, setLedgerInit] = useState<{ product?: { id: string; label: string }; type?: string } | undefined>(undefined), [lkey, setLkey] = useState(0);
+  const sp = useSearchParams();
+  const [branch, setBranch] = useState(sp.get("branch") ?? ""), [view, setView] = useState<"list" | "dash">(sp.get("view") === "dash" ? "dash" : "list"), [days, setDays] = useState(30), [tick, setTick] = useState(0);
+  // สินค้าที่กำลังตามอยู่ — ติดไปทุกแท็บ (SN เปิดตัวนั้น · สมุด/คำแนะนำกรองเฉพาะตัวนั้น)
+  const [product, setProduct] = useState<ProductRef | null>(sp.get("product") ? { id: sp.get("product")!, label: "" } : null);
+  const [peek, setPeek] = useState<{ id: string; ids: string[] } | null>(null);
+  const [ledgerInit, setLedgerInit] = useState<{ type?: string } | undefined>(undefined), [lkey, setLkey] = useState(0);
   const [trace, setTrace] = useState<TraceTarget | null>(null), [snq, setSnq] = useState("");
   // นำเข้าต้นทุน (เฉพาะผู้มีสิทธิ์ดูต้นทุน + นำเข้าต้นทุน)
   const [canCost, setCanCost] = useState(false), [costOpen, setCostOpen] = useState(false);
@@ -299,36 +174,59 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
   }, [branch, days, tick]);
   const byId = useMemo(() => new Map(branches.map((b) => [b.id, b.code])), [branches]);
   const tabBtn = (k: string, icon: React.ReactNode, t: string) => <button onClick={() => setTab(k)} className={`h-9 px-3.5 rounded-[10px] text-[12.5px] inline-flex items-center gap-1.5 ${tab === k ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{icon}{t}</button>;
-  const openLedger = (f: { product?: { id: string; label: string }; type?: string; branch?: string }) => { if (f.branch !== undefined) setBranch(f.branch); setLedgerInit(f); setLkey((x) => x + 1); setTrace(null); setTab("ledger"); };
+  const top = () => window.scrollTo({ top: 0 });
+  const openLedger = (f: { product?: ProductRef; type?: string; branch?: string }) => { if (f.branch !== undefined) setBranch(f.branch); setProduct(f.product ?? null); setLedgerInit({ type: f.type }); setLkey((x) => x + 1); setTrace(null); setPeek(null); setTab("ledger"); top(); };
+  const openSerials = (p: ProductRef, b?: string) => { if (b !== undefined) setBranch(b); setProduct(p); setTrace(null); setPeek(null); setTab("products"); top(); };
+  const openBranch = (id: string, f?: Partial<ProductFilter>) => { setBranch(id); setPf((x) => ({ ...PRODUCT_FILTER, view: x.view, ...f })); setView("list"); setTrace(null); setPeek(null); setTab("branches"); top(); };
+  const nav = (t: TraceTarget) => (t.kind === "product" ? setPeek({ id: t.id, ids: [] }) : t.kind === "branch" ? openBranch(t.id) : setTrace(t));
+
+  // ข้อมูลชุดเดียวของทุกสาขา — เลือกสาขาแล้วคำนวณในเครื่องทันที และยังรู้ว่าสาขาอื่นมีของเหลือให้โอน
+  const board = tab === "overview" || tab === "branches", inBranch = tab === "branches" && !!branch;
+  const stock = useJson<StockProducts & { empty?: boolean }>(board || peek ? `/api/admin/stock-report?kind=products&days=${days}` : null, tick);
+  const d = useMemo(() => (stock.d ? (stock.d.empty ? { ...stock.d, rows: [], branches: [], moves: [], dayList: [], days, cost: false } : stock.d) : null), [stock.d, days]) as StockProducts | null;
+  const rows = useMemo(() => (!d ? [] : branch ? d.rows.flatMap((r): Row[] => { const x = focusBranch(r, branch, d.days); return x ? [{ ...x, value: x.unit_cost != null ? x.unit_cost * x.on_hand : null, no_cost: x.no_cost && x.on_hand > 0 }] : []; }) : d.rows), [d, branch]);
+  const integ = useJson<Overview>(tab === "overview" && view === "dash" || inBranch && view === "dash" ? `/api/admin/stock-report?kind=overview&days=${days}${branch ? `&branch=${branch}` : ""}` : null, tick);
+  // เก็บมุมมองไว้ในลิงก์ · ลิงก์จากคู่มือ/แชร์ที่ระบุ view มาเปลี่ยนมุมมองให้
+  useEffect(() => { const v = sp.get("view"); if (v === "dash" || v === "list") setView(v); }, [sp]);
+  useEffect(() => { try { const u = new URL(window.location.href), put = (k: string, v: string) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k)); put("branch", branch); put("product", product?.id ?? ""); put("view", board ? view : ""); if (u.href !== window.location.href) window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } }, [branch, product, view, board]);
+  const ctxLabel = product ? product.label || (d?.rows.find((r) => r.product_id === product.id)?.name ?? L("สินค้าที่เลือก", "Selected product", "所选商品")) : "";
+  const brName = (id: string) => { const b = branches.find((x) => x.id === id); return b ? (locale === "th" ? b.name_th ?? b.name : b.name) : d?.branches.find((x) => x.id === id)?.name ?? ""; };
+  const segBtn = (on: boolean) => `h-8 px-3 rounded-[10px] text-[12px] inline-flex items-center gap-1.5 ${on ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`;
+  const boardBody = () => stock.err ? <p className="text-sm text-danger">{stock.err}</p> : !d ? <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
+    : tab === "branches" && !branch ? <StockBranches d={d} days={d.days} onBranch={openBranch} />
+    : view === "dash" ? <div className="space-y-4">{integ.d?.integrity ? <IntegrityBanner i={integ.d.integrity} /> : null}<StockDashboard d={d} rows={rows} branch={branch} days={d.days} onFilter={(f) => { setPf((x) => ({ ...PRODUCT_FILTER, view: x.view, ...f })); setView("list"); top(); }} onOpen={(id, ids) => setPeek({ id, ids })} onBranch={openBranch} onLedgerType={(type) => openLedger({ type })} /></div>
+    : <StockProductList d={d} rows={rows} branch={branch} days={d.days} busy={stock.busy} f={pf} setF={setPf} onOpen={(id, ids) => setPeek({ id, ids })} onSerials={(p) => openSerials(p)} onLedger={(p) => openLedger({ product: p })} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <PageViews<{ tab: string; branch: string; days: number; products?: ProductFilter }> report="stock" state={{ tab, branch, days, products: pf }} publicPath="/share/page/" shareButton
-          snapshot={() => snap.current} onApply={(v) => { if (v.tab) setTab(v.tab); setPf({ ...PRODUCT_FILTER, ...(v.products ?? {}) }); setBranch(v.branch ?? ""); setDays([7, 30, 90].includes(Number(v.days)) ? Number(v.days) : 30); }} />
+        <PageViews<{ tab: string; branch: string; days: number; view?: string; products?: ProductFilter }> report="stock" state={{ tab, branch, days, view, products: pf }} publicPath="/share/page/" shareButton
+          snapshot={() => snap.current} onApply={(v) => { if (v.tab) setTab(v.tab); setView(v.view === "dash" ? "dash" : "list"); setProduct(null); setPf({ ...PRODUCT_FILTER, ...(v.products ?? {}) }); setBranch(v.branch ?? ""); setDays([7, 30, 90].includes(Number(v.days)) ? Number(v.days) : 30); }} />
         <div data-guide="stock-tabs" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">
           {tabBtn("overview", <ShieldCheck size={14} />, L("ภาพรวม", "Overview", "概览"))}{tabBtn("branches", <Store size={14} />, L("รายสาขา", "By branch", "按门店"))}
           {tabBtn("products", <Package size={14} />, L("สินค้า & SN", "Products & serials", "商品与SN"))}{tabBtn("ledger", <BookOpen size={14} />, L("สมุดเข้า-ออก", "In/out ledger", "进出流水"))}{tabBtn("advice", <Lightbulb size={14} />, L("คำแนะนำ & แจ้งเตือน", "Advice & alerts", "建议与提醒"))}
         </div>
-        {tab !== "products" ? <>
-          {tab !== "branches" ? <select data-guide="stock-branch-filter" value={branch} onChange={(e) => setBranch(e.target.value)} className={`h-9 px-2.5 rounded-xl border text-[12.5px] max-w-[240px] ${branch ? "border-brand/40 bg-brand/5" : "border-line bg-surface"}`}>
-            <option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} · {locale === "th" ? b.name_th ?? b.name : b.name}</option>)}</select> : null}
-          {tab !== "ledger" && tab !== "advice" ? <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{[7, 30, 90].map((n) => <button key={n} onClick={() => setDays(n)} className={`h-8 px-3 rounded-[10px] text-[12px] ${days === n ? "bg-surface shadow-sm font-semibold" : "text-muted"}`}>{L(`${n} วัน`, `${n} days`, `${n}天`)}</button>)}</div> : null}
-          <button onClick={() => setTick((x) => x + 1)} className="h-9 w-9 grid place-items-center rounded-xl border border-line text-muted hover:text-ink" title={L("โหลดใหม่", "Reload", "刷新")}><RefreshCw size={14} /></button>
-        </> : null}
+        <select data-guide="stock-branch-filter" value={branch} onChange={(e) => setBranch(e.target.value)} aria-label={L("สาขา", "Branch", "门店")} className={`h-9 px-2.5 rounded-xl border text-[12.5px] max-w-[240px] ${branch ? "border-brand/40 bg-brand/5" : "border-line bg-surface"}`}>
+          <option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.code} · {locale === "th" ? b.name_th ?? b.name : b.name}</option>)}{branch && !byId.has(branch) ? <option value={branch}>{brName(branch) || "…"}</option> : null}</select>
+        {board ? <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{[7, 30, 90].map((n) => <button key={n} onClick={() => setDays(n)} className={segBtn(days === n)}>{L(`${n} วัน`, `${n} days`, `${n}天`)}</button>)}</div> : null}
+        <button onClick={() => setTick((x) => x + 1)} className="h-9 w-9 grid place-items-center rounded-xl border border-line text-muted hover:text-ink" title={L("โหลดใหม่", "Reload", "刷新")}>{stock.busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}</button>
         {canCost ? <button data-guide="stock-cost-import-btn" onClick={() => setCostOpen(true)} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5 ml-auto"><Calculator size={14} />{L("นำเข้าต้นทุน", "Import costs", "导入成本")}</button> : null}
         <form data-guide="stock-sn-trace" onSubmit={(e) => { e.preventDefault(); if (snq.trim()) { setTrace({ kind: "serial", sn: snq.trim().toUpperCase() }); setSnq(""); } }} className={`relative ${canCost ? "" : "ml-auto"}`}>
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
           <input value={snq} onChange={(e) => setSnq(e.target.value)} placeholder={L("ตามรอย SN — สแกน/พิมพ์ แล้ว Enter", "Trace a serial — scan/type + Enter", "追溯SN")} className="h-9 w-64 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" />
         </form>
       </div>
-      {tab === "overview" ? <>
-        <StockProductList branch={branch} days={days} tick={tick} f={pf} setF={setPf} onTrace={setTrace} onLedger={openLedger} />
-        <h2 className="pt-2 text-[15px] font-semibold">{L("การเคลื่อนไหวรวม", "Overall movement", "整体进出")}</h2>
-        <StockOverview branch={branch} days={days} onOpenLedger={openLedger} onTrace={setTrace} tick={tick} /></>
-        : tab === "branches" ? <StockBranches days={days} tick={tick} onPick={(id) => setTrace({ kind: "branch", id, label: byId.get(id) })} />
-        : tab === "ledger" ? <StockLedger key={lkey} branch={branch} branchesById={byId} initial={ledgerInit} tick={tick} />
-        : tab === "advice" ? <StockAdvice branch={branch} tick={tick} onTrace={setTrace} />
-        : <StockSerials branch={branch} tick={tick} onTrace={setTrace} />}
+      {product ? <div data-guide="stock-context" className="flex flex-wrap items-center gap-2 rounded-xl bg-surface2/70 px-3 py-2 text-[12.5px]"><Package size={14} className="text-muted" /><span className="text-muted">{L("กำลังตามสินค้า", "Following", "正在跟踪")}</span><b className="truncate max-w-[420px]" translate="no">{ctxLabel}</b>
+        <button onClick={() => setPeek({ id: product.id, ids: [] })} className="h-7 px-2 rounded-lg border border-line bg-surface inline-flex items-center gap-1 text-[11.5px]"><PanelRightOpen size={12} />{L("เปิดรายละเอียด", "Details", "详情")}</button><button onClick={() => setProduct(null)} className="ml-auto h-7 px-2 rounded-lg inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-ink"><X size={12} />{L("เลิกตาม", "Clear", "取消")}</button></div> : null}
+      {inBranch || tab === "overview" ? <div className="flex flex-wrap items-center gap-2">
+        {inBranch ? <><button onClick={() => { setBranch(""); setPf((x) => ({ ...PRODUCT_FILTER, view: x.view })); }} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><ArrowLeft size={14} />{L("ทุกสาขา", "All branches", "全部门店")}</button><div className="min-w-0"><p className="text-[16px] font-semibold leading-tight">{byId.get(branch) ?? ""}</p><p className="text-[11.5px] text-muted truncate">{brName(branch)}</p></div></> : null}
+        <div data-guide="stock-view" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5"><button onClick={() => setView("list")} aria-pressed={view === "list"} className={segBtn(view === "list")}><List size={13} />{L("รายการสินค้า", "Products", "商品列表")}</button><button onClick={() => setView("dash")} aria-pressed={view === "dash"} className={segBtn(view === "dash")}><LayoutDashboard size={13} />{L("แดชบอร์ด", "Dashboard", "仪表盘")}</button></div>
+        {inBranch ? <span className="ml-auto flex gap-2"><button onClick={() => setTrace({ kind: "branch", id: branch, label: byId.get(branch) })} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><Route size={14} />{L("ล็อตและอายุของ", "Lots & age", "批次与库龄")}</button><button onClick={() => openLedger({ branch })} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><BookOpen size={14} />{L("สมุดของสาขา", "Branch ledger", "门店流水")}</button></span> : null}
+      </div> : null}
+      {board ? boardBody()
+        : tab === "ledger" ? <StockLedger key={lkey} branch={branch} branchesById={byId} initial={ledgerInit} product={product} setProduct={setProduct} tick={tick} />
+        : tab === "advice" ? <StockAdvice branch={branch} product={product} tick={tick} onTrace={nav} />
+        : <StockSerials branch={branch} product={product} setProduct={setProduct} tick={tick} onTrace={(t) => (t.kind === "branch" ? openBranch(t.id) : setTrace(t))} />}
+      {peek ? <StockProductDrawer d={d} id={peek.id} ids={peek.ids} days={d?.days ?? days} onStep={(id) => setPeek({ ...peek, id })} onClose={() => setPeek(null)} onBranch={openBranch} onSerials={openSerials} onLedger={(p, b) => openLedger({ product: p, ...(b !== undefined ? { branch: b } : {}) })} onTrace={(p) => setTrace({ kind: "product", id: p.id, label: p.label })} /> : null}
       {trace ? <StockTraceDrawer target={trace} onClose={() => setTrace(null)} onLedger={openLedger} /> : null}
       {costOpen ? <CostImportDrawer onClose={() => setCostOpen(false)} onDone={() => setTick((x) => x + 1)} /> : null}
     </div>

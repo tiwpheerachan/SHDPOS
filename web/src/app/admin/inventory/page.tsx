@@ -3,7 +3,8 @@
 // สต๊อกสินค้า (หลังบ้าน)
 //   แท็บ: ภาพรวม · รายสาขา · สินค้า & SN (รายสินค้า → รายสาขา + SN ทุกตัว) · สมุดเข้า-ออก · คำแนะนำ
 // =====================================================================
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Boxes } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { listBranches } from "@/lib/data/repo";
@@ -11,12 +12,15 @@ import type { Branch } from "@/lib/types";
 import { StockTabs } from "@/components/admin/stock-insights";
 
 // หน้าสต๊อก — จำแท็บใน URL (?tab=) · ?tab=serials (ลิงก์เดิม) = สินค้า & SN
-export default function AdminInventoryPage() {
+export default function Page() { return <Suspense><AdminInventoryPage /></Suspense>; }
+function AdminInventoryPage() {
+  const sp = useSearchParams();
   const { locale } = useI18n();
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
   const [tab, setTabS] = useState("overview");
   const [branches, setBranches] = useState<Branch[]>([]);
-  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); if (t && ["overview", "branches", "products", "ledger", "advice", "serials"].includes(t)) setTabS(t === "serials" ? "products" : t); } catch { /* ไม่มี URL */ }
+  useEffect(() => { const t = sp.get("tab"); if (t && ["overview", "branches", "products", "ledger", "advice", "serials"].includes(t)) setTabS(t === "serials" ? "products" : t); }, [sp]);
+  useEffect(() => {
     void listBranches().then((bs) => setBranches([...new Map(bs.map((b) => [b.code, b])).values()].sort((a, b) => a.code.localeCompare(b.code)))); }, []);
   const setTab = (t: string) => { setTabS(t); try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
   return (

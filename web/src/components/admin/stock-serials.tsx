@@ -13,6 +13,7 @@ import { downloadExcel, stampFilename } from "@/lib/export";
 import { SkuImage } from "@/components/sku-image";
 import { DocLink } from "@/components/admin/doc-link";
 import { BillDrawer } from "@/components/admin/bill-drawer";
+import type { ProductRef } from "@/components/admin/stock-ui";
 import type { TraceTarget } from "@/components/admin/stock-trace-drawer";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
@@ -29,12 +30,14 @@ function useSort<T>(rows: T[], init: keyof T, dir: 1 | -1 = 1) {
   return { sorted, th };
 }
 
-export function StockSerials({ branch, tick, onTrace }: { branch: string; tick: number; onTrace: (t: TraceTarget) => void }) {
+export function StockSerials({ branch, tick, onTrace, product, setProduct }: { branch: string; tick: number; onTrace: (t: TraceTarget) => void; product: ProductRef | null; setProduct: (p: ProductRef | null) => void }) {
   const [prod, setProd] = useState<PRow | null>(null);
-  return prod ? <SnTable p={prod} branch={branch} tick={tick} onTrace={onTrace} onBack={() => setProd(null)} /> : <ProductTable branch={branch} tick={tick} onOpen={setProd} />;
+  const cur = prod && product?.id === prod.product_id ? prod : null; // สินค้าที่เลือกใช้ร่วมกับแท็บอื่น
+  return cur ? <SnTable key={cur.product_id} p={cur} branch={branch} tick={tick} onTrace={onTrace} onBack={() => setProduct(null)} />
+    : <ProductTable branch={branch} tick={tick} auto={product?.id} onOpen={(r) => { setProd(r); setProduct({ id: r.product_id, label: `${r.sku} · ${r.name}` }); }} />;
 }
 
-function ProductTable({ branch, tick, onOpen }: { branch: string; tick: number; onOpen: (p: PRow) => void }) {
+function ProductTable({ branch, tick, auto, onOpen }: { branch: string; tick: number; auto?: string; onOpen: (p: PRow) => void }) {
   const { L, locale } = useI18n();
   const [d, setD] = useState<PRow[] | null>(null), [err, setErr] = useState(""), [q, setQ] = useState(""), [f, setF] = useState<"has" | "all" | "sn" | "gap" | "sold" | "out" | "q">("has");
   useEffect(() => {
@@ -42,6 +45,7 @@ function ProductTable({ branch, tick, onOpen }: { branch: string; tick: number; 
     void fetch(`/api/admin/stock-report?kind=sn_products${branch ? `&branch=${branch}` : ""}`, { cache: "no-store" }).then(async (r) => { const j = await r.json(); if (!r.ok) throw Error(j.error); if (alive) setD(j.rows); }).catch((e) => alive && setErr(String(e instanceof Error ? e.message : e)));
     return () => { alive = false; };
   }, [branch, tick]);
+  useEffect(() => { const r = auto ? d?.find((x) => x.product_id === auto) : undefined; if (r) onOpen(r); }, [d, auto]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = d ?? [];
   const rows = useMemo(() => all.filter((r) => {
     const t = q.trim().toLowerCase(); if (t && !`${r.sku} ${r.name} ${r.brand}`.toLowerCase().includes(t)) return false;
