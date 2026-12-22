@@ -329,7 +329,7 @@ export const BANK: QuizBank = {
       q: ["ลูกค้ารับเครื่องไปแล้วและโอนเงินครบ แต่ SN ของเครื่องนั้นยังไม่เข้าระบบ จึงสแกนขายไม่ได้ ควรทำอย่างไร", "The customer has paid by transfer and taken the unit, but its SN isn't in the system yet so you can't scan it. What do you do?", "顾客已转账并取走机器，但该机 SN 尚未入系统无法扫描，应怎么做？"],
       choices: [
         ["ขายเป็นสินค้าตัวอื่นที่มี SN ไปก่อน", "Sell it as another unit that has an SN", "先用另一台有 SN 的机器出单"],
-        ["ติ๊ก “ขายก่อน” ใส่วันเวลาขายจริง ราคาจริง เหตุผล บันทึกรับชำระ แล้วกลับมาเติม SN และปิดบิลทีหลัง", "Tick “Sell now”, enter the real sale time, real price and reason, record the payment, then add the SN and close later", "勾选「先售」，填写实际时间、实际价格与原因并记录收款，之后补 SN 再结单"],
+        ["เลือก “ขายก่อน” ใส่วันเวลาขายจริง ราคาจริง เหตุผล บันทึกรับชำระ แล้วกลับมาเติม SN และปิดบิลทีหลัง", "Choose “Sell now”, enter the real sale time, real price and reason, record the payment, then add the SN and close later", "选择「先售」，填写实际时间、实际价格与原因并记录收款，之后补 SN 再结单"],
         ["ไม่ออกบิล จดในกระดาษไว้", "Don't bill it — write it on paper", "不出单，记在纸上"],
         ["คืนเงินลูกค้าแล้วให้มาซื้อใหม่", "Refund the customer and ask them to buy again", "退款让顾客重新购买"],
       ],
@@ -340,7 +340,7 @@ export const BANK: QuizBank = {
       type: "order",
       q: ["เรียงขั้นตอนตั้งแต่ขายก่อนจนปิดบิลสำเร็จ", "Order the steps from “sell now” to a closed bill", "将从「先售」到成功结单的步骤排序"],
       items: [
-        ["ติ๊ก “ขายก่อน” ที่หน้าขาย กรอกเหตุผลและรับชำระ", "Tick “Sell now” at the sell screen, give a reason and take payment", "在销售页勾选「先售」，填写原因并收款"],
+        ["เลือก “ขายก่อน” ที่หน้าขาย กรอกเหตุผลและรับชำระ", "Choose “Sell now” at the sell screen, give a reason and take payment", "在销售页选择「先售」，填写原因并收款"],
         ["เปิดรายการใน พักบิล → ขายก่อน · รอปิดบิล", "Open it under Held orders → Sell now · close later", "在 挂单 → 先售 · 待结单 中打开"],
         ["เติม SN ที่ส่งมอบจริงแล้วบันทึกข้อมูล", "Enter the delivered SNs and save", "填写实际交付的 SN 并保存"],
         ["ติ๊กยืนยันว่าส่งมอบสินค้าแล้ว", "Tick “Confirm goods delivered”", "勾选「确认已交付商品」"],
@@ -386,7 +386,7 @@ export const BANK: QuizBank = {
       explain: ["ของเป็นของลูกค้าแล้ว (ตัดสต๊อกตอนขาย) จึงต้องแยกเก็บ ไม่ขายซ้ำ และไม่นับ", "They already belong to the customer (stock deducted at sale).", "商品已属顾客（销售时已扣库存），须单独存放、不再售、不计入盘点。"],
     },
     {
-      q: ["ขายไปแล้วแต่ลืมติ๊ก “ลูกค้ามารับของภายหลัง” ต้องทำอย่างไร", "You sold but forgot to tick “Customer picks up later”. What now?", "已售出但忘了勾选「顾客稍后取货」，怎么办？"],
+      q: ["ขายไปแล้วแต่ลืมเลือก “มารับทีหลัง” ต้องทำอย่างไร", "You sold but forgot to choose “Pick up later”. What now?", "已售出但忘了选择「稍后取货」，怎么办？"],
       choices: [
         ["กด “ตั้งจากเลขบิล” ในหน้ารอรับของ", "Use “From bill no.” on the Pickups page", "在待取货页点「按单号设置」"],
         ["ยกเลิกบิลแล้วขายใหม่", "Void and resell", "作废后重新销售"],

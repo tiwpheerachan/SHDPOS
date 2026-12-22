@@ -274,7 +274,7 @@ export const POS_MORE: GuideTopic[] = [
         path: "/pos/sell",
         target: "pos-later-options",
         title: ["เปิดโหมดที่หน้าขาย", "Turn it on at the sell screen", "在销售页开启"],
-        body: ["เหนือแถวนี้มีช่องติ๊ก “ขายก่อน · รอเติม SN / ข้อมูล แล้วปิดบิลภายหลัง” ติ๊กแล้วปุ่มชำระจะเปลี่ยนเป็น “ขายก่อน / บันทึกรอปิดบิล”\nในหน้าต่างที่ขึ้นมา: ใส่วันเวลาขายจริง ราคาขายจริงต่อชิ้น ติ๊กว่าส่งมอบแล้วหรือยัง และกรอกเหตุผล (บังคับ) แล้วกด “บันทึก / รับชำระ” หรือ “เก็บไว้ก่อน”", "Just above this row is the checkbox “Sell now · add SN / details and close the bill later”. Tick it and the pay button becomes “Sell now / save pending bill”.\nIn the dialog: enter the actual sale date/time and actual unit prices, tick whether goods were handed over, write the reason (required), then “Save / Take payment” or “Save for later”.", "此行上方有勾选框「先售 · 稍后补充 SN/资料再结单」，勾选后收款按钮变为「先售 / 保存待结单」。\n弹窗中填写实际销售时间、实际单价，勾选是否已交付，填写原因（必填），再点「保存 / 收款」或「先保存」。"],
+        body: ["ในแถวนี้กด “ขายก่อน” แล้วปุ่มชำระจะเปลี่ยนเป็น “ขายก่อน / บันทึกรอปิดบิล”\nในหน้าต่างที่ขึ้นมา: ใส่วันเวลาขายจริง ราคาขายจริงต่อชิ้น ติ๊กว่าส่งมอบแล้วหรือยัง และกรอกเหตุผล (บังคับ) แล้วกด “บันทึก / รับชำระ” หรือ “เก็บไว้ก่อน”", "In this row choose “Sell now” and the pay button becomes “Sell now / save pending bill”.\nIn the dialog: enter the actual sale date/time and actual unit prices, tick whether goods were handed over, write the reason (required), then “Save / Take payment” or “Save for later”.", "在此行选择「先售」，收款按钮变为「先售 / 保存待结单」。\n弹窗中填写实际销售时间、实际单价，勾选是否已交付，填写原因（必填），再点「保存 / 收款」或「先保存」。"],
         tip: ["ระหว่างรอปิดบิล ระบบกันสต๊อกขายไว้ให้ ส่วนยอด On Hand จะตัดตอนปิดบิลสำเร็จ", "While pending, sellable stock is reserved; On Hand is deducted when the bill closes.", "待结单期间会预留可售库存，On Hand 在结单成功后扣减。"],
       },
       {
@@ -335,7 +335,7 @@ export const POS_MORE: GuideTopic[] = [
       },
       {
         title: ["สรุป", "Summary", "小结"],
-        body: ["• ติ๊ก “ขายก่อน” ที่หน้าขาย → กรอกเหตุผล → รับชำระ\n• พักบิล → ขายก่อน · รอปิดบิล → เติม SN → ยืนยันส่งมอบ → ตรวจและปิดบิล\n• ยกเลิกได้เฉพาะรายการที่ยังไม่รับเงินและยังไม่ส่งของ (ต้องใส่เหตุผล)\n• ส่งต่อให้เพื่อนทำต่อได้ด้วยปุ่ม “ส่งต่อ”", "• Tick “Sell now” at the sell screen → reason → take payment\n• Held orders → Sell now · close later → add SN → confirm delivery → verify & close\n• Cancel only if unpaid and not delivered (reason required)\n• Use “Hand off” to pass it to a colleague", "• 销售页勾选「先售」→ 填原因 → 收款\n• 挂单 → 先售 · 待结单 → 补 SN → 确认交付 → 核对并结单\n• 仅未收款且未发货时可取消（须填原因）\n• 可用「转交」交给同事继续"],
+        body: ["• เลือก “ขายก่อน” ที่หน้าขาย → กรอกเหตุผล → รับชำระ\n• พักบิล → ขายก่อน · รอปิดบิล → เติม SN → ยืนยันส่งมอบ → ตรวจและปิดบิล\n• ยกเลิกได้เฉพาะรายการที่ยังไม่รับเงินและยังไม่ส่งของ (ต้องใส่เหตุผล)\n• ส่งต่อให้เพื่อนทำต่อได้ด้วยปุ่ม “ส่งต่อ”", "• Choose “Sell now” at the sell screen → reason → take payment\n• Held orders → Sell now · close later → add SN → confirm delivery → verify & close\n• Cancel only if unpaid and not delivered (reason required)\n• Use “Hand off” to pass it to a colleague", "• 销售页选择「先售」→ 填原因 → 收款\n• 挂单 → 先售 · 待结单 → 补 SN → 确认交付 → 核对并结单\n• 仅未收款且未发货时可取消（须填原因）\n• 可用「转交」交给同事继续"],
       },
     ],
   },
@@ -363,8 +363,8 @@ export const POS_MORE: GuideTopic[] = [
         path: "/pos/sell",
         target: "pos-later-options",
         title: ["วิธีที่ 1: ตั้งรอรับตั้งแต่ตอนขาย", "Way 1: set it while selling", "方式一：销售时设置"],
-        body: ["ก่อนกดรับเงิน ติ๊ก “ลูกค้ามารับของภายหลัง” จะมีช่องวันที่ขึ้นมาให้เลือกวันนัดรับ (ไม่บังคับ เลือกย้อนหลังไม่ได้)\nจากนั้นรับเงินตามปกติ บิลนี้จะไปอยู่ในหน้า “รอรับของ” อัตโนมัติ", "Before taking payment, tick “Customer picks up later”; a date box appears for the pickup date (optional, no past dates).\nThen take payment as usual — the bill appears under “Pickups” automatically.", "收款前勾选「顾客稍后取货」，会出现日期框可选约定取货日（可选，不能选过去日期）。\n然后照常收款，该单据会自动出现在「待取货」页。"],
-        tip: ["ถ้าติ๊ก “ขายก่อน · รอเติม SN” อยู่ ช่องมารับทีหลังจะกดไม่ได้ — สองโหมดนี้ใช้พร้อมกันไม่ได้", "If “Sell now · add SN later” is ticked, the pickup box is disabled — the two modes can't be combined.", "若已勾选「先售 · 稍后补 SN」，稍后取货选项不可用——两种模式不能同时使用。"],
+        body: ["ก่อนกดรับเงิน เลือก “มารับทีหลัง” จะมีช่องวันที่ขึ้นมาให้เลือกวันนัดรับ (ไม่บังคับ เลือกย้อนหลังไม่ได้)\nจากนั้นรับเงินตามปกติ บิลนี้จะไปอยู่ในหน้า “รอรับของ” อัตโนมัติ", "Before taking payment, choose “Pick up later”; a date box appears for the pickup date (optional, no past dates).\nThen take payment as usual — the bill appears under “Pickups” automatically.", "收款前选择「稍后取货」，会出现日期框可选约定取货日（可选，不能选过去日期）。\n然后照常收款，该单据会自动出现在「待取货」页。"],
+        tip: ["“ขายก่อน” กับ “มารับทีหลัง” ใช้พร้อมกันไม่ได้ — กดอันหนึ่ง อีกอันจะถูกยกเลิก", "“Sell now” and “Pick up later” can't be combined — choosing one switches the other off.", "「先售」与「稍后取货」不能同时使用——选择其一会取消另一个。"],
       },
       {
         path: "/pos/pickups",
@@ -1109,7 +1109,7 @@ export const POS_MORE: GuideTopic[] = [
       {
         target: "pos-pending-open",
         title: ["กดเพิ่มสินค้าที่ยังไม่มีในระบบ", "Tap “Add an item not yet in the system”", "点击“添加系统中尚无的商品”"],
-        body: ["กดปุ่มกล่องมีเครื่องหมาย + ข้างช่องค้นหา หรือเมื่อค้นหาแล้วไม่พบ จะมีปุ่ม “ขายเป็นสินค้าที่ยังไม่มีในระบบ” ใต้ข้อความไม่พบ (ระบบเติมบาร์โค้ด/ชื่อที่พิมพ์ไว้ให้)", "Tap the box-with-plus button next to the search field — or, when a search finds nothing, tap “Sell as an item not yet in the system” under the not-found message (what you typed is prefilled as barcode/name).", "点击搜索框旁带 + 的盒子按钮；或搜索无结果时，点击提示下方的“作为系统中尚无的商品销售”（已输入的条码/名称会自动填入）。"],
+        body: ["กดปุ่ม “นอกระบบ” (รูปกล่องมีเครื่องหมาย +) ข้างช่องค้นหา หรือเมื่อค้นหาแล้วไม่พบ จะมีปุ่ม “ขายเป็นสินค้าที่ยังไม่มีในระบบ” ใต้ข้อความไม่พบ (ระบบเติมบาร์โค้ด/ชื่อที่พิมพ์ไว้ให้)", "Tap “Not listed” (the box-with-plus button) next to the search field — or, when a search finds nothing, tap “Sell as an item not yet in the system” under the not-found message (what you typed is prefilled as barcode/name).", "点击搜索框旁的“未建档”（带 + 的盒子按钮）；或搜索无结果时，点击提示下方的“作为系统中尚无的商品销售”（已输入的条码/名称会自动填入）。"],
         tip: ["ต้องมีสิทธิ์ “ขายสินค้าที่ยังไม่มี SKU ในระบบ” · ถ้าตั้งเป็น “ต้องอนุมัติ” หรือพนักงานขายใส่ยอดเกิน 50,000 บาท ต้องให้หัวหน้าใส่ PIN", "Needs the “Sell items not yet in the system” permission · if it is set to “approval”, or a staff line exceeds ฿50,000, a supervisor enters a PIN.", "需“销售系统中尚无 SKU 的商品”权限 · 若设为“需审批”，或店员单行超过 50,000 泰铢，需主管输入 PIN。"],
       },
       {

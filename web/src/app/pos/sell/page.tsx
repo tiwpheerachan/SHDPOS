@@ -8,7 +8,7 @@ import {
   UserRound, AlertTriangle, PackageX, Tag, UserPlus, Phone, ChevronRight, X, Star, Wallet, Ticket, Gift, Package, Maximize2, Minimize2, Store, Sparkles, CheckCircle2,
   Loader2,
   Car, RefreshCw,
-  RefreshCcw, PackagePlus,
+  RefreshCcw, PackagePlus, LayoutGrid, List as ListIcon, ShoppingCart, ArrowLeft, Truck, FileClock, PackageCheck,
 } from "lucide-react";
 import { PendingItemModal, PENDING_APPROVAL_OVER, type PendingItemInput } from "@/components/pos/pending-item-modal";
 import { FilmJobModal, loadPosFilmConfig } from "@/components/pos/film-job-modal";
@@ -22,7 +22,7 @@ import {
   getBranch, holdBill, listHolds, removeHold, currentShift, validateCoupon,
   fetchActiveGiftCampaigns, fetchBrandWallet, listBrands, type GiftCampaign,
   listReservedOrders, deliverOrder, cancelReservedOrder, expireReservations,
-  listPromoCampaigns, promoDiscount, type PromoCampaign,
+  listPromoCampaigns, listOrders, promoDiscount, type PromoCampaign,
 } from "@/lib/data/repo";
 import { computeCampaignGifts, giftSig, type GiftSlot } from "@/lib/promo/gifts";
 import type { Branch, CartLine, Category, Employee, LineCampaign, Order, Product, StockLevel, PaymentEntry } from "@/lib/types";
@@ -53,6 +53,9 @@ import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { pollWhileVisible } from "@/lib/poll";
+import { buildSellInsights, suggestPairs, type SellInsights } from "@/lib/pos/sell-insights";
+import { ProductCard, ProductRow, QuickStrip, CheckoutTodos, CartStart, type SellItem, type TodoItem } from "@/components/pos/sell-parts";
+import { useGuide } from "@/lib/guide/store";
 
 const COMPANY = {
   name_th: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
@@ -83,6 +86,13 @@ export default function SellPage() {
   const [brandNames, setBrandNames] = useState<Map<string, string>>(new Map());
   const [snBusy, setSnBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  // หน้าขายโฉมใหม่: มุมมองการ์ด/แถว (จำในเครื่อง) · เฉพาะที่มีของ · เลือกผลค้นหาด้วยลูกศร · ตะกร้าเต็มจอบนมือถือ
+  const [listView, setListView] = useState(false), [inStockOnly, setInStockOnly] = useState(false);
+  const [selIdx, setSelIdx] = useState(-1), [mobileCart, setMobileCart] = useState(false);
+  const [insights, setInsights] = useState<SellInsights | null>(null);
+  const guideOn = useGuide((g) => !!g.topicId); // คู่มือเปิดอยู่ → มือถือแสดงสินค้า+ตะกร้าพร้อมกัน ให้ชี้ได้ทุกจุด
+  useEffect(() => { try { setListView(localStorage.getItem("shdpos.sell.view") === "list"); } catch { /* ใช้การ์ด */ } }, []);
+  const changeView = (list: boolean) => { setListView(list); try { localStorage.setItem("shdpos.sell.view", list ? "list" : "grid"); } catch { /* จำไม่ได้ก็ใช้ได้ */ } };
 
   const [deferredMode,setDeferredMode]=useState(false);
   // สินค้าที่ยังไม่มี SKU ในระบบ (0161): ฟอร์มเพิ่ม + รายการที่รอหัวหน้าอนุมัติก่อนใส่ตะกร้า
@@ -337,16 +347,38 @@ export default function SellPage() {
   }, [branchId]);
 
   // แบรนด์ที่มีสินค้าในสาขานี้ (แสดงชิปเมื่อมี ≥ 2 แบรนด์)
+  // สินค้าที่แสดงในหน้าขายจริง (ไม่รวมม้วนฟิล์ม · อะไหล่เห็นเมื่อค้นหา) — ตัวเลขบนปุ่มกรองนับจากชุดนี้ ให้ตรงกับที่เห็น
+  const shelf = useMemo(() => branchProducts.filter((p) => !filmRollIds.has(p.id) && p.unit_condition !== "spare"), [branchProducts, filmRollIds]);
   const branchBrandList = useMemo(() => {
-    const ids = [...new Set(branchProducts.map((p) => p.brand_id).filter((x): x is string => !!x))];
-    return ids.map((id) => ({ id, name: brandNames.get(id) ?? "—", n: branchProducts.filter((p) => p.brand_id === id).length })).sort((a, b) => b.n - a.n);
-  }, [branchProducts, brandNames]);
+    const n = new Map<string, number>();
+    for (const p of shelf) if (p.brand_id) n.set(p.brand_id, (n.get(p.brand_id) ?? 0) + 1);
+    return [...n].map(([id, c]) => ({ id, name: brandNames.get(id) ?? "—", n: c })).sort((a, b) => b.n - a.n);
+  }, [shelf, brandNames]);
   const multiBrand = branchBrandList.length > 1;
   useEffect(() => { if (brandFilter !== "all" && !branchBrandList.some((b) => b.id === brandFilter)) setBrandFilter("all"); }, [branchBrandList, brandFilter]);
 
-  const visible = useMemo(() => {
+  // หมวดที่มีสินค้าจริงในแบรนด์ที่เลือกเท่านั้น + จำนวน
+  const shelfCategories = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const p of shelf) if (p.category_id && (brandFilter === "all" || p.brand_id === brandFilter)) n.set(p.category_id, (n.get(p.category_id) ?? 0) + 1);
+    return categories.filter((c) => n.has(c.id)).map((c) => ({ c, n: n.get(c.id)! }));
+  }, [shelf, categories, brandFilter]);
+  useEffect(() => { if (categoryId !== "all" && !shelfCategories.some((x) => x.c.id === categoryId)) setCategoryId("all"); }, [shelfCategories, categoryId]);
+
+  // บิล 60 วันล่าสุดของสาขา (ในเครื่อง) → ขายบ่อย / มักซื้อคู่กัน
+  useEffect(() => {
+    setInsights(null);
+    if (!branchId) return;
+    let alive = true;
+    void listOrders({ branchIds: [branchId], from: new Date(Date.now() - 60 * 86400000), limit: 3000 }).then((o) => { if (alive) setInsights(buildSellInsights(o)); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [branchId, lastOrder]);
+
+  const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return branchProducts
+    const has = (p: Product) => !p.is_stocked || availableQty(stock.get(p.id)) > 0;
+    const rank = new Map<string, number>();
+    const rows = branchProducts
       .filter((p) => !filmRollIds.has(p.id))
       .filter((p) => q || p.unit_condition !== "spare") // อะไหล่: ไม่แสดงในหน้าปกติ — พิมพ์ค้นหา/สแกนถึงเห็น
       .filter((p) => (brandFilter === "all" ? true : p.brand_id === brandFilter))
@@ -361,8 +393,14 @@ export default function SellPage() {
           p.barcodes.some((b) => b.includes(q))
         );
       })
-      .slice(0, 120);
-  }, [branchProducts, query, categoryId, brandFilter, filmRollIds]);
+      .filter((p) => q || !inStockOnly || has(p));
+    // มีของก่อน → ขายบ่อยก่อน → ลำดับเดิม
+    rows.forEach((p) => rank.set(p.id, (has(p) ? 1e9 : 0) + (insights?.sold.get(p.id) ?? 0)));
+    return [...rows].sort((a, b) => rank.get(b.id)! - rank.get(a.id)!);
+  }, [branchProducts, query, categoryId, brandFilter, filmRollIds, stock, insights, inStockOnly]);
+  const visible = useMemo(() => matched.slice(0, 120), [matched]);
+  useEffect(() => { setSelIdx(-1); }, [query, categoryId, brandFilter]);
+  useEffect(() => { if (selIdx >= 0) document.querySelector("[data-sell-active]")?.scrollIntoView({ block: "nearest" }); }, [selIdx]);
 
   // SKU ที่อยู่ในแคมเปญของแถม (ร่วมรายการ/ของแถม) → แสดงป้าย "โปร"
   const promoSkus = useMemo(() => {
@@ -423,8 +461,10 @@ export default function SellPage() {
       setQuery("");
       return;
     }
-    if (visible.length === 1) {
-      addProduct(visible[0]);
+    // เลือกด้วยลูกศรไว้ → ใส่ตัวนั้น · เหลือผลเดียว → ใส่เลย
+    const chosen = selIdx >= 0 ? visible[selIdx] : visible.length === 1 ? visible[0] : undefined;
+    if (chosen) {
+      addProduct(chosen);
       setQuery("");
       return;
     }
@@ -1060,128 +1100,140 @@ export default function SellPage() {
   const discLimit = discountLimit(employee);
   const activeLine = cart.lines.find((l) => l.lineId === (lineDiscountId ?? serialLineId));
 
+  const inCartQty = new Map<string, number>();
+  for (const l of cart.lines) if (l.product_id) inCartQty.set(l.product_id, (inCartQty.get(l.product_id) ?? 0) + l.qty);
+  const toItem = (p: Product): SellItem => {
+    const sl = stock.get(p.id), qty = availableQty(sl), pe = priceBook.branchId === branchId ? priceEntry(p.id) : null;
+    return {
+      p, qty, name: pick({ th: p.name_th, en: p.name_en, zh: p.name_zh }),
+      brand: multiBrand && p.brand_id ? brandNames.get(p.brand_id) : undefined,
+      price: pe ? pe.price : p.price, listPrice: pe ? pe.list_price : undefined,
+      priceNote: pe ? `${pe.rule_name ?? ""}${pe.ends_at ? ` · ${L("ถึง", "until", "至")} ${new Date(pe.ends_at).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short" })}` : ""}` : undefined,
+      state: blocked.has(p.id) ? "blocked" : !p.is_stocked ? "nostock" : qty <= 0 ? "out" : qty <= (sl?.reorder_point ?? p.reorder_point) ? "low" : "ok",
+      blockedWhy: blocked.get(p.id), condition: condLabel(p), conditionUnsure: p.unit_condition_source === "code",
+      promo: promoSkus.has(p.sku), inCart: inCartQty.get(p.id) ?? 0,
+    };
+  };
+  // แถบหยิบเร็ว: มีของในตะกร้า → ของที่มักซื้อคู่กัน · ยังว่าง → ขายบ่อย (แสดงเมื่อสินค้าเยอะพอให้ต้องเลื่อนหา)
+  const byId = new Map(shelf.map((p) => [p.id, p]));
+  const sellable = (p?: Product): p is Product => !!p && p.is_active && toItem(p).price > 0 && !blocked.has(p.id) && (!p.is_stocked || availableQty(stock.get(p.id)) > 0) && (p.unit_condition ?? "normal") === "normal";
+  const browsing = !query.trim() && categoryId === "all" && brandFilter === "all";
+  const pairPicks = browsing && insights && cart.lines.length ? suggestPairs(insights, [...inCartQty.keys()]).map((x) => byId.get(x.id)).filter(sellable).slice(0, 8) : [];
+  const hotPicks = browsing && insights && !pairPicks.length && shelf.length > 12 ? [...insights.sold].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter(sellable).slice(0, 8) : [];
+
+  // สิ่งที่ต้องทำก่อนรับเงิน — เงื่อนไขเดียวกับที่ beginCheckout ตรวจ (บอกล่วงหน้า กดแล้วพาไปแก้)
+  const normalSale = !deferredMode && !hasPendingSku;
+  const todos: TodoItem[] = [];
+  if (normalSale) for (const l of cart.lines) {
+    if (!l.is_gift && l.kind === "goods" && Number(l.unit_price) <= 0) todos.push({ key: `p${l.lineId}`, tone: "danger", text: L(`${l.name} ยังไม่ตั้งราคา`, `${l.name} has no price`, `${l.name} 尚未定价`) });
+    if (l.track_serial && l.serials.length !== l.qty) todos.push({ key: `s${l.lineId}`, tone: "warn", text: L(`ใส่ SN อีก ${Math.max(0, l.qty - l.serials.length)} ตัว · ${l.name}`, `${Math.max(0, l.qty - l.serials.length)} SN to add · ${l.name}`, `还需 ${Math.max(0, l.qty - l.serials.length)} 个 SN · ${l.name}`), onClick: () => setSerialLineId(l.lineId) });
+  }
+  if (normalSale) for (const [id, n] of inCartQty) {
+    const p = products.find((x) => x.id === id), have = availableQty(stock.get(id));
+    if (p?.is_stocked && stock.has(id) && !filmRollIds.has(id) && n > have) todos.push({ key: `q${id}`, tone: "warn", text: L(`${p.name_th} เกินของที่มี — ใส่ ${n} เหลือ ${Math.max(0, have)}`, `${p.name_th}: ${n} in cart, ${Math.max(0, have)} left`, `${p.name_th}：已加 ${n}，仅剩 ${Math.max(0, have)}`) });
+  }
+  if (normalSale) { const u = cart.lines.find((l) => !l.campaign && !l.is_gift && linePromos(l).length); if (u) todos.push({ key: "promo", tone: "tip", text: L(`ยังไม่ได้ใช้ส่วนลดของ ${u.name}`, `Unused discount on ${u.name}`, `${u.name} 有未使用折扣`), onClick: () => setLineDiscountId(u.lineId) }); }
+  const units = cart.lines.reduce((n, l) => n + (l.film_job_id ? 1 : l.qty), 0);
+  const askClear = () => setConfirmBox({ title: L("ล้างตะกร้า?", "Clear the cart?", "清空购物车？"), body: L(`นำสินค้าทั้ง ${cart.lines.length} รายการออกจากบิลนี้ — ถ้าลูกค้าจะกลับมา ใช้ “พักบิล” แทน`, `Remove all ${cart.lines.length} items from this bill. If the customer is coming back, use “Hold” instead.`, `移除本单全部 ${cart.lines.length} 项。若顾客稍后回来，请改用“挂单”。`), yes: L("ล้างตะกร้า", "Clear cart", "清空"), onYes: () => cart.clear() });
+  // วิธีส่งมอบ (เลือกได้อย่างเดียว): รับของเลย / มารับทีหลัง / ขายก่อน
+  const handover = deferredMode ? "deferred" : (isLiveMode() ? pickupLater : reserveMode) ? "later" : "now";
+  const setHandover = (v: "now" | "later" | "deferred") => {
+    setDeferredMode(v === "deferred");
+    setPickupLater(isLiveMode() && v === "later"); setReserveMode(!isLiveMode() && v === "later");
+  };
+  const iconBtn = "h-8 px-2 rounded-lg inline-flex items-center gap-1 text-[12px] font-medium text-muted hover:text-ink hover:bg-surface2 disabled:opacity-35 disabled:pointer-events-none";
+
   return (
-    <div className={`grid h-[calc(100vh-3.5rem)] page-enter transition-[grid-template-columns] duration-300 ${cartExpanded ? "lg:grid-cols-[minmax(0,1fr)_600px] xl:grid-cols-[minmax(0,1fr)_720px]" : "lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]"}`}>
+    <div className={`relative grid h-[calc(100dvh-3.5rem)] page-enter transition-[grid-template-columns] duration-300 ${cartExpanded ? "md:grid-cols-[minmax(0,1fr)_480px] lg:grid-cols-[minmax(0,1fr)_600px] xl:grid-cols-[minmax(0,1fr)_720px]" : "md:grid-cols-[minmax(0,1fr)_360px] lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px]"}`}>
       {/* ================= ฝั่งสินค้า ================= */}
-      <section className="flex flex-col min-h-0 min-w-0 border-r border-line">
-        <div className="p-3 sm:p-4 border-b border-line flex gap-2">
-          <div className="relative flex-1">
-            {snBusy ? <Loader2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand animate-spin" /> : <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />}
+      <section className={`flex-col min-h-0 min-w-0 md:flex ${mobileCart && !guideOn ? "hidden" : "flex"}`}>
+        <div className="px-3 sm:px-4 pt-3 pb-2 flex flex-wrap sm:flex-nowrap gap-2">
+          <div className="relative basis-full sm:basis-auto sm:flex-1">
+            {snBusy ? <Loader2 size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brand animate-spin" /> : <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />}
             <Input
               data-guide="pos-search"
               ref={searchRef}
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && onSearchEnter()}
-              placeholder={t.pos.scanOrSearch}
-              className="pl-9"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onSearchEnter();
+                else if (e.key === "Escape" && query) { e.preventDefault(); setQuery(""); }
+                else if (e.key === "ArrowDown" && visible.length) { e.preventDefault(); setSelIdx((i) => Math.min(visible.length - 1, i + 1)); }
+                else if (e.key === "ArrowUp" && selIdx >= 0) { e.preventDefault(); setSelIdx((i) => i - 1); }
+              }}
+              placeholder={L("สแกนบาร์โค้ด / SN หรือพิมพ์ชื่อสินค้า", "Scan barcode / SN or type a product name", "扫描条码 / SN 或输入商品名")}
+              className="!h-12 !pl-11 !pr-11 !text-[15px]"
             />
+            {query ? <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label={L("ล้างคำค้น", "Clear search", "清除搜索")} className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2"><X size={16} /></button> : null}
           </div>
           {filmAvailable ? (
-            <button type="button" onClick={() => setFilmOpen(true)} title={L("งานติดฟิล์มรถยนต์", "Car window film job", "汽车贴膜")}
-              className="group shrink-0 h-10 pl-1.5 pr-3.5 rounded-xl inline-flex items-center gap-2 text-white font-semibold text-[13.5px] bg-gradient-to-r from-[#7950D8] via-[#6C63E6] to-[#4F8DF0] shadow-[0_6px_18px_-8px_rgba(121,80,216,.9)] hover:shadow-[0_8px_22px_-8px_rgba(121,80,216,1)] hover:brightness-110 active:scale-[.98] transition">
-              <span className="h-7 w-7 rounded-lg bg-white/20 grid place-items-center group-hover:rotate-[-6deg] transition-transform"><Car size={16} /></span>
-              <span className="hidden sm:inline">{L("งานติดฟิล์ม", "Film job", "贴膜")}</span>
-              <span className="hidden xl:inline text-[10.5px] font-medium px-1.5 py-0.5 rounded-md bg-white/20">Essential · Pro · Ultra</span>
+            <button type="button" onClick={() => setFilmOpen(true)} className="flex-1 sm:flex-none shrink-0 h-12 px-3.5 rounded-xl inline-flex items-center justify-center gap-2 whitespace-nowrap bg-brand text-brandInk font-semibold text-[13.5px] hover:bg-brandHover active:scale-[.98] transition">
+              <Car size={17} />{L("งานติดฟิล์ม", "Film job", "贴膜")}
             </button>
           ) : null}
-          <Button data-guide="pos-pending-open" variant="ghost" onClick={() => openPending(query.trim())} title={L("เพิ่มสินค้าที่ยังไม่มีในระบบ", "Add an item not yet in the system", "添加系统中尚无的商品")} aria-label={L("เพิ่มสินค้าที่ยังไม่มีในระบบ", "Add an item not yet in the system", "添加系统中尚无的商品")}>
-            <PackagePlus size={16} />
-          </Button>
-          <Button data-guide="pos-hold-list" variant="ghost" onClick={() => setHoldOpen(true)} title={t.pos.holdList}>
-            <PauseCircle size={16} />
-            {holds.length ? <span className="tnum text-xs">{holds.length}</span> : null}
-          </Button>
+          <button type="button" data-guide="pos-pending-open" onClick={() => openPending(query.trim())} title={L("เพิ่มสินค้าที่ยังไม่มีในระบบ", "Add an item not yet in the system", "添加系统中尚无的商品")}
+            className="flex-1 sm:flex-none shrink-0 h-12 px-3 rounded-xl border border-line bg-surface inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium hover:border-brand/40 hover:text-brand">
+            <PackagePlus size={16} /><span className="sm:hidden xl:inline">{L("นอกระบบ", "Not listed", "未建档")}</span>
+          </button>
+          <button type="button" data-guide="pos-hold-list" onClick={() => setHoldOpen(true)} title={t.pos.holdList}
+            className="flex-1 sm:flex-none shrink-0 h-12 px-3 rounded-xl border border-line bg-surface inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-[13px] font-medium hover:border-brand/40 hover:text-brand">
+            <PauseCircle size={16} /><span className="sm:hidden xl:inline">{L("บิลพัก", "Held", "挂单")}</span>
+            {holds.length ? <span className="min-w-5 h-5 px-1 grid place-items-center rounded-full bg-warn/[0.15] text-warn text-[11px] font-bold tnum">{holds.length}</span> : null}
+          </button>
         </div>
 
-        {multiBrand ? (
-          <div className="px-3 sm:px-4 pt-2 flex items-center gap-1.5 overflow-x-auto" translate="no">
-            <span className="text-[11px] text-muted shrink-0" translate="yes">{L("แบรนด์", "Brand", "品牌")}</span>
-            <button onClick={() => setBrandFilter("all")} className={`chip shrink-0 ${brandFilter === "all" ? "border-brand text-brand bg-brand/8" : ""}`}><span translate="yes">{t.common.all}</span></button>
-            {branchBrandList.map((b) => (
-              <button key={b.id} onClick={() => setBrandFilter(b.id)} className={`chip shrink-0 ${brandFilter === b.id ? "border-brand text-brand bg-brand/8" : ""}`}>
-                {b.name} <span className="text-[10px] text-muted tnum">{b.n}</span>
+        <div className="px-3 sm:px-4 pb-2 flex items-center gap-2 border-b border-line">
+          <div data-guide="pos-categories" className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto">
+            {multiBrand ? (<>
+              {[{ id: "all", name: t.common.all as string, n: shelf.length }, ...branchBrandList].map((b) => (
+                <button key={b.id} type="button" aria-pressed={brandFilter === b.id} onClick={() => setBrandFilter(b.id)} translate={b.id === "all" ? undefined : "no"}
+                  className={`shrink-0 h-9 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${brandFilter === b.id ? "bg-ink text-surface" : "bg-surface2 text-ink hover:bg-line"}`}>
+                  {b.name}<span className="text-[11px] font-normal opacity-65 tnum">{b.n}</span>
+                </button>
+              ))}
+              {shelfCategories.length > 1 ? <span className="shrink-0 w-px h-5 bg-line mx-1" /> : null}
+            </>) : null}
+            {shelfCategories.length > 1 || !multiBrand ? [{ id: "all", label: multiBrand ? L("ทุกหมวด", "All categories", "全部分类") : t.common.all, n: 0 }, ...shelfCategories.map(({ c, n }) => ({ id: c.id, label: pick({ th: c.name_th, en: c.name_en, zh: c.name_zh }), n }))].map((c) => (
+              <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}
+                className={`shrink-0 h-9 px-3 rounded-xl border text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${categoryId === c.id ? "border-brand text-brand bg-brand/[0.08]" : "border-line text-muted hover:text-ink"}`}>
+                {c.label}{c.n ? <span className="text-[11px] font-normal opacity-65 tnum">{c.n}</span> : null}
               </button>
+            )) : null}
+          </div>
+          <button type="button" aria-pressed={inStockOnly} onClick={() => setInStockOnly((v) => !v)} title={L("แสดงเฉพาะสินค้าที่มีของพร้อมขาย", "Show only items in stock", "仅显示有货商品")}
+            className={`shrink-0 h-9 px-2.5 rounded-xl border text-[12.5px] font-medium inline-flex items-center gap-1.5 ${inStockOnly ? "border-brand text-brand bg-brand/[0.08]" : "border-line text-muted hover:text-ink"}`}>
+            <PackageCheck size={14} /><span className="hidden lg:inline">{L("มีของ", "In stock", "有货")}</span>
+          </button>
+          <div className="shrink-0 hidden sm:flex rounded-xl bg-surface2 p-0.5">
+            {([[false, LayoutGrid, L("มุมมองการ์ด", "Card view", "卡片视图")], [true, ListIcon, L("มุมมองรายการ", "List view", "列表视图")]] as const).map(([v, Icon, label]) => (
+              <button key={String(v)} type="button" title={label} aria-label={label} aria-pressed={listView === v} onClick={() => changeView(v)} className={`h-8 w-8 grid place-items-center rounded-[10px] ${listView === v ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink"}`}><Icon size={15} /></button>
             ))}
           </div>
-        ) : null}
-        <div data-guide="pos-categories" className="px-3 sm:px-4 py-2 flex gap-1.5 overflow-x-auto border-b border-line">
-          <button
-            onClick={() => setCategoryId("all")}
-            className={`chip shrink-0 ${categoryId === "all" ? "border-brand text-brand bg-brand/8" : ""}`}
-          >
-            {t.common.all}
-          </button>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setCategoryId(c.id)}
-              className={`chip shrink-0 ${categoryId === c.id ? "border-brand text-brand bg-brand/8" : ""}`}
-            >
-              {pick({ th: c.name_th, en: c.name_en, zh: c.name_zh })}
-            </button>
-          ))}
         </div>
 
-        <div data-guide="pos-products" className="flex-1 overflow-y-auto p-3 sm:p-4">
-          {visible.length ? (
-            <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2.5">
-              {visible.map((p) => {
-                const sl = stock.get(p.id);
-                const qty = availableQty(sl); // พร้อมขาย (หัก reserved/OTWO แล้ว)
-                const low = p.is_stocked && qty > 0 && qty <= (sl?.reorder_point ?? p.reorder_point);
-                const out = p.is_stocked && qty <= 0;
-                const name = pick({ th: p.name_th, en: p.name_en, zh: p.name_zh });
-                const hasImg = !!p.image_url;
-                const promo = promoSkus.has(p.sku);
-                return (
-                  <button
-                    key={p.id}
-                    onClick={() => addProduct(p)}
-                    className="group text-left rounded-2xl border border-line bg-surface p-2 hover:shadow-card hover:border-brand/30 transition-all active:scale-[0.985] flex flex-col"
-                  >
-                    {/* รูปสินค้า — เต็มกรอบ ไม่มีพื้นเทากั้น */}
-                    <div className={`relative rounded-xl aspect-square overflow-hidden grid place-items-center ${hasImg ? "bg-white" : "bg-surface2/60"}`}>
-                      <SkuImage sku={p.sku} src={p.image_url} alt={name} iconSize={26} className="w-full h-full transition-transform duration-500 group-hover:scale-[1.05]" />
-                      {promo && (
-                        <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-brand text-brandInk inline-flex items-center gap-0.5 shadow-sm"><Tag size={8} />{L("โปร", "Promo", "促销")}</span>
-                      )}
-                      {condLabel(p) ? (
-                        <span className={`absolute bottom-1.5 left-1.5 text-[9.5px] font-bold px-1.5 py-0.5 rounded-md shadow-sm ${p.unit_condition === "display" ? "bg-[#7950D8] text-white" : p.unit_condition === "damaged" ? "bg-danger text-white" : "bg-ink text-surface"}`}
-                          title={p.unit_condition_source === "code" ? L("อ่านจากรหัสสินค้า ยังไม่ยืนยันใน Dataverse", "Read from SKU code, not yet confirmed in Dataverse", "由编码判断，尚未在 Dataverse 确认") : undefined}>
-                          {condLabel(p)}{p.unit_condition_source === "code" ? "*" : ""}</span>
-                      ) : null}
-                      {blocked.has(p.id) ? (
-                        <span title={blocked.get(p.id)} className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-ink text-surface shadow-sm">{L("ระงับขาย", "Blocked", "停售")}</span>
-                      ) : out ? (
-                        <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-danger text-white tnum shadow-sm">{L("หมด", "Out", "缺货")}</span>
-                      ) : low ? (
-                        <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-warn text-white tnum shadow-sm inline-flex items-center gap-0.5"><AlertTriangle size={8} />{qty}</span>
-                      ) : null}
-                    </div>
-
-                    {/* ชื่อ + ราคา + สต๊อกปกติ */}
-                    {!p.is_active?<span className="text-[10px] text-warn mt-1">{L("รอตรวจข้อมูล · ขายก่อนเท่านั้น", "Pending review · sell-now only", "待审核资料 · 仅限先售")}</span>:null}
-                    {multiBrand && p.brand_id ? <p className="text-[9.5px] font-semibold uppercase tracking-wide text-brand/80 mt-1.5 truncate" translate="no">{brandNames.get(p.brand_id) ?? ""}</p> : null}
-                    <p className={`text-[11.5px] font-medium leading-snug line-clamp-2 ${multiBrand && p.brand_id ? "mt-0.5" : "mt-1.5"} flex-1`} translate="no">{name}</p>
-                    <div className="flex items-center justify-between gap-1 mt-1">
-                      {(() => { const pe = priceBook.branchId === branchId ? priceEntry(p.id) : null; return pe ? (
-                        <p className="tnum leading-tight" title={`${pe.rule_name ?? ""}${pe.ends_at ? ` · ${L("ถึง", "until", "至")} ${new Date(pe.ends_at).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short" })}` : ""}`}>
-                          <span className="text-sm font-bold text-danger">{formatTHB(pe.price, false)}</span>
-                          <span className="ml-1 text-[10px] text-muted line-through">{formatTHB(pe.list_price, false)}</span>
-                        </p>) : <p className="text-sm font-bold tnum">{formatTHB(p.price, false)}</p>; })()}
-                      {p.is_stocked && !out && !low && <span className="text-[10px] text-muted tnum">{L("เหลือ", "Left", "剩")} {qty}</span>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
+        <div data-guide="pos-products" className={`flex-1 overflow-y-auto p-3 sm:p-4 ${cart.lines.length ? "pb-24 md:pb-4" : ""}`}>
+          {pairPicks.length ? <QuickStrip icon="pair" title={L("ลูกค้ามักซื้อคู่กัน", "Often bought together", "常一起购买")} hint={L("ลองเสนอให้ลูกค้า", "Worth suggesting", "可向顾客推荐")} items={pairPicks.map(toItem)} onAdd={addProduct} />
+            : <QuickStrip icon="hot" title={L("ขายบ่อยที่สาขานี้", "Best sellers here", "本店热销")} hint={L("60 วันล่าสุด", "last 60 days", "近 60 天")} items={hotPicks.map(toItem)} onAdd={addProduct} />}
+          {visible.length ? (<>
+            {query.trim() ? <p className="mb-2 text-[12px] text-muted">{L(`พบ ${matched.length.toLocaleString()} รายการ`, `${matched.length.toLocaleString()} found`, `找到 ${matched.length.toLocaleString()} 项`)}<span className="hidden md:inline"> · {L("กดลูกศรขึ้น/ลงเพื่อเลือก แล้ว Enter ใส่ตะกร้า", "use the up/down arrows to pick, Enter to add", "用上下箭头选择，回车加入")}</span></p> : null}
+            {listView ? (
+              <div className="rounded-2xl border border-line bg-surface divide-y divide-line overflow-hidden">
+                {visible.map((p, n) => <ProductRow key={p.id} i={toItem(p)} active={n === selIdx} onAdd={() => addProduct(p)} />)}
+              </div>
+            ) : (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] xl:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-2.5">
+                {visible.map((p, n) => <ProductCard key={p.id} i={toItem(p)} active={n === selIdx} onAdd={() => addProduct(p)} />)}
+              </div>
+            )}
+            {matched.length > visible.length ? <p className="mt-3 text-center text-[12px] text-muted">{L(`แสดง ${visible.length} จาก ${matched.length.toLocaleString()} รายการ — พิมพ์ค้นหาหรือเลือกหมวดเพื่อให้เจาะจงขึ้น`, `Showing ${visible.length} of ${matched.length.toLocaleString()} — search or pick a category to narrow down`, `显示 ${visible.length}/${matched.length.toLocaleString()} — 请搜索或选择分类缩小范围`)}</p> : null}
+          </>) : (
             <div>
-              <EmptyState icon={<Barcode size={28} />} title={query.trim() ? L(`ไม่พบ “${query.trim()}” ในระบบ`, `“${query.trim()}” not found`, `未找到“${query.trim()}”`) : t.common.empty} body={t.pos.scanOrSearch} />
+              <EmptyState icon={<Barcode size={28} />} title={query.trim() ? L(`ไม่พบ “${query.trim()}” ในระบบ`, `“${query.trim()}” not found`, `未找到“${query.trim()}”`) : inStockOnly ? L("ไม่มีสินค้าที่มีของในกลุ่มนี้", "Nothing in stock in this group", "该分组暂无有货商品") : t.common.empty}
+                body={query.trim() && query.trim().length >= 4 && isLiveMode() ? L("ถ้าเป็นเลข SN กด Enter หรือปุ่มด้านล่างเพื่อตรวจ", "If this is an SN, press Enter or the button below to check it", "如为 SN，请按回车或下方按钮查询") : t.pos.scanOrSearch} />
               {query.trim() ? (
-                <div className="flex justify-center -mt-2">
+                <div className="flex flex-wrap justify-center gap-2 -mt-2">
+                  {query.trim().length >= 4 && isLiveMode() ? <Button size="sm" variant="primary" loading={snBusy} onClick={onSearchEnter}><Barcode size={14} />{L("ตรวจเป็นเลข SN", "Check as an SN", "按 SN 查询")}</Button> : null}
                   <Button data-guide="pos-pending-cta" size="sm" variant="soft" onClick={() => openPending(query.trim())}>
                     <PackagePlus size={14} />{L("ขายเป็นสินค้าที่ยังไม่มีในระบบ", "Sell as an item not yet in the system", "作为系统中尚无的商品销售")}
                   </Button>
@@ -1190,24 +1242,66 @@ export default function SellPage() {
             </div>
           )}
         </div>
+
+        {/* มือถือ: แถบตะกร้าลอย — แตะเพื่อเปิดตะกร้าเต็มจอ */}
+        {cart.lines.length && !guideOn ? (
+          <button type="button" onClick={() => setMobileCart(true)} className="md:hidden absolute inset-x-3 bottom-3 h-14 px-4 rounded-2xl bg-ink text-surface shadow-card flex items-center gap-3">
+            <span className="relative"><ShoppingCart size={20} /><span className="absolute -top-2 -right-2.5 min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-brand text-brandInk text-[10.5px] font-bold tnum">{units}</span></span>
+            <span className="ml-1 text-[14px] font-semibold">{L("ดูตะกร้า", "View cart", "查看购物车")}</span>
+            <span className="ml-auto text-[17px] font-bold tnum">{formatTHB(totals.grandTotal)}</span><ChevronRight size={18} />
+          </button>
+        ) : null}
       </section>
 
       {/* ================= ตะกร้า ================= */}
-      <aside className="flex flex-col min-h-0 bg-surface border-l border-line">
-        <div className="px-4 pt-3 pb-1 flex items-center justify-between">
-          <span className="text-sm font-bold flex items-center gap-1.5"><Package size={15} /> {t.pos.cart} {cart.lines.length > 0 && <span className="text-xs font-normal text-muted">({cart.lines.length})</span>}</span>
+      <aside className={`flex-col min-h-0 min-w-0 bg-surface md:border-l border-line md:flex ${mobileCart || guideOn ? "flex" : "hidden"}`}>
+        <div className="pl-4 pr-2 h-12 shrink-0 flex items-center gap-1 border-b border-line">
+          <button type="button" onClick={() => setMobileCart(false)} aria-label={L("กลับไปเลือกสินค้า", "Back to products", "返回选商品")} className="md:hidden -ml-2 mr-1 h-9 w-9 grid place-items-center rounded-lg hover:bg-surface2"><ArrowLeft size={18} /></button>
+          <span className="text-[15px] font-bold mr-auto whitespace-nowrap">{t.pos.cart}{units ? <span className="ml-1.5 text-[12px] font-medium text-muted tnum">{units} {L("ชิ้น", "pcs", "件")}</span> : null}</span>
+          <div data-guide="pos-cart-actions" className="flex items-center">
+            <button type="button" className={iconBtn} onClick={() => void doHold()} disabled={!cart.lines.length} title={L("พักบิล (F4)", "Hold (F4)", "挂单 (F4)")}><PauseCircle size={15} />{L("พักบิล", "Hold", "挂单")}</button>
+            <button type="button" className={iconBtn} disabled={!can(employee, "pos.open_drawer")} onClick={() => void openCashDrawer(session.printer)} title={L("เปิดลิ้นชักเงิน", "Open cash drawer", "打开钱箱")}><Inbox size={15} /><span className="md:hidden lg:inline">{L("ลิ้นชัก", "Drawer", "钱箱")}</span></button>
+            <button type="button" className={`${iconBtn} hover:!text-danger`} onClick={askClear} disabled={!cart.lines.length} title={L("ล้างตะกร้า", "Clear cart", "清空购物车")}><Trash2 size={15} />{L("ล้าง", "Clear", "清空")}</button>
+          </div>
           <button onClick={() => setCartExpanded((v) => !v)} title={cartExpanded ? L("ย่อตะกร้า", "Collapse cart", "收起购物车") : L("ขยายตะกร้า", "Expand cart", "展开购物车")}
-            className="hidden lg:grid h-7 w-7 place-items-center rounded-lg text-muted hover:bg-surface2">
+            className="hidden lg:grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-surface2">
             {cartExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>
         </div>
-        <div className="px-4 py-2 border-b border-line space-y-2">
-          <div data-guide="pos-salesperson" className="flex items-center gap-2">
-            <UserRound size={15} className="text-muted shrink-0" />
+        {/* ลูกค้า/โปร/รายการสินค้าเลื่อนไปด้วยกัน — จอเตี้ยยังเห็นรายการได้มาก · ยอด+ปุ่มชำระติดล่างเสมอ */}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="px-4 py-2.5 border-b border-line space-y-2 shrink-0">
+          <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+          {cart.customerName ? (
+            <div data-guide="pos-customer" className="flex items-center gap-2 rounded-xl border border-brand/30 bg-brand/[0.06] pl-2 pr-0.5 h-11 min-w-0">
+              <Avatar name={cart.customerName} size={28} />
+              <button onClick={() => setCustomerOpen(true)} className="min-w-0 flex-1 text-left">
+                <span className="block text-[12.5px] font-semibold leading-tight truncate">{cart.customerName}</span>
+                <span className="block text-[11px] text-muted leading-tight truncate">
+                  {cart.customerPhone || (cart.customerId ? L("สมาชิก", "Member", "会员") : L("แตะเพื่อเปลี่ยน", "Tap to change", "点按更改"))}
+                </span>
+              </button>
+              <button onClick={() => cart.clearCustomer()} className="h-9 w-8 grid place-items-center rounded-lg text-muted hover:text-danger shrink-0" aria-label={L("ล้างลูกค้า", "Clear customer", "清除客户")}>
+                <X size={14} />
+              </button>
+            </div>
+          ) : (
+            <button
+              data-guide="pos-customer"
+              onClick={() => setCustomerOpen(true)}
+              className="flex items-center gap-2 h-11 px-3 min-w-0 rounded-xl border border-dashed border-line text-[12.5px] font-medium hover:text-brand hover:border-brand/50 transition-colors"
+            >
+              <UserPlus size={15} className="shrink-0 text-muted" />
+              <span className="flex-1 text-left truncate">{L("เลือก / สร้างลูกค้า", "Select / create customer", "选择/创建客户")}</span>
+            </button>
+          )}
+          <div data-guide="pos-salesperson" className="relative min-w-0" title={L("พนักงานขาย (ใช้คิดค่าคอม)", "Salesperson (for commission)", "销售员（计提成）")}>
+            <UserRound size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
             <Select
+              aria-label={L("พนักงานขาย", "Salesperson", "销售员")}
               value={cart.defaultSalespersonId ?? ""}
               onChange={(e) => cart.setDefaultSalesperson(e.target.value || null)}
-              className="h-9 text-xs"
+              className="!h-11 !pl-8 !text-[12.5px]"
             >
               <option value="">{t.pos.selectSalesperson}</option>
               {staff.map((s) => (
@@ -1217,32 +1311,7 @@ export default function SellPage() {
               ))}
             </Select>
           </div>
-          {cart.customerName ? (
-            <div data-guide="pos-customer" className="flex items-center gap-2.5 rounded-xl border border-line bg-surface2/60 pl-2.5 pr-1.5 py-1.5">
-              <Avatar name={cart.customerName} size={32} />
-              <button onClick={() => setCustomerOpen(true)} className="min-w-0 flex-1 text-left">
-                <span className="block text-sm font-semibold leading-tight truncate">{cart.customerName}</span>
-                <span className="block text-[11px] text-muted leading-tight truncate">
-                  {cart.customerPhone ? (
-                    <span className="inline-flex items-center gap-1"><Phone size={10} />{cart.customerPhone}</span>
-                  ) : cart.customerId ? L("สมาชิก", "Member", "会员") : L("แตะเพื่อเปลี่ยน / ค้นหา", "Tap to change / search", "点按更改/搜索")}
-                </span>
-              </button>
-              <button onClick={() => cart.clearCustomer()} className="p-1.5 rounded-lg text-muted hover:text-danger shrink-0" aria-label={L("ล้างลูกค้า", "Clear customer", "清除客户")}>
-                <X size={14} />
-              </button>
-            </div>
-          ) : (
-            <button
-              data-guide="pos-customer"
-              onClick={() => setCustomerOpen(true)}
-              className="flex items-center gap-2 w-full h-10 px-3 rounded-xl border border-dashed border-line text-muted hover:text-ink hover:border-ink/30 transition-colors text-xs"
-            >
-              <UserPlus size={15} className="shrink-0" />
-              <span className="flex-1 text-left">{L("เลือก / สร้างลูกค้า", "Select / create customer", "选择/创建客户")}</span>
-              <ChevronRight size={15} />
-            </button>
-          )}
+          </div>
 
           {/* แต้ม/เครดิต + ใช้แต้มเป็นส่วนลด */}
           {cart.customerId && (cart.customerPoints > 0 || cart.customerCredit > 0) && (
@@ -1305,7 +1374,7 @@ export default function SellPage() {
             <div data-guide="pos-promo" className="space-y-1.5">
               {/* แนะนำโปรที่คุ้มสุดของบิลนี้ — กดครั้งเดียวใช้ได้เลย */}
               {bestPromo ? (
-                <div className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/8 px-2.5 py-2">
+                <div className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/[0.08] px-2.5 py-2">
                   <Sparkles size={14} className="text-ok shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold text-ink truncate">{L("แนะนำ", "Suggested", "推荐")}: {bestPromo.p.name}</p>
@@ -1314,33 +1383,35 @@ export default function SellPage() {
                   <button onClick={() => void applyPromo(bestPromo.p)} disabled={couponChecking} className="h-7 px-2.5 rounded-lg bg-ok text-white text-[11px] font-semibold shrink-0 disabled:opacity-50">{L("ใช้เลย", "Apply", "使用")}</button>
                 </div>
               ) : nearPromo ? (
-                <p className="rounded-xl bg-warn/8 border border-warn/25 px-2.5 py-1.5 text-[11px] text-ink">
+                <p className="rounded-xl bg-warn/[0.08] border border-warn/25 px-2.5 py-1.5 text-[11px] text-ink">
                   <Sparkles size={12} className="inline -mt-0.5 text-warn" /> {L(`ซื้อเพิ่มอีก ${formatTHB(nearPromo.p.min_spend - nearPromo.gross, false)} ได้โปร "${nearPromo.p.name}"`, `Add ${formatTHB(nearPromo.p.min_spend - nearPromo.gross, false)} more for "${nearPromo.p.name}"`, `再买 ${formatTHB(nearPromo.p.min_spend - nearPromo.gross, false)} 可享 ${nearPromo.p.name}`)}
                 </p>
               ) : null}
               {/* เลือกแคมเปญส่วนลดเป็นการ์ด (พนักงานกดเลือกได้เลย) */}
+              <div className="flex gap-2">
               {promos.length ? (
-                <button onClick={() => setPromoOpen(true)} className="w-full h-9 rounded-xl border border-brand/30 bg-brand/5 text-brand text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-brand/10 transition-colors">
-                  <Gift size={14} /> {L("เลือกแคมเปญส่วนลด", "Choose promotion", "选择优惠")} <span className="text-[10px] font-normal opacity-70">({promos.filter(promoRelevant).length})</span>
+                <button onClick={() => setPromoOpen(true)} className="shrink-0 h-9 px-2.5 rounded-xl bg-brand/10 text-brand text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-brand/20 transition-colors">
+                  <Gift size={14} /> {L("เลือกโปร", "Promotions", "选择优惠")}{promos.filter(promoRelevant).length ? <span className="min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-brand text-brandInk text-[10.5px] tnum">{promos.filter(promoRelevant).length}</span> : null}
                 </button>
               ) : null}
-              <div data-guide="pos-coupon" className="flex gap-1.5">
-                <div className="relative flex-1">
-                  <Ticket size={13} className="absolute left-2.5 top-2.5 text-muted" />
+              <div data-guide="pos-coupon" className="flex-1 min-w-0 flex gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <Ticket size={13} className="absolute left-2.5 top-[11px] text-muted" />
                   <input
                     value={couponInput}
                     onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponMsg(null); }}
                     onKeyDown={(e) => { if (e.key === "Enter") void applyCoupon(); }}
-                    placeholder={L("หรือพิมพ์รหัสคูปอง", "Or type coupon code", "或输入优惠券码")}
-                    className="w-full h-8 pl-7 pr-2 rounded-lg bg-surface2/60 border border-line outline-none text-xs font-mono uppercase focus:border-brand/40"
+                    placeholder={L("รหัสคูปอง", "Coupon code", "优惠券码")}
+                    className="w-full h-9 pl-7 pr-2 rounded-xl bg-surface2/60 border border-line outline-none text-xs font-mono uppercase focus:border-brand/40"
                   />
                 </div>
                 <button
                   onClick={() => void applyCoupon()} disabled={!couponInput.trim() || couponChecking}
-                  className="h-8 px-3 rounded-lg bg-surface2 text-xs font-semibold text-ink hover:bg-surface2/70 disabled:opacity-40"
+                  className="h-9 px-3 rounded-xl bg-surface2 text-xs font-semibold text-ink hover:bg-line disabled:opacity-40"
                 >
                   {couponChecking ? "…" : L("ใช้", "Apply", "使用")}
                 </button>
+              </div>
               </div>
               {couponMsg && <p className="text-[11px] text-danger px-1">{couponMsg}</p>}
             </div>
@@ -1348,12 +1419,15 @@ export default function SellPage() {
         </div>
 
         {giftLoadError?<div role="alert" className="rounded-xl border border-danger/20 bg-danger/5 p-3 text-sm text-danger">{giftLoadError}<Button variant="soft" className="ml-2" onClick={()=>setGiftReload(v=>v+1)}>{L("ตรวจสิทธิ์ของแถมอีกครั้ง", "Re-check gift eligibility", "重新检查赠品资格")}</Button></div>:null}
+        {/* ของแถมไม่พอ: บรรทัดเดียว กดดูรายละเอียด — ไม่ดันสินค้าในตะกร้าหายจากจอ */}
         {giftWarns.length > 0 && (
-          <div className="mx-4 mt-2 px-3 py-2 rounded-lg bg-danger/8 border border-danger/30 text-[11px] text-danger space-y-0.5">
-            {giftWarns.map((w, i) => (
-              <div key={i} className="flex items-center gap-1.5"><AlertTriangle size={11} className="shrink-0" />{w}</div>
-            ))}
-          </div>
+          <details className="mx-4 mt-2 shrink-0 rounded-xl bg-danger/10 text-danger text-[12px] group">
+            <summary className="h-9 px-3 flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden font-medium">
+              <AlertTriangle size={13} className="shrink-0" /><span className="flex-1">{L(`ของแถมไม่พอ ${giftWarns.length} รายการ`, `${giftWarns.length} gift(s) short on stock`, `${giftWarns.length} 个赠品库存不足`)}</span>
+              <ChevronRight size={14} className="shrink-0 opacity-70 transition-transform group-open:rotate-90" />
+            </summary>
+            <ul className="px-3 pb-2.5 space-y-1 max-h-40 overflow-y-auto text-[11.5px] leading-snug">{giftWarns.map((w, n) => <li key={n}>{w}</li>)}</ul>
+          </details>
         )}
 
         {exchangeCtx && exchangeCtx.branchId === branchId ? (
@@ -1365,7 +1439,7 @@ export default function SellPage() {
               className="text-[11px] text-muted hover:text-danger underline">{L("ไม่ใช้เครดิตนี้ในบิลนี้", "Don't apply to this bill", "本单不使用")}</button>
           </div>
         ) : null}
-        <div data-guide="pos-cart" className="flex-1 overflow-y-auto">
+        <div data-guide="pos-cart">
           {cart.lines.length ? (
             <ul className="divide-y divide-line">
               {cart.lines.map((l) => {
@@ -1382,8 +1456,8 @@ export default function SellPage() {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium leading-snug line-clamp-2">
                           <span translate="no">{l.name}</span>
-                          {isFilm && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand/12 text-brand align-middle">{L("งานติดฟิล์ม", "Film job", "贴膜")}</span>}
-                          {l.pending_sku && <span data-guide="pos-pending-badge" className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-warn/15 text-warn align-middle">{L("ยังไม่มี SKU ในระบบ", "No SKU in system yet", "系统中尚无 SKU")}</span>}
+                          {isFilm && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand/[0.12] text-brand align-middle">{L("งานติดฟิล์ม", "Film job", "贴膜")}</span>}
+                          {l.pending_sku && <span data-guide="pos-pending-badge" className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-warn/[0.15] text-warn align-middle">{L("ยังไม่มี SKU ในระบบ", "No SKU in system yet", "系统中尚无 SKU")}</span>}
                           {l.is_gift && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-ink text-surface align-middle inline-flex items-center gap-0.5"><Gift size={9} />{l.gift_source === "campaign" ? L("ของแถมแคมเปญ", "Campaign gift", "活动赠品") : L("ของแถม", "Gift", "赠品")}</span>}
                         </p>
                         <p className="text-[10px] font-mono text-muted mt-0.5" translate="no">{l.pending_sku ? [l.pending_sku.brand_name, l.pending_sku.barcode, l.pending_sku.serials?.length ? `SN ${l.pending_sku.serials.join(", ")}` : null].filter(Boolean).join(" · ") || L("รอหลังบ้านผูก SKU", "Awaiting SKU mapping", "等待绑定 SKU") : l.sku}</p>
@@ -1404,7 +1478,7 @@ export default function SellPage() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 mt-2">
+                    <div className="flex items-center flex-wrap gap-1.5 mt-2">
                       {isCampaignGift || isFilm ? (
                         <div className="h-8 px-3 flex items-center rounded-lg border border-line bg-surface2/50 text-sm font-medium tnum">×{l.qty}{isFilm ? <span className="ml-1 text-[11px] text-muted">{l.film_job?.unit === "ft" ? L("ฟุต", "ft", "英尺") : L("ตร.ฟุต", "sq ft", "平方英尺")}</span> : null}</div>
                       ) : (
@@ -1418,7 +1492,7 @@ export default function SellPage() {
                           }} className="w-8 h-8 grid place-items-center text-muted hover:text-ink">
                             <Minus size={13} />
                           </button>
-                          <span className="w-9 text-center text-sm font-medium tnum">{l.qty}</span>
+                          <span className="w-7 text-center text-sm font-medium tnum">{l.qty}</span>
                           <button onClick={() => cart.setQty(l.lineId, l.qty + 1)} className="w-8 h-8 grid place-items-center text-muted hover:text-ink">
                             <Plus size={13} />
                           </button>
@@ -1431,11 +1505,11 @@ export default function SellPage() {
                           data-guide="pos-line-gift"
                           onClick={() => cart.toggleGift(l.lineId)}
                           title={l.is_gift ? L("ยกเลิกของแถม", "Remove gift", "取消赠品") : L("ทำเป็นของแถม (฿0)", "Make gift (฿0)", "设为赠品(฿0)")}
-                          className={`h-8 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 ${
+                          className={`h-8 px-2 shrink-0 whitespace-nowrap rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 ${
                             l.is_gift ? "border-ink bg-ink text-surface" : "border-line text-muted hover:text-ink"
                           }`}
                         >
-                          <Gift size={12} />
+                          <Gift size={12} /><span className="hidden lg:inline">{L("แถม", "Gift", "赠")}</span>
                         </button>
                       )}
 
@@ -1443,15 +1517,15 @@ export default function SellPage() {
                         <button
                           data-guide="pos-line-discount"
                           onClick={() => setLineDiscountId(l.lineId)}
-                          className={`relative h-8 px-2 rounded-lg border text-[11px] font-medium ${
-                            l.discount_percent || l.discount_amount || l.campaign ? "border-danger/40 text-danger bg-danger/8" : linePromos(l).length ? "border-brand/50 text-brand bg-brand/5" : "border-line text-muted"
+                          className={`relative h-8 px-2 shrink-0 whitespace-nowrap rounded-lg border text-[11px] font-medium ${
+                            l.discount_percent || l.discount_amount || l.campaign ? "border-danger/40 text-danger bg-danger/[0.08]" : linePromos(l).length ? "border-brand/50 text-brand bg-brand/5" : "border-line text-muted"
                           }`}
                           disabled={discLimit <= 0 && !needsApproval(employee, "pos.discount") && !linePromos(l).length && !l.campaign}
                           title={linePromos(l).length && !l.campaign ? L("มีส่วนลดที่ตั้งไว้", "Preset discount available", "有预设折扣") : undefined}
                         >
                           {linePromos(l).length && !l.campaign ? <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-brand ring-2 ring-surface" /> : null}
                           <Percent size={12} className="inline -mt-0.5" />{" "}
-                          {l.discount_percent ? `${l.discount_percent}%` : l.discount_amount ? formatTHB(l.discount_amount, false) : ""}
+                          {l.discount_percent ? `${l.discount_percent}%` : l.discount_amount ? formatTHB(l.discount_amount, false) : L("ลด", "Disc.", "折")}
                         </button>
                       )}
 
@@ -1459,15 +1533,15 @@ export default function SellPage() {
                         <button
                           data-guide="pos-line-serial"
                           onClick={() => setSerialLineId(l.lineId)}
-                          className={`h-8 px-2 rounded-lg border text-[11px] font-medium ${
-                            serialMissing ? "border-warn/50 text-warn bg-warn/8" : "border-ok/40 text-ok bg-ok/8"
+                          className={`h-8 px-2 shrink-0 whitespace-nowrap rounded-lg border text-[11px] font-medium ${
+                            serialMissing ? "border-warn/50 text-warn bg-warn/[0.08]" : "border-ok/40 text-ok bg-ok/[0.08]"
                           }`}
                         >
-                          <Barcode size={12} className="inline -mt-0.5" /> {l.serials.length}/{l.qty}
+                          <Barcode size={12} className="inline -mt-0.5" /> SN {l.serials.length}/{l.qty}
                         </button>
                       ) : null}
 
-                      <span className="ml-auto text-sm font-semibold tnum">{formatTHB(total, false)}</span>
+                      <span className="ml-auto text-[15px] font-bold tnum">{formatTHB(total, false)}</span>
                     </div>
 
                     {l.serials.length ? (
@@ -1476,7 +1550,7 @@ export default function SellPage() {
                     {/* โปรรายสินค้า — ใช้แล้ว (ถอดได้) / มีโปรให้ใช้ (กดใช้ได้เลย) */}
                     {!l.is_gift && !isFilm ? (() => {
                       if (l.campaign) return (
-                        <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-ok/8 border border-ok/25 px-2 py-1 text-[10.5px] text-ok">
+                        <div className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-ok/[0.08] border border-ok/25 px-2 py-1 text-[10.5px] text-ok">
                           <CheckCircle2 size={12} className="shrink-0" />
                           <span className="truncate flex-1 font-medium">{L("โปร", "Promo", "优惠")}: {l.campaign.name} · −{formatTHB(lineCampaignDiscount(l), false)}</span>
                           {lineManualDiscount(l) > 0 ? <span className="shrink-0 text-warn font-semibold">{L("ลด 2 ชั้น", "2 discounts", "双重折扣")}</span> : null}
@@ -1496,11 +1570,13 @@ export default function SellPage() {
               })}
             </ul>
           ) : (
-            <EmptyState icon={<Inbox size={26} />} title={t.pos.emptyCart} body={t.pos.scanOrSearch} />
+            <CartStart holds={holds} onResume={(h) => void resumeHold(h)} onFocusSearch={() => { setMobileCart(false); setTimeout(() => searchRef.current?.focus(), 0); }} />
           )}
         </div>
 
-        <div data-guide="pos-totals" className="border-t border-line px-4 py-3 space-y-1.5">
+        </div>
+
+        <div data-guide="pos-totals" className="shrink-0 border-t border-line px-4 pt-2.5 pb-3 space-y-1.5 max-h-[60%] overflow-y-auto">
           <div className="flex justify-between text-xs">
             <span className="text-muted">{t.pos.subtotal}</span>
             <span className="tnum">{formatTHB(totals.subtotal)}</span>
@@ -1547,44 +1623,36 @@ export default function SellPage() {
               <span className="tnum text-danger">-{formatTHB(totals.redeemAmount)}</span>
             </div>
           )}
-          <div className="flex justify-between text-xs">
-            <span className="text-muted">{t.pos.vat}</span>
-            <span className="tnum text-muted">{formatTHB(totals.vatAmount)}</span>
-          </div>
-          <div className="flex items-baseline justify-between pt-1.5 border-t border-line">
-            <span className="text-sm font-medium">{t.pos.grandTotal}</span>
-            <span className="text-2xl font-semibold tnum">{formatTHB(totals.grandTotal)}</span>
+          <div className="flex items-end justify-between pt-1.5 border-t border-line">
+            <span>
+              <span className="block text-sm font-semibold">{t.pos.grandTotal}</span>
+              <span className="block text-[11px] text-muted tnum">{t.pos.vat} {formatTHB(totals.vatAmount)}</span>
+            </span>
+            <span className="text-[28px] leading-none font-bold tnum">{formatTHB(totals.grandTotal)}</span>
           </div>
 
-          <div data-guide="pos-cart-actions" className="grid grid-cols-3 gap-2 pt-1">
-            <Button variant="ghost" onClick={() => cart.clear()} disabled={!cart.lines.length}>
-              <Trash2 size={15} />
-            </Button>
-            <Button variant="ghost" onClick={() => void doHold()} disabled={!cart.lines.length}>
-              <PauseCircle size={15} />
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={!can(employee, "pos.open_drawer")}
-              onClick={() => void openCashDrawer(session.printer)}
-            >
-              <Inbox size={15} />
-            </Button>
+          <div data-guide="pos-later-options" className="space-y-1.5 pt-0.5">
+            <div role="radiogroup" aria-label={L("วิธีส่งมอบ", "Handover", "交付方式")} className="flex rounded-xl bg-surface2 p-0.5">
+              {([
+                { v: "now", Icon: ShoppingCart, label: L("รับของเลย", "Take now", "立即取货") },
+                { v: "later", Icon: Truck, label: isLiveMode() ? L("มารับทีหลัง", "Pick up later", "稍后取货") : L("จองของ", "Reserve", "预留") },
+                ...(isLiveMode() ? [{ v: "deferred" as const, Icon: FileClock, label: L("ขายก่อน", "Sell now", "先售") }] : []),
+              ] as const).map(({ v, Icon, label }) => (
+                <button key={v} type="button" role="radio" aria-checked={handover === v} data-guide={v === "deferred" ? "pos-deferred-toggle" : undefined} onClick={() => setHandover(v)}
+                  className={`flex-1 h-9 rounded-[10px] text-[12px] font-medium inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${handover === v ? (v === "deferred" ? "bg-warn/[0.15] text-warn font-semibold" : "bg-surface text-ink shadow-sm") : "text-muted hover:text-ink"}`}>
+                  <Icon size={13} />{label}
+                </button>
+              ))}
+            </div>
+            {handover === "deferred" ? <p className="text-[11.5px] text-warn">{L("ขายก่อน · เติม SN / ข้อมูล แล้วปิดบิลภายหลัง", "Sell now · add SN / details and close the bill later", "先售 · 稍后补充 SN/资料再结单")}</p> : null}
+            {handover === "later" || resvOrders.length ? (
+              <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                {handover === "later" && isLiveMode() ? <label className="flex items-center gap-1.5 text-muted">{L("วันนัดรับ (ไม่บังคับ)", "Pickup date (optional)", "取货日期（选填）")}<input type="date" value={pickupDue} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setPickupDue(e.target.value)} className="h-8 px-1.5 rounded-lg border border-line bg-surface text-[12px] text-ink" /></label> : <span />}
+                {resvOrders.length ? <button onClick={() => setResvOpen(true)} className="text-muted hover:text-brand inline-flex items-center gap-1">{L("ออเดอร์จอง", "Reserved", "预留单")}<span className="min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-brand/[0.15] text-brand text-[10.5px] font-bold">{resvOrders.length}</span></button> : null}
+              </div>
+            ) : null}
           </div>
-          {isLiveMode()?<label data-guide="pos-deferred-toggle" className={`flex gap-2 text-xs p-3 rounded-xl border ${deferredMode?'border-warn/40 bg-warn/10 text-ink':'border-line text-muted'}`}><input type="checkbox" checked={deferredMode} onChange={e=>{setDeferredMode(e.target.checked);if(e.target.checked)setReserveMode(false)}}/>{L("ขายก่อน · รอเติม SN / ข้อมูล แล้วปิดบิลภายหลัง", "Sell now · add SN / details and close the bill later", "先售 · 稍后补充 SN/资料再结单")}</label>:null}
-          <div data-guide="pos-later-options" className="flex items-center justify-between gap-2 px-0.5">
-            <label className="flex items-center gap-2 cursor-pointer text-xs select-none">
-              {isLiveMode() ? (<>
-                <input type="checkbox" checked={pickupLater} disabled={deferredMode} onChange={(e) => setPickupLater(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />
-                <span className={pickupLater ? "text-brand font-medium" : "text-muted"}>{L("ลูกค้ามารับของภายหลัง", "Customer picks up later", "顾客稍后取货")}</span>
-                {pickupLater ? <input type="date" value={pickupDue} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setPickupDue(e.target.value)} onClick={(e) => e.stopPropagation()} className="h-7 px-1.5 rounded-md border border-line bg-surface text-[11px]" title={L("วันนัดรับ (ไม่บังคับ)", "Pickup date (optional)", "取货日期")} /> : null}
-              </>) : (<>
-              <input type="checkbox" checked={reserveMode} onChange={(e) => setReserveMode(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />
-              <span className={reserveMode ? "text-brand font-medium" : "text-muted"}>{L("ส่งทีหลัง (จองของ)", "Deliver later (reserve)", "延后交付")}</span>
-              </>)}
-            </label>
-            <button onClick={() => setResvOpen(true)} className="text-xs text-muted hover:text-brand inline-flex items-center gap-1">{L("ออเดอร์จอง", "Reserved", "预留单")}{resvOrders.length ? <span className="min-w-[16px] h-4 px-1 grid place-items-center rounded-full bg-brand/15 text-brand text-[10px] font-bold">{resvOrders.length}</span> : null}</button>
-          </div>
+          <CheckoutTodos items={todos.slice(0, 3)} />
           <Button
             data-guide="pos-pay-button"
             variant="ok"
@@ -1593,9 +1661,9 @@ export default function SellPage() {
             loading={checkoutPreparing}
             onClick={() => void beginCheckout()}
           >
-            {deferredMode?L("ขายก่อน / บันทึกรอปิดบิล", "Sell now / save pending bill", "先售 / 保存待结单"):reserveMode ? L("รับเงิน + จองของ", "Pay + reserve", "收款+预留") : t.pos.pay} · {formatTHB(totals.grandTotal)}
+            {!cart.lines.length ? L("เพิ่มสินค้าก่อนรับเงิน", "Add items to take payment", "请先添加商品") : <>{deferredMode?L("ขายก่อน / บันทึกรอปิดบิล", "Sell now / save pending bill", "先售 / 保存待结单"):reserveMode ? L("รับเงิน + จองของ", "Pay + reserve", "收款+预留") : t.pos.pay} · {formatTHB(totals.grandTotal)}</>}
           </Button>
-          <p className="text-[10px] text-muted text-center">{reserveMode ? L("โหมดจอง: จองสต๊อกไว้ ส่งมอบทีหลัง (ไม่ตัด On Hand จนส่งมอบ)", "Reserve mode: stock held, deliver later", "预留模式") : L("F2 = ชำระเงิน · F4 = พักบิล · / = ค้นหา", "F2 = Pay · F4 = Hold · / = Search", "F2 = 收款 · F4 = 挂单 · / = 搜索")}</p>
+          <p className={`text-[11px] text-muted text-center ${reserveMode ? "" : "hidden lg:block"}`}>{reserveMode ? L("โหมดจอง: จองสต๊อกไว้ ส่งมอบทีหลัง (ไม่ตัด On Hand จนส่งมอบ)", "Reserve mode: stock held, deliver later", "预留模式") : L("F2 = ชำระเงิน · F4 = พักบิล · / = ค้นหา", "F2 = Pay · F4 = Hold · / = Search", "F2 = 收款 · F4 = 挂单 · / = 搜索")}</p>
         </div>
       </aside>
 
@@ -1637,7 +1705,7 @@ export default function SellPage() {
             <>
               <p className="text-[11px] text-muted">{L("ส่วนลดที่ตั้งไว้ในหลังบ้านสำหรับสินค้านี้ — ระบบคิดยอดให้เอง", "Discounts set up in back office for this item", "后台为此商品设置的折扣")}</p>
               {activeLine.campaign ? (
-                <div className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/8 px-3 py-2.5">
+                <div className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/[0.08] px-3 py-2.5">
                   <CheckCircle2 size={16} className="text-ok shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold truncate">{activeLine.campaign.name}</p>

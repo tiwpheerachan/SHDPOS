@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { create } from "zustand";
 import { nanoid } from "nanoid";
 import { Toast, type ToastTone } from "./ui";
@@ -29,8 +30,10 @@ export const useToast = create<ToastState>((set, get) => ({
 
 export function ToastHost() {
   const { items, remove } = useToast();
+  // หน้าขาย: มุมขวาล่างเป็นปุ่มชำระเงิน → แจ้งเตือนย้ายไปฝั่งสินค้า (มือถือ = ด้านบน)
+  const selling = usePathname() === "/pos/sell";
   return (
-    <div className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 items-end no-print">
+    <div className={`fixed z-[60] flex flex-col gap-2 no-print ${selling ? "top-16 inset-x-3 items-center md:top-auto md:inset-x-auto md:bottom-4 md:left-4 md:items-start" : "bottom-4 right-4 items-end"}`}>
       {items.map((t) => (
         <Toast key={t.id} tone={t.tone} title={t.title} body={t.body} onClose={() => remove(t.id)} />
       ))}

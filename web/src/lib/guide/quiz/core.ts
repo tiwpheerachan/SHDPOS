@@ -460,11 +460,11 @@ export const BANK: QuizBank = {
       [
         ["พักบิลไว้จนกว่าลูกค้ามา", "Hold the bill until they come", "挂单直到客户来"],
         ["ยังไม่รับเงิน ให้มาจ่ายวันรับของ", "Don't take payment yet", "先不收款，取货时再付"],
-        ["ติ๊ก \"ลูกค้ามารับของภายหลัง\" ก่อนกดชำระเงิน", "Tick \"customer picks up later\" before paying", "付款前勾选「客户稍后取货」"],
+        ["เลือก \"มารับทีหลัง\" ก่อนกดชำระเงิน", "Choose \"Pick up later\" before paying", "付款前选择「稍后取货」"],
         ["ขายตามปกติแล้วเก็บของไว้หลังร้านเฉย ๆ", "Sell normally and just keep the item in the back", "照常销售，把货放后面就行"],
       ],
       2,
-      ["ติ๊ก \"ลูกค้ามารับของภายหลัง\" ก่อนชำระ บิลปิดตามปกติ ของจะไปอยู่เมนู \"รอรับของ\" จนกว่าลูกค้ามารับ", "Tick \"picks up later\" before paying; the bill closes normally and the item waits in \"Pending pickup\".", "付款前勾选「稍后取货」，账单正常关闭，商品进入「待取货」直到客户来取。"],
+      ["เลือก \"มารับทีหลัง\" ก่อนชำระ บิลปิดตามปกติ ของจะไปอยู่เมนู \"รอรับของ\" จนกว่าลูกค้ามารับ", "Choose \"Pick up later\" before paying; the bill closes normally and the item waits in \"Pending pickup\".", "付款前选择「稍后取货」，账单正常关闭，商品进入「待取货」直到客户来取。"],
     ),
     Q(
       ["ปุ่มลัดใดถูกต้อง", "Which shortcut is correct?", "以下哪个快捷键正确？"],
