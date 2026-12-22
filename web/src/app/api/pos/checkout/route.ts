@@ -1,3 +1,4 @@
+import { hasPerm } from "@/lib/sso/guard";
 import { enrichEdcPayments } from "@/lib/server/edc";
 import { legacyUuid } from "@/lib/server/legacy-ids";
 import { kickSaleOutbox } from "@/lib/server/ow-sales";
@@ -101,6 +102,9 @@ export async function POST(req: NextRequest) {
       const priced = await withEffectivePrices(sb, body.branch_id, data ?? []).catch(() => { throw new PosError("อ่านราคาขายไม่สำเร็จ", 503); });
       const gifts=draft.items.filter((i:any)=>i.is_gift);
       if(gifts.some((i:any)=>i.gift_source!=="campaign"))throw new PosError("ของแถมที่เพิ่มเองต้องผ่านการอนุมัติส่วนกลางก่อน",409);
+      // เอาของแถมออก/ลดจำนวน (0176): ต้องมีสิทธิ์ · DB ตรวจว่า ให้ + ไม่รับ = สิทธิ์เต็ม แล้วบันทึกกับบิล
+      if(gifts.some((i:any)=>i.declined_qty!=null&&(!Number.isSafeInteger(i.declined_qty)||i.declined_qty<0)))throw new PosError("จำนวนของแถมไม่ถูกต้อง");
+      if(gifts.some((i:any)=>i.declined_qty>0)&&!hasPerm(ctx.profile.email,ctx.authz,"pos.gift_decline"))throw new PosError("ไม่มีสิทธิ์เอาของแถมออกจากบิล — ให้หัวหน้าเปิดสิทธิ์ “เอาของแถมแคมเปญออก”",403);
       const manual=draft.manual_discount_total ?? ((!draft.coupon_code&&!draft.redeem_points)?draft.discount_total:NaN);
       if(typeof manual!=="number"||!Number.isFinite(manual)||manual<0)throw new PosError("กรุณาโหลดหน้าใหม่เพื่อตรวจส่วนลดกับเซิร์ฟเวอร์");
       if(body.action!=="preview"&&(typeof draft.grand_total!=="number"||!Number.isFinite(draft.grand_total)||draft.grand_total<=0))throw new PosError("ยอดรับชำระไม่ถูกต้อง");

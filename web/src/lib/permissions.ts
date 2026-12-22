@@ -7,7 +7,7 @@ import type { Employee, EmployeeRole, PermissionEffect } from "./types";
 
 export const PERMISSION_KEYS = [
   "pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pickup.handover",
-  "pos.open_drawer", "pos.quotation",
+  "pos.open_drawer", "pos.quotation", "pos.gift_decline",
   "return.create", "return.approve", "return.view", "return.policy_manage", "return.paperwork",
   "inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.count_plan", "inventory.count_ai", "inventory.adjust_approve", "inventory.hold",
   "transfer.request", "transfer.request_sn", "pos.sn_fix", "transfer.approve", "transfer.receive",
@@ -63,6 +63,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "product.view": { effect: "allow" },
     "deferred_sale.manage": { effect: "allow" },
     "pos.sell": { effect: "allow" },
+    "pos.gift_decline": { effect: "allow" },
     "pickup.handover": { effect: "allow" },
     "pos.discount": { effect: "allow", limit: 5 },
     "pos.void": { effect: "approval" },
@@ -95,6 +96,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "deferred_sale.manage": { effect: "allow" },
     "approval.view": { effect: "allow" },
     "pos.sell": { effect: "allow" },
+    "pos.gift_decline": { effect: "allow" },
     "pickup.handover": { effect: "allow" },
     "pos.discount": { effect: "allow", limit: 10 },
     "pos.price_override": { effect: "approval" },
@@ -148,6 +150,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "loyalty.manage": { effect: "allow" },
     "display.manage": { effect: "allow" },
     "pos.sell": { effect: "allow" },
+    "pos.gift_decline": { effect: "allow" },
     "pickup.handover": { effect: "allow" },
     "pos.discount": { effect: "allow", limit: 20 },
     "pos.price_override": { effect: "allow" },

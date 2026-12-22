@@ -114,6 +114,7 @@ export async function buildOrderTrace(o: Row, showCost: boolean): Promise<TraceD
     ...(snap.coupon ? [{ label: `คูปอง ${snap.coupon.code}`, value: `−${baht(snap.coupon.discount)} · ${camp(snap.coupon.campaign_id)}` }] : []),
     ...(Number(snap.redeem_points) > 0 ? [{ label: "ใช้แต้มแลกส่วนลด", value: `${Number(snap.redeem_points).toLocaleString()} แต้ม` }] : []),
     ...((snap.gifts ?? []) as Row[]).length ? [{ label: "ของแถม", value: `${(snap.gifts as Row[]).length} รายการ` }] : [],
+    ...((snap.gifts_declined ?? []) as Row[]).length ? [{ label: "ของแถมที่ไม่ได้ให้", value: ([["out", "ของไม่พอ"], ["declined", "ลูกค้าไม่รับ"]] as const).map(([k, th]) => { const n = (snap.gifts_declined as Row[]).filter((g) => g.reason === k).reduce((t, g) => t + Number(g.qty), 0); return n ? `${th} ${n} ชิ้น` : ""; }).filter(Boolean).join(" · ") }] : [],
     { label: "ส่วนลดรวม", value: `−${baht(o.discount_total)}` },
     { label: "ยอดสุทธิ", value: baht(o.grand_total), tone: "ok" },
     { label: "VAT (รวมในราคา)", value: baht(o.vat_amount) },

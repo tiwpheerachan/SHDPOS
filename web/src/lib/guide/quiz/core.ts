@@ -1284,15 +1284,15 @@ export const BANK: QuizBank = {
       ["ของที่ส่งมอบต้องเป็นเครื่องเดียวกับ SN ในบิล การสลับ SN ทำให้ประกัน การคืน และสต๊อก SN ผิดทั้งระบบ", "The unit handed over must match the bill's SN; swapping SNs breaks warranty, returns and SN stock everywhere.", "交付的机器必须与单据 SN 一致；调换 SN 会破坏保修、退货和全系统 SN 库存。"],
     ),
     Q(
-      ["ลูกค้าบอกไม่ต้องการของแถมจากแคมเปญที่ระบบใส่ให้ แต่กดลบบรรทัดไม่ได้ เพราะอะไร และควรทำอย่างไร", "The customer doesn't want the campaign gift the system added, and you can't delete it. Why, and what do you do?", "顾客不要系统加入的活动赠品，但无法删除。为什么？怎么办？"],
+      ["ลูกค้าบอกไม่ต้องการของแถมจากแคมเปญที่ระบบใส่ให้ ควรทำอย่างไร", "The customer doesn't want the campaign gift the system added. What do you do?", "顾客不要系统加入的活动赠品，怎么办？"],
       [
         ["เครื่องค้าง ให้รีสตาร์ท", "The device froze; restart", "设备卡住，重启"],
         ["ใส่ส่วนลดเท่าราคาของแถมแทน", "Add a discount equal to the gift's value", "改为打与赠品等值的折扣"],
-        ["ของแถมแคมเปญคิดจากสิทธิ์ ลบเองไม่ได้ — แจ้งหัวหน้าตัดสินใจ", "Campaign gifts follow eligibility and can't be deleted — ask a supervisor to decide", "活动赠品按资格计算不能自行删除 — 请主管决定"],
+        ["กด − ในกรอบของแถมเพื่อเอาออก ระบบบันทึกกับบิลว่าลูกค้าไม่รับ", "Tap − in the gift box to remove it; the bill records it as declined", "在赠品框点 − 移除，单据会记录顾客不要"],
         ["เปลี่ยนเป็นของแถมกดเองแล้วลบ", "Convert it to a manual gift and delete it", "改成手动赠品再删除"],
       ],
       2,
-      ["บรรทัด \"ของแถมแคมเปญ\" ไม่มีปุ่มลบและแก้จำนวนไม่ได้ เพราะระบบคิดจากเงื่อนไขแคมเปญ", "\"Campaign gift\" lines have no delete button or qty control because the campaign rules drive them.", "“活动赠品”行没有删除按钮，也不能改数量，因为由活动规则决定。"],
+      ["ลดหรือเอาออกได้ และกด + หรือ \"ใส่กลับ\" ได้ถ้าลูกค้าเปลี่ยนใจ แต่ให้เกินสิทธิ์แคมเปญไม่ได้", "You can reduce or remove gifts, and restore them with + or \"Add back\" if the customer changes their mind, but never above the entitlement.", "可减少或移除赠品，顾客改主意时点 + 或“放回”，但不能超过活动资格。"],
     ),
     Q(
       ["เหนือตะกร้ามีกล่องแดงพร้อมปุ่ม \"ตรวจสิทธิ์ของแถมอีกครั้ง\" และกดชำระไม่ผ่าน ควรทำอย่างไร", "A red box with \"Re-check gift eligibility\" sits above the cart and Pay won't go through. What do you do?", "购物车上方出现红框和“重新检查赠品资格”按钮，收款无法通过。怎么办？"],

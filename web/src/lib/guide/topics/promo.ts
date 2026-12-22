@@ -230,7 +230,7 @@ export const PROMO: GuideTopic[] = [
       {
         target: "promo-gift-skip",
         title: ["② ถ้าของแถมหมดทุกตัว", "② If every gift runs out", "② 若赠品全部缺货"],
-        body: ["ติ๊ก = ขายสินค้าหลักต่อได้โดยไม่มีของแถม (หน้าร้านเห็นคำเตือน เซิร์ฟเวอร์ตรวจซ้ำ)\nไม่ติ๊ก = ระบบใส่ตัวแรกไว้ แต่ชำระเงินไม่ผ่าน ต้องให้ผู้ดูแลเพิ่มของแถมสำรองหรือเติมของ", "Ticked = the main item can still be sold without a gift (the till shows a warning; the server re-checks).\nUnticked = the first gift stays in the cart but payment fails until an admin adds a backup or restocks.", "勾选 = 无赠品也可继续销售主商品（门店有提示，服务器复核）。\n不勾选 = 购物车保留首选赠品但无法付款，需管理员添加备选或补货。"],
+        body: ["ติ๊ก = ขายสินค้าหลักต่อได้โดยไม่มีของแถม (หน้าร้านเห็นคำเตือน เซิร์ฟเวอร์ตรวจซ้ำ)\nไม่ติ๊ก = ระบบใส่ตัวแรกไว้ แต่ชำระเงินไม่ผ่านจนกว่าพนักงานจะกดเอาของแถมที่หมดออกเอง (บันทึกกับบิล) หรือผู้ดูแลเพิ่มของแถมสำรอง/เติมของ", "Ticked = the main item can still be sold without a gift (the till shows a warning; the server re-checks).\nUnticked = the first gift stays in the cart but payment fails until staff remove the out-of-stock gift themselves (recorded on the bill), or an admin adds a backup or restocks.", "勾选 = 无赠品也可继续销售主商品（门店有提示，服务器复核）。\n不勾选 = 购物车保留首选赠品但无法付款，需店员手动移除缺货赠品（单据留记录），或由管理员添加备选/补货。"],
         tip: ["โปรที่ประกาศว่า \"แถมแน่นอน\" ไม่ควรติ๊ก (กันลูกค้าไม่ได้ของ) · โปรเสริมยอดทั่วไปควรติ๊ก กันเสียยอดขายหลัก", "Promos advertised as \"gift guaranteed\" should stay unticked (no customer leaves without it) · ordinary sales boosters should be ticked so the main sale isn't lost.", "宣传「必送赠品」的促销不应勾选（避免顾客拿不到）· 一般促销应勾选，避免丢失主商品销售。"],
       },
       {

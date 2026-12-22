@@ -34,6 +34,11 @@ export async function testPromotedCheckout(db,ids){
  const giftBase={...base,client_uuid:giftSale,customer_id:null};
  await rejects(sql,[giftSale,ids.actor,ids.branch,giftBase,null,0,[{...gift,qty:2}],107,false],'campaign_gift_mismatch');
  await rejects(sql,[giftSale,ids.actor,ids.branch,giftBase,null,0,[{...gift,gift_source:'manual'}],107,false],'campaign_gift_mismatch');
+ // 0176: declining must be explicit, and given + declined must equal the entitlement
+ await rejects(sql,[giftSale,ids.actor,ids.branch,giftBase,null,0,[{...gift,qty:0}],null,true],'campaign_gift_mismatch');
+ await rejects(sql,[giftSale,ids.actor,ids.branch,giftBase,null,0,[{...gift,qty:2,declined_qty:-1}],null,true],'campaign_gift_mismatch');
+ const declined=(await db.query(sql,[giftSale,ids.actor,ids.branch,giftBase,null,0,[{...gift,qty:0,declined_qty:1}],null,true])).rows[0].result.quote;
+ assert(declined.items.length===1&&declined.promo_snapshot.gifts_declined[0].qty===1&&declined.promo_snapshot.gifts_declined[0].reason==='declined','Declined gift not recorded');
  await db.query(sql,[giftSale,ids.actor,ids.branch,giftBase,null,0,[gift],107,false]);
  const giftPayment={method:'credit_card',amount:107,reference_no:'GIFT-UAT'};
  await db.query('select pos_record_checkout_payment($1,$2,$3)',[giftSale,ids.actor,giftPayment]);

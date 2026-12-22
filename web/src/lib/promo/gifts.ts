@@ -9,7 +9,7 @@ import type { GiftCampaign } from "../data/repo";
 import { tr } from "@/lib/i18n/tr";
 
 export interface GiftOption { product: Product; qty: number; available: number; ok: boolean; blocked: boolean }
-export interface GiftSlot { key: string; campaignId: string; campaignName: string; options: GiftOption[]; chosen: string | null; skipped: boolean }
+export interface GiftSlot { key: string; campaignId: string; campaignName: string; options: GiftOption[]; chosen: string | null; skipped: boolean; /** สิทธิ์เต็ม · จำนวนที่ให้จริง (พนักงานลด/เอาออกได้) */ entitled: number; taken: number }
 export interface GiftResult {
   gifts: CartLine[];
   warnings: string[];
@@ -23,6 +23,8 @@ export function computeCampaignGifts(
   productBySku: (sku: string) => Product | undefined,
   stockQty: (productId: string) => number,
   choice: Record<string, string> = {},
+  /** ช่อง → จำนวนที่ลูกค้ารับจริง (0 = ไม่รับ) · ไม่ระบุ = เต็มสิทธิ์ */
+  take: Record<string, number> = {},
 ): GiftResult {
   const gifts: CartLine[] = [];
   const warnings: string[] = [];
@@ -70,20 +72,23 @@ export function computeCampaignGifts(
         const qty = sets * (g.gift_qty || 1);
         const local = p.is_stocked ? stockQty(p.id) : Infinity;
         const available = g.sellable != null ? Math.min(Number(g.sellable), local) : local;
-        const ok = !!p.is_active && !g.blocked && available >= qty;
+        const need = Math.min(qty, Math.max(0, take[key] ?? qty));
+        const ok = !!p.is_active && !g.blocked && available >= Math.max(1, need);
         options.push({ product: p, qty, available, ok, blocked: !!g.blocked });
       }
       if (!options.length) continue;
       const picked = options.find((o) => o.product.id === choice[key] && o.ok) ?? options.find((o) => o.ok) ?? null;
-      const allOut = !picked;
+      const none = take[key] === 0; // พนักงานเอาของแถมช่องนี้ออกแล้ว
+      const allOut = !picked && !none;
       const skip = allOut && !!c.gift_allow_skip;
       const use = picked ?? (skip ? null : options[0]);
+      const taken = use ? Math.min(use.qty, Math.max(0, take[key] ?? use.qty)) : 0;
       if (allOut) warnings.push(skip
         ? tr(`ของแถม (${c.name}) หมดทุกตัว — ขายต่อได้โดยไม่มีของแถม`, `All gift options for ${c.name} are out — sale continues without a gift`, `${c.name} 赠品已全部缺货 — 可无赠品继续销售`)
         : tr(`ของแถม ${options[0].product.name_th} ขายไม่ได้/คงเหลือไม่พอ (${c.name}) — ให้ผู้ดูแลเพิ่มของแถมสำรองในแคมเปญ`, `Gift ${options[0].product.name_th} unavailable (${c.name}) — ask an admin to add an alternative gift`, `赠品 ${options[0].product.name_th} 不可用（${c.name}）`));
       else if (choice[key] && picked && picked.product.id !== choice[key]) warnings.push(tr(`ของแถมที่เลือกไว้หมด — เปลี่ยนเป็น ${picked.product.name_th} ให้แล้ว (${c.name})`, `Chosen gift is out — switched to ${picked.product.name_th} (${c.name})`, `所选赠品缺货 — 已改为 ${picked.product.name_th}`));
-      slots.push({ key, campaignId: c.id, campaignName: c.name, options, chosen: use?.product.id ?? null, skipped: skip });
-      if (!use) continue;
+      slots.push({ key, campaignId: c.id, campaignName: c.name, options, chosen: use?.product.id ?? null, skipped: skip, entitled: use?.qty ?? 0, taken });
+      if (!use || taken <= 0) continue;
       const p = use.product;
       gifts.push({
         lineId: `gift:${key}`,
@@ -91,7 +96,8 @@ export function computeCampaignGifts(
         sku: p.sku,
         name: p.name_th,
         kind: "goods",
-        qty: use.qty,
+        qty: taken,
+        gift_declined: use.qty - taken || undefined,
         unit_price: 0,
         list_price: p.price,
         discount_amount: 0,
@@ -114,7 +120,7 @@ export function computeCampaignGifts(
 export function giftSig(lines: CartLine[]): string {
   return lines
     .filter((l) => l.gift_source === "campaign")
-    .map((l) => `${l.gift_campaign_id}:${l.sku}:${l.qty}`)
+    .map((l) => `${l.gift_campaign_id}:${l.sku}:${l.qty}:${l.gift_declined ?? 0}`)
     .sort()
     .join("|");
 }

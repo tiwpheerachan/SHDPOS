@@ -145,6 +145,10 @@ export default function SellPage() {
   const [giftWarns, setGiftWarns] = useState<string[]>([]);
   // ของแถมแบบเลือก 1 จากกลุ่ม: ตัวที่พนักงานกดเปลี่ยน (ช่อง → สินค้า) + ช่องทั้งหมดไว้แสดงตัวเลือก
   const [giftChoice, setGiftChoice] = useState<Record<string, string>>({}), [giftSlots, setGiftSlots] = useState<GiftSlot[]>([]);
+  // จำนวนของแถมที่ให้จริงต่อช่อง (0 = ไม่รับ) — ไม่ระบุ = เต็มสิทธิ์ · ตะกร้าว่าง = เริ่มใหม่
+  const [giftTake, setGiftTake] = useState<Record<string, number>>({});
+  const hasSaleLines = cart.lines.some((l) => l.gift_source !== "campaign");
+  useEffect(() => { if (!hasSaleLines) { setGiftTake({}); setGiftChoice({}); } }, [hasSaleLines]);
 
   const employee = session.employee;
   const branchId = session.branchId;
@@ -296,12 +300,13 @@ export default function SellPage() {
       (sku) => productBySku.get(sku),
       (pid) => availableQty(stock.get(pid)),
       giftChoice,
+      giftTake,
     );
     setGiftSlots(slots);
     if (giftSig(gifts) !== giftSig(cart.lines)) cart.setCampaignGifts(gifts);
     setGiftWarns((prev) => (prev.join("|") === warnings.join("|") ? prev : warnings));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cart.lines, giftCampaigns, productBySku, stock,deferredMode,giftChoice,hasPendingSku]);
+  }, [cart.lines, giftCampaigns, productBySku, stock,deferredMode,giftChoice,giftTake,hasPendingSku]);
 
   useEffect(()=>{
     const refresh=()=>void listProducts().then(setProducts);
@@ -564,6 +569,12 @@ export default function SellPage() {
     return () => { alive = false; };
   }, [lastOrder?.client_uuid, lastOrder?.customer_id]);
 
+  /** ของแถมที่เอาออกทั้งช่อง: ไม่มีบรรทัดในตะกร้า จึงต้องแจ้งเซิร์ฟเวอร์ว่า "ไม่รับ" (ไม่งั้นถือว่าสิทธิ์หาย) */
+  const declinedGiftItems = () => giftSlots.filter((x) => x.chosen && !x.skipped && x.taken === 0 && x.entitled > 0).map((x) => {
+    const o = x.options.find((v) => v.product.id === x.chosen)!;
+    return { product_id: o.product.id, sku: o.product.sku, name: o.product.name_th, kind: "goods", qty: 0, declined_qty: x.entitled, unit_price: 0, list_price: o.product.price, discount_amount: 0, discount_percent: 0, unit_cost: 0, serials: [], is_gift: true, gift_source: "campaign", gift_campaign_id: x.campaignId };
+  });
+
   async function beginCheckout(skipPromoCheck = false) {
     // มีสินค้าที่ยังไม่มี SKU ในระบบ → ปิดการขายแบบ "ขายก่อน · รอปิดบิล" (รับเงิน+พิมพ์ใบรับเงินได้ · หลังบ้านผูก SKU แล้วปิดบิลจริง)
     if(hasPendingSku){
@@ -612,7 +623,7 @@ export default function SellPage() {
         salesperson_id:cart.defaultSalespersonId ?? employee.id, customer_id:cart.customerId,
         customer_name:cart.customerName,customer_phone:cart.customerPhone,channel:session.channel,
         // โปรรายสินค้า: ส่งแค่รหัส — เซิร์ฟเวอร์คิดยอดเอง (discount_amount ที่ส่ง = ส่วนลดที่พนักงานกดเองเท่านั้น)
-        items:cart.lines.map(l=>({...l,discount_amount:l.discount_amount>0?l.discount_amount:0,line_campaign_code:l.campaign?.code??null,film:!!l.film_job_id})),
+        items:cart.lines.map(l=>({...l,discount_amount:l.discount_amount>0?l.discount_amount:0,line_campaign_code:l.campaign?.code??null,film:!!l.film_job_id,...(l.gift_declined?{declined_qty:l.gift_declined}:{})})).concat(declinedGiftItems() as never[]),
         film_job:cart.lines.find(l=>l.film_job)?.film_job??null,
         subtotal:totals.subtotal,discount_total:round2(totals.discountTotal+totals.campaignLineTotal+totals.redeemAmount+totals.couponAmount),
         grand_total:totals.grandTotal,manual_discount_total:totals.discountTotal,reserve:reserveMode,redeem_points:cart.redeemPoints,coupon_code:cart.couponCode,
@@ -807,7 +818,7 @@ export default function SellPage() {
       const r = isLiveMode() ? await checkoutRequest("preview",uuidv4(),branchId!,{draft:{
         branch_id:branchId,channel:session.channel,customer_id:cart.customerId,
         // ส่งโปรรายสินค้าไปด้วย — คูปองทั้งบิลต้องคิดจากยอดหลังโปรรายสินค้า (เหมือนตอนชำระจริง)
-        items:cart.lines.map(l=>({...l,discount_amount:l.discount_amount>0?l.discount_amount:0,line_campaign_code:l.campaign?.code??null,film:!!l.film_job_id})),
+        items:cart.lines.map(l=>({...l,discount_amount:l.discount_amount>0?l.discount_amount:0,line_campaign_code:l.campaign?.code??null,film:!!l.film_job_id,...(l.gift_declined?{declined_qty:l.gift_declined}:{})})).concat(declinedGiftItems() as never[]),
         film_job:cart.lines.find(l=>l.film_job)?.film_job??null,
         subtotal:totals.subtotal,manual_discount_total:totals.discountTotal,discount_total:totals.discountTotal,
         grand_total:totals.grandTotal,coupon_code:code,redeem_points:cart.redeemPoints,
@@ -1130,24 +1141,33 @@ export default function SellPage() {
   }
   // ของแถมจากแคมเปญ → รวมเป็นกลุ่มเดียวในตะกร้า · ตัวที่ของไม่พอ เซิร์ฟเวอร์จะไม่ให้รับเงิน จึงบอกไว้ก่อน
   const optText = (o: GiftSlot["options"][number]) => `${o.product.name_th}${o.blocked ? ` · ${L("ระงับขาย", "blocked", "停售")}` : !o.ok ? ` · ${L("หมด", "out", "缺货")}` : Number.isFinite(o.available) ? ` · ${L("เหลือ", "left", "剩")} ${o.available}` : ""}`;
-  const giftRows: GiftRow[] = cart.lines.filter((l) => l.gift_source === "campaign").map((l) => {
-    const slot = giftSlots.find((x) => x.key === l.gift_slot), chosen = slot?.options.find((o) => o.product.id === l.product_id);
+  const canDecline = !!employee && can(employee, "pos.gift_decline");
+  // จำนวนที่ให้ได้จริงของช่อง (ตามของที่เหลือ) — ใช้กับปุ่ม "เอาของแถมที่ไม่พอออก"
+  const giftFit = (x: GiftSlot) => { const o = x.options.find((v) => v.product.id === x.chosen); return !o || o.blocked || !o.product.is_active ? 0 : Math.max(0, Math.min(x.entitled, Math.floor(o.available))); };
+  const setTake = (x: GiftSlot, n: number) => setGiftTake((t) => { const c = { ...t }; if (n >= x.entitled) delete c[x.key]; else c[x.key] = Math.max(0, n); return c; });
+  const giftRows: GiftRow[] = !cart.lines.length ? [] : giftSlots.filter((x) => x.chosen && !x.skipped).map((x) => {
+    const l = cart.lines.find((v) => v.gift_slot === x.key), o = x.options.find((v) => v.product.id === x.chosen)!;
     return {
-      lineId: l.lineId, sku: l.sku, image: l.image_url, name: l.name, qty: l.qty, campaign: slot?.campaignName, short: !!chosen && !chosen.ok,
-      serial: l.track_serial ? { have: l.serials.length, onOpen: () => setSerialLineId(l.lineId) } : undefined,
-      choice: slot && slot.options.length > 1 ? { value: slot.chosen ?? "", options: slot.options.map((o) => ({ id: o.product.id, label: optText(o), disabled: !o.ok })), onChange: (id) => setGiftChoice((c) => ({ ...c, [slot.key]: id })) } : undefined,
+      lineId: `gift:${x.key}`, sku: o.product.sku, image: o.product.image_url, name: o.product.name_th, qty: x.taken, entitled: x.entitled, campaign: x.campaignName, short: x.taken > 0 && !o.ok,
+      onQty: canDecline ? (n) => setTake(x, n) : undefined,
+      serial: l?.track_serial ? { have: l.serials.length, onOpen: () => setSerialLineId(l.lineId) } : undefined,
+      choice: x.options.length > 1 ? { value: x.chosen ?? "", options: x.options.map((v) => ({ id: v.product.id, label: optText(v), disabled: !v.ok })), onChange: (id) => setGiftChoice((c) => ({ ...c, [x.key]: id })) } : undefined,
     };
   });
   const shortGifts = giftRows.filter((r) => r.short);
+  const dropShortGifts = () => { for (const x of giftSlots) if (shortGifts.some((r) => r.lineId === `gift:${x.key}`)) setTake(x, giftFit(x)); };
   const otherGiftWarns = giftWarns.filter((w) => !shortGifts.some((r) => w.includes(r.name) && !!r.campaign && w.includes(r.campaign)));
-  if (normalSale && shortGifts.length) todos.push({ key: "gift", tone: "danger", text: L(`ของแถมไม่พอ ${shortGifts.length} รายการ — ยังรับเงินไม่ได้ แจ้งผู้ดูแลแคมเปญ`, `${shortGifts.length} gift(s) out of stock — can't take payment, tell the campaign admin`, `${shortGifts.length} 项赠品不足 — 暂无法收款，请联系活动管理员`), onClick: () => setGiftsOpen(true) });
+  if (normalSale && shortGifts.length) todos.push({ key: "gift", tone: "danger",
+    text: canDecline ? L(`ของแถมไม่พอ ${shortGifts.length} รายการ — แตะเพื่อเอาออกแล้วขายต่อ`, `${shortGifts.length} gift(s) out of stock — tap to remove them and continue`, `${shortGifts.length} 项赠品不足 — 点击移除后继续销售`)
+      : L(`ของแถมไม่พอ ${shortGifts.length} รายการ — ยังรับเงินไม่ได้ แจ้งหัวหน้า`, `${shortGifts.length} gift(s) out of stock — can't take payment, tell a supervisor`, `${shortGifts.length} 项赠品不足 — 暂无法收款，请联系主管`),
+    onClick: canDecline ? dropShortGifts : () => setGiftsOpen(true) });
   if (normalSale) for (const [id, n] of inCartQty) {
     const p = products.find((x) => x.id === id), have = availableQty(stock.get(id));
     if (p?.is_stocked && stock.has(id) && !filmRollIds.has(id) && n > have) todos.push({ key: `q${id}`, tone: "warn", text: L(`${p.name_th} เกินของที่มี — ใส่ ${n} เหลือ ${Math.max(0, have)}`, `${p.name_th}: ${n} in cart, ${Math.max(0, have)} left`, `${p.name_th}：已加 ${n}，仅剩 ${Math.max(0, have)}`) });
   }
   if (normalSale) { const u = cart.lines.find((l) => !l.campaign && !l.is_gift && linePromos(l).length); if (u) todos.push({ key: "promo", tone: "tip", text: L(`ยังไม่ได้ใช้ส่วนลดของ ${u.name}`, `Unused discount on ${u.name}`, `${u.name} 有未使用折扣`), onClick: () => setLineDiscountId(u.lineId) }); }
   const units = cart.lines.reduce((n, l) => n + (l.gift_source === "campaign" ? 0 : l.film_job_id ? 1 : l.qty), 0);
-  const askClear = () => setConfirmBox({ title: L("ล้างตะกร้า?", "Clear the cart?", "清空购物车？"), body: L(`นำสินค้าทั้ง ${cart.lines.length - giftRows.length} รายการออกจากบิลนี้ — ถ้าลูกค้าจะกลับมา ใช้ “พักบิล” แทน`, `Remove all ${cart.lines.length - giftRows.length} items from this bill. If the customer is coming back, use “Hold” instead.`, `移除本单全部 ${cart.lines.length - giftRows.length} 项。若顾客稍后回来，请改用“挂单”。`), yes: L("ล้างตะกร้า", "Clear cart", "清空"), onYes: () => cart.clear() });
+  const askClear = () => setConfirmBox({ title: L("ล้างตะกร้า?", "Clear the cart?", "清空购物车？"), body: L(`นำสินค้าทั้ง ${cart.lines.filter((l) => l.gift_source !== "campaign").length} รายการออกจากบิลนี้ — ถ้าลูกค้าจะกลับมา ใช้ “พักบิล” แทน`, `Remove all ${cart.lines.filter((l) => l.gift_source !== "campaign").length} items from this bill. If the customer is coming back, use “Hold” instead.`, `移除本单全部 ${cart.lines.filter((l) => l.gift_source !== "campaign").length} 项。若顾客稍后回来，请改用“挂单”。`), yes: L("ล้างตะกร้า", "Clear cart", "清空"), onYes: () => cart.clear() });
   // วิธีส่งมอบ (เลือกได้อย่างเดียว): รับของเลย / มารับทีหลัง / ขายก่อน
   const handover = deferredMode ? "deferred" : (isLiveMode() ? pickupLater : reserveMode) ? "later" : "now";
   const setHandover = (v: "now" | "later" | "deferred") => {
@@ -1574,7 +1594,7 @@ export default function SellPage() {
                 );
               })}
             </ul>
-            <GiftGroup rows={giftRows} open={giftsOpen || guideOn} onToggle={() => setGiftsOpen((v) => !v)} />
+            <GiftGroup rows={giftRows} onDropShort={canDecline ? dropShortGifts : undefined} open={giftsOpen || guideOn} onToggle={() => setGiftsOpen((v) => !v)} />
             </>
           ) : (
             <CartStart holds={holds} onResume={(h) => void resumeHold(h)} onFocusSearch={() => { setMobileCart(false); setTimeout(() => searchRef.current?.focus(), 0); }} />

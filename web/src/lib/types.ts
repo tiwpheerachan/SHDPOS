@@ -210,6 +210,8 @@ export interface CartLine {
   gift_of_sku?: string | null;
   /** ช่องของแถมในแคมเปญ (เลือก 1 จากกลุ่ม) — ใช้กดเปลี่ยนของแถม */
   gift_slot?: string | null;
+  /** ของแถมที่ไม่ได้ให้ (ของหมด/ลูกค้าไม่รับ) — qty + gift_declined = สิทธิ์เต็ม */
+  gift_declined?: number;
   /** โปรรายสินค้า (แคมเปญผูกสินค้า) — ยอดจริงเซิร์ฟเวอร์คิด (pos_apply_line_campaigns) ค่านี้ใช้แสดง/ประเมิน */
   campaign?: LineCampaign | null;
   /** ภาษีของสินค้า (ค่าเริ่มต้น รวม VAT 7%) — exclusive = ราคาก่อน VAT บวกเพิ่มตอนคิดเงิน */

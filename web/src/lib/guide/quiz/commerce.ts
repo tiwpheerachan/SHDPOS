@@ -1429,10 +1429,10 @@ const PRODUCT_PROMO_MORE: QuizBank = {
         ["ระบบข้ามของแถมให้เอง", "The gift is skipped automatically", "系统自动跳过赠品"],
         ["ลูกค้าได้ส่วนลดแทน", "The customer gets a discount instead", "顾客改得折扣"],
         ["ระบบเลือกสินค้าอื่นแถมแทน", "Another product is given instead", "系统改赠其他商品"],
-        ["ของแถมตัวแรกยังอยู่ในตะกร้าแต่ชำระไม่ผ่าน ต้องให้ผู้ดูแลเพิ่มของแถมสำรองหรือเติมของ", "The first gift stays in the cart but payment fails until an admin adds a backup or restocks", "首选赠品仍在购物车但无法付款，需管理员添加备选或补货"],
+        ["ของแถมตัวแรกยังอยู่ในตะกร้าแต่ชำระไม่ผ่าน จนกว่าพนักงานจะเอาของแถมที่หมดออก หรือมีการเติมของ/เพิ่มสำรอง", "The first gift stays in the cart but payment fails until staff remove the out-of-stock gift, or it is restocked / given a backup", "首选赠品仍在购物车但无法付款，直到店员移除缺货赠品，或补货/添加备选"],
       ],
       answer: 3,
-      explain: ["ไม่ติ๊ก = ไม่อนุญาตข้ามของแถม ระบบใส่ตัวแรกไว้และการชำระไม่ผ่าน ควรติ๊กไว้ หรือใส่สำรองที่ของเยอะ", "Unticked = no skipping; the first gift stays and payment fails. Tick it, or add a well-stocked backup.", "未勾选 = 不允许跳过；首选保留且无法付款。建议勾选或添加库存充足的备选。"],
+      explain: ["ไม่ติ๊ก = ไม่ข้ามของแถมให้เอง พนักงานต้องกดเอาออกทีละบิล ควรติ๊กไว้ หรือใส่สำรองที่ของเยอะ", "Unticked = never skipped automatically; staff must remove it on each bill. Tick it, or add a well-stocked backup.", "未勾选 = 不会自动跳过；店员须逐单移除。建议勾选或添加库存充足的备选。"],
     },
     {
       q: ["ตัวเลือก \"ได้ทุกชิ้น / ได้ 1 ชิ้น\" ไม่ปรากฏในขั้นแถมอะไร เพราะอะไร", "The \"Gets all / Gets one\" choice doesn't appear in the gift step. Why?", "赠品步骤中没有出现「全部赠送/赠送一件」选项，为什么？"],

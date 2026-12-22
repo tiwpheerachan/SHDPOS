@@ -235,7 +235,12 @@ export const useCart = create<CartState>((set, get) => ({
     })),
 
   setCampaignGifts: (giftLines) =>
-    set((s) => ({ lines: [...s.lines.filter((l) => l.gift_source !== "campaign"), ...giftLines] })),
+    set((s) => {
+      // ของแถมตัวเดิม → คง SN ที่สแกนไว้แล้ว (ลด/เพิ่มจำนวนไม่ต้องสแกนใหม่)
+      const old = new Map(s.lines.filter((l) => l.gift_source === "campaign").map((l) => [l.lineId, l]));
+      const keep = giftLines.map((g) => { const o = old.get(g.lineId); return o && o.product_id === g.product_id && o.serials.length ? { ...g, serials: o.serials.slice(0, g.qty) } : g; });
+      return { lines: [...s.lines.filter((l) => l.gift_source !== "campaign"), ...keep] };
+    }),
 
   setBillDiscount: (percent, amount) => set({ billDiscountPercent: percent, billDiscountAmount: amount }),
   // เปลี่ยนลูกค้า = ล้างทั้งแต้มที่เลือก และคูปอง (สิทธิ์ขึ้นกับลูกค้า/กลุ่ม ต้องตรวจใหม่)

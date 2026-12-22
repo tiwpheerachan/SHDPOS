@@ -19,6 +19,7 @@ const SCOPES: DataScope[] = ["own", "branch", "brand", "company"];
 const PERM_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   "pos.sell": { th: "ขายสินค้า", en: "Sell", zh: "销售" },
   "pickup.handover": { th: "ส่งมอบของที่ลูกค้ามารับ", en: "Hand over pickups", zh: "交付取货" },
+  "pos.gift_decline": { th: "เอาของแถมแคมเปญออก / ลดจำนวน (ของหมด · ลูกค้าไม่รับ)", en: "Remove / reduce campaign gifts (out of stock · declined)", zh: "移除/减少活动赠品（缺货·顾客不要）" },
   "pos.discount": { th: "ให้ส่วนลด", en: "Give discount", zh: "折扣" },
   "pos.price_override": { th: "แก้ราคา", en: "Override price", zh: "改价" },
   "pos.void": { th: "ยกเลิกบิล", en: "Void bill", zh: "作废单据" },

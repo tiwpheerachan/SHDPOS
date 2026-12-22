@@ -1995,7 +1995,12 @@ export async function fetchActiveGiftCampaigns(branchId: string, channel: string
       gift_per_qty: Number(c.gift_per_qty ?? 1),
       gift_cap: c.gift_cap == null ? null : Number(c.gift_cap),
       eligible_skus: (c.eligible_skus as string[]) ?? [],
-      gift_skus: ((c.gift_skus as { sku: string; gift_qty: number }[]) ?? []).map((g) => ({ sku: g.sku, gift_qty: Number(g.gift_qty ?? 1) })),
+      // ต้องส่งต่อ group/priority/sellable/blocked ด้วย — เซิร์ฟเวอร์จัดช่องตามกลุ่ม ถ้าหาย จำนวนช่องไม่ตรงแล้วชำระไม่ผ่าน
+      gift_skus: ((c.gift_skus as GiftCampaign["gift_skus"]) ?? []).map((g) => ({
+        sku: g.sku, gift_qty: Number(g.gift_qty ?? 1), product_id: g.product_id, group: g.group ?? null, priority: Number(g.priority ?? 0),
+        blocked: !!g.blocked, sellable: g.sellable == null ? undefined : Number(g.sellable),
+      })),
+      gift_allow_skip: !!c.gift_allow_skip,
     };
   }) };
 }

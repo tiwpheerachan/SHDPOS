@@ -7,7 +7,7 @@ export type FourState = "inherit" | PermissionEffect;
 
 export const PERM_GROUPS: { th: string; en: string; zh: string; keys: PermissionKey[] }[] = [
   { th: "เมนูหลังบ้าน", en: "Back-office menus", zh: "后台菜单", keys: ["admin.access", "dashboard.view", "work.view", "sales.view", "sales.trace", "product.view", "document.view", "approval.view"] },
-  { th: "ขายหน้าร้าน", en: "Store sales", zh: "门店销售", keys: ["pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pos.open_drawer", "pos.quotation", "deferred_sale.manage", "sale.pending_item", "pickup.handover"] },
+  { th: "ขายหน้าร้าน", en: "Store sales", zh: "门店销售", keys: ["pos.sell", "pos.discount", "pos.price_override", "pos.void", "pos.reprint", "pos.open_drawer", "pos.quotation", "pos.gift_decline", "deferred_sale.manage", "sale.pending_item", "pickup.handover"] },
   { th: "คืนสินค้า", en: "Returns", zh: "退货", keys: ["return.create", "return.approve", "return.view", "return.policy_manage", "return.paperwork"] },
   { th: "สต็อก", en: "Stock", zh: "库存", keys: ["inventory.view", "inventory.adjust", "inventory.count", "inventory.count_approve", "inventory.count_plan", "inventory.count_ai", "inventory.adjust_approve", "inventory.hold"] },
   { th: "โอนย้าย", en: "Transfers", zh: "调货", keys: ["transfer.request", "transfer.request_sn", "pos.sn_fix", "transfer.approve", "transfer.receive", "product.add_from_transfer"] },
@@ -22,6 +22,7 @@ export const PERM_GROUPS: { th: string; en: string; zh: string; keys: Permission
 
 // Record<PermissionKey,…> → ถ้าเพิ่มคีย์ใหม่ใน permissions.ts แต่ลืมใส่ป้ายตรงนี้ TypeScript จะ error ทันที
 export const PERM_LABEL: Record<PermissionKey, { th: string; en: string; zh: string }> = {
+  "pos.gift_decline": { th: "เอาของแถมแคมเปญออก / ลดจำนวน (ของหมด · ลูกค้าไม่รับ)", en: "Remove / reduce campaign gifts (out of stock · declined)", zh: "移除/减少活动赠品（缺货·顾客不要）" },
   "pos.discount": { th: "ให้ส่วนลด", en: "Give discount", zh: "折扣" },
   "finance.view": { th: "ดูการเงิน / รับชำระ", en: "View finance / payments", zh: "查看财务" },
   "finance.docs_export": { th: "ดาวน์โหลด/คัดลอกเอกสารแนบของบิล Lark (สลิปมีข้อมูลธนาคาร · ต้องดูการเงินได้ด้วย)", en: "Download/copy Lark bill attachments (contain bank details · needs finance view)", zh: "下载/复制 Lark 单据附件（含银行信息 · 需财务查看权限）" },
