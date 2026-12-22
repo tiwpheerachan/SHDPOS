@@ -590,6 +590,17 @@ const BASE: QuizBank = {
   // ───────────── สต๊อก ─────────────
   "stock-overview": [
     {
+      q: ["สินค้าขึ้นสถานะ \"ควรโอนช่วย\" ควรทำอะไร", "A product shows \"Transfer\". What should you do?", "商品显示「建议调拨」，应怎么做？"],
+      choices: [
+        ["สั่งซื้อจากซัพพลายเออร์ทันที", "Order from the supplier right away", "立即向供应商订货"],
+        ["กดขอโอนจากสาขาที่ระบบแนะนำ เพราะมีของเหลือพอ", "Request a transfer from the suggested branch, which has spare stock", "向系统建议的门店申请调拨，该店有余量"],
+        ["ปรับยอดสต๊อกให้เพิ่มขึ้น", "Adjust the stock figure upwards", "手动调高库存"],
+        ["ปิดขายสินค้านั้น", "Stop selling the product", "停售该商品"],
+      ],
+      answer: 1,
+      explain: ["บางสาขาขาดแต่สาขาอื่นมีเหลือเกินพอขาย 30 วัน โอนช่วยเร็วกว่าสั่งใหม่", "One branch is short while another holds more than 30 days of cover — moving stock beats reordering.", "部分门店缺货，而他店超过 30 天销量，调拨比订货更快。"],
+    },
+    {
       q: ["ตัวเลข \"พร้อมขาย\" คิดอย่างไร", "How is \"Sellable\" calculated?", "「可售」如何计算？"],
       choices: [
         ["เท่ากับคงเหลือทั้งหมด", "Equal to all on-hand stock", "等于全部结余"],

@@ -33,16 +33,28 @@ export const STOCK: GuideTopic[] = [
         tip: ["ตัวเลขดูแปลก? ดูก่อนว่ายังค้างตัวกรองสาขาเดียวไว้หรือไม่ — เป็นสาเหตุที่พบบ่อยที่สุด", "Numbers look odd? First check you haven't left a single-branch filter on — the most common cause.", "数字异常？先检查是否仍停留在单一门店筛选 — 这是最常见的原因。"],
       },
       {
+        target: "stock-kpis",
+        title: ["ตัวเลขสำคัญ", "Key figures", "关键数字"],
+        body: ["แถบสีแบ่งยอดคงเหลือเป็น พร้อมขาย · จอง · พักตรวจ · กันไว้ พร้อมยอดขาย ของระหว่างทาง และมูลค่าตามทุน (ถ้ามีสิทธิ์)\n\"พร้อมขาย\" คือของที่หน้าร้านขายได้จริง = คงเหลือ หักจอง พักตรวจ และที่กันไว้", "The bar splits on hand into available · reserved · quarantine · held, plus net sales, in transit and value at cost (if permitted).\n\"Available\" is what stores can really sell = on hand minus reserved, quarantined and held.", "色条将在库分为可售 · 预留 · 待检 · 锁定，并显示净销量、在途和成本价值（有权限时）。\n「可售」= 在库减去预留、待检和锁定，是门店真正能卖的数量。"],
+        tip: ["ลูกค้าถามว่ามีของไหม ให้ดู \"พร้อมขาย\" ไม่ใช่ \"คงเหลือ\" — ของที่จอง/พักตรวจ/กันไว้ขายไม่ได้", "When a customer asks if it's available, read \"Sellable\", not \"On hand\" — reserved/held/quarantined items can't be sold.", "客户问有没有货时看「可售」而不是「结存」— 预留/暂检/锁定的货不能卖。"],
+      },
+      {
+        target: "stock-status",
+        title: ["สินค้าแต่ละตัวอยู่สถานะไหน", "Which status is each product in?", "每个商品处于什么状态"],
+        body: ["ระบบแยกสินค้าให้เป็นกลุ่ม เช่น ต้องตรวจสอบ · หมด · ต้องสั่งเพิ่ม · ควรโอนช่วย · มีของแต่ยังไม่เปิดขาย · ค้างสต๊อก\nกดการ์ดเพื่อดูเฉพาะกลุ่มนั้น กดซ้ำเพื่อดูทั้งหมด", "Products are grouped for you: needs checking · out · reorder · transfer · in stock but not on sale · aged…\nClick a card to see only that group; click again for all.", "系统自动分组：需核查 · 缺货 · 需补货 · 建议调拨 · 有货未开售 · 滞销…\n点卡片只看该组，再点一次看全部。"],
+        tip: ["\"ควรโอนช่วย\" = สาขาอื่นมีเหลือ โอนได้เลย · \"ต้องสั่งเพิ่ม\" = ทุกสาขารวมกันก็ไม่พอ", "\"Transfer\" = another branch has spare · \"Reorder\" = all branches together can't cover it.", "「建议调拨」= 他店有余 ·「需补货」= 全部门店加起来也不够。"],
+      },
+      {
+        target: "stock-product-list",
+        title: ["สต๊อกรายสินค้า", "Stock by product", "商品库存列表"],
+        body: ["แต่ละแถวบอกคงเหลือ พร้อมขาย ยอดขาย พอขายอีกกี่วัน อายุของ และสิ่งที่ควรทำ\nกดแถวเพื่อกางดูรายสาขาและขอโอนได้ทันที · กดชื่อสินค้าเพื่อดูที่มาและ SN ทั้งหมด · สลับเป็นการ์ดหรือดาวน์โหลด Excel ได้", "Each row shows on hand, available, sales, days of cover, age and the next step.\nClick a row for branches and one-click transfer requests · click the name for its full trail and serials · switch to cards or download Excel.", "每行显示在库、可售、销量、可售天数、库龄和建议。\n点行展开门店并直接申请调拨 · 点名称查看完整追溯与 SN · 可切换卡片或下载 Excel。"],
+        tip: ["เรียง \"ด่วนก่อน\" ไว้เสมอ แล้วไล่จากบนลงล่าง — เรื่องที่ต้องลงมือจะอยู่บนสุด", "Keep \"most urgent\" sorting and work top-down — items needing action come first.", "保持「紧急优先」排序并从上往下处理 — 待办始终在最上方。"],
+      },
+      {
         target: "stock-integrity",
         title: ["สมุดตรงกับยอดคงเหลือไหม", "Does the ledger match?", "流水与库存是否一致"],
         body: ["แถบเขียว = ทุกการเปลี่ยนยอดถูกบันทึกครบและตรงกับยอดคงเหลือ\nแถบแดง = มีบางรายการไม่ตรง ควรตรวจ · ถ้ามีรายการ \"ไม่ระบุที่มา\" ให้หาสาเหตุด้วย", "Green = every change is recorded and matches on-hand.\nRed = some rows don't match — investigate · entries \"without a source\" should be explained too.", "绿色 = 所有变动均有记录且与库存一致。\n红色 = 部分不一致，需检查 · 「无来源」记录也应查明原因。"],
         tip: ["เจอแถบแดงหรือรายการไม่ระบุที่มา → ทำตามคู่มือ \"แก้ปัญหาสต๊อกไม่ตรง\"", "Red bar or entries without a source? Follow the \"Fix stock that doesn't match\" guide.", "出现红色或无来源记录 → 请按「库存不符排查」指南处理。"],
-      },
-      {
-        target: "stock-kpis",
-        title: ["ตัวเลขสำคัญ", "Key figures", "关键数字"],
-        body: ["คงเหลือ · พร้อมขาย · มูลค่าตามทุน (ถ้ามีสิทธิ์) · จอง · ระหว่างทาง · พักตรวจ · กันไว้ · หมด/ใกล้หมด\n\"พร้อมขาย\" คือของที่หน้าร้านขายได้จริง = คงเหลือ หักจอง พักตรวจ และที่กันไว้", "On hand · available · value at cost (if permitted) · reserved · in transit · quarantine · held · out/low.\n\"Available\" is what stores can really sell = on hand minus reserved, quarantined and held.", "在库 · 可售 · 成本价值（有权限时）· 预留 · 在途 · 待检 · 锁定 · 缺货/低库存。\n「可售」= 在库减去预留、待检和锁定，是门店真正能卖的数量。"],
-        tip: ["ลูกค้าถามว่ามีของไหม ให้ดู \"พร้อมขาย\" ไม่ใช่ \"คงเหลือ\" — ของที่จอง/พักตรวจ/กันไว้ขายไม่ได้", "When a customer asks if it's available, read \"Sellable\", not \"On hand\" — reserved/held/quarantined items can't be sold.", "客户问有没有货时看「可售」而不是「结存」— 预留/暂检/锁定的货不能卖。"],
       },
       {
         target: "stock-chart",

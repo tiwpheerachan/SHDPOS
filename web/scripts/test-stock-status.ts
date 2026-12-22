@@ -1,0 +1,26 @@
+// npx tsx scripts/test-stock-status.ts — กฎสถานะสต๊อกรายสินค้า
+import { evaluateProduct, type BranchIn } from "../src/lib/stock-status";
+const b = (id: string, x: Partial<BranchIn> = {}): BranchIn => { const on = x.on_hand ?? 0; return { branch_id: id, on_hand: on, otwo: 0, reserved: 0, reserved_order: 0, quarantine: 0, held: 0, reorder_point: 0, max_level: null, sold: 0, oldest_days: 5, serials: null, ledger: on, ...x }; };
+const A = { is_active: true, is_stocked: true }, I = { is_active: false, is_stocked: true };
+let bad = 0;
+const t = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(ok ? "PASS" : "FAIL", name, ok ? "" : `got ${JSON.stringify(got)} want ${JSON.stringify(want)}`); };
+const S = (p: typeof A, r: BranchIn[], d = 30) => evaluateProduct(p, r, d);
+t("พร้อมขาย 10-2-1-1=6", S(A, [b("a", { on_hand: 10, reserved: 2, quarantine: 1, held: 1 })]).available, 6);
+t("หมด", S(A, [b("a")]).status, "out");
+t("หมดแต่เลิกขาย = idle", S(I, [b("a")]).status, "idle");
+t("ใกล้หมด ไม่มีต้นทาง", S(A, [b("a", { on_hand: 3, sold: 30 })]).status, "low");
+{ const r = S(A, [b("a", { on_hand: 3, sold: 30 }), b("b", { on_hand: 100 })]); t("กระจายได้ = move", [r.status, r.branches[0].from, r.branches[0].from_qty], ["move", "b", 27]); }
+{ const r = S(A, [b("a", { reserved_order: 2 }), b("b", { on_hand: 594 })]); t("จองเกินของ", [r.status, r.short, r.branches[0].need_reason, r.branches[0].from_qty], ["move", 2, "oversold", 2]); }
+{ const r = S(A, [b("a", { sold: 30 }), b("c", { sold: 30 }), b("b", { on_hand: 40 })]); t("ไม่แจกของซ้ำ", [r.branches.reduce((s, x) => s + x.from_qty, 0), r.status], [40, "low"]); }
+t("จุดสั่งซื้อ", S(A, [b("a", { on_hand: 2, reorder_point: 5, max_level: 20 })]).need, 18);
+t("SN ไม่ตรง", S(A, [b("a", { on_hand: 5, serials: 4 })]).issues, ["serial"]);
+t("ติดลบ", S(A, [b("a", { on_hand: -1 })]).status, "check");
+t("สมุดไม่ตรง", S(A, [b("a", { on_hand: 5, ledger: 3 })]).status, "check");
+t("มีของแต่ยังไม่เปิดขาย", S(I, [b("a", { on_hand: 510 })]).status, "blocked");
+t("ค้าง", S(A, [b("a", { on_hand: 50, oldest_days: 120, sold: 2 })]).status, "aged");
+t("เกิน", S(A, [b("a", { on_hand: 200, sold: 30 })]).status, "over");
+t("ยังไม่มียอดขาย", S(A, [b("a", { on_hand: 20 })]).status, "nosale");
+t("ปกติ", S(A, [b("a", { on_hand: 30, sold: 30 })]).status, "ok");
+t("พักตรวจทั้งหมด = ไม่ใช่หมด", S(A, [b("a", { on_hand: 2, quarantine: 2 })]).status, "nosale");
+t("คืนมากกว่าขาย ไม่ติดลบ", S(A, [b("a", { on_hand: 5, sold: -2 })]).per_day, 0);
+process.exit(bad ? 1 : 0);

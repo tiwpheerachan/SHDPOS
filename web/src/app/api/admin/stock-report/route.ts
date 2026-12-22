@@ -1,6 +1,7 @@
 // =====================================================================
 // /api/admin/stock-report — รายงานสต๊อกจากเซิร์ฟเวอร์ (สมุดเข้า-ออกครบทุกทาง 0133/0134)
 //   ?kind=overview&branch=&days=30   → KPI + กราฟรายวัน (เข้า/ออกตามประเภท · ยอดคงเหลือสิ้นวัน) + ออกมากสุด + รายการล่าสุด + ความตรงของสมุด
+//   ?kind=products&branch=&days=30   → รายสินค้า: ยอดแยกส่วน · พอขายกี่วัน · สถานะ · คำแนะนำรายสาขา (lib/stock-status)
 //   ?kind=branches&days=30           → สรุปรายสาขา
 //   ?kind=ledger&branch&product&types&from&to&q&limit&offset → สมุดเข้า-ออก พร้อมยอดหลังรายการ
 //   สิทธิ์ inventory.view · เห็นเฉพาะสาขาตามขอบเขต · มูลค่า/ทุนเฉพาะผู้มี report.cost
@@ -12,6 +13,8 @@ import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { branchDetail, productDetail, serialJourney, serialRegister, snProducts, billDetail, stockAdvice, stockReport } from "@/lib/server/stock-trace";
+import { stockProducts } from "@/lib/server/stock-products";
+import { aclAny, aclFor } from "@/lib/sso/access";
 import { requireSameOrigin } from "@/lib/server/pos-context";
 import { withCompression } from "@/lib/server/with-compression";
 export const runtime = "nodejs";
@@ -59,6 +62,10 @@ async function getHandler(req: NextRequest) {
     }
 
     if (kind === "bill") { const no = (sp.get("no") ?? "").trim().slice(0, 60); if (!no) return reply({ error: "ระบุเลขบิล" }, 400); const r = await billDetail(sb, no, allowed, cost); return reply(r, "error" in r ? 404 : 200); }
+    if (kind === "products") { // รายสินค้า + สถานะ — กรองสิทธิ์รายแบรนด์×สาขาทุกแถว
+      const acl = await aclFor(profile.email, authz, "inventory.view"), costAcl = await aclFor(profile.email, authz, "report.cost");
+      return reply(await stockProducts(sb, scope, acl, aclAny(costAcl) ? costAcl : false, days));
+    }
     if (kind === "sn_products") return reply(await snProducts(sb, scope));
     if (kind === "serials") {
       const st = (sp.get("status") ?? "in_stock,reserved,defective").split(",").filter((x) => ["in_stock", "reserved", "defective", "sold", "transferred", "returned"].includes(x));
