@@ -17,8 +17,8 @@ import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 import { XTable, type XCol } from "@/components/admin/xtable";
 import { copyText } from "@/components/admin/xgrid";
 import type { StockProducts } from "@/lib/server/stock-products";
-import { coverBucket, STOCK_STATUS_ORDER, type StockStatus } from "@/lib/stock-status";
-import { refOf, SEG, segs, Spark, StatusBadge, StockBar, useBuckets, useStatusMeta, useStockText, type ProductFilter, type ProductRef, type Row } from "@/components/admin/stock-ui";
+import { STOCK_STATUS_ORDER, type StockStatus } from "@/lib/stock-status";
+import { matchProduct, matchStatus, refOf, SEG, segs, Spark, StatusBadge, StockBar, useStatusMeta, useStockText, type ProductFilter, type ProductRef, type Row } from "@/components/admin/stock-ui";
 
 const card = "rounded-2xl border border-line bg-surface";
 
@@ -34,19 +34,16 @@ export function StockAction({ r, X, onLedger }: { r: Row; X: ReturnType<typeof u
 
 export function StockProductList({ d, rows, branch, days, busy, f, setF, onOpen, onSerials, onLedger }: { d: StockProducts; rows: Row[]; branch: string; days: number; busy: boolean; f: ProductFilter; setF: (f: ProductFilter) => void; onOpen: (id: string, ids: string[]) => void; onSerials: (p: ProductRef) => void; onLedger: (p: ProductRef) => void }) {
   const { L } = useI18n();
-  const M = useStatusMeta(), B = useBuckets(), X = useStockText(d, days, branch);
+  const M = useStatusMeta(), X = useStockText(d, days, branch);
   const [limit, setLimit] = useState(40);
   const set = (p: Partial<ProductFilter>) => setF({ ...f, ...p });
   useEffect(() => setLimit(40), [f, branch]);
 
   // ค้นหา/แบรนด์/หมวด/ช่วง มีผลกับการ์ดสถานะด้วย · สถานะกรองเฉพาะรายการ
-  const base = useMemo(() => {
-    const w = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return rows.filter((r) => (!f.brand || r.brand === f.brand) && (!f.category || r.category === f.category) && (!f.cover || (r.status !== "idle" && coverBucket(r) === f.cover)) && (f.age < 0 || X.own(r).some((b) => (b.age?.[f.age] ?? 0) > 0)) && w.every((x) => `${r.sku} ${r.name} ${r.brand} ${r.category}`.toLowerCase().includes(x)));
-  }, [rows, f.q, f.brand, f.category, f.cover, f.age, X]);
+  const base = useMemo(() => rows.filter((r) => matchProduct(r, f, branch)), [rows, f, branch]);
   const stat = useMemo(() => { const m = {} as Record<StockStatus, { n: number; qty: number }>; for (const s of STOCK_STATUS_ORDER) m[s] = { n: 0, qty: 0 }; for (const r of base) { m[r.status].n++; m[r.status].qty += r.on_hand; } return m; }, [base]);
   const list = useMemo(() => {
-    const x = base.filter((r) => (f.status === "all" ? r.status !== "idle" : r.status === f.status)), last = Number.MAX_SAFE_INTEGER;
+    const x = base.filter((r) => matchStatus(r, f)), last = Number.MAX_SAFE_INTEGER;
     const by: Record<ProductFilter["sort"], (a: Row, b: Row) => number> = {
       urgent: (a, b) => STOCK_STATUS_ORDER.indexOf(a.status) - STOCK_STATUS_ORDER.indexOf(b.status) || b.need - a.need || b.on_hand - a.on_hand,
       on_hand: (a, b) => b.on_hand - a.on_hand, sold: (a, b) => b.sold - a.sold, cover: (a, b) => (a.cover ?? last) - (b.cover ?? last), age: (a, b) => (b.oldest_days ?? -1) - (a.oldest_days ?? -1), value: (a, b) => (b.value ?? 0) - (a.value ?? 0) };
@@ -80,7 +77,7 @@ export function StockProductList({ d, rows, branch, days, busy, f, setF, onOpen,
     ...(d.cost ? [{ key: "value", label: L("มูลค่า", "Value", "价值"), type: "number" as const, right: true, width: 100, text: (r: Row) => (r.value == null ? "" : String(r.value)), render: (r: Row) => (r.value == null ? <span title={L("ยังไม่มีต้นทุน", "No cost set", "无成本")}>{dash}</span> : formatTHB(r.value, false)) }] : []),
     { key: "where", label: branch ? L("มีที่สาขาอื่น", "At other branches", "他店库存") : L("อยู่ที่สาขา", "Branches", "所在门店"), width: 200, text: (r) => where(r).join(" · "), render: (r) => { const w = where(r); return <span className="text-[11.5px] text-muted">{w.length ? `${w.slice(0, 2).join(" · ")}${w.length > 2 ? ` +${w.length - 2}` : ""}` : "—"}</span>; } },
   ];
-  const sel = "h-9 px-2.5 rounded-xl border border-line bg-surface text-[12.5px] max-w-[190px]";
+  const sel = "h-9 px-2.5 rounded-xl border border-line bg-surface text-[12.5px] max-w-[190px]", on = " !border-brand/40 !bg-brand/5";
 
   return (
     <div className="space-y-4">
@@ -110,13 +107,10 @@ export function StockProductList({ d, rows, branch, days, busy, f, setF, onOpen,
       <section data-guide="stock-product-list" className={`${card} overflow-hidden`}>
         <div className="p-3 flex flex-wrap items-center gap-2 border-b border-line">
           <div className="relative flex-1 min-w-[200px] max-w-[340px]"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={f.q} onChange={(e) => set({ q: e.target.value })} placeholder={L("ค้นหาสินค้า SKU แบรนด์", "Search product, SKU, brand", "搜索商品、SKU、品牌")} className="h-9 w-full pl-8 pr-8 rounded-xl border border-line bg-surface text-[12.5px]" />{f.q ? <button onClick={() => set({ q: "" })} aria-label={L("ล้าง", "Clear", "清除")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted"><Close size={14} /></button> : null}</div>
-          <select value={f.brand} onChange={(e) => set({ brand: e.target.value })} className={sel} aria-label={L("แบรนด์", "Brand", "品牌")}><option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{opts("brand").map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}</select>
-          {opts("category").length > 1 ? <select value={f.category} onChange={(e) => set({ category: e.target.value })} className={sel} aria-label={L("หมวด", "Category", "类别")}><option value="">{L("ทุกหมวด", "All categories", "全部类别")}</option>{opts("category").map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}</select> : null}
+          <select value={f.brand} onChange={(e) => set({ brand: e.target.value })} className={sel + (f.brand ? on : "")} aria-label={L("แบรนด์", "Brand", "品牌")}><option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option>{opts("brand").map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}</select>
+          {opts("category").length > 1 ? <select value={f.category} onChange={(e) => set({ category: e.target.value })} className={sel + (f.category ? on : "")} aria-label={L("หมวด", "Category", "类别")}><option value="">{L("ทุกหมวด", "All categories", "全部类别")}</option>{opts("category").map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}</select> : null}
           <select value={f.sort} onChange={(e) => set({ sort: e.target.value as ProductFilter["sort"] })} className={sel} aria-label={L("เรียงตาม", "Sort", "排序")}>
             <option value="urgent">{L("เรียง: ด่วนก่อน", "Sort: most urgent", "排序：紧急优先")}</option><option value="on_hand">{L("เรียง: คงเหลือมากสุด", "Sort: on hand", "排序：库存最多")}</option><option value="sold">{L("เรียง: ขายดีสุด", "Sort: best selling", "排序：销量")}</option><option value="cover">{L("เรียง: ใกล้หมดก่อน", "Sort: least cover", "排序：可售天数")}</option><option value="age">{L("เรียง: อยู่นานสุด", "Sort: oldest", "排序：库龄")}</option>{d.cost ? <option value="value">{L("เรียง: มูลค่าสูงสุด", "Sort: value", "排序：价值")}</option> : null}</select>
-          {f.status !== "all" ? <button onClick={() => set({ status: "all" })} className="inline-flex items-center gap-1"><StatusBadge s={f.status} /><Close size={12} className="text-muted" /></button> : null}
-          {f.cover ? <button onClick={() => set({ cover: "" })} className="h-7 px-2 rounded-lg bg-surface2 text-[11.5px] inline-flex items-center gap-1">{L("พอขาย", "Cover", "可售")}: {B.cover[f.cover]}<Close size={12} className="text-muted" /></button> : null}
-          {f.age >= 0 ? <button onClick={() => set({ age: -1 })} className="h-7 px-2 rounded-lg bg-surface2 text-[11.5px] inline-flex items-center gap-1">{L("อายุ", "Age", "库龄")}: {B.age[f.age]}<Close size={12} className="text-muted" /></button> : null}
           <span className="ml-auto text-[12px] text-muted tnum inline-flex items-center gap-1.5">{busy ? <Loader2 size={13} className="animate-spin" /> : null}{L(`${formatInt(list.length)} รายการ`, `${formatInt(list.length)} items`, `${formatInt(list.length)} 项`)}</span>
           <div className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5">{([["table", List, L("ตาราง", "Table", "表格")], ["cards", LayoutGrid, L("การ์ด", "Cards", "卡片")]] as const).map(([v, I, t]) => <button key={v} onClick={() => set({ view: v })} title={t} aria-label={t} aria-pressed={f.view === v} className={`h-8 w-8 grid place-items-center rounded-[10px] ${f.view === v ? "bg-surface shadow-sm" : "text-muted"}`}><I size={14} /></button>)}</div>
           <button onClick={xls} disabled={!list.length} className="h-9 px-2.5 rounded-xl border border-line text-[12px] inline-flex items-center gap-1 disabled:opacity-40"><Download size={12} />Excel</button>

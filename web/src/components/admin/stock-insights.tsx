@@ -8,7 +8,7 @@
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ShieldCheck, ShieldAlert, Loader2, Download, Search, Package, Store, BookOpen, X, RefreshCw, Lightbulb, Calculator, ArrowLeft, LayoutDashboard, List, PanelRightOpen, Route } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Loader2, Download, Search, Package, Store, BookOpen, RefreshCw, Lightbulb, Calculator, ArrowLeft, LayoutDashboard, List, Route } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -19,7 +19,8 @@ import { StockProductDrawer } from "@/components/admin/stock-product-drawer";
 import { StockDashboard } from "@/components/admin/stock-dashboard";
 import { StockBranches } from "@/components/admin/stock-branches";
 import { FlowCharts } from "@/components/admin/stock-charts";
-import { PRODUCT_FILTER, useMoveTypes, type ProductFilter, type ProductRef, type Row } from "@/components/admin/stock-ui";
+import { StockFilterBar, type FilterChip } from "@/components/admin/stock-filter-bar";
+import { matchProduct, matchStatus, PRODUCT_FILTER, useBuckets, useMoveTypes, useStatusMeta, type ProductFilter, type ProductRef, type Row } from "@/components/admin/stock-ui";
 import type { StockProducts } from "@/lib/server/stock-products";
 import { focusBranch } from "@/lib/stock-status";
 import { StockAdvice } from "@/components/admin/stock-advice";
@@ -102,7 +103,6 @@ export function StockLedger({ branch, branchesById, initial, product, setProduct
       <div data-guide="stock-ledger-filters" className="flex flex-wrap items-center gap-2">
         <div className="relative w-64"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหา SKU / ชื่อ / เลขเอกสาร", "Search SKU / name / document", "搜索")} className={`${inp} w-full pl-8`} /></div>
         <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(0); }} className={inp} /><span className="text-muted">–</span><input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(0); }} className={inp} />
-        {product ? <span className="h-8 px-3 rounded-full bg-brand text-white text-[12px] inline-flex items-center gap-1.5"><Package size={12} /><span className="max-w-[260px] truncate">{product.label}</span><button onClick={() => setProduct(null)}><X size={12} /></button></span> : null}
         <span className="ml-auto inline-flex items-center gap-2 text-[12px] text-muted">{busy ? <Loader2 size={13} className="animate-spin" /> : null}{d ? L(`${formatInt(Number(d.total))} รายการ`, `${formatInt(Number(d.total))} entries`, `${formatInt(Number(d.total))} 条`) : ""}
           <button onClick={exportXls} disabled={!d?.rows.length} className="h-9 px-3 rounded-xl border border-line text-[12px] inline-flex items-center gap-1.5 disabled:opacity-40"><Download size={13} />Excel</button>
           <OpenInSheetButton size="sm" from={exportXls} disabled={!d?.rows.length} title={L("สมุดสต๊อก", "Stock ledger", "库存台账")} /></span>
@@ -152,9 +152,9 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
   const { L, locale } = useI18n();
   const [pf, setPf] = useState<ProductFilter>(PRODUCT_FILTER);
   const sp = useSearchParams();
-  const [branch, setBranch] = useState(sp.get("branch") ?? ""), [view, setView] = useState<"list" | "dash">(sp.get("view") === "dash" ? "dash" : "list"), [days, setDays] = useState(30), [tick, setTick] = useState(0);
+  const [branch, setBranch] = useState(""), [view, setView] = useState<"list" | "dash">("list"), [days, setDays] = useState(30), [tick, setTick] = useState(0);
   // สินค้าที่กำลังตามอยู่ — ติดไปทุกแท็บ (SN เปิดตัวนั้น · สมุด/คำแนะนำกรองเฉพาะตัวนั้น)
-  const [product, setProduct] = useState<ProductRef | null>(sp.get("product") ? { id: sp.get("product")!, label: "" } : null);
+  const [product, setProduct] = useState<ProductRef | null>(null), [ready, setReady] = useState(false);
   const [peek, setPeek] = useState<{ id: string; ids: string[] } | null>(null);
   const [ledgerInit, setLedgerInit] = useState<{ type?: string } | undefined>(undefined), [lkey, setLkey] = useState(0);
   const [trace, setTrace] = useState<TraceTarget | null>(null), [snq, setSnq] = useState("");
@@ -172,6 +172,7 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
         snap.current = { overview: ov, branches: { rows: ((b.rows ?? []) as Record<string, unknown>[]).filter((r) => !branch || r.id === branch).map((r) => ({ ...r, value: null })) } }; }).catch(() => {});
     return () => { alive = false; };
   }, [branch, days, tick]);
+  const M = useStatusMeta(), B = useBuckets();
   const byId = useMemo(() => new Map(branches.map((b) => [b.id, b.code])), [branches]);
   const tabBtn = (k: string, icon: React.ReactNode, t: string) => <button onClick={() => setTab(k)} className={`h-9 px-3.5 rounded-[10px] text-[12.5px] inline-flex items-center gap-1.5 ${tab === k ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{icon}{t}</button>;
   const top = () => window.scrollTo({ top: 0 });
@@ -186,11 +187,31 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
   const d = useMemo(() => (stock.d ? (stock.d.empty ? { ...stock.d, rows: [], branches: [], moves: [], dayList: [], days, cost: false } : stock.d) : null), [stock.d, days]) as StockProducts | null;
   const rows = useMemo(() => (!d ? [] : branch ? d.rows.flatMap((r): Row[] => { const x = focusBranch(r, branch, d.days); return x ? [{ ...x, value: x.unit_cost != null ? x.unit_cost * x.on_hand : null, no_cost: x.no_cost && x.on_hand > 0 }] : []; }) : d.rows), [d, branch]);
   const integ = useJson<Overview>(tab === "overview" && view === "dash" || inBranch && view === "dash" ? `/api/admin/stock-report?kind=overview&days=${days}${branch ? `&branch=${branch}` : ""}` : null, tick);
-  // เก็บมุมมองไว้ในลิงก์ · ลิงก์จากคู่มือ/แชร์ที่ระบุ view มาเปลี่ยนมุมมองให้
-  useEffect(() => { const v = sp.get("view"); if (v === "dash" || v === "list") setView(v); }, [sp]);
-  useEffect(() => { try { const u = new URL(window.location.href), put = (k: string, v: string) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k)); put("branch", branch); put("product", product?.id ?? ""); put("view", board ? view : ""); if (u.href !== window.location.href) window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } }, [branch, product, view, board]);
+  // สถานะหน้า ↔ ลิงก์: อ่านจาก URL ให้เสร็จก่อน (ready) แล้วค่อยเขียนกลับ · ใช้ชื่อ board เพราะ ?view= เป็นของระบบ "มุมมอง" (PageViews)
+  useEffect(() => {
+    const u = new URLSearchParams(window.location.search), p = u.get("product");
+    if (u.get("branch")) setBranch(u.get("branch")!); if (p) setProduct({ id: p, label: "" }); if (u.get("board") === "dash") setView("dash"); setReady(true);
+  }, []);
+  useEffect(() => { const v = sp.get("board"); if (v === "dash") setView("dash"); }, [sp]); // ลิงก์จากคู่มือ
+  useEffect(() => { if (!ready) return; const u = new URL(window.location.href), put = (k: string, v: string) => (v ? u.searchParams.set(k, v) : u.searchParams.delete(k)); put("branch", branch); put("product", product?.id ?? ""); put("board", board && view === "dash" ? "dash" : ""); if (u.href !== window.location.href) window.history.replaceState(null, "", u.toString()); }, [ready, branch, product, view, board]);
   const ctxLabel = product ? product.label || (d?.rows.find((r) => r.product_id === product.id)?.name ?? L("สินค้าที่เลือก", "Selected product", "所选商品")) : "";
   const brName = (id: string) => { const b = branches.find((x) => x.id === id); return b ? (locale === "th" ? b.name_th ?? b.name : b.name) : d?.branches.find((x) => x.id === id)?.name ?? ""; };
+  // ตัวกรองที่มีผลกับหน้าที่เห็นอยู่จริงเท่านั้น (แดชบอร์ดไม่ใช้ตัวกรองของรายการ)
+  const listing = board && view === "list" && (tab === "overview" || inBranch), clr = (p: Partial<ProductFilter>) => () => setPf((x) => ({ ...x, ...p }));
+  const chips: FilterChip[] = [
+    ...(branch && !inBranch ? [{ key: "branch", label: L("สาขา", "Branch", "门店"), value: `${byId.get(branch) ?? ""} ${brName(branch)}`.trim(), clear: () => setBranch(""), open: () => openBranch(branch), hint: brName(branch) }] : []),
+    ...(product && !board ? [{ key: "product", label: L("สินค้า", "Product", "商品"), value: ctxLabel, clear: () => setProduct(null), open: () => setPeek({ id: product.id, ids: [] }), hint: L("กดชื่อเพื่อเปิดรายละเอียดสินค้า", "Click the name for product details", "点击名称查看商品详情") }] : []),
+    ...(listing ? [
+      ...(pf.status !== "all" ? [{ key: "status", label: L("สถานะ", "Status", "状态"), value: M[pf.status].label, clear: clr({ status: "all" }) }] : []),
+      ...(pf.brand ? [{ key: "brand", label: L("แบรนด์", "Brand", "品牌"), value: pf.brand, clear: clr({ brand: "" }) }] : []),
+      ...(pf.category ? [{ key: "category", label: L("หมวด", "Category", "类别"), value: pf.category, clear: clr({ category: "" }) }] : []),
+      ...(pf.cover ? [{ key: "cover", label: L("พอขาย", "Cover", "可售"), value: B.cover[pf.cover], clear: clr({ cover: "" }) }] : []),
+      ...(pf.age >= 0 ? [{ key: "age", label: L("อายุ", "Age", "库龄"), value: B.age[pf.age], clear: clr({ age: -1 }) }] : []),
+      ...(pf.q.trim() ? [{ key: "q", label: L("ค้นหา", "Search", "搜索"), value: pf.q.trim(), clear: clr({ q: "" }) }] : []),
+    ] : []),
+  ];
+  const live = rows.filter((r) => r.status !== "idle").length, hit = listing ? rows.filter((r) => matchProduct(r, pf, branch) && matchStatus(r, pf)).length : 0;
+  const count = listing && d && hit !== live ? L(`${formatInt(hit)} จาก ${formatInt(live)} สินค้า`, `${formatInt(hit)} of ${formatInt(live)} products`, `${formatInt(hit)} / ${formatInt(live)} 个商品`) : undefined;
   const segBtn = (on: boolean) => `h-8 px-3 rounded-[10px] text-[12px] inline-flex items-center gap-1.5 ${on ? "bg-surface shadow-sm font-semibold" : "text-muted hover:text-ink"}`;
   const boardBody = () => stock.err ? <p className="text-sm text-danger">{stock.err}</p> : !d ? <div className="py-16 text-center text-muted"><Loader2 className="inline animate-spin" size={18} /> {L("กำลังโหลด…", "Loading…", "加载中…")}</div>
     : tab === "branches" && !branch ? <StockBranches d={d} days={d.days} onBranch={openBranch} />
@@ -215,13 +236,12 @@ export function StockTabs({ tab, setTab, branches }: { tab: string; setTab: (t: 
           <input value={snq} onChange={(e) => setSnq(e.target.value)} placeholder={L("ตามรอย SN — สแกน/พิมพ์ แล้ว Enter", "Trace a serial — scan/type + Enter", "追溯SN")} className="h-9 w-64 pl-8 pr-2 rounded-xl border border-line bg-surface text-[12.5px]" />
         </form>
       </div>
-      {product ? <div data-guide="stock-context" className="flex flex-wrap items-center gap-2 rounded-xl bg-surface2/70 px-3 py-2 text-[12.5px]"><Package size={14} className="text-muted" /><span className="text-muted">{L("กำลังตามสินค้า", "Following", "正在跟踪")}</span><b className="truncate max-w-[420px]" translate="no">{ctxLabel}</b>
-        <button onClick={() => setPeek({ id: product.id, ids: [] })} className="h-7 px-2 rounded-lg border border-line bg-surface inline-flex items-center gap-1 text-[11.5px]"><PanelRightOpen size={12} />{L("เปิดรายละเอียด", "Details", "详情")}</button><button onClick={() => setProduct(null)} className="ml-auto h-7 px-2 rounded-lg inline-flex items-center gap-1 text-[11.5px] text-muted hover:text-ink"><X size={12} />{L("เลิกตาม", "Clear", "取消")}</button></div> : null}
       {inBranch || tab === "overview" ? <div className="flex flex-wrap items-center gap-2">
         {inBranch ? <><button onClick={() => { setBranch(""); setPf((x) => ({ ...PRODUCT_FILTER, view: x.view })); }} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><ArrowLeft size={14} />{L("ทุกสาขา", "All branches", "全部门店")}</button><div className="min-w-0"><p className="text-[16px] font-semibold leading-tight">{byId.get(branch) ?? ""}</p><p className="text-[11.5px] text-muted truncate">{brName(branch)}</p></div></> : null}
         <div data-guide="stock-view" className="inline-flex rounded-xl border border-line bg-surface2/70 p-0.5"><button onClick={() => setView("list")} aria-pressed={view === "list"} className={segBtn(view === "list")}><List size={13} />{L("รายการสินค้า", "Products", "商品列表")}</button><button onClick={() => setView("dash")} aria-pressed={view === "dash"} className={segBtn(view === "dash")}><LayoutDashboard size={13} />{L("แดชบอร์ด", "Dashboard", "仪表盘")}</button></div>
         {inBranch ? <span className="ml-auto flex gap-2"><button onClick={() => setTrace({ kind: "branch", id: branch, label: byId.get(branch) })} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><Route size={14} />{L("ล็อตและอายุของ", "Lots & age", "批次与库龄")}</button><button onClick={() => openLedger({ branch })} className="h-9 px-3 rounded-xl border border-line text-[12.5px] inline-flex items-center gap-1.5"><BookOpen size={14} />{L("สมุดของสาขา", "Branch ledger", "门店流水")}</button></span> : null}
       </div> : null}
+      <StockFilterBar chips={chips} count={count} onClear={() => { chips.forEach((c) => c.clear()); setPf((x) => ({ ...PRODUCT_FILTER, view: x.view, sort: x.sort })); }} />
       {board ? boardBody()
         : tab === "ledger" ? <StockLedger key={lkey} branch={branch} branchesById={byId} initial={ledgerInit} product={product} setProduct={setProduct} tick={tick} />
         : tab === "advice" ? <StockAdvice branch={branch} product={product} tick={tick} onTrace={nav} />

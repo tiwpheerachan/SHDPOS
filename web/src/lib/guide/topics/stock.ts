@@ -54,10 +54,10 @@ export const STOCK: GuideTopic[] = [
         target: "stock-product-list",
         title: ["แผงสินค้าทางขวา เชื่อมทุกแท็บ", "The product panel links every tab", "右侧商品面板连接各标签"],
         body: ["แผงนี้บอกว่าของจะหมดเมื่อไร ยอดย้อนหลัง 60 วัน อายุของ และเทียบทุกสาขา\nกดชื่อสาขา = ไปแท็บรายสาขาของสาขานั้น · ปุ่มล่าง = SN ทุกตัว สมุดเข้า-ออก และตามรอยล็อตของสินค้านี้ · ลูกศรซ้าย/ขวาเลื่อนดูตัวถัดไป", "The panel shows when it runs out, the last 60 days, stock age and every branch.\nClick a branch to open it in By branch · the bottom buttons open its serials, ledger and lots · left/right arrows step through the list.", "面板显示预计售罄日、近 60 天、库龄及各门店对比。\n点击门店进入「按门店」· 底部按钮查看 SN、流水与批次 · 左右方向键切换商品。"],
-        tip: ["เปิด SN หรือสมุดจากแผงนี้แล้ว จะมีแถบ \"กำลังตามสินค้า\" ติดไปทุกแท็บ กด \"เลิกตาม\" เมื่อดูเสร็จ", "Opening serials or the ledger here keeps a \"Following\" bar across tabs — press \"Clear\" when done.", "从此打开 SN 或流水后，各标签会显示「正在跟踪」条，完成后点「取消」。"],
+        tip: ["เปิด SN หรือสมุดจากแผงนี้แล้ว แถว \"กำลังกรอง\" จะบอกว่ากำลังดูสินค้าหรือสาขาไหน กดกากบาทเมื่อดูเสร็จ", "Opening serials or the ledger here keeps it in the \"Filtered by\" row across tabs — press × when done.", "从此打开 SN 或流水后，「当前筛选」行会显示所看商品或门店，完成后点 ×。"],
       },
       {
-        path: "/admin/inventory?tab=overview&view=dash",
+        path: "/admin/inventory?tab=overview&board=dash",
         target: "stock-view",
         title: ["สลับเป็นมุมมองแดชบอร์ด", "Switch to the dashboard", "切换到仪表盘"],
         body: ["\"รายการสินค้า\" ใช้ลงมือทำทีละตัว · \"แดชบอร์ด\" ใช้ดูภาพใหญ่เป็นกราฟ ทั้งบริษัทหรือสาขาเดียว", "\"Products\" is for working item by item · \"Dashboard\" shows the big picture in charts, for the company or one branch.", "「商品列表」用于逐个处理 ·「仪表盘」以图表看全局，可看全公司或单店。"],
@@ -689,7 +689,7 @@ export const STOCK: GuideTopic[] = [
         tip: ["แก้ทีละสาขา — ดูหลายสาขาพร้อมกันจะสับสนว่าผลต่างมาจากไหน", "Fix one branch at a time — mixing branches hides where the difference comes from.", "一次处理一家门店 — 同时看多家容易混淆差异来源。"],
       },
       {
-        path: "/admin/inventory?tab=overview&view=dash",
+        path: "/admin/inventory?tab=overview&board=dash",
         target: "stock-integrity",
         title: ["② ดูแถบตรวจสมุด", "② Read the integrity bar", "② 查看核对栏"],
         body: ["แดง = สมุดไม่ตรงยอดคงเหลือ · มีข้อความ \"รายการไม่ระบุที่มา\" = มีการเปลี่ยนยอดที่ไม่มีเอกสารอ้างอิง ต้องหาว่าใครทำ ทำไม", "Red = ledger doesn't match on-hand · \"entries without a source\" = changes with no document — find out who and why.", "红色 = 流水与库存不符 ·「无来源记录」= 无单据的变动 — 需查明谁做的、为什么。"],

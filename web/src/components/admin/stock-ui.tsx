@@ -8,13 +8,21 @@ import { ArrowRightLeft, CircleCheck, CircleSlash, EyeOff, Hourglass, Layers, Pa
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import type { StockProducts } from "@/lib/server/stock-products";
-import type { BranchOut, CoverBucket, StockStatus } from "@/lib/stock-status";
+import { coverBucket, type BranchOut, type CoverBucket, type StockStatus } from "@/lib/stock-status";
 
 export type Row = StockProducts["rows"][number];
 export type ProductRef = { id: string; label: string };
 export type ProductFilter = { q: string; status: StockStatus | "all"; brand: string; category: string; sort: "urgent" | "on_hand" | "sold" | "cover" | "age" | "value"; view: "table" | "cards"; cover: CoverBucket | ""; age: number };
 export const PRODUCT_FILTER: ProductFilter = { q: "", status: "all", brand: "", category: "", sort: "urgent", view: "table", cover: "", age: -1 };
 export const refOf = (r: { product_id: string; sku: string; name: string }): ProductRef => ({ id: r.product_id, label: `${r.sku} · ${r.name}` });
+
+/** ผ่านตัวกรองไหม (ไม่รวมสถานะ) — ใช้ทั้งรายการและแถบบอกตัวกรอง ตัวเลขจึงตรงกันเสมอ */
+export function matchProduct(r: Row, f: ProductFilter, branch: string) {
+  return (!f.brand || r.brand === f.brand) && (!f.category || r.category === f.category) && (!f.cover || (r.status !== "idle" && coverBucket(r) === f.cover))
+    && (f.age < 0 || r.branches.some((b) => (!branch || b.branch_id === branch) && (b.age?.[f.age] ?? 0) > 0))
+    && f.q.trim().toLowerCase().split(/\s+/).filter(Boolean).every((x) => `${r.sku} ${r.name} ${r.brand} ${r.category}`.toLowerCase().includes(x));
+}
+export const matchStatus = (r: Row, f: ProductFilter) => (f.status === "all" ? r.status !== "idle" : r.status === f.status);
 
 export const SEG = { available: "#2FA27B", reserved: "#8E7CC3", quarantine: "#D9A53B", held: "#94A3B8" };
 /** สีกราฟ (ตรวจแล้วแยกออกสำหรับตาบอดสี): เข้า/สต๊อก = น้ำเงิน · ออก/ขาย = ส้ม */
