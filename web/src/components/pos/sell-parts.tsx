@@ -81,7 +81,7 @@ export function ProductCard({ i, active, onAdd }: { i: SellItem; active?: boolea
         {i.p.track_serial ? <span className="shrink-0" title={L("ต้องใส่ SN ก่อนรับเงิน", "Needs an SN before payment", "收款前需录入 SN")}><Barcode size={11} /></span> : null}
       </span>
       {!i.p.is_active ? <span className="px-0.5 text-[10px] text-warn">{pendingNote(L)}</span> : null}
-      <span className="px-0.5 mt-1.5 flex items-center justify-between gap-1 flex-wrap"><Price i={i} /><StockText i={i} /></span>
+      <span className="px-0.5 mt-auto pt-1.5 flex items-center justify-between gap-1 flex-wrap"><Price i={i} /><StockText i={i} /></span>
     </button>
   );
 }
@@ -190,6 +190,50 @@ export function CartStart({ holds, onResume, onFocusSearch }: { holds: HeldBill[
             ))}
           </ul>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+export type GiftRow = { lineId: string; sku: string; image?: string | null; name: string; qty: number; campaign?: string; short: boolean; serial?: { have: number; onOpen: () => void };
+  choice?: { value: string; options: { id: string; label: string; disabled: boolean }[]; onChange: (id: string) => void } };
+
+/** ของแถมจากแคมเปญ: รวมเป็นกลุ่มเดียวใต้สินค้าที่ขาย (ย่อไว้ กดดูรายการ) — บอกทันทีว่าตัวไหนของไม่พอ */
+export function GiftGroup({ rows, open, onToggle }: { rows: GiftRow[]; open: boolean; onToggle: () => void }) {
+  const L = useL();
+  if (!rows.length) return null;
+  const short = rows.filter((r) => r.short).length, units = rows.reduce((n, r) => n + r.qty, 0);
+  return (
+    <div data-guide="pos-gift-group" className="mx-4 my-3 rounded-xl border border-line overflow-hidden">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="w-full min-h-11 px-3 py-1.5 flex items-center gap-2 text-left bg-surface2/60 hover:bg-surface2">
+        <Gift size={15} className="shrink-0 text-brand" />
+        <span className="flex-1 min-w-0">
+          <span className="block text-[13px] font-semibold">{L(`ของแถมจากแคมเปญ ${units} ชิ้น`, `${units} campaign gift(s)`, `活动赠品 ${units} 件`)}</span>
+          {short ? <span className="block text-[11.5px] text-danger">{L(`ของไม่พอ ${short} รายการ`, `${short} short on stock`, `${short} 项库存不足`)}</span>
+            : <span className="block text-[11.5px] text-muted">{L("ระบบใส่ให้เอง ไม่คิดเงิน", "Added automatically, free", "系统自动添加，免费")}</span>}
+        </span>
+        <ChevronRight size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open ? (
+        <ul className="divide-y divide-line border-t border-line">
+          {rows.map((r) => (
+            <li key={r.lineId} className="px-3 py-2 flex items-start gap-2">
+              <SkuImage sku={r.sku} src={r.image} iconSize={13} fit="contain" className="h-8 w-8 rounded-md border border-line shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12px] font-medium truncate" translate="no" title={r.name}>{r.name}</span>
+                {r.campaign ? <span className="block text-[11px] text-muted truncate" title={r.campaign}>{r.campaign}</span> : null}
+                {r.choice ? (
+                  <select aria-label={L("เปลี่ยนของแถม", "Change gift", "更换赠品")} value={r.choice.value} onChange={(e) => r.choice!.onChange(e.target.value)} className="mt-1 h-8 w-full rounded-lg border border-line bg-surface text-[12px] px-1.5 text-ink">
+                    {r.choice.options.map((o) => <option key={o.id} value={o.id} disabled={o.disabled}>{o.label}</option>)}
+                  </select>
+                ) : null}
+              </span>
+              {r.serial ? <button type="button" onClick={r.serial.onOpen} className={`shrink-0 h-7 px-2 rounded-lg text-[11px] font-medium ${r.serial.have === r.qty ? "bg-ok/10 text-ok" : "bg-warn/10 text-warn"}`}>SN {r.serial.have}/{r.qty}</button> : null}
+              {r.short ? <span className="shrink-0 mt-0.5 text-[10.5px] font-semibold text-danger bg-danger/10 rounded-md px-1.5 py-0.5">{L("ของไม่พอ", "Short", "不足")}</span> : null}
+              <span className="shrink-0 mt-0.5 text-[12px] font-semibold tnum">×{r.qty}</span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </div>
   );
