@@ -2,10 +2,10 @@
 // =====================================================================
 // รายละเอียดบิลระบบเดิม (Lark ผ่าน Dataverse) — อ่านอย่างเดียว
 //   สินค้า (รูป · คุณภาพราคา · ส่วนลดแฝงที่ประมาณ) · การชำระ (วิธี · ธนาคาร · เครื่อง EDC) · ลูกค้า
-//   เอกสารแนบ (สลิป/ใบกำกับ/ใบเสร็จ/PO/ใบกำกับภาษี): เฉพาะผู้มีสิทธิ์ดูการเงิน · โหลดเมื่อกด · ลิงก์ชั่วคราว ~15 นาที ไม่เก็บ · ถูกบันทึกทุกครั้ง
+//   เอกสารแนบ (สลิป/ใบกำกับ/ใบเสร็จ/PO/ใบกำกับภาษี): เฉพาะผู้มีสิทธิ์ดูการเงิน · รูปขึ้นเองเมื่อเปิดบิล · ลิงก์ชั่วคราว ~15 นาที ไม่เก็บ · ถูกบันทึกทุกครั้ง
 // =====================================================================
-import { useState } from "react";
-import { FileText, Image as ImageIcon, Loader2, Lock, ShieldAlert, ExternalLink, Info } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FileText, Image as ImageIcon, Loader2, Lock, ExternalLink, Info, RefreshCw } from "lucide-react";
 import { Drawer } from "@/components/ui";
 import { SkuImage } from "@/components/sku-image";
 import { useSession } from "@/lib/store/session";
@@ -37,11 +37,26 @@ export function LarkBillDrawer({ order, branchName, onClose, actions }: { order:
   const [view, setView] = useState<Doc | null>(null);
   const o = order as Order & { payment_bank?: string | null; order_source?: string | null };
   const implied = o.items.reduce((s, i) => s + (Number(i.implied_discount) || 0), 0);
-  const loadDocs = async () => {
+  const seq = useRef(0);
+  const loadDocs = useCallback(async () => {
+    const n = ++seq.current;
     setBusy(true); setErr("");
-    try { const r = await fetch(`/api/admin/legacy-docs?bill=${encodeURIComponent(o.id)}`, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setDocs(j.docs); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
-  };
+    try {
+      const r = await fetch(`/api/admin/legacy-docs?bill=${encodeURIComponent(o.id)}`, { cache: "no-store" }); const j = await r.json();
+      if (n !== seq.current) return;
+      if (!r.ok) throw Error(j.error);
+      setDocs(j.docs);
+      if (j.failed) setErr(tr("โหลดเอกสารบางส่วนไม่สำเร็จ — กดโหลดใหม่อีกครั้ง", "Some documents failed to load — try reloading", "部分文件加载失败 — 请重新加载"));
+    } catch (e) { if (n === seq.current) setErr(e instanceof Error ? e.message : String(e)); } finally { if (n === seq.current) setBusy(false); }
+  }, [o.id]);
+  // เปิดบิล = โหลดเอกสารเอง · หน่วงสั้น ๆ กันบันทึกการเปิดดูเกินจริงเวลาเปิดแล้วปิด/เลื่อนบิลเร็ว ๆ
+  useEffect(() => {
+    setDocs(null); setErr(""); setView(null);
+    if (!canDocs) return;
+    setBusy(true);
+    const t = setTimeout(() => void loadDocs(), 250);
+    return () => { clearTimeout(t); seq.current++; };
+  }, [canDocs, loadDocs]);
   const expired = (d: Doc) => !!d.expires_at && Date.now() > +new Date(d.expires_at) - 30_000;
 
   return (
@@ -90,22 +105,28 @@ export function LarkBillDrawer({ order, branchName, onClose, actions }: { order:
         <div className="rounded-xl border border-line p-3 space-y-2">
           <div className="flex items-center gap-2">
             <p className="text-[12.5px] font-semibold mr-auto flex items-center gap-1.5"><FileText size={14} className="text-muted" />{tr("เอกสารแนบ", "Attachments", "附件")}</p>
-            {canDocs && !docs ? <button onClick={() => void loadDocs()} disabled={busy} className="h-8 px-3 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <ShieldAlert size={13} />}{tr("ดูเอกสาร", "View documents", "查看文件")}</button> : null}
+            {canDocs && !busy ? <button onClick={() => void loadDocs()} className="text-[11px] text-muted hover:text-ink inline-flex items-center gap-1"><RefreshCw size={11} />{tr("โหลดใหม่", "Reload", "重新加载")}</button> : null}
           </div>
           {!canDocs ? <p className="text-[12px] text-muted flex items-center gap-1.5"><Lock size={13} />{tr("ดูได้เฉพาะผู้มีสิทธิ์ดูการเงิน (สลิปมีข้อมูลบัญชีธนาคาร)", "Finance permission required (slips contain bank details)", "需财务权限（凭证含银行账户信息）")}</p>
-            : !docs ? <p className="text-[11.5px] text-muted">{tr("สลิปโอน · ใบกำกับ · ใบเสร็จ · PO · ใบกำกับภาษี — มีข้อมูลบัญชีธนาคาร ห้ามบันทึกหรือส่งต่อ · การเปิดดูถูกบันทึกไว้", "Slips · invoices · receipts · PO · tax invoices — contain bank details, do not save or forward · viewing is logged", "转账凭证·发票·收据·PO·增值税发票 — 含银行信息，禁止保存或转发 · 查看会被记录")}</p> : null}
+            : busy && !docs ? <p className="text-[12px] text-muted flex items-center gap-1.5 py-6 justify-center"><Loader2 size={14} className="animate-spin" />{tr("กำลังโหลดเอกสาร…", "Loading documents…", "正在加载文件…")}</p> : docs?.length ? <p className="text-[11px] text-muted">{tr("สลิปโอน · ใบกำกับ · ใบเสร็จ · PO · ใบกำกับภาษี — มีข้อมูลบัญชีธนาคาร ห้ามบันทึกหรือส่งต่อ · การเปิดดูถูกบันทึกไว้", "Slips · invoices · receipts · PO · tax invoices — contain bank details, do not save or forward · viewing is logged", "转账凭证·发票·收据·PO·增值税发票 — 含银行信息，禁止保存或转发 · 查看会被记录")}</p> : null}
           {err ? <p className="text-[12px] text-danger">{err}</p> : null}
           {docs ? (docs.length ? (
             <div className="grid grid-cols-2 gap-2">
-              {docs.map((d, k) => (
-                <button key={k} disabled={expired(d)} onClick={() => setView(d)} className="text-left rounded-lg border border-line p-2 hover:border-ink/40 disabled:opacity-40">
-                  <span className="text-[12px] font-medium flex items-center gap-1.5">{d.mime?.startsWith("image/") ? <ImageIcon size={13} /> : <FileText size={13} />}{docLabel(d.doc_type)}</span>
-                  <span className="block text-[10.5px] text-muted">{d.size_bytes ? `${Math.round(d.size_bytes / 1024)} KB` : ""}{expired(d) ? ` · ${tr("ลิงก์หมดอายุ กดดูเอกสารใหม่", "link expired — reload", "链接已过期")}` : ""}</span>
-                </button>
-              ))}
+              {docs.map((d, k) => {
+                const img = !!d.mime?.startsWith("image/");
+                return (
+                  <button key={`${k}|${d.url}`} onClick={() => (expired(d) ? void loadDocs() : setView(d))} onContextMenu={(e) => e.preventDefault()} className={`text-left rounded-lg border border-line overflow-hidden hover:border-ink/40 ${docs.length === 1 ? "col-span-2" : ""}`}>
+                    {img
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={d.url} alt={docLabel(d.doc_type)} draggable={false} referrerPolicy="no-referrer" className={`w-full object-contain bg-surface2/50 ${docs.length === 1 ? "h-80" : "h-52"}`} />
+                      : <span className="h-24 grid place-items-center bg-surface2/50 text-muted"><FileText size={28} /></span>}
+                    <span className="flex items-center gap-1.5 px-2 py-1.5 text-[12px] font-medium">{img ? <ImageIcon size={13} /> : <FileText size={13} />}{docLabel(d.doc_type)}
+                      <span className="ml-auto text-[10.5px] font-normal text-muted">{d.size_bytes ? `${Math.round(d.size_bytes / 1024)} KB` : ""}</span></span>
+                  </button>
+                );
+              })}
             </div>
           ) : <p className="text-[12px] text-muted">{tr("บิลนี้ไม่มีเอกสารแนบ", "No attachments for this bill", "此单据无附件")}</p>) : null}
-          {docs ? <button onClick={() => void loadDocs()} className="text-[11px] text-muted hover:text-ink">{tr("โหลดลิงก์ใหม่", "Refresh links", "刷新链接")}</button> : null}
         </div>
       </div>
 

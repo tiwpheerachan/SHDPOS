@@ -223,7 +223,7 @@ export const SALES: GuideTopic[] = [
       },
       {
         title: ["เท่านี้เอง!", "That's it!", "就这样！"],
-        body: ["บิลจาก Lark (ระบบเดิม) จะเปิดเป็นรายละเอียดบิลแบบย่อ เพราะไม่มีข้อมูลขั้นตอนเหมือน POS\nปุ่ม “ที่มาของบิล” ยังมีในหน้าอื่นที่แสดงบิลด้วย เช่น ลูกค้า สต๊อก SN", "Lark (legacy) bills open as a simple bill detail — they have no step data.\nThe bill-trace button also appears elsewhere bills are shown, e.g. Customers, Stock, Serials.", "Lark（旧系统）单据只显示简要详情，因为没有流程数据。\n其他显示单据的页面（客户、库存、SN）也有「单据来源」按钮。"],
+        body: ["บิลจาก Lark (ระบบเดิม) จะเปิดเป็นรายละเอียดบิลแบบย่อ เพราะไม่มีข้อมูลขั้นตอนเหมือน POS\nรูปสลิป/เอกสารแนบขึ้นให้เองด้านล่าง (เฉพาะผู้มีสิทธิ์ดูการเงิน) กดรูปเพื่อดูใหญ่\nปุ่ม “ที่มาของบิล” ยังมีในหน้าอื่นที่แสดงบิลด้วย เช่น ลูกค้า สต๊อก SN", "Lark (legacy) bills open as a simple bill detail — they have no step data.\nAttached slips/documents appear below automatically (finance permission only) — click to enlarge.\nThe bill-trace button also appears elsewhere bills are shown, e.g. Customers, Stock, Serials.", "Lark（旧系统）单据只显示简要详情，因为没有流程数据。\n凭证/附件会自动显示在下方（仅限有财务权限者），点击可放大。\n其他显示单据的页面（客户、库存、SN）也有「单据来源」按钮。"],
         tip: ["คัดลอกลิงก์บิลส่งให้ทีมแทนการแคปหน้าจอ — ผู้รับเปิดแล้วเห็นสถานะล่าสุดเสมอ", "Share the bill link instead of a screenshot — the recipient always sees the latest status.", "分享账单链接而不是截图 — 对方打开总能看到最新状态。"],
       },
     ],
