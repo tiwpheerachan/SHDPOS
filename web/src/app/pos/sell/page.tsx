@@ -54,7 +54,7 @@ import type { HeldBill } from "@/lib/offline/db";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { pollWhileVisible } from "@/lib/poll";
 import { buildSellInsights, suggestPairs, type SellInsights } from "@/lib/pos/sell-insights";
-import { ProductCard, ProductRow, QuickStrip, CheckoutTodos, CartStart, type SellItem, type TodoItem } from "@/components/pos/sell-parts";
+import { ProductCard, ProductRow, QuickStrip, CheckoutTodos, CartStart, GiftGroup, type GiftRow, type SellItem, type TodoItem } from "@/components/pos/sell-parts";
 import { useGuide } from "@/lib/guide/store";
 
 const COMPANY = {
@@ -88,7 +88,7 @@ export default function SellPage() {
   const searchRef = useRef<HTMLInputElement>(null);
   // หน้าขายโฉมใหม่: มุมมองการ์ด/แถว (จำในเครื่อง) · เฉพาะที่มีของ · เลือกผลค้นหาด้วยลูกศร · ตะกร้าเต็มจอบนมือถือ
   const [listView, setListView] = useState(false), [inStockOnly, setInStockOnly] = useState(false);
-  const [selIdx, setSelIdx] = useState(-1), [mobileCart, setMobileCart] = useState(false);
+  const [selIdx, setSelIdx] = useState(-1), [mobileCart, setMobileCart] = useState(false), [giftsOpen, setGiftsOpen] = useState(true);
   const [insights, setInsights] = useState<SellInsights | null>(null);
   const guideOn = useGuide((g) => !!g.topicId); // คู่มือเปิดอยู่ → มือถือแสดงสินค้า+ตะกร้าพร้อมกัน ให้ชี้ได้ทุกจุด
   useEffect(() => { try { setListView(localStorage.getItem("shdpos.sell.view") === "list"); } catch { /* ใช้การ์ด */ } }, []);
@@ -1128,16 +1128,26 @@ export default function SellPage() {
     if (!l.is_gift && l.kind === "goods" && Number(l.unit_price) <= 0) todos.push({ key: `p${l.lineId}`, tone: "danger", text: L(`${l.name} ยังไม่ตั้งราคา`, `${l.name} has no price`, `${l.name} 尚未定价`) });
     if (l.track_serial && l.serials.length !== l.qty) todos.push({ key: `s${l.lineId}`, tone: "warn", text: L(`ใส่ SN อีก ${Math.max(0, l.qty - l.serials.length)} ตัว · ${l.name}`, `${Math.max(0, l.qty - l.serials.length)} SN to add · ${l.name}`, `还需 ${Math.max(0, l.qty - l.serials.length)} 个 SN · ${l.name}`), onClick: () => setSerialLineId(l.lineId) });
   }
-  // ของแถมแคมเปญที่ของไม่พอ → เซิร์ฟเวอร์จะไม่ให้รับเงิน จึงบอกไว้ก่อน
-  const shortGifts = giftSlots.filter((x) => x.chosen && x.options.some((o) => o.product.id === x.chosen && !o.ok)).length;
-  if (normalSale && shortGifts) todos.push({ key: "gift", tone: "danger", text: L(`ของแถมไม่พอ ${shortGifts} รายการ — ยังรับเงินไม่ได้ แจ้งผู้ดูแลแคมเปญ`, `${shortGifts} gift(s) out of stock — can't take payment, tell the campaign admin`, `${shortGifts} 项赠品不足 — 暂无法收款，请联系活动管理员`) });
+  // ของแถมจากแคมเปญ → รวมเป็นกลุ่มเดียวในตะกร้า · ตัวที่ของไม่พอ เซิร์ฟเวอร์จะไม่ให้รับเงิน จึงบอกไว้ก่อน
+  const optText = (o: GiftSlot["options"][number]) => `${o.product.name_th}${o.blocked ? ` · ${L("ระงับขาย", "blocked", "停售")}` : !o.ok ? ` · ${L("หมด", "out", "缺货")}` : Number.isFinite(o.available) ? ` · ${L("เหลือ", "left", "剩")} ${o.available}` : ""}`;
+  const giftRows: GiftRow[] = cart.lines.filter((l) => l.gift_source === "campaign").map((l) => {
+    const slot = giftSlots.find((x) => x.key === l.gift_slot), chosen = slot?.options.find((o) => o.product.id === l.product_id);
+    return {
+      lineId: l.lineId, sku: l.sku, image: l.image_url, name: l.name, qty: l.qty, campaign: slot?.campaignName, short: !!chosen && !chosen.ok,
+      serial: l.track_serial ? { have: l.serials.length, onOpen: () => setSerialLineId(l.lineId) } : undefined,
+      choice: slot && slot.options.length > 1 ? { value: slot.chosen ?? "", options: slot.options.map((o) => ({ id: o.product.id, label: optText(o), disabled: !o.ok })), onChange: (id) => setGiftChoice((c) => ({ ...c, [slot.key]: id })) } : undefined,
+    };
+  });
+  const shortGifts = giftRows.filter((r) => r.short);
+  const otherGiftWarns = giftWarns.filter((w) => !shortGifts.some((r) => w.includes(r.name) && !!r.campaign && w.includes(r.campaign)));
+  if (normalSale && shortGifts.length) todos.push({ key: "gift", tone: "danger", text: L(`ของแถมไม่พอ ${shortGifts.length} รายการ — ยังรับเงินไม่ได้ แจ้งผู้ดูแลแคมเปญ`, `${shortGifts.length} gift(s) out of stock — can't take payment, tell the campaign admin`, `${shortGifts.length} 项赠品不足 — 暂无法收款，请联系活动管理员`), onClick: () => setGiftsOpen(true) });
   if (normalSale) for (const [id, n] of inCartQty) {
     const p = products.find((x) => x.id === id), have = availableQty(stock.get(id));
     if (p?.is_stocked && stock.has(id) && !filmRollIds.has(id) && n > have) todos.push({ key: `q${id}`, tone: "warn", text: L(`${p.name_th} เกินของที่มี — ใส่ ${n} เหลือ ${Math.max(0, have)}`, `${p.name_th}: ${n} in cart, ${Math.max(0, have)} left`, `${p.name_th}：已加 ${n}，仅剩 ${Math.max(0, have)}`) });
   }
   if (normalSale) { const u = cart.lines.find((l) => !l.campaign && !l.is_gift && linePromos(l).length); if (u) todos.push({ key: "promo", tone: "tip", text: L(`ยังไม่ได้ใช้ส่วนลดของ ${u.name}`, `Unused discount on ${u.name}`, `${u.name} 有未使用折扣`), onClick: () => setLineDiscountId(u.lineId) }); }
-  const units = cart.lines.reduce((n, l) => n + (l.film_job_id ? 1 : l.qty), 0);
-  const askClear = () => setConfirmBox({ title: L("ล้างตะกร้า?", "Clear the cart?", "清空购物车？"), body: L(`นำสินค้าทั้ง ${cart.lines.length} รายการออกจากบิลนี้ — ถ้าลูกค้าจะกลับมา ใช้ “พักบิล” แทน`, `Remove all ${cart.lines.length} items from this bill. If the customer is coming back, use “Hold” instead.`, `移除本单全部 ${cart.lines.length} 项。若顾客稍后回来，请改用“挂单”。`), yes: L("ล้างตะกร้า", "Clear cart", "清空"), onYes: () => cart.clear() });
+  const units = cart.lines.reduce((n, l) => n + (l.gift_source === "campaign" ? 0 : l.film_job_id ? 1 : l.qty), 0);
+  const askClear = () => setConfirmBox({ title: L("ล้างตะกร้า?", "Clear the cart?", "清空购物车？"), body: L(`นำสินค้าทั้ง ${cart.lines.length - giftRows.length} รายการออกจากบิลนี้ — ถ้าลูกค้าจะกลับมา ใช้ “พักบิล” แทน`, `Remove all ${cart.lines.length - giftRows.length} items from this bill. If the customer is coming back, use “Hold” instead.`, `移除本单全部 ${cart.lines.length - giftRows.length} 项。若顾客稍后回来，请改用“挂单”。`), yes: L("ล้างตะกร้า", "Clear cart", "清空"), onYes: () => cart.clear() });
   // วิธีส่งมอบ (เลือกได้อย่างเดียว): รับของเลย / มารับทีหลัง / ขายก่อน
   const handover = deferredMode ? "deferred" : (isLiveMode() ? pickupLater : reserveMode) ? "later" : "now";
   const setHandover = (v: "now" | "later" | "deferred") => {
@@ -1423,13 +1433,13 @@ export default function SellPage() {
 
         {giftLoadError?<div role="alert" className="rounded-xl border border-danger/20 bg-danger/5 p-3 text-sm text-danger">{giftLoadError}<Button variant="soft" className="ml-2" onClick={()=>setGiftReload(v=>v+1)}>{L("ตรวจสิทธิ์ของแถมอีกครั้ง", "Re-check gift eligibility", "重新检查赠品资格")}</Button></div>:null}
         {/* ของแถมไม่พอ: บรรทัดเดียว กดดูรายละเอียด — ไม่ดันสินค้าในตะกร้าหายจากจอ */}
-        {giftWarns.length > 0 && (
+        {otherGiftWarns.length > 0 && (
           <details className="mx-4 mt-2 shrink-0 rounded-xl bg-danger/10 text-danger text-[12px] group">
             <summary className="h-9 px-3 flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden font-medium">
-              <AlertTriangle size={13} className="shrink-0" /><span className="flex-1">{L(`ของแถมไม่พอ ${giftWarns.length} รายการ`, `${giftWarns.length} gift(s) short on stock`, `${giftWarns.length} 个赠品库存不足`)}</span>
+              <AlertTriangle size={13} className="shrink-0" /><span className="flex-1">{L(`แจ้งเรื่องของแถม ${otherGiftWarns.length} รายการ`, `${otherGiftWarns.length} gift notice(s)`, `赠品提示 ${otherGiftWarns.length} 条`)}</span>
               <ChevronRight size={14} className="shrink-0 opacity-70 transition-transform group-open:rotate-90" />
             </summary>
-            <ul className="px-3 pb-2.5 space-y-1 max-h-40 overflow-y-auto text-[11.5px] leading-snug">{giftWarns.map((w, n) => <li key={n}>{w}</li>)}</ul>
+            <ul className="px-3 pb-2.5 space-y-1 max-h-40 overflow-y-auto text-[11.5px] leading-snug">{otherGiftWarns.map((w, n) => <li key={n}>{w}</li>)}</ul>
           </details>
         )}
 
@@ -1444,8 +1454,9 @@ export default function SellPage() {
         ) : null}
         <div data-guide="pos-cart">
           {cart.lines.length ? (
+            <>
             <ul className="divide-y divide-line">
-              {cart.lines.map((l) => {
+              {cart.lines.filter((l) => l.gift_source !== "campaign").map((l) => {
                 const total = lineTotal(l);
                 const serialMissing = l.track_serial && l.serials.length !== l.qty;
                 const isCampaignGift = l.gift_source === "campaign";
@@ -1464,15 +1475,6 @@ export default function SellPage() {
                           {l.is_gift && <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-ink text-surface align-middle inline-flex items-center gap-0.5"><Gift size={9} />{l.gift_source === "campaign" ? L("ของแถมแคมเปญ", "Campaign gift", "活动赠品") : L("ของแถม", "Gift", "赠品")}</span>}
                         </p>
                         <p className="text-[10px] font-mono text-muted mt-0.5" translate="no">{l.pending_sku ? [l.pending_sku.brand_name, l.pending_sku.barcode, l.pending_sku.serials?.length ? `SN ${l.pending_sku.serials.join(", ")}` : null].filter(Boolean).join(" · ") || L("รอหลังบ้านผูก SKU", "Awaiting SKU mapping", "等待绑定 SKU") : l.sku}</p>
-                        {(() => { const slot = isCampaignGift ? giftSlots.find((x) => x.key === l.gift_slot) : null; if (!slot || slot.options.length < 2) return null;
-                          return (
-                            <label className="mt-1 flex items-center gap-1 text-[11px] text-muted">
-                              <RefreshCw size={11} />{L("เปลี่ยนของแถม", "Change gift", "更换赠品")}
-                              <select value={slot.chosen ?? ""} onChange={(e) => setGiftChoice((c) => ({ ...c, [slot.key]: e.target.value }))} className="h-6 max-w-[170px] rounded-md border border-line bg-surface text-[11px] px-1 text-ink">
-                                {slot.options.map((o) => <option key={o.product.id} value={o.product.id} disabled={!o.ok}>{o.product.name_th}{o.blocked ? ` · ${L("ระงับขาย", "blocked", "停售")}` : !o.ok ? ` · ${L("หมด", "out", "缺货")}` : Number.isFinite(o.available) ? ` · ${L("เหลือ", "left", "剩")} ${o.available}` : ""}</option>)}
-                              </select>
-                            </label>);
-                        })()}
                       </div>
                       {!isCampaignGift && (
                         <button onClick={() => cart.removeLine(l.lineId)} className="text-muted hover:text-danger p-1">
@@ -1572,6 +1574,8 @@ export default function SellPage() {
                 );
               })}
             </ul>
+            <GiftGroup rows={giftRows} open={giftsOpen || guideOn} onToggle={() => setGiftsOpen((v) => !v)} />
+            </>
           ) : (
             <CartStart holds={holds} onResume={(h) => void resumeHold(h)} onFocusSearch={() => { setMobileCart(false); setTimeout(() => searchRef.current?.focus(), 0); }} />
           )}
