@@ -22,9 +22,22 @@ const STATE: Record<string, { label: string; tone: "ok" | "warn" | "danger" | "n
   retry: { get label() { return tr("รอลองใหม่", "Retry pending", "待重试"); }, tone: "warn" }, blocked: { get label() { return tr("ติด (ต้องแก้)", "Blocked (needs fix)", "受阻（需处理）"); }, tone: "danger" }, dead: { get label() { return tr("ลองครบแล้ว", "Retries exhausted", "重试已用尽"); }, tone: "danger" },
 };
 
+type Hook = { configured: boolean; last: { event_type: string; received_at: string } | null; last24h: number; stuck: number; queue: number };
+/** ข้อมูลสดจากคลังกลางเข้ามาหรือยัง — บรรทัดเดียว */
+function HookLine({ h }: { h: Hook }) {
+  const L = useL();
+  const at = h.last ? new Date(h.last.received_at).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const [dot, text] = !h.configured ? ["bg-warn", L("ข้อมูลสดจากคลังกลาง: ยังไม่ได้ตั้งค่า ตอนนี้ใช้การดึงข้อมูลเป็นรอบ", "Live updates from OneWarehouse: not set up — polling instead", "中央仓实时数据：未配置，目前定时拉取")]
+    : !h.last ? ["bg-warn", L("ข้อมูลสดจากคลังกลาง: พร้อมรับ ยังไม่มีข้อมูลเข้ามา", "Live updates from OneWarehouse: ready, nothing received yet", "中央仓实时数据：已就绪，尚未收到")]
+    : [h.stuck ? "bg-danger" : "bg-ok", L(`ข้อมูลสดจากคลังกลาง: ล่าสุด ${at} · 24 ชม. ${h.last24h} ครั้ง`, `Live updates from OneWarehouse: last ${at} · ${h.last24h} in 24 h`, `中央仓实时数据：最近 ${at} · 24 小时 ${h.last24h} 次`)];
+  return <p data-guide="sys-ow-webhook" className="flex flex-wrap items-center gap-2 px-1 text-[12px] text-muted"><span className={`h-2 w-2 rounded-full ${dot}`} />{text}
+    {h.queue ? <span>· {L(`รอเช็กยอดใหม่ ${h.queue} รายการ`, `${h.queue} waiting for a stock re-check`, `${h.queue} 项待复核库存`)}</span> : null}
+    {h.stuck ? <span className="text-danger">· {L(`ประมวลผลไม่ผ่าน ${h.stuck} รายการ`, `${h.stuck} failed to process`, `${h.stuck} 项处理失败`)}</span> : null}</p>;
+}
+
 export function OwSalesPanel() {
   const L = useL();
-  const [data, setData] = useState<{ events: Ev[]; branches: { id: string; name: string; name_th: string | null }[] } | null>(null);
+  const [data, setData] = useState<{ webhook?: Hook | null; events: Ev[]; branches: { id: string; name: string; name_th: string | null }[] } | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [filter, setFilter] = useState("all");
   const [diag, setDiag] = useState<Diag | null>(null);
   const [fix, setFix] = useState<Ev | null>(null), [fixSn, setFixSn] = useState<Record<number, string>>({}), [fixReason, setFixReason] = useState("");
@@ -45,6 +58,7 @@ export function OwSalesPanel() {
 
   return (
     <div data-guide="sys-ow-sales" className="space-y-4">
+      {data?.webhook ? <HookLine h={data.webhook} /> : null}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {([[L("ส่งสำเร็จ", "Delivered", "发送成功"), count("delivered"), CheckCircle2, "text-ok"], [L("รอส่ง", "Queued", "待发送"), count("queued") + count("processing"), Clock3, "text-sky-600"], [L("รอลองใหม่", "Retry pending", "待重试"), count("retry"), RotateCcw, "text-warn"], [L("ติด (ต้องแก้)", "Blocked (needs fix)", "受阻（需处理）"), count("blocked") + count("dead"), AlertTriangle, "text-danger"]] as const).map(([l, v, Icon, tone]) => (
           <div key={l} className="rounded-2xl border border-line/70 bg-surface p-4">

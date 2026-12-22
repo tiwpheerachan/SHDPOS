@@ -563,6 +563,37 @@ export async function owListActive(warehouseId: string, maxAgeMs = 60_000): Prom
 export function owActiveInvalidate(warehouseId?: string) { if (warehouseId) activeCache.delete(warehouseId); else activeCache.clear(); }
 const inboundSeen = new Map<string, string>(); // ow_id → updatedAt|status ที่ประมวลผลแล้ว
 
+/** ใบคลังกลางที่ POS มีอยู่แล้ว: อัปเดตสถานะภายใต้ล็อก (ถ้ามีเครื่องกำลังรับอยู่ → ข้ามรอบนี้ ไม่ชนกัน) · false = ใบไม่ว่าง ต้องลองใหม่ */
+async function refreshKnown(posId: string, row: { id: string; status: string; updatedAt?: string | null }, actor: string | null): Promise<boolean> {
+  try {
+    await withLock(posId, async () => {
+      let rec = await loadRec(posId).catch(() => null);
+      if (!rec || rec.origin !== "ow") return;
+      // สินค้าที่เคยไม่มีใน POS แต่ตอนนี้มีแล้ว (เพิ่มจากหน้านำเข้า/หน้าอื่น) → ผูกเข้าใบให้เอง
+      if (rec.pos_snapshot.missing_items?.length) rec = await attachMissing(rec, actor);
+      // ใบไม่เปลี่ยนตั้งแต่รอบก่อน (updatedAt+สถานะเดิม) → ไม่ต้องอ่านรายละเอียดซ้ำ
+      const sig = `${row.updatedAt ?? ""}|${row.status}`;
+      if (row.updatedAt && inboundSeen.get(row.id) === sig && !rec.pos_snapshot.missing_items?.length) return;
+      const v = await read(row.id);
+      inboundSeen.set(row.id, sig);
+      await saveLine({ ow_id: row.id, state: toState(v) });
+      const next = posStatusOf(v.status);
+      // ปรับเฉพาะสถานะที่ POS ยังไม่ได้ทำเอง (ยังรอรับ) — ไม่ทับผลรับที่ POS บันทึกแล้ว
+      if (rec.pos_snapshot.status === "in_transit" && next !== "in_transit" && next !== "partial_received")
+        await commit(rec, { ...rec.pos_snapshot, status: next, ...owSummary(await loadLines(posId)) }, "ok");
+    });
+    return true;
+  } catch (e) { if (!(e instanceof OwTransferError && e.code === "transfer_busy")) throw e; return false; }
+}
+/** อัปเดตใบเดียวตาม event (รวมใบที่ปิด/ยกเลิกแล้ว ซึ่งไม่อยู่ในรายการ active) · false = POS ไม่มีใบนี้ */
+export async function owRefreshTransfer(owId: string): Promise<boolean> {
+  const kn = await sb().from("pos_ow_transfer_lines").select("pos_transfer_id").eq("source", src()).eq("ow_id", owId).limit(1);
+  if (kn.error) throw new OwTransferError("อ่านใบ OW ย่อยไม่สำเร็จ", 503, "lines_read");
+  if (!kn.data?.[0]) return false;
+  if (!(await refreshKnown(kn.data[0].pos_transfer_id as string, { id: owId, status: "" }, null))) throw new OwTransferError("transfer busy — retry later", 409, "transfer_busy");
+  return true;
+}
+
 export async function owSyncInbound(branchId: string, actor: string | null): Promise<number> {
   const links = await warehouseLinks();
   const wh = links.get(branchId);
@@ -577,26 +608,7 @@ export async function owSyncInbound(branchId: string, actor: string | null): Pro
       if (kn.error) throw new OwTransferError("อ่านใบ OW ย่อยไม่สำเร็จ", 503, "lines_read");
       const known = kn.data?.[0];
       if (known) {
-        // ใบคลังกลางที่มีอยู่: อัปเดตสถานะภายใต้ล็อก (ถ้ามีเครื่องกำลังรับอยู่ → ข้ามรอบนี้ ไม่ชนกัน)
-        const posId = known.pos_transfer_id as string;
-        try {
-          await withLock(posId, async () => {
-            let rec = await loadRec(posId).catch(() => null);
-            if (!rec || rec.origin !== "ow") return;
-            // สินค้าที่เคยไม่มีใน POS แต่ตอนนี้มีแล้ว (เพิ่มจากหน้านำเข้า/หน้าอื่น) → ผูกเข้าใบให้เอง
-            if (rec.pos_snapshot.missing_items?.length) rec = await attachMissing(rec, actor);
-            // ใบไม่เปลี่ยนตั้งแต่รอบก่อน (updatedAt+สถานะเดิม) → ไม่ต้องอ่านรายละเอียดซ้ำ
-            const sig = `${row.updatedAt ?? ""}|${row.status}`;
-            if (row.updatedAt && inboundSeen.get(row.id) === sig && !rec.pos_snapshot.missing_items?.length) return;
-            const v = await read(row.id);
-            inboundSeen.set(row.id, sig);
-            await saveLine({ ow_id: row.id, state: toState(v) });
-            const next = posStatusOf(v.status);
-            // ปรับเฉพาะสถานะที่ POS ยังไม่ได้ทำเอง (ยังรอรับ) — ไม่ทับผลรับที่ POS บันทึกแล้ว
-            if (rec.pos_snapshot.status === "in_transit" && next !== "in_transit" && next !== "partial_received")
-              await commit(rec, { ...rec.pos_snapshot, status: next, ...owSummary(await loadLines(posId)) }, "ok");
-          });
-        } catch (e) { if (!(e instanceof OwTransferError && e.code === "transfer_busy")) throw e; }
+        await refreshKnown(known.pos_transfer_id as string, row, actor);
         continue;
       }
       // ใบที่ POS เปิดเอง (referenceNo = เลขใบ POS) แต่บันทึกใบย่อยไม่ทัน → ห้ามดึงซ้ำเป็นใบคลังกลาง

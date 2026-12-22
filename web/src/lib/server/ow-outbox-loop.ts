@@ -2,7 +2,9 @@
 // วงรอบสำรองส่งบิลขาย → OneWarehouse ในโปรเซสเว็บ (เริ่มจาก instrumentation.ts)
 //   ปกติบิลถูกส่งทันทีหลัง commit (kickSaleOutbox) — วงนี้มีไว้ "ลองซ้ำ" บิลที่ส่งไม่ผ่าน + ติดตามผล JST
 //   • ทุก 30 วิ: ส่งคิวที่ถึงเวลา (ครั้งละ 5) · ทุก 2 นาที: ติดตามบิล submitted/sn_pending
-//   • ทุก 2 นาที: ซิงก์ยอดจองตาม JST ของทุกสาขาที่ผูกคลัง + เปิด/ปิดงานแจ้งปัญหาบิล (งานของฉัน)
+//   • ทุก 30 วิ: event จาก Webhook ที่ค้าง + คิวเช็กยอดใหม่ · ทุก 15 นาที: ถามสิ่งที่เปลี่ยนเผื่อ Webhook หลุด
+//   • ทุก 2 นาที (15 นาทีเมื่อ Webhook ใช้งานได้): ใบโอนขาเข้า + ยอดจอง
+//   • ทุก 2 นาที: เปิด/ปิดงานแจ้งปัญหาบิล (งานของฉัน)
 //   • ทุก 1 ชม.: ตรวจความตรงกัน POS↔OW↔JST แล้วเก็บผล (ดูในแท็บ ตรวจความตรงกัน)
 //   • หลายอินสแตนซ์พร้อมกันปลอดภัย: จองคิวด้วย lease · ปิดได้ด้วย OW_INPROCESS_WORKER=0
 // =====================================================================
@@ -13,6 +15,8 @@ import { runRecon } from "./ow-recon";
 import { owSyncAllReservations } from "./ow-reconcile";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { warehouseLinks, owSyncInbound } from "./ow-transfers";
+import { applyTransferChange, drainOwEvents, owWebhookAlive } from "./ow-events";
+import { processRechecks, sweepOwChanges } from "./ow-stock-sync";
 import { syncSaleIssues, syncOutboxHealth } from "./ow-issues";
 
 const g = globalThis as unknown as { __owOutboxLoop?: boolean };
@@ -36,7 +40,10 @@ export function startOwOutboxLoop(): void {
         const sent = await processSaleOutbox(source, 5);
         if (sent.length) console.log(JSON.stringify({ at: new Date().toISOString(), ow_outbox: sent.map((x) => `${x.state}${x.reason ? `:${x.reason}` : ""}`) }));
       });
+      await step("events", async () => { await drainOwEvents(20); await processRechecks(source); });
+      if (t % 30 === 0) await step("sweep", async () => { await sweepOwChanges(source, applyTransferChange); await processRechecks(source); });
       if (t % 4 === 0) {
+        const poll = t % 28 === 0 || !(await owWebhookAlive().catch(() => false));
         await step("followup", async () => {
           const f = await followUpSales(source, 20);
           if (f.changed) console.log(JSON.stringify({ at: new Date().toISOString(), ow_followup: f }));
@@ -49,10 +56,10 @@ export function startOwOutboxLoop(): void {
         // กันสต๊อกที่หมดอายุ → คืนเป็นยอดขายได้ (ไม่ต้องรอให้มีคนขายที่สาขานั้น)
         await step("holds", async () => { await supabaseAdmin().rpc("pos_expire_stock_holds", { p_branch: null }); });
         // ยอดจองตาม JST (ใบโอนขาออกที่ยังไม่ส่ง) → POS ไม่ขายของที่ JST กันไว้
-        await step("reservations", async () => { await owSyncAllReservations(); });
-        // ใบโอนขาเข้าจากคลังกลาง — poll GET /v1/transfers ทุก 2 นาที (ทีม OW แนะนำระหว่างที่ Pub/Sub push ยังไม่เปิด)
-        //   ทำแบบเดียวกับตอนได้ event transfer.* · ไม่ต้องรอให้มีคนเปิดหน้าโอนย้าย
-        await step("inbound", async () => {
+        if (poll) await step("reservations", async () => { await owSyncAllReservations(); });
+        // ใบโอนขาเข้าจากคลังกลาง — poll GET /v1/transfers เป็นตัวสำรองของ Webhook
+        //   ทำแบบเดียวกับตอนได้ event transfer.status_changed · ไม่ต้องรอให้มีคนเปิดหน้าโอนย้าย
+        if (poll) await step("inbound", async () => {
           let added = 0;
           for (const branch of (await warehouseLinks()).keys()) added += await owSyncInbound(branch, null).catch((e) => { console.error("[ow-outbox-loop:inbound]", branch, e instanceof Error ? e.message : e); return 0; });
           if (added) console.log(JSON.stringify({ at: new Date().toISOString(), ow_inbound_added: added }));

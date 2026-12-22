@@ -19,6 +19,7 @@ import { processSaleOutbox, patchSaleSerials, followUpSales, resubmitFailedSale 
 import { owReconcileBranch } from "@/lib/server/ow-reconcile";
 import { syncSaleIssues } from "@/lib/server/ow-issues";
 import { OwTransferError } from "@/lib/server/ow-transfers";
+import { owWebhookStatus } from "@/lib/server/ow-events";
 import { withCompression } from "@/lib/server/with-compression";
 import { healSnPending } from "@/lib/server/ow-sn-pending";
 import { requestSnTransfer, SnTransferError } from "@/lib/server/ow-sn-transfer";
@@ -43,12 +44,13 @@ async function getHandler(req: NextRequest) {
   try {
     await ctx(req);
     const sb = supabaseAdmin(), source = owConfig().source;
-    const [ev, wl, sl, br] = await Promise.all([
+    const [ev, wl, sl, br, webhook] = await Promise.all([
       sb.from("pos_integration_events").select("id,source,event_type,aggregate_id,state,reason,attempts,available_at,response,created_at,updated_at")
         .in("source", [source, "onewarehouse:unmapped"]).eq("event_type", "sale.committed").order("created_at", { ascending: false }).limit(200),
       sb.from("pos_warehouse_links").select("warehouse_id,branch_id").eq("source", source),
       sb.from("pos_ow_sale_branches").select("branch_id,ow_branch_id").eq("source", source),
       sb.from("branches").select("id,code,name,name_th,branch_type,is_active").order("code"),
+      owWebhookStatus().catch(() => null),
     ]);
     if (ev.error) throw new Error("อ่านคิวไม่สำเร็จ");
     // เติมเลขบิล POS ให้อ่านง่าย (client_uuid = hold id)
@@ -56,7 +58,7 @@ async function getHandler(req: NextRequest) {
     const orders = holds.length ? (await sb.from("orders").select("client_uuid,order_no,branch_id,grand_total").in("client_uuid", holds)).data ?? [] : [];
     const om = new Map(orders.map((o) => [o.client_uuid, o]));
     return reply({
-      source,
+      source, webhook,
       events: (ev.data ?? []).map((e) => {
         const r = (e.response ?? {}) as { sale?: { saleNo?: string; status?: string; version?: number; problems?: unknown[]; jstProgress?: { jstOrderNo?: string } }; request?: { lines?: { sku: string; qty: number; serials?: string[] }[] }; error?: { code?: string; message?: string } };
         const o = om.get(e.aggregate_id);

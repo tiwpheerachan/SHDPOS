@@ -543,6 +543,12 @@ export const SYSTEM: GuideTopic[] = [
         tip: ["กรอง “มีปัญหา” ก่อนเสมอ — บิลที่ติดนานจะทำให้สต๊อก JST ไม่ตรงหน้าร้าน", "Always filter “Problems” first — long-stuck bills leave JST stock out of line with the store.", "始终先筛选「有问题」— 长时间卡住的单据会让 JST 库存与门店不一致。"],
       },
       {
+        target: "sys-ow-webhook",
+        title: ["ข้อมูลสดจากคลังกลางเข้ามาหรือยัง", "Are live updates arriving?", "实时数据是否到达"],
+        body: ["บรรทัดบนสุดบอกว่าได้รับข้อมูลจากคลังกลางล่าสุดเมื่อไร และกี่ครั้งใน 24 ชั่วโมง\nจุดเขียว = ปกติ · ส้ม = ยังไม่ตั้งค่าหรือยังไม่มีข้อมูลเข้า (ระบบดึงเป็นรอบแทน) · แดง = มีรายการที่ประมวลผลไม่ผ่าน", "The top line shows when the last update from OneWarehouse arrived and how many came in the last 24 hours.\nGreen = normal · orange = not set up or nothing received yet (the system polls instead) · red = some updates failed to process.", "顶部一行显示最近一次收到中央仓数据的时间，以及 24 小时内的次数。\n绿 = 正常 · 橙 = 未配置或尚未收到（系统改为定时拉取）· 红 = 有数据处理失败。"],
+        tip: ["\"รอเช็กยอดใหม่\" คือสินค้าที่รอ JST ตัดบิลหรือใบโอนให้เสร็จก่อน ระบบเช็กซ้ำให้เอง", "\"Waiting for a stock re-check\" means items waiting for JST to finish a bill or transfer; the system re-checks them itself.", "「待复核库存」指等待 JST 完成单据或调拨的商品，系统会自动复核。"],
+      },
+      {
         target: "sys-ow-sales-send",
         title: ["ส่งทันที / แก้ SN", "Send now / fix SN", "立即发送 / 修正 SN"],
         body: ["\"ส่งคิวตอนนี้\" สั่งส่งโดยไม่รอรอบ · บิลที่ล้มเหลวกด \"ลองใหม่\" ได้\nบิลสถานะ \"รอแก้ SN\" = SN ที่สแกนตอนขายไม่ถูก OW จะยังไม่ตัดสต๊อก/ไม่เปิดบิล JST จนกว่าจะส่ง SN ที่ถูก พร้อมเหตุผล", "\"Send queue now\" pushes without waiting · failed bills have \"Retry\".\n\"Awaiting SN fix\" = the scanned SN was wrong; OW won't deduct stock or open the JST bill until you send the correct SN with a reason.", "「立即发送队列」无需等待 · 失败单据可点「重试」。\n「待修正 SN」= 销售时扫描的 SN 有误；提交正确 SN 及原因前，OW 不扣库存也不开 JST 单。"],

@@ -13,6 +13,7 @@ import { pool } from "@/lib/ow-sync/model";
 import type { Transfer, TransferStatus } from "@/lib/types";
 import { owConfig } from "./ow-gateway";
 import { owCall } from "./ow-write";
+import { owStockTarget } from "@/lib/ow/stock-target";
 import { warehouseLinks } from "./ow-transfers";
 import { pendingSaleQty } from "./ow-reconcile";
 import { owSerialsInWarehouse } from "./ow-serials";
@@ -257,24 +258,24 @@ async function checkStock(source: string): Promise<ReconRow[]> {
   for (const [branchId, wh] of links) {
     // บิลที่ POS ตัดแล้วแต่ JST ยังไม่ตัด (รอส่ง/รอ JST/ถูกปฏิเสธ) → อธิบายส่วนต่างได้ ไม่นับว่าไม่ตรงเฉย ๆ
     const pendSales = await pendingSaleQty(branchId, source);
-    const st = await sb.from("stock_levels").select("product_id,qty_on_hand,qty_quarantine,products(sku,name_th,track_serial)").eq("branch_id", branchId);
+    const st = await sb.from("stock_levels").select("product_id,qty_on_hand,qty_reserved,qty_quarantine,products(sku,name_th,track_serial)").eq("branch_id", branchId);
     // จำนวน SN ต่อ SKU ที่คลังกลางบอกว่าอยู่คลังนี้ (GET /serials?summary=1) — เทียบกับ SN ใน POS
     const sumR = await owCall<{ total?: number; bySku?: { sku: string; serialCount: number }[] }>("GET", `serials?${new URLSearchParams({ warehouseId: wh, summary: "1" })}`);
     const owSn = sumR.ok ? new Map((sumR.data?.bySku ?? []).map((x) => [String(x.sku).trim().toUpperCase(), Number(x.serialCount)])) : null;
     const serialProducts = (st.data ?? []).filter((s) => (s.products as unknown as { track_serial?: boolean } | null)?.track_serial).map((s) => s.product_id as string);
     const posSn = owSn && serialProducts.length ? await posSerialsOf(branchId, serialProducts) : new Map<string, string[]>();
     if (st.error) throw new Error("อ่านสต๊อกไม่สำเร็จ: " + st.error.message);
-    const list = (st.data ?? []).map((s) => ({ product_id: s.product_id as string, onhand: Number(s.qty_on_hand), quarantine: Number(s.qty_quarantine), sku: (s.products as unknown as { sku: string } | null)?.sku ?? "", serial: !!(s.products as unknown as { track_serial?: boolean } | null)?.track_serial })).filter((s) => s.sku && !s.sku.includes(","));
+    const list = (st.data ?? []).map((s) => ({ product_id: s.product_id as string, onhand: Number(s.qty_on_hand), reserved: Number(s.qty_reserved), quarantine: Number(s.qty_quarantine), sku: (s.products as unknown as { sku: string } | null)?.sku ?? "", serial: !!(s.products as unknown as { track_serial?: boolean } | null)?.track_serial })).filter((s) => s.sku && !s.sku.includes(","));
     for (let i = 0; i < list.length; i += 50) {
       const chunk = list.slice(i, i + 50);
-      const r = await owCall<{ sku: string; qty: number }[]>("GET", `stock?${new URLSearchParams({ warehouseId: wh, skus: chunk.map((c) => c.sku).join(",") })}`);
-      const om = new Map((r.ok && Array.isArray(r.data) ? r.data : []).map((x) => [x.sku, Number(x.qty)]));
+      const r = await owCall<{ sku: string; qty: number; onHandQty?: number | null }[]>("GET", `stock?${new URLSearchParams({ warehouseId: wh, skus: chunk.map((c) => c.sku).join(",") })}`);
+      const om = new Map((r.ok && Array.isArray(r.data) ? r.data : []).map((x) => [x.sku, x]));
       for (const c of chunk) {
-        const ow = om.get(c.sku);
+        const owRow = om.get(c.sku), ow = owRow ? Number(owRow.onHandQty ?? owRow.qty) : undefined; // ของจริงในคลัง (qty = หักล็อกแล้ว)
         const pend = settling.has(`${branchId}:${c.product_id}`);
         const unsent = pendSales.get(c.product_id) ?? 0;
         const ok = ow != null && ow === c.onhand;
-        const explained = !ok && ow != null && unsent > 0 && ow - unsent === c.onhand;
+        const explained = !ok && ow != null && owStockTarget({ onHand: owRow!.onHandQty, sellable: Number(owRow!.qty), pending: unsent, reserved: c.reserved }) === c.onhand;
         if (ow == null && !r.ok) { rows.push({ kind: "stock", ref: `${wh} · ${c.sku}`, branch_id: branchId, status: "pending", summary: "อ่านสต๊อก OW ไม่ได้", diffs: [], times: {}, pos_data: c, ow_data: null }); continue; }
         // สินค้า SN: เทียบจำนวน SN (และรายเลขเมื่อไม่ตรง) — สต๊อกตรงแต่ SN คนละชุดก็จับได้
         let snDiff: Diff | null = null;
@@ -298,7 +299,7 @@ async function checkStock(source: string): Promise<ReconRow[]> {
           status: snBad ? "mismatch" : ok ? "match" : explained || pend ? "pending" : "mismatch",
           summary: snBad ? `SN ไม่ตรง: POS ${snDiff!.pos} / OW ${snDiff!.ow}${ok ? ` · จำนวนคงคลังตรง ${c.onhand}` : ` · คงคลัง POS ${c.onhand} / OW ${ow ?? "—"}`}`
             : ok ? `ตรงกัน ${c.onhand}${snDiff ? ` · SN ${snDiff.pos}` : ""}`
-            : explained ? `POS ${c.onhand} / OW ${ow} · ต่างกัน ${unsent} = บิลขายที่ JST ยังไม่ตัด (ดูแท็บ ส่งบิลขาย)`
+            : explained ? `POS ${c.onhand} / OW ${ow} · ต่างกัน ${ow! - c.onhand} = บิลขายที่ JST ยังไม่ตัด ${unsent} และของที่ JST ล็อกไว้`
             : pend ? `POS ${c.onhand} / OW ${ow ?? "—"} · เพิ่งเคลื่อนไหว รอ JST อัปเดต` : `POS ${c.onhand} / OW ${ow ?? "ไม่มี SKU"}`,
           diffs: [{ field: "คงคลัง", pos: c.onhand, ow: ow ?? null, ok: ok || explained, note: [c.quarantine ? `พักตรวจใน POS ${c.quarantine} (OW นับรวมของชำรุด)` : "", unsent ? `บิลขายที่ JST ยังไม่ตัด ${unsent} ชิ้น` : ""].filter(Boolean).join(" · ") || undefined }, ...(snDiff ? [snDiff] : [])],
           times: {}, pos_data: c, ow_data: ow ?? null,

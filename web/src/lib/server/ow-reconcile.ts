@@ -1,6 +1,6 @@
 // =====================================================================
 // ปรับยอดสต๊อก/SN ของสาขา POS ให้ตรง OneWarehouse (OW = ตัวจริง, POS = สำเนาที่ checkout ใช้)
-//   • ยอด: GET /v1/stock?warehouseId&skus (ทีละ 50 SKU) → ตั้ง qty_on_hand = ยอด OW − บิลที่ POS ตัดแล้วแต่ JST ยังไม่ยืนยัน
+//   • ยอด: GET /v1/stock?warehouseId&skus (ทีละ 50 SKU) → ตั้ง qty_on_hand ตาม owStockTarget: ของจริงในคลัง − บิลที่ POS ตัดแล้วแต่ JST ยังไม่ยืนยัน − ล็อกจากช่องทางอื่น
 //     (กันขายซ้ำ: บิลที่ยังค้างคิว/รอ JST ยังนับอยู่ใน OW) · SKU ที่ OW ไม่มี = ไม่แตะ (รายงานกลับ)
 //   • SN: OW ไม่มี API รายการ SN ทั้งหมด → ตรวจราย SN (GET /v1/serials/{sn}) จาก SN ที่ POS รู้จักของสาขานี้ + SN ที่ระบุเพิ่ม
 //     อัปเดตสาขา/สถานะตาม OW · SN ที่ OW ไม่รู้จัก = ไม่ลบ (รายงานกลับ)
@@ -15,6 +15,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { pool } from "@/lib/ow-sync/model";
 import { owConfig } from "./ow-gateway";
 import { owCall, type OwResult } from "./ow-write";
+import { owStockTarget } from "@/lib/ow/stock-target";
 import { warehouseLinks, OwTransferError, owListActive } from "./ow-transfers";
 
 type OwSerial = { serialNo: string; sku: string; warehouseId: string | null; status: string; stockType?: string | null };
@@ -100,34 +101,34 @@ export async function owReconcileBranch(branchId: string, actor: string, extraSe
     if (rec.error) throw new OwTransferError("อ่านบัญชีเคลื่อนไหวไม่สำเร็จ", 503, "movements_read");
     for (const m of rec.data ?? []) if (!String(m.move_key).startsWith("reconcile")) settling.add(m.product_id as string);
   }
-  const owQty = new Map<string, number>();
+  const owQty = new Map<string, { sellable: number; onHand: number | null }>();
   const skus = [...bySku.keys()].filter((k) => !k.includes(",")); // คั่นด้วย , ในพารามิเตอร์ — SKU ที่มี , ส่งไม่ได้
   // อ่านสต๊อกพร้อมกัน 6 ชุด (ชุดละ 50 SKU) — เดิมทีละชุด ~100 ครั้ง × 1.5 วิ = เกือบ 4 นาที (หน้าเว็บหมดเวลา)
   const chunks: string[][] = [];
   for (let i = 0; i < skus.length; i += 50) chunks.push(skus.slice(i, i + 50));
   await pool(chunks, async (chunk) => {
-    type StockRow = { sku: string; warehouseId: string; qty: number };
+    type StockRow = { sku: string; warehouseId: string; qty: number; onHandQty?: number | null };
     const res: OwResult<StockRow[]> = await owCall<StockRow[]>("GET", `stock?${new URLSearchParams({ warehouseId: wh, skus: chunk.join(",") })}`);
     if (!res.ok || !Array.isArray(res.data)) throw new OwTransferError(`อ่านสต๊อก OW ไม่สำเร็จ: ${res.error?.message ?? res.status}`, 502, res.error?.code ?? "stock_read");
     const rows: StockRow[] = res.data;
     for (const row of rows) {
       if (row.warehouseId !== wh || !chunk.includes(row.sku) || !Number.isFinite(row.qty)) throw new OwTransferError(`ข้อมูลสต๊อก OW ผิดรูปแบบ (${row.sku})`, 502, "stock_shape");
-      owQty.set(row.sku, row.qty);
+      owQty.set(row.sku, { sellable: row.qty, onHand: row.onHandQty ?? null });
     }
   }, 6);
   const stock: ReconcileReport["stock"] = [];
   // ยอด POS ปัจจุบันของสาขา — SKU ที่ยอดตรงอยู่แล้วไม่ต้องเรียก RPC (เดิมเรียกทุก SKU ทีละตัว → หลายนาที)
-  const cur = new Map<string, number>();
+  const cur = new Map<string, number>(), rsv = new Map<string, number>();
   for (let from = 0; ; from += 1000) {
-    const r = await sb.from("stock_levels").select("product_id,qty_on_hand").eq("branch_id", branchId).order("product_id").range(from, from + 999);
+    const r = await sb.from("stock_levels").select("product_id,qty_on_hand,qty_reserved").eq("branch_id", branchId).order("product_id").range(from, from + 999);
     if (r.error) throw new OwTransferError("อ่านสต๊อก POS ไม่สำเร็จ", 503, "stock_read_pos");
-    for (const x of r.data ?? []) cur.set(x.product_id as string, Number(x.qty_on_hand));
+    for (const x of r.data ?? []) { cur.set(x.product_id as string, Number(x.qty_on_hand)); rsv.set(x.product_id as string, Number(x.qty_reserved)); }
     if ((r.data ?? []).length < 1000) break;
   }
-  await pool([...owQty], async ([sku, qty]) => {
+  await pool([...owQty], async ([sku, ow]) => {
     const p = bySku.get(sku)!;
     const pend = pending.get(p.id) ?? 0;
-    const target = Math.max(0, qty - pend);
+    const qty = ow.onHand ?? ow.sellable, target = owStockTarget({ ...ow, pending: pend, reserved: rsv.get(p.id) ?? 0 });
     if (settling.has(p.id)) { stock.push({ sku, ow_qty: qty, pending_sales: pend, target, delta: null, settling: true }); return; }
     if ((cur.get(p.id) ?? 0) === target) { stock.push({ sku, ow_qty: qty, pending_sales: pend, target, delta: 0 }); return; }
     const { data, error } = await sb.rpc("pos_ow_reconcile_stock", { p_source: source, p_key: `reconcile:${run}:${branchId}:${p.id}`, p_branch: branchId, p_product: p.id, p_target: target, p_ref: ref });
