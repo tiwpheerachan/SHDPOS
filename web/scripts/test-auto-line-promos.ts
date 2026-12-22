@@ -1,0 +1,20 @@
+// โปรผูกสินค้าใส่อัตโนมัติ — npx tsx scripts/test-auto-line-promos.ts
+import assert from "node:assert/strict";
+import { autoLinePromos as f } from "../src/lib/promo/auto-line";
+const line = (x = {}) => ({ lineId: "1", product_id: "p", sku: "A", name: "A", kind: "goods", qty: 1, unit_price: 1000, discount_amount: 0, discount_percent: 0, serials: [], ...x }) as never;
+const promo = (x = {}) => ({ id: "c", code: "C", name: "C", type: "amount", value: 20, min_spend: 0, target_skus: ["A"], active: true, ...x }) as never;
+const ctx = { hasCustomer: false, couponCode: null, off: false };
+const on = { id: "c", code: "C", name: "C", type: "amount", value: 20, max_discount: null, auto: true };
+let r = f([line()], [promo()], ctx); assert.equal(r[0].campaign?.id, "c"); assert.equal(r[0].campaign?.auto, true); assert.equal(r[0].amount, 20);
+r = f([line()], [promo(), promo({ id: "d", code: "D", type: "percent", value: 10 })], ctx); assert.equal(r[0].campaign?.id, "d", "เลือกตัวที่ลดมากสุด");
+assert.equal(f([line({ campaign: on })], [promo()], ctx).length, 0, "นิ่ง ไม่วนซ้ำ");
+assert.equal(f([line({ promo_off: true })], [promo()], ctx).length, 0, "เอาออกแล้วไม่ใส่กลับเอง");
+assert.equal(f([line({ discount_percent: 5 })], [promo()], ctx).length, 0, "ไม่ลดซ้ำชั้นเอง");
+assert.equal(f([line({ campaign: { ...on, id: "x", auto: undefined } })], [promo()], ctx).length, 0, "ไม่แตะโปรที่พนักงานเลือก");
+for (const p of [{ target_skus: [] }, { target_skus: ["B"] }, { segment: "vip" }, { per_customer: true }, { min_qty: 2 }, { min_spend: 5000 }]) assert.equal(f([line()], [promo(p)], ctx).length, 0, JSON.stringify(p));
+assert.equal(f([line()], [promo({ per_customer: true })], { ...ctx, hasCustomer: true }).length, 1);
+assert.equal(f([line({ campaign: on })], [promo({ min_qty: 2 })], ctx)[0].campaign, null, "จำนวนลดจนไม่เข้าเงื่อนไข → ถอด");
+assert.equal(f([line({ campaign: on })], [promo()], { ...ctx, off: true })[0].campaign, null, "ขายก่อน → ถอด");
+assert.equal(f([line({ campaign: on })], [promo()], { ...ctx, couponCode: "C" })[0].campaign, null, "ใช้เป็นคูปองทั้งบิลแล้ว → ถอด");
+assert.equal(f([line({ is_gift: true }), line({ film_job_id: "j" })], [promo()], ctx).length, 0);
+console.log("PASS: auto product promos");

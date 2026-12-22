@@ -214,6 +214,8 @@ export interface CartLine {
   gift_declined?: number;
   /** โปรรายสินค้า (แคมเปญผูกสินค้า) — ยอดจริงเซิร์ฟเวอร์คิด (pos_apply_line_campaigns) ค่านี้ใช้แสดง/ประเมิน */
   campaign?: LineCampaign | null;
+  /** พนักงานกดเอาโปรรายสินค้าออกแล้ว → ระบบไม่ใส่ให้เองอีกในบรรทัดนี้ */
+  promo_off?: boolean;
   /** ภาษีของสินค้า (ค่าเริ่มต้น รวม VAT 7%) — exclusive = ราคาก่อน VAT บวกเพิ่มตอนคิดเงิน */
   vat_mode?: "inclusive" | "exclusive" | "exempt";
   vat_rate?: number;
@@ -253,6 +255,8 @@ export interface LineCampaign {
   /** % หรือ บาทต่อชิ้น */
   value: number;
   max_discount?: number | null;
+  /** ระบบใส่ให้เอง (ไม่ใช่พนักงานเลือก) — ปรับ/ถอดตามเงื่อนไขได้อัตโนมัติ */
+  auto?: boolean;
 }
 
 // ── ทะเบียนรับชำระ EDC (Phase 1: registry + manual) ───────────────

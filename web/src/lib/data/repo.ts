@@ -2031,6 +2031,8 @@ export interface PromoCampaign {
   max_discount?: number | null; // เพดานส่วนลด (บาท)
   uses_left?: number | null;    // โควตาที่เหลือ (null = ไม่จำกัด)
   segment?: string | null;      // เฉพาะกลุ่มลูกค้า
+  min_qty?: number | null;      // จำนวนขั้นต่ำต่อบรรทัด
+  per_customer?: boolean;       // จำกัดสิทธิ์ต่อคน — ต้องเลือกลูกค้าก่อน
 }
 const DEMO_PROMOS: PromoCampaign[] = [
   // ทั้งบิล (โชว์เสมอ)

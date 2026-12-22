@@ -367,7 +367,7 @@ export const BANK: QuizBank = {
     Q(
       ["ปุ่ม % ของบรรทัดสินค้ามีจุดสีม่วง หมายความว่าอะไร และควรทำอะไรก่อน", "The % button on a line has a purple dot. What does it mean and what first?", "行上的 % 按钮有紫点，是什么意思？应先做什么？"],
       [
-        ["มีส่วนลดที่หลังบ้านตั้งไว้ให้สินค้านี้ — กดแล้วใช้จากแท็บ \"ส่วนลดที่ตั้งไว้\" ก่อนกำหนดเอง", "A preset discount exists for this item — use it from \"Preset discounts\" before any custom discount", "后台为该商品设了预设折扣 — 先在“预设折扣”页使用，再考虑自定义"],
+        ["มีส่วนลดที่ตั้งไว้แต่ยังไม่ได้ใช้กับสินค้านี้ — กดแล้วใช้จากแท็บ \"ส่วนลดที่ตั้งไว้\" ก่อนกำหนดเอง", "This item has an unused preset discount — use it from \"Preset discounts\" before any custom discount", "该商品有未使用的预设折扣 — 先在“预设折扣”页使用，再考虑自定义"],
         ["สินค้านี้ห้ามลดราคา", "This item can't be discounted", "该商品禁止打折"],
         ["คุณถูกระงับสิทธิ์ส่วนลด", "Your discount right is suspended", "你的折扣权限被停用"],
         ["สต๊อกใกล้หมด", "Stock is low", "库存不足"],

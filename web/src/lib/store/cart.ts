@@ -53,7 +53,8 @@ interface CartState {
   removeLine: (lineId: string) => void;
   setLineDiscount: (lineId: string, percent: number, amount: number) => void;
   /** ใส่/ถอดโปรรายสินค้าของบรรทัด (null = ถอด) */
-  setLineCampaign: (lineId: string, campaign: LineCampaign | null) => void;
+  /** off = พนักงานเอาออกเอง (ระบบจะไม่ใส่กลับให้) */
+  setLineCampaign: (lineId: string, campaign: LineCampaign | null, off?: boolean) => void;
   setLinePrice: (lineId: string, price: number) => void;
   setLineSerials: (lineId: string, serials: string[]) => void;
   setLineSalesperson: (lineId: string, employeeId: string | null) => void;
@@ -196,8 +197,8 @@ export const useCart = create<CartState>((set, get) => ({
       ),
     })),
 
-  setLineCampaign: (lineId, campaign) =>
-    set((s) => ({ lines: s.lines.map((l) => (l.lineId === lineId ? { ...l, campaign } : l)) })),
+  setLineCampaign: (lineId, campaign, off = false) =>
+    set((s) => ({ lines: s.lines.map((l) => (l.lineId === lineId ? { ...l, campaign, promo_off: off || undefined } : l)) })),
 
   setLinePrice: (lineId, price) =>
     set((s) => ({

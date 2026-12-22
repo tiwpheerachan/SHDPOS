@@ -53,6 +53,7 @@ import { printEscPos, openCashDrawer } from "@/lib/printing/bridge";
 import type { HeldBill } from "@/lib/offline/db";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { pollWhileVisible } from "@/lib/poll";
+import { autoLinePromos, linePromoAmount as linePromoAmt, toLineCampaign } from "@/lib/promo/auto-line";
 import { buildSellInsights, suggestPairs, type SellInsights } from "@/lib/pos/sell-insights";
 import { ProductCard, ProductRow, QuickStrip, CheckoutTodos, CartStart, GiftGroup, type GiftRow, type SellItem, type TodoItem } from "@/components/pos/sell-parts";
 import { useGuide } from "@/lib/guide/store";
@@ -149,6 +150,16 @@ export default function SellPage() {
   const [giftTake, setGiftTake] = useState<Record<string, number>>({});
   const hasSaleLines = cart.lines.some((l) => l.gift_source !== "campaign");
   useEffect(() => { if (!hasSaleLines) { setGiftTake({}); setGiftChoice({}); } }, [hasSaleLines]);
+  // เปิดบิลใหม่ → อ่านโปรล่าสุด (โปรที่เพิ่งตั้ง/หมดเวลา/สิทธิ์หมด) เพราะโปรผูกสินค้าใส่ให้อัตโนมัติ
+  const promoBranch = session.branchId, promoChannel = session.channel;
+  const promosFor = useRef("");
+  useEffect(() => {
+    const key = `${promoBranch}|${promoChannel}`;
+    if (!promoBranch || (hasSaleLines && promosFor.current === key)) return; // ระหว่างบิลไม่เปลี่ยนชุดโปร · เปิดหน้ามามีของค้างในตะกร้า = ต้องโหลด
+    let alive = true;
+    void listPromoCampaigns(promoBranch, promoChannel).then((p) => { if (!alive || !(p.length || navigator.onLine)) return; promosFor.current = key; setPromos(p); });
+    return () => { alive = false; };
+  }, [hasSaleLines, promoBranch, promoChannel]);
 
   const employee = session.employee;
   const branchId = session.branchId;
@@ -183,7 +194,6 @@ export default function SellPage() {
       setHolds(await listHolds(branchId));
       await expireReservations(branchId); // ปล่อยจองที่หมดอายุ
       setResvOrders(await listReservedOrders([branchId]));
-      setPromos(await listPromoCampaigns(branchId, session.channel));
       if (!cart.defaultSalespersonId && employee) cart.setDefaultSalesperson(employee.id);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -586,7 +596,7 @@ export default function SellPage() {
       if(!isLiveMode()){toast.push({tone:"warn",title:L("โหมดขายก่อนต้องบันทึกบนเซิร์ฟเวอร์จริง", "Sell-now mode must be saved on the live server", "先售模式必须保存在正式服务器")});return;}
       if(checkoutId.current||localStorage.getItem(`shdpos.checkout:${employee?.id}:${branchId}`)){toast.push({tone:"warn",title:L("มี Checkout เดิมค้างอยู่", "A previous checkout is pending", "存在未完成的结账"),body:L("กรุณาตรวจหรือยกเลิกการจองเดิมในศูนย์ตรวจสอบก่อน เพื่อไม่ให้รับเงินซ้ำ", "Review or release the previous reservation in Checkout recovery first, to avoid double charging", "请先在核查中心检查或取消原预留，以免重复收款")});return;}
       if(cart.lines.some(l=>l.film_job_id)){toast.push({tone:"warn",title:L("งานติดฟิล์มยังใช้กับ \"ขายก่อน\" ไม่ได้","Film jobs can't use deferred sale","贴膜工单暂不支持先卖"),body:L("ปิด “ขายก่อน” แล้วชำระตามปกติ","Turn off “Sell now” and pay normally","请关闭“先卖”后正常收款")});return;}
-      if(cart.lines.some(l=>l.campaign)){toast.push({tone:"warn",title:L("โปรรายสินค้ายังใช้กับ \"ขายก่อน\" ไม่ได้","Item promotions can't be used with deferred sale","先卖模式暂不支持商品优惠"),body:L("ถอดโปรออกก่อน หรือขายแบบปกติ","Remove the promotion or sell normally","请先移除优惠")});return;}
+      if(cart.lines.some(l=>l.campaign&&!l.campaign.auto)){toast.push({tone:"warn",title:L("โปรรายสินค้ายังใช้กับ \"ขายก่อน\" ไม่ได้","Item promotions can't be used with deferred sale","先卖模式暂不支持商品优惠"),body:L("ถอดโปรออกก่อน หรือขายแบบปกติ","Remove the promotion or sell normally","请先移除优惠")});return;}
       setDeferredOpen(true);return;
     }
 
@@ -601,7 +611,7 @@ export default function SellPage() {
     if (!employee || !branchId || checkoutPreparing || busy) return;
     // มีส่วนลดที่ตั้งไว้แต่ยังไม่ใช้ → ถามยืนยันก่อนรับเงิน (กันลืมให้ส่วนลดลูกค้า)
     if (!skipPromoCheck) {
-      const unused = cart.lines.filter((l) => !l.campaign && !l.is_gift && linePromos(l).length);
+      const unused = cart.lines.filter((l) => !l.campaign && !l.promo_off && !l.is_gift && linePromos(l).length);
       if (unused.length) {
         setConfirmBox({
           title: L("มีส่วนลดที่ยังไม่ได้ใช้", "Unused preset discounts", "有未使用的折扣"),
@@ -631,7 +641,17 @@ export default function SellPage() {
         ...(exchangeCtx && exchangeCtx.branchId===branchId && isLiveMode() ? {exchange_return_id:exchangeCtx.returnId} : {}),
       };
       if(isLiveMode()&&(cart.couponCode||cart.lines.some(l=>l.campaign))){
-        const fresh=await checkoutRequest("preview",uuidv4(),branchId,{draft});
+        const autoLines=cart.lines.filter(l=>l.campaign?.auto);
+        const fresh=await checkoutRequest("preview",uuidv4(),branchId,{draft}).catch(async(e)=>{
+          // โปรที่ระบบใส่เองใช้ไม่ได้จริง (สิทธิ์เพิ่งหมด/ลูกค้าใช้ครบ/หมดเวลา) → ต้องไม่ทำให้ขายไม่ได้: ถอดออกแล้วให้ตรวจยอดใหม่
+          if(!autoLines.length)throw e;
+          const ids=new Set(autoLines.map(l=>l.lineId));
+          await checkoutRequest("preview",uuidv4(),branchId,{draft:{...draft,items:draft.items.map(i=>ids.has(i.lineId)?{...i,line_campaign_code:null}:i)}}).catch(()=>{throw e;});
+          for(const l of autoLines)cart.setLineCampaign(l.lineId,null,true);
+          toast.push({tone:"warn",title:L("โปรที่ใส่ให้ใช้ไม่ได้แล้ว — เอาออกให้แล้ว","The added promo can't be used — removed","自动优惠已不可用 — 已移除"),body:`${e instanceof Error?e.message:""}\n${L("ตรวจยอดใหม่กับลูกค้าแล้วกดชำระเงินอีกครั้ง","Check the new total with the customer and press Pay again","请与顾客核对新金额后再次收款")}`.trim()});
+          return null;
+        });
+        if(!fresh)return;
         if(cart.couponCode&&Number(fresh.coupon_discount)!==totals.couponAmount){
           cart.setCoupon(cart.couponCode,Number(fresh.coupon_discount),fresh.campaign_id);
           toast.push({tone:"info",title:L("ปรับส่วนลดตามรายการล่าสุดแล้ว", "Discounts updated to latest items", "已按最新项目调整折扣"),body:L("กรุณาตรวจยอดใหม่และกดชำระเงินอีกครั้ง", "Check the new total and press Pay again", "请核对新金额并再次点击付款")});return;
@@ -842,12 +862,6 @@ export default function SellPage() {
   //   • โปรทั้งบิล (ไม่ผูก SKU): คูปองทั้งบิล 1 ตัวต่อบิล (เดิม)
   //   ส่วนลดท้ายบิลที่พนักงานกดเอง ใช้ร่วมได้ปกติ · ลดซ้ำชั้นในบรรทัดเดียวกัน = ถามยืนยันก่อน
   const isLinePromo = (p: PromoCampaign) => p.target_skus.length > 0;
-  const toLineCampaign = (p: PromoCampaign): LineCampaign => ({ id: p.id, code: p.code, name: p.name, type: p.type, value: p.value, max_discount: p.max_discount ?? null });
-  const linePromoAmt = (l: CartLine, p: PromoCampaign) => {
-    if (l.is_gift || l.kind !== "goods" || !p.target_skus.includes(l.sku)) return 0;
-    if (l.unit_price * l.qty < p.min_spend) return 0;
-    return lineCampaignDiscount({ ...l, campaign: toLineCampaign(p) });
-  };
   // ฐานโปรทั้งบิล = ยอดหลังส่วนลดรายการ/โปรรายสินค้า × สัดส่วนหลังส่วนลดท้ายบิล (เหมือน pos_promoted_quote)
   const billPromoAmt = (p: PromoCampaign) => {
     const lines = cart.lines.filter((l) => l.kind === "goods" && !l.is_gift);
@@ -918,14 +932,25 @@ export default function SellPage() {
   // โปรรายสินค้าที่ใช้กับบรรทัดนี้ได้ (คุ้มสุดก่อน)
   const linePromos = (l: CartLine) => promos.filter(isLinePromo).map((p) => ({ p, amt: linePromoAmt(l, p) })).filter((x) => x.amt > 0).sort((a, b) => b.amt - a.amt);
 
-  // ใส่สินค้าที่มีโปรผูกไว้ → สินค้าเข้าตะกร้าก่อน แล้วแจ้งเตือนเบา ๆ (ไม่บล็อก) ว่ามีส่วนลดที่ตั้งไว้ — เลือกใช้ได้ในปุ่ม % ของบรรทัด
+  // โปรที่ผูกกับสินค้า → ใส่ให้เองทันที (ค่าเริ่มต้น) พนักงานกดเอาออกได้ · โปรที่ใส่เองไม่ได้ (เฉพาะกลุ่มลูกค้า ฯลฯ) แจ้งให้เลือกที่ปุ่ม %
   const [confirmBox, setConfirmBox] = useState<{ title: string; body: string; yes: string; no?: string; onYes: () => void } | null>(null);
   const promoAsked = useRef<Set<string>>(new Set());
-  const askKey = cart.lines.map((l) => `${l.lineId}:${l.sku}:${l.qty}:${l.campaign?.id ?? ""}`).join("|") + `#${promos.length}`;
+  const askKey = cart.lines.map((l) => `${l.lineId}:${l.sku}:${l.qty}:${l.campaign?.id ?? ""}:${l.promo_off ? 1 : 0}:${l.unit_price}:${l.discount_amount}:${l.discount_percent}:${l.is_gift ? 1 : 0}`).join("|")
+    + `#${promos.map((p) => `${p.id}:${p.value}`).join(",")}#${cart.customerId ?? ""}#${cart.couponCode ?? ""}#${deferredMode || hasPendingSku ? 1 : 0}`;
   useEffect(() => {
     if (!cart.lines.length) { promoAsked.current.clear(); return; }
+    const auto = autoLinePromos(cart.lines, promos, { hasCustomer: !!cart.customerId, couponCode: cart.couponCode, off: deferredMode || hasPendingSku });
+    for (const c of auto) {
+      cart.setLineCampaign(c.lineId, c.campaign);
+      const k = `${c.lineId}:auto:${c.campaign?.id}`;
+      if (!c.campaign || promoAsked.current.has(k)) continue;
+      promoAsked.current.add(k);
+      toast.push({ tone: "ok", title: L(`ใส่โปรให้แล้ว: ${c.campaign.name}`, `Promo added: ${c.campaign.name}`, `已自动使用：${c.campaign.name}`),
+        body: L(`${c.name} · ลด ${formatTHB(c.amount, false)} — ไม่ใช้กด “เอาออก” ที่สินค้า`, `${c.name} · −${formatTHB(c.amount, false)} — tap “Remove” on the item to skip it`, `${c.name} · 减 ${formatTHB(c.amount, false)} — 不用可点“移除”`) });
+    }
+    if (deferredMode || hasPendingSku) return;
     for (const l of cart.lines) {
-      if (l.campaign || l.is_gift) continue;
+      if (l.campaign || l.promo_off || l.is_gift || auto.some((c) => c.lineId === l.lineId)) continue;
       const hits = linePromos(l);
       if (!hits.length) continue;
       const k = `${l.lineId}:${hits.map((h) => h.p.id).join(",")}`;
@@ -1165,7 +1190,7 @@ export default function SellPage() {
     const p = products.find((x) => x.id === id), have = availableQty(stock.get(id));
     if (p?.is_stocked && stock.has(id) && !filmRollIds.has(id) && n > have) todos.push({ key: `q${id}`, tone: "warn", text: L(`${p.name_th} เกินของที่มี — ใส่ ${n} เหลือ ${Math.max(0, have)}`, `${p.name_th}: ${n} in cart, ${Math.max(0, have)} left`, `${p.name_th}：已加 ${n}，仅剩 ${Math.max(0, have)}`) });
   }
-  if (normalSale) { const u = cart.lines.find((l) => !l.campaign && !l.is_gift && linePromos(l).length); if (u) todos.push({ key: "promo", tone: "tip", text: L(`ยังไม่ได้ใช้ส่วนลดของ ${u.name}`, `Unused discount on ${u.name}`, `${u.name} 有未使用折扣`), onClick: () => setLineDiscountId(u.lineId) }); }
+  if (normalSale) { const u = cart.lines.find((l) => !l.campaign && !l.promo_off && !l.is_gift && linePromos(l).length); if (u) todos.push({ key: "promo", tone: "tip", text: L(`ยังไม่ได้ใช้ส่วนลดของ ${u.name}`, `Unused discount on ${u.name}`, `${u.name} 有未使用折扣`), onClick: () => setLineDiscountId(u.lineId) }); }
   const units = cart.lines.reduce((n, l) => n + (l.gift_source === "campaign" ? 0 : l.film_job_id ? 1 : l.qty), 0);
   const askClear = () => setConfirmBox({ title: L("ล้างตะกร้า?", "Clear the cart?", "清空购物车？"), body: L(`นำสินค้าทั้ง ${cart.lines.filter((l) => l.gift_source !== "campaign").length} รายการออกจากบิลนี้ — ถ้าลูกค้าจะกลับมา ใช้ “พักบิล” แทน`, `Remove all ${cart.lines.filter((l) => l.gift_source !== "campaign").length} items from this bill. If the customer is coming back, use “Hold” instead.`, `移除本单全部 ${cart.lines.filter((l) => l.gift_source !== "campaign").length} 项。若顾客稍后回来，请改用“挂单”。`), yes: L("ล้างตะกร้า", "Clear cart", "清空"), onYes: () => cart.clear() });
   // วิธีส่งมอบ (เลือกได้อย่างเดียว): รับของเลย / มารับทีหลัง / ขายก่อน
@@ -1579,14 +1604,14 @@ export default function SellPage() {
                           <CheckCircle2 size={12} className="shrink-0" />
                           <span className="truncate flex-1 font-medium">{L("โปร", "Promo", "优惠")}: {l.campaign.name} · −{formatTHB(lineCampaignDiscount(l), false)}</span>
                           {lineManualDiscount(l) > 0 ? <span className="shrink-0 text-warn font-semibold">{L("ลด 2 ชั้น", "2 discounts", "双重折扣")}</span> : null}
-                          <button onClick={() => cart.setLineCampaign(l.lineId, null)} className="shrink-0 underline underline-offset-2 text-muted hover:text-danger">{L("เอาออก", "Remove", "移除")}</button>
+                          <button onClick={() => cart.setLineCampaign(l.lineId, null, true)} className="shrink-0 underline underline-offset-2 text-muted hover:text-danger">{L("เอาออก", "Remove", "移除")}</button>
                         </div>
                       );
                       const n = linePromos(l).length;
                       if (!n) return null;
                       return (
-                        <button onClick={() => setLineDiscountId(l.lineId)} className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] text-brand hover:underline">
-                          <Tag size={11} />{L(`มีส่วนลดที่ตั้งไว้ ${n} รายการ — กด % เพื่อใช้`, `${n} preset discount(s) — tap %`, `${n} 个预设折扣`)}
+                        <button onClick={() => { if (l.promo_off) cart.setLineCampaign(l.lineId, null); /* ล้างธง → ระบบใส่โปรให้ใหม่เอง */ else setLineDiscountId(l.lineId); }} className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] text-brand hover:underline">
+                          <Tag size={11} />{l.promo_off ? L(`เอาโปรออกแล้ว — ใส่กลับ ลด ${formatTHB(linePromos(l)[0].amt, false)}`, `Promo removed — add back −${formatTHB(linePromos(l)[0].amt, false)}`, `已移除优惠 — 放回 减 ${formatTHB(linePromos(l)[0].amt, false)}`) : L(`มีส่วนลดที่ตั้งไว้ ${n} รายการ — กด % เพื่อใช้`, `${n} preset discount(s) — tap %`, `${n} 个预设折扣`)}
                         </button>
                       );
                     })() : null}
@@ -1738,7 +1763,7 @@ export default function SellPage() {
                     <p className="text-sm font-semibold truncate">{activeLine.campaign.name}</p>
                     <p className="text-[11px] text-muted">{L("ใช้อยู่", "In use", "使用中")} · −{formatTHB(lineCampaignDiscount(activeLine), false)}</p>
                   </div>
-                  <Button size="sm" variant="soft" onClick={() => { cart.setLineCampaign(activeLine.lineId, null); }}>{L("เอาออก", "Remove", "移除")}</Button>
+                  <Button size="sm" variant="soft" onClick={() => { cart.setLineCampaign(activeLine.lineId, null, true); }}>{L("เอาออก", "Remove", "移除")}</Button>
                 </div>
               ) : null}
               {linePromos(activeLine).filter((x) => x.p.id !== activeLine.campaign?.id).map((x) => (

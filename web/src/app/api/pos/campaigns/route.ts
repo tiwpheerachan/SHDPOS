@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
   let branchBrands: string[];
   try { branchBrands = await brandsSoldAtBranches([branch]); } catch { return reply({ error: "อ่านแบรนด์ของสาขาไม่สำเร็จ" }, 503); }
   const cs = await sb.from("campaigns")
-    .select("id,code,name,description,discount_type,discount_value,max_discount,min_spend,starts_at,ends_at,branch_ids,brand_ids,channels,usage_limit,eligible_scope,eligible_min_qty,target_segment,is_automatic,days_of_week,time_from,time_to")
+    .select("id,code,name,description,discount_type,discount_value,max_discount,min_spend,starts_at,ends_at,branch_ids,brand_ids,channels,usage_limit,per_customer_limit,eligible_scope,eligible_min_qty,target_segment,is_automatic,days_of_week,time_from,time_to")
     .eq("active", true).eq("promo_type", "discount").is("archived_at", null).not("code", "is", null);
   if (cs.error) return reply({ error: "อ่านแคมเปญไม่สำเร็จ" }, 503);
   // วัน/เวลาที่กำหนด (เวลาไทย · 0=อาทิตย์ · ข้ามคืนได้) — เหมือน pos_in_time_window ฝั่ง DB
@@ -71,6 +71,7 @@ export async function GET(req: NextRequest) {
       min_spend: Number(c.min_spend) || 0, max_discount: c.max_discount == null ? null : Number(c.max_discount),
       color: "#7950D8", product_sku: skus[0] ?? null, target_skus: skus, active: true, until: c.ends_at ?? null,
       uses_left: left, segment: c.target_segment && c.target_segment !== "all" ? c.target_segment : null,
+      min_qty: c.eligible_min_qty == null ? null : Number(c.eligible_min_qty), per_customer: c.per_customer_limit != null,
     }];
   });
   return reply({ campaigns });
