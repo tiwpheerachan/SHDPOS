@@ -7,7 +7,7 @@ import { pool } from "@/lib/ow-sync/model";
 import { owStockTarget } from "@/lib/ow/stock-target";
 import { owCall } from "./ow-write";
 import { warehouseLinks } from "./ow-transfers";
-import { owSyncReservations, pendingSaleQty } from "./ow-reconcile";
+import { pendingSaleQty } from "./ow-reconcile";
 
 const SETTLE_MIN = 10, chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 type Kind = "stock" | "serials";
@@ -42,7 +42,7 @@ export async function syncStockSkus(source: string, branchId: string, warehouseI
     if (lv.error) throw new Error("stock_read: " + lv.error.message);
     const cur = new Map((lv.data ?? []).map((x) => [x.product_id as string, { h: Number(x.qty_on_hand), r: Number(x.qty_reserved) }]));
     const [pending, moving] = await Promise.all([pendingSaleQty(branchId, source), settling(source, branchId)]);
-    const res = await owCall<{ sku: string; warehouseId: string; qty: number; onHandQty?: number | null }[]>("GET", `stock?${new URLSearchParams({ warehouseId, skus: skus.join(",") })}`);
+    const res = await owCall<{ sku: string; warehouseId: string; qty: number }[]>("GET", `stock?${new URLSearchParams({ warehouseId, skus: skus.join(",") })}`);
     const tries = new Map(part.map((i) => [i.key, i.tries]));
     if (!res.ok || !Array.isArray(res.data)) { for (const s of skus) out.set(s, Math.min(1800, 60 * 2 ** Math.min(5, tries.get(s) ?? 0))); continue; }
     const ow = new Map(res.data.filter((x) => String(x.warehouseId) === warehouseId && Number.isFinite(x.qty)).map((x) => [x.sku, x]));
@@ -51,15 +51,13 @@ export async function syncStockSkus(source: string, branchId: string, warehouseI
       if (!o) return; // OW ไม่มี SKU นี้ = ไม่แตะยอด
       if (moving.has(id)) { out.set(sku, 300); return; }
       const c = cur.get(id) ?? { h: 0, r: 0 }, pend = pending.get(id) ?? 0;
-      const target = owStockTarget({ onHand: o.onHandQty, sellable: o.qty, pending: pend, reserved: c.r });
+      const target = owStockTarget(o.qty, pend);
       if (target !== c.h) {
         const { data, error } = await sb.rpc("pos_ow_reconcile_stock_if", { p_source: source, p_key: `reconcile:${run}:${branchId}:${id}`, p_branch: branchId, p_product: id, p_target: target, p_ref: `webhook ${run.slice(0, 8)}`, p_onhand: c.h, p_reserved: c.r });
         if (error) { out.set(sku, 60); return; }
         if (!(data as { applied?: boolean })?.applied) { out.set(sku, 5); return; }
       }
-      // ล็อกใน JST ที่ POS ยังอธิบายไม่ได้ อาจเป็นใบโอนที่กำลังตามมา → เช็กซ้ำไม่กี่รอบ (ล็อกจากออนไลน์จะมี event ของตัวเองเมื่อปลด)
-      const n = tries.get(sku) ?? 0, extraLock = o.onHandQty != null && target < o.onHandQty - pend && n < 4;
-      out.set(sku, pend > 0 || extraLock ? Math.min(3600, 300 * 2 ** Math.min(4, n)) : null);
+      out.set(sku, pend > 0 ? Math.min(3600, 300 * 2 ** Math.min(4, tries.get(sku) ?? 0)) : null);
     }, 6);
   }
   return out;
@@ -69,7 +67,8 @@ type OwSn = { serialNo: string; sku: string; warehouseId: string | null; status:
 const GONE: Record<string, string> = { sold: "sold", in_transit: "transferred", transferred: "transferred", scrapped: "scrapped" };
 /** สิ่งที่ต้องทำกับ SN หนึ่งตัว — แตะเฉพาะที่ชัดเจน: ของใหม่เข้าสาขา หรือของที่ POS คิดว่ายังอยู่แต่ออกไปแล้ว */
 export function serialAction(o: { status: string; stockType?: string | null }, pos: { branch_id: string | null; status: string } | undefined, branchId: string): string | null {
-  if (o.status === "in_stock") {
+  if (o.status === "in_stock" || o.status === "received") {
+    if (o.stockType && !["sellable", "damaged"].includes(o.stockType)) return null; // ยังไม่ขึ้นชั้น / รอตรวจรับคืน = ยังขายไม่ได้
     if (pos && (pos.branch_id === branchId || pos.status === "sold")) return null;
     return o.stockType === "damaged" ? "defective" : "in_stock";
   }
@@ -80,12 +79,24 @@ export async function syncBranchSerials(source: string, branchId: string, wareho
   const sb = supabaseAdmin(), list: OwSn[] = [];
   let cursor = "";
   for (let page = 0; page < 50; page++) {
-    const r = await owCall<{ items?: OwSn[]; nextCursor?: string | null }>("GET", `serials?${new URLSearchParams({ warehouseId, limit: "200", ...(cursor ? { cursor } : {}) })}`);
+    const r = await owCall<{ items?: OwSn[]; nextCursor?: string | null }>("GET", `serials?${new URLSearchParams({ warehouseId, limit: "1000", ...(cursor ? { cursor } : {}) })}`);
     if (!r.ok || !r.data) return { changed: 0, wait: 120 };
     list.push(...(r.data.items ?? []).filter((x) => x.serialNo && String(x.warehouseId) === warehouseId));
     cursor = r.data.nextCursor ?? "";
     if (!cursor) break;
   }
+  // รายการจาก OW มีเฉพาะ SN ที่ยังอยู่ในคลัง → ตัวที่ POS คิดว่ายังอยู่แต่ไม่มีในรายการ ถามทีละตัวว่าออกไปแล้วหรือยัง (ไม่รู้จัก = ไม่แตะ)
+  const listed = new Set(list.map((x) => x.serialNo)), mine: string[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    const r = await sb.from("serials").select("serial_no").eq("branch_id", branchId).eq("status", "in_stock").order("id").range(from, from + 999);
+    if (r.error) throw new Error("serials_read: " + r.error.message);
+    mine.push(...(r.data ?? []).map((x) => x.serial_no as string));
+    if ((r.data ?? []).length < 1000) break;
+  }
+  await pool(mine.filter((x) => !listed.has(x)).slice(0, 300), async (sn) => {
+    const r = await owCall<OwSn>("GET", `serials/${encodeURIComponent(sn)}`);
+    if (r.ok && r.data && GONE[r.data.status]) list.push({ ...r.data, serialNo: sn });
+  }, 5);
   const prod = new Map<string, string>(), pos = new Map<string, { branch_id: string | null; status: string }>();
   for (const c of chunk([...new Set(list.map((x) => x.sku))], 100)) {
     const r = await sb.from("products").select("id,sku").in("sku", c);
@@ -132,8 +143,6 @@ async function runRechecks(source: string, limit: number): Promise<number> {
     const { branch_id, kind } = items[0], wh = links.get(branch_id);
     let res = new Map<string, Outcome>();
     try {
-      // ยอดจองจากใบโอนต้องเป็นปัจจุบันก่อนคิดยอด — ไม่งั้นของที่ล็อกให้ใบโอนถูกหักสองครั้ง
-      if (wh && kind === "stock") await owSyncReservations(branch_id, { fresh: true });
       if (wh && kind === "stock") res = await syncStockSkus(source, branch_id, wh, items);
       else if (wh) { const r = await syncBranchSerials(source, branch_id, wh); res = new Map(items.map((i) => [i.key, r.wait])); }
     } catch (e) { console.error("[ow-recheck]", kind, branch_id, e instanceof Error ? e.message : e); res = new Map(items.map((i) => [i.key, 120])); }
@@ -154,19 +163,19 @@ export async function sweepOwChanges(source: string, onTransfer: (d: { id: strin
       let ok = true, cursor = "";
       for (let page = 1; page <= 50; page++) {
         if (kind === "stock") {
-          const r = await owCall<{ items?: { sku?: string }[]; cursor?: string | null; nextCursor?: string | null }>("GET", `stock/changes?${new URLSearchParams({ warehouseId: wh, ...(cursor ? { cursor } : { since }) })}`);
+          const r = await owCall<{ items?: { sku?: string }[]; nextCursor?: string | null; hasMore?: boolean }>("GET", `stock/changes?${new URLSearchParams({ warehouseId: wh, limit: "1000", ...(cursor ? { cursor } : { since }) })}`);
           if (!r.ok) { ok = false; break; }
           const skus = (r.data?.items ?? []).map((x) => x.sku ?? "").filter(Boolean);
           if (skus.length) await queueRecheck(source, branch, "stock", skus, 0, "sweep");
-          const next = r.data?.nextCursor ?? r.data?.cursor ?? "";
-          if (!skus.length || !next || next === cursor) break;
+          const next = r.data?.nextCursor ?? "";
+          if (!skus.length || !next || next === cursor || r.data?.hasMore === false) break;
           cursor = next;
         } else {
           type Row = { id: string; docNo?: string; status?: string; updatedAt?: string | null; from?: { id?: string }; to?: { id?: string } };
-          const r = await owCall<{ items?: Row[]; total?: number; pageSize?: number }>("GET", `transfers?${new URLSearchParams({ warehouseId: wh, updatedSince: since, page: String(page) })}`);
+          const r = await owCall<{ items?: Row[]; total?: number; pageSize?: number }>("GET", `transfers?${new URLSearchParams({ warehouseId: wh, updatedSince: since, pageSize: "200", page: String(page) })}`);
           if (!r.ok) { ok = false; break; }
           const rows = r.data?.items ?? [];
-          // OW บางรุ่นไม่กรอง updatedSince ให้ (UAT 2026-12-22) → กรองเอง และไม่ไล่หน้าถัดไป ไม่งั้นอ่านใบเก่าทั้งหมดทุกรอบ
+          // OW รุ่นเก่า (UAT ตัวเดิม) ไม่กรอง updatedSince ให้ → กรองเอง และไม่ไล่หน้าถัดไป ไม่งั้นอ่านใบเก่าทั้งหมดทุกรอบ
           const recent = rows.filter((t) => t.updatedAt && Date.parse(t.updatedAt) >= Date.parse(since));
           for (const t of recent) await onTransfer({ id: t.id, orderNo: t.docNo, status: t.status, fromWarehouseId: t.from?.id, toWarehouseId: t.to?.id });
           if (!rows.length || recent.length < rows.length || page * (r.data?.pageSize ?? 20) >= (r.data?.total ?? 0)) break;
