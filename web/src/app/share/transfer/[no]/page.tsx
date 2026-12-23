@@ -3,6 +3,7 @@
 // หน้าแชร์ใบโอนย้าย (อ่านอย่างเดียว) — เห็นเฉพาะฟอร์มใบนี้เท่านั้น
 // ลิงก์: /share/transfer/<token> (สร้างจากปุ่ม "แชร์ฟอร์ม" ในหน้าโอนย้าย) · อ่านจากระบบกลาง เปิดได้โดยไม่ต้องล็อกอิน · ไม่มีเมนู/แถบนำทาง
 // ─────────────────────────────────────────────────────────────
+import { unknownText } from "@/lib/transfer/received";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Printer, ChevronLeft, ChevronRight, X, Download, FileText, ArrowRight, PackageCheck } from "lucide-react";
@@ -13,7 +14,7 @@ type Name = { th: string; en: string } | null;
 type Shared = {
   transfer_no: string; status: string; from_kind: string | null; from: Name; to: Name; created_at: string; expected_date: string | null;
   requested_by: string | null; approved_by: string | null; carrier: string | null; tracking: string | null; reference_no: string | null; jst_allocation_no: string | null; note: string | null;
-  items: { product_id: string; sku: string; name: string; isSerialized: boolean; qty_requested: number; qty_shipped: number; qty_received: number; serials: string[] }[];
+  items: { product_id: string; sku: string; name: string; isSerialized: boolean; qty_requested: number; qty_shipped: number; qty_received: number; received_unknown?: boolean; serials: string[] }[];
   attachments: Att[];
 };
 
@@ -117,7 +118,7 @@ export default function ShareTransferPage() {
                     </td>
                     <td className="text-center px-2 py-2 tabular-nums">{it.qty_requested}</td>
                     <td className="text-center px-2 py-2 tabular-nums">{it.qty_shipped || "—"}</td>
-                    <td className="text-center px-2 py-2 tabular-nums font-semibold">{it.qty_received || "—"}</td>
+                    <td className="text-center px-2 py-2 tabular-nums font-semibold">{it.received_unknown ? unknownText(L) : it.qty_received || "—"}</td>
                   </tr>
                 ))}
               </tbody>

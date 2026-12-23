@@ -1,4 +1,5 @@
 "use client";
+import { isShort, receivedText } from "@/lib/transfer/received";
 import { MissingProductsBanner } from "@/components/transfers/missing-products-banner";
 
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
@@ -49,7 +50,7 @@ const SHIP_STAGES: { key: ShipStage; th: string; en: string; zh: string }[] = [
   { key: "arrived", th: "ถึงปลายทาง", en: "Arrived", zh: "已到达" },
 ];
 
-type TfRow = { tr: Transfer; lines: number; req: number; ship: number; recv: number; snTotal: number; snDone: number };
+type TfRow = { tr: Transfer; lines: number; req: number; ship: number; recv: number; recvText: string; snTotal: number; snDone: number };
 
 export default function AdminTransfersPage() {
   const { t, locale, pick } = useI18n();
@@ -216,7 +217,7 @@ export default function AdminTransfersPage() {
   }
   const sMeta = (s: Transfer["status"]) => statusMeta(s, locale);
   // ใบโอนนี้มีของขาด (รับน้อยกว่าที่ส่ง) ไหม
-  const hasShortage = (tr: Transfer) => tr.items.some((it) => (it.qty_received || 0) < (it.qty_shipped || it.qty_requested || 0));
+  const hasShortage = (tr: Transfer) => tr.items.some(isShort);
   // สถานะใบโอนสำหรับแสดงผล — แยก "ปิดรับโดยมีส่วนขาด" ออกจาก "เสร็จสิ้น · รับครบ"
   const displayStatus = (tr: Transfer): { tone: ReturnType<typeof sMeta>["tone"]; label: string } => {
     if (tr.status === "completed" && hasShortage(tr)) return { tone: "warn", label: L("ปิดรับโดยมีส่วนขาด", "Closed with shortage", "结单·有缺量") };
@@ -584,10 +585,10 @@ export default function AdminTransfersPage() {
   const docUrl = (tr: Transfer) => (typeof window !== "undefined" ? `${window.location.origin}/admin/transfers?doc=${encodeURIComponent(tr.transfer_no)}` : "");
   const tfRows: TfRow[] = useMemo(() => visible.map((tr) => {
     const ser = tr.items.filter((i) => i.isSerialized);
-    return { tr, lines: tr.items.length, req: tr.items.reduce((s, i) => s + (i.qty_requested || 0), 0), ship: tr.items.reduce((s, i) => s + (i.qty_shipped || 0), 0), recv: tr.items.reduce((s, i) => s + (i.qty_received || 0), 0),
+    return { tr, lines: tr.items.length, req: tr.items.reduce((s, i) => s + (i.qty_requested || 0), 0), ship: tr.items.reduce((s, i) => s + (i.qty_shipped || 0), 0), recv: tr.items.reduce((s, i) => s + (i.qty_received || 0), 0), recvText: receivedText(tr.items, L),
       snTotal: ser.reduce((s, i) => s + i.qty_requested, 0), snDone: ser.reduce((s, i) => s + (i.receivedSerials?.length || i.shippedSerials?.length || 0), 0) };
   }), [visible]);
-  const num = (k: "lines" | "req" | "ship" | "recv", label: string): StoreCol<TfRow> => ({ key: k, label, w: 78, type: "number", right: true, text: (r) => String(r[k]), total: String(tfRows.reduce((s, r) => s + r[k], 0)) });
+  const num = (k: "lines" | "req" | "ship" | "recv", label: string): StoreCol<TfRow> => ({ key: k, label, w: 78, type: "number", right: true, text: (r) => (k === "recv" ? r.recvText : String(r[k])), total: String(tfRows.reduce((s, r) => s + r[k], 0)) });
   const tfCols: StoreCol<TfRow>[] = [
     { key: "no", label: L("เลขที่ใบโอน", "Transfer no.", "调拨单号"), w: 150, text: (r) => r.tr.transfer_no, render: (r) => <span className="font-mono text-xs text-brand">{r.tr.transfer_no}</span> },
     { key: "from", label: t.transfer.from, w: 170, text: (r) => bName(r.tr.from_branch_id), sheet: { type: "branch" } },
@@ -874,7 +875,7 @@ export default function AdminTransfersPage() {
                           </button>
                         ) : null}
                       </div>
-                      <ItemJourney req={it.qty_requested} shipped={it.qty_shipped} received={it.qty_received} L={L} />
+                      <ItemJourney req={it.qty_requested} shipped={it.qty_shipped} received={it.qty_received} unknown={it.received_unknown} L={L} />
                       {it.isSerialized && (it.shippedSerials?.length || it.quarantinedSerials?.length) ? (() => {
                         // กระทบ SN: คาด (ส่งมา) · ตรง (รับแล้ว) · นอกใบโอน (พักตรวจ) · ขาด (ส่งมาแต่ยังไม่พบ)
                         const shippedSN = (it.shippedSerials ?? []).map((s) => s.serialNo);
@@ -948,7 +949,7 @@ export default function AdminTransfersPage() {
                   const DISC_LABEL: Record<string, string> = { short: L("ขาด (SN ไม่มา)", "Missing SN", "缺SN"), over: L("เกิน", "Over", "超"), damaged: L("ชำรุด", "Damaged", "损坏"), lost: L("สูญหาย", "Lost", "丢失"), wrong_sn: L("ผิด SN", "Wrong SN", "SN错误"), unexpected_sn: L("นอกใบโอน", "Not in order", "不在单") };
                   const locWhere = (w?: string | null) => w === "sold" ? L("ขายไปแล้ว", "sold", "已售") : w === "in_transit" ? L("กำลังส่ง", "in transit", "在途") : w === "in_stock" ? L("อยู่ในสต๊อก", "in stock", "在库") : L("ไม่รู้จักในระบบ", "unknown", "未知");
                   const pName = (pid: string) => products.find((p) => p.id === pid)?.name_th ?? detail.items.find((i) => i.product_id === pid)?.sku ?? pid;
-                  const diffs = detail.items.map((it) => { const target = it.qty_shipped || it.qty_requested; return { pid: it.product_id, target, recv: it.qty_received || 0, diff: (it.qty_received || 0) - target }; }).filter((d) => d.diff !== 0);
+                  const diffs = detail.items.filter((it) => !it.received_unknown).map((it) => { const target = it.qty_shipped || it.qty_requested; return { pid: it.product_id, target, recv: it.qty_received || 0, diff: (it.qty_received || 0) - target }; }).filter((d) => d.diff !== 0);
                   const discs = detail.discrepancies ?? [];
                   // แจ้งของมีปัญหา (พักตรวจ) ได้เมื่อปลายทางกำลังรับ/รับแล้ว
                   const canReport = atDest(detail) && ["in_transit", "partial_received", "completed"].includes(detail.status);

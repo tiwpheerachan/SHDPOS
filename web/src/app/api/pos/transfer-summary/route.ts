@@ -29,7 +29,7 @@ function rules(t: Row): Summary {
     : open.length ? `${ST[t.status] ?? t.status} — มีผลต่างเปิดอยู่ ${open.length} รายการ`
     : `${ST[t.status] ?? t.status}${["in_transit", "shipped"].includes(t.status) ? ` (${hrs} ชม. แล้ว)` : ""}`;
   const bullets = [
-    `สินค้า ${items.length} รายการ · ขอ ${items.reduce((n, i) => n + Number(i.qty_requested ?? 0), 0)} · ส่ง ${items.reduce((n, i) => n + Number(i.qty_shipped ?? 0), 0)} · รับ ${items.reduce((n, i) => n + Number(i.qty_received ?? 0), 0)}`,
+    `สินค้า ${items.length} รายการ · ขอ ${items.reduce((n, i) => n + Number(i.qty_requested ?? 0), 0)} · ส่ง ${items.reduce((n, i) => n + Number(i.qty_shipped ?? 0), 0)} · รับ ${items.some((i) => i.received_unknown) ? "ยังไม่ทราบ" : items.reduce((n, i) => n + Number(i.qty_received ?? 0), 0)}`,
     ...(t.jst_allocation_no ? [`เลขจัดสรร JST ${t.jst_allocation_no}`] : []),
     ...(t.carrier ? [`ขนส่ง ${t.carrier}${t.tracking ? ` · ${t.tracking}` : ""}`] : []),
     ...(dc.length ? [`ผลต่าง: ${Object.entries(dc.reduce<Record<string, number>>((m, d) => ({ ...m, [DK[d.kind] ?? d.kind]: (m[DK[d.kind] ?? d.kind] ?? 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(", ")}`] : []),
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
     const facts = {
       status: t.status, hours_since_created: Math.round((Date.now() - new Date(t.created_at).getTime()) / 3_600_000),
       from: x.from?.code, to: x.to?.code, ow_link_state: t.ow_link_state, ow_error: t.ow_error, jst_allocation: t.jst_allocation_no, carrier: t.carrier ?? null,
-      items: ((t.items ?? []) as Row[]).map((i) => ({ sku: i.sku, requested: i.qty_requested, shipped: i.qty_shipped, received: i.qty_received, serialized: i.isSerialized })),
+      items: ((t.items ?? []) as Row[]).map((i) => ({ sku: i.sku, requested: i.qty_requested, shipped: i.qty_shipped, received: i.received_unknown ? "unknown" : i.qty_received, serialized: i.isSerialized })),
       discrepancies: ((t.discrepancies ?? []) as Row[]).map((d) => ({ kind: d.kind, qty: d.qty, status: d.status, resolution: d.resolution ?? null })),
       ow_lines: Object.values((t.ow_state ?? {}) as Record<string, Row>).map((o) => ({ status: o.status, sync: o.syncState })),
     };

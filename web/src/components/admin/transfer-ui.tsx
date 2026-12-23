@@ -67,18 +67,18 @@ export function TransferStepper({ status, locale, L }: { status: Transfer["statu
 }
 
 /** ตัวติดตามรายสินค้า: ขอ → ส่ง → รับ (จำนวน + เส้นเชื่อม) */
-export function ItemJourney({ req, shipped, received, L }: { req: number; shipped: number; received: number; L: LFn }) {
+export function ItemJourney({ req, shipped, received, unknown, L }: { req: number; shipped: number; received: number; unknown?: boolean; L: LFn }) {
   const nodes = [
     { label: L("ขอ", "Req", "请求"), val: req, filled: req > 0 },
     { label: L("ส่ง", "Ship", "发"), val: shipped, filled: shipped > 0 },
-    { label: L("รับ", "Recv", "收"), val: received, filled: received > 0 && received >= shipped },
+    { label: L("รับ", "Recv", "收"), val: unknown ? "?" : received, title: unknown ? L("ยังไม่ทราบจำนวนที่รับ", "Received quantity unknown", "收货数量未知") : undefined, filled: !unknown && received > 0 && received >= shipped },
   ];
   return (
     <div className="flex items-center mt-2">
       {nodes.map((n, i) => (
         <Fragment key={i}>
           <div className="flex flex-col items-center gap-0.5 shrink-0">
-            <div className={`w-6 h-6 rounded-full grid place-items-center text-[10px] font-bold tnum border ${n.filled ? (i === 2 ? "bg-ok border-ok text-white" : "bg-brand border-brand text-white") : "border-line text-muted"}`}>{n.val}</div>
+            <div title={"title" in n ? n.title : undefined} className={`w-6 h-6 rounded-full grid place-items-center text-[10px] font-bold tnum border ${n.filled ? (i === 2 ? "bg-ok border-ok text-white" : "bg-brand border-brand text-white") : "border-line text-muted"}`}>{n.val}</div>
             <span className="text-[9px] text-muted">{n.label}</span>
           </div>
           {i < nodes.length - 1 ? <div className="flex-1 h-0.5 rounded-full mx-1 mb-3 bg-line overflow-hidden"><div className={`h-full rounded-full ${nodes[i + 1].filled ? "w-full" : "w-0"} ${i === 1 && received >= shipped && shipped > 0 ? "bg-ok" : "bg-brand"}`} /></div> : null}

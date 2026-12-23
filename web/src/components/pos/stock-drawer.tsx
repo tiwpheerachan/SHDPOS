@@ -148,10 +148,10 @@ export function StockDrawer({
 
   // ใบโอนที่เกี่ยวกับสินค้านี้ (เข้า/ออกสาขานี้) + ใบรับเข้า
   const docs = useMemo(() => {
-    if (!product) return { trs: [] as { tr: Transfer; dir: "in" | "out"; req: number; shipped: number; received: number }[], receipts: [] as { ref: string; time: string; qty: number; supplier: string }[] };
+    if (!product) return { trs: [] as { tr: Transfer; dir: "in" | "out"; req: number; shipped: number; received: number; unknown?: boolean }[], receipts: [] as { ref: string; time: string; qty: number; supplier: string }[] };
     const trs = transfers
       .filter((tr) => (tr.to_branch_id === branchId || tr.from_branch_id === branchId) && tr.items.some((it) => it.product_id === product.id || it.sku === product.sku))
-      .map((tr) => { const it = tr.items.find((x) => x.product_id === product.id || x.sku === product.sku)!; return { tr, dir: (tr.to_branch_id === branchId ? "in" : "out") as "in" | "out", req: it.qty_requested, shipped: it.qty_shipped, received: it.qty_received }; })
+      .map((tr) => { const it = tr.items.find((x) => x.product_id === product.id || x.sku === product.sku)!; return { tr, dir: (tr.to_branch_id === branchId ? "in" : "out") as "in" | "out", req: it.qty_requested, shipped: it.qty_shipped, received: it.qty_received, unknown: it.received_unknown }; })
       .slice(0, 30);
     const receipts = audits.filter((a) => a.action === "receive" && (a.after_data as { sku?: string } | null)?.sku === product.sku)
       .map((a) => { const d = (a.after_data ?? {}) as { qty?: number; supplier?: string }; return { ref: a.ref_no ?? a.id, time: a.occurred_at, qty: d.qty ?? 0, supplier: d.supplier ?? "" }; })
@@ -351,13 +351,13 @@ export function StockDrawer({
                       <th className="text-left font-semibold px-3 py-2">{L("สถานะ", "Status", "状态")}</th>
                     </tr></thead>
                     <tbody>{docs.trs.map((d) => {
-                      const sent = d.shipped || d.req, short = d.dir === "in" && ["received", "completed", "partial_received"].includes(d.tr.status) && d.received < sent;
+                      const sent = d.shipped || d.req, short = d.dir === "in" && ["received", "completed", "partial_received"].includes(d.tr.status) && !d.unknown && d.received < sent;
                       return (
                         <tr key={d.tr.id} className="border-t border-line/60">
                           <td className="px-3 py-2 font-mono text-[10.5px]" translate="no">{d.tr.transfer_no}<span className="block text-[10px] text-muted font-sans">{clock(d.tr.created_at)}</span></td>
                           <td className="px-3 py-2">{d.dir === "in" ? L("เข้า", "In", "调入") : L("ออก", "Out", "调出")}</td>
                           <td className="px-3 py-2 text-right tnum">{sent}</td>
-                          <td className={`px-3 py-2 text-right tnum ${short ? "text-danger font-semibold" : ""}`}>{d.received}</td>
+                          <td className={`px-3 py-2 text-right tnum ${short ? "text-danger font-semibold" : ""}`}>{d.unknown ? L("ยังไม่ทราบ", "Unknown", "未知") : d.received}</td>
                           <td className="px-3 py-2"><Badge tone={INCOMING.includes(d.tr.status) ? "info" : ["cancelled", "rejected"].includes(d.tr.status) ? "neutral" : "ok"}>{trStatusLabel(d.tr.status, L)}</Badge></td>
                         </tr>
                       );

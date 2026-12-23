@@ -31,7 +31,7 @@ export const TRANSFER: GuideTopic[] = [
         target: "tf-list",
         title: ["รายการใบโอน", "Transfer list", "调拨单列表"],
         body: ["เห็นเลขใบ ต้นทาง → ปลายทาง จำนวน SN ที่สแกนแล้ว สถานะ และป้ายเตือน “ค้าง x วัน” หรือ “ผลต่างค้าง”", "See number, source → destination, serials scanned, status, and warnings like “x days overdue” or “Open issue”.", "可见单号、调出 → 调入、已扫 SN 数、状态，以及「逾期 x 天」「异常未结」等提示。"],
-        tip: ["สถานะ “ปิดรับโดยมีส่วนขาด” ต่างจาก “เสร็จสิ้น · รับครบ” — แปลว่ายังมีของที่ไม่มาถึง ต้องตามต่อ", "“Closed with shortage” is not “Completed · full” — some goods never arrived and still need follow-up.", "「结单·有缺量」不同于「已完成·齐」— 表示仍有货未到，需继续跟进。"],
+        tip: ["สถานะ “ปิดรับโดยมีส่วนขาด” ต่างจาก “เสร็จสิ้น · รับครบ” — แปลว่ายังมีของที่ไม่มาถึง ต้องตามต่อ · ช่องรับขึ้น “ยังไม่ทราบ” = คลังกลางรับของแล้วแต่ยังไม่แจ้งจำนวน ไม่ได้แปลว่าขาด", "“Closed with shortage” is not “Completed · full” — some goods never arrived and still need follow-up. Received showing “Unknown” means the central warehouse received it but has not reported the quantity; it is not a shortage.", "「结单·有缺量」不同于「已完成·齐」— 表示仍有货未到，需继续跟进。收货显示「未知」= 中央仓已收货但尚未回报数量，并非缺货。"],
       },
       {
         demo: "tf-list",

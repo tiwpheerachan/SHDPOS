@@ -1,5 +1,6 @@
 "use client";
 
+import { receivedText } from "@/lib/transfer/received";
 import { owList } from "@/lib/onewarehouse/live";
 import { isLiveMode } from "@/lib/supabase/client";
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
@@ -102,10 +103,10 @@ export default function GoodsReceivePage() {
       const expected = tr.items.reduce((s, it) => s + (it.qty_shipped || it.qty_requested), 0);
       const received = tr.items.reduce((s, it) => s + it.qty_received, 0);
       const open = INCOMING.includes(tr.status);
-      const diff = !open && ["received", "partial_received", "completed"].includes(tr.status) && received !== expected;
+      const diff = !open && ["received", "partial_received", "completed"].includes(tr.status) && !tr.items.some((it) => it.received_unknown) && received !== expected;
       const openDisc = (tr.discrepancies ?? []).some((d) => d.status !== "resolved");
       if (!open && !diff && !openDisc) continue;
-      out.push({ tr, from: branchLabel.get(tr.from_branch_id) ?? (tr.from_kind === "warehouse" ? L("คลังกลาง", "Central warehouse", "中央仓") : tr.from_branch_id), expected, received, outstanding: Math.max(0, expected - received), items: tr.items.length, diff: diff || openDisc, open });
+      out.push({ tr, from: branchLabel.get(tr.from_branch_id) ?? (tr.from_kind === "warehouse" ? L("คลังกลาง", "Central warehouse", "中央仓") : tr.from_branch_id), expected, received, outstanding: tr.items.reduce((s, it) => s + (it.received_unknown ? 0 : Math.max(0, (it.qty_shipped || it.qty_requested) - it.qty_received)), 0), items: tr.items.length, diff: diff || openDisc, open });
     }
     return out.sort((a, b) => Number(b.open) - Number(a.open) || b.tr.created_at.localeCompare(a.tr.created_at));
   }, [transfers, branchId, branchLabel, L]);
@@ -140,7 +141,7 @@ export default function GoodsReceivePage() {
       render: (r) => <span className={clsx("px-2 py-0.5 rounded-full text-[11px]", r.open ? "bg-info/12 text-info" : "bg-surface2 text-muted")}>{trStatusLabel(r.tr.status, L)}</span> },
     { key: "items", label: L("รายการ", "Lines", "行数"), w: 70, type: "number", right: true, text: (r) => String(r.items) },
     { key: "expected", label: L("ส่งมา (คาด)", "Expected", "应收"), w: 90, type: "number", right: true, text: (r) => String(r.expected), total: formatInt(incoming.reduce((s, r) => s + r.expected, 0)) },
-    { key: "received", label: L("รับแล้ว", "Received", "已收"), w: 84, type: "number", right: true, text: (r) => String(r.received), total: formatInt(incoming.reduce((s, r) => s + r.received, 0)) },
+    { key: "received", label: L("รับแล้ว", "Received", "已收"), w: 84, type: "number", right: true, text: (r) => receivedText(r.tr.items, L), total: formatInt(incoming.reduce((s, r) => s + r.received, 0)) },
     { key: "outstanding", label: L("ค้างรับ", "Outstanding", "待收"), w: 84, type: "number", right: true, tone: "bg-info text-white", text: (r) => String(r.outstanding),
       render: (r) => (r.outstanding ? <b className="text-info">{formatInt(r.outstanding)}</b> : <span className="text-muted/60">—</span>), total: formatInt(incoming.reduce((s, r) => s + r.outstanding, 0)) },
     { key: "diff", label: L("ผลต่าง", "Discrepancy", "差异"), w: 110, text: (r) => (r.diff ? L("มีผลต่าง", "Discrepancy", "有差异") : ""),

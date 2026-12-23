@@ -1,4 +1,5 @@
 "use client";
+import { isShort } from "@/lib/transfer/received";
 import { MissingProductsBanner } from "@/components/transfers/missing-products-banner";
 import { OwSnRequests } from "@/components/pos/ow-serial-dialog";
 import { OwSnPendingList } from "@/components/pos/ow-sn-pending";
@@ -146,7 +147,7 @@ export default function PosTransfersPage() {
   const canReceive = (tr: Transfer) => !!employee && dirOf(tr) === "in" && ["in_transit", "shipped", "partial_received"].includes(tr.status) && can(employee, "transfer.receive");
   const canApproveHere = (tr: Transfer) => !!employee && dirOf(tr) === "out" && tr.status === "pending_approval" && can(employee, "transfer.approve");
   const hasOpenDisc = (tr: Transfer) => (tr.discrepancies ?? []).some((d) => d.status !== "resolved") || (tr.returns ?? []).some((r) => r.status !== "received");
-  const hasShortage = (tr: Transfer) => tr.status === "completed" && tr.items.some((it) => (it.qty_received || 0) < (it.qty_shipped || it.qty_requested || 0));
+  const hasShortage = (tr: Transfer) => tr.status === "completed" && tr.items.some(isShort);
   const ageH = (tr: Transfer) => Math.max(0, (Date.now() - new Date(tr.created_at).getTime()) / 3600000);
   const overdue = (tr: Transfer) => { const lim = SLA_HOURS[tr.status]; return lim !== undefined && ageH(tr) > lim; };
   const snOf = (tr: Transfer) => {
@@ -470,7 +471,7 @@ function LineCard({ it, incoming, locale, L, scanned, recvQty, canScanOut, canRe
       </div>
       <ItemJourney req={it.qty_requested}
         shipped={canScanOut && it.isSerialized ? scanned.length : it.qty_shipped}
-        received={incoming ? (it.isSerialized ? scanned.length : Number(recvQty || 0)) : it.qty_received} L={L} />
+        received={incoming ? (it.isSerialized ? scanned.length : Number(recvQty || 0)) : it.qty_received} unknown={!incoming && it.received_unknown} L={L} />
       {/* actions / reconcile */}
       {it.isSerialized && (canScanOut || canReceive) ? (
         <div className="mt-2 flex items-center gap-2 flex-wrap">

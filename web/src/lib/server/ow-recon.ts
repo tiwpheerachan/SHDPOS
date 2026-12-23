@@ -195,7 +195,7 @@ async function checkTransfers(source: string, limit: number): Promise<ReconRow[]
       } else if (["completed", "partial_received"].includes(t.status)) {
         // OW ไม่คืนจำนวนรับรายบรรทัดสำหรับสินค้าไม่มี SN — ยืนยันจากสถานะ closed + ผลต่างที่บันทึก
         const short = (t.discrepancies ?? []).filter((d) => d.product_id === it.product_id && d.kind === "short").reduce((a, d) => a + d.qty, 0);
-        diffs.push({ field: `${it.sku} · จำนวนรับ`, pos: `${it.qty_received}/${it.qty_shipped}${short ? ` (ขาด ${short})` : ""}`, ow: owStatuses.join(", "), ok: t.status !== "completed" || owStatuses.every((s) => s === "closed"), note: "OW ไม่แสดงจำนวนรับรายบรรทัดของสินค้าไม่มี SN — ยืนยันด้วยสถานะ closed" });
+        diffs.push({ field: `${it.sku} · จำนวนรับ`, pos: `${it.received_unknown ? "ยังไม่ทราบ" : it.qty_received}/${it.qty_shipped}${short ? ` (ขาด ${short})` : ""}`, ow: owStatuses.join(", "), ok: t.status !== "completed" || owStatuses.every((s) => s === "closed"), note: "OW ไม่แสดงจำนวนรับรายบรรทัดของสินค้าไม่มี SN — ยืนยันด้วยสถานะ closed" });
       }
     }
     // คำสั่งที่ POS ยิงสำเร็จ ต้องอยู่ใน appliedOps ของ OW

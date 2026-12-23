@@ -568,10 +568,13 @@ export function withOwReceipt(items: TransferItem[], lines: Pick<OwLine, "sku" |
   return items.map((it) => {
     if (it.qty_received || it.receivedSerials?.length || it.quarantinedSerials?.length) return it; // POS รับเองแล้ว ไม่ทับ
     const mine = lines.filter((l) => l.sku === it.sku), got = mine.flatMap((l) => l.receivedSerials ?? []);
-    // ไม่มี SN: OW ให้จำนวนใน quantities (onestock #126) · สินค้า SN หรือ OW รุ่นเก่า = null/ไม่มี → คงเดิม ไม่เดา
+    // ไม่มี SN: OW ให้จำนวนใน quantities (onestock #126) · สินค้า SN หรือ OW รุ่นเก่า = null/ไม่มี · ไม่รู้จำนวน = "ยังไม่ทราบ" ไม่ใช่ 0
     if (!got.length) {
-      const q = it.isSerialized ? 0 : mine.reduce((n, l) => n + (Number.isInteger(l.quantities?.receivedQty) ? Math.max(0, l.quantities!.receivedQty!) : 0), 0);
-      return q ? { ...it, qty_received: q } : it;
+      if (it.isSerialized) return it;
+      const qs = mine.map((l) => l.quantities?.receivedQty);
+      if (!qs.length || qs.some((q) => !Number.isInteger(q) || q! < 0)) return { ...it, received_unknown: true };
+      const { received_unknown: _, ...known } = it;
+      return { ...known, qty_received: qs.reduce<number>((n, q) => n + q!, 0) };
     }
     return { ...it, qty_received: got.length, receivedSerials: got.map((x) => ({ serialNo: x.serialNo, at: x.at ?? now() })) };
   });
@@ -594,7 +597,12 @@ async function refreshKnown(posId: string, row: { id: string; status: string; up
       const next = posStatusOf(v.status);
       // ปรับเฉพาะสถานะที่ POS ยังไม่ได้ทำเอง (ยังรอรับ) — ไม่ทับผลรับที่ POS บันทึกแล้ว
       if (rec.pos_snapshot.status === "in_transit" && next !== "in_transit" && next !== "partial_received")
-        await commit(rec, { ...rec.pos_snapshot, items: withOwReceipt(rec.pos_snapshot.items, v.lines), status: next, ...owSummary(await loadLines(posId)) }, "ok");
+        await commit(rec, { ...rec.pos_snapshot, items: next === "completed" ? withOwReceipt(rec.pos_snapshot.items, v.lines) : rec.pos_snapshot.items, status: next, ...owSummary(await loadLines(posId)) }, "ok");
+      // ใบปิดไปแล้วแต่ตอนนั้น OW ยังไม่บอกจำนวนรับ → เติมเมื่อรู้ (แก้เฉพาะเอกสาร ไม่ขยับสต๊อก)
+      else if (rec.pos_snapshot.status === "completed" && next === "completed" && rec.pos_snapshot.items.some((i) => i.received_unknown)) {
+        const items = withOwReceipt(rec.pos_snapshot.items, v.lines);
+        if (items.some((i, n) => !!i.received_unknown !== !!rec!.pos_snapshot.items[n].received_unknown)) await commit(rec, { ...rec.pos_snapshot, items }, "ok");
+      }
     });
     return true;
   } catch (e) { if (!(e instanceof OwTransferError && e.code === "transfer_busy")) throw e; return false; }

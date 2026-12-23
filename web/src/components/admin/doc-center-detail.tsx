@@ -44,7 +44,7 @@ export function detailLines(d: Any): { sku: string; name: string; qty: number | 
   if (d.items) return (d.items as Any[]).map((i) => ({ sku: i.sku ?? "", name: i.name ?? "", qty: i.qty ?? "", amount: i.total ?? "", note: (i.serials ?? []).join(" ") }));
   if (d.return?.items) return (d.return.items as Any[]).map((i) => ({ sku: i.sku ?? "", name: i.name ?? "", qty: i.qty ?? "", amount: i.line_total ?? "", note: (i.serials ?? []).join(" ") }));
   if (d.deferred?.items) return (d.deferred.items as Any[]).map((i) => ({ sku: i.sku ?? "", name: i.name ?? "", qty: i.qty ?? "", amount: i.line_total ?? i.total ?? "", note: "" }));
-  if (d.transfer?.items) return (d.transfer.items as Any[]).map((i) => ({ sku: i.sku ?? "", name: i.name ?? "", qty: i.qty_requested ?? "", amount: "", note: `${i.qty_shipped ?? 0}/${i.qty_received ?? 0}` }));
+  if (d.transfer?.items) return (d.transfer.items as Any[]).map((i) => ({ sku: i.sku ?? "", name: i.name ?? "", qty: i.qty_requested ?? "", amount: "", note: `${i.qty_shipped ?? 0}/${i.received_unknown ? "?" : i.qty_received ?? 0}` }));
   if (d.adjustment?.lines) return (d.adjustment.lines as Any[]).map((l) => ({ sku: l.sku ?? "", name: l.name ?? "", qty: l.delta ?? "", amount: "", note: (l.serials ?? []).join(" ") }));
   if (d.lines) return (d.lines as Any[]).map((l) => ({ sku: l.sku ?? "", name: l.name ?? "", qty: l.counted ?? "", amount: l.variance ?? "", note: l.skip_reason ?? "" }));
   return [];
@@ -278,8 +278,8 @@ function Body({ d, row, L, loc, when, kv, box, H }: { d: Any; row: DcRow; L: LFn
           {kv(L("ขนส่ง", "Carrier", "承运商"), [t.carrier, t.tracking].filter(Boolean).join(" · "))}{kv("JST", t.jst_allocation_no)}{kv(L("หมายเหตุ", "Note", "备注"), t.note)}
         </div>
         {table([L("สินค้า", "Item", "商品"), L("ขอ", "Req.", "申请"), L("ส่ง", "Shipped", "发出"), L("รับ", "Received", "收到"), L("ความคืบหน้า", "Progress", "进度")],
-          ((t.items ?? []) as Any[]).map((i) => [<span key="n"><b>{i.name}</b><span className="block text-[10.5px] font-mono text-muted">{i.sku}</span></span>, formatInt(Number(i.qty_requested ?? 0)), formatInt(Number(i.qty_shipped ?? 0)), formatInt(Number(i.qty_received ?? 0)),
-            <ItemJourney key="j" req={Number(i.qty_requested ?? 0)} shipped={Number(i.qty_shipped ?? 0)} received={Number(i.qty_received ?? 0)} L={L} />]), [1, 2, 3])}
+          ((t.items ?? []) as Any[]).map((i) => [<span key="n"><b>{i.name}</b><span className="block text-[10.5px] font-mono text-muted">{i.sku}</span></span>, formatInt(Number(i.qty_requested ?? 0)), formatInt(Number(i.qty_shipped ?? 0)), i.received_unknown ? L("ยังไม่ทราบ", "Unknown", "未知") : formatInt(Number(i.qty_received ?? 0)),
+            <ItemJourney key="j" req={Number(i.qty_requested ?? 0)} shipped={Number(i.qty_shipped ?? 0)} received={Number(i.qty_received ?? 0)} unknown={!!i.received_unknown} L={L} />]), [1, 2, 3])}
         {(t.receipts ?? []).length ? <div className={box}><H>{L("ใบรับเข้า (รอบรับของ)", "Goods receipts (receiving rounds)", "收货单（收货批次）")}</H>
           <div className="space-y-2">{((t.receipts ?? []) as Any[]).map((r, i) => (
             <div key={r.id ?? i} className={`rounded-xl border px-3 py-2 text-[12.5px] ${focus === String(i) ? "border-brand bg-brand/5" : "border-line"}`}>

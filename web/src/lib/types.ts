@@ -495,6 +495,8 @@ export interface TransferItem {
   qty_requested: number;
   qty_shipped: number;
   qty_received: number;
+  /** คลังกลางรับของเอง แต่ยังไม่บอกจำนวนที่รับ (สินค้าไม่มี SN) → แสดง "ยังไม่ทราบ" ไม่ใช่ 0 */
+  received_unknown?: boolean;
   /** true=ต้องสแกน SN ให้ครบ · false=นับจำนวน · null=ยังไม่จัดประเภท → BLOCKED ห้ามส่ง */
   isSerialized?: boolean | null;
   shippedSerials?: TransferSerial[];

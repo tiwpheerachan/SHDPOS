@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     transfer_no: t.transfer_no, status: t.status, from_kind: t.from_kind ?? null, from: bn(f), to: bn(to), created_at: t.created_at, expected_date: t.expected_date ?? null,
     requested_by: en(t.requested_by), approved_by: en(t.approved_by), carrier: t.carrier ?? null, tracking: t.tracking ?? null, reference_no: t.reference_no ?? null, jst_allocation_no: t.jst_allocation_no ?? null,
     note: t.approval_note || t.note || null,
-    items: (t.items ?? []).map((i) => ({ product_id: i.product_id, sku: i.sku, name: i.name, isSerialized: !!i.isSerialized, qty_requested: i.qty_requested, qty_shipped: i.qty_shipped, qty_received: i.qty_received, serials: (i.shippedSerials ?? []).map((s) => s.serialNo) })),
+    items: (t.items ?? []).map((i) => ({ product_id: i.product_id, sku: i.sku, name: i.name, isSerialized: !!i.isSerialized, qty_requested: i.qty_requested, qty_shipped: i.qty_shipped, qty_received: i.qty_received, received_unknown: !!i.received_unknown, serials: (i.shippedSerials ?? []).map((s) => s.serialNo) })),
     attachments: (files.data ?? []).map((x, i) => ({ id: x.id, name: x.name, type: x.mime ?? "", url: signed[i]?.signedUrl ?? "" })).filter((x) => x.url),
   } });
 }

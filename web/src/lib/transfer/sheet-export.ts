@@ -9,6 +9,7 @@
 //   แท็บ ④ ใบส่งคืน  : 1 แถว / ใบส่งคืน (RT) + ขั้นตอน/คน/SN
 //   ข้อมูลจากใบโอนจริงในเครื่อง (ไม่มีอะไรถูกเขียนกลับ) — ชีตที่เปิดเป็น "ภาพนิ่ง" (lib/sheets/source-policy: /admin/transfers)
 // =====================================================================
+import { unknownText } from "@/lib/transfer/received";
 import { sanitizeWorkbook, sheetFromTable, LIMITS, type Person, type Workbook } from "@/lib/sheets/model";
 import { addr } from "@/lib/sheets/model";
 import type { SheetHint } from "@/lib/sheets/table-types";
@@ -87,9 +88,9 @@ export function transferTables(list: Transfer[], c: TfCtx) {
     { key: "serial", label: L("มี SN", "Serialized", "序列号"), get: (r) => (r.it.isSerialized ? "✓" : "") },
     { key: "q_req", label: L("ขอ", "Requested", "申请"), type: "number", get: (r) => r.it.qty_requested || 0 },
     { key: "q_ship", label: L("ส่ง", "Shipped", "已发"), type: "number", get: (r) => r.it.qty_shipped || 0 },
-    { key: "q_recv", label: L("รับ", "Received", "已收"), type: "number", get: (r) => r.it.qty_received || 0 },
+    { key: "q_recv", label: L("รับ", "Received", "已收"), type: "number", get: (r) => (r.it.received_unknown ? unknownText(L) : r.it.qty_received || 0) },
     { key: "q_out", label: L("ค้างรับ", "Outstanding", "待收"), type: "number", get: (r) => (done(r.t) ? 0 : Math.max(0, (r.it.qty_shipped || 0) - (r.it.qty_received || 0))) },
-    { key: "q_short", label: L("ขาด", "Short", "短缺"), type: "number", get: (r) => discOf(r.t, r.it.product_id).filter((d) => d.kind === "short" || d.kind === "lost").reduce((s, d) => s + d.qty, 0) || (done(r.t) ? Math.max(0, (r.it.qty_shipped || r.it.qty_requested || 0) - (r.it.qty_received || 0)) : 0) },
+    { key: "q_short", label: L("ขาด", "Short", "短缺"), type: "number", get: (r) => discOf(r.t, r.it.product_id).filter((d) => d.kind === "short" || d.kind === "lost").reduce((s, d) => s + d.qty, 0) || (done(r.t) && !r.it.received_unknown ? Math.max(0, (r.it.qty_shipped || r.it.qty_requested || 0) - (r.it.qty_received || 0)) : 0) },
     { key: "q_dmg", label: L("ชำรุด", "Damaged", "损坏"), type: "number", get: (r) => discOf(r.t, r.it.product_id).filter((d) => d.kind === "damaged").reduce((s, d) => s + d.qty, 0) },
     { key: "q_ret", label: L("ส่งคืน", "Returned", "退回"), type: "number", get: (r) => retQty(r.t, r.it.product_id) },
     { key: "sn_out", label: L("SN ที่ส่ง", "SNs shipped", "已发 SN"), get: (r) => sns(r.it.shippedSerials) },

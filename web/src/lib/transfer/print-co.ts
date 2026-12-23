@@ -51,7 +51,7 @@ export function printTransferCO(tr: Transfer, meta: CoDocMeta): void {
       <td><div class="pname">${esc(it.name)}</div><div class="sku">${esc(it.sku)}${it.isSerialized ? ' · <span class="sn-tag">SN</span>' : ""}</div>${sns.length ? `<div class="sns">${sns.map((s) => `<span>${esc(s)}</span>`).join("")}</div>` : ""}</td>
       <td class="num">${it.qty_requested}</td>
       <td class="num">${it.qty_shipped || "–"}</td>
-      <td class="num">${it.qty_received || "–"}</td>
+      <td class="num">${it.received_unknown ? (th ? "ยังไม่ทราบ" : "Unknown") : it.qty_received || "–"}</td>
     </tr>`;
   }).join("");
 

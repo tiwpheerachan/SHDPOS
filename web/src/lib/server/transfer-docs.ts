@@ -70,8 +70,8 @@ export async function buildTransferDoc(kind: "transfer_out" | "transfer_in" | "t
       refs: [{ label: "อ้างอิงใบโอน", value: t.transfer_no }, { label: "สถานะ", value: STATUS_TH[t.status] ?? t.status }, { label: "รับเข้ารอบ", value: `${rc.length} รอบ` }],
       table: { columns: [{ label: "รอบรับ / สินค้า" }, { label: "จำนวน", align: "right", width: "60px" }, { label: "SN ที่รับ" }, { label: "ผู้รับ", width: "130px" }],
         rows: rc.flatMap((r, n) => ((r.lines ?? []) as Row[]).map((l) => ({ cells: [`รอบ ${n + 1} · ${sku(l.product_id)?.name ?? l.product_id}`, String(l.qty), ((l.serials ?? []) as string[]).join(", ") || "—", `${who(r.by)}\n${fmt(r.at)}`], sub: sku(l.product_id)?.sku ?? "" }))) },
-      totals: items.map((i) => ({ label: `${i.sku} ส่ง ${i.qty_shipped ?? 0} · รับ ${i.qty_received ?? 0}`, value: Number(i.qty_received ?? 0) === Number(i.qty_shipped ?? 0) ? "ครบ" : `ต่าง ${Number(i.qty_received ?? 0) - Number(i.qty_shipped ?? 0)}` })),
-      notes: [((t.discrepancies ?? []) as Row[]).length ? "มีผลต่างการรับ — ดูรายงานผลต่าง" : "รับครบตามใบส่ง"],
+      totals: items.map((i) => ({ label: `${i.sku} ส่ง ${i.qty_shipped ?? 0} · รับ ${i.received_unknown ? "ยังไม่ทราบ" : i.qty_received ?? 0}`, value: i.received_unknown ? "ยังไม่ทราบจำนวนที่รับ" : Number(i.qty_received ?? 0) === Number(i.qty_shipped ?? 0) ? "ครบ" : `ต่าง ${Number(i.qty_received ?? 0) - Number(i.qty_shipped ?? 0)}` })),
+      notes: [((t.discrepancies ?? []) as Row[]).length ? "มีผลต่างการรับ — ดูรายงานผลต่าง" : items.some((i) => i.received_unknown) ? "คลังกลางรับของแล้ว ยังไม่ทราบจำนวนที่รับ" : "รับครบตามใบส่ง"],
       signatures: ["ผู้ส่ง / ผู้ขนส่ง", "ผู้รับ (ปลายทาง)"],
     } };
   }
