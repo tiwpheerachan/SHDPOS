@@ -78,7 +78,7 @@ async function aclCompute(email: string | undefined, authz: AppAuthz, key: Permi
   // แบรนด์ที่เห็นตามขอบเขตหลัก
   let scoped: string[];
   if (vb === null) scoped = await allBrandIds();
-  else if (authz.data_scope === "brand") scoped = [...new Set([...(authz.brand_ids ?? []), ...(await brandsAtBranches(vb))])];
+  else if (authz.data_scope === "brand") scoped = authz.brand_ids?.length ? authz.brand_ids : await brandsAtBranches(vb); // เลือกแบรนด์ไว้ = เห็นแค่นั้น (ร้านที่ขายหลายแบรนด์ไม่พาแบรนด์อื่นมาด้วย)
   else scoped = await brandsAtBranches(vb);
   const candidates = new Set<string>([...scoped, ...Object.entries(ba).filter(([, v]) => v.visible === true).map(([k]) => k)]);
 

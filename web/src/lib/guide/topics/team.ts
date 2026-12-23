@@ -57,6 +57,16 @@ export const TEAM: GuideTopic[] = [
         tip: ["ลืมเลือกสาขา = คนนั้นเปิดหน้าไหนก็ไม่เห็นข้อมูลเลย ในตารางจะขึ้น \"ยังไม่ผูกสาขา\"", "Forget the branches and they'll see no data anywhere; the table shows \"No branch\".", "忘选门店则看不到任何数据，表中显示「未绑定门店」。"],
       },
       {
+        target: "team-drawer-brands",
+        title: ["แบรนด์และสาขาที่เข้าถึงได้", "Brands and branches", "可访问的品牌与门店"],
+        body: ["ส่วนนี้โผล่เมื่อขอบเขตเป็น \"แบรนด์ที่ระบุ\" กด \"เพิ่มแบรนด์\" (เลือกได้หลายแบรนด์) แล้วเลือกของแต่ละแบรนด์:\n• ทั้งแบรนด์ = ทุกสาขาที่ขายแบรนด์นี้ รวมสาขาที่เปิดใหม่\n• เฉพาะบางสาขา = ติ๊กเฉพาะสาขาที่ให้เห็น",
+          "Shown when scope is \"Specific brands\". Press \"Add brand\" (several allowed), then for each brand choose:\n• Whole brand = every branch selling it, including new ones\n• Some branches = only the ones you tick",
+          "范围为「指定品牌」时显示。点「添加品牌」（可多选），再为每个品牌选择：\n• 整个品牌 = 所有销售该品牌的门店，含新开门店\n• 部分门店 = 仅勾选的门店"],
+        tip: ["ร้านที่ขายหลายแบรนด์ คนนี้จะเห็นยอดเฉพาะแบรนด์ที่เลือก ไม่เห็นแบรนด์อื่นในร้านเดียวกัน",
+          "At multi-brand stores they only see sales of the chosen brands, not the others in the same store.",
+          "在多品牌门店，仅可见所选品牌的销售，同店其他品牌不可见。"],
+      },
+      {
         target: "team-drawer-discount",
         action: "input",
         expect: { pattern: "^(\\d|[1-9]\\d|100)$", example: "5" },

@@ -1,5 +1,6 @@
 // จัดการสิทธิ์รายคน (ตาราง app_user_grants) — ฝั่งเซิร์ฟเวอร์เท่านั้น
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { visibleBranchIds } from "./scope";
 import { isSuperadmin } from "@/lib/permissions";
 import type { AppUserGrant, EmployeeRole, DataScope, PermissionEffect } from "@/lib/types";
 import type { AppAuthz, SsoSessionProfile } from "./types";
@@ -109,7 +110,7 @@ export async function resolveAuthz(profile: SsoSessionProfile): Promise<AppAuthz
   ]);
   const branchSet = new Set<string>((ebs ?? []).map((x: any) => x.branch_id));
   if (emp.home_branch_id) branchSet.add(emp.home_branch_id);
-  return {
+  const authz: AppAuthz = {
     allowed: true,
     isSuperadmin: false,
     employee_id: emp.id,
@@ -123,4 +124,10 @@ export async function resolveAuthz(profile: SsoSessionProfile): Promise<AppAuthz
     brand_access: (emp.brand_access ?? {}) as AppAuthz["brand_access"],
     field_access: (emp.field_access ?? {}) as AppAuthz["field_access"],
   };
+  // ขอบเขตแบรนด์: branch_ids = สาขาจริงที่เข้าถึงได้ (หน้าร้าน/ตัวกรองฝั่งจอใช้ชุดเดียวกับเซิร์ฟเวอร์) — สาขาประจำขึ้นก่อนถ้าอยู่ในขอบเขต
+  if (authz.data_scope === "brand" && authz.brand_ids.length) {
+    const ids = (await visibleBranchIds(authz)) ?? [];
+    authz.branch_ids = ids.includes(emp.home_branch_id) ? [emp.home_branch_id, ...ids.filter((x) => x !== emp.home_branch_id)] : ids;
+  }
+  return authz;
 }

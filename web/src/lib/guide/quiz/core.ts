@@ -2771,6 +2771,9 @@ export const BANK: QuizBank = {
 
   // ───────────────────────── ทีม & สิทธิ์ ─────────────────────────
   "team-person-perm": [
+    { q: ["อยากให้หัวหน้าเขตดู Dreame แค่ 3 สาขา แต่ดู Anker ได้ทุกสาขา ตั้งอย่างไร", "An area lead should see Dreame at 3 branches only, but Anker everywhere. How?", "区域主管只看 Dreame 的 3 家门店，但 Anker 看全部，怎么设置？"],
+      choices: [["ขอบเขต \"ทั้งบริษัท\"", "Scope \"Whole company\"", "范围「整个公司」"], ["ขอบเขต \"แบรนด์ที่ระบุ\": Dreame = เฉพาะบางสาขา, Anker = ทั้งแบรนด์", "Scope \"Specific brands\": Dreame = some branches, Anker = whole brand", "范围「指定品牌」：Dreame = 部分门店，Anker = 整个品牌"], ["สร้าง 2 บัญชี", "Create two accounts", "建两个账号"], ["ขอบเขต \"เฉพาะตัวเอง\"", "Scope \"Own only\"", "范围「仅本人」"]],
+      answer: 1, explain: ["ขอบเขตแบรนด์เลือกได้หลายแบรนด์ และแต่ละแบรนด์กำหนดสาขาแยกกันได้", "Brand scope allows several brands, each with its own branch choice.", "品牌范围可选多个品牌，每个品牌可单独设置门店。"] },
     Q(
       ["พนักงานขายคนใหม่ทำงานเหมือน \"น้องเอ\" ทุกอย่าง (สาขาเดียวกัน) วิธีที่เร็วและพลาดน้อยที่สุดคืออะไร", "A new salesperson does exactly the same job as \"A\" in the same branch. What's the fastest, safest way to set access?", "新销售与同店的「A」职责完全相同，最快且不易出错的方法是？"],
       [

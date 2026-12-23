@@ -387,7 +387,7 @@ export function visibleBranchIds(employee: Employee | null, allBranchIds: string
   if (
     employee.data_scope === "company" ||
     employee.role === "owner" ||
-    employee.role === "hq" ||
+    (employee.role === "hq" && employee.data_scope !== "brand") ||
     isSuperadmin(employee.email)
   ) {
     return allBranchIds;

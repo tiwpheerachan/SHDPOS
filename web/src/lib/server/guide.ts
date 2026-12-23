@@ -54,7 +54,7 @@ export async function scopeFor(sb: SB, key: string, authz: AppAuthz, manage: boo
   if (g.error) throw Error(g.error.message);
   const groups = (g.data ?? []) as Group[], members = (m.data ?? []) as Member[];
   const owner = !!authz.isSuperadmin || authz.role === "owner";
-  const brandScope = owner || !authz.brand_ids?.length ? null : authz.brand_ids;
+  const brandScope = owner || (authz.data_scope !== "brand" && !authz.brand_ids?.length) ? null : authz.brand_ids ?? [];
   const led = new Set(members.filter((x) => x.person_key === key && x.role === "leader").map((x) => x.group_id));
   const memberOf = new Set(members.filter((x) => x.person_key === key).map((x) => x.group_id));
   const visible = new Set<string>(led);

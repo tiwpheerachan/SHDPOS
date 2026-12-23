@@ -17,6 +17,8 @@ interface UpsertBody {
   role?: string;
   data_scope?: string;
   branch_ids?: string[];
+  /** แบรนด์ของขอบเขต "แบรนด์ที่ระบุ" (employee_brands) — ไม่ส่ง = คงเดิม */
+  brand_ids?: string[];
   max_discount_percent?: number;
   permission_overrides?: Record<string, string>;
   brand_access?: Record<string, { visible?: boolean; branches?: string[] | null; perms?: Record<string, string> }>;
@@ -31,15 +33,18 @@ async function getHandler(req: NextRequest) {
   const ctx = await requireAdmin(req);
   if (!ctx) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const sb = supabaseAdmin();
-  const [{ data: emps, error }, { data: ebs }] = await Promise.all([
+  const [{ data: emps, error }, { data: ebs }, { data: ebrs }] = await Promise.all([
     sb.from("employees").select(
       "id,employee_code,email,first_name,last_name,nickname,role,data_scope,home_branch_id,status,pin_plain,permission_overrides,brand_access,field_access,photo_url,max_discount_percent,can_open_drawer"
     ),
     sb.from("employee_branches").select("employee_id,branch_id"),
+    sb.from("employee_brands").select("employee_id,brand_id"),
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const byEmp: Record<string, string[]> = {};
   for (const r of ebs ?? []) (byEmp[r.employee_id] ??= []).push(r.branch_id);
+  const brandsOf: Record<string, string[]> = {};
+  for (const r of ebrs ?? []) (brandsOf[r.employee_id] ??= []).push(r.brand_id);
   const users = (emps ?? []).map((e) => ({
     id: e.id,
     employee_code: e.employee_code,
@@ -50,6 +55,7 @@ async function getHandler(req: NextRequest) {
     data_scope: e.data_scope,
     home_branch_id: e.home_branch_id,
     branch_ids: byEmp[e.id] ?? [],
+    brand_ids: brandsOf[e.id] ?? [],
     status: e.status,
     pin: e.pin_plain ?? null,
     permission_overrides: e.permission_overrides ?? {},
@@ -93,6 +99,20 @@ export async function POST(req: NextRequest) {
   }
 
   const branchIds = b.branch_ids ?? [];
+  // แบรนด์ที่เลือก: uuid ที่มีจริงเท่านั้น · ขอบเขตแบรนด์ต้องมีอย่างน้อย 1 แบรนด์
+  let brandIds: string[] | null = null, brandsBefore: string[] = [];
+  if (Array.isArray(b.brand_ids)) {
+    const want = [...new Set(b.brand_ids.filter((x) => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)))];
+    const r = want.length ? await sb.from("brands").select("id").in("id", want) : { data: [], error: null };
+    if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+    brandIds = (r.data ?? []).map((x) => x.id as string);
+    if ((b.data_scope ?? existing?.data_scope) === "brand" && !brandIds.length) return NextResponse.json({ error: "ขอบเขตแบรนด์ต้องเลือกอย่างน้อย 1 แบรนด์" }, { status: 400 });
+    if (existing) {
+      const cur = await sb.from("employee_brands").select("brand_id").eq("employee_id", existing.id);
+      if (cur.error) return NextResponse.json({ error: cur.error.message }, { status: 500 });
+      brandsBefore = (cur.data ?? []).map((x) => x.brand_id as string);
+    }
+  }
   const row: Record<string, any> = {
     employee_code: existing?.employee_code ?? email ?? `emp-${Date.now()}`,
     first_name: b.display_name ?? existing?.first_name ?? email ?? "ผู้ใช้",
@@ -121,12 +141,21 @@ export async function POST(req: NextRequest) {
     empId = data.id;
   }
 
+  // แบรนด์ของขอบเขต: เพิ่มของใหม่ก่อน แล้วค่อยเอาที่เลิกเลือกออก (พลาดกลางทาง = ไม่มีช่วงที่ไม่มีแบรนด์เลย)
+  if (brandIds) {
+    const add = brandIds.filter((x) => !brandsBefore.includes(x)), del = brandsBefore.filter((x) => !brandIds!.includes(x));
+    const r1 = add.length ? await sb.from("employee_brands").insert(add.map((x) => ({ employee_id: empId, brand_id: x }))) : null;
+    const r2 = !r1?.error && del.length ? await sb.from("employee_brands").delete().eq("employee_id", empId).in("brand_id", del) : null;
+    const e = r1?.error ?? r2?.error;
+    if (e) return NextResponse.json({ error: e.message }, { status: 500 });
+  }
+
   // ประวัติการแก้สิทธิ์ (ใคร แก้ของใคร ก่อน/หลัง) — ดูได้ที่ /admin/activity
   const pick = (r: Record<string, unknown> | null) => r && { role: r.role, data_scope: r.data_scope, permission_overrides: r.permission_overrides, brand_access: r.brand_access, field_access: r.field_access, max_discount_percent: r.max_discount_percent, status: r.status };
   const before = pick(existing), after = pick(row);
-  if (JSON.stringify(before) !== JSON.stringify(after) || Array.isArray(b.branch_ids)) {
+  if (JSON.stringify(before) !== JSON.stringify(after) || Array.isArray(b.branch_ids) || brandIds) {
     await sb.from("audit_logs").insert({ action: existing ? "permission_update" : "user_create", actor_id: ctx.authz.employee_id ?? null, actor_name: ctx.profile.email ?? null,
-      ref_table: "employees", ref_id: empId, ref_no: row.email ?? null, before_data: before, after_data: { ...after, branch_ids: Array.isArray(b.branch_ids) ? branchIds : undefined } });
+      ref_table: "employees", ref_id: empId, ref_no: row.email ?? null, before_data: brandIds ? { ...before, brand_ids: brandsBefore } : before, after_data: { ...after, brand_ids: brandIds ?? undefined, branch_ids: Array.isArray(b.branch_ids) ? branchIds : undefined } });
   }
 
   // แทนที่รายการสาขา เฉพาะเมื่อส่ง branch_ids มา (อัปเดตบางส่วน เช่น toggle สถานะ จะไม่ล้างสาขา)

@@ -18,6 +18,7 @@ import type { Branch, DataScope, EmployeeRole, PermissionEffect } from "@/lib/ty
 import { ROLE_LABEL, can, type PermissionKey } from "@/lib/permissions";
 import { PERM_GROUPS, PERM_LABEL, STATE_META, baseEffect, CYCLE, type FourState } from "@/lib/permissions-ui";
 import { BrandAccessEditor, type BrandAccess } from "@/components/admin/brand-access-editor";
+import { BrandScopePicker, pickError, pickFrom, pickFromHidden, pickToAccess, type BrandPick } from "@/components/admin/brand-scope-picker";
 import { FieldAccessEditor } from "@/components/admin/field-access-editor";
 import type { FieldAccess } from "@/lib/field-access";
 import { Button, Input, Field, Select, Drawer, EmptyState } from "@/components/ui";
@@ -36,11 +37,13 @@ const ROLE_TONE: Record<string, string> = {
 
 interface UserRow {
   id: string; employee_code: string; email: string | null; display_name: string; nickname: string | null;
-  role: EmployeeRole; data_scope: DataScope; home_branch_id: string | null; branch_ids: string[];
+  role: EmployeeRole; data_scope: DataScope; home_branch_id: string | null; branch_ids: string[]; brand_ids?: string[];
   status: string; pin: string | null; permission_overrides: Record<string, PermissionEffect>;
   photo_url: string | null; max_discount_percent: number; brand_access?: BrandAccess; field_access?: FieldAccess;
 }
 interface Draft {
+  /** ขอบเขตแบรนด์: แบรนด์ → null (ทั้งแบรนด์) | สาขาที่เลือก */
+  brand_pick: BrandPick; home_branch_id?: string | null;
   id?: string; email: string; display_name: string; avatar_url?: string | null;
   role: EmployeeRole; data_scope: DataScope; branch_ids: string[]; max_discount_percent: number;
   permission_overrides: Record<string, PermissionEffect>; pin: string; is_active: boolean; brand_access: BrandAccess; field_access: FieldAccess;
@@ -196,7 +199,7 @@ export default function AdminUsersUnifiedPage() {
     if (existing) { openEdit(existing); return; }
     setDraft({
       email: p.email, display_name: p.name, avatar_url: p.avatar_url ?? null,
-      role: "staff", data_scope: "branch", branch_ids: [], max_discount_percent: 5,
+      brand_pick: {}, role: "staff", data_scope: "branch", branch_ids: [], max_discount_percent: 5,
       brand_access: {}, field_access: {}, permission_overrides: {}, pin: "1234", is_active: true,
     });
   }
@@ -204,20 +207,24 @@ export default function AdminUsersUnifiedPage() {
     setDGroup("all"); setDQ("");
     setDraft({
       id: u.id, email: u.email ?? "", display_name: u.display_name, avatar_url: u.photo_url,
+      brand_pick: u.data_scope === "brand" ? pickFrom(u.brand_ids ?? [], u.brand_access ?? {}) : {}, home_branch_id: u.home_branch_id,
       role: u.role, data_scope: u.data_scope, branch_ids: u.branch_ids, max_discount_percent: u.max_discount_percent,
       permission_overrides: u.permission_overrides ?? {}, pin: "", is_active: u.status === "active", brand_access: u.brand_access ?? {}, field_access: u.field_access ?? {},
     });
   }
   async function save() {
     if (!draft) return;
+    const byBrand = draft.data_scope === "brand";
+    const bad = byBrand ? pickError(draft.brand_pick, L, (id) => brandList.find((b) => b.id === id)?.name ?? id) : null;
+    if (bad) { toast.push({ tone: "danger", title: bad }); document.getElementById("sec-profile")?.scrollIntoView({ behavior: "smooth" }); return; }
     setSaving(true);
     try {
       const r = await fetch("/api/admin/users", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: draft.id, email: draft.email, display_name: draft.display_name, photo_url: draft.avatar_url,
-          role: draft.role, data_scope: draft.data_scope, branch_ids: draft.branch_ids,
-          max_discount_percent: draft.max_discount_percent, permission_overrides: draft.permission_overrides, brand_access: draft.brand_access, field_access: draft.field_access,
+          role: draft.role, data_scope: draft.data_scope, branch_ids: draft.branch_ids, brand_ids: byBrand ? Object.keys(draft.brand_pick) : [],
+          max_discount_percent: draft.max_discount_percent, permission_overrides: draft.permission_overrides, brand_access: byBrand ? pickToAccess(draft.brand_pick, draft.brand_access) : draft.brand_access, field_access: draft.field_access,
           pin: draft.pin || undefined, is_active: draft.is_active,
         }),
       });
@@ -241,6 +248,14 @@ export default function AdminUsersUnifiedPage() {
     if (s === "inherit") delete next[key]; else next[key] = s;
     setDraft({ ...draft, permission_overrides: next });
   }
+  /** เปลี่ยนขอบเขต: เข้าแบบแบรนด์ = เริ่มจากแบรนด์ที่เห็นอยู่ · ออก = ไม่ทิ้งกฎเฉพาะสาขาของแบรนด์ค้างไว้ */
+  function scopeTo(d: Draft, scope: DataScope): Partial<Draft> {
+    if (scope === d.data_scope) return {};
+    if (scope === "brand") return { data_scope: scope, brand_pick: pickFromHidden(d.brand_access, brandList, d.data_scope === "branch" || d.data_scope === "own" ? d.branch_ids : [], brBrands) };
+    if (d.data_scope !== "brand") return { data_scope: scope };
+    return { data_scope: scope, brand_pick: {}, brand_access: Object.fromEntries(Object.entries(d.brand_access).filter(([, v]) => v.perms).map(([k, v]) => [k, { perms: v.perms }])) };
+  }
+  function setScope(scope: DataScope) { if (draft) setDraft({ ...draft, ...scopeTo(draft, scope) }); }
   function toggleBranch(id: string) {
     if (!draft) return;
     const has = draft.branch_ids.includes(id);
@@ -390,6 +405,7 @@ export default function AdminUsersUnifiedPage() {
                             <td className="px-3 py-2.5"><span className={`text-[11px] px-2 py-0.5 rounded-full whitespace-nowrap ${ROLE_TONE[u.role] ?? "bg-surface2"}`}>{roleLabel(u.role)}</span></td>
                             <td className="px-3 py-2.5">
                               <p className="text-xs">{sc ? L(sc.th, sc.en, sc.zh) : u.data_scope}</p>
+                              {u.data_scope === "brand" ? (() => { const p = Object.entries(pickFrom(u.brand_ids ?? [], u.brand_access ?? {})).map(([b, br]) => `${brandList.find((x) => x.id === b)?.name ?? "—"}${br ? ` (${L(`${br.length} สาขา`, `${br.length} br.`, `${br.length} 店`)})` : ""}`); return <p className={`text-[11px] truncate max-w-[240px] ${p.length ? "text-muted" : "text-warn"}`} title={p.join(", ")}>{p.length ? p.join(", ") : L("ยังไม่เลือกแบรนด์", "No brand chosen", "未选择品牌")}</p>; })() : null}
                               {u.data_scope === "branch" || u.data_scope === "own" ? (
                                 <p className="text-[11px] text-muted truncate max-w-[240px]" title={bs.map(branchName).join(", ")}>
                                   {bs.length ? `${branchName(bs[0])}${bs.length > 1 ? ` +${bs.length - 1}` : ""}` : L("ยังไม่ผูกสาขา", "No branch", "未绑定门店")}
@@ -546,7 +562,7 @@ export default function AdminUsersUnifiedPage() {
               ))}
               <span className="flex-1" />
               <select data-guide="team-copy-access" value="" onChange={(e) => { const src = users.find((x) => x.id === e.target.value); if (!src) return;
-                  setDraft({ ...draft, role: src.role, data_scope: src.data_scope, branch_ids: [...src.branch_ids], max_discount_percent: src.max_discount_percent, permission_overrides: { ...(src.permission_overrides ?? {}) }, brand_access: JSON.parse(JSON.stringify(src.brand_access ?? {})), field_access: JSON.parse(JSON.stringify(src.field_access ?? {})) });
+                  setDraft({ ...draft, brand_pick: src.data_scope === "brand" ? pickFrom(src.brand_ids ?? [], src.brand_access ?? {}) : {}, role: src.role, data_scope: src.data_scope, branch_ids: [...src.branch_ids], max_discount_percent: src.max_discount_percent, permission_overrides: { ...(src.permission_overrides ?? {}) }, brand_access: JSON.parse(JSON.stringify(src.brand_access ?? {})), field_access: JSON.parse(JSON.stringify(src.field_access ?? {})) });
                   toast.push({ tone: "ok", title: L(`คัดลอกสิทธิ์จาก ${src.display_name} แล้ว — กดบันทึกเพื่อใช้`, `Copied from ${src.display_name} — save to apply`, `已复制 ${src.display_name}`) }); }}
                 className="h-7 max-w-[200px] rounded-full border border-line bg-surface px-2 text-[11.5px] text-muted">
                 <option value="">{L("คัดลอกสิทธิ์จาก…", "Copy access from…", "复制权限自…")}</option>
@@ -560,8 +576,8 @@ export default function AdminUsersUnifiedPage() {
                 <Field label={L("อีเมล (ใช้ล็อกอิน SSO)", "Email (SSO)", "邮箱")}><Input value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} placeholder="name@shd-technology.co.th" /></Field>
               </div>
               <div className="grid sm:grid-cols-3 gap-3">
-                <Field label={L("บทบาท", "Role", "角色")}><Select value={draft.role} onChange={(e) => { const role = e.target.value as EmployeeRole; setDraft({ ...draft, role, ...((role === "owner" || role === "hq") ? { data_scope: "company" as DataScope } : {}) }); }}>{ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}</Select></Field>
-                <Field label={L("ขอบเขตข้อมูล", "Data scope", "数据范围")}><Select value={draft.data_scope} onChange={(e) => setDraft({ ...draft, data_scope: e.target.value as DataScope })}>{SCOPES.map((s) => <option key={s.v} value={s.v}>{L(s.th, s.en, s.zh)}</option>)}</Select></Field>
+                <Field label={L("บทบาท", "Role", "角色")}><Select value={draft.role} onChange={(e) => { const role = e.target.value as EmployeeRole; setDraft({ ...draft, role, ...((role === "owner" || (role === "hq" && draft.data_scope !== "brand")) ? scopeTo(draft, "company") : {}) }); }}>{ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}</Select></Field>
+                <Field label={L("ขอบเขตข้อมูล", "Data scope", "数据范围")}><Select value={draft.data_scope} onChange={(e) => setScope(e.target.value as DataScope)}>{SCOPES.map((s) => <option key={s.v} value={s.v}>{L(s.th, s.en, s.zh)}</option>)}</Select></Field>
                 <Field label={L("เพดานส่วนลด (%)", "Max discount (%)", "最大折扣")}><Input data-guide="team-drawer-discount" type="number" min={0} max={100} value={draft.max_discount_percent} onChange={(e) => setDraft({ ...draft, max_discount_percent: Number(e.target.value) || 0 })} /></Field>
               </div>
               <Field label={draft.id ? L("ตั้ง PIN ใหม่ (เว้นว่าง = คงเดิม)", "New PIN (blank = keep)", "新 PIN") : L("PIN สำหรับล็อกอินหน้าขาย", "POS PIN", "POS PIN")}>
@@ -584,9 +600,11 @@ export default function AdminUsersUnifiedPage() {
               </section>
             ) : null}
 
+            {draft.data_scope === "brand" ? <BrandScopePicker L={L} pick={draft.brand_pick} onChange={(p) => setDraft({ ...draft, brand_pick: p })} brands={brandList} branches={brBrands} homeBranchId={draft.home_branch_id} /> : null}
+
             <div id="sec-brand" className="scroll-mt-14" />
-            {brandList.length ? (
-              <BrandAccessEditor L={L} value={draft.brand_access} onChange={(v) => setDraft({ ...draft, brand_access: v })} brands={brandList} branches={brBrands}
+            {brandList.length && (draft.data_scope !== "brand" || Object.keys(draft.brand_pick).length) ? (
+              <BrandAccessEditor L={L} value={draft.brand_access} onChange={(v) => setDraft({ ...draft, brand_access: v })} brands={draft.data_scope === "brand" ? brandList.filter((b) => b.id in draft.brand_pick) : brandList} branches={brBrands} scopeBrandIds={Object.keys(draft.brand_pick)}
                 role={draft.role} overrides={draft.permission_overrides} scope={draft.data_scope} scopeBranchIds={draft.branch_ids} />
             ) : null}
 

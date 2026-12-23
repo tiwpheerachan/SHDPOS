@@ -42,12 +42,12 @@ export function BrandAccessEditor({ L, value, onChange, brands, branches, role, 
   };
   const global = (k: PermissionKey) => (overrides[k] ?? baseEffect(role, k)) === "allow";
   const inScope = (b: string) => {
+    if (scope === "brand") return (scopeBrandIds ?? []).includes(b);
     if (scope === "company" || role === "owner" || role === "hq") return true;
-    if (scope === "brand") return (scopeBrandIds ?? []).includes(b) || branches.some((x) => scopeBranchIds.includes(x.id) && x.brand_ids.includes(b));
     return branches.some((x) => scopeBranchIds.includes(x.id) && x.brand_ids.includes(b));
   };
   const visibleEff = (b: string) => value[b]?.visible ?? inScope(b);
-  const changed = Object.keys(value).length;
+  const changed = brands.filter((b) => (scope === "brand" ? Object.keys(value[b.id]?.perms ?? {}).length : b.id in value)).length;
 
   return (
     <section className="space-y-2.5">
@@ -65,8 +65,8 @@ export function BrandAccessEditor({ L, value, onChange, brands, branches, role, 
             </tr>
           </thead>
           <tbody>
-            {/* เห็นแบรนด์ */}
-            <tr className="border-t border-line">
+            {/* เห็นแบรนด์ + สาขา: ขอบเขตแบรนด์เลือกจากตัวเลือกด้านบนแล้ว */}
+            {scope !== "brand" ? <><tr className="border-t border-line">
               <td className="px-3 py-2 sticky left-0 bg-surface"><p className="font-medium flex items-center gap-1.5"><Eye size={12} />{L("เห็นแบรนด์นี้", "Brand visible", "可见")}</p><p className="text-[10.5px] text-muted">{L("– = ตามขอบเขตข้อมูล", "– = by data scope", "– = 按数据范围")}</p></td>
               {brands.map((b) => {
                 const v = value[b.id]?.visible, eff = visibleEff(b.id);
@@ -106,6 +106,7 @@ export function BrandAccessEditor({ L, value, onChange, brands, branches, role, 
                 );
               })}
             </tr>
+            </> : null}
             {FEATS.map((f) => (
               <tr key={f.k} className="border-t border-line">
                 <td className="px-3 py-2 sticky left-0 bg-surface" title={f.hint}><p className="font-medium">{L(f.th, f.en, f.zh)}</p><p className="text-[10.5px] text-muted truncate max-w-[180px]">{f.hint}</p></td>
