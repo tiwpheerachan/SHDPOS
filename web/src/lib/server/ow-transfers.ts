@@ -563,6 +563,15 @@ export async function owListActive(warehouseId: string, maxAgeMs = 60_000): Prom
 export function owActiveInvalidate(warehouseId?: string) { if (warehouseId) activeCache.delete(warehouseId); else activeCache.clear(); }
 const inboundSeen = new Map<string, string>(); // ow_id → updatedAt|status ที่ประมวลผลแล้ว
 
+/** OW รับของเอง (POS ไม่ได้สแกนรับ) → คัดลอก SN ที่รับมาลงใบ ให้ยอดรับตรงกับคลังกลาง · เอกสารเท่านั้น ไม่ขยับสต๊อก (ยอดเข้ามาทาง stock.changed) */
+export function withOwReceipt(items: TransferItem[], lines: Pick<OwLine, "sku" | "receivedSerials">[]): TransferItem[] {
+  return items.map((it) => {
+    if (it.qty_received || it.receivedSerials?.length || it.quarantinedSerials?.length) return it; // POS รับเองแล้ว ไม่ทับ
+    const got = lines.filter((l) => l.sku === it.sku).flatMap((l) => l.receivedSerials ?? []);
+    return got.length ? { ...it, qty_received: got.length, receivedSerials: got.map((x) => ({ serialNo: x.serialNo, at: x.at ?? now() })) } : it;
+  });
+}
+
 /** ใบคลังกลางที่ POS มีอยู่แล้ว: อัปเดตสถานะภายใต้ล็อก (ถ้ามีเครื่องกำลังรับอยู่ → ข้ามรอบนี้ ไม่ชนกัน) · false = ใบไม่ว่าง ต้องลองใหม่ */
 async function refreshKnown(posId: string, row: { id: string; status: string; updatedAt?: string | null }, actor: string | null): Promise<boolean> {
   try {
@@ -580,7 +589,7 @@ async function refreshKnown(posId: string, row: { id: string; status: string; up
       const next = posStatusOf(v.status);
       // ปรับเฉพาะสถานะที่ POS ยังไม่ได้ทำเอง (ยังรอรับ) — ไม่ทับผลรับที่ POS บันทึกแล้ว
       if (rec.pos_snapshot.status === "in_transit" && next !== "in_transit" && next !== "partial_received")
-        await commit(rec, { ...rec.pos_snapshot, status: next, ...owSummary(await loadLines(posId)) }, "ok");
+        await commit(rec, { ...rec.pos_snapshot, items: withOwReceipt(rec.pos_snapshot.items, v.lines), status: next, ...owSummary(await loadLines(posId)) }, "ok");
     });
     return true;
   } catch (e) { if (!(e instanceof OwTransferError && e.code === "transfer_busy")) throw e; return false; }

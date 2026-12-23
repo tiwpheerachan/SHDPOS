@@ -5,6 +5,7 @@ import { verifyOwWebhook } from "../src/lib/server/ow-webhook-verify";
 import { parseOwEvent } from "../src/lib/server/ow-events";
 import { owStockTarget } from "../src/lib/ow/stock-target";
 import { serialAction } from "../src/lib/server/ow-stock-sync";
+import { withOwReceipt } from "../src/lib/server/ow-transfers";
 let n = 0;
 const eq = (name: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${name}: ได้ ${JSON.stringify(a)} ต้องเป็น ${JSON.stringify(b)}`); n++; };
 const sec = "whsec_" + randomBytes(24).toString("base64"), old = "whsec_" + randomBytes(24).toString("base64");
@@ -41,4 +42,10 @@ eq("รับแล้วแต่ยังไม่ขึ้นชั้น = �
 eq("OW ขายแล้ว", s("sold", { branch_id: B, status: "in_stock" }), "sold");
 eq("กำลังโอนออก", s("in_transit", { branch_id: B, status: "in_stock" }), "transferred");
 eq("SN ที่ POS ไม่รู้จักและออกไปแล้ว", s("sold"), null);
+// OW รับของเอง → ยอดรับในใบ POS ตามคลังกลาง · POS รับเองแล้ว = ไม่ทับ
+const it = (o = {}) => ({ product_id: "p", sku: "A", name: "A", qty_requested: 1, qty_shipped: 1, qty_received: 0, isSerialized: true, receivedSerials: [], ...o }) as never;
+const ln = [{ sku: "A", receivedSerials: [{ serialNo: "S1", at: "t" }] }] as never;
+eq("OW รับเอง = คัดลอก SN", withOwReceipt([it()], ln).map((x) => [x.qty_received, x.receivedSerials?.[0].serialNo]), [[1, "S1"]]);
+eq("POS รับแล้ว = ไม่ทับ", withOwReceipt([it({ qty_received: 1, receivedSerials: [{ serialNo: "S9" }] })], ln)[0].receivedSerials?.[0].serialNo, "S9");
+eq("OW ไม่ส่ง SN = คงเดิม", withOwReceipt([it()], [{ sku: "A" }] as never)[0].qty_received, 0);
 console.log(`PASS ${n} ข้อ`);
