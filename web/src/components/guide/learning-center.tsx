@@ -3,11 +3,11 @@
 // การเรียนรู้ & สอบ (/admin/learning)
 //   ทุกคน: การเรียนของฉัน — บทที่ต้องเรียน (เกณฑ์ · กำหนดส่ง · คะแนน · ต้องเรียนใหม่) · กลุ่มของฉัน · ที่เรียนเอง
 //   หัวหน้ากลุ่ม (กลุ่มที่ตัวเองนำ) / guide.manage (ทุกกลุ่มในแบรนด์ที่ดูได้ · เจ้าของ = ทั้งหมด):
-//     ความคืบหน้าทีม (รายคน × รายบท · Excel · แชร์เป็นเว็บ) · กำหนดการเรียน (บท · เกณฑ์ · ช่วงเวลา · ตั้งค่าสอบ) · ข้อสอบของกลุ่ม · กลุ่ม & สมาชิก
+//     ดูแลทีม › ภาพรวมทีม (กราฟ + รายคน × รายบท · PNG/PDF/Excel · แชร์ = learning-dashboard) · กำหนดการเรียน (บท · เกณฑ์ · ช่วงเวลา · ตั้งค่าสอบ) · ข้อสอบของกลุ่ม · กลุ่ม & หัวหน้า (learning-groups)
 // =====================================================================
 import { useAttemptReview } from "@/components/guide/quiz";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { UserCheck, Loader2, Search, Plus, Trash2, Pencil, X, Check, Users, BookOpen, ClipboardCheck, CalendarClock, Save, Share2, Link2, GraduationCap, PlayCircle, RotateCcw, AlertTriangle, Clock, Shuffle, Timer, Repeat, Crown, UserMinus, Dumbbell } from "lucide-react";
+import { BarChart3, UserCheck, Loader2, Search, Plus, Trash2, Pencil, X, Check, Users, BookOpen, ClipboardCheck, CalendarClock, Save, Share2, Link2, GraduationCap, PlayCircle, RotateCcw, AlertTriangle, Clock, Shuffle, Timer, Repeat, Crown, UserMinus, Dumbbell } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Drawer } from "@/components/ui";
 import { GUIDE_TOPICS, topicById } from "@/lib/guide/registry";
@@ -17,35 +17,24 @@ import { listBrands } from "@/lib/data/repo";
 import { useGuide } from "@/lib/guide/store";
 import { useLearning, topicStatus } from "@/lib/guide/learning";
 import { useVisibleTopics } from "@/components/guide/guide";
-import { LearningReport, type Report, type ReportRow } from "@/components/guide/learning-report";
+import { LearningDashboard } from "@/components/guide/learning-dashboard";
+import { GroupDrawer, LearningGroups } from "@/components/guide/learning-groups";
+import { Ring, post, useTx, type Admin, type Assignment, type CQ, type Group } from "@/components/guide/learning-shared";
 import { PracticeBoard } from "@/components/guide/practice-board";
 import { Face, PersonSearch, type Found } from "@/components/guide/people";
 import { MyEvaluees, EvaluatorsAdmin } from "@/components/guide/evaluators";
 import type { EmployeeRole } from "@/lib/types";
 
-type Person = { key: string; name: string; role: string; branch: string; active: boolean; avatar?: string | null; title?: string | null };
-type Member = { group_id: string; person_key: string; role: "leader" | "member" };
-type Group = { id: string; name: string; description: string | null; brand_id: string | null; active: boolean; members: Member[]; canEdit: boolean; isLeader: boolean };
-type Assignment = { id?: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean; question_count: number | null; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice?: boolean; topic_rules?: Record<string, { pass_pct?: number | null; min_correct?: number | null }> };
-type CQ = { id?: string; topic_id: string; group_id: string | null; type?: "single" | "written"; points?: number; rubric?: T3 | null; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
-type Share = { token: string; group_id: string | null; title: string | null; expires_at: string | null; created_at: string; created_by: string | null };
-type Admin = { groups: Group[]; report: Report; assignments: Assignment[]; questions: CQ[]; people: Person[]; shares: Share[]; manageAll: boolean; owner: boolean; brandScope: string[] | null; qcount: Record<string, { builtin: number; custom: number }> };
-
 const ROLES: EmployeeRole[] = ["staff", "supervisor", "manager", "brand_admin", "auditor", "owner"];
-const post = async (body: unknown) => { const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Error(j.error); return j; };
-
-function useTx() {
-  const { locale } = useI18n();
-  return useCallback((t: T3 | null | undefined) => (!t ? "" : locale === "en" ? t[1] || t[0] : locale === "zh" ? t[2] || t[1] || t[0] : t[0]), [locale]);
-}
-
 export function LearningCenter() {
   const { L, locale } = useI18n();
   const lr = useLearning();
   const [tab, setTab] = useState<"me" | "evaluees" | "team" | "practice" | "review" | "assign" | "bank" | "groups" | "evaluators">(() => { try { const t = new URLSearchParams(window.location.search).get("tab"); return (["me", "evaluees", "team", "practice", "review", "assign", "bank", "groups", "evaluators"].includes(t ?? "") ? t : "me") as "me"; } catch { return "me"; } });
 
   const setT = (t: typeof tab) => { setTab(t); try { const u = new URL(window.location.href); u.searchParams.set("tab", t); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
-  const [group, setGroup] = useState("all");
+  const [group, setGroup] = useState(() => { try { return new URLSearchParams(window.location.search).get("group") || "all"; } catch { return "all"; } });
+  const [edit, setEdit] = useState<Group | null>(null);
+  const pickGroup = (id: string) => { setGroup(id); try { const u = new URL(window.location.href); if (id === "all") u.searchParams.delete("group"); else u.searchParams.set("group", id); window.history.replaceState(null, "", u.toString()); } catch { /* ไม่มี URL */ } };
   const [d, setD] = useState<Admin | null>(null), [err, setErr] = useState(""), [tick, setTick] = useState(0);
   useEffect(() => { void lr.load(); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -59,48 +48,54 @@ export function LearningCenter() {
   const [toReview, setToReview] = useState(0);
   useEffect(() => { if (!lr.canAdmin) return; void fetch("/api/guide?kind=reviews&status=pending", { cache: "no-store" }).then((r) => r.json()).then((j) => setToReview((j.items ?? []).length)).catch(() => {}); }, [lr.canAdmin, tick]);
   const roleL = (r: string) => (ROLE_LABEL[r as EmployeeRole] ? ROLE_LABEL[r as EmployeeRole][locale] : r || "—");
-  const tabBtn = (k: typeof tab, icon: React.ReactNode, t: string) => <button onClick={() => setT(k)} className={`h-9 px-3.5 rounded-xl text-[13px] inline-flex items-center gap-1.5 ${tab === k ? "bg-brand text-white shadow-sm font-semibold" : "text-muted hover:bg-surface2"}`}>{icon}{t}</button>;
   const visGroups = d?.groups ?? [];
+  // ชั้นที่ 1: เรียน · ผู้ที่ฉันประเมิน · ดูแลทีม — ชั้นที่ 2 (เฉพาะดูแลทีม): งานของหัวหน้า/ผู้ดูแล
+  const area = tab === "me" ? "me" : tab === "evaluees" ? "evaluees" : "team";
+  const main = (k: "me" | "evaluees" | "team", icon: React.ReactNode, t: string) => <button onClick={() => { if (area !== k) setT(k); }} aria-pressed={area === k} className={`h-9 px-4 rounded-[11px] text-[13px] inline-flex items-center gap-1.5 ${area === k ? "bg-brand text-white shadow-sm font-semibold" : "text-muted hover:text-ink"}`}>{icon}{t}</button>;
+  const sub = (k: typeof tab, icon: React.ReactNode, t: string, badge = 0) => <button onClick={() => setT(k)} aria-pressed={tab === k} className={`relative h-10 px-3 text-[12.5px] inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 ${tab === k ? "border-brand text-brand font-semibold" : "border-transparent text-muted hover:text-ink"}`}>{icon}{t}{badge ? <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold grid place-items-center tnum">{badge}</span> : null}</button>;
   return (
     <div className="p-4 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <span className="h-11 w-11 rounded-2xl bg-brand/10 text-brand grid place-items-center"><GraduationCap size={22} /></span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[210px] flex-1">
           <h1 className="text-xl font-semibold">{L("การเรียนรู้ & สอบ", "Learning & quizzes", "学习与测验")}</h1>
-          <p className="text-[12.5px] text-muted">{L("เรียนคู่มือการใช้งานทีละบท ทำแบบทดสอบ และติดตามความคืบหน้าของทีม", "Learn the app chapter by chapter, take quizzes and track your team", "逐章学习、参加测验并跟踪团队进度")}</p>
+          <p className="text-[12.5px] text-muted">{L("เรียนทีละบท ทำแบบทดสอบ และดูความคืบหน้าของทีม", "Learn chapter by chapter, take quizzes and follow your team", "逐章学习、参加测验并跟踪团队进度")}</p>
         </div>
+        {lr.canAdmin || lr.evaluator ? <div className="inline-flex flex-wrap gap-1 rounded-[14px] border border-line bg-surface p-1">
+          <span data-guide="learn-tab-me" className="inline-flex">{main("me", <BookOpen size={14} />, L("การเรียนของฉัน", "My learning", "我的学习"))}</span>
+          {lr.evaluator ? <span data-guide="learn-tab-evaluees" className="inline-flex">{main("evaluees", <UserCheck size={14} />, L("ผู้ที่ฉันประเมิน", "People I evaluate", "我评估的人"))}</span> : null}
+          {lr.canAdmin ? <span data-guide={area === "team" ? undefined : "learn-tab-team"} className="relative inline-flex">{main("team", <Users size={14} />, L("ดูแลทีม", "Team", "团队管理"))}{toReview && area !== "team" ? <i className="absolute top-0.5 right-0.5 h-2 w-2 rounded-full bg-danger" /> : null}</span> : null}
+        </div> : <span data-guide="learn-tab-me" />}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex flex-wrap gap-1 rounded-2xl border border-line bg-surface p-1">
-          <span data-guide="learn-tab-me" className="inline-flex">{tabBtn("me", <BookOpen size={14} />, L("การเรียนของฉัน", "My learning", "我的学习"))}</span>
-          {lr.evaluator ? <span data-guide="learn-tab-evaluees" className="inline-flex">{tabBtn("evaluees", <UserCheck size={14} />, L("ผู้ที่ฉันประเมิน", "People I evaluate", "我评估的人"))}</span> : null}
-          {lr.canAdmin ? <>
-            <span data-guide="learn-tab-team" className="inline-flex">{tabBtn("team", <Users size={14} />, L("ความคืบหน้าทีม", "Team progress", "团队进度"))}</span>
-            <span data-guide="learn-tab-practice" className="inline-flex">{tabBtn("practice", <Dumbbell size={14} />, L("ผลภาคปฏิบัติ", "Hands-on results", "实操结果"))}</span>
-            <span data-guide="learn-tab-review" className="relative inline-flex">{tabBtn("review", <Pencil size={14} />, L("ตรวจข้อเขียน", "Grade written", "批改问答"))}{toReview ? <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold grid place-items-center tnum">{toReview}</span> : null}</span>
-            <span data-guide="learn-tab-assign" className="inline-flex">{tabBtn("assign", <CalendarClock size={14} />, L("กำหนดการเรียน", "Assign chapters", "分配章节"))}</span>
-            <span data-guide="learn-tab-bank" className="inline-flex">{tabBtn("bank", <ClipboardCheck size={14} />, L("ข้อสอบ", "Questions", "试题"))}</span>
-            <span data-guide="learn-tab-evaluators" className="inline-flex">{tabBtn("evaluators", <UserCheck size={14} />, L("ผู้ประเมิน", "Evaluators", "评估人"))}</span>
-            <span data-guide="learn-tab-groups" className="inline-flex">{tabBtn("groups", <Crown size={14} />, L("กลุ่ม & สมาชิก", "Groups & members", "小组与成员"))}</span>
-          </> : null}
-        </div>
-        {lr.canAdmin && tab !== "me" ? (
-          <select value={group} onChange={(e) => setGroup(e.target.value)} data-guide="learn-group-select" className="h-9 rounded-xl border border-line bg-surface px-2.5 text-[12.5px]">
-            <option value="all">{d?.manageAll && !d.brandScope ? L("ทุกกลุ่ม + ทั้งบริษัท", "All groups + company", "全部小组+全公司") : L("ทุกกลุ่มที่ฉันดูแล", "All my groups", "我管理的全部小组")}</option>
-            {visGroups.map((g) => <option key={g.id} value={g.id}>{g.name}{g.isLeader ? " ★" : ""}</option>)}
-          </select>) : null}
-        {lr.canAdmin && tab !== "me" && !d && !err ? <Loader2 size={16} className="animate-spin text-muted" /> : null}
-      </div>
-      {err ? <p className="rounded-xl bg-danger/8 text-danger text-sm px-3 py-2">{err}</p> : null}
+      {lr.canAdmin && area === "team" ? (
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2 border-b border-line">
+          <div className="flex overflow-x-auto overflow-y-hidden basis-full sm:basis-0 sm:flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span data-guide="learn-tab-team" className="inline-flex shrink-0">{sub("team", <BarChart3 size={14} />, L("ภาพรวมทีม", "Team dashboard", "团队总览"))}</span>
+            <span data-guide="learn-tab-groups" className="inline-flex shrink-0">{sub("groups", <Crown size={14} />, L("กลุ่ม & หัวหน้า", "Groups & leaders", "小组与组长"))}</span>
+            <span data-guide="learn-tab-assign" className="inline-flex shrink-0">{sub("assign", <CalendarClock size={14} />, L("กำหนดการเรียน", "Assign chapters", "分配章节"))}</span>
+            <span data-guide="learn-tab-review" className="inline-flex shrink-0">{sub("review", <Pencil size={14} />, L("ตรวจข้อเขียน", "Grade written", "批改问答"), toReview)}</span>
+            <span data-guide="learn-tab-practice" className="inline-flex shrink-0">{sub("practice", <Dumbbell size={14} />, L("ผลภาคปฏิบัติ", "Hands-on results", "实操结果"))}</span>
+            <span data-guide="learn-tab-bank" className="inline-flex shrink-0">{sub("bank", <ClipboardCheck size={14} />, L("ข้อสอบ", "Questions", "试题"))}</span>
+            <span data-guide="learn-tab-evaluators" className="inline-flex shrink-0">{sub("evaluators", <UserCheck size={14} />, L("ผู้ประเมิน", "Evaluators", "评估人"))}</span>
+          </div>
+          {["team", "review", "assign", "bank"].includes(tab) ? <span className="flex items-center gap-2 pb-1.5">
+            {!d && !err ? <Loader2 size={15} className="animate-spin text-muted" /> : null}
+            <select value={group} onChange={(e) => pickGroup(e.target.value)} data-guide="learn-group-select" aria-label={L("เลือกกลุ่ม", "Choose group", "选择小组")} className="h-9 max-w-[240px] rounded-xl border border-line bg-surface px-2.5 text-[12.5px]">
+              <option value="all">{d?.manageAll && !d.brandScope ? L("ทุกกลุ่ม + ทั้งบริษัท", "All groups + company", "全部小组+全公司") : L("ทุกกลุ่มที่ฉันดูแล", "All my groups", "我管理的全部小组")}</option>
+              {visGroups.map((g) => <option key={g.id} value={g.id}>{g.name}{g.isLeader ? " ★" : ""}</option>)}
+            </select></span> : null}
+        </div>) : null}
+      {err ? <p className="rounded-xl bg-danger/10 text-danger text-sm px-3 py-2">{err}</p> : null}
       {tab === "me" ? <MyLearning /> : null}
-      {d && tab === "team" ? <Team d={d} group={group} roleL={roleL} onChanged={reload} /> : null}
+      {d && tab === "team" ? <LearningDashboard d={d} group={group} roleL={roleL} onChanged={reload} onManage={(g) => (g ? setEdit(g) : setT("groups"))} goTab={setT} /> : null}
       {lr.canAdmin && tab === "practice" ? <PracticeBoard /> : null}
       {lr.evaluator && tab === "evaluees" ? <MyEvaluees reviews={<Reviews group="all" roleL={roleL} onChanged={reload} />} /> : null}
       {lr.canAdmin && tab === "evaluators" ? <EvaluatorsAdmin roleL={roleL} /> : null}
       {d && tab === "review" ? <Reviews group={group} roleL={roleL} onChanged={reload} /> : null}
       {d && tab === "assign" ? <Assignments d={d} group={group} roleL={roleL} onSaved={reload} /> : null}
       {d && tab === "bank" ? <Bank d={d} group={group} onSaved={reload} /> : null}
-      {d && tab === "groups" ? <Groups d={d} roleL={roleL} onSaved={reload} /> : null}
+      {d && tab === "groups" ? <LearningGroups d={d} onManage={setEdit} onReport={(id) => { pickGroup(id); setT("team"); }} /> : null}
+      {d && edit ? <GroupDrawer key={edit.id || "new"} g={edit} d={d} roleL={roleL} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); if (group !== "all") pickGroup("all"); reload(); }} /> : null}
     </div>
   );
 }
@@ -115,6 +110,8 @@ function MyLearning() {
   const ids = [...new Set(lr.required.flatMap((r) => r.topics))].filter((id) => topicById(id));
   const sts = ids.map((id) => ({ id, ...topicStatus(id, lr) }));
   const done = sts.filter((s) => s.done).length;
+  const next = [...sts].filter((s) => !s.done && !lr.pending[s.id]).sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due ?? "9").localeCompare(b.due ?? "9") || Number(b.started) - Number(a.started))[0];
+  const learnedAll = Object.values(lr.progress).filter((p) => p.status === "completed").length;
   const fmtD = (s: string | null) => (s ? new Date(s).toLocaleDateString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", year: "2-digit" }) : "");
   if (!lr.loaded) return <Loader2 className="animate-spin text-muted" />;
   if (!lr.online) return <p className="rounded-2xl border border-line bg-surface p-6 text-[13px] text-muted">{L("โหมดนี้ไม่บันทึกประวัติการเรียน — เข้าสู่ระบบด้วยบัญชีจริงเพื่อเก็บความคืบหน้าและทำแบบทดสอบ", "Learning history isn't saved in this mode — sign in with a real account", "此模式不保存学习记录 — 请用正式账号登录")}</p>;
@@ -124,16 +121,16 @@ function MyLearning() {
     return (
       <div key={s.id} className={`rounded-2xl border bg-surface p-4 ${s.done ? "border-ok/30" : s.overdue ? "border-danger/40" : "border-line"}`}>
         <div className="flex items-start gap-3">
-          <span className={`h-10 w-10 shrink-0 rounded-xl grid place-items-center ${s.done ? "bg-ok/12 text-ok" : s.relearn ? "bg-warn/15 text-warn" : "bg-brand/10 text-brand"}`}>{s.done ? <Check size={18} /> : s.relearn ? <RotateCcw size={17} /> : <BookOpen size={17} />}</span>
+          <span className={`h-10 w-10 shrink-0 rounded-xl grid place-items-center ${s.done ? "bg-ok/10 text-ok" : s.relearn ? "bg-warn/15 text-warn" : "bg-brand/10 text-brand"}`}>{s.done ? <Check size={18} /> : s.relearn ? <RotateCcw size={17} /> : <BookOpen size={17} />}</span>
           <div className="min-w-0 flex-1">
             <p className="text-[14.5px] font-semibold">{tx(t.title)}</p>
             <p className="text-[11.5px] text-muted mt-0.5">{req.map((r) => r.group ? `${r.title} · ${r.group}` : r.title).join(" / ")}</p>
             <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
-              <span className={`px-2 py-0.5 rounded-full ${s.learned ? "bg-ok/12 text-ok" : "bg-surface2"}`}>{s.learned ? L("เรียนจบแล้ว", "Learned", "已学完") : L("ยังเรียนไม่จบ", "Not finished", "未学完")}</span>
-              {s.needQuiz ? <span className={`px-2 py-0.5 rounded-full ${s.passed ? "bg-ok/12 text-ok" : s.best ? "bg-warn/15 text-warn" : "bg-surface2"}`}>{s.best ? L(`สอบ ${Math.round(s.best.pct)}% (เกณฑ์ ${s.pass}%)`, `Quiz ${Math.round(s.best.pct)}% (pass ${s.pass}%)`, `测验 ${Math.round(s.best.pct)}%（及格 ${s.pass}%）`) : L(`ยังไม่สอบ · เกณฑ์ ${s.pass}%`, `No quiz yet · pass ${s.pass}%`, `未测验 · 及格 ${s.pass}%`)}{s.minCorrect ? L(` · ถูก ≥${s.minCorrect} ข้อ`, ` · ≥${s.minCorrect} correct`, ` · 答对≥${s.minCorrect}`) : ""}</span> : null}
+              <span className={`px-2 py-0.5 rounded-full ${s.learned ? "bg-ok/10 text-ok" : "bg-surface2"}`}>{s.learned ? L("เรียนจบแล้ว", "Learned", "已学完") : L("ยังเรียนไม่จบ", "Not finished", "未学完")}</span>
+              {s.needQuiz ? <span className={`px-2 py-0.5 rounded-full ${s.passed ? "bg-ok/10 text-ok" : s.best ? "bg-warn/15 text-warn" : "bg-surface2"}`}>{s.best ? L(`สอบ ${Math.round(s.best.pct)}% (เกณฑ์ ${s.pass}%)`, `Quiz ${Math.round(s.best.pct)}% (pass ${s.pass}%)`, `测验 ${Math.round(s.best.pct)}%（及格 ${s.pass}%）`) : L(`ยังไม่สอบ · เกณฑ์ ${s.pass}%`, `No quiz yet · pass ${s.pass}%`, `未测验 · 及格 ${s.pass}%`)}{s.minCorrect ? L(` · ถูก ≥${s.minCorrect} ข้อ`, ` · ≥${s.minCorrect} correct`, ` · 答对≥${s.minCorrect}`) : ""}</span> : null}
               {s.best ? <span className="px-2 py-0.5 rounded-full bg-surface2">{L(`สอบ ${s.best.attempts} ครั้ง`, `${s.best.attempts} attempts`, `${s.best.attempts} 次`)}</span> : null}
-              {s.due ? <span className={`px-2 py-0.5 rounded-full ${s.overdue ? "bg-danger/12 text-danger" : "bg-surface2"}`}><Clock size={10} className="inline mr-0.5" />{L("ภายใน", "Due", "截止")} {fmtD(s.due)}</span> : null}
-              {s.needPractice ? <span className={`px-2 py-0.5 rounded-full ${s.practiced ? "bg-ok/12 text-ok" : "bg-surface2"}`}><Dumbbell size={10} className="inline mr-0.5" />{s.practice != null ? L(`ฝึกทำ ${Math.round(s.practice)}%`, `Practice ${Math.round(s.practice)}%`, `练习 ${Math.round(s.practice)}%`) : L("ยังไม่ฝึกทำ", "Practice pending", "未练习")}</span> : null}
+              {s.due ? <span className={`px-2 py-0.5 rounded-full ${s.overdue ? "bg-danger/10 text-danger" : "bg-surface2"}`}><Clock size={10} className="inline mr-0.5" />{L("ภายใน", "Due", "截止")} {fmtD(s.due)}</span> : null}
+              {s.needPractice ? <span className={`px-2 py-0.5 rounded-full ${s.practiced ? "bg-ok/10 text-ok" : "bg-surface2"}`}><Dumbbell size={10} className="inline mr-0.5" />{s.practice != null ? L(`ฝึกทำ ${Math.round(s.practice)}%`, `Practice ${Math.round(s.practice)}%`, `练习 ${Math.round(s.practice)}%`) : L("ยังไม่ฝึกทำ", "Practice pending", "未练习")}</span> : null}
               {lr.pending[s.id] ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">⏳ {L("รอหัวหน้าตรวจข้อเขียน", "Waiting for leader to grade", "等待组长批改")}</span> : null}
               {s.relearn ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">{L("ไม่ผ่าน — ต้องเรียนใหม่ก่อนสอบ", "Failed — relearn before retrying", "未通过 — 需重学后再考")}</span> : null}
               {s.best?.attempt_id ? <button onClick={() => useAttemptReview.getState().open(s.best!.attempt_id)} className="px-2 py-0.5 rounded-full border border-brand/30 text-brand hover:bg-brand/5">✓✗ {L("ดูว่าตอบถูก/ผิดข้อไหน", "See right/wrong answers", "查看对错")}</button> : null}
@@ -150,13 +147,17 @@ function MyLearning() {
   };
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {[[L("บทที่ต้องเรียน", "Required", "必修章节"), ids.length], [L("ครบแล้ว", "Done", "已完成"), done], [L("เลยกำหนด", "Overdue", "逾期"), sts.filter((s) => s.overdue).length], [L("กลุ่มของฉัน", "My groups", "我的小组"), lr.groups.length]].map(([k, v]) => <div key={String(k)} className="rounded-2xl border border-line bg-surface px-4 py-3"><p className="text-[11.5px] text-muted">{k}</p><p className="text-[22px] font-bold tnum">{v}</p></div>)}
+      <div data-guide={ids.length ? undefined : "learn-my-required"} className="rounded-2xl border border-line bg-surface p-4 sm:p-5 flex flex-wrap items-center gap-x-6 gap-y-4">
+        <Ring pct={ids.length ? Math.round((done / ids.length) * 100) : null} size={92} stroke={9}>{ids.length ? <><b className="block text-[21px] tnum">{Math.round((done / ids.length) * 100)}%</b><span className="text-[10.5px] text-muted tnum">{done}/{ids.length}</span></> : <><b className="block text-[21px] tnum">{learnedAll}</b><span className="text-[10.5px] text-muted">{L("บทที่จบ", "finished", "已学完")}</span></>}</Ring>
+        <div className="min-w-[220px] flex-1">
+          <p className="text-[16px] font-semibold">{next ? (next.overdue ? L("มีบทเลยกำหนด เริ่มจากบทนี้ก่อน", "You have an overdue chapter — start here", "有逾期章节，请先学这一章") : L("บทถัดไปของคุณ", "Your next chapter", "你的下一章")) : ids.length ? L("เรียนครบทุกบทที่กำหนดแล้ว", "All required chapters done", "必修章节已全部完成") : L("ยังไม่มีบทบังคับ เลือกเรียนเรื่องที่สนใจได้เลย", "Nothing required — learn anything you like", "暂无必修，可自由学习")}</p>
+          <p className="text-[13px] text-muted mt-0.5">{next ? `${tx(topicById(next.id)?.title)}${next.due ? ` · ${L("ภายใน", "due", "截止")} ${fmtD(next.due)}` : ""}` : L(`เรียนจบแล้ว ${learnedAll} บท`, `${learnedAll} chapters finished so far`, `已学完 ${learnedAll} 章`)}</p>
+          {lr.groups.length ? <p className="mt-2 flex flex-wrap gap-1.5">{lr.groups.map((g) => <span key={g.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface2 text-[11.5px]">{g.role === "leader" ? <Crown size={10} className="text-warn" /> : <Users size={10} className="text-muted" />}{g.name}</span>)}</p> : null}
+        </div>
+        {sts.some((x) => x.overdue) ? <span className="px-3 py-1.5 rounded-xl bg-danger/10 text-danger text-[12.5px] font-semibold inline-flex items-center gap-1.5"><AlertTriangle size={14} />{L(`เลยกำหนด ${sts.filter((x) => x.overdue).length} บท`, `${sts.filter((x) => x.overdue).length} overdue`, `逾期 ${sts.filter((x) => x.overdue).length} 章`)}</span> : null}
+        {next ? <button onClick={() => (next.learned && !next.relearn && next.needQuiz && !next.passed && (lr.qcount[next.id] ?? 0) > 0 ? lr.openQuiz(next.id) : go(next.id))} className="h-11 px-5 rounded-xl bg-brand text-white text-[13.5px] font-semibold inline-flex items-center gap-2"><PlayCircle size={17} />{next.learned && !next.relearn && next.needQuiz && !next.passed ? L("ทำแบบทดสอบ", "Take the quiz", "参加测验") : next.started ? L("เรียนต่อ", "Continue", "继续学习") : L("เริ่มเรียน", "Start", "开始学习")}</button> : null}
       </div>
-      {ids.length ? <div className="h-2 rounded-full bg-surface2 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-brand to-ok" style={{ width: `${(done / ids.length) * 100}%` }} /></div> : null}
-      {lr.groups.length ? <p className="text-[12.5px] text-muted">{L("กลุ่มของฉัน", "My groups", "我的小组")}: {lr.groups.map((g) => `${g.name}${g.role === "leader" ? ` (${L("หัวหน้า", "leader", "组长")})` : ""}`).join(" · ")}</p> : null}
-      {ids.length ? <div className="grid gap-2 lg:grid-cols-2" data-guide="learn-my-required">{sts.sort((a, b) => Number(a.done) - Number(b.done) || Number(b.overdue) - Number(a.overdue)).map(card)}</div>
-        : <div className="rounded-2xl border border-dashed border-line p-8 text-center text-[13px] text-muted">{L("ยังไม่มีบทที่ถูกกำหนดให้เรียน — เปิดปุ่ม \"คู่มือ\" เพื่อเรียนเรื่องที่สนใจได้เลย", "Nothing assigned yet — open the Guide button to learn anything you like", "暂无必修 — 可通过「指南」按钮自由学习")}</div>}
+      {ids.length ? <div className="grid gap-2 lg:grid-cols-2" data-guide="learn-my-required">{sts.sort((a, b) => Number(a.done) - Number(b.done) || Number(b.overdue) - Number(a.overdue)).map(card)}</div> : null}
       {lr.upcoming.length ? <p className="text-[12.5px] text-muted">{L("จะเริ่มเร็ว ๆ นี้", "Starting soon", "即将开始")}: {lr.upcoming.map((u) => `${u.title} (${fmtD(u.start_date)})`).join(" · ")}</p> : null}
       {lr.reviewed.length ? (
         <div className="space-y-2" data-guide="learn-my-feedback">
@@ -225,85 +226,6 @@ function AllTopics({ required, go }: { required: string[]; go: (id: string) => v
         {!list.length ? <p className="py-8 text-center text-[13px] text-muted">{L("ไม่มีเรื่องตามตัวกรอง", "No topics match", "无匹配主题")}</p> : null}
       </div>
     </div>);
-}
-
-// ── ความคืบหน้าทีม + แชร์เว็บ ──────────────────────────────────────
-function Team({ d, group, roleL, onChanged }: { d: Admin; group: string; roleL: (r: string) => string; onChanged: () => void }) {
-  const { L, locale } = useI18n();
-  const [open, setOpen] = useState<ReportRow | null>(null), [sharing, setSharing] = useState(false), [days, setDays] = useState(30), [copied, setCopied] = useState(""), [err, setErr] = useState("");
-  const rows = d.report.rows;
-  const total = rows.reduce((s, r) => s + r.required, 0), done = rows.reduce((s, r) => s + r.done, 0);
-  const gid = group === "all" ? null : group;
-  const shares = d.shares.filter((s) => (gid ? s.group_id === gid : true));
-  const create = async () => {
-    setErr("");
-    try { const j = await post({ action: "report_share", group_id: gid, days: days || null, title: gid ? d.groups.find((g) => g.id === gid)?.name : L("ความคืบหน้าการเรียน", "Learning progress", "学习进度") }); const url = `${window.location.origin}${j.path}`; try { await navigator.clipboard.writeText(url); } catch { window.prompt("", url); } setCopied(j.token); onChanged(); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
-  };
-  const fmt = (s: string | null) => (s ? new Date(s).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : L("ไม่หมดอายุ", "never", "永不"));
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {[[L("ผู้เรียน", "Learners", "学员"), rows.length, ""], [L("ครบทุกบท", "All done", "全部完成"), rows.filter((r) => r.required && r.done === r.required).length, "text-ok"], [L("ยังค้าง", "Pending", "未完成"), rows.filter((r) => r.done < r.required).length, "text-warn"], [L("เลยกำหนด", "Overdue", "逾期"), rows.filter((r) => r.overdue).length, "text-danger"], [L("ความคืบหน้ารวม", "Overall", "总体"), total ? `${Math.round((done / total) * 100)}%` : "—", "text-brand"]].map(([k, v, tone]) => <div key={String(k)} className="rounded-2xl border border-line bg-surface px-4 py-3"><p className="text-[11.5px] text-muted">{k}</p><p className={`text-[22px] font-bold tnum ${tone}`}>{v}</p></div>)}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => setSharing((v) => !v)} data-guide="learn-share-web" className="h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><Share2 size={14} />{L("แชร์ผลเป็นเว็บ", "Share as web page", "分享为网页")}</button>
-        <span className="text-[12px] text-muted">{L("ลิงก์เปิดได้โดยไม่ต้องล็อกอิน แสดงข้อมูลสด (ชื่อ สาขา บท คะแนน — ไม่มีอีเมล)", "Opens without login, live data (names, branches, chapters, scores — no emails)", "无需登录即可打开，实时数据（不含邮箱）")}</span>
-      </div>
-      {sharing ? (
-        <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-            <span>{L("ลิงก์ของ", "Link for", "链接范围")} <b>{gid ? d.groups.find((g) => g.id === gid)?.name : L("ทุกกลุ่มที่เลือกอยู่", "all groups shown", "当前所有小组")}</b> · {L("หมดอายุใน", "expires in", "有效期")}</span>
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-8 rounded-lg border border-line bg-surface px-2">{[[7, L("7 วัน", "7 days", "7 天")], [30, L("30 วัน", "30 days", "30 天")], [90, L("90 วัน", "90 days", "90 天")], [0, L("ไม่หมดอายุ", "never", "永不")]].map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-            <button onClick={() => void create()} className="h-8 px-3 rounded-lg bg-brand text-white text-[12px] inline-flex items-center gap-1"><Link2 size={12} />{L("สร้างลิงก์ & คัดลอก", "Create & copy link", "创建并复制")}</button>
-            {err ? <span className="text-danger">{err}</span> : null}
-          </div>
-          {shares.length ? <div className="space-y-1.5">{shares.map((s) => (
-            <div key={s.token} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[12.5px]">
-              <Link2 size={13} className="text-brand" /><span className="flex-1 truncate">{s.title ?? "—"} · {L("หมดอายุ", "expires", "到期")} {fmt(s.expires_at)}</span>
-              <button onClick={() => { const u = `${window.location.origin}/share/learning/${s.token}`; void navigator.clipboard.writeText(u).catch(() => window.prompt("", u)); setCopied(s.token); }} className="h-7 px-2 rounded-lg border border-line text-[11.5px]">{copied === s.token ? L("คัดลอกแล้ว ✓", "Copied ✓", "已复制 ✓") : L("คัดลอก", "Copy", "复制")}</button>
-              <a href={`/share/learning/${s.token}`} target="_blank" rel="noreferrer" className="h-7 px-2 rounded-lg border border-line text-[11.5px] grid place-items-center">{L("เปิด", "Open", "打开")}</a>
-              <button onClick={() => void post({ action: "report_unshare", token: s.token }).then(onChanged)} className="h-7 px-2 rounded-lg border border-line text-[11.5px] text-danger">{L("ปิดลิงก์", "Revoke", "停用")}</button>
-            </div>))}</div> : null}
-        </div>) : null}
-      <LearningReport rep={d.report} roleL={roleL} onPerson={(r) => setOpen(r)} />
-      {open ? <PersonDrawer r={open} groups={d.groups} roleL={roleL} onClose={() => setOpen(null)} /> : null}
-    </div>
-  );
-}
-
-function PersonDrawer({ r, groups, roleL, onClose }: { r: ReportRow; groups: Group[]; roleL: (r: string) => string; onClose: () => void }) {
-  const { L, locale } = useI18n();
-  const tx = useTx();
-  const [att, setAtt] = useState<{ id: string; topic_id: string; score: number; total: number; pct: number; pass_pct: number; passed: boolean; created_at: string; seconds: number | null }[] | null>(null), [copied, setCopied] = useState("");
-  useEffect(() => { if (!r.key) return; void fetch(`/api/guide?kind=attempts&person=${encodeURIComponent(r.key)}`, { cache: "no-store" }).then((x) => x.json()).then((j) => setAtt(j.attempts ?? [])).catch(() => setAtt([])); }, [r.key]);
-  const fmt = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : "en-GB", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
-  const share = async (id: string) => { try { const j = await post({ action: "share", attempt_id: id }); const u = `${window.location.origin}${j.path}`; try { await navigator.clipboard.writeText(u); } catch { window.prompt("", u); } setCopied(id); setTimeout(() => setCopied(""), 2500); } catch { /* ไม่มีสิทธิ์ */ } };
-  const gname = new Map(groups.map((g) => [g.id, g.name]));
-  return (
-    <Drawer open onClose={onClose} width="lg" title={r.name} subtitle={`${roleL(r.role)}${r.branch ? ` · ${r.branch}` : ""}${r.groups.length ? ` · ${r.groups.map((g) => gname.get(g)).filter(Boolean).join(", ")}` : ""}`}>
-      <div className="p-5 space-y-4">
-        <div className="grid grid-cols-4 gap-2 text-center">
-          {[[L("ครบ/ต้องเรียน", "Done", "完成"), `${r.done}/${r.required}`], [L("เรียนจบ", "Learned", "学完"), r.learned], [L("สอบผ่าน", "Passed", "通过"), r.passed], [L("เฉลี่ย", "Avg", "平均"), r.avg == null ? "—" : `${Math.round(r.avg)}%`]].map(([k, v]) => <div key={String(k)} className="rounded-2xl bg-surface2/70 py-3"><p className="text-[11px] text-muted">{k}</p><p className="text-[19px] font-bold tnum">{v}</p></div>)}
-        </div>
-        <LearningReport rep={{ groups: [], rows: [{ ...r, key: undefined }] }} roleL={roleL} compact />
-        <div>
-          <p className="text-[12.5px] font-semibold text-muted mb-2">{L("ประวัติการสอบทุกครั้ง", "Every quiz attempt", "全部测验记录")}</p>
-          {!att ? <Loader2 size={16} className="animate-spin text-muted" /> : !att.length ? <p className="text-[12.5px] text-muted">—</p> : (
-            <div className="space-y-1.5">{att.map((a) => (
-              <div key={a.id} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-[12.5px]">
-                {a.passed ? <Check size={14} className="text-ok shrink-0" /> : <X size={14} className="text-danger shrink-0" />}
-                <span className="flex-1 min-w-0 truncate">{tx(topicById(a.topic_id)?.title)}</span>
-                <span className="tnum font-semibold">{Math.round(Number(a.pct))}%</span><span className="tnum text-muted">{a.score}/{a.total}</span>
-                {a.seconds ? <span className="tnum text-muted">{Math.floor(a.seconds / 60)}:{String(a.seconds % 60).padStart(2, "0")}</span> : null}
-                <span className="text-muted whitespace-nowrap">{fmt(a.created_at)}</span>
-                <button onClick={() => useAttemptReview.getState().open(a.id, r.key ?? "me")} className="h-7 px-2 rounded-lg border border-line text-[11.5px] hover:border-brand/50 hover:text-brand">{L("เฉลย", "Review", "解析")}</button>
-                <button onClick={() => void share(a.id)} title={L("คัดลอกลิงก์แชร์คะแนน", "Copy score link", "复制成绩链接")} className="p-1 rounded-md hover:bg-surface2 text-muted hover:text-brand">{copied === a.id ? <Check size={13} /> : <Share2 size={13} />}</button>
-              </div>))}</div>)}
-        </div>
-      </div>
-    </Drawer>
-  );
 }
 
 // ── ตรวจข้อเขียน ────────────────────────────────────────────────
@@ -402,7 +324,7 @@ function Assignments({ d, group, roleL, onSaved }: { d: Admin; group: string; ro
                 {a.shuffle_questions || a.shuffle_choices ? <span className="px-2 py-0.5 rounded-full bg-surface2"><Shuffle size={10} className="inline mr-0.5" />{L("สลับ", "shuffle", "打乱")}</span> : null}
                 {a.time_limit_min ? <span className="px-2 py-0.5 rounded-full bg-surface2"><Timer size={10} className="inline mr-0.5" />{a.time_limit_min} {L("นาที", "min", "分钟")}</span> : null}
                 {a.max_attempts ? <span className="px-2 py-0.5 rounded-full bg-surface2"><Repeat size={10} className="inline mr-0.5" />{L(`≤${a.max_attempts} ครั้ง`, `≤${a.max_attempts} tries`, `≤${a.max_attempts} 次`)}</span> : null}
-                {a.require_practice ? <span className="px-2 py-0.5 rounded-full bg-ok/12 text-ok"><Dumbbell size={10} className="inline mr-0.5" />{L("ต้องผ่านแบบฝึก", "practice required", "须通过练习")}</span> : null}
+                {a.require_practice ? <span className="px-2 py-0.5 rounded-full bg-ok/10 text-ok"><Dumbbell size={10} className="inline mr-0.5" />{L("ต้องผ่านแบบฝึก", "practice required", "须通过练习")}</span> : null}
                 {a.relearn_on_fail ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn">{L("ไม่ผ่าน = เรียนใหม่", "fail = relearn", "未过=重学")}</span> : null}
                 {!a.require_quiz ? <span className="px-2 py-0.5 rounded-full bg-surface2">{L("ไม่บังคับสอบ", "quiz optional", "测验可选")}</span> : null}
               </div>
@@ -565,7 +487,7 @@ function Bank({ d, group, onSaved }: { d: Admin; group: string; onSaved: () => v
         <div className="flex items-center gap-2"><p className="text-[15px] font-semibold flex-1">{tx(topicById(topic)?.title)}</p><button onClick={() => setEdit(blank)} data-guide="learn-bank-add" disabled={!d.manageAll && !editable.length} className="h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"><Plus size={14} />{L("เพิ่มข้อสอบ", "Add question", "添加试题")}</button></div>
         <p className="text-[12px] text-muted">{L("ข้อสอบของกลุ่ม = ใช้สอบเฉพาะสมาชิกกลุ่มนั้น · ข้อสอบของบริษัท = ทุกคน · ข้อสอบมาตรฐาน = มากับคู่มือ (อัปเดตเมื่อระบบเปลี่ยน)", "Group questions apply to that group only · company questions to everyone · standard ones ship with the guide (updated with the app)", "小组试题仅用于该组 · 公司试题用于所有人 · 标准试题随指南更新")}</p>
         {!list ? <Loader2 size={16} className="animate-spin text-muted" /> : <>
-          {custom.map((q) => <div key={q.id}>{qcard(q, <span className={`px-2 py-0.5 rounded-full text-[10.5px] ${q.group_id ? "bg-brand/10 text-brand" : "bg-ok/12 text-ok"}`}>{q.group_id ? `${L("กลุ่ม", "Group", "小组")}: ${gname.get(q.group_id) ?? "?"}` : L("ของบริษัท", "Company", "公司")}</span>, canEdit(q) ? <>
+          {custom.map((q) => <div key={q.id}>{qcard(q, <span className={`px-2 py-0.5 rounded-full text-[10.5px] ${q.group_id ? "bg-brand/10 text-brand" : "bg-ok/10 text-ok"}`}>{q.group_id ? `${L("กลุ่ม", "Group", "小组")}: ${gname.get(q.group_id) ?? "?"}` : L("ของบริษัท", "Company", "公司")}</span>, canEdit(q) ? <>
             <button onClick={() => void post({ action: "question_save", question: { ...q, active: !q.active } }).then(refresh)} className="p-1 rounded-md hover:bg-surface2 text-muted text-[11px]">{q.active ? L("ปิด", "Off", "停") : L("เปิด", "On", "启")}</button>
             <button onClick={() => setEdit(q)} className="p-1 rounded-md hover:bg-surface2 text-muted"><Pencil size={13} /></button>
             <button onClick={() => window.confirm(L("ลบข้อนี้?", "Delete this question?", "删除此题？")) && void post({ action: "question_delete", id: q.id }).then(refresh)} className="p-1 rounded-md hover:bg-surface2 text-muted hover:text-danger"><Trash2 size={13} /></button>
@@ -617,97 +539,3 @@ function QuestionDrawer({ q, groups, onClose, onSave }: { q: CQ; groups: { id: s
     </Drawer>
   );
 }
-
-// ── กลุ่ม & สมาชิก ─────────────────────────────────────────────────
-function Groups({ d, roleL, onSaved }: { d: Admin; roleL: (r: string) => string; onSaved: () => void }) {
-  const { L } = useI18n();
-  const [edit, setEdit] = useState<Group | null>(null), [brands, setBrands] = useState<{ id: string; name: string }[]>([]);
-  useEffect(() => { void listBrands().then((bs) => setBrands([...new Map(bs.map((b) => [b.id, { id: b.id, name: b.name }])).values()].filter((b) => !d.brandScope || d.brandScope.includes(b.id)))).catch(() => {}); }, [d.brandScope]);
-  const P = new Map(d.people.map((p) => [p.key, p]));
-  const bname = new Map(brands.map((b) => [b.id, b.name]));
-  const blank: Group = { id: "", name: "", description: null, brand_id: d.brandScope?.[0] ?? null, active: true, members: [], canEdit: true, isLeader: true };
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <p className="text-[12.5px] text-muted flex-1">{L("แต่ละกลุ่มมีหัวหน้าได้หลายคนและสมาชิกได้หลายคน · หัวหน้าเห็นและจัดการเฉพาะกลุ่มตัวเอง · เจ้าของกิจการ/ผู้มีสิทธิ์ทุกกลุ่มเห็นทั้งหมด (หรือตามแบรนด์ที่ดูแล)", "Each group can have several leaders and members · leaders see and manage only their groups · owners / all-group managers see everything (or within their brands)", "每组可有多名组长和成员 · 组长只看到并管理自己的小组 · 企业主/全组管理者可见全部（或其品牌范围）")}</p>
-        {d.manageAll ? <button onClick={() => setEdit(blank)} data-guide="learn-group-new" className="h-9 px-3.5 rounded-xl bg-brand text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5"><Plus size={14} />{L("สร้างกลุ่ม", "New group", "新建小组")}</button> : null}
-      </div>
-      {!d.groups.length ? <div className="rounded-2xl border border-dashed border-line p-10 text-center text-[13px] text-muted">{d.manageAll ? L("ยังไม่มีกลุ่ม — กด \"สร้างกลุ่ม\" แล้วเลือกหัวหน้าและสมาชิก", "No groups yet — click \"New group\" and choose leaders and members", "暂无小组 — 点击「新建小组」") : L("คุณยังไม่ได้เป็นหัวหน้ากลุ่มใด", "You don't lead any group yet", "你尚未担任任何小组组长")}</div> : null}
-      <div className="grid gap-2 md:grid-cols-2" data-guide="learn-groups-list">{d.groups.map((g) => {
-        const leaders = g.members.filter((m) => m.role === "leader"), mem = g.members.filter((m) => m.role === "member");
-        return (
-          <div key={g.id} className={`rounded-2xl border border-line bg-surface p-4 ${g.active ? "" : "opacity-60"}`}>
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-[14.5px] font-semibold">{g.name}{g.isLeader ? <span className="ml-2 text-[11px] text-brand">★ {L("คุณเป็นหัวหน้า", "you lead", "你是组长")}</span> : null}</p>
-                <p className="text-[12px] text-muted">{g.brand_id ? `${L("แบรนด์", "Brand", "品牌")}: ${bname.get(g.brand_id) ?? "—"} · ` : ""}{L(`หัวหน้า ${leaders.length} · สมาชิก ${mem.length}`, `${leaders.length} leaders · ${mem.length} members`, `组长 ${leaders.length} · 成员 ${mem.length}`)}</p>
-                {g.description ? <p className="text-[12px] mt-1">{g.description}</p> : null}
-              </div>
-              <button onClick={() => setEdit(g)} className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Pencil size={12} />{d.manageAll ? L("แก้ไข", "Edit", "编辑") : L("จัดการสมาชิก", "Members", "成员")}</button>
-            </div>
-            <p className="mt-2 text-[12px]"><Crown size={11} className="inline text-warn mr-1" />{leaders.map((m) => P.get(m.person_key)?.name ?? m.person_key).join(", ") || "—"}</p>
-            <p className="mt-1 text-[12px] text-muted line-clamp-2">{mem.map((m) => P.get(m.person_key)?.name ?? m.person_key).join(", ") || L("ยังไม่มีสมาชิก", "no members yet", "暂无成员")}</p>
-          </div>);
-      })}</div>
-      {edit ? <GroupDrawer g={edit} d={d} brands={brands} roleL={roleL} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); onSaved(); }} /> : null}
-    </div>
-  );
-}
-
-function GroupDrawer({ g, d, brands, roleL, onClose, onSaved }: { g: Group; d: Admin; brands: { id: string; name: string }[]; roleL: (r: string) => string; onClose: () => void; onSaved: () => void }) {
-  const { L } = useI18n();
-  const [f, setF] = useState({ name: g.name, description: g.description ?? "", brand_id: g.brand_id ?? "", active: g.active });
-  const [mem, setMem] = useState<Member[]>(g.members), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const P = new Map(d.people.map((p) => [p.key, p]));
-  const isNew = !g.id;
-  const canLeaders = d.manageAll;
-  const roleOf = (k: string) => mem.find((m) => m.person_key === k)?.role;
-  const setRole = (k: string, role: "leader" | "member" | null) => setMem((xs) => (role ? [...xs.filter((x) => x.person_key !== k), { group_id: g.id, person_key: k, role }] : xs.filter((x) => x.person_key !== k)));
-  const [known, setKnown] = useState<Record<string, Found>>({});
-  const save = async () => {
-    setBusy(true); setErr("");
-    try {
-      let id = g.id;
-      if (d.manageAll) { const j = await post({ action: "group_save", group: { id: g.id || undefined, ...f, brand_id: f.brand_id || null } }); id = j.id; }
-      await post({ action: "members_save", group_id: id, members: mem.map((m) => ({ person_key: m.person_key, role: m.role })) });
-      onSaved();
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
-  };
-  const del = async () => { if (window.confirm(L(`ลบกลุ่ม "${g.name}"? งานที่กำหนดและข้อสอบของกลุ่มจะถูกลบด้วย (ประวัติการเรียน/คะแนนรายคนยังอยู่)`, `Delete group "${g.name}"? Its assignments and questions are removed (personal history is kept)`, `删除小组「${g.name}」？其分配与试题将删除（个人记录保留）`))) { await post({ action: "group_delete", id: g.id }).catch(() => {}); onSaved(); } };
-  const row = (k: string) => { const p = P.get(k), f2 = known[k]; const r = roleOf(k)!; const name = p?.name ?? f2?.name ?? k;
-    const sub = [p?.title ?? f2?.title, f2?.dept, p?.branch || f2?.branch, p ? roleL(p.role) : ""].filter(Boolean).join(" · ");
-    return (
-    <div key={k} className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] border-b border-line/50 last:border-0">
-      <span className="relative"><Face src={p?.avatar ?? f2?.avatar} name={name} size={30} />{r === "leader" ? <Crown size={12} className="absolute -top-1 -right-1 text-warn bg-surface rounded-full" /> : null}</span>
-      <span className="flex-1 min-w-0"><span className="block truncate font-medium">{name}{r === "leader" ? <span className="ml-1.5 text-[10.5px] text-warn">{L("หัวหน้า", "Leader", "组长")}</span> : null}</span><span className="block text-[11px] text-muted truncate">{sub || (k.includes("@") ? k : "")}</span></span>
-      {canLeaders ? <button onClick={() => setRole(k, r === "leader" ? "member" : "leader")} className="h-7 px-2 rounded-lg border border-line text-[11px]">{r === "leader" ? L("เป็นสมาชิก", "Make member", "设为成员") : L("ตั้งเป็นหัวหน้า", "Make leader", "设为组长")}</button> : null}
-      {canLeaders || r === "member" ? <button onClick={() => setRole(k, null)} className="p-1 rounded-md text-muted hover:text-danger" title={L("เอาออก", "Remove", "移除")}><UserMinus size={13} /></button> : null}
-    </div>); };
-  return (
-    <Drawer open onClose={onClose} width="lg" title={isNew ? L("สร้างกลุ่มการเรียน", "New learning group", "新建学习小组") : g.name}
-      footer={<div className="flex items-center gap-2 w-full">{!isNew && d.manageAll ? <button onClick={() => void del()} className="h-10 px-3 rounded-xl border border-line text-[13px] text-danger inline-flex items-center gap-1"><Trash2 size={13} />{L("ลบกลุ่ม", "Delete", "删除")}</button> : null}{err ? <p className="text-[12px] text-danger flex-1">{err}</p> : <span className="flex-1" />}<button onClick={onClose} className="h-10 px-4 rounded-xl border border-line text-[13px]">{L("ยกเลิก", "Cancel", "取消")}</button><button onClick={() => void save()} disabled={busy} className="h-10 px-5 rounded-xl bg-brand text-white text-[13px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50">{busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{L("บันทึก", "Save", "保存")}</button></div>}>
-      <div className="p-5 space-y-5">
-        {d.manageAll ? <>
-          <div data-guide="learn-group-name"><p className="text-[12px] font-semibold text-muted">{L("ชื่อกลุ่ม", "Group name", "小组名称")}</p><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={L("เช่น ทีมขาย MOVA ภาคกลาง", "e.g. MOVA central sales team", "如：MOVA 中部销售组")} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px]" /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><p className="text-[12px] font-semibold text-muted">{L("แบรนด์ (กำหนดว่าใครเห็นกลุ่มนี้)", "Brand (controls who can see it)", "品牌（决定可见范围）")}</p><select value={f.brand_id} onChange={(e) => setF({ ...f, brand_id: e.target.value })} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-2.5 text-[13px]">{!d.brandScope ? <option value="">{L("ไม่ผูกแบรนด์ (เจ้าของเห็น)", "No brand (owners only)", "不限品牌（企业主可见）")}</option> : null}{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
-            <label className="flex items-end gap-2 text-[13px] cursor-pointer pb-2"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />{L("เปิดใช้", "Active", "启用")}</label>
-          </div>
-          <div><p className="text-[12px] font-semibold text-muted">{L("คำอธิบาย", "Description", "说明")}</p><input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} className="mt-1 w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px]" /></div>
-        </> : <p className="text-[12.5px] text-muted">{L("หัวหน้ากลุ่มเพิ่ม/เอาสมาชิกออกได้ · การตั้งหัวหน้าทำได้โดยผู้มีสิทธิ์จัดการการเรียน", "Leaders can add/remove members · only learning managers can change leaders", "组长可增删成员 · 组长任命由学习管理员负责")}</p>}
-        <div data-guide="learn-group-members">
-          <p className="text-[12px] font-semibold text-muted mb-1.5">{L(`หัวหน้า & สมาชิก (${mem.length})`, `Leaders & members (${mem.length})`, `组长与成员（${mem.length}）`)}{isNew ? ` — ${L("คุณจะเป็นหัวหน้าอัตโนมัติ", "you'll be a leader automatically", "你将自动成为组长")}` : ""}</p>
-          <div className="rounded-xl border border-line max-h-64 overflow-y-auto">{[...mem].sort((a, b) => (a.role === b.role ? 0 : a.role === "leader" ? -1 : 1)).map((m) => row(m.person_key))}{!mem.length ? <p className="p-4 text-center text-[12.5px] text-muted">—</p> : null}</div>
-        </div>
-        <div>
-          <p className="text-[12px] font-semibold text-muted mb-1.5">{L("เพิ่มคน", "Add people", "添加人员")}</p>
-          <PersonSearch roleL={roleL} exclude={new Set(mem.map((m) => m.person_key))} actions={(p) => <>
-            <button onClick={() => { setKnown((x) => ({ ...x, [p.key]: p })); setRole(p.key, "member"); }} className="h-8 px-2.5 rounded-lg bg-brand text-white text-[12px]">+ {L("สมาชิก", "Member", "成员")}</button>
-            {canLeaders ? <button onClick={() => { setKnown((x) => ({ ...x, [p.key]: p })); setRole(p.key, "leader"); }} className="h-8 px-2.5 rounded-lg border border-line text-[12px] inline-flex items-center gap-1"><Crown size={11} className="text-warn" />{L("หัวหน้า", "Leader", "组长")}</button> : null}
-          </>} />
-        </div>
-      </div>
-    </Drawer>
-  );
-}
-

@@ -12,7 +12,7 @@ export function Face({ src, name, size = 34 }: { src?: string | null; name: stri
   const init = (name.replace(/^(คุณ|นาย|นาง|น\.ส\.)\s*/, "").trim()[0] ?? "?").toUpperCase();
   // eslint-disable-next-line @next/next/no-img-element
   return src && !bad ? <img src={src} alt="" onError={() => setBad(true)} style={{ width: size, height: size }} className="rounded-full object-cover ring-1 ring-line shrink-0" />
-    : <span style={{ width: size, height: size }} className="rounded-full bg-brand/12 text-brand grid place-items-center text-[13px] font-semibold shrink-0">{init}</span>;
+    : <span style={{ width: size, height: size }} className="rounded-full bg-brand/10 text-brand grid place-items-center text-[13px] font-semibold shrink-0">{init}</span>;
 }
 
 /** ค้นหาคนด้วยชื่อ/อีเมล/ตำแหน่ง/สาขา — คนในระบบ + ระบบกลาง (SSO/Lark) พร้อมรูปและตำแหน่ง (แบบเดียวกับ "เพิ่มผู้ใช้") */

@@ -10,7 +10,7 @@
 //     GET  ?kind=admin[&group=<id>]          → กลุ่ม · สมาชิก · รายงานความคืบหน้า · งานที่กำหนด · ข้อสอบที่เพิ่มเอง
 //     GET  ?kind=attempts&person=<key>      → ประวัติสอบรายคน (เฉพาะคนในกลุ่มที่เห็น)
 //     GET  ?kind=questions&topic=<id>[&group=] → ข้อสอบของบท (มีเฉลย)
-//     POST group_save / group_delete (guide.manage) · members_save (หัวหน้า: สมาชิก · guide.manage: หัวหน้า+สมาชิก)
+//     POST group_save / group_delete (guide.manage) · members_save (หัวหน้า: เพิ่มหัวหน้า/สมาชิก · guide.manage: รวมถึงถอดหัวหน้า)
 //     POST assignment_save / assignment_delete · question_save / question_delete
 //     POST report_share / report_unshare · GET ?kind=report_shares
 // =====================================================================
@@ -21,7 +21,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isSameOrigin } from "@/lib/server/same-origin";
-import { allAssignments, appliesTo, gradeAttempt, reviewAttempt, groupReport, listPeople, meets, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
+import { allAssignments, appliesTo, gradeAttempt, reviewAttempt, groupReport, listPeople, meets, mergeMembers, personOf, quizGate, scopeFor, beginSession, settingsFor, startSession, started, submitSession, type Assignment } from "@/lib/server/guide";
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
@@ -400,7 +400,12 @@ export async function POST(req: NextRequest) {
       const row = { name, description: String(g.description ?? "").slice(0, 300) || null, brand_id: brand, active: g.active !== false, updated_at: new Date().toISOString() };
       const r = g.id ? await sb.from("guide_groups").update(row).eq("id", g.id).select("id").single() : await sb.from("guide_groups").insert({ ...row, created_by: by }).select("id").single();
       if (r.error) throw Error(r.error.message);
-      if (!g.id) await sb.from("guide_group_members").upsert({ group_id: r.data.id, person_key: me.key, role: "leader", added_by: by }, { onConflict: "group_id,person_key" });
+      if (!g.id) {
+        // ผู้สร้างไม่ต้องเป็นหัวหน้าเอง: ใช้หัวหน้าที่เลือกมา · ไม่ได้เลือกใคร = ผู้สร้างเป็นหัวหน้าให้ก่อน (กลุ่มต้องมีหัวหน้าเสมอ)
+        const ld = [...new Set((Array.isArray(g.leaders) ? g.leaders : []).map((x: unknown) => String(x ?? "").trim().toLowerCase()).filter(Boolean))].slice(0, 100) as string[];
+        const m = await sb.from("guide_group_members").upsert((ld.length ? ld : [me.key]).map((k) => ({ group_id: r.data.id, person_key: k, role: "leader", added_by: by })), { onConflict: "group_id,person_key" });
+        if (m.error) { await sb.from("guide_groups").delete().eq("id", r.data.id); throw Error(m.error.message); }
+      }
       return reply({ ok: true, id: r.data.id });
     }
     if (action === "group_delete") {
@@ -410,22 +415,22 @@ export async function POST(req: NextRequest) {
       return reply({ ok: true });
     }
     if (action === "members_save") {
-      // แทนที่รายชื่อของกลุ่ม: หัวหน้ากลุ่มแก้ได้เฉพาะ "สมาชิก" · guide.manage แก้ได้ทั้งหัวหน้าและสมาชิก
+      // แทนที่รายชื่อของกลุ่ม: หัวหน้ากลุ่มเพิ่มหัวหน้า/สมาชิกและเอาสมาชิกออกได้ · ถอดหัวหน้าได้เฉพาะ guide.manage
       const gid = String(body.group_id ?? "");
       if (!scope.visible.has(gid)) return reply({ error: "ไม่มีสิทธิ์จัดการกลุ่มนี้" }, 403);
       const list = (Array.isArray(body.members) ? body.members : []).map((m: { person_key?: string; role?: string }) => ({ person_key: String(m.person_key ?? "").trim().toLowerCase(), role: m.role === "leader" ? "leader" : "member" }))
         .filter((m: { person_key: string }) => m.person_key).slice(0, 2000) as { person_key: string; role: "leader" | "member" }[];
       // อ่านหัวหน้าปัจจุบันจากฐานข้อมูล (กลุ่มที่เพิ่งสร้าง: ผู้สร้างเป็นหัวหน้าอัตโนมัติ)
       const fresh = await sb.from("guide_group_members").select("person_key,role,added_by").eq("group_id", gid);
-      const curLeaders = (fresh.data ?? []).filter((m) => m.role === "leader").map((m) => ({ person_key: m.person_key as string, role: "leader" as const }));
-      let next = list;
-      if (!scope.manageAll) next = [...curLeaders, ...list.filter((m) => m.role === "member" && !curLeaders.some((c) => c.person_key === m.person_key))];
-      else if (!next.some((m) => m.role === "leader")) next = [...curLeaders.filter((c) => !next.some((m) => m.person_key === c.person_key)), ...next];
-      if (!next.some((m) => m.role === "leader")) return reply({ error: "กลุ่มต้องมีหัวหน้าอย่างน้อย 1 คน" }, 400);
-      const uniq = [...new Map(next.map((m) => [m.person_key, m])).values()];
-      const del = await sb.from("guide_group_members").delete().eq("group_id", gid); if (del.error) throw Error(del.error.message);
-      const ins = await sb.from("guide_group_members").insert(uniq.map((m) => ({ group_id: gid, person_key: m.person_key, role: m.role, added_by: ((fresh.data ?? []).find((c) => c.person_key === m.person_key)?.added_by as string | undefined) ?? by })));
+      if (fresh.error) throw Error(fresh.error.message);
+      const cur = (fresh.data ?? []) as { person_key: string; role: "leader" | "member"; added_by: string | null }[];
+      const uniq = mergeMembers(cur, list, scope.manageAll);
+      if (!uniq.some((m) => m.role === "leader")) return reply({ error: "กลุ่มต้องมีหัวหน้าอย่างน้อย 1 คน" }, 400);
+      // บันทึกรายชื่อใหม่ก่อน แล้วค่อยเอาคนที่ไม่อยู่แล้วออก — ถ้าสะดุดกลางทาง กลุ่มจะไม่ว่าง
+      const ins = await sb.from("guide_group_members").upsert(uniq.map((m) => ({ group_id: gid, person_key: m.person_key, role: m.role, added_by: cur.find((c) => c.person_key === m.person_key)?.added_by ?? by })), { onConflict: "group_id,person_key" });
       if (ins.error) throw Error(ins.error.message);
+      const gone = cur.filter((c) => !uniq.some((m) => m.person_key === c.person_key)).map((c) => c.person_key);
+      for (let i = 0; i < gone.length; i += 100) { const del = await sb.from("guide_group_members").delete().eq("group_id", gid).in("person_key", gone.slice(i, i + 100)); if (del.error) throw Error(del.error.message); }
       return reply({ ok: true, count: uniq.length });
     }
 

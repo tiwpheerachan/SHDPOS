@@ -325,9 +325,26 @@ export function peopleFromRows(emps: any[], grants: any[], brs: any[]) {
 
 export const topicTitle = (id: string): T3 => topicById(id)?.title ?? [id, id, id];
 
+/** อ่านครบทุกแถว (ฐานข้อมูลตัดที่ 1,000 แถวต่อคำขอ) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function pageAll<T>(q: (f: number, t: number) => any, cap = 60_000): Promise<T[]> {
+  const out: T[] = [];
+  for (let f = 0; f < cap; f += 1000) { const r = await q(f, f + 999); if (r.error) throw Error(r.error.message); out.push(...(r.data ?? [])); if ((r.data ?? []).length < 1000) break; }
+  return out;
+}
+
+export type MemberIn = { person_key: string; role: "leader" | "member" };
+/** รายชื่อใหม่ของกลุ่ม: ผู้ดูแล (guide.manage) แก้ได้ทั้งหมด · หัวหน้ากลุ่มเพิ่มได้ทั้งหัวหน้าและสมาชิก แต่ถอดหัวหน้าเดิมไม่ได้ */
+export function mergeMembers(cur: MemberIn[], list: MemberIn[], manageAll: boolean): MemberIn[] {
+  const leaders = cur.filter((m) => m.role === "leader");
+  const next = new Map(list.map((m) => [m.person_key, m]));
+  if (!manageAll || !list.some((m) => m.role === "leader")) for (const l of leaders) next.set(l.person_key, l);
+  return [...next.values()];
+}
+
 /** รายงานความคืบหน้าของกลุ่ม (ใช้ทั้งหน้าผู้ดูแลและลิงก์แชร์เว็บ) — ชื่อ + บท + สถานะ + คะแนน (ไม่มีอีเมลเมื่อ publicView) */
 export async function groupReport(sb: SB, groupIds: string[], opts: { publicView?: boolean; global?: boolean } = {}) {
-  if (!groupIds.length && !opts.global) return { groups: [], rows: [] };
+  if (!groupIds.length && !opts.global) return { groups: [], rows: [], activity: [] };
   const [g, m, assigns, people] = await Promise.all([
     sb.from("guide_groups").select("id,name,brand_id").in("id", groupIds),
     sb.from("guide_group_members").select("group_id,person_key,role").in("group_id", groupIds),
@@ -338,13 +355,13 @@ export async function groupReport(sb: SB, groupIds: string[], opts: { publicView
   // ทั้งบริษัท (เจ้าของ/ผู้ดูแลทุกแบรนด์): รวมคนที่ถูกกำหนดด้วยงานระดับบริษัท + คนที่เคยเรียน/สอบ
   if (opts.global) {
     for (const a of assigns.filter((x) => !x.group_id && x.active)) for (const p of people) if (p.active && appliesTo(a, p.key, p.role, [])) learnerSet.add(p.key);
-    const [pp, aa] = await Promise.all([sb.from("guide_progress").select("person_key").limit(20000), sb.from("guide_attempts").select("person_key").limit(20000)]);
-    for (const r of [...(pp.data ?? []), ...(aa.data ?? [])]) learnerSet.add(r.person_key as string);
+    const [pp, aa] = await Promise.all([pageAll<{ person_key: string }>((f, t) => sb.from("guide_progress").select("person_key").order("person_key").order("topic_id").range(f, t)), pageAll<{ person_key: string }>((f, t) => sb.from("guide_attempts").select("person_key").order("id").range(f, t))]);
+    for (const r of [...pp, ...aa]) learnerSet.add(r.person_key as string);
   }
   const learners = [...learnerSet];
   const [prog, att] = await Promise.all([
-    learners.length ? sb.from("guide_progress").select("person_key,topic_id,status,last_step,steps,completed_at,updated_at").in("person_key", learners) : Promise.resolve({ data: [] as never[] }),
-    learners.length ? sb.from("guide_attempts").select("person_key,topic_id,pct,score,total,passed,created_at,kind,status").in("person_key", learners).order("created_at", { ascending: false }).limit(20000) : Promise.resolve({ data: [] as never[] }),
+    learners.length ? pageAll<unknown>((f, t) => sb.from("guide_progress").select("person_key,topic_id,status,last_step,steps,completed_at,updated_at").in("person_key", learners).order("person_key").order("topic_id").range(f, t)).then((data) => ({ data })) : Promise.resolve({ data: [] as unknown[] }),
+    learners.length ? pageAll<unknown>((f, t) => sb.from("guide_attempts").select("person_key,topic_id,pct,score,total,passed,created_at,kind,status").in("person_key", learners).order("created_at", { ascending: false }).order("id").range(f, t)).then((data) => ({ data })) : Promise.resolve({ data: [] as unknown[] }),
   ]);
   const P = new Map(people.map((p) => [p.key, p]));
   const today = todayTH();
@@ -371,12 +388,20 @@ export async function groupReport(sb: SB, groupIds: string[], opts: { publicView
       return { topic_id: t, learned: pr.get(t)?.status === "completed", best, attempts: tries.length };
     });
     const groupsOf = members.filter((x) => x.person_key === key && x.role === "member").map((x) => x.group_id);
-    return { key: opts.publicView ? undefined : key, name: p?.name ?? key.split("@")[0], role, branch: p?.branch ?? "", groups: groupsOf, chapters, selfStudy,
+    return { key: opts.publicView ? undefined : key, avatar: opts.publicView ? undefined : p?.avatar ?? null, name: p?.name ?? key.split("@")[0], role, branch: p?.branch ?? "", groups: groupsOf, chapters, selfStudy,
       required: chapters.length, done: chapters.filter((c) => c.done).length, learned: chapters.filter((c) => c.learned).length, passed: chapters.filter((c) => c.passed).length,
       overdue: chapters.filter((c) => c.overdue).length, avg: (() => { const s = chapters.map((c) => c.best).filter((x): x is number => x != null); return s.length ? Math.round((s.reduce((a, b) => a + b, 0) / s.length) * 10) / 10 : null; })(),
       last: [...pr.values()].map((x) => x.updated_at).concat(at.map((x) => x.created_at)).sort().pop() ?? null };
   }).sort((a, b) => b.overdue - a.overdue || (b.required - b.done) - (a.required - a.done) || a.name.localeCompare(b.name));
-  return { groups: (g.data ?? []) as { id: string; name: string; brand_id: string | null }[], rows };
+  // กิจกรรมรายวัน 90 วันล่าสุด (เวลาไทย): บทที่เรียนจบ · ครั้งที่สอบ/ฝึก · คนที่เข้ามาเรียน — สำหรับกราฟแนวโน้ม
+  const dayTH = (iso: string) => new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(0, 10);
+  const from = dayTH(new Date(Date.now() - 89 * 86400_000).toISOString());
+  const act = new Map<string, { learned: number; tests: number; who: Set<string> }>();
+  const bump = (iso: string | null, k: "learned" | "tests", who: string) => { if (!iso) return; const d = dayTH(iso); if (d < from) return; const x = act.get(d) ?? { learned: 0, tests: 0, who: new Set<string>() }; x[k]++; x.who.add(who); act.set(d, x); };
+  for (const x of (prog.data ?? []) as { person_key: string; completed_at: string | null }[]) bump(x.completed_at, "learned", x.person_key);
+  for (const x of (att.data ?? []) as { person_key: string; created_at: string }[]) bump(x.created_at, "tests", x.person_key);
+  const activity = [...act].map(([d, x]) => ({ d, learned: x.learned, tests: x.tests, people: x.who.size })).sort((a, b) => a.d.localeCompare(b.d));
+  return { groups: (g.data ?? []) as { id: string; name: string; brand_id: string | null }[], rows, activity };
 }
 
 export type { AppAuthz };

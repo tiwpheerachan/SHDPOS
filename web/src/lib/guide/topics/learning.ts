@@ -59,7 +59,7 @@ export const LEARNING: GuideTopic[] = [
       {
         title: ["ดูว่าตอบถูก/ผิดข้อไหน", "See which answers were right or wrong", "查看哪些题答对/答错"],
         body: ["ส่งคำตอบแล้วจะเห็นแถบเลขข้อ: สีเขียว = ถูก · สีแดง = ผิด · สีส้ม = ข้อเขียนรอหัวหน้าตรวจ กดเลขข้อเพื่อเลื่อนไปดูข้อนั้น\nแต่ละข้อแสดงตัวเลือกที่คุณตอบ (ขีดฆ่าสีแดงถ้าผิด) คำตอบที่ถูก (สีเขียว) และคำอธิบาย ติ๊ก \"ดูเฉพาะข้อที่ผิด\" เพื่อทบทวนเร็ว ๆ\nดูย้อนหลังได้: ที่การ์ดบทในหน้า \"การเรียนของฉัน\" กด \"ดูว่าตอบถูก/ผิดข้อไหน\" แล้วเลือกครั้งที่สอบจากรายการด้านบน", "After submitting you get a numbered strip: green = right, red = wrong, orange = written answer awaiting grading. Tap a number to jump to it.\nEach question shows your pick (red strike-through if wrong), the correct answer (green) and the explanation. Tick \"Wrong only\" for a quick review.\nLater: on the chapter card in \"My learning\" press \"See right/wrong answers\" and choose an attempt from the list at the top.", "提交后显示题号条：绿 = 对、红 = 错、橙 = 问答待批，点题号跳到该题。\n每题显示你的选择（错则红色删除线）、正确答案（绿）与解析，勾选「只看错题」快速复习。\n日后可在「我的学习」章节卡点「查看对错」，并在顶部选择第几次测验。"],
-        tip: ["ทบทวนเฉพาะข้อที่ผิดก่อนสอบใหม่ — ส่วนใหญ่ผ่านในครั้งถัดไป · หัวหน้าเปิดดูเฉลยของลูกทีมได้จากประวัติการสอบในหน้าความคืบหน้าทีม", "Review only the wrong ones before retrying — most people pass next time · leaders can open a member's review from their attempt history in Team progress.", "重考前只复习错题，多数人下次即可通过 · 组长可在团队进度的测验记录中查看成员解析。"],
+        tip: ["ทบทวนเฉพาะข้อที่ผิดก่อนสอบใหม่ — ส่วนใหญ่ผ่านในครั้งถัดไป · หัวหน้าเปิดดูเฉลยของลูกทีมได้จากประวัติการสอบในหน้าภาพรวมทีม", "Review only the wrong ones before retrying — most people pass next time · leaders can open a member's review from their attempt history in Team dashboard.", "重考前只复习错题，多数人下次即可通过 · 组长可在团队总览的测验记录中查看成员解析。"],
       },
       {
         title: ["แชร์คะแนน", "Share your score", "分享成绩"],
@@ -156,7 +156,7 @@ export const LEARNING: GuideTopic[] = [
       },
       {
         title: ["สรุป", "Summary", "小结"],
-        body: ["กำหนดบท → ทีมเรียนและสอบ → ดูผลที่แท็บ \"ความคืบหน้าทีม\" ลบงานได้โดยประวัติและคะแนนยังอยู่", "Assign → team learns and takes quizzes → check \"Team progress\". Deleting an assignment keeps history and scores.", "分配 → 团队学习测验 → 查看「团队进度」。删除分配不影响记录。"],
+        body: ["กำหนดบท → ทีมเรียนและสอบ → ดูผลที่แท็บ \"ภาพรวมทีม\" ลบงานได้โดยประวัติและคะแนนยังอยู่", "Assign → team learns and takes quizzes → check \"Team dashboard\". Deleting an assignment keeps history and scores.", "分配 → 团队学习测验 → 查看「团队总览」。删除分配不影响记录。"],
         tip: ["ตั้งกำหนดส่งให้มีเวลาอย่างน้อย 1 สัปดาห์ และเตือนทีมกลางทางที่แท็บความคืบหน้า", "Give at least a week before the due date, and nudge the team midway from the progress tab.", "截止日期至少留一周，并在中途通过进度标签提醒团队。"],
       },
     ],
@@ -195,8 +195,8 @@ export const LEARNING: GuideTopic[] = [
       {
         target: "learn-tab-team",
         action: "click",
-        title: ["ความคืบหน้าทีม", "Team progress", "团队进度"],
-        body: ["ด้านบนสรุป: ผู้เรียน · ครบทุกบท · ยังค้าง · เลยกำหนด · ความคืบหน้ารวม %", "Summary: learners · all done · pending · overdue · overall %.", "汇总：学员 · 全部完成 · 未完成 · 逾期 · 总体%。"],
+        title: ["ภาพรวมทีม", "Team dashboard", "团队总览"],
+        body: ["กราฟของทีม: สถานะรายคน · จังหวะการเรียน · รายกลุ่มและสาขา · บทที่ค้าง · คะแนนสอบ\nกดส่วนไหนของกราฟ ตารางรายคนด้านล่างจะกรองให้ทันที", "Team charts: status · activity · by group and branch · chapters behind · quiz scores.\nClick any part of a chart to filter the people table below.", "团队图表：状态 · 活跃度 · 小组与门店 · 落后章节 · 测验分数。\n点击图表任意部分即可筛选下方人员表。"],
         tip: ["“เลยกำหนด” ไม่เป็น 0 = มีคนต้องตามทันที", "“Overdue” above 0 = someone needs chasing now.", "「已逾期」不为 0 = 有人需要立即跟进。"],
       },
       {
@@ -212,9 +212,15 @@ export const LEARNING: GuideTopic[] = [
         tip: ["ใช้ไฟล์นี้แนบประเมินผลงานรายไตรมาสได้เลย", "Attach this file to quarterly performance reviews.", "可直接附在季度绩效评估中。"],
       },
       {
+        target: "learn-download",
+        title: ["ดาวน์โหลดกราฟ", "Download the charts", "下载图表"],
+        body: ["เลือกได้ 3 แบบ: PDF · รูป PNG (ส่งในแชตได้ทันที) · Excel สรุปตัวเลขทุกกราฟ", "Three formats: PDF · PNG image (ready for chat) · Excel summary of every chart.", "三种格式：PDF · PNG 图片（可直接发聊天）· 含全部图表数据的 Excel。"],
+        tip: ["เลือกกลุ่มที่มุมขวาบนก่อน จะได้ไฟล์เฉพาะกลุ่มนั้น", "Choose a group at the top right first to download just that group.", "先在右上角选择小组，即可只下载该组。"],
+      },
+      {
         target: "learn-share-web",
-        title: ["แชร์เป็นเว็บ", "Share as a web page", "分享为网页"],
-        body: ["สร้างลิงก์หน้าเว็บความคืบหน้า (ข้อมูลสด) เลือกวันหมดอายุได้ เปิดได้โดยไม่ต้องล็อกอิน แสดงแค่ชื่อ สาขา บท และคะแนน\nปิดลิงก์ได้ทุกเมื่อจากรายการด้านล่าง", "Create a live progress web link with an expiry. No login needed; shows names, branches, chapters and scores only.\nRevoke it anytime from the list.", "创建实时进度网页链接并设有效期，无需登录，仅显示姓名、门店、章节与分数。\n可随时停用。"],
+        title: ["แชร์รายงาน", "Share the report", "分享报告"],
+        body: ["มี 2 แบบ: ลิงก์ทีม (ต้องล็อกอิน เห็นเฉพาะหัวหน้ากลุ่มและผู้ดูแล) และหน้าเว็บสาธารณะ (ไม่ต้องล็อกอิน เห็นกราฟสด ชื่อ สาขา บท และคะแนน) ซึ่งตั้งวันหมดอายุได้\nปิดลิงก์ได้ทุกเมื่อจากรายการด้านล่าง", "Two kinds: a team link (login; group leaders and managers only) and a public web page (no login; live charts, names, branches, chapters and scores) with an expiry.\nRevoke it anytime from the list.", "创建实时进度网页链接并设有效期，无需登录，仅显示姓名、门店、章节与分数。\n可随时停用。"],
         tip: ["⚠ หน้าการเรียนบันทึกจริงแม้อยู่ในโหมดพาทำ (ระบบการเรียนไม่ถูกจำลอง) — ตั้งวันหมดอายุสั้น ๆ และปิดลิงก์เมื่อใช้เสร็จ", "⚠ The learning page saves for real even in practice mode (learning data isn't simulated) — Use a short expiry and disable the link when done.", "⚠ 学习页面即使在练习模式下也会真实保存（学习数据不做模拟） — 设置较短到期时间，用完即停用链接。"],
       },
       {
@@ -236,21 +242,21 @@ export const LEARNING: GuideTopic[] = [
     steps: [
       {
         title: ["กลุ่มการเรียน", "Learning groups", "学习小组"],
-        body: ["แต่ละกลุ่มมีหัวหน้าได้หลายคนและสมาชิกได้หลายคน คนหนึ่งอยู่ได้หลายกลุ่ม\nหัวหน้าเห็นและจัดการเฉพาะกลุ่มของตัวเอง", "Each group has several leaders and members; one person can be in many groups.\nLeaders see and manage only their groups.", "每组可有多名组长和成员，一人可属多个小组。\n组长只能看到并管理自己的小组。"],
+        body: ["แต่ละกลุ่มมีหัวหน้าได้หลายคนและสมาชิกได้หลายคน คนหนึ่งอยู่ได้หลายกลุ่ม\nหัวหน้าทุกคนเห็นกราฟและผลของทั้งกลุ่ม ดาวน์โหลดหรือแชร์ได้ และเพิ่มคนเองได้ เห็นเฉพาะกลุ่มของตัวเอง", "Each group can have several leaders and members; one person can be in many groups.\nEvery leader sees the group's charts and results, can download or share them and add people — only for their own groups.", "每组可有多名组长和成员，一人可属多个小组。\n每位组长都能查看本组图表与成绩、下载或分享并添加人员，仅限自己的小组。"],
         tip: ["จัดกลุ่มตามทีมที่ทำงานจริง (สาขา/แบรนด์) หัวหน้าทีมจะดูแลการเรียนของคนตัวเองได้เลย", "Group by real working teams (branch/brand) so each lead manages their own people's learning.", "按实际工作团队（门店/品牌）分组，组长即可管理自己成员的学习。"],
       },
       {
         target: "learn-tab-groups",
         action: "click",
-        title: ["แท็บกลุ่ม & สมาชิก", "Groups & members", "小组与成员"],
-        body: ["การ์ดแต่ละกลุ่มบอกแบรนด์ · หัวหน้า (มงกุฎ) · สมาชิก", "Each card shows brand · leaders (crown) · members.", "每张卡片显示品牌 · 组长（皇冠）· 成员。"],
+        title: ["แท็บกลุ่ม & หัวหน้า", "Groups & leaders", "小组与组长"],
+        body: ["การ์ดแต่ละกลุ่มมีวงแหวนความคืบหน้า หัวหน้า (มงกุฎ) และสมาชิก กด “ดูรายงาน” เพื่อเปิดกราฟของกลุ่มนั้น", "Each card shows a progress ring, leaders (crown) and members. Press “Report” to open that group's charts.", "每张卡片显示进度环、组长（皇冠）与成员。点击「查看报告」打开该组图表。"],
         tip: ["สลับแท็บไม่ได้บันทึกอะไร — กดดูได้ปลอดภัย", "Switching tabs saves nothing — safe to click.", "切换标签不会保存任何内容 — 可放心点击。"],
       },
       {
         target: "learn-group-new",
         action: "click",
         title: ["สร้างกลุ่ม", "New group", "新建小组"],
-        body: ["ผู้มีสิทธิ์จัดการการเรียนเท่านั้นที่สร้างกลุ่มได้ ตั้งชื่อ แล้วเลือกแบรนด์ (กำหนดว่าใครเห็นกลุ่มนี้) คนสร้างเป็นหัวหน้าอัตโนมัติ", "Only learning managers can create groups. Name it and pick a brand (controls visibility); the creator becomes a leader.", "仅学习管理员可创建小组：命名并选择品牌（决定可见范围），创建者自动成为组长。"],
+        body: ["ผู้มีสิทธิ์จัดการการเรียนเท่านั้นที่สร้างกลุ่มได้ ตั้งชื่อ แล้วเลือกแบรนด์ (ผู้ดูแลแบรนด์นั้นจะเห็นกลุ่มนี้ด้วย) คนสร้างไม่ต้องเป็นหัวหน้าเอง เลือกคนอื่นเป็นหัวหน้าได้เลย", "Only learning managers can create groups. Name it and pick a brand (that brand's managers can see it too). You don't have to lead it — just choose the leaders.", "仅学习管理员可创建小组：命名并选择品牌（该品牌管理员也可见）。创建者无需担任组长，直接指定组长即可。"],
         tip: ["ผู้ดูแลที่ถูกจำกัดแบรนด์ เห็นเฉพาะกลุ่มของแบรนด์ตัวเอง · เจ้าของกิจการเห็นทุกกลุ่ม", "Brand-limited managers only see their brands' groups; owners see all.", "受品牌限制的管理员仅见其品牌小组；企业主可见全部。"],
       },
       {
@@ -264,14 +270,14 @@ export const LEARNING: GuideTopic[] = [
       {
         target: "learn-group-members",
         title: ["หัวหน้าและสมาชิก", "Leaders and members", "组长与成员"],
-        body: ["รายชื่อในกลุ่มเรียงหัวหน้า (มงกุฎ) ไว้บนสุด คนสร้างกลุ่มเป็นหัวหน้าอัตโนมัติ · เพิ่มคนจากช่อง “เพิ่มคน” ด้านล่าง ตั้งเป็นหัวหน้า/สมาชิก หรือเอาออกได้ทีละคน", "Leaders (crown) are listed first; the creator becomes a leader automatically · add people from “Add people” below, make them leader/member, or remove them one by one.", "组长（皇冠）排在最上方，创建者自动成为组长 · 可在下方「添加人员」中添加，设为组长/成员或逐个移除。"],
+        body: ["แยกเป็น 2 ส่วน: หัวหน้า (เห็นรายงานของทุกคน) และสมาชิก (คนที่ต้องเรียน) กด “เพิ่มหัวหน้า” หรือ “เพิ่มสมาชิก” แล้วค้นหาชื่อ หรือเพิ่มทั้งสาขาในครั้งเดียว · ถ้าไม่เลือกหัวหน้าเลย คนสร้างจะเป็นหัวหน้าให้ก่อน", "Two sections: leaders (see everyone's report) and members (the learners). Press “Add leader” or “Add member” and search, or add a whole branch at once · if you choose no leader, the creator leads for now.", "分为两部分：组长（可查看全组报告）与成员（学员）。点击「添加组长」或「添加成员」搜索，或一次添加整个门店 · 若未选组长，暂由创建者担任。"],
         tip: ["⚠ หน้าการเรียนบันทึกจริงแม้อยู่ในโหมดพาทำ (ระบบการเรียนไม่ถูกจำลอง) — ฝึกดูได้ แต่ถ้าไม่ตั้งใจสร้างกลุ่มจริง ให้ปิดหน้าต่างโดยไม่กดบันทึก", "⚠ The learning page saves for real even in practice mode (learning data isn't simulated) — Look around freely, but close the drawer without saving unless you mean to create it.", "⚠ 学习页面即使在练习模式下也会真实保存（学习数据不做模拟） — 可随意查看，但若无意真正创建，请不保存直接关闭。"],
       },
       {
         target: "learn-groups-list",
-        title: ["แก้ไข / จัดการสมาชิก", "Edit / members", "编辑/成员"],
-        body: ["กด \"แก้ไข\" (ผู้ดูแล) หรือ \"จัดการสมาชิก\" (หัวหน้า) แล้วพิมพ์ค้นหาชื่อ อีเมล ตำแหน่ง หรือสาขา — ผลค้นหามีรูปโปรไฟล์และตำแหน่ง ค้นได้ทั้งคนในระบบและระบบกลาง (SSO/Lark) — แล้วกด + สมาชิก / หัวหน้า หรือเอาออก", "Press \"Edit\" (managers) or \"Members\" (leaders), search people, then add as member/leader or remove.", "点击「编辑」（管理员）或「成员」（组长），搜索后添加为成员/组长或移除。"],
-        tip: ["หัวหน้ากลุ่มเพิ่ม/เอาสมาชิกออกได้ แต่ตั้งหรือถอดหัวหน้าได้เฉพาะผู้ดูแล · กลุ่มต้องมีหัวหน้าอย่างน้อย 1 คน", "Leaders can add/remove members, but only managers change leaders · a group needs at least one leader.", "组长可增删成员，组长任免仅限管理员 · 每组至少一名组长。"],
+        title: ["จัดการคน", "Manage people", "管理人员"],
+        body: ["กด \"จัดการคน\" ที่การ์ดของกลุ่ม ใช้ได้ทั้งผู้ดูแลและหัวหน้ากลุ่ม แล้วพิมพ์ค้นหาชื่อ อีเมล ตำแหน่ง หรือสาขา — ผลค้นหามีรูปโปรไฟล์และตำแหน่ง ค้นได้ทั้งคนในระบบและระบบกลาง (SSO/Lark) — แล้วกด + เพิ่ม หรือเอาออก", "Press \"Manage people\" on the card (managers and group leaders), search, then add or remove.", "点击卡片上的「管理人员」（管理员与组长均可），搜索后添加或移除。"],
+        tip: ["หัวหน้ากลุ่มเพิ่มหัวหน้าและสมาชิกได้ เอาสมาชิกออกได้ แต่ถอดหัวหน้าเดิมได้เฉพาะผู้ดูแล · กลุ่มต้องมีหัวหน้าอย่างน้อย 1 คน", "Leaders can add leaders and members and remove members, but only managers remove existing leaders · a group needs at least one leader.", "组长可添加组长与成员、移除成员，但移除现有组长仅限管理员 · 每组至少一名组长。"],
       },
       {
         title: ["สรุป", "Summary", "小结"],
@@ -324,7 +330,7 @@ export const LEARNING: GuideTopic[] = [
       },
       {
         title: ["สรุป", "Summary", "小结"],
-        body: ["ตรวจให้ไวจะดีที่สุด เพราะระหว่างรอตรวจพนักงานสอบบทนั้นซ้ำไม่ได้ · แก้คะแนนย้อนหลังได้ที่ \"ตรวจแล้ว\" · ผลทั้งหมดอยู่ในความคืบหน้าทีมและ Excel", "Grade promptly — learners can't retake while pending · edit later under \"Graded\" · results flow into Team progress and Excel.", "尽快批改 — 待批改期间不能重考 · 可在「已批改」修改 · 结果同步到团队进度与 Excel。"],
+        body: ["ตรวจให้ไวจะดีที่สุด เพราะระหว่างรอตรวจพนักงานสอบบทนั้นซ้ำไม่ได้ · แก้คะแนนย้อนหลังได้ที่ \"ตรวจแล้ว\" · ผลทั้งหมดอยู่ในภาพรวมทีมและ Excel", "Grade promptly — learners can't retake while pending · edit later under \"Graded\" · results flow into Team dashboard and Excel.", "尽快批改 — 待批改期间不能重考 · 可在「已批改」修改 · 结果同步到团队总览与 Excel。"],
         tip: ["คอมเมนต์ที่บอก “ขาดอะไร + ดูบทไหนเพิ่ม” ช่วยให้พนักงานผ่านรอบหน้าได้เร็วกว่าให้แค่คะแนน", "Comments saying “what's missing + which chapter to revisit” help more than a bare score.", "写明「缺什么 + 该复习哪章」的评语，比只给分更有帮助。"],
       },
     ],

@@ -319,7 +319,7 @@ const WorkCal = () => (
   </Frame>);
 
 // ═════════ การเรียนรู้ ═════════
-const LEARN_TABS: T3[] = [["การเรียนของฉัน", "My learning", "我的学习"], ["ความคืบหน้าทีม", "Team progress", "团队进度"], ["ตรวจข้อเขียน", "Grade written", "批改问答"], ["กำหนดการเรียน", "Assign chapters", "分配章节"], ["ข้อสอบ", "Questions", "试题"], ["กลุ่ม & สมาชิก", "Groups & members", "小组与成员"]];
+const LEARN_TABS: T3[] = [["การเรียนของฉัน", "My learning", "我的学习"], ["ภาพรวมทีม", "Team dashboard", "团队总览"], ["ตรวจข้อเขียน", "Grade written", "批改问答"], ["กำหนดการเรียน", "Assign chapters", "分配章节"], ["ข้อสอบ", "Questions", "试题"], ["กลุ่ม & หัวหน้า", "Groups & leaders", "小组与组长"]];
 const LearnMe = () => (
   <Frame title={<TabBar items={LEARN_TABS} on={0} />}>
     <Row hl><span className="flex-1"><X t={["บทบังคับ: ขายและรับเงิน", "Required: selling & payment", "必修：销售与收款"]} /></span><Pill tone="warn"><X t={["ครบกำหนด 3 วัน", "Due in 3 days", "3天后到期"]} /></Pill></Row>

@@ -7,11 +7,12 @@ import { useI18n } from "@/lib/i18n/provider";
 import { topicById } from "@/lib/guide/registry";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import type { T3 } from "@/lib/guide/types";
+import { Face } from "@/components/guide/people";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 
 export type Chapter = { topic_id: string; learned: boolean; pending?: number; practice?: number | null; need_practice?: boolean; practiced?: boolean; step: string | null; best: number | null; attempts: number; last_pct: number | null; passed: boolean; pass_pct: number; due: string | null; done: boolean; overdue: boolean };
-export type ReportRow = { key?: string; name: string; role: string; branch: string; groups: string[]; chapters: Chapter[]; selfStudy?: { topic_id: string; learned: boolean; best: number | null; attempts: number }[]; required: number; done: number; learned: number; passed: number; overdue: number; avg: number | null; last: string | null };
-export type Report = { groups: { id: string; name: string }[]; rows: ReportRow[] };
+export type ReportRow = { key?: string; avatar?: string | null; name: string; role: string; branch: string; groups: string[]; chapters: Chapter[]; selfStudy?: { topic_id: string; learned: boolean; best: number | null; attempts: number }[]; required: number; done: number; learned: number; passed: number; overdue: number; avg: number | null; last: string | null };
+export type Report = { groups: { id: string; name: string }[]; rows: ReportRow[]; activity?: { d: string; learned: number; tests: number; people: number }[] };
 
 export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report; roleL?: (r: string) => string; onPerson?: (r: ReportRow) => void; compact?: boolean }) {
   const { L, locale } = useI18n();
@@ -24,8 +25,8 @@ export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report;
   }), [rep, q, f]); // eslint-disable-line react-hooks/exhaustive-deps
   const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale === "th" ? "th-TH" : locale === "zh" ? "zh-CN" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—");
   const rl = roleL ?? ((r: string) => r);
-  const st = (c: Chapter) => c.pending ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn text-[11px]">⏳ {L("ข้อเขียนรอตรวจ", "Written — to grade", "问答待批改")}</span> : c.done ? <span className="px-2 py-0.5 rounded-full bg-ok/12 text-ok text-[11px]">{L("ผ่าน/ครบ", "Done", "完成")}</span>
-    : c.overdue ? <span className="px-2 py-0.5 rounded-full bg-danger/12 text-danger text-[11px]">{L("เลยกำหนด", "Overdue", "逾期")}</span>
+  const st = (c: Chapter) => c.pending ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn text-[11px]">⏳ {L("ข้อเขียนรอตรวจ", "Written — to grade", "问答待批改")}</span> : c.done ? <span className="px-2 py-0.5 rounded-full bg-ok/10 text-ok text-[11px]">{L("ผ่าน/ครบ", "Done", "完成")}</span>
+    : c.overdue ? <span className="px-2 py-0.5 rounded-full bg-danger/10 text-danger text-[11px]">{L("เลยกำหนด", "Overdue", "逾期")}</span>
     : c.best != null && !c.passed ? <span className="px-2 py-0.5 rounded-full bg-warn/15 text-warn text-[11px]">{L("ไม่ผ่าน — ต้องเรียนใหม่", "Failed — relearn", "未通过 — 需重学")}</span>
     : c.learned ? <span className="px-2 py-0.5 rounded-full bg-brand/10 text-brand text-[11px]">{L("เรียนแล้ว รอสอบ", "Learned — quiz pending", "已学 待测")}</span>
     : c.step ? <span className="px-2 py-0.5 rounded-full bg-surface2 text-[11px]">{L(`กำลังเรียน ${c.step}`, `In progress ${c.step}`, `学习中 ${c.step}`)}</span>
@@ -65,7 +66,7 @@ export function LearningReport({ rep, roleL, onPerson, compact }: { rep: Report;
               <Fragment key={k}>
                 <tr onClick={() => (onPerson ? onPerson(r) : setOpen(isOpen ? null : k))} className="cursor-pointer hover:bg-surface2/60">
                   <td className="pl-3 py-2 border-b border-line/60 w-6 text-muted">{onPerson ? null : isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</td>
-                  <td className="px-3 py-2 border-b border-line/60 font-medium">{r.name}</td>
+                  <td className="px-3 py-2 border-b border-line/60 font-medium"><span className="flex items-center gap-2">{r.avatar !== undefined ? <Face src={r.avatar} name={r.name} size={26} /> : null}{r.name}</span></td>
                   <td className="px-3 py-2 border-b border-line/60 text-muted whitespace-nowrap">{rl(r.role)}{r.branch ? ` · ${r.branch}` : ""}</td>
                   <td className="px-3 py-2 border-b border-line/60 text-[11.5px]">{r.groups.map((g) => gname.get(g)).filter(Boolean).join(", ") || "—"}</td>
                   <td className="px-3 py-2 border-b border-line/60 min-w-[180px]">{r.required ? <div className="flex items-center gap-2"><div className="flex-1 h-2 rounded-full bg-surface2 overflow-hidden"><div className={`h-full rounded-full ${r.done === r.required ? "bg-ok" : r.overdue ? "bg-danger" : "bg-brand"}`} style={{ width: `${(r.done / r.required) * 100}%` }} /></div><span className="tnum text-[11.5px] whitespace-nowrap">{r.done}/{r.required}</span>{r.overdue ? <span className="text-[10.5px] text-danger font-semibold inline-flex items-center gap-0.5"><AlertTriangle size={10} />{r.overdue}</span> : null}</div> : <span className="text-[11.5px] text-muted">{L("เรียนเอง", "Self-study", "自学")}</span>}</td>

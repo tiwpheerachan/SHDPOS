@@ -526,7 +526,7 @@ export const TABS: GuideTopic[] = [
     id: "tabs-learning",
     group: "team",
     title: ["แท็บในหน้าการเรียนรู้ & สอบ", "Learning & quizzes tabs", "学习与测验标签"],
-    summary: ["การเรียนของฉัน · ความคืบหน้าทีม · ตรวจข้อเขียน · กำหนดการเรียน · ข้อสอบ · กลุ่ม & สมาชิก", "My learning · Team progress · Grade written · Assign · Questions · Groups", "我的学习 · 团队进度 · 批改问答 · 分配章节 · 试题 · 小组"],
+    summary: ["การเรียนของฉัน · ภาพรวมทีม · ตรวจข้อเขียน · กำหนดการเรียน · ข้อสอบ · กลุ่ม & หัวหน้า", "My learning · Team dashboard · Grade written · Assign · Questions · Groups", "我的学习 · 团队总览 · 批改问答 · 分配章节 · 试题 · 小组"],
     pages: ["/admin/learning"],
     start: "/admin/learning",
     minutes: 4,
@@ -541,8 +541,8 @@ export const TABS: GuideTopic[] = [
       },
       {
         target: "learn-tab-team", action: "click",
-        title: ["ความคืบหน้าทีม", "Team progress", "团队进度"],
-        body: ["ใครเรียนจบกี่บท คะแนนเฉลี่ย ค้างบทไหน และแชร์ผลเป็นหน้าเว็บให้ผู้บริหารดูได้", "Who finished how many chapters, average score, what's pending, and share results as a web page.", "谁完成了几章、平均分、哪些未完成，并可分享为网页。"],
+        title: ["ภาพรวมทีม", "Team dashboard", "团队总览"],
+        body: ["กด “ดูแลทีม” แล้วจะเห็นกราฟของทีม: ใครอยู่ขั้นไหน ค้างบทไหน คะแนนเป็นอย่างไร ดาวน์โหลดหรือแชร์ให้ผู้บริหารได้", "Press “Team” to see charts: where everyone is, chapters behind and scores. Download or share them with management.", "点击「团队管理」查看图表：每人状态、落后章节与分数，可下载或分享给管理层。"],
         demo: "tab-learn-team",
       },
       {
@@ -566,13 +566,13 @@ export const TABS: GuideTopic[] = [
       },
       {
         target: "learn-tab-groups",
-        title: ["กลุ่ม & สมาชิก", "Groups & members", "小组与成员"],
-        body: ["สร้างกลุ่ม ตั้งหัวหน้า เพิ่ม/ลบสมาชิก — หัวหน้ากลุ่มจะเห็นแท็บจัดการของกลุ่มตัวเอง", "Create groups, set leaders, add/remove members — leaders then see the management tabs for their group.", "创建小组、设组长、增删成员 — 组长即可看到本组管理标签。"],
+        title: ["กลุ่ม & หัวหน้า", "Groups & leaders", "小组与组长"],
+        body: ["สร้างกลุ่ม ตั้งหัวหน้าได้หลายคน เพิ่ม/ลบสมาชิก หัวหน้าทุกคนเห็นรายงานของกลุ่มและเพิ่มคนได้เอง", "Create groups with several leaders and add/remove members. Every leader sees the group report and can add people.", "创建小组、设多名组长、增删成员。每位组长都能查看本组报告并添加人员。"],
         demo: "tab-learn-groups",
       },
       {
         title: ["สรุป", "Summary", "总结"],
-        body: ["เรียนเอง → การเรียนของฉัน · ดูทีม → ความคืบหน้าทีม · ให้คะแนนข้อเขียน → ตรวจข้อเขียน · มอบหมายบท → กำหนดการเรียน · เพิ่มข้อสอบ → ข้อสอบ · จัดทีม → กลุ่ม & สมาชิก", "Learn → My learning · team → Team progress · grade → Grade written · assign → Assign · add questions → Questions · teams → Groups", "自学 → 我的学习 · 团队 → 团队进度 · 评分 → 批改问答 · 分配 → 分配章节 · 加题 → 试题 · 分组 → 小组"],
+        body: ["เรียนเอง → การเรียนของฉัน · ดูทีม → ภาพรวมทีม · ให้คะแนนข้อเขียน → ตรวจข้อเขียน · มอบหมายบท → กำหนดการเรียน · เพิ่มข้อสอบ → ข้อสอบ · จัดทีม → กลุ่ม & หัวหน้า", "Learn → My learning · team → Team dashboard · grade → Grade written · assign → Assign · add questions → Questions · teams → Groups", "自学 → 我的学习 · 团队 → 团队总览 · 评分 → 批改问答 · 分配 → 分配章节 · 加题 → 试题 · 分组 → 小组"],
       },
     ],
   },

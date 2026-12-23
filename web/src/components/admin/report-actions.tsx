@@ -133,6 +133,10 @@ export function ShareMenu({ teamUrl, snapshot, title, canPublic = true }: { team
 
 // ── ดาวน์โหลด ──
 export async function exportElement(el: HTMLElement, filename: string, kind: "pdf" | "png") {
+  // html2canvas วัดเส้นฐานตัวอักษรด้วย <img> ชั่วคราวใต้ body — Tailwind ตั้ง img เป็น block ทำให้ข้อความเลื่อนลง/โดนตัด จึงคืนเป็น inline เฉพาะรูปวัดระหว่างส่งออก
+  const fix = document.createElement("style"); fix.textContent = 'body > div > img[src^="data:image/gif;base64,R0lGODlhAQAB"]{display:inline !important}'; document.head.appendChild(fix);
+  // หัวเรื่องที่มีเฉพาะในไฟล์ (ชื่อรายงาน/วันที่): ใส่ data-export-only + hidden
+  const only = [...el.querySelectorAll<HTMLElement>("[data-export-only]")]; only.forEach((x) => { x.style.display = "block"; });
   const prevBg = el.style.background; el.style.background = getComputedStyle(document.body).backgroundColor || "#ffffff";
   try {
     if (kind === "png") {
@@ -143,7 +147,7 @@ export async function exportElement(el: HTMLElement, filename: string, kind: "pd
       const html2pdf = (await import("html2pdf.js")).default;
       await html2pdf().set({ margin: 6, filename: `${filename}.pdf`, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(el).save();
     }
-  } finally { el.style.background = prevBg; }
+  } finally { el.style.background = prevBg; only.forEach((x) => { x.style.display = ""; }); fix.remove(); }
 }
 export function DownloadMenu({ target, filename, excel, extra }: { target: () => HTMLElement | null; filename: () => string; excel?: () => { title: string; rows: { section: string; label: string; value: string | number }[] }; extra?: { title: string; sub?: string; onClick: () => void; sheet?: () => SheetPayload<Record<string, unknown>> }[] }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<"" | "pdf" | "png">("");
