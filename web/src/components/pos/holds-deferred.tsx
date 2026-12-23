@@ -13,6 +13,8 @@ import { formatTHB } from "@/lib/money";
 import { PaymentModal } from "./payment-modal";
 import { workList, workWrite, personName, type WorkItem } from "@/lib/work";
 import { WorkTaskDialog } from "@/components/work/task-dialog";
+import { PostedReceipt, postedOrder } from "@/components/pos/posted-receipt";
+import type { Order } from "@/lib/types";
 import { refreshBranchSnapshot } from "@/lib/offline/refresh";
 import { useL } from "@/lib/i18n/provider";
 import { listEmployees } from "@/lib/data/repo";
@@ -203,6 +205,7 @@ export function HoldsDeferred({ branchId, onCount }: { branchId: string; onCount
     .sort((a, b) => (history ? Date.parse(b.created_at) - Date.parse(a.created_at) : Date.parse(a.occurred_at) - Date.parse(b.occurred_at)));
 
   const parsed = () => serials.map((text) => text.split(/[\n,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean));
+  const [posted, setPosted] = useState<Order | null>(null);
   async function action(kind: "update" | "post" | "cancel") {
     const d = current.current;
     if (!d) return;
@@ -211,6 +214,8 @@ export function HoldsDeferred({ branchId, onCount }: { branchId: string; onCount
     try {
       const r = await deferredRequest(kind, d.id, branchId, { version: d.version, serials: parsed(), delivered, reason: cancelReason });
       if (kind === "post") {
+        const no = r.result?.order_no;
+        if (no) setPosted(postedOrder(d, String(no), parsed()));
         setSelected(null);
         current.current = null;
         await load();
@@ -523,6 +528,7 @@ export function HoldsDeferred({ branchId, onCount }: { branchId: string; onCount
           </div>
         ) : null}
       </Drawer>
+      <PostedReceipt order={posted} onClose={() => setPosted(null)} />
       <WorkTaskDialog
         open={!!handoff}
         id={handoff ?? undefined}

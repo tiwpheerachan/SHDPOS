@@ -84,7 +84,6 @@ const NAV: NavGroup[] = [
     items: [
       { hub: "stock", icon: Boxes, children: [
         { href: "/admin/inventory", icon: Boxes, key: "inventory", perm: "inventory.view" },
-        { href: "/admin/movement", icon: Activity, key: "movement", perm: "inventory.view" },
         { href: "/admin/serials", icon: ScanLine, key: "serials", perm: "inventory.view" },
       ] },
       { href: "/admin/transfers", icon: ArrowLeftRight, key: "transfers", perm: "transfer.request" },

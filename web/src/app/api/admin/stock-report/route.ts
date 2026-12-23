@@ -15,7 +15,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { branchDetail, productDetail, serialRegister, snProducts, billDetail, stockAdvice, stockReport } from "@/lib/server/stock-trace";
 import { serialJourney } from "@/lib/server/serial-journey";
 import { stockProducts } from "@/lib/server/stock-products";
-import { aclAny, aclFor } from "@/lib/sso/access";
+import { aclAny, aclFor, aclOk } from "@/lib/sso/access";
+import { brandLimit } from "@/lib/server/brand-limit";
 import { requireSameOrigin } from "@/lib/server/pos-context";
 import { withCompression } from "@/lib/server/with-compression";
 export const runtime = "nodejs";
@@ -49,17 +50,28 @@ async function getHandler(req: NextRequest) {
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     const from = new Date(Date.now() + 7 * 3600_000 - (days - 1) * 86400_000).toISOString().slice(0, 10);
 
+    // คนที่จำกัดแบรนด์: ตัดแถวของแบรนด์อื่นออก (ค่าคงเหลือ/SN รายสินค้า)
+    const lim = await brandLimit(profile.email, authz, ["inventory.view"]);
+    const onlyMine = async <T extends { product_id: string; branch_id?: string | null }>(rows: T[]): Promise<T[]> => {
+      if (lim === null || !rows.length) return rows;
+      const ids = [...new Set(rows.map((x) => x.product_id))], brand = new Map<string, string | null>();
+      for (let i = 0; i < ids.length; i += 200) { const r = await sb.from("products").select("id,brand_id").in("id", ids.slice(i, i + 200)); if (r.error) throw Error("ตรวจสิทธิ์แบรนด์ไม่สำเร็จ"); for (const x of r.data ?? []) brand.set(x.id as string, x.brand_id as string | null); }
+      const seen = (b: string | null, br2?: string | null) => (br2 !== undefined ? aclOk(lim, b, br2) : (b ? lim.pairs.some((p) => p.b === b) : lim.nb !== "none"));
+      return rows.filter((x) => seen(brand.get(x.product_id) ?? null, x.branch_id));
+    };
+    const pidQ = sp.get("product");
+    if (lim !== null && pidQ && UUID.test(pidQ) && !(await onlyMine([{ product_id: pidQ }])).length) return reply({ error: "ไม่มีสิทธิ์แบรนด์ของสินค้านี้" }, 403);
     if (kind === "ledger") {
       const product = sp.get("product"); const types = (sp.get("types") ?? "").split(",").filter((t) => TYPES.includes(t));
       const r = await sb.rpc("pos_stock_ledger", { p_branches: scope, p_product: product && UUID.test(product) ? product : null, p_types: types.length ? types : null,
         p_from: sp.get("from") ? `${sp.get("from")}T00:00:00+07:00` : null, p_to: sp.get("to") ? new Date(Date.parse(`${sp.get("to")}T00:00:00+07:00`) + 86400_000).toISOString() : null,
         p_q: (sp.get("q") ?? "").slice(0, 80), p_limit: Math.min(2000, Number(sp.get("limit")) || 300), p_offset: Number(sp.get("offset")) || 0 });
       if (r.error) throw Error(r.error.message);
-      const rows = (r.data ?? []) as { employee_id: string | null; branch_id: string; total: number }[];
+      const raw = (r.data ?? []) as { employee_id: string | null; branch_id: string; product_id: string; total: number }[], rows = await onlyMine(raw);
       const emps = [...new Set(rows.map((x) => x.employee_id).filter(Boolean))] as string[];
       const brIds = [...new Set(rows.map((x) => x.branch_id))];
       const [e, b] = await Promise.all([emps.length ? sb.from("employees").select("id,first_name,last_name,nickname").in("id", emps) : { data: [] }, brIds.length ? sb.from("branches").select("id,code,name,name_th").in("id", brIds) : { data: [] }]);
-      return reply({ rows, total: rows[0]?.total ?? 0, employees: e.data ?? [], branches: b.data ?? [] });
+      return reply({ rows, total: raw[0]?.total ?? 0, employees: e.data ?? [], branches: b.data ?? [] });
     }
 
     if (kind === "bill") { const no = (sp.get("no") ?? "").trim().slice(0, 60); if (!no) return reply({ error: "ระบุเลขบิล" }, 400); const r = await billDetail(sb, no, allowed, cost); return reply(r, "error" in r ? 404 : 200); }
@@ -67,11 +79,12 @@ async function getHandler(req: NextRequest) {
       const acl = await aclFor(profile.email, authz, "inventory.view"), costAcl = await aclFor(profile.email, authz, "report.cost");
       return reply(await stockProducts(sb, scope, acl, aclAny(costAcl) ? costAcl : false, days));
     }
-    if (kind === "sn_products") return reply(await snProducts(sb, scope));
+    if (kind === "sn_products") { const r = await snProducts(sb, scope); return reply({ ...r, rows: await onlyMine(r.rows as { product_id: string }[]) }); }
     if (kind === "serials") {
       const st = (sp.get("status") ?? "in_stock,reserved,defective").split(",").filter((x) => ["in_stock", "reserved", "defective", "sold", "transferred", "returned"].includes(x));
       const pid = sp.get("product");
-      return reply(await serialRegister(sb, scope, { statuses: sp.get("status") === "all" ? null : st, q: (sp.get("q") ?? "").trim().replace(/[%,()]/g, "").slice(0, 60), product: pid && UUID.test(pid) ? pid : null }));
+      const reg = await serialRegister(sb, scope, { statuses: sp.get("status") === "all" ? null : st, q: (sp.get("q") ?? "").trim().replace(/[%,()]/g, "").slice(0, 60), product: pid && UUID.test(pid) ? pid : null });
+      return reply({ ...reg, groups: await onlyMine(reg.groups) });
     }
     if (kind === "advice") {
       const n = (k: string, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Number(sp.get(k)) || d));

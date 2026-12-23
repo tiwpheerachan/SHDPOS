@@ -1,14 +1,21 @@
 "use client";
 // ─────────────────────────────────────────────────────────────
 // หน้าแชร์ใบโอนย้าย (อ่านอย่างเดียว) — เห็นเฉพาะฟอร์มใบนี้เท่านั้น
-// ลิงก์: /share/transfer/<transfer_no>  · ไม่มีเมนู/แถบนำทาง
+// ลิงก์: /share/transfer/<token> (สร้างจากปุ่ม "แชร์ฟอร์ม" ในหน้าโอนย้าย) · อ่านจากระบบกลาง เปิดได้โดยไม่ต้องล็อกอิน · ไม่มีเมนู/แถบนำทาง
 // ─────────────────────────────────────────────────────────────
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Printer, ChevronLeft, ChevronRight, X, Download, FileText, ArrowRight, PackageCheck } from "lucide-react";
-import { bootstrap, listAllTransfers, listBranches, listEmployees } from "@/lib/data/repo";
-import type { Transfer, Branch, Employee, TransferAttachment } from "@/lib/types";
-import { useL } from "@/lib/i18n/provider";
+import { useI18n, useL } from "@/lib/i18n/provider";
+
+type Att = { id: string; name: string; type: string; url: string };
+type Name = { th: string; en: string } | null;
+type Shared = {
+  transfer_no: string; status: string; from_kind: string | null; from: Name; to: Name; created_at: string; expected_date: string | null;
+  requested_by: string | null; approved_by: string | null; carrier: string | null; tracking: string | null; reference_no: string | null; jst_allocation_no: string | null; note: string | null;
+  items: { product_id: string; sku: string; name: string; isSerialized: boolean; qty_requested: number; qty_shipped: number; qty_received: number; serials: string[] }[];
+  attachments: Att[];
+};
 
 const fmtDT = (s?: string | null) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "—");
 
@@ -30,31 +37,29 @@ const STATUS: Record<string, { label: [string, string, string]; cls: string }> =
 export default function ShareTransferPage() {
   const params = useParams();
   const L = useL();
-  const no = decodeURIComponent(String(params?.no ?? ""));
+  const { locale } = useI18n();
+  const token = decodeURIComponent(String(params?.no ?? ""));
   const [ready, setReady] = useState(false);
-  const [tr, setTr] = useState<Transfer | null>(null);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [emps, setEmps] = useState<Employee[]>([]);
+  const [tr, setTr] = useState<Shared | null>(null);
+  const [err, setErr] = useState("");
   const [lb, setLb] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        await bootstrap();
-        const [all, bs, es] = await Promise.all([listAllTransfers(), listBranches(), listEmployees()]);
-        setTr(all.find((t) => t.transfer_no === no) ?? null);
-        setBranches(bs); setEmps(es);
-      } finally { setReady(true); }
+        const r = await fetch(`/api/share/transfer?token=${encodeURIComponent(token)}`, { cache: "no-store" });
+        const j = await r.json();
+        if (r.ok) setTr(j.transfer as Shared); else setErr(j.error ?? "");
+      } catch { setErr(""); } finally { setReady(true); }
     })();
-  }, [no]);
+  }, [token]);
 
-  const bName = (id?: string | null) => branches.find((b) => b.id === id)?.name ?? id ?? "—";
-  const eName = (id?: string | null) => { const e = emps.find((x) => x.id === id); return e ? (e.nickname || `${e.first_name}${e.last_name ? " " + e.last_name : ""}`) : "—"; };
+  const bName = (n: Name) => (n ? (locale === "th" ? n.th : n.en) : "—");
   const st = tr ? (STATUS[tr.status] ? { label: L(...STATUS[tr.status].label), cls: STATUS[tr.status].cls } : { label: tr.status, cls: "bg-slate-100 text-slate-600" }) : null;
-  const atts = useMemo(() => tr?.attachments ?? [], [tr]);
+  const atts = tr?.attachments ?? [];
 
   if (!ready) return <Center>{L("กำลังโหลด…", "Loading…", "加载中…")}</Center>;
-  if (!tr) return <Center><div className="text-center"><p className="text-lg font-semibold">{L("ไม่พบใบโอนย้าย", "Transfer not found", "未找到调拨单")}</p><p className="text-sm text-slate-500 mt-1">{L("เลขที่", "No.", "编号")} <span translate="no">{no}</span></p></div></Center>;
+  if (!tr) return <Center><div className="text-center"><p className="text-lg font-semibold">{L("เปิดใบโอนย้ายไม่ได้", "Can't open this transfer", "无法打开调拨单")}</p><p className="text-sm text-slate-500 mt-1">{err || L("ตรวจอินเทอร์เน็ตแล้วลองใหม่ หรือขอลิงก์ใหม่จากผู้ส่ง", "Check your connection and retry, or ask the sender for a new link", "请检查网络后重试，或向发送者索取新链接")}</p></div></Center>;
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 py-6 px-4 print:bg-white print:py-0">
@@ -73,12 +78,12 @@ export default function ShareTransferPage() {
         <div className="px-6 py-4 flex items-center gap-3 text-sm bg-slate-50 dark:bg-slate-800/40">
           <div className="flex-1 min-w-0">
             <p className="text-[11px] text-slate-400">{L("ต้นทาง", "From", "调出方")}{tr.from_kind === "warehouse" ? ` (${L("คลัง", "warehouse", "仓库")})` : ""}</p>
-            <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{bName(tr.from_branch_id)}</p>
+            <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{bName(tr.from)}</p>
           </div>
           <ArrowRight size={18} className="text-slate-400 shrink-0" />
           <div className="flex-1 min-w-0 text-right">
             <p className="text-[11px] text-slate-400">{L("ปลายทาง", "To", "调入方")}</p>
-            <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{bName(tr.to_branch_id)}</p>
+            <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{bName(tr.to)}</p>
           </div>
         </div>
 
@@ -86,8 +91,8 @@ export default function ShareTransferPage() {
         <div className="px-6 py-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm border-b border-slate-200 dark:border-slate-800">
           <Field label={L("วันที่สร้าง", "Created", "创建日期")} value={fmtDT(tr.created_at)} />
           <Field label={L("กำหนดรับ", "Expected", "预计收货")} value={fmtDT(tr.expected_date)} />
-          <Field label={L("ผู้ขอ", "Requested by", "申请人")} value={eName(tr.requested_by)} />
-          <Field label={L("ผู้อนุมัติ", "Approved by", "审批人")} value={tr.approved_by ? eName(tr.approved_by) : "—"} />
+          <Field label={L("ผู้ขอ", "Requested by", "申请人")} value={tr.requested_by ?? "—"} />
+          <Field label={L("ผู้อนุมัติ", "Approved by", "审批人")} value={tr.approved_by ?? "—"} />
           {tr.carrier ? <Field label={L("ขนส่ง", "Carrier", "承运商")} value={tr.carrier} /> : null}
           {tr.tracking ? <Field label={L("เลขพัสดุ", "Tracking no.", "运单号")} value={tr.tracking} /> : null}
           {tr.reference_no ? <Field label={L("อ้างอิง", "Reference", "参考号")} value={tr.reference_no} /> : null}
@@ -108,7 +113,7 @@ export default function ShareTransferPage() {
                     <td className="px-3 py-2">
                       <p className="font-medium text-slate-800 dark:text-slate-100" translate="no">{it.name}</p>
                       <p className="text-[11px] text-slate-400 font-mono" translate="no">{it.sku}{it.isSerialized ? " · SN" : ""}</p>
-                      {it.shippedSerials?.length ? <p className="text-[10px] text-slate-400 mt-0.5 break-all" translate="no">SN: {it.shippedSerials.map((s) => s.serialNo).join(", ")}</p> : null}
+                      {it.serials.length ? <p className="text-[10px] text-slate-400 mt-0.5 break-all" translate="no">SN: {it.serials.join(", ")}</p> : null}
                     </td>
                     <td className="text-center px-2 py-2 tabular-nums">{it.qty_requested}</td>
                     <td className="text-center px-2 py-2 tabular-nums">{it.qty_shipped || "—"}</td>
@@ -118,7 +123,7 @@ export default function ShareTransferPage() {
               </tbody>
             </table>
           </div>
-          {tr.note || tr.approval_note ? <p className="text-xs text-slate-500 mt-3"><span className="font-medium">{L("หมายเหตุ", "Note", "备注")}:</span> {tr.approval_note || tr.note}</p> : null}
+          {tr.note ? <p className="text-xs text-slate-500 mt-3"><span className="font-medium">{L("หมายเหตุ", "Note", "备注")}:</span> {tr.note}</p> : null}
         </div>
 
         {/* รูปแนบ */}
@@ -155,7 +160,7 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return <div><p className="text-[11px] text-slate-400">{label}</p><p className="text-slate-800 dark:text-slate-100">{value}</p></div>;
 }
 
-function Lightbox({ atts, idx, setIdx }: { atts: TransferAttachment[]; idx: number; setIdx: (n: number | null) => void }) {
+function Lightbox({ atts, idx, setIdx }: { atts: Att[]; idx: number; setIdx: (n: number | null) => void }) {
   const L = useL();
   const i = Math.min(idx, atts.length - 1); const a = atts[i];
   const go = (d: number) => setIdx((i + d + atts.length) % atts.length);

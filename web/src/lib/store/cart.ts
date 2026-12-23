@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { priceOf } from "@/lib/pricing/price-book";
 import { nanoid } from "nanoid";
-import type { CartLine, LineCampaign, Product } from "../types";
+import type { CartLine, HeldState, LineCampaign, Product } from "../types";
 import { computeTotals, round2, type CartTotals } from "../money";
 import { pointsToBaht } from "../loyalty";
 import { tr } from "../i18n/tr";
@@ -26,6 +26,9 @@ export function coalesceCartLines(lines: CartLine[]): CartLine[] {
   return result;
 }
 
+const HELD_KEYS = ["billDiscountAmount", "billDiscountPercent", "customerId", "customerName", "customerPhone", "customerPoints", "customerCredit", "redeemPoints",
+  "couponCode", "couponDiscount", "couponCampaignId", "defaultSalespersonId", "note", "discountApprovedBy", "discountApprovalId"] as const satisfies readonly (keyof HeldState)[];
+
 interface CartState {
   lines: CartLine[];
   billDiscountAmount: number;
@@ -44,6 +47,8 @@ interface CartState {
   note: string;
   /** id ของ approval ที่ใช้อนุมัติส่วนลดเกินสิทธิ์ */
   discountApprovedBy: string | null;
+  /** หลักฐานอนุมัติจากเซิร์ฟเวอร์ (approvals.id) — checkout ตรวจซ้ำ */
+  discountApprovalId: string | null;
 
   addProduct: (p: Product, qty?: number) => void;
   addCustomLine: (line: Partial<CartLine> & { name: string; unit_price: number }) => void;
@@ -75,9 +80,13 @@ interface CartState {
   setCoupon: (code: string, discount: number, campaignId: string) => void;
   clearCoupon: () => void;
   setDefaultSalesperson: (id: string | null) => void;
-  setDiscountApprover: (id: string | null) => void;
+  setDiscountApprover: (id: string | null, approvalId?: string | null) => void;
   setNote: (n: string) => void;
   loadLines: (lines: CartLine[]) => void;
+  /** ข้อมูลทั้งใบสำหรับพักบิล (ลูกค้า/ส่วนลด/คูปอง/แต้ม/โน้ต/ผู้ขาย) */
+  holdState: () => HeldState;
+  /** เรียกบิลที่พักกลับมาครบทุกอย่าง (บิลเก่าที่ไม่มี state → ได้เฉพาะสินค้า+ชื่อ) */
+  restoreHold: (lines: CartLine[], state?: HeldState | null, customerName?: string | null) => void;
   clear: () => void;
   totals: () => CartTotals;
 }
@@ -98,6 +107,7 @@ export const useCart = create<CartState>((set, get) => ({
   defaultSalespersonId: null,
   note: "",
   discountApprovedBy: null,
+  discountApprovalId: null,
 
   addProduct: (p, qty = 1) =>
     set((s) => {
@@ -269,9 +279,16 @@ export const useCart = create<CartState>((set, get) => ({
       defaultSalespersonId,
       lines: s.lines.map((l) => (l.salesperson_id ? l : { ...l, salesperson_id: defaultSalespersonId })),
     })),
-  setDiscountApprover: (discountApprovedBy) => set({ discountApprovedBy }),
+  setDiscountApprover: (discountApprovedBy, approvalId = null) => set({ discountApprovedBy, discountApprovalId: approvalId }),
   setNote: (note) => set({ note }),
   loadLines: (lines) => set({ lines: coalesceCartLines(lines) }),
+  holdState: () => { const s = get(); return Object.fromEntries(HELD_KEYS.map((k) => [k, s[k]])) as unknown as HeldState; },
+  restoreHold: (lines, state, customerName) => {
+    get().clear();
+    // ผู้ขายประจำบิล: บิลเก่าไม่ได้เก็บไว้ → คงของเดิม
+    const keep = Object.fromEntries(HELD_KEYS.filter((k) => state && k in state).map((k) => [k, (state as unknown as Record<string, unknown>)[k]]));
+    set({ ...(customerName ? { customerName } : {}), ...keep, lines: coalesceCartLines(lines) });
+  },
 
   clear: () =>
     set({
@@ -289,6 +306,7 @@ export const useCart = create<CartState>((set, get) => ({
       couponCampaignId: null,
       note: "",
       discountApprovedBy: null,
+      discountApprovalId: null,
     }),
 
   totals: () => {

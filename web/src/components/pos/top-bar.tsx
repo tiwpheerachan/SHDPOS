@@ -95,7 +95,7 @@ export function PosTopBar() {
             <BrandReveal className="w-8 h-8 rounded-lg" tileSize={64} />
             <p className="hidden md:block text-sm font-semibold">SHD POS</p>
           </Link>
-          <span data-guide="pos-branch" className="inline-flex min-w-0 max-w-[42vw] sm:max-w-none overflow-hidden"><BranchSwitcher /></span>
+          <span data-guide="pos-branch" className="inline-flex min-w-0 max-w-[42vw] sm:max-w-none"><BranchSwitcher /></span>
         </div>
 
         <div ref={navWrapRef} data-guide="pos-nav" className="relative flex items-center gap-1 overflow-x-auto flex-1 min-w-0">

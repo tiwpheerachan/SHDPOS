@@ -128,6 +128,7 @@ export function DiscountBillDrawer({ row, branch, avgRate, meta, onClose, onPrev
               ))}
             </ol>
           ) : <p className="text-[12px] text-muted">{L("ไม่มีส่วนลดเป็นเงิน (มีเฉพาะของแถม)", "No monetary discount (gifts only)", "无金额折扣（仅赠品）")}</p>}
+          {b.giftsDeclined?.length ? <div data-guide="disc-gift-declined" className="mt-2 pt-2 border-t border-line/70 space-y-1 text-[11.5px] text-warn">{b.giftsDeclined.map((g, i) => <p key={i} className="flex items-center gap-1"><Gift size={11} />{L("ไม่ได้ให้", "Not given", "未赠送")} <span className="font-mono" translate="no">{g.sku}</span>×{g.qty} · {g.reason === "out" ? L("ของไม่พอ", "out of stock", "库存不足") : L("ลูกค้าไม่รับ", "customer declined", "顾客不要")}{g.campaign ? ` · ${g.campaign}` : ""}</p>)}</div> : null}
           {b.gifts.length ? <div className="mt-2 pt-2 border-t border-line/70 flex flex-wrap gap-1.5">{b.gifts.map((g, i) => <span key={i} className="inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-[11.5px]"><Gift size={11} className="text-brand" /><span className="font-mono" translate="no">{g.sku}</span>×{g.qty}{g.campaign ? ` · ${g.campaign}` : ""}</span>)}</div> : null}
         </Section>
 

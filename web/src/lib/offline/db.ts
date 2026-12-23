@@ -33,6 +33,8 @@ export interface HeldBill {
   lines: CartLine[];
   customer_name?: string;
   created_at: string;
+  /** ลูกค้า/ส่วนลด/คูปอง/แต้ม/โน้ต/ผู้ขาย — บิลรุ่นเก่าไม่มี */
+  state?: import("../types").HeldState;
 }
 
 export interface KVRow {

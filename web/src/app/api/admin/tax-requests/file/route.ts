@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { isSameOrigin } from "@/lib/server/same-origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { taxCtx, canManage, branchOk, errText } from "@/lib/server/tax-requests";
+import { taxCtx, canManage, billOk, errText } from "@/lib/server/tax-requests";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,8 +28,8 @@ export async function POST(req: NextRequest) {
   const buf = Buffer.from(await file.arrayBuffer());
   if (buf.subarray(0, 4).toString() !== "%PDF") return reply({ error: "ไฟล์ไม่ใช่ PDF" }, 400);
   const sb = supabaseAdmin();
-  const cur = (await sb.from("tax_invoice_requests").select("id,branch_id").eq("id", id).maybeSingle()).data;
-  if (!cur || !branchOk(c, cur.branch_id as string)) return reply({ error: "ไม่พบคำขอ" }, 404);
+  const cur = (await sb.from("tax_invoice_requests").select("id,branch_id,order_id").eq("id", id).maybeSingle()).data;
+  if (!cur || !(await billOk(c, cur.order_id as string, cur.branch_id as string))) return reply({ error: "ไม่พบคำขอ" }, 404);
   const path = `${id}/${randomUUID()}.pdf`;
   const up = await sb.storage.from("tax-invoice-files").upload(path, buf, { contentType: "application/pdf", upsert: false });
   if (up.error) return reply({ error: `อัปโหลดไม่สำเร็จ: ${up.error.message}` }, 503);

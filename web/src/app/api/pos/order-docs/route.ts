@@ -9,6 +9,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, orderOk } from "@/lib/server/brand-limit";
+import type { PermissionKey } from "@/lib/permissions";
 import { loadOrder } from "@/lib/server/order-trace";
 import { listOrderDocs, docUrl } from "@/lib/server/order-docs";
 
@@ -16,6 +18,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
+const BILL_KEYS: PermissionKey[] = ["sales.trace", "sales.view", "pos.sell", "tax.issue_full", "tax.credit_note"];
 const ERR: Record<string, string> = {
   tax_invoice_order_not_eligible: "บิลถูกยกเลิก/คืนครบแล้ว ออกใบกำกับภาษีไม่ได้", tax_invoice_branch_forbidden: "ไม่มีสิทธิ์ในสาขาของบิลนี้",
   tax_invoice_buyer_name: "กรุณากรอกชื่อผู้ซื้อ", tax_invoice_buyer_tax_id: "เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก", tax_invoice_buyer_address: "กรุณากรอกที่อยู่ผู้ซื้อให้ครบ",
@@ -42,6 +45,7 @@ export async function GET(req: NextRequest) {
     const o = await loadOrder(cu && UUID.test(cu) ? { client_uuid: cu } : { order_no: no });
     if (!o) return reply({ error: "ยังไม่พบบิลนี้ในระบบกลาง" }, 404);
     if (c.allowed !== null && !c.allowed.includes(o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+    if (!(await orderOk(supabaseAdmin(), await brandLimit(c.profile.email, c.authz, BILL_KEYS), o))) return reply({ error: "บิลนี้ไม่มีสินค้าแบรนด์ที่คุณดูแล" }, 403);
     const canTrace = hasPerm(c.profile.email, c.authz, "sales.trace");
     const docs = (await listOrderDocs(o)).filter((d) => !d.internal || canTrace);
     const cust = o.customer_id ? (await supabaseAdmin().from("customers").select("name,tax_id,tax_name,tax_address,tax_branch_no,phone").eq("id", o.customer_id).maybeSingle()).data : null;
@@ -70,6 +74,7 @@ export async function POST(req: NextRequest) {
   const o = await loadOrder({ client_uuid: String(b.client_uuid) });
   if (!o) return reply({ error: "ไม่พบบิล" }, 404);
   if (c.allowed !== null && !c.allowed.includes(o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+  if (!(await orderOk(supabaseAdmin(), await brandLimit(c.profile.email, c.authz, BILL_KEYS), o))) return reply({ error: "บิลนี้ไม่มีสินค้าแบรนด์ที่คุณดูแล" }, 403);
   const sb = supabaseAdmin();
   const r = await sb.rpc("pos_issue_tax_invoice", { p_order: o.id, p_actor: c.authz.employee_id, p_buyer: b.buyer ?? {}, p_replace_reason: b.replace_reason ? String(b.replace_reason).slice(0, 500) : null });
   if (r.error) return reply({ error: ERR[r.error.message] ?? r.error.message }, 409);
@@ -102,6 +107,7 @@ async function issueCreditNote(c: NonNullable<Awaited<ReturnType<typeof ctx>>>, 
   const o = await loadOrder({ client_uuid: String(b.client_uuid) });
   if (!o) return reply({ error: "ไม่พบบิล" }, 404);
   if (c.allowed !== null && !c.allowed.includes(o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+  if (!(await orderOk(supabaseAdmin(), await brandLimit(c.profile.email, c.authz, BILL_KEYS), o))) return reply({ error: "บิลนี้ไม่มีสินค้าแบรนด์ที่คุณดูแล" }, 403);
   const r = await supabaseAdmin().rpc("pos_issue_credit_note", { p_actor: c.authz.employee_id, p_payload: {
     client_uuid: b.request_id, kind: "discount", order_id: o.id, amount: Math.round(amount * 100) / 100,
     reason: String(b.reason ?? "").slice(0, 500), refund_method: String(b.refund_method ?? ""),

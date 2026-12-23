@@ -7,7 +7,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/server/same-origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { taxCtx, canManage, branchOk, piiHidden, maskTail, maskEmail, loadHolidays, loadLateMode, errText } from "@/lib/server/tax-requests";
+import { visibleOrders } from "@/lib/server/brand-limit";
+import { taxCtx, canManage, billOk, piiHidden, maskTail, maskEmail, loadHolidays, loadLateMode, errText } from "@/lib/server/tax-requests";
 import { todayBkk } from "@/lib/tax-request";
 
 export const runtime = "nodejs";
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
       const id = (hid ?? fid)!;
       if (!UUID.test(id)) return reply({ error: "ระบุคำขอไม่ถูกต้อง" }, 400);
       const r = await loadReq(id);
-      if (!r || !branchOk(c, r.branch_id)) return reply({ error: "ไม่พบคำขอ" }, 404);
+      if (!r || !(await billOk(c, r.order_id, r.branch_id))) return reply({ error: "ไม่พบคำขอ" }, 404);
       if (fid) {
         if (!r.file_path) return reply({ error: "ยังไม่มีไฟล์" }, 404);
         const s = await sb.storage.from("tax-invoice-files").createSignedUrl(r.file_path, 600, { download: r.file_name ?? true });
@@ -73,7 +74,8 @@ export async function GET(req: NextRequest) {
     if (c.allowed !== null) q = q.in("branch_id", c.allowed.length ? c.allowed : ["00000000-0000-0000-0000-000000000000"]);
     const [r, holidays, lateMode] = await Promise.all([q, loadHolidays(), loadLateMode()]);
     if (r.error) return reply({ error: "อ่านคำขอไม่สำเร็จ — ตรวจ migration 0168" }, 503);
-    const rows = (r.data ?? []) as Row[];
+    const all = (r.data ?? []) as Row[], seen = await visibleOrders(sb, c.acl, all.map((x) => ({ id: x.order_id, branch_id: x.branch_id ?? null })));
+    const rows = all.filter((x) => seen.has(x.order_id));
     const emps = [...new Set(rows.map((x) => x.requested_by).filter(Boolean))] as string[];
     const names = emps.length ? (await sb.from("employees").select("id,first_name,nickname,employee_code").in("id", emps)).data ?? [] : [];
     const nm = new Map(names.map((e) => [e.id, `${e.nickname ?? e.first_name}${e.employee_code ? ` · ${e.employee_code}` : ""}`]));
@@ -132,7 +134,7 @@ export async function POST(req: NextRequest) {
   const id = String(b?.id ?? "");
   if (!UUID.test(id)) return reply({ error: "ระบุคำขอไม่ถูกต้อง" }, 400);
   const cur = await loadReq(id);
-  if (!cur || !branchOk(c, cur.branch_id)) return reply({ error: "ไม่พบคำขอ" }, 404);
+  if (!cur || !(await billOk(c, cur.order_id, cur.branch_id))) return reply({ error: "ไม่พบคำขอ" }, 404);
   const data = action === "issue" ? { invoice_no: String(b?.invoice_no ?? "").slice(0, 60), issued_date: String(b?.issued_date ?? ""), sent_to_email: String(b?.sent_to_email ?? "").slice(0, 200) }
     : action === "cancel" ? { reason: String(b?.reason ?? "").slice(0, 500) } : {};
   const r = await sb.rpc("pos_taxinv_action", { p_actor: c.actor, p_id: id, p_action: action, p_data: data });

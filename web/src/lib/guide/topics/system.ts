@@ -1,6 +1,6 @@
 import type { GuideTopic } from "../types";
 
-// ตั้งค่า & เชื่อมระบบ — ตั้งค่าระบบ · ร้าน · แบนเนอร์จอลูกค้า · PIN · ตารางสิทธิ์ · ความเคลื่อนไหวสต๊อก
+// ตั้งค่า & เชื่อมระบบ — ตั้งค่าระบบ · ร้าน · แบนเนอร์จอลูกค้า · PIN · ตารางสิทธิ์
 //   คลังกลาง OneWarehouse · นำเข้าแคตตาล็อก · ยอดขายระบบเดิม (Lark/Dataverse) · แคตตาล็อก Dataverse · สถานะการเชื่อมต่อ
 export const SYSTEM: GuideTopic[] = [
   // ───────────────────────── ตั้งค่าระบบ ─────────────────────────
@@ -32,17 +32,15 @@ export const SYSTEM: GuideTopic[] = [
       },
       {
         target: "sys-settings-company",
-        action: "input",
-        expect: { minLength: 3, example: ["บริษัท ตัวอย่าง จำกัด", "Example Co., Ltd.", "示例有限公司"] },
         title: ["ข้อมูลบริษัทบนหัวเอกสาร", "Company header", "公司抬头"],
-        body: ["ชื่อบริษัท เลขผู้เสียภาษี ที่อยู่ และโทรศัพท์ ที่ใช้เป็นหัวใบเสร็จ/ใบกำกับภาษี\nลองพิมพ์ในช่อง “ชื่อบริษัท” (ไม่บังคับ — กดถัดไประบบใส่ตัวอย่างให้) — การพิมพ์ยังไม่บันทึกจนกว่าจะกดบันทึก\nปุ่มบันทึกกดได้เฉพาะคนที่มีสิทธิ์ \"ตั้งค่าระบบ\" (ระดับ HQ) คนอื่นจะเห็นข้อความแจ้งใต้ปุ่ม", "Company name, tax ID, address and phone used on receipt / tax invoice headers.\nTry typing in “Company name” (optional — press Next and we'll fill in an example) — nothing is saved until you press Save.\nOnly people with the \"System settings\" permission (HQ level) can press Save; others see a note under the button.", "用于小票/税务发票抬头的公司名称、纳税人识别号、地址和电话。\n试着在「公司名称」中输入（可选 — 点下一步自动填入示例） — 点保存前不会保存。\n只有拥有「系统设置」权限（总部级）的人可点保存，其他人会在按钮下看到提示。"],
-        tip: ["ฝึกในโหมดอธิบายแล้วเผลอแก้ชื่อจริง? อย่ากดบันทึก — โหลดหน้าใหม่ค่าจะกลับเป็นค่าเดิม · เลขผู้เสียภาษีต้องตรงเอกสารจดทะเบียน 13 หลัก เพราะพิมพ์ลงใบกำกับภาษี", "Changed the real name while practising in explain mode? Don't press Save — reload and the old value returns · the tax ID must match the 13-digit registration since it prints on tax invoices.", "在讲解模式练习时改了真实名称？不要点保存 — 重新加载即恢复原值 · 纳税人识别号须与 13 位注册号一致，会打印在税务发票上。"],
+        body: ["แสดงชื่อบริษัท เลขผู้เสียภาษี ที่อยู่ และโทรศัพท์ที่พิมพ์จริงบนใบเสร็จ ดึงจากแม่แบบใบเสร็จกลาง หน้านี้ดูอย่างเดียว\nจะแก้ให้กด “แก้ที่แม่แบบใบเสร็จ” (ต้องมีสิทธิ์แม่แบบใบเสร็จ)", "Shows the company name, tax ID, address and phone actually printed on receipts, taken from the central receipt template. This card is read-only.\nTo change them press “Edit in Receipt templates” (needs the receipt template permission).", "显示小票上实际打印的公司名称、税号、地址和电话，来自总收据模板。此卡片仅供查看。\n如需修改，点「在收据模板中修改」（需收据模板权限）。"],
+        tip: ["เลขผู้เสียภาษีต้องตรงเอกสารจดทะเบียน 13 หลัก · แต่ละแบรนด์ตั้งหัวใบเสร็จต่างจากค่ากลางได้", "The tax ID must match the 13-digit registration · each brand can override the central header.", "税号须与 13 位注册号一致 · 各品牌可单独设置抬头。"],
       },
       {
         target: "sys-settings-tax",
         title: ["ภาษีและเลขเอกสาร", "Tax & document numbers", "税务与单号"],
-        body: ["ราคาเป็นแบบรวม VAT 7% แล้ว · ใบกำกับอย่างย่อออกอัตโนมัติทุกบิล · ใบกำกับเต็มรูปออกเมื่อลูกค้าให้เลขผู้เสียภาษี\nเลขเอกสารรันแยกรายสาขา/รายเครื่อง จึงไม่ชนกันแม้ขายตอนออฟไลน์", "Prices include 7% VAT · an abbreviated tax invoice is issued for every bill · a full tax invoice when the customer gives a tax ID.\nDocument numbers run per branch/device, so they never collide even offline.", "价格已含 7% 增值税 · 每单自动开具简式发票 · 客户提供税号时开具完整发票。\n单号按门店/设备分别编号，离线也不会冲突。"],
-        tip: ["ลูกค้าขอใบกำกับเต็มรูปหลังจ่ายเงินแล้ว ออกย้อนหลังจากบิลเดิมได้ ไม่ต้องยกเลิกบิล", "A customer wants a full tax invoice after paying? Issue it from the original bill — no need to void.", "客户付款后要完整发票？可从原单据补开，无需作废。"],
+        body: ["ราคารวม VAT 7% แล้ว · ใบกำกับอย่างย่อออกอัตโนมัติทุกบิล · ใบเต็มรูป: หน้าร้านส่งคำขอ แล้วฝ่ายบัญชีออกให้\nเลขเอกสารรันแยกรายสาขา/รายเครื่อง จึงไม่ชนกันแม้ขายตอนออฟไลน์", "Prices include 7% VAT · an abbreviated tax invoice is issued for every bill · full invoices: the store sends a request and accounting issues it.\nDocument numbers run per branch/device, so they never collide even offline.", "价格已含 7% 增值税 · 每单自动开具简式发票 · 完整发票：门店提交申请，由财务开具。\n单号按门店/设备分别编号，离线也不会冲突。"],
+        tip: ["ลูกค้าขอใบกำกับเต็มรูปหลังจ่ายเงินแล้ว ส่งคำขอจากบิลเดิมได้ ไม่ต้องยกเลิกบิล", "A customer wants a full tax invoice after paying? Send the request from the original bill — no need to void.", "客户付款后要完整发票？可从原单据提交申请，无需作废。"],
       },
       {
         target: "sys-settings-branches",
@@ -386,68 +384,6 @@ export const SYSTEM: GuideTopic[] = [
         title: ["เสร็จแล้ว", "Done", "完成"],
         body: ["เลือกบทบาทที่ใกล้งานที่สุดก่อน แล้วค่อยปรับรายข้อเฉพาะที่ต่าง จะดูแลง่ายที่สุด", "Pick the role closest to the job, then adjust only the items that differ — easiest to maintain.", "先选最接近工作内容的角色，再仅调整不同之处 — 最易维护。"],
         tip: ["ทบทวนสิทธิ์ทุกไตรมาส โดยเฉพาะคนที่ย้ายตำแหน่งหรือย้ายสาขา", "Review permissions every quarter, especially for people who changed role or branch.", "每季度复核权限，尤其是调岗或调店的人员。"],
-      },
-    ],
-  },
-
-  // ───────────────────────── ความเคลื่อนไหวสต๊อก ─────────────────────────
-  {
-    id: "sys-movement",
-    group: "stock",
-    title: ["ดูความเคลื่อนไหวสต๊อก", "Stock movement log", "库存变动记录"],
-    summary: ["ไล่ดูทุกการขาย คืน โอน นับ ปรับ และรับเข้า ว่าใครทำ เมื่อไร เอกสารอะไร — กรอง ค้นหา ส่งออก", "Trace every sale, return, transfer, count, adjustment and receipt — who, when, which document; filter, search, export", "追踪每笔销售、退货、调拨、盘点、调整和入库 — 谁、何时、哪张单据；可筛选、搜索、导出"],
-    pages: ["/admin/movement"],
-    start: "/admin/movement",
-    minutes: 2,
-    perm: "inventory.view",
-    steps: [
-      {
-        title: ["ของหายไปไหน?", "Where did the stock go?", "库存去哪了？"],
-        body: ["หน้านี้เป็นบันทึกเหตุการณ์ที่เกิดกับสินค้า เรียงจากล่าสุด ใช้ตอบคำถามเช่น \"ของชิ้นนี้ออกไปตอนไหน ใครทำ\"\nเห็นเฉพาะสาขาที่ตัวเองมีสิทธิ์", "This page logs events that touched stock, newest first — answers \"when did this leave, and who did it?\"\nYou only see branches you have access to.", "此页记录影响库存的事件，最新在前 — 回答「这件货什么时候出去、谁操作的」。\n只显示你有权限的门店。"],
-        tip: ["เริ่มจากเลข SKU หรือเลขเอกสารที่สงสัย แล้วค้นในหน้านี้ จะเร็วกว่าไล่ดูทั้งตาราง", "Start from the suspicious SKU or document number and search here — faster than scanning the whole table.", "从可疑的 SKU 或单号开始在此搜索，比逐行浏览快得多。"],
-      },
-      {
-        target: "sys-move-scope",
-        title: ["สต๊อก หรือ ทั้งหมด", "Stock or all", "库存或全部"],
-        body: ["\"สต๊อก\" = เฉพาะเหตุการณ์ที่ทำให้ยอดเปลี่ยน (ขาย ยกเลิกบิล คืนเงิน เปลี่ยนสินค้า โอน นับ ปรับ รับเข้า)\n\"ทั้งหมด\" = รวมเปิด/ปิดกะ และการเข้าระบบด้วย", "\"Stock\" = only events that change quantities (sale, void, refund, exchange, transfer, count, adjustment, receipt).\n\"All\" adds shift open/close and logins.", "「库存」= 仅改变数量的事件（销售、作废、退款、换货、调拨、盘点、调整、入库）。\n「全部」= 另含开/关班和登录。"],
-        tip: ["ตามหาของหาย ใช้ “สต๊อก” · ตรวจว่าใครเข้าระบบ/เปิดกะตอนไหน ใช้ “ทั้งหมด”", "Hunting missing stock: use “Stock” · checking who logged in or opened shifts: use “All”.", "追查缺货用「库存」· 查谁何时登录/开班用「全部」。"],
-      },
-      {
-        target: "sys-move-range",
-        title: ["ช่วงเวลา", "Time range", "时间范围"],
-        body: ["วันนี้ · 7 วัน · 30 วัน · ทั้งหมด — เริ่มต้นที่ 7 วัน", "Today · 7 days · 30 days · All — defaults to 7 days.", "今天 · 7 天 · 30 天 · 全部 — 默认 7 天。"],
-        tip: ["ไม่รู้ว่าหายตั้งแต่เมื่อไร เริ่มจาก 30 วัน แล้วค่อยแคบลงเมื่อเจอรายการที่น่าสงสัย", "Not sure when it went missing? Start with 30 days, then narrow once you spot something suspicious.", "不确定何时丢失？先看 30 天，发现可疑记录后再缩小范围。"],
-      },
-      {
-        target: "sys-move-search",
-        action: "input",
-        expect: { minLength: 3, example: ["void", "void", "void"] },
-        title: ["ฝึกค้นหา", "Practise searching", "练习搜索"],
-        body: ["ช่องค้นหาหาได้จาก 3 อย่าง: เลขเอกสาร · ชื่อพนักงาน · รหัสชนิดเหตุการณ์ภาษาอังกฤษ (เช่น void = ยกเลิกบิล, refund = คืนเงิน, transfer = โอน, adjustment = ปรับสต๊อก)\nลองพิมพ์ void เพื่อดูเฉพาะบิลที่ถูกยกเลิกในช่วงที่เลือก", "Search matches 3 things: document number · staff name · the English event code (e.g. void, refund, transfer, adjustment).\nTry typing void to see only voided bills in the selected range.", "搜索可匹配 3 项：单号 · 员工姓名 · 英文事件代码（如 void 作废、refund 退款、transfer 调拨、adjustment 调整）。\n试输入 void，只看所选期间内被作废的单据。"],
-        tip: ["หาไม่เจอ? ตรวจว่าช่วงเวลากว้างพอ และเลือก \"สต๊อก\" หรือ \"ทั้งหมด\" ถูกต้อง — การค้นหาดูเฉพาะรายการในช่วงและขอบเขตที่เลือก", "Nothing found? Widen the range and check \"Stock\" vs \"All\" — search only looks inside the selected range and scope.", "找不到？请放宽时间范围并确认「库存/全部」— 搜索只在所选范围内进行。"],
-      },
-      {
-        target: "sys-move-table",
-        title: ["กดแถวเพื่อดูที่มา", "Click a row for details", "点击行查看详情"],
-        body: ["แต่ละแถวบอกเวลา ชนิด (ป้ายสี) เอกสารอ้างอิง สาขา พนักงาน และจำนวนเงิน\nกดแถวเพื่อกางรายละเอียดข้อมูลที่บันทึก และบอกว่าทำตอนออฟไลน์หรือไม่", "Each row shows time, type (colour tag), reference, branch, staff and amount.\nClick to expand the recorded details, including whether it was done offline.", "每行显示时间、类型（彩色标签）、参考单号、门店、员工和金额。\n点击展开记录详情，包括是否离线操作。"],
-        tip: ["ตารางแสดงสูงสุด 500 แถว ถ้ายาวกว่านั้นให้ย่อช่วงเวลาหรือค้นหาให้แคบลง", "Up to 500 rows are shown — narrow the range or search if there are more.", "最多显示 500 行，数据更多时请缩小时间范围或搜索。"],
-      },
-      {
-        target: "views-menu",
-        title: ["บันทึกมุมมอง", "Save a view", "保存视图"],
-        body: ["ตั้งตัวกรองที่ใช้บ่อยแล้วบันทึกเป็นมุมมอง ครั้งหน้ากดเรียกกลับได้ทันที", "Save the filters you use often as a view and recall them in one click.", "将常用筛选保存为视图，下次一键调用。"],
-        tip: ["ตั้งชื่อมุมมองให้บอกเงื่อนไข เช่น “สต๊อก 7 วัน – สาขาที่ดูแล” จะเรียกใช้ถูกทุกครั้ง", "Name views after their filters, e.g. “Stock 7 days – my branches”, so you always pick the right one.", "按条件命名视图，如「库存 7 天 – 我负责的门店」，每次都能选对。"],
-      },
-      {
-        target: "sys-move-export",
-        title: ["ส่งออก CSV / PDF", "Export CSV / PDF", "导出 CSV / PDF"],
-        body: ["ส่งออกรายการที่กรองอยู่เป็น CSV (เปิดใน Excel) หรือ PDF สำหรับแนบรายงาน", "Export the filtered rows as CSV (opens in Excel) or PDF for reports.", "将筛选结果导出为 CSV（可用 Excel 打开）或 PDF 附于报告。"],
-        tip: ["กรองก่อนส่งออกเสมอ ไฟล์จะมีเฉพาะที่เกี่ยวข้องและตรงกับที่เห็นบนจอ", "Always filter before exporting — the file then holds only what's relevant and matches the screen.", "导出前先筛选 — 文件只含相关记录且与屏幕一致。"],
-      },
-      {
-        title: ["เสร็จแล้ว", "Done", "完成"],
-        body: ["ถ้าต้องตามรอยรายเครื่อง ใช้หน้าตามรอย SN · ถ้าต้องดูยอดก่อน/หลังทุกการเปลี่ยน ใช้สมุดสต๊อก", "To trace a single unit use Serial tracking; for before/after quantities use the Stock ledger.", "追踪单台设备请用 SN 追踪；查看每次变动前后数量请用库存台账。"],
-        tip: ["เจอรายการผิดปกติ จดเลขเอกสารไว้ แล้วเปิดดูต้นทางในหน้าที่เกี่ยวข้อง (บิล ใบโอน รอบนับ)", "Found an odd entry? Note the document number and open its source (bill, transfer, count).", "发现异常记录就记下单号，再到对应页面（单据、调拨单、盘点）查看来源。"],
       },
     ],
   },

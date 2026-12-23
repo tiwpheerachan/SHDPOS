@@ -17,7 +17,7 @@ type Program = { id: string; brand_id: string | null; active: boolean; spend_per
 type Cond = "none" | "birthday_day" | "birthday_month" | "first_purchase";
 type Rule = { id?: string; brand_id: string | null; name: string; kind: "multiplier" | "per_item" | "bonus"; active: boolean; starts_at: string | null; ends_at: string | null; days_of_week: number[]; time_from: string | null; time_to: string | null; branch_ids: string[]; channels: string[]; target_segment: string; customer_condition: Cond; product_ids: string[]; category_ids: string[]; multiplier: number | null; points_per_unit: number | null; bonus_points: number | null; min_spend: number; min_qty: number; priority: number };
 type Tier = { id?: string; brand_id: string | null; code: string; name: string; min_spend: number; multiplier: number; color: string; perks: string | null; active: boolean };
-type Data = { programs: Program[]; rules: Rule[]; tiers: Tier[]; brands: { id: string; name: string }[]; branches: { id: string; name: string; code: string; brand_id: string | null }[]; categories: { id: string; name_th: string }[]; products: { id: string; sku: string; name_th: string }[] };
+type Data = { company_editable?: boolean; programs: Program[]; rules: Rule[]; tiers: Tier[]; brands: { id: string; name: string }[]; branches: { id: string; name: string; code: string; brand_id: string | null }[]; categories: { id: string; name_th: string }[]; products: { id: string; sku: string; name_th: string }[] };
 type Calc = { points: number; reason?: string; base?: number; capped?: boolean; expiry_months?: number | null; tier?: { name?: string; color?: string } | null; parts: { kind: string; label: string; points: number; qty?: number; multiplier?: number }[] };
 type Stats = { earned: number; redeemed: number; expired: number; outstanding: number; members_active: number; earning_bills: number; tiers: Record<string, number> };
 
@@ -89,6 +89,7 @@ export default function LoyaltyPage() {
     try {
       const r = await fetch("/api/admin/loyalty", { cache: "no-store" });
       const j = await r.json(); if (!r.ok) throw Error(j.error); setData(j); setError("");
+      if (j.company_editable === false) setBrand((b) => b ?? j.brands?.[0]?.id ?? null); // จำกัดแบรนด์ → เริ่มที่แบรนด์ตัวเอง แก้ค่ากลางไม่ได้
     } catch (e) { setError(e instanceof Error ? e.message : L("โหลดไม่สำเร็จ", "Failed to load", "加载失败")); }
   }
   useEffect(() => { void load(); }, []);
@@ -112,13 +113,13 @@ export default function LoyaltyPage() {
         <span className="h-11 w-11 grid place-items-center rounded-2xl bg-amber-500/12 text-amber-600"><Star size={20} /></span>
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold tracking-tight flex items-center gap-2">{L("แต้มสะสม", "Loyalty", "积分")}
-            <PageViews<{ brand: string | null; tab: typeof tab }> report="loyalty" state={{ brand, tab }} onApply={(v) => { setBrand(v.brand ?? null); setTab(v.tab ?? "earn"); }} /></h1>
+            <PageViews<{ brand: string | null; tab: typeof tab }> report="loyalty" state={{ brand, tab }} onApply={(v) => { setBrand(v.brand ?? (data?.company_editable === false ? data.brands[0]?.id ?? null : null)); setTab(v.tab ?? "earn"); }} /></h1>
           {ldrill ? <LoyaltyDrill kind={ldrill.kind} title={ldrill.title} brand={brand} onClose={() => setLdrill(null)} /> : null}
           <p className="text-xs text-muted">{L("ตั้งอัตราได้แต้ม ระดับสมาชิก และกฎพิเศษรายแบรนด์ — คำนวณอัตโนมัติทุกบิลที่มีลูกค้า", "Per-brand earning, tiers and rules — applied automatically to every bill with a customer", "按品牌设置积分规则、会员等级和特别规则 — 有客户的单据自动计算")}</p>
         </div>
         <label data-guide="cust-loyalty-brand" className="text-xs text-muted flex items-center gap-2">{L("แบรนด์", "Brand", "品牌")}
           <select value={brand ?? ""} onChange={(e) => setBrand(e.target.value || null)} className="h-9 min-w-[200px] px-2.5 rounded-xl border border-line bg-surface text-sm text-ink">
-            <option value="">{L("ค่าเริ่มต้น (ทุกแบรนด์)", "Default (all brands)", "默认（所有品牌）")}</option>
+            {data?.company_editable === false ? null : <option value="">{L("ค่าเริ่มต้น (ทุกแบรนด์)", "Default (all brands)", "默认（所有品牌）")}</option>}
             {(data?.brands ?? []).map((b) => <option key={b.id} value={b.id}>{b.name}{data?.programs.some((p) => p.brand_id === b.id) || data?.tiers.some((t) => t.brand_id === b.id) ? " •" : ""}</option>)}
           </select>
         </label>

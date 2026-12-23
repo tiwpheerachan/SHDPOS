@@ -630,6 +630,8 @@ export default function SellPage() {
         film_job:cart.lines.find(l=>l.film_job)?.film_job??null,
         subtotal:totals.subtotal,discount_total:round2(totals.discountTotal+totals.campaignLineTotal+totals.redeemAmount+totals.couponAmount),
         grand_total:totals.grandTotal,manual_discount_total:totals.discountTotal,reserve:reserveMode,redeem_points:cart.redeemPoints,coupon_code:cart.couponCode,
+        // ส่วนลดเกินสิทธิ์: ส่งหลักฐานอนุมัติ (ตรวจ PIN ที่เซิร์ฟเวอร์แล้ว) — ไม่ส่งชื่อผู้อนุมัติ
+        ...(cart.discountApprovalId && totals.discountTotal>0 ? {approval_id:cart.discountApprovalId} : {}),
         // เปลี่ยนสินค้า (0156): เซิร์ฟเวอร์ผูกใบเปลี่ยน + ใส่เครดิตจากการคืนให้เอง
         ...(exchangeCtx && exchangeCtx.branchId===branchId && isLiveMode() ? {exchange_return_id:exchangeCtx.returnId} : {}),
       };
@@ -727,8 +729,8 @@ export default function SellPage() {
     }
     setPendingText(text); setPendingOpen(true);
   }
-  function putPending(input: PendingItemInput, approvedBy?: string) {
-    cart.addCustomLine({ name: input.name, unit_price: input.unit_price, qty: input.qty, kind: "goods", sku: "PENDING", pending_sku: { ...input.pending, approved_by: approvedBy ?? null } });
+  function putPending(input: PendingItemInput, approvedBy?: string, approvalId?: string) {
+    cart.addCustomLine({ name: input.name, unit_price: input.unit_price, qty: input.qty, kind: "goods", sku: "PENDING", pending_sku: { ...input.pending, approved_by: approvedBy ?? null, approval_id: approvalId ?? null } });
     setPendingOpen(false); setQuery("");
     toast.push({ tone: "warn", title: L("เพิ่มสินค้าที่ยังไม่มี SKU ในระบบแล้ว", "Added item with no SKU yet", "已添加尚无 SKU 的商品"), body: L("บิลนี้จะปิดแบบ “ขายก่อน · รอปิดบิล” — รับเงิน/พิมพ์ใบรับเงินได้ หลังบ้านผูก SKU ทีหลัง", "This bill closes as “Sell now · close later” — take payment/print a receipt now; the back office maps the SKU later", "此单将以“先售 · 待结单”方式处理 — 可收款/打印收据，后台稍后绑定 SKU") });
   }
@@ -789,6 +791,7 @@ export default function SellPage() {
       lines: cart.lines,
       customer_name: cart.customerName,
       created_at: new Date().toISOString(),
+      state: cart.holdState(),
     };
     await holdBill(bill);
     setHolds(await listHolds(branchId));
@@ -797,8 +800,7 @@ export default function SellPage() {
   }
 
   async function resumeHold(h: HeldBill) {
-    cart.loadLines(h.lines as CartLine[]);
-    cart.setCustomer(h.customer_name ?? "", "");
+    cart.restoreHold(h.lines as CartLine[], h.state, h.customer_name);
     await removeHold(h.id);
     setHolds(await listHolds(branchId!));
     setHoldOpen(false);
@@ -1848,13 +1850,13 @@ export default function SellPage() {
       <ApprovalModal
         request={approvalReq}
         onClose={() => { setApprovalReq(null); pendingAdd.current = null; }}
-        onApproved={(approver) => {
-          if (pendingAdd.current) { const pi = pendingAdd.current; pendingAdd.current = null; putPending(pi, approver.id); return; }
+        onApproved={(approver, approvalId) => {
+          if (pendingAdd.current) { const pi = pendingAdd.current; pendingAdd.current = null; putPending(pi, approver.id, approvalId); return; }
           const pd = pendingDiscount.current;
           if (!pd) return;
           if (pd.lineId) cart.setLineDiscount(pd.lineId, pd.percent, pd.amount);
           else cart.setBillDiscount(pd.percent, pd.amount);
-          cart.setDiscountApprover(approver.id);
+          cart.setDiscountApprover(approver.id, approvalId ?? null);
           pendingDiscount.current = null;
           toast.push({ tone: "ok", title: t.approval.approved, body: approver.nickname ?? approver.first_name });
         }}

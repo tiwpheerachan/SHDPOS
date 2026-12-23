@@ -27,7 +27,7 @@ export interface ApprovalRequestInput {
 
 /**
  * กล่องขออนุมัติด้วย PIN ของหัวหน้า
- * ทุกครั้งที่อนุมัติจะถูกบันทึกลง audit log และตาราง approvals
+ * โหมดจริง: PIN ตรวจที่เซิร์ฟเวอร์ (/api/pos/approvals) แล้วบันทึกตาราง approvals + audit log ให้ · โหมดสาธิต: ตรวจในเครื่อง
  */
 export function ApprovalModal({
   request,
@@ -36,7 +36,8 @@ export function ApprovalModal({
 }: {
   request: ApprovalRequestInput | null;
   onClose: () => void;
-  onApproved: (approver: Employee) => void;
+  /** approvalId = หลักฐานจากเซิร์ฟเวอร์ (โหมดจริง) ส่งต่อให้ checkout ตรวจซ้ำ */
+  onApproved: (approver: Employee, approvalId?: string) => void;
 }) {
   const { t, locale } = useI18n();
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
@@ -44,6 +45,7 @@ export function ApprovalModal({
   const [approverId, setApproverId] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!request) return;
@@ -60,8 +62,25 @@ export function ApprovalModal({
     if (!request) return;
     const approver = candidates.find((c) => c.id === approverId);
     if (!approver) return;
-    const ok = isLiveMode() ? pin.length >= 4 : pin === (approver.pin ?? "1234");
-    if (!ok) {
+    if (isLiveMode()) {
+      if (busy) return;
+      setBusy(true); setError(null);
+      try {
+        const pct = Number(request.payload?.percent);
+        const r = await fetch("/api/pos/approvals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+          branch_id: request.branchId, approver_id: approver.id, pin, kind: request.kind, percent: Number.isFinite(pct) ? pct : null,
+          amount: request.amount ?? null, reason: request.reason ?? null, payload: request.payload ?? {},
+        }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.id) { setError(j.error ?? L("อนุมัติไม่สำเร็จ ลองใหม่", "Approval failed, try again", "审批失败，请重试")); setPin(""); return; }
+        onApproved(approver, j.id as string);
+        onClose();
+      } catch {
+        setError(L("ต้องต่ออินเทอร์เน็ตเพื่อตรวจ PIN", "Internet is required to verify the PIN", "需要联网验证 PIN")); setPin("");
+      } finally { setBusy(false); }
+      return;
+    }
+    if (pin !== (approver.pin ?? "1234")) {
       setError(t.login.wrongPin);
       setPin("");
       return;

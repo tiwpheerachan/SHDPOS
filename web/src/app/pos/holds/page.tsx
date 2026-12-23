@@ -47,9 +47,7 @@ export default function HeldOrdersPage() {
   async function resume(b: HeldBill) {
     // ตะกร้าหน้าขายมีของค้างอยู่ → ขอให้กดยืนยันอีกครั้งก่อนแทนที่ (กันตะกร้าลูกค้าอื่นหาย)
     if (cart.lines.length && confirmResume !== b.id) { setConfirmResume(b.id); return; }
-    cart.clear();
-    cart.loadLines(b.lines);
-    if (b.customer_name) cart.setCustomer(b.customer_name, "");
+    cart.restoreHold(b.lines, b.state, b.customer_name);
     await removeHold(b.id);
     router.push("/pos/sell");
   }

@@ -7,6 +7,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { buildOrderTrace, loadOrder, type Stage } from "@/lib/server/order-trace";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, orderOk } from "@/lib/server/brand-limit";
 import { aiJson, aiProvider } from "@/lib/server/ai-text";
 
 export const runtime = "nodejs";
@@ -47,6 +49,7 @@ export async function GET(req: NextRequest) {
     if (!o) return reply({ error: "ไม่พบบิล" }, 404);
     const allowed = await visibleBranchIds(authz);
     if (allowed !== null && !allowed.includes(o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+    if (!(await orderOk(supabaseAdmin(), await brandLimit(profile.email, authz, ["sales.trace"]), o))) return reply({ error: "บิลนี้ไม่มีสินค้าแบรนด์ที่คุณดูแล" }, 403);
     const t = await buildOrderTrace(o, false);
     const base = rules(t.stages);
     // ข้อเท็จจริงที่ปลอดข้อมูลส่วนบุคคล

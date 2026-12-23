@@ -49,4 +49,5 @@ await (await import('./test-stock-adjust.mjs')).testStockAdjust(db,ids);
 await (await import('./test-edc.mjs')).testEdc(db,ids);
 await (await import('./test-missing-products.mjs')).testMissingProducts(db,ids);
 await (await import('./test-count-ow-missing.mjs')).testCountOwMissing(db,ids);
+console.log(`PASS: ${await (await import('./test-approvals-db.mjs')).testApprovals(db,ids)} approval PIN / quotation regressions`);
 await db.close();

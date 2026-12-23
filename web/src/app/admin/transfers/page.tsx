@@ -555,8 +555,29 @@ export default function AdminTransfersPage() {
     }
   }
   // ── แชร์ฟอร์ม: ลิงก์ (เห็นแค่ฟอร์มนั้น) ──
-  const shareUrl = (tr: Transfer) => (typeof window !== "undefined" ? `${window.location.origin}/share/transfer/${encodeURIComponent(tr.transfer_no)}` : "");
-  async function copyShareLink(tr: Transfer) { try { await navigator.clipboard.writeText(shareUrl(tr)); setCopied("link"); setTimeout(() => setCopied(""), 1500); } catch { /* ignore */ } }
+  //   โหมดจริง: ลิงก์มีรหัสของตัวเอง (30 วัน · ปิดได้ที่ "ลิงก์ที่แชร์") ผู้รับไม่ต้องล็อกอิน
+  const [shareLink, setShareLink] = useState<{ id: string; url: string } | null>(null);
+  const [shareErr, setShareErr] = useState("");
+  async function openShare(tr: Transfer) {
+    if (shareOpen) { setShareOpen(false); return; }
+    setShareOpen(true); setShareErr("");
+    if (!isLiveMode()) { setShareErr(L("โหมดสาธิตสร้างลิงก์ให้คนอื่นไม่ได้", "Demo mode can't create share links", "演示模式无法创建分享链接")); return; }
+    if (shareLink?.id === tr.id) return;
+    setShareLink(null);
+    try {
+      const r = await fetch("/api/pos/transfer-share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "link", id: tr.id }) });
+      const j = await r.json();
+      if (!r.ok) setShareErr(j.error ?? ""); else setShareLink({ id: tr.id, url: `${window.location.origin}${j.url}` });
+    } catch { setShareErr(L("สร้างลิงก์ไม่สำเร็จ ลองใหม่", "Couldn't create the link, try again", "创建链接失败，请重试")); }
+  }
+  async function closeShare(tr: Transfer) {
+    const r = await fetch("/api/pos/transfer-share", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "disable", id: tr.id }) }).catch(() => null);
+    if (!r?.ok) { setShareErr(L("ปิดลิงก์ไม่สำเร็จ", "Couldn't disable the link", "停用链接失败")); return; }
+    setShareLink(null); setShareOpen(false);
+    toast.push({ tone: "ok", title: L("ปิดลิงก์แชร์ใบนี้แล้ว", "Share link disabled", "已停用分享链接") });
+  }
+  const shareUrl = (tr: Transfer) => (shareLink?.id === tr.id ? shareLink.url : "");
+  async function copyShareLink(tr: Transfer) { const u = shareUrl(tr); if (!u) return; try { await navigator.clipboard.writeText(u); setCopied("link"); setTimeout(() => setCopied(""), 1500); } catch { /* ignore */ } }
 
   // ── ตาราง/ชีตของใบโอน (ข้อมูลจริงจากใบ: จำนวนขอ/ส่ง/รับ · SN · คน · ลิงก์เปิดลิ้นชักใบโอน) ──
   const eName = (id?: string | null) => { if (!id) return ""; const e = employees.find((x) => x.id === id); return e ? (e.nickname?.trim() || [e.first_name, e.last_name].filter(Boolean).join(" ")) : ""; };
@@ -642,14 +663,16 @@ export default function AdminTransfersPage() {
             <Button variant="soft" onClick={() => printCO(detail)}><Printer size={15} /> {L("พิมพ์ใบ CO", "Print CO", "打印CO")}</Button>
             {isLiveMode() ? <TransferDocsButton transferId={detail.id} /> : null}
             <div className="relative">
-              <Button variant="soft" onClick={() => setShareOpen((v) => !v)}><Share2 size={15} /> {L("แชร์ฟอร์ม", "Share", "分享")}</Button>
+              <Button variant="soft" onClick={() => void openShare(detail)}><Share2 size={15} /> {L("แชร์ฟอร์ม", "Share", "分享")}</Button>
               {shareOpen ? <>
                 <div className="fixed inset-0 z-40" onClick={() => setShareOpen(false)} />
                 <div className="absolute z-50 bottom-full mb-2 left-0 w-72 rounded-2xl border border-line bg-surface shadow-2xl p-2 space-y-1">
-                  <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted">{L("แชร์ใบนี้ · เห็นเฉพาะฟอร์มนี้เท่านั้น", "Share this form only", "仅此单")}</p>
-                  <button onClick={() => { void copyShareLink(detail); }} className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-brand/5 text-left"><span className="w-8 h-8 rounded-lg bg-brand/10 text-brand grid place-items-center">{copied === "link" ? <Check size={15} /> : <LinkIcon size={15} />}</span><span className="min-w-0"><span className="block font-medium">{copied === "link" ? L("คัดลอกลิงก์แล้ว", "Link copied", "已复制") : L("คัดลอกลิงก์", "Copy link", "复制链接")}</span><span className="block text-[11px] text-muted truncate">{shareUrl(detail)}</span></span></button>
-                  <a href={shareUrl(detail)} target="_blank" rel="noreferrer" onClick={() => setShareOpen(false)} className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-brand/5 text-left"><span className="w-8 h-8 rounded-lg bg-brand/10 text-brand grid place-items-center"><ExternalLink size={15} /></span><span className="font-medium">{L("เปิดหน้าแชร์ (ลิงก์)", "Open share page", "打开分享页")}</span></a>
+                  <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted">{L("แชร์ใบนี้ · เห็นเฉพาะฟอร์มนี้ · ไม่ต้องล็อกอิน · ลิงก์อยู่ 30 วัน", "This form only · no login needed · link lasts 30 days", "仅此单 · 无需登录 · 链接有效 30 天")}</p>
+                  {shareErr ? <p className="px-2 pb-1.5 text-[11.5px] text-danger">{shareErr}</p> : null}
+                  <button disabled={!shareUrl(detail)} onClick={() => { void copyShareLink(detail); }} className="disabled:opacity-50 w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-brand/5 text-left"><span className="w-8 h-8 rounded-lg bg-brand/10 text-brand grid place-items-center">{copied === "link" ? <Check size={15} /> : <LinkIcon size={15} />}</span><span className="min-w-0"><span className="block font-medium">{copied === "link" ? L("คัดลอกลิงก์แล้ว", "Link copied", "已复制") : L("คัดลอกลิงก์", "Copy link", "复制链接")}</span><span className="block text-[11px] text-muted truncate">{shareUrl(detail) || (shareErr ? "—" : L("กำลังสร้างลิงก์…", "Creating link…", "正在创建链接…"))}</span></span></button>
+                  {shareUrl(detail) ? <a href={shareUrl(detail)} target="_blank" rel="noreferrer" onClick={() => setShareOpen(false)} className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-brand/5 text-left"><span className="w-8 h-8 rounded-lg bg-brand/10 text-brand grid place-items-center"><ExternalLink size={15} /></span><span className="font-medium">{L("เปิดหน้าแชร์ (ลิงก์)", "Open share page", "打开分享页")}</span></a> : null}
                   <button onClick={() => { setShareOpen(false); printCO(detail); }} className="w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm hover:bg-brand/5 text-left"><span className="w-8 h-8 rounded-lg bg-brand/10 text-brand grid place-items-center"><FileDown size={15} /></span><span className="min-w-0"><span className="block font-medium">{L("ดาวน์โหลด PDF", "Download PDF", "下载PDF")}</span><span className="block text-[11px] text-muted">{L("หน้าต่างพิมพ์ → บันทึกเป็น PDF", "Print dialog → Save as PDF", "打印→另存PDF")}</span></span></button>
+                  {shareUrl(detail) ? <button onClick={() => void closeShare(detail)} className="w-full rounded-xl px-2.5 py-2 text-[12px] text-danger hover:bg-danger/5 text-left">{L("ปิดลิงก์นี้ (คนที่ได้ลิงก์ไปจะเปิดไม่ได้)", "Disable this link (recipients lose access)", "停用此链接（收到者将无法打开）")}</button> : null}
                 </div>
               </> : null}
             </div>

@@ -1,11 +1,12 @@
 // /api/admin/discounts?from=&to=&branch_id= — ประวัติส่วนลดรายบิล: ที่มา (พนักงาน/คูปอง/แต้ม/ของแถม) · ใครให้ · ส่งไป JST เป็นแบบไหน · สถานะ JST
-//   สิทธิ์: report.discount · เห็นเฉพาะสาขาในขอบเขต
+//   สิทธิ์: report.discount · เห็นเฉพาะสาขาในขอบเขต · คนที่จำกัดแบรนด์เห็นเฉพาะบิลที่มีสินค้าแบรนด์นั้น
 import { NextRequest, NextResponse } from "next/server";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, itemsOk } from "@/lib/server/brand-limit";
 import { discountBreakdown, type BreakdownOrder } from "@/lib/discount-breakdown";
 
 export const runtime = "nodejs";
@@ -28,14 +29,16 @@ export async function GET(req: NextRequest) {
   if (branch && allowed && !allowed.includes(branch)) return reply({ error: "ไม่มีสิทธิ์สาขานี้" }, 403);
   const sb = supabaseAdmin();
   let q = sb.from("orders")
-    .select("id,order_no,client_uuid,branch_id,status,created_at,sale_occurred_at,grand_total,discount_total,cashier_id,salesperson_id,channel,note,discount_approved_by,promo_snapshot,order_items(sku,name,qty,unit_price,discount_amount,is_gift,gift_source,gift_campaign_id)")
+    .select("id,order_no,client_uuid,branch_id,status,created_at,sale_occurred_at,grand_total,discount_total,cashier_id,salesperson_id,channel,note,discount_approved_by,promo_snapshot,order_items(sku,name,qty,unit_price,discount_amount,is_gift,gift_source,gift_campaign_id,products(brand_id))")
     .gte("created_at", from).lt("created_at", to).order("created_at", { ascending: false }).limit(LIMIT);
   if (branch) q = q.eq("branch_id", branch);
   else if (allowed) q = q.in("branch_id", allowed.length ? allowed : ["00000000-0000-0000-0000-000000000000"]);
   const { data: orders, error } = await q;
   if (error) return reply({ error: "อ่านบิลไม่สำเร็จ" }, 503);
   type O = NonNullable<typeof orders>[number];
-  const withDisc = (orders ?? []).filter((o: O) => Number(o.discount_total) > 0 || (o.order_items as { is_gift: boolean | null }[]).some((i) => i.is_gift) || Number((o.promo_snapshot as { redeem_points?: number } | null)?.redeem_points ?? 0) > 0);
+  const acl = await brandLimit(profile.email, authz, ["report.discount"]);
+  const declinedOf = (o: O) => ((o.promo_snapshot as { gifts_declined?: unknown[] } | null)?.gifts_declined ?? []).length;
+  const withDisc = (orders ?? []).filter((o: O) => itemsOk(acl, o.order_items as never, o.branch_id as string)).filter((o: O) => Number(o.discount_total) > 0 || declinedOf(o) > 0 || (o.order_items as { is_gift: boolean | null }[]).some((i) => i.is_gift) || Number((o.promo_snapshot as { redeem_points?: number } | null)?.redeem_points ?? 0) > 0);
   // ชื่อแคมเปญ + ชื่อพนักงาน + ผลที่ส่ง JST
   const campIds = new Set<string>(), empIds = new Set<string>();
   for (const o of withDisc) {
@@ -76,7 +79,7 @@ export async function GET(req: NextRequest) {
     from, to, rows, truncated: (orders ?? []).length >= LIMIT,
     summary: {
       bills: rows.length, total: sum((r) => r.breakdown.total), line: sum((r) => r.breakdown.lineTotal), line_campaign: sum((r) => r.breakdown.lineCampaignTotal), bill_manual: sum((r) => r.breakdown.billManual),
-      coupon: sum((r) => r.breakdown.coupon?.amount ?? 0), points: sum((r) => r.breakdown.points?.value ?? 0), gifts: rows.reduce((a, r) => a + r.breakdown.gifts.length, 0),
+      coupon: sum((r) => r.breakdown.coupon?.amount ?? 0), points: sum((r) => r.breakdown.points?.value ?? 0), gifts: rows.reduce((a, r) => a + r.breakdown.gifts.length, 0), gifts_declined: rows.reduce((a, r) => a + r.breakdown.giftsDeclined.reduce((x, g) => x + g.qty, 0), 0),
     },
   });
 }

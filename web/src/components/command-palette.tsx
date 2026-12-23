@@ -35,7 +35,7 @@ const PAGES: { title: string; href: string; kw: string }[] = [
   { get title() { return tr("ลูกค้า", "Customers", "顾客"); }, href: "/admin/customers", kw: "customer ลูกค้า crm สมาชิก" },
   { get title() { return tr("แต้มสะสม", "Loyalty points", "积分"); }, href: "/admin/loyalty", kw: "loyalty แต้ม point" },
   { get title() { return tr("สต๊อก", "Stock", "库存"); }, href: "/admin/inventory", kw: "stock สต๊อก คงเหลือ inventory" },
-  { get title() { return tr("ความเคลื่อนไหวสต๊อก", "Stock movement", "库存变动"); }, href: "/admin/movement", kw: "movement เคลื่อนไหว stock card" },
+  { get title() { return tr("ความเคลื่อนไหวสต๊อก", "Stock movement", "库存变动"); }, href: "/admin/inventory?tab=ledger", kw: "movement เคลื่อนไหว stock card" },
   { get title() { return tr("ตามรอย SN", "SN tracking", "SN 追踪"); }, href: "/admin/serials", kw: "serial sn ตามรอย imei" },
   { get title() { return tr("โอนย้ายสินค้า", "Stock transfers", "商品调拨"); }, href: "/admin/transfers", kw: "transfer โอน ย้าย" },
   { get title() { return tr("สินค้า", "Products", "商品"); }, href: "/admin/products", kw: "product สินค้า sku ราคา" },

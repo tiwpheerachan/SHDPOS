@@ -76,12 +76,12 @@ export function BranchSwitcher({ className }: { className?: string }) {
   }
 
   return (
-    <div className={clsx("relative", className)} ref={ref}>
+    <div className={clsx("relative min-w-0 max-w-full", className)} ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
         disabled={busy || visible.length === 0}
         className={clsx(
-          "flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors min-w-0",
+          "flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium transition-colors min-w-0 max-w-full",
           needsPick
             ? "bg-brand/12 text-brand ring-1 ring-brand/30 hover:bg-brand/20"
             : "bg-surface2 text-ink hover:bg-surface2/70 ring-1 ring-line"

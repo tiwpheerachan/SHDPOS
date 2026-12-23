@@ -1,3 +1,4 @@
+import { approvalEvidence } from "@/lib/server/approval-evidence";
 import { hasPerm } from "@/lib/sso/guard";
 import { enrichEdcPayments } from "@/lib/server/edc";
 import { legacyUuid } from "@/lib/server/legacy-ids";
@@ -112,10 +113,13 @@ export async function POST(req: NextRequest) {
       if(draft.coupon_code!=null&&(typeof draft.coupon_code!=="string"||draft.coupon_code.length>100))throw new PosError("รหัสคูปองไม่ถูกต้อง");
       // กะจากเครื่องรุ่นเก่า (nanoid) → UUID คงที่ตัวเดียวกับที่ sync_open_shift บันทึก
       if (draft.shift_id) draft.shift_id = legacyUuid("shift", draft.shift_id);
+      // ส่วนลดเกินสิทธิ์: ใช้ได้เท่าที่หัวหน้าอนุมัติด้วย PIN ไว้ (approvals 0177) · ไม่เกินเพดานเดิมของตัวเองก็ไม่ต้องใช้หลักฐาน
+      const ownLimit = !ctx.authz.isSuperadmin && ["deny", "approval"].includes(ctx.authz.permission_overrides["pos.discount"]) ? 0 : ctx.authz.max_discount_percent;
+      const approval = draft.approval_id != null ? await approvalEvidence(sb, draft.approval_id, { kind: "discount", actor: ctx.actorId, branch: body.branch_id, useFor: body.action === "preview" ? undefined : body.id }) : null;
       const quote = validateQuote(
         { ...draft, items:draft.items.filter((i:any)=>!i.is_gift),discount_total:manual,grand_total:Math.round((draft.subtotal-manual)*100)/100,coupon_code:null,redeem_points:0,client_uuid: body.id, branch_id: body.branch_id },
         priced,
-        !ctx.authz.isSuperadmin && ["deny", "approval"].includes(ctx.authz.permission_overrides["pos.discount"]) ? 0 : ctx.authz.max_discount_percent,
+        approval ? Math.max(ownLimit, approval.percent) : ownLimit,
         {preview:body.action==="preview", allowVatModes: !(await owWarehouseOf(body.branch_id))},
       );
       // โปรรายสินค้า: เครื่องส่งแค่รหัสต่อบรรทัด — ยอดลดคิดที่ DB (pos_apply_line_campaigns) ไม่นับเพดานส่วนลดพนักงาน
@@ -147,7 +151,9 @@ export async function POST(req: NextRequest) {
           throw new PosError("พนักงานขายไม่ได้ประจำสาขานี้", 403);
       }
       quote.cashier_id = ctx.actorId;
-      quote.discount_approved_by = null; // Browser-supplied approver identities are not approval evidence.
+      // Browser-supplied approver identities are not approval evidence — only a PIN-verified approvals row is.
+      quote.discount_approved_by = approval?.approved_by ?? null;
+      quote.approval_id = approval?.id ?? null;
       if (quote.terminal_id) {
         const { data: terminal } = await sb
           .from("terminals")
@@ -182,6 +188,11 @@ export async function POST(req: NextRequest) {
         throw new PosError(quoteErrors[r.error.message]
           || (r.error.message.startsWith("product_sale_blocked:") ? `${r.error.message.slice(21).trim()} ถูกระงับขายที่สาขานี้ — เอาออกจากตะกร้า หรือให้ผู้ดูแลยกเลิกการระงับ` : "")
           || `จองสินค้าไม่สำเร็จ: ${r.error.message}`, 409);
+      // ผูกหลักฐานอนุมัติกับบิลนี้ (ใช้ซ้ำกับบิลอื่นไม่ได้หลังบิลนี้ปิด)
+      if (body.action === "reserve" && approval) {
+        const u = await sb.from("approvals").update({ ref_table: "pos_checkout_holds", ref_id: body.id }).eq("id", approval.id);
+        if (u.error) throw new PosError("บันทึกหลักฐานอนุมัติไม่สำเร็จ กรุณาลองใหม่", 503);
+      }
       // เปลี่ยนสินค้า (0156): ผูกใบเปลี่ยนกับการจองนี้ + ใส่ "เครดิตจากการคืน RT-…" เป็นรายการรับชำระให้เอง → ลูกค้าจ่ายแค่ส่วนต่าง
       if (body.action === "reserve" && draft.exchange_return_id != null) {
         if (!UUID.test(String(draft.exchange_return_id))) throw new PosError("ใบเปลี่ยนสินค้าไม่ถูกต้อง");

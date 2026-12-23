@@ -239,6 +239,8 @@ export interface PendingSku {
   photo_data?: string | null;
   photo_path?: string | null;
   approved_by?: string | null;
+  /** หลักฐาน PIN จากเซิร์ฟเวอร์ (approvals.id) */
+  approval_id?: string | null;
   /** หลังบ้านผูกแล้ว */
   mapped_product_id?: string | null;
   mapped_sku?: string | null;
@@ -699,8 +701,16 @@ export interface Quotation {
   status: "draft" | "sent" | "accepted" | "converted" | "expired" | "cancelled";
   grand_total: number;
   valid_until?: string | null;
-  items: { sku: string; name: string; qty: number; unit_price: number; line_total: number }[];
+  items: { product_id?: string | null; sku: string; name: string; qty: number; unit_price: number; line_total: number }[];
   created_at: string;
+}
+
+/** ข้อมูลหัวบิลที่เก็บกับบิลที่พัก (คืนครบตอนเรียกกลับมา) */
+export interface HeldState {
+  billDiscountAmount: number; billDiscountPercent: number;
+  customerId: string | null; customerName: string; customerPhone: string; customerPoints: number; customerCredit: number;
+  redeemPoints: number; couponCode: string | null; couponDiscount: number; couponCampaignId: string | null;
+  defaultSalespersonId: string | null; note: string; discountApprovedBy: string | null; discountApprovalId: string | null;
 }
 
 /** การเปลี่ยนแปลงรายฟิลด์ (เก็บใน after_data.changes ของ activity log) */
@@ -720,6 +730,7 @@ export interface AuditEntry {
   ref_table?: string | null;
   ref_no?: string | null;
   amount?: number | null;
+  before_data?: Record<string, unknown> | null;
   after_data?: Record<string, unknown> | null;
   is_offline: boolean;
   occurred_at: string;

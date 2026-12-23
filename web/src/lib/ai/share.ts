@@ -1,6 +1,6 @@
 // แชร์แดชบอร์ดผ่านลิงก์ — เข้ารหัส "สเปก widget เท่านั้น" (ไม่มีข้อมูล/ตัวเลข/PII)
 //   ผู้เปิดลิงก์เข้าสู่ระบบแล้ว client คำนวณตัวเลขเองตามสิทธิ์ของผู้เปิด
-//   ใช้ร่วมกันระหว่างหน้า /admin/insights (ปุ่มแชร์) และหน้า /dashboard (ดูเดี่ยว)
+//   ใช้ร่วมกันระหว่างหน้า /admin/insights (ปุ่มแชร์) และ /admin/insights/classic (เปิดลิงก์)
 import type { View, Widget } from "@/lib/ai/engine";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -19,10 +19,10 @@ export function encodeDashboard(name: string, widgets: Widget[]): string {
   return b64e(JSON.stringify(payload));
 }
 
-/** ลิงก์หน้าแดชบอร์ดเดี่ยว (เหมือนเว็บหนึ่งหน้า) — ใช้ตอนกดปุ่มแชร์ */
+/** ลิงก์เปิดแดชบอร์ดในหน้าวิเคราะห์ — ใช้ตอนกดปุ่มแชร์ (ลิงก์เก่า /dashboard ส่งต่อมาที่นี่) */
 export function dashboardShareUrl(name: string, widgets: Widget[], origin?: string): string {
   const o = origin ?? (typeof window !== "undefined" ? window.location.origin : "");
-  return `${o}/dashboard#d=${encodeDashboard(name, widgets)}`;
+  return `${o}/admin/insights/classic#d=${encodeDashboard(name, widgets)}`;
 }
 
 /** ถอดรหัสจาก hash (`#d=...` หรือ `?d=...`) → View พร้อม id ใหม่ (null ถ้าไม่พบ/พัง) */

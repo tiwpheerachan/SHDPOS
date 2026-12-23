@@ -8,21 +8,27 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import type { Acl } from "@/lib/sso/access";
+import { brandLimit, orderOk } from "@/lib/server/brand-limit";
 import type { AppAuthz, SsoSessionProfile } from "@/lib/sso/types";
 import type { LateMode } from "@/lib/tax-request";
 
-export type TaxCtx = { profile: SsoSessionProfile; authz: AppAuthz; allowed: string[] | null; actor: string | null };
+export type TaxCtx = { profile: SsoSessionProfile; authz: AppAuthz; allowed: string[] | null; actor: string | null; acl: Acl };
 
 export async function taxCtx(req: NextRequest): Promise<TaxCtx | null> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
   if (!profile) return null;
   const authz = await resolveAuthz(profile);
   if (!authz.allowed) return null;
-  return { profile, authz, allowed: await visibleBranchIds(authz), actor: authz.employee_id ?? null };
+  const [allowed, acl] = await Promise.all([visibleBranchIds(authz), brandLimit(profile.email, authz, ["taxinv.manage", "taxinv.request", "sales.view", "pos.sell"])]);
+  return { profile, authz, allowed, actor: authz.employee_id ?? null, acl };
 }
 export const canRequest = (c: TaxCtx) => hasPerm(c.profile.email, c.authz, "taxinv.request") || hasPerm(c.profile.email, c.authz, "taxinv.manage");
 export const canManage = (c: TaxCtx) => hasPerm(c.profile.email, c.authz, "taxinv.manage");
 export const branchOk = (c: TaxCtx, branchId: string | null | undefined) => c.allowed === null || (!!branchId && c.allowed.includes(branchId));
+
+/** สาขา + แบรนด์ (เฉพาะคนที่จำกัดแบรนด์) ของบิล */
+export const billOk = async (c: TaxCtx, orderId: string, branchId: string | null | undefined) => branchOk(c, branchId) && (await orderOk(supabaseAdmin(), c.acl, { id: orderId, branch_id: branchId }));
 
 /** ช่องข้อมูลส่วนบุคคลที่คนนี้ถูกห้ามเห็น (หน้า ลูกค้า) */
 export function piiHidden(c: TaxCtx) {

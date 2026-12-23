@@ -107,8 +107,8 @@ export function DashboardView({ shared }: { shared?: DashShared }) {
   const [fresh, setFresh] = useState<Fresh | null>(null);
   useEffect(() => {
     if (shared) return;
-    void Promise.all([listProducts(), stockAll(), listApprovals().catch(() => [])]).then(([p, s, a]) => {
-      setProducts(p); setStock(s); setApprovals(Array.isArray(a) ? a.filter((x) => x.status === "pending").length : 0);
+    void Promise.all([listProducts(), stockAll(), (isLiveMode() ? fetch("/api/admin/approvals?days=1", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => (j ? Object.values(j.waiting as Record<string, number | null>).reduce<number>((n, x) => n + (x ?? 0), 0) : 0)) : listApprovals().then((a) => a.filter((x) => x.status === "pending").length)).catch(() => 0)]).then(([p, s, a]) => {
+      setProducts(p); setStock(s); setApprovals(a);
     });
   }, []);
   useEffect(() => { if (shared) setFresh(shared.fresh); }, [shared]);

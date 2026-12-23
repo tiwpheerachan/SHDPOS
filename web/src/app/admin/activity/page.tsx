@@ -2,7 +2,7 @@
 // =====================================================================
 // Admin → บันทึกการแก้ไข (activity log) — ประวัติการเพิ่ม/แก้ไขหลังบ้านรายบุคคล
 //   ใครแก้อะไร ฟิลด์ไหน จากค่าไหนเป็นค่าไหน เมื่อไร · เจ้าของดูได้ทุกคนอย่างละเอียด
-//   อ่านจากตาราง audit (action="config") ที่ logActivity() บันทึกไว้
+//   โหมดจริงอ่านจากระบบกลาง (/api/admin/audit?view=config ทุกเครื่อง) · โหมดสาธิตอ่านในเครื่อง
 // =====================================================================
 import { useEffect, useMemo, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
@@ -11,6 +11,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { Card, Badge, Input, Select, EmptyState } from "@/components/ui";
 import { ExportShareBar } from "@/components/admin/export-share";
 import { listAudit } from "@/lib/data/repo";
+import { isLiveMode } from "@/lib/supabase/client";
+import { AUDIT_ACTIONS, auditLabel } from "@/lib/audit-labels";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
 import type { AuditEntry, FieldChange } from "@/lib/types";
@@ -34,10 +36,33 @@ export default function AdminActivityPage() {
   const [fOp, setFOp] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
+  const [err, setErr] = useState("");
+  /** เหตุการณ์แก้ไขของฟีเจอร์อื่น (แคมเปญ/ราคา/สิทธิ์ …) → แถวเดียวกับ config: ฟิลด์ที่เปลี่ยน = ค่าก่อน/หลังที่ไม่เท่ากัน */
+  const fromAction = (a: AuditEntry): Row => {
+    const af = (a.after_data ?? {}) as Record<string, unknown>, bf = (a.before_data ?? {}) as Record<string, unknown>;
+    const show = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v).slice(0, 160) : String(v));
+    const changes = Object.keys(af).filter((k) => show(af[k]) !== show(bf[k])).slice(0, 40).map((k) => ({ field: k, label: k, before: show(bf[k]), after: show(af[k]) })) as FieldChange[];
+    const m = AUDIT_ACTIONS[a.action];
+    return { id: a.id, at: a.occurred_at, actorId: a.actor_id ?? null, actor: a.actor_name || L("ระบบ", "System", "系统"),
+      op: /_create$/.test(a.action) ? "create" : /archive|revert|release|remove/.test(a.action) ? "delete" : "update",
+      entity: m?.entity ? L(...m.entity) : a.ref_table ?? "", label: [auditLabel(a.action, L), a.ref_no].filter(Boolean).join(" · "), changes };
+  };
   useEffect(() => { void (async () => {
-    const all: AuditEntry[] = await listAudit({ limit: 5000 });
-    const mapped: Row[] = all.filter((a) => a.action === "config").map((a) => {
+    let all: AuditEntry[] = [];
+    if (isLiveMode()) {
+      try {
+        for (let o = 0; o < 5000; o += 1000) {
+          const r = await fetch(`/api/admin/audit?view=config&limit=1000&offset=${o}`, { cache: "no-store" });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.error);
+          all.push(...(j.rows as AuditEntry[]));
+          if (all.length >= j.total || j.rows.length < 1000) break;
+        }
+      } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    } else all = (await listAudit({ limit: 5000 })).filter((a) => a.action === "config");
+    const mapped: Row[] = all.map((a) => {
       const d = (a.after_data ?? {}) as Record<string, unknown>;
+      if (a.action !== "config") return fromAction(a);
       return {
         id: a.id, at: a.occurred_at, actorId: a.actor_id ?? null,
         actor: a.actor_name || (d.actor_name as string) || L("ไม่ทราบ", "Unknown", "未知"),
@@ -49,7 +74,7 @@ export default function AdminActivityPage() {
   })(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const entityLabel = (e: string) => ({ branch: L("สาขา", "Branch", "门店"), employee: L("พนักงาน", "Employee", "员工"), permission: L("สิทธิ์", "Permission", "权限"), store: L("ร้าน", "Store", "店铺"), product: L("สินค้า", "Product", "商品"), brand: L("แบรนด์", "Brand", "品牌") }[e] ?? e);
-  const opMeta = (op: string) => op === "create" ? { icon: <Plus size={13} />, label: L("เพิ่ม", "Created", "新增"), tone: "ok" as const } : op === "delete" ? { icon: <Trash2 size={13} />, label: L("ลบ", "Deleted", "删除"), tone: "danger" as const } : { icon: <Pencil size={13} />, label: L("แก้ไข", "Edited", "编辑"), tone: "brand" as const };
+  const opMeta = (op: string) => op === "create" ? { icon: <Plus size={13} />, label: L("เพิ่ม", "Created", "新增"), tone: "ok" as const } : op === "delete" ? { icon: <Trash2 size={13} />, label: L("ลบ/ยกเลิก", "Removed", "删除/撤销"), tone: "danger" as const } : { icon: <Pencil size={13} />, label: L("แก้ไข", "Edited", "编辑"), tone: "brand" as const };
 
   const actors = useMemo(() => { const m = new Map<string, string>(); rows.forEach((r) => { if (r.actorId) m.set(r.actorId, r.actor); }); return [...m.entries()]; }, [rows]);
   const entities = useMemo(() => [...new Set(rows.map((r) => r.entity))].filter(Boolean), [rows]);
@@ -100,7 +125,7 @@ export default function AdminActivityPage() {
       </div>
 
       {loading ? <p className="text-center text-sm text-muted py-10">{L("กำลังโหลด…", "Loading…", "加载中…")}</p>
-        : !visible.length ? <EmptyState icon={<History size={26} />} title={L("ยังไม่มีบันทึกการแก้ไข", "No activity yet", "暂无记录")} body={L("การเพิ่ม/แก้ไขหลังบ้านจะถูกบันทึกที่นี่", "Backend add/edit actions will appear here", "后台增改将记录于此")} />
+        : !visible.length ? <EmptyState icon={<History size={26} />} title={err || L("ยังไม่มีบันทึกการแก้ไข", "No activity yet", "暂无记录")} body={L("การเพิ่ม/แก้ไขหลังบ้านจะถูกบันทึกที่นี่", "Backend add/edit actions will appear here", "后台增改将记录于此")} />
           : (
             <Card className="divide-y divide-line">
               {visible.map((r) => {

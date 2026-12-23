@@ -46,7 +46,7 @@ const MONEY_SRC: Exclude<Src, "gift">[] = ["line", "bill", "promo", "coupon", "p
 const amt = (b: DiscountBreakdown, s: Src): number =>
   s === "line" ? b.lineTotal : s === "bill" ? b.billManual : s === "promo" ? b.lineCampaignTotal ?? 0
     : s === "coupon" ? b.coupon?.amount ?? 0 : s === "points" ? b.points?.value ?? 0 : 0;
-const has = (b: DiscountBreakdown, s: Src) => (s === "gift" ? b.gifts.length > 0 : amt(b, s) > 0);
+const has = (b: DiscountBreakdown, s: Src) => (s === "gift" ? b.gifts.length > 0 || (b.giftsDeclined ?? []).length > 0 : amt(b, s) > 0);
 const jstOf = (r: Row): Jst => !r.jst ? "not_sent" : r.jst.consistent === false ? "mismatch" : ["blocked", "dead"].includes(r.jst.state) || /fail|reject/i.test(r.jst.ow_status ?? "") ? "failed" : r.jst.jst_order_no ? "ok" : "pending";
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null); // ช่วงก่อนเป็น 0 = เทียบ % ไม่ได้
@@ -108,7 +108,7 @@ export default function DiscountHistoryPage() {
     if (skip !== "flag" && df.flag === "noappr" && !(b.billManual > 0 && !r.approved_by)) return false;
     if (skip !== "branch" && df.branch && r.branch_id !== df.branch) return false;
     const q = df.q.trim().toLowerCase();
-    if (q && ![r.order_no, b.coupon?.code ?? "", r.cashier ?? "", ...(b.lineCampaigns ?? []).map((x) => x.code), ...b.gifts.map((g) => g.sku)].some((x) => x.toLowerCase().includes(q))) return false;
+    if (q && ![r.order_no, b.coupon?.code ?? "", r.cashier ?? "", ...(b.lineCampaigns ?? []).map((x) => x.code), ...b.gifts.map((g) => g.sku), ...(b.giftsDeclined ?? []).map((g) => g.sku)].some((x) => x.toLowerCase().includes(q))) return false;
     return true;
   }, [df]);
   const rows = useMemo(() => base.filter((r) => pass(r)), [base, pass]);
@@ -207,6 +207,7 @@ export default function DiscountHistoryPage() {
     ...MONEY_SRC.map((s) => ({ key: s, label: L(SRC_META[s].th, SRC_META[s].en, SRC_META[s].zh), type: "money" as const, map: (r: X) => r2(amt(r.breakdown, s)) })),
     { key: "codes", label: L("รหัสโปร/คูปอง", "Promo/coupon codes", "优惠码"), map: (r: X) => [r.breakdown.coupon?.code, ...(r.breakdown.lineCampaigns ?? []).map((x) => x.code)].filter(Boolean).join(", ") },
     { key: "gifts", label: L("ของแถม", "Gifts", "赠品"), map: (r: X) => r.breakdown.gifts.map((g) => `${g.sku}×${g.qty}`).join(", ") },
+    { key: "gifts_declined", label: L("ของแถมที่ไม่ได้ให้", "Gifts not given", "未赠送的赠品"), map: (r: X) => (r.breakdown.giftsDeclined ?? []).map((g) => `${g.sku}×${g.qty} (${g.reason === "out" ? L("ของไม่พอ", "out of stock", "库存不足") : L("ลูกค้าไม่รับ", "declined", "顾客不要")})`).join(", ") },
     { key: "total", label: L("รวมส่วนลด", "Total discount", "折扣合计"), type: "money" as const, map: (r: X) => r.breakdown.total },
     { key: "net", label: L("ยอดสุทธิ", "Net total", "净额"), type: "money" as const, map: (r: X) => r.grand_total },
     { key: "cashier", label: L("ผู้ให้ส่วนลด", "Given by", "给予人"), map: (r: X) => r.cashier ?? "" },
@@ -433,6 +434,7 @@ export default function DiscountHistoryPage() {
                           {b.lineTotal ? <span className="block whitespace-nowrap text-muted">{L("รายการ", "Line", "单品")} {formatTHB(b.lineTotal)}</span> : null}
                           {b.billManual ? <span className={clsx("block whitespace-nowrap", r.approved_by ? "text-muted" : "text-warn")}>{L("ท้ายบิล", "Bill", "整单")} {formatTHB(b.billManual)}{r.approved_by ? "" : ` · ${L("ไม่มีผู้อนุมัติ", "no approval", "无审批")}`}</span> : null}
                           {b.gifts.length ? <span className="block whitespace-nowrap text-muted" translate="no">🎁 {b.gifts.map((g) => `${g.sku}×${g.qty}`).join(", ")}</span> : null}
+                          {b.giftsDeclined?.length ? <span className="block whitespace-nowrap text-warn">{L("ไม่ได้ให้", "Not given", "未赠送")} <span translate="no">{b.giftsDeclined.map((g) => `${g.sku}×${g.qty}`).join(", ")}</span></span> : null}
                         </td>
                         <td className="px-3 py-2 tnum text-right font-semibold text-danger">{formatTHB(b.total)}</td>
                         <td className="px-3 py-2 text-right"><span className={clsx("tnum rounded-md px-1.5 py-0.5", rt >= HIGH ? "bg-danger/10 text-danger font-semibold" : "text-muted")}>{b.gross ? `${rt.toFixed(0)}%` : "—"}</span></td>

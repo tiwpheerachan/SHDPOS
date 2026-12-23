@@ -74,7 +74,7 @@ export const TRANSFER: GuideTopic[] = [
         target: "tf-actions",
         title: ["ปุ่มทำงาน", "Action buttons", "操作按钮"],
         body: ["ปุ่มที่กดได้จะขึ้นตามขั้นและสิทธิ์ของคุณ เช่น อนุมัติ/ปฏิเสธ · ยืนยันสแกนออก · ยืนยันส่งมอบ · ยืนยันรับเข้า · ยกเลิกใบ · โอนกลับ", "Buttons appear based on the step and your rights — Approve/Reject · Confirm scan-out · Confirm handover · Confirm receive · Cancel · Reverse.", "按钮根据步骤与权限显示 — 批准/拒绝 · 确认出库 · 确认交付 · 确认入库 · 取消单 · 退回。"],
-        tip: ["ด้านซ้ายมี “พิมพ์ใบ CO” และ “แชร์ฟอร์ม” (ลิงก์เห็นเฉพาะใบนี้) ส่งให้คนขับรถหรือสาขาปลายทางได้", "On the left: Print CO and Share (the link shows only this form) — send it to the driver or destination.", "左侧有「打印CO」和「分享」（链接仅显示此单），可发给司机或调入门店。"],
+        tip: ["ด้านซ้ายมี “พิมพ์ใบ CO” และ “แชร์ฟอร์ม” (ลิงก์เห็นเฉพาะใบนี้ เปิดได้โดยไม่ต้องล็อกอิน หมดอายุใน 30 วัน และปิดลิงก์ได้) ส่งให้คนขับรถหรือสาขาปลายทางได้", "On the left: Print CO and Share (the link shows only this form, needs no login, expires in 30 days and can be turned off) — send it to the driver or destination.", "左侧有「打印CO」和「分享」（链接仅显示此单，无需登录，30 天后失效，可随时关闭），可发给司机或调入门店。"],
       },
       {
         action: "click",

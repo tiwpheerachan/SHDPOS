@@ -1,5 +1,7 @@
 "use client";
 
+import { owList } from "@/lib/onewarehouse/live";
+import { isLiveMode } from "@/lib/supabase/client";
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
 import { IntegrationNotice, useOwBranchLink } from "@/components/pos/integration-notice";
 
@@ -50,7 +52,7 @@ export default function GoodsReceivePage() {
   async function reload() {
     if (!branchId) return;
     setLoading(true);
-    const [p, s, a, tr, b] = await Promise.all([listProducts(), stockForBranch(branchId), listAudit({ branchIds: [branchId] }), listTransfersForBranch(branchId).catch(() => [] as Transfer[]), listBranches().catch(() => [] as Branch[])]);
+    const [p, s, a, tr, b] = await Promise.all([listProducts(), stockForBranch(branchId), listAudit({ branchIds: [branchId] }), (isLiveMode() ? owList(branchId) : listTransfersForBranch(branchId)).catch(() => listTransfersForBranch(branchId).catch(() => [] as Transfer[])), listBranches().catch(() => [] as Branch[])]);
     setProducts(p); setStock(s); setRecent(a.filter((x) => x.action === "receive").slice(0, 300)); setTransfers(tr); setBranches(b); setLoading(false);
   }
   useEffect(() => { void reload(); /* eslint-disable-next-line */ }, [branchId]);

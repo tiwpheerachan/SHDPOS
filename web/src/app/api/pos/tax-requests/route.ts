@@ -6,8 +6,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isSameOrigin } from "@/lib/server/same-origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { visibleOrders } from "@/lib/server/brand-limit";
 import { loadOrder } from "@/lib/server/order-trace";
-import { taxCtx, canRequest, branchOk, piiHidden, loadHolidays, loadLateMode, errText, type TaxCtx } from "@/lib/server/tax-requests";
+import { taxCtx, canRequest, branchOk, billOk, piiHidden, loadHolidays, loadLateMode, errText, type TaxCtx } from "@/lib/server/tax-requests";
 import { CHANNEL_PLATFORM, addDays, todayBkk, ymdBkk } from "@/lib/tax-request";
 
 export const runtime = "nodejs";
@@ -34,7 +35,9 @@ async function statusFor(c: TaxCtx, raw: string) {
   if (!ids.length) return {};
   const sb = supabaseAdmin();
   const os = await sb.from("orders").select("id,client_uuid,branch_id").in("client_uuid", ids);
-  const vis = (os.data ?? []).filter((o) => branchOk(c, o.branch_id));
+  const inBranch = (os.data ?? []).filter((o) => branchOk(c, o.branch_id));
+  const seen = await visibleOrders(sb, c.acl, inBranch as { id: string; branch_id: string }[]);
+  const vis = inBranch.filter((o) => seen.has(o.id));
   if (!vis.length) return {};
   const rs = await sb.from("tax_invoice_requests").select("order_id,status,external_invoice_no,created_at").in("order_id", vis.map((o) => o.id)).order("created_at", { ascending: false });
   const byOrder = new Map<string, Row>();
@@ -69,7 +72,8 @@ async function search(c: TaxCtx, q: string, date: string) {
   }
   const r = await query;
   if (r.error) throw new Error("ค้นบิลไม่สำเร็จ");
-  const rows = (r.data ?? []) as Row[];
+  const found = (r.data ?? []) as Row[], seen = await visibleOrders(sb, c.acl, found as never);
+  const rows = found.filter((o) => seen.has(o.id));
   const st = await statusFor(c, rows.map((o) => o.client_uuid).filter(Boolean).join(","));
   const hide = piiHidden(c);
   return rows.map((o) => ({
@@ -84,7 +88,7 @@ async function billInfo(c: TaxCtx, bill: string) {
   if (!bill || bill.length > 60) return reply({ error: "ระบุบิลไม่ถูกต้อง" }, 400);
   const o = await loadOrder(UUID.test(bill) ? { client_uuid: bill } : { order_no: bill });
   if (!o) return reply({ error: "ยังไม่พบบิลนี้ในระบบกลาง (บิลออฟไลน์ต้องซิงก์ก่อน)" }, 404);
-  if (!branchOk(c, o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+  if (!(await billOk(c, o.id, o.branch_id))) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
   const sb = supabaseAdmin();
   const today = todayBkk();
   const [br, reqs, cust, holidays, lateMode, tiIssued] = await Promise.all([
@@ -130,7 +134,7 @@ export async function POST(req: NextRequest) {
   if (!b || !UUID.test(String(b.client_uuid)) || !b.form || typeof b.form !== "object") return reply({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
   const o = await loadOrder({ client_uuid: String(b.client_uuid) });
   if (!o) return reply({ error: "ไม่พบบิล" }, 404);
-  if (!branchOk(c, o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+  if (!(await billOk(c, o.id, o.branch_id))) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
   const f = b.form;
   const s = (k: string, max = 300) => String(f[k] ?? "").slice(0, max);
   const data = {

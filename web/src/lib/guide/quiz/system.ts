@@ -146,15 +146,15 @@ export const BANK: QuizBank = {
       explain: ["Supabase = ฐานข้อมูลจริง · Demo = ข้อมูลอยู่ใน IndexedDB ของเครื่องนี้", "Supabase = real database · Demo = data in this device's IndexedDB.", "Supabase = 真实数据库 · Demo = 本机 IndexedDB 数据。"],
     },
     {
-      q: ["ใครกดบันทึกข้อมูลบริษัท (หัวใบเสร็จ) ได้", "Who can save the company header info?", "谁可以保存公司抬头信息？"],
+      q: ["จะแก้ที่อยู่บริษัทที่พิมพ์บนใบเสร็จ ต้องไปที่ไหน", "Where do you change the company address printed on receipts?", "要修改小票上的公司地址，应去哪里？"],
       choices: [
-        ["พนักงานทุกคน", "Every staff member", "所有员工"],
-        ["คนที่ล็อกอินด้วย PIN", "Anyone signed in with a PIN", "用 PIN 登录的人"],
-        ["ลูกค้าที่ขอใบกำกับภาษี", "Customers asking for a tax invoice", "索取税务发票的客户"],
-        ["คนที่มีสิทธิ์ \"ตั้งค่าระบบ\" (ระดับ HQ)", "People with the \"System settings\" permission (HQ)", "拥有「系统设置」权限者（总部级）"],
+        ["พิมพ์แก้ในการ์ดข้อมูลบริษัทหน้าตั้งค่าได้เลย", "Type over it in the company card on Settings", "直接在设置页公司卡片中修改"],
+        ["แก้ในบิลแต่ละใบ", "Edit each bill", "逐张修改单据"],
+        ["ให้ลูกค้าแก้ในลิงก์ใบเสร็จ", "Let the customer edit it in the receipt link", "让顾客在小票链接中修改"],
+        ["หน้าแม่แบบใบเสร็จ (ต้องมีสิทธิ์แม่แบบใบเสร็จ)", "The Receipt templates page (needs its permission)", "收据模板页（需相应权限）"],
       ],
       answer: 3,
-      explain: ["ปุ่มบันทึกถูกปิดสำหรับคนที่ไม่มีสิทธิ์ admin.settings และขึ้นข้อความแจ้งใต้ปุ่ม", "Save is disabled without admin.settings, with a note under the button.", "无 admin.settings 权限时保存按钮被禁用，并在下方提示。"],
+      explain: ["การ์ดในหน้าตั้งค่าแสดงค่าจริงจากแม่แบบใบเสร็จกลางแบบดูอย่างเดียว มีปุ่มพาไปแก้ที่แม่แบบ", "The Settings card shows the central template's values read-only, with a button to edit them there.", "设置页卡片只读显示总模板的值，并提供前往修改的按钮。"],
     },
     {
       q: ["ทำไมเลขเอกสารไม่ชนกันแม้หลายเครื่องขายตอนออฟไลน์", "Why don't document numbers collide when several devices sell offline?", "为何多台设备离线销售时单号不冲突？"],
@@ -179,15 +179,15 @@ export const BANK: QuizBank = {
       explain: ["ล้างก่อนซิงก์ = บิลที่ค้างในเครื่องหายไปด้วย จึงต้องซิงก์และเห็นรอส่งเป็น 0 ก่อนเสมอ", "Clearing before syncing deletes bills still on the device, so always sync and see 0 pending first.", "同步前清除会丢失本机未上传单据，务必先同步并确认待上传为 0。"],
     },
     {
-      q: ["ลูกค้าขอใบกำกับภาษีเต็มรูป แล้วพบว่าเลขผู้เสียภาษีของบริษัทบนหัวเอกสารพิมพ์ผิด ควรทำอย่างไร", "A customer's full tax invoice shows the company's tax ID wrongly in the header. What should happen?", "顾客的完整税票抬头上公司税号有误，应如何处理？"],
+      q: ["เลขผู้เสียภาษีของบริษัทบนหัวใบเสร็จผิด ควรทำอย่างไร", "The company's tax ID in the receipt header is wrong. What should happen?", "小票抬头的公司税号有误，应如何处理？"],
       choices: [
-        ["ให้พนักงานแก้ตัวเลขในบิลนั้นเอง", "Have the cashier edit the number on that bill", "让店员在该单据上自行修改"],
+        ["ให้พนักงานแก้ตัวเลขในบิลนั้นเอง", "Have the cashier edit that bill", "让店员在该单据上修改"],
         ["ให้ลูกค้าขีดแก้ด้วยปากกา", "Let the customer correct it with a pen", "让顾客用笔更正"],
-        ["แจ้งผู้มีสิทธิ์ \"ตั้งค่าระบบ\" (ระดับ HQ) แก้ในส่วนข้อมูลบริษัทบนหัวเอกสาร แล้วบันทึก", "Ask someone with \"System settings\" rights (HQ) to fix it in the company header section and save", "请具「系统设置」权限者（总部）在公司抬头资料中修改并保存"],
-        ["แก้ที่รายชื่อสาขาด้านล่างหน้าตั้งค่า", "Fix it in the branch list at the bottom of Settings", "在设置页底部门店列表中修改"],
+        ["แจ้งผู้มีสิทธิ์แม่แบบใบเสร็จให้แก้ในหน้าแม่แบบใบเสร็จ", "Ask someone with the receipt template permission to fix it in Receipt templates", "请具收据模板权限者在收据模板页修改"],
+        ["แก้ที่รายชื่อสาขาท้ายหน้าตั้งค่า", "Fix it in the branch list on Settings", "在设置页门店列表中修改"],
       ],
       answer: 2,
-      explain: ["หัวเอกสารใช้ข้อมูลบริษัทในหน้าตั้งค่า บันทึกได้เฉพาะคนที่มีสิทธิ์ตั้งค่าระบบ และเลขต้องตรงเอกสารจดทะเบียน 13 หลัก", "Document headers use the company info in Settings; only users with system-settings rights can save it, and the 13-digit ID must match registration.", "单据抬头取自设置中的公司资料，仅有系统设置权限者可保存，13 位税号须与登记一致。"],
+      explain: ["หัวใบเสร็จมาจากแม่แบบใบเสร็จ และเลขต้องตรงเอกสารจดทะเบียน 13 หลัก", "The header comes from the receipt template, and the 13-digit ID must match registration.", "抬头来自收据模板，13 位税号须与登记一致。"],
     },
   ],
 
@@ -568,87 +568,6 @@ export const BANK: QuizBank = {
       ],
       answer: 0,
       explain: ["สำนักงานใหญ่ได้ทุกสิทธิ์ยกเว้นดูการเงิน ซึ่งเป็นของเจ้าของ หรือคนที่ติ๊กสิทธิ์นี้ให้รายคน", "HQ gets everything except finance, which belongs to the Owner or anyone granted it individually.", "总部拥有除财务外的所有权限，财务归企业主或单独授权者。"],
-    },
-  ],
-
-  "sys-movement": [
-    {
-      q: ["ผู้จัดการอยากรู้ว่าเมื่อวานพนักงานเปิดกะกี่โมง แต่ตั้ง \"สต๊อก\" ไว้แล้วไม่เห็นรายการเปิดกะ ควรทำอย่างไร", "A manager wants to see when staff opened their shift yesterday, but with \"Stock\" selected no shift events show. What now?", "经理想看昨天员工何时开班，但选了「库存」看不到开班记录，怎么办？"],
-      choices: [
-        ["เปลี่ยนเป็น \"ทั้งหมด\" เพราะเปิด/ปิดกะและการเข้าระบบไม่ใช่เหตุการณ์สต๊อก", "Switch to \"All\" — shift open/close and logins aren't stock events", "切换为「全部」— 开关班和登录不属于库存事件"],
-        ["เปลี่ยนช่วงเป็น \"วันนี้\"", "Change the range to \"Today\"", "把范围改为「今天」"],
-        ["ส่งออก CSV แล้วหาเอง", "Export CSV and look there", "导出 CSV 自己找"],
-        ["ข้อมูลเปิดกะไม่ถูกบันทึก", "Shift opens aren't recorded", "开班不会被记录"],
-      ],
-      answer: 0,
-      explain: ["\"สต๊อก\" = เฉพาะเหตุการณ์ที่ยอดเปลี่ยน (ขาย ยกเลิก คืน เปลี่ยน โอน นับ ปรับ รับเข้า) · \"ทั้งหมด\" รวมเปิด/ปิดกะและการเข้าระบบ", "\"Stock\" = only balance-changing events; \"All\" also includes shift open/close and logins.", "「库存」只含改变结余的事件；「全部」还包括开关班和登录。"],
-    },
-    {
-      q: ["อยากรู้รายละเอียดเพิ่มของรายการหนึ่ง ต้องทำอย่างไร", "How do you see more about one row?", "如何查看某一行的更多详情？"],
-      choices: [
-        ["ส่งออก PDF", "Export PDF", "导出 PDF"],
-        ["เปลี่ยนเป็น 30 วัน", "Switch to 30 days", "切换到 30 天"],
-        ["กดที่แถวนั้นเพื่อกางรายละเอียด", "Click the row to expand it", "点击该行展开详情"],
-        ["รีเฟรชหน้า", "Refresh the page", "刷新页面"],
-      ],
-      answer: 2,
-      explain: ["กดแถวจะกางข้อมูลที่บันทึกไว้ รวมถึงบอกว่าทำตอนออฟไลน์หรือไม่", "Clicking expands the recorded data, including whether it was offline.", "点击会展开记录数据，包括是否离线操作。"],
-    },
-    {
-      q: ["หัวหน้าถามว่า \"เมื่อวานใครยกเลิกบิลบ้าง\" วิธีที่เร็วที่สุดในหน้านี้คือ", "Your boss asks \"who voided bills yesterday?\" The quickest way on this page?", "上级问「昨天谁作废了单据」，此页最快的方法是？"],
-      choices: [
-        ["เลือก \"วันนี้\" แล้วไล่ดูทีละแถว", "Pick \"Today\" and scan row by row", "选「今天」逐行查看"],
-        ["ไปหน้าตั้งค่า", "Go to Settings", "去设置页"],
-        ["ใช้ช่วง 7 วัน แล้วพิมพ์ void ในช่องค้นหา ดูคอลัมน์พนักงานและเวลา", "Use 7 days and type void in search, then read the staff and time columns", "选 7 天并在搜索框输入 void，查看员工和时间列"],
-        ["ถามทุกสาขาทางแชต", "Ask every branch in chat", "在群里逐店询问"],
-      ],
-      answer: 2,
-      explain: ["\"วันนี้\" ไม่รวมเมื่อวาน ช่วง 7 วัน (ค่าเริ่มต้น) ครอบคลุม และค้นด้วยรหัสชนิด void ได้", "\"Today\" excludes yesterday; 7 days (the default) covers it, and search matches the event code void.", "「今天」不含昨天；7 天（默认）可覆盖，且可按事件代码 void 搜索。"],
-    },
-    {
-      q: ["เลือกช่วง \"ทั้งหมด\" แล้วหารายการเก่าของเดือนก่อนไม่เจอ ทั้งที่มั่นใจว่ามี ควรทำอย่างไร", "With range \"All\" you can't find an old entry from last month you're sure exists. What should you do?", "选「全部」后找不到上月某条确定存在的记录，应怎么办？"],
-      choices: [
-        ["รีเฟรชหลายครั้ง", "Refresh several times", "多次刷新"],
-        ["ย่อช่วงเวลา หรือพิมพ์เลขเอกสาร/ชื่อพนักงานค้นหาให้แคบลง เพราะตารางแสดงสูงสุด 500 แถว", "Narrow the range or search by doc number/staff, since the table shows at most 500 rows", "缩小范围或按单号/员工搜索，因为表格最多显示 500 行"],
-        ["ข้อมูลเกิน 30 วันถูกลบแล้ว", "Data older than 30 days is deleted", "超过 30 天的数据已删除"],
-        ["ต้องขอสิทธิ์เพิ่ม", "You need more permissions", "需申请更多权限"],
-      ],
-      answer: 1,
-      explain: ["ตารางแสดงสูงสุด 500 แถวล่าสุด รายการเก่ากว่านั้นต้องกรองให้แคบลงจึงจะขึ้นมา", "The table shows the latest 500 rows; older entries appear once you filter more narrowly.", "表格只显示最新 500 行，需缩小筛选才能看到更早的记录。"],
-    },
-    {
-      q: ["อยากส่งรายการที่กรองไว้ให้ฝ่ายบัญชีเปิดใน Excel ใช้ปุ่มไหน", "To send the filtered rows to accounting for Excel, which button?", "要把筛选结果发给财务用 Excel 打开，用哪个按钮？"],
-      choices: [
-        ["PDF", "PDF", "PDF"],
-        ["CSV", "CSV", "CSV"],
-        ["บันทึกมุมมอง", "Save view", "保存视图"],
-        ["สต๊อก", "Stock", "库存"],
-      ],
-      answer: 1,
-      explain: ["CSV เปิดใน Excel ได้ ส่วน PDF เหมาะแนบรายงาน", "CSV opens in Excel; PDF suits attaching to reports.", "CSV 可用 Excel 打开，PDF 适合附于报告。"],
-    },
-    {
-      type: "order",
-      q: ["ฝ่ายบัญชีขอรายการ \"ปรับสต๊อก\" ของ 30 วันล่าสุดเป็นไฟล์ Excel เรียงขั้นตอนให้ถูก", "Accounting wants the last 30 days of stock adjustments as a spreadsheet. Put the steps in order.", "财务要最近 30 天的库存调整记录表格，请排列步骤。"],
-      items: [
-        ["เลือกขอบเขต \"สต๊อก\"", "Choose the \"Stock\" scope", "选择「库存」范围"],
-        ["เลือกช่วง 30 วัน", "Choose 30 days", "选择 30 天"],
-        ["พิมพ์ adjustment ในช่องค้นหา", "Type adjustment in search", "在搜索框输入 adjustment"],
-        ["กดบางแถวเพื่อตรวจรายละเอียดว่าถูกชุด", "Open a few rows to check they're the right ones", "展开几行确认无误"],
-        ["กดส่งออก CSV", "Click Export CSV", "点导出 CSV"],
-      ],
-      explain: ["CSV ส่งออกเฉพาะรายการที่กรองอยู่ จึงต้องตั้งขอบเขต ช่วง และคำค้นให้ครบก่อนกดส่งออก", "CSV exports only the filtered rows, so set scope, range and search before exporting.", "CSV 只导出当前筛选的记录，导出前先设好范围、期间和关键词。"],
-    },
-    {
-      q: ["ทุกเช้าคุณตั้ง \"สต๊อก · วันนี้ · void\" ซ้ำทุกวัน มีวิธีไหนประหยัดเวลา", "Every morning you set \"Stock · Today · void\" again. How can you save time?", "每天早上都重复设置「库存 · 今天 · void」，如何省时？"],
-      choices: [
-        ["จดไว้ในกระดาษ", "Write it on paper", "记在纸上"],
-        ["เปิดแท็บเบราว์เซอร์ค้างไว้ทั้งคืน", "Leave the browser tab open overnight", "整夜保持浏览器标签打开"],
-        ["ส่งออก PDF ทุกวัน", "Export a PDF daily", "每天导出 PDF"],
-        ["บันทึกเป็นมุมมอง แล้วกดเรียกกลับได้ทันที", "Save it as a view and recall it in one click", "保存为视图，一键调用"],
-      ],
-      answer: 3,
-      explain: ["มุมมองจำคำค้น ช่วง และขอบเขตไว้ให้ เปิดครั้งหน้ากดเดียวก็กลับมาแบบเดิม", "A saved view remembers search, range and scope so it's one click next time.", "视图会记住搜索、范围和类型，下次一键恢复。"],
     },
   ],
 

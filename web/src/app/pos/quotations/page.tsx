@@ -1,5 +1,5 @@
 "use client";
-// ใบเสนอราคา (หน้าร้าน · เก็บในเครื่องนี้) — หน้าตาแบบตารางหลังบ้าน
+// ใบเสนอราคา (หน้าร้าน · เก็บที่ระบบกลาง ทุกเครื่องในสาขาเห็นตรงกัน) — หน้าตาแบบตารางหลังบ้าน
 //   KPI แถวเดียว · ค้นหา เลขที่/ลูกค้า/เบอร์/SKU · ชิปสถานะพร้อมจำนวน · ตาราง Excel (เรียง/กรอง/ซ่อน/คลิกขวา) · นับถอยหลังวันยืนราคา · ดาวน์โหลด Excel
 
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
@@ -13,17 +13,19 @@ import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { useToast } from "@/components/toast-host";
 import { listProducts } from "@/lib/data/repo";
-import { db } from "@/lib/offline/db";
+import { listQuotations, newQuotationId, saveQuotation, setQuotationStatus } from "@/lib/quotations";
+import { ApprovalModal, type ApprovalRequestInput } from "@/components/pos/approval-modal";
 import { useCart } from "@/lib/store/cart";
 import { priceOf } from "@/lib/pricing/price-book";
-import type { Quotation } from "@/lib/types";
+import type { Product, Quotation } from "@/lib/types";
 import { Button, Input, Field, Select, Table, Th, Td, Badge, Modal, Drawer, DetailRow } from "@/components/ui";
 import { PosPage } from "@/components/pos/page-shell";
 import { SheetGrid, KpiStrip, CountChips, type SheetCol } from "@/components/pos/pickups-grid";
 import { copyText, type CtxItem } from "@/components/admin/xgrid";
 import { formatTHB, formatInt, round2 } from "@/lib/money";
-import { can } from "@/lib/permissions";
+import { can, discountApprovalLevel, discountLimit } from "@/lib/permissions";
 
+type Plan = { lines: { product: Product; qty: number; discount: number; pct: number }[]; missing: string[]; dearer: number };
 interface DraftLine { id: string; product_id: string; sku: string; name: string; qty: number; unit_price: number }
 type EffStatus = Quotation["status"] | "expired";
 const OPEN_ST: EffStatus[] = ["draft", "sent", "accepted"];
@@ -40,6 +42,8 @@ export default function QuotationsPage() {
 
   const [products, setProducts] = useCatalogProducts();
   const [list, setList] = useState<Quotation[]>([]);
+  const [stale, setStale] = useState(false);
+  const [ask, setAsk] = useState<{ req: ApprovalRequestInput; q: Quotation; plan: Plan } | null>(null);
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<Quotation | null>(null);
   const [statusF, setStatusF] = useState<EffStatus | "all">("all");
@@ -52,8 +56,8 @@ export default function QuotationsPage() {
 
   async function reload() {
     if (!branchId) return;
-    const rows = await db().quotations.reverse().sortBy("created_at");
-    setList(rows.filter((r) => r.branch_id === branchId));
+    const r = await listQuotations(branchId);
+    setList(r.rows); setStale(r.stale);
   }
   useEffect(() => {
     void (async () => { setProducts(await listProducts()); await reload(); })();
@@ -113,26 +117,28 @@ export default function QuotationsPage() {
     setPickId("");
   }
 
+  const failed = (e: unknown) => toast.push({ tone: "danger", title: L("บันทึกใบเสนอราคาไม่สำเร็จ", "Quotation not saved", "报价单保存失败"), body: e instanceof TypeError ? L("ต้องต่ออินเทอร์เน็ต", "Internet connection required", "需要联网") : e instanceof Error ? e.message : String(e) });
+
   async function save() {
     if (!branchId || !lines.length) return;
     const now = new Date();
     const valid = new Date(now); valid.setDate(now.getDate() + Number(validDays || 7));
     const q: Quotation = {
-      id: nanoid(),
+      id: newQuotationId(),
       quotation_no: `QT-${now.toISOString().slice(2, 10).replace(/-/g, "")}-${nanoid(4).toUpperCase()}`,
       branch_id: branchId, customer_name: customerName || null, customer_phone: customerPhone || null,
       status: "sent", grand_total: total, valid_until: valid.toISOString().slice(0, 10),
-      items: lines.map((l) => ({ sku: l.sku, name: l.name, qty: l.qty, unit_price: l.unit_price, line_total: round2(l.qty * l.unit_price) })),
+      items: lines.map((l) => ({ product_id: l.product_id, sku: l.sku, name: l.name, qty: l.qty, unit_price: l.unit_price, line_total: round2(l.qty * l.unit_price) })),
       created_at: now.toISOString(),
     };
-    await db().quotations.put(q);
+    try { await saveQuotation(q); } catch (e) { failed(e); return; }
     setOpen(false); setLines([]); setCustomerName(""); setCustomerPhone("");
     await reload();
     toast.push({ tone: "ok", title: t.quotation.title, body: q.quotation_no });
   }
 
   async function setStatus(q: Quotation, status: Quotation["status"]) {
-    await db().quotations.update(q.id, { status });
+    try { await setQuotationStatus(q, status); } catch (e) { failed(e); await reload(); return; }
     await reload();
     setDetail((d) => (d && d.id === q.id ? { ...d, status } : d));
   }
@@ -141,11 +147,11 @@ export default function QuotationsPage() {
     const now = new Date();
     const valid = new Date(now); valid.setDate(now.getDate() + 7);
     const copy: Quotation = {
-      ...q, id: nanoid(),
+      ...q, id: newQuotationId(),
       quotation_no: `QT-${now.toISOString().slice(2, 10).replace(/-/g, "")}-${nanoid(4).toUpperCase()}`,
       status: "draft", valid_until: valid.toISOString().slice(0, 10), created_at: now.toISOString(),
     };
-    await db().quotations.put(copy);
+    try { await saveQuotation(copy); } catch (e) { failed(e); return; }
     await reload();
     setDetail(copy);
     toast.push({ tone: "ok", title: L("ทำสำเนา (แก้ราคาใหม่)", "Duplicated (new revision)", "已复制"), body: copy.quotation_no });
@@ -154,11 +160,46 @@ export default function QuotationsPage() {
   async function convert(q: Quotation) {
     // ตะกร้าหน้าขายมีของค้างอยู่ → ถามก่อนล้าง (กันตะกร้าลูกค้าอื่นหาย)
     if (cart.lines.length && !window.confirm(L(`ตะกร้าหน้าขายมีสินค้า ${cart.lines.length} รายการ — ล้างแล้วใส่ตามใบเสนอราคานี้?`, `The sell cart has ${cart.lines.length} item(s) — clear it and load this quotation?`, `销售购物车有 ${cart.lines.length} 项 — 清空并载入此报价？`))) return;
+    // ราคาที่เสนอไว้ต่ำกว่าราคาวันนี้ = ใส่เป็นส่วนลดรายการ (ใบที่หมดอายุแล้วใช้ราคาปัจจุบัน) · เกินสิทธิ์ของผู้ขาย = ให้หัวหน้าใส่ PIN
+    const honor = eff(q) !== "expired";
+    const plan: Plan = { lines: [], missing: [], dearer: 0 };
+    for (const it of q.items) {
+      const p = products.find((x) => (it.product_id ? x.id === it.product_id : x.sku === it.sku)) ?? products.find((x) => x.sku === it.sku);
+      if (!p) { plan.missing.push(it.sku); continue; }
+      const now = priceOf(p);
+      if (it.unit_price > now) plan.dearer++;
+      plan.lines.push({ product: { ...p, price: now }, qty: it.qty, discount: honor && it.unit_price < now ? round2((now - it.unit_price) * it.qty) : 0, pct: honor && now > 0 && it.unit_price < now ? ((now - it.unit_price) / now) * 100 : 0 });
+    }
+    if (!plan.lines.length) { toast.push({ tone: "danger", title: L("ไม่พบสินค้าในใบนี้แล้ว", "None of these products exist any more", "此报价中的商品均已不存在") }); return; }
+    const pct = Math.ceil(Math.max(0, ...plan.lines.map((l) => l.pct)) * 100 - 1e-6) / 100;
+    if (pct > discountLimit(employee) && employee && branchId) {
+      setAsk({ q, plan, req: {
+        kind: "discount", minRole: discountApprovalLevel(pct) ?? "supervisor", branchId, requestedBy: employee.id, amount: round2(plan.lines.reduce((s, l) => s + l.discount, 0)),
+        reason: L(`ขายตามราคาใบเสนอราคา ${q.quotation_no} (ลด ${pct.toFixed(1)}%) เกินสิทธิ์ ${discountLimit(employee)}%`, `Sell at quoted price ${q.quotation_no} (${pct.toFixed(1)}% off) exceeds limit ${discountLimit(employee)}%`, `按报价 ${q.quotation_no} 销售（优惠 ${pct.toFixed(1)}%）超出权限 ${discountLimit(employee)}%`),
+        payload: { percent: pct, quotation_no: q.quotation_no },
+      } });
+      return;
+    }
+    await loadToCart(q, plan);
+  }
+
+  async function loadToCart(q: Quotation, plan: Plan, approver?: { id: string; approvalId?: string }) {
+    try { await setQuotationStatus(q, "converted"); } catch (e) { failed(e); await reload(); return; }
     cart.clear();
-    for (const it of q.items) { const p = products.find((x) => x.sku === it.sku); if (p) cart.addProduct(p, it.qty); }
     cart.setCustomer(q.customer_name ?? "", q.customer_phone ?? "");
-    await db().quotations.update(q.id, { status: "converted" });
-    toast.push({ tone: "ok", title: t.quotation.convert, body: `${L("ที่มา", "Source", "来源")}: ${q.quotation_no}` });
+    for (const l of plan.lines) {
+      cart.addProduct(l.product, l.qty);
+      const line = useCart.getState().lines.filter((x) => x.product_id === l.product.id && !x.is_gift).pop();
+      // ราคาที่ตกลงแล้ว = ไม่ใส่โปรอัตโนมัติซ้อนอีก
+      if (line && l.discount > 0) { cart.setLineDiscount(line.lineId, 0, round2(line.discount_amount + l.discount)); cart.setLineCampaign(line.lineId, null, true); }
+    }
+    if (approver) cart.setDiscountApprover(approver.id, approver.approvalId ?? null);
+    const notes = [
+      plan.missing.length ? L(`ไม่พบสินค้า: ${plan.missing.join(", ")}`, `Not found: ${plan.missing.join(", ")}`, `未找到：${plan.missing.join(", ")}`) : "",
+      eff(q) === "expired" ? L("ใบหมดอายุแล้ว จึงใช้ราคาปัจจุบัน", "Quotation expired — current prices used", "报价已过期，使用当前价格") : "",
+      plan.dearer ? L(`${plan.dearer} รายการราคาวันนี้ถูกกว่าที่เสนอ จึงใช้ราคาวันนี้`, `${plan.dearer} item(s) are cheaper today — today's price used`, `${plan.dearer} 项今日更便宜，使用今日价格`) : "",
+    ].filter(Boolean);
+    toast.push({ tone: notes.length ? "warn" : "ok", title: t.quotation.convert, body: [`${L("ที่มา", "Source", "来源")}: ${q.quotation_no}`, ...notes].join("\n") });
     router.push("/pos/sell");
   }
 
@@ -263,7 +304,8 @@ export default function QuotationsPage() {
             empty={list.length ? L("ไม่มีใบเสนอราคาตามตัวกรอง/คำค้นนี้", "No quotation matches this filter/search", "没有符合筛选/搜索的报价") : `${t.common.empty} — ${L("ออกใบเสนอราคาสำหรับสินค้ามูลค่าสูง แล้วแปลงเป็นบิลขายภายหลัง", "Create a quote and convert it to a sale later", "创建报价后可转为销售")}`}
           />
         </div>
-        <p className="text-[11px] text-muted">{L("ใบเสนอราคาเก็บในเครื่องนี้เท่านั้น (เครื่องอื่นไม่เห็น) · ไม่มีลิงก์แชร์เพราะมีข้อมูลลูกค้า — ใช้ “คัดลอกข้อความแจ้งลูกค้า” จากเมนู ⋯ แทน", "Quotations live on this device only (other tills can't see them) · no share link because they hold customer data — use “Copy message for customer” from the ⋯ menu instead", "报价单仅保存在本机（其他设备看不到）· 含客户资料故不提供分享链接 — 请用 ⋯ 菜单中的「复制客户消息」")}</p>
+        {stale ? <p role="status" className="text-[12px] text-warn">{L("ติดต่อระบบกลางไม่ได้ — กำลังแสดงสำเนาล่าสุดในเครื่องนี้", "Can't reach the server — showing this device's last copy", "无法连接服务器 — 显示本机最近副本")}</p> : null}
+        <p className="text-[11px] text-muted">{L("ทุกเครื่องในสาขาเห็นใบเสนอราคาชุดเดียวกัน · ไม่มีลิงก์แชร์เพราะมีข้อมูลลูกค้า — ใช้ “คัดลอกข้อความแจ้งลูกค้า” จากเมนู ⋯ แทน", "Every till in this branch sees the same quotations · no share link because they hold customer data — use “Copy message for customer” in the ⋯ menu instead", "本店所有设备看到相同的报价单 · 因含客户资料不提供分享链接 — 请用 ⋯ 菜单中的“复制客户消息”")}</p>
       </div>
 
       {/* ===== Detail Drawer ===== */}
@@ -345,6 +387,8 @@ export default function QuotationsPage() {
           </div>
         ) : null}
       </Drawer>
+
+      <ApprovalModal request={ask?.req ?? null} onClose={() => setAsk(null)} onApproved={(a, approvalId) => { if (ask) void loadToCart(ask.q, ask.plan, { id: a.id, approvalId }); }} />
 
       {/* create modal (เดิม) */}
       <Modal open={open} onClose={() => setOpen(false)} title={t.quotation.title} size="lg"

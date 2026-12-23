@@ -9,6 +9,7 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, aclOk } from "@/lib/server/brand-limit";
 
 export const dynamic = "force-dynamic";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
   if (!profile) return reply({ error: "กรุณาเข้าสู่ระบบ" }, 401);
   const authz = await resolveAuthz(profile);
   if (!hasPerm(profile.email, authz, "inventory.view")) return reply({ error: "ไม่มีสิทธิ์ดูสต๊อก" }, 403);
+  const acl = await brandLimit(profile.email, authz, ["inventory.view"]);
   // ?events=<SN> → เหตุการณ์คืน/เปลี่ยนสินค้าของ SN (0156) สำหรับไทม์ไลน์ตามรอย SN
   const evSn = req.nextUrl.searchParams.get("events");
   if (evSn !== null) {
@@ -26,6 +28,10 @@ export async function GET(req: NextRequest) {
     const allowedB = await visibleBranchIds(authz);
     const r = await supabaseAdmin().rpc("pos_serial_return_events", { p_sn: evSn });
     if (r.error) return reply({ events: [] });
+    if (acl !== null) {
+      const p = await supabaseAdmin().from("serials").select("branch_id,products(brand_id)").ilike("serial_no", evSn.trim().replace(/[%_\\]/g, "\\$&")).limit(20);
+      if (!((p.data ?? []) as unknown as { branch_id: string | null; products: { brand_id: string | null } | null }[]).some((x) => aclOk(acl, x.products?.brand_id, x.branch_id))) return reply({ events: [] });
+    }
     const evs = ((r.data ?? []) as { branch_id: string }[]).filter((e) => allowedB === null || allowedB.includes(e.branch_id));
     return reply({ events: evs });
   }
@@ -42,5 +48,10 @@ export async function GET(req: NextRequest) {
   if (allowed) q = allowed.length ? q.or(`branch_id.in.(${allowed.join(",")}),branch_id.is.null`) : q.is("branch_id", null);
   const { data, error } = await q;
   if (error) return reply({ error: "อ่านทะเบียน SN ไม่สำเร็จ" }, 503);
+  if (acl !== null) {
+    const p = await supabaseAdmin().from("products").select("brand_id").eq("id", productId).maybeSingle();
+    const vis = (data ?? []).filter((s) => aclOk(acl, p.data?.brand_id as string | null, s.branch_id as string | null));
+    return reply({ serials: vis, truncated: (data?.length ?? 0) >= 2000 });
+  }
   return reply({ serials: data ?? [], truncated: (data?.length ?? 0) >= 2000 });
 }

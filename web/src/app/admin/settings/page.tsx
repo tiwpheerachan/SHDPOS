@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Settings2, Database, Building2, Receipt, Percent, RefreshCw } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
@@ -10,8 +11,9 @@ import { isLiveMode } from "@/lib/supabase/client";
 import { flush, getSyncState } from "@/lib/offline/sync";
 import { db } from "@/lib/offline/db";
 import type { Branch, Brand } from "@/lib/types";
-import { Card, CardHeader, Button, Input, Field, Badge, Table, Th, Td, KpiTile } from "@/components/ui";
+import { Card, CardHeader, Button, Badge, Table, Th, Td, KpiTile, DetailRow } from "@/components/ui";
 import { can } from "@/lib/permissions";
+import { mergeReceipt, sanitizeReceipt, type ReceiptTemplate } from "@/lib/receipt-template";
 
 export default function AdminSettingsPage() {
   const { t, locale } = useI18n();
@@ -23,12 +25,17 @@ export default function AdminSettingsPage() {
   const [pending, setPending] = useState(0);
   const [failed, setFailed] = useState(0);
 
-  const [company, setCompany] = useState({
-    name: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
-    taxId: "0000000000000",
-    address: "กรุงเทพมหานคร",
-    phone: "02-000-0000",
-  });
+  // ข้อมูลบริษัทจริง = แม่แบบใบเสร็จกลาง (0171) แหล่งเดียวกับที่พิมพ์ · แก้ที่หน้าแม่แบบใบเสร็จ
+  const canReceipt = can(employee, "receipt.manage");
+  const [company, setCompany] = useState<ReceiptTemplate | null>(null), [companyErr, setCompanyErr] = useState("");
+  useEffect(() => {
+    if (!isLiveMode() || !canReceipt) return;
+    void fetch("/api/admin/receipt-templates", { cache: "no-store" }).then(async (r) => {
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      setCompany(mergeReceipt(null, sanitizeReceipt(j.templates?.default?.config ?? {})));
+    }).catch((e) => setCompanyErr(e instanceof Error ? e.message : String(e)));
+  }, [canReceipt]);
 
   useEffect(() => {
     void (async () => {
@@ -75,49 +82,30 @@ export default function AdminSettingsPage() {
       </Card>
 
       <Card data-guide="sys-settings-company">
-        <CardHeader title={L("ข้อมูลบริษัท (หัวใบเสร็จ / ใบกำกับภาษี)", "Company info (receipt / tax invoice header)", "公司信息（收据/发票抬头）")} subtitle={L("แก้ที่นี่แล้วจะใช้กับสลิปทุกสาขา", "Edit here to apply to receipts at all branches", "在此修改后将应用于所有门店的小票")} />
-        <div className="p-5 grid sm:grid-cols-2 gap-3">
-          <Field label={L("ชื่อบริษัท", "Company name", "公司名称")}>
-            <Input value={company.name} onChange={(e) => setCompany({ ...company, name: e.target.value })} />
-          </Field>
-          <Field label={L("เลขประจำตัวผู้เสียภาษี", "Tax ID", "纳税人识别号")}>
-            <Input value={company.taxId} onChange={(e) => setCompany({ ...company, taxId: e.target.value })} className="font-mono" />
-          </Field>
-          <Field label={L("ที่อยู่", "Address", "地址")}>
-            <Input value={company.address} onChange={(e) => setCompany({ ...company, address: e.target.value })} />
-          </Field>
-          <Field label={L("โทรศัพท์", "Phone", "电话")}>
-            <Input value={company.phone} onChange={(e) => setCompany({ ...company, phone: e.target.value })} />
-          </Field>
-          <div className="sm:col-span-2">
-            <Button
-              variant="primary"
-              disabled={!can(employee, "admin.settings")}
-              onClick={() => toast.push({ tone: "ok", title: t.common.save, body: "settings.company.profile" })}
-            >
-              {t.common.save}
-            </Button>
-            {!can(employee, "admin.settings") ? (
-              <p className="text-[11px] text-muted mt-2">{L("ต้องเป็นระดับ HQ จึงจะแก้ค่าระบบได้", "Only HQ level can edit system settings", "仅总部级别可修改系统设置")}</p>
-            ) : null}
-          </div>
+        <CardHeader title={L("ข้อมูลบริษัท (หัวใบเสร็จ / ใบกำกับภาษี)", "Company info (receipt / tax invoice header)", "公司信息（收据/发票抬头）")} subtitle={L("ค่าที่พิมพ์จริงจากแม่แบบใบเสร็จกลาง · แต่ละแบรนด์ตั้งต่างได้", "The values actually printed, from the central receipt template · brands can override", "来自总收据模板的实际打印内容 · 各品牌可单独设置")}
+          right={canReceipt ? <Link href="/admin/receipts" className="btn-soft !h-9 text-xs inline-flex items-center gap-1.5"><Receipt size={14} /> {L("แก้ที่แม่แบบใบเสร็จ", "Edit in Receipt templates", "在收据模板中修改")}</Link> : null} />
+        <div className="px-5 pb-4">
+          {company ? <>
+            <DetailRow label={L("ชื่อบริษัท", "Company name", "公司名称")}>{company.company_name || "—"}</DetailRow>
+            <DetailRow label={L("เลขประจำตัวผู้เสียภาษี", "Tax ID", "纳税人识别号")}><span className="font-mono">{company.tax_id || "—"}</span></DetailRow>
+            <DetailRow label={L("ที่อยู่", "Address", "地址")}>{company.company_address || "—"}</DetailRow>
+            <DetailRow label={L("โทรศัพท์", "Phone", "电话")}>{company.company_phone || "—"}</DetailRow>
+          </> : <p className="text-sm text-muted">{companyErr || (!isLiveMode() ? L("โหมดสาธิตไม่มีแม่แบบใบเสร็จ", "No receipt templates in demo mode", "演示模式没有收据模板") : !canReceipt ? L("ต้องมีสิทธิ์ “แม่แบบใบเสร็จ” จึงจะดูและแก้ได้", "You need the “Receipt templates” permission to view and edit", "需要「收据模板」权限才能查看和修改") : L("กำลังโหลด…", "Loading…", "加载中…"))}</p>}
         </div>
       </Card>
 
       <Card data-guide="sys-settings-tax">
-        <CardHeader title={L("ภาษี / e-Tax Invoice", "Tax / e-Tax Invoice", "税务 / e-Tax Invoice")} subtitle={L("VAT 7% แบบราคารวมภาษี (inclusive)", "VAT 7%, tax-inclusive pricing (inclusive)", "增值税 7%，含税价（inclusive）")} />
+        <CardHeader title={L("ภาษี / ใบกำกับภาษี", "Tax / tax invoices", "税务 / 发票")} subtitle={L("VAT 7% แบบราคารวมภาษี (inclusive)", "VAT 7%, tax-inclusive pricing (inclusive)", "增值税 7%，含税价（inclusive）")} />
         <div className="p-5 space-y-3 text-sm">
           <div className="flex items-center gap-2">
             <Receipt size={15} className="text-muted" />
-            {L("ใบกำกับภาษีอย่างย่อออกอัตโนมัติทุกบิล · ใบกำกับเต็มรูปออกเมื่อลูกค้าให้เลขผู้เสียภาษี", "Abbreviated tax invoice issued automatically for every bill · full tax invoice issued when the customer provides a tax ID", "每单自动开具简式发票 · 客户提供纳税人识别号时开具增值税专用发票")}
+            {L("ใบกำกับภาษีอย่างย่อออกอัตโนมัติทุกบิล · ใบเต็มรูป: หน้าร้านส่งคำขอ แล้วฝ่ายบัญชีออกให้", "Abbreviated tax invoice on every bill · full invoice: the store sends a request and accounting issues it", "每单自动开具简式发票 · 完整发票：门店提交申请，由财务开具")}
           </div>
           <div className="flex items-center gap-2">
             <Percent size={15} className="text-muted" />
             {L("เลขที่เอกสารรันแยกรายสาขา/รายเครื่อง เพื่อไม่ชนกันตอนออฟไลน์", "Document numbers run separately per branch/device to avoid collisions when offline", "单据编号按门店/设备分别生成，以避免离线时冲突")}
           </div>
-          <p className="text-xs text-muted">
-            {L("การเชื่อม e-Tax Invoice by Email / ผู้ให้บริการ (INET, Frank, Ksher) อยู่ในเอกสาร docs/07-etax-invoice.md", "e-Tax Invoice by Email / provider (INET, Frank, Ksher) integration is documented in docs/07-etax-invoice.md", "e-Tax Invoice by Email / 服务商（INET、Frank、Ksher）的接入见文档 docs/07-etax-invoice.md")}
-          </p>
+          <Link href="/admin/tax-requests" className="text-xs text-brand hover:underline">{L("ดูคำขอใบกำกับภาษีทั้งหมด", "See all tax invoice requests", "查看所有税票申请")}</Link>
         </div>
       </Card>
 

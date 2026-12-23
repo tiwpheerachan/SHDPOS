@@ -5,6 +5,7 @@
 //   • listPendingLines    — คิวหลังบ้าน "สินค้ารอผูก SKU" (แตกจากรายการขายก่อนทีละบรรทัด)
 // =====================================================================
 import { PosError } from "./pos-context";
+import { approvalEvidence } from "./approval-evidence";
 import { hasPerm } from "@/lib/sso/guard";
 import { ROLE_MATRIX } from "@/lib/permissions";
 import { UUID } from "./sale-validation";
@@ -21,8 +22,12 @@ export async function pendingPermission(sb: any, ctx: Ctx, branchId: string, pen
   const override = ctx.authz?.permission_overrides?.["sale.pending_item"];
   const effect = override ?? ROLE_MATRIX[ctx.authz?.role as EmployeeRole]?.["sale.pending_item"]?.effect;
   if (effect !== "approval") throw new PosError("ไม่มีสิทธิ์ขายสินค้าที่ยังไม่มี SKU ในระบบ — ให้หัวหน้าเปิดสิทธิ์ “ขายสินค้าที่ยังไม่มี SKU ในระบบ”", 403);
-  const ids = [...new Set(pendingItems.map((i) => i?.pending_sku?.approved_by))];
-  if (ids.some((id) => typeof id !== "string" || !UUID.test(id) || id === ctx.actorId)) throw new PosError("สินค้าที่ยังไม่มี SKU ต้องให้หัวหน้าอนุมัติก่อน (ใส่ PIN หัวหน้า)", 403);
+  // ผู้อนุมัติมาจากหลักฐาน PIN ที่เซิร์ฟเวอร์ตรวจแล้ว (approvals 0177) — ชื่อที่เบราว์เซอร์ส่งมาไม่นับ
+  for (const i of pendingItems) {
+    const a = await approvalEvidence(sb, i?.pending_sku?.approval_id, { kind: "pending_item", actor: ctx.actorId, branch: branchId });
+    i.pending_sku.approved_by = a.approved_by;
+  }
+  const ids = [...new Set(pendingItems.map((i) => i.pending_sku.approved_by as string))];
   const [emps, links] = await Promise.all([
     sb.from("employees").select("id,role,status,home_branch_id,app_access").in("id", ids),
     sb.from("employee_branches").select("employee_id").eq("branch_id", branchId).in("employee_id", ids),

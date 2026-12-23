@@ -7,6 +7,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { requireSameOrigin, PosError } from "@/lib/server/pos-context";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, aclBrands } from "@/lib/server/brand-limit";
+import { visibleBranchIds } from "@/lib/sso/scope";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +24,22 @@ async function ctx(req: NextRequest) {
   if (!profile) throw new PosError("กรุณาเข้าสู่ระบบ", 401);
   const authz = await resolveAuthz(profile);
   if (!hasPerm(profile.email, authz, "loyalty.manage")) throw new PosError("ไม่มีสิทธิ์ตั้งค่าแต้มสะสม", 403);
-  return { actor: authz.employee_id ?? null };
+  // คนที่จำกัดแบรนด์: เห็น/แก้เฉพาะแบรนด์ของตัวเอง · ค่าเริ่มต้นทั้งบริษัทอ่านได้อย่างเดียว · null = ทุกแบรนด์
+  const brands = aclBrands(await brandLimit(profile.email, authz, ["loyalty.manage"]));
+  return { actor: authz.employee_id ?? null, brands, branches: brands === null ? null : await visibleBranchIds(authz) };
+}
+type Brands = string[] | null;
+/** แบรนด์ที่ขออ่าน: จำกัดแบรนด์ + ไม่ระบุ → ใช้แบรนด์เดียวที่มี หรือให้เลือกก่อน */
+function readBrand(brands: Brands, raw: string | null): string | null {
+  const b = raw && UUID.test(raw) ? raw : null;
+  if (brands === null) return b;
+  if (b) { if (!brands.includes(b)) throw new PosError("ไม่มีสิทธิ์แบรนด์นี้", 403); return b; }
+  if (brands.length === 1) return brands[0];
+  throw new PosError("เลือกแบรนด์ก่อนดูตัวเลข", 400);
+}
+function canWrite(brands: Brands, brand: string | null) {
+  if (brands === null || (brand && brands.includes(brand))) return;
+  throw new PosError(brand ? "ไม่มีสิทธิ์แบรนด์นี้" : "ค่าเริ่มต้นใช้ทุกแบรนด์ — แก้ได้เฉพาะผู้ที่ดูแลทุกแบรนด์", 403);
 }
 const fail = (e: unknown) => e instanceof PosError ? reply({ error: e.message }, e.status) : reply({ error: e instanceof Error ? e.message : "ผิดพลาด" }, 500);
 
@@ -40,13 +57,13 @@ const uuids = (v: unknown, label: string): string[] => {
 
 export async function GET(req: NextRequest) {
   try {
-    await ctx(req);
+    const { brands: mine } = await ctx(req);
     const sb = supabaseAdmin();
     // ?expiring=30&brand=<uuid> → ลูกค้าที่แต้มจะหมดอายุ (ให้ทีมการตลาดชวนใช้)
     const stats = req.nextUrl.searchParams.get("stats");
     if (stats !== null) {
-      const brand = req.nextUrl.searchParams.get("brand");
-      const r = await sb.rpc("pos_loyalty_stats", { p_brand: brand && UUID.test(brand) ? brand : null, p_days: Math.min(Math.max(Number(stats) || 30, 1), 365) });
+      const brand = readBrand(mine, req.nextUrl.searchParams.get("brand"));
+      const r = await sb.rpc("pos_loyalty_stats", { p_brand: brand, p_days: Math.min(Math.max(Number(stats) || 30, 1), 365) });
       if (r.error) throw new PosError("อ่านสถิติไม่สำเร็จ — ตรวจ migration 0066", 503);
       return reply({ stats: r.data });
     }
@@ -55,9 +72,9 @@ export async function GET(req: NextRequest) {
     if (bk !== null) {
       if (!["earn", "redeem", "expire"].includes(bk)) throw new PosError("ประเภทไม่ถูกต้อง", 400);
       const days = Math.min(Math.max(Number(req.nextUrl.searchParams.get("days")) || 30, 1), 365);
-      const brand = req.nextUrl.searchParams.get("brand");
+      const brand = readBrand(mine, req.nextUrl.searchParams.get("brand"));
       let q = sb.from("loyalty_ledger").select("id,order_id,branch_id,brand_id,points_delta,created_at,note").eq("kind", bk).gte("created_at", new Date(Date.now() - days * 86400_000).toISOString()).order("created_at", { ascending: false }).limit(5000);
-      if (brand && UUID.test(brand)) q = q.eq("brand_id", brand);
+      if (brand) q = q.eq("brand_id", brand);
       const rows = (await q).data ?? [];
       const oids = [...new Set(rows.map((r) => r.order_id).filter(Boolean))].slice(0, 1000) as string[];
       const [br, bd, ords] = await Promise.all([
@@ -76,8 +93,8 @@ export async function GET(req: NextRequest) {
     const ex = req.nextUrl.searchParams.get("expiring");
     if (ex !== null) {
       const days = Math.min(Math.max(Number(ex) || 30, 1), 365);
-      const brand = req.nextUrl.searchParams.get("brand");
-      const r = await sb.rpc("pos_points_expiring_report", { p_days: days, p_brand: brand && /^[0-9a-f-]{36}$/i.test(brand) ? brand : null, p_limit: 2000 });
+      const brand = readBrand(mine, req.nextUrl.searchParams.get("brand"));
+      const r = await sb.rpc("pos_points_expiring_report", { p_days: days, p_brand: brand, p_limit: 2000 });
       if (r.error) throw new PosError("อ่านรายงานแต้มใกล้หมดอายุไม่สำเร็จ — ตรวจ migration 0065", 503);
       const last = await sb.from("audit_logs").select("amount,after_data,created_at").eq("action", "points_expire_run").order("created_at", { ascending: false }).limit(1).maybeSingle();
       return reply({ days, rows: r.data ?? [], last_run: last.data ?? null });
@@ -91,22 +108,33 @@ export async function GET(req: NextRequest) {
       sb.from("loyalty_tiers").select("*").order("min_spend"),
     ]);
     if (prog.error || rules.error) throw new PosError("อ่านการตั้งค่าแต้มไม่สำเร็จ — ตรวจ migration 0061", 503);
+    const ok = (b: unknown) => mine === null || b === null || mine.includes(String(b));
+    for (const x of [prog, rules, tiers]) if (x.data) x.data = x.data.filter((r) => ok(r.brand_id));
+    if (brands.data) brands.data = brands.data.filter((b) => ok(b.id));
     const pids = [...new Set((rules.data ?? []).flatMap((r) => r.product_ids ?? []))];
     const prods = pids.length ? await sb.from("products").select("id,sku,name_th").in("id", pids) : { data: [] };
-    return reply({ programs: prog.data ?? [], rules: rules.data ?? [], brands: brands.data ?? [], branches: branches.data ?? [], categories: cats.data ?? [], products: prods.data ?? [], tiers: tiers.data ?? [] });
+    return reply({ programs: prog.data ?? [], rules: rules.data ?? [], brands: brands.data ?? [], company_editable: mine === null, branches: branches.data ?? [], categories: cats.data ?? [], products: prods.data ?? [], tiers: tiers.data ?? [] });
   } catch (e) { return fail(e); }
 }
 
 export async function POST(req: NextRequest) {
   try {
     requireSameOrigin(req);
-    const { actor } = await ctx(req);
+    const { actor, brands: mine, branches: myBranches } = await ctx(req);
     const b = await req.json();
     const sb = supabaseAdmin();
+    // กฎเดิมต้องเป็นของแบรนด์ที่แก้ได้
+    const ownRule = async (id: string) => {
+      if (mine === null) return;
+      const cur = await sb.from("loyalty_rules").select("brand_id").eq("id", id).maybeSingle();
+      if (cur.error || !cur.data) throw new PosError("ไม่พบกฎ", 404);
+      canWrite(mine, (cur.data.brand_id as string | null) ?? null);
+    };
     switch (b.action) {
       case "save_program": {
         const brand = b.brand_id == null || b.brand_id === "" ? null : String(b.brand_id);
         if (brand && !UUID.test(brand)) throw new PosError("แบรนด์ไม่ถูกต้อง");
+        canWrite(mine, brand);
         const row = {
           brand_id: brand, active: b.active !== false,
           spend_per_unit: num(b.spend_per_unit, "ยอดต่อหน่วย", 0.01, 1e7),
@@ -127,6 +155,7 @@ export async function POST(req: NextRequest) {
       case "delete_program": {
         // ลบโปรแกรมรายแบรนด์ = กลับไปใช้ค่าเริ่มต้น (ค่าเริ่มต้นลบไม่ได้)
         if (!UUID.test(String(b.brand_id))) throw new PosError("ลบค่าเริ่มต้นไม่ได้ — ปิดใช้งานแทน");
+        canWrite(mine, String(b.brand_id));
         const r = await sb.from("loyalty_programs").delete().eq("brand_id", b.brand_id);
         if (r.error) throw new PosError("ลบไม่สำเร็จ", 400);
         return reply({ ok: true });
@@ -139,6 +168,8 @@ export async function POST(req: NextRequest) {
         if (!name || name.length > 200) throw new PosError("กรุณาตั้งชื่อกฎ");
         const brand = r.brand_id ? String(r.brand_id) : null;
         if (brand && !UUID.test(brand)) throw new PosError("แบรนด์ไม่ถูกต้อง");
+        canWrite(mine, brand);
+        if (r.id) await ownRule(String(r.id));
         const days: number[] = Array.isArray(r.days_of_week) ? [...new Set((r.days_of_week as unknown[]).map(Number))] : [];
         if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new PosError("วันในสัปดาห์ไม่ถูกต้อง");
         const time = (v: unknown) => (v ? (/^\d{2}:\d{2}$/.test(String(v)) ? String(v) : (() => { throw new PosError("เวลาไม่ถูกต้อง (HH:MM)"); })()) : null);
@@ -171,6 +202,7 @@ export async function POST(req: NextRequest) {
       }
       case "archive_rule": {
         if (!UUID.test(String(b.id))) throw new PosError("รหัสกฎไม่ถูกต้อง");
+        await ownRule(String(b.id));
         const r = await sb.from("loyalty_rules").update({ archived_at: new Date().toISOString(), active: false, updated_by: actor }).eq("id", b.id);
         if (r.error) throw new PosError("ลบกฎไม่สำเร็จ", 400);
         return reply({ ok: true });
@@ -179,6 +211,7 @@ export async function POST(req: NextRequest) {
         // บันทึกชุดระดับของแบรนด์ทั้งชุด (แทนที่ของเดิม) — brand_id null = ค่าเริ่มต้นทุกแบรนด์
         const brand = b.brand_id ? String(b.brand_id) : null;
         if (brand && !UUID.test(brand)) throw new PosError("แบรนด์ไม่ถูกต้อง");
+        canWrite(mine, brand);
         const list = Array.isArray(b.tiers) ? b.tiers.slice(0, 10) : [];
         const codes = new Set<string>();
         const rows = list.map((t: Record<string, unknown>, i: number) => {
@@ -200,6 +233,7 @@ export async function POST(req: NextRequest) {
       }
       case "simulate": {
         if (!UUID.test(String(b.branch_id))) throw new PosError("กรุณาเลือกสาขา");
+        if (mine !== null && myBranches && !myBranches.includes(String(b.branch_id))) throw new PosError("ไม่มีสิทธิ์สาขานี้", 403);
         const items = Array.isArray(b.items) ? b.items.filter((i: { product_id?: string }) => UUID.test(String(i?.product_id))).slice(0, 100) : [];
         const r = await sb.rpc("pos_loyalty_calc", {
           p_branch: b.branch_id, p_channel: CHANNELS.includes(b.channel) ? b.channel : "offline", p_customer: null,

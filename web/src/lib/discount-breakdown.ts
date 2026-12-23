@@ -10,7 +10,8 @@ export type BreakdownItem = { sku: string; name?: string | null; qty: number; un
 export type BreakdownOrder = {
   grand_total: number; discount_total?: number | null;
   promo_snapshot?: { coupon?: { code?: string | null; discount?: number | null; campaign_id?: string | null } | null; redeem_points?: number | null; redeem_value?: number | null;
-    line_campaigns?: { campaign_id?: string | null; code?: string | null; name?: string | null; sku?: string | null; discount?: number | null }[] | null } | null;
+    line_campaigns?: { campaign_id?: string | null; code?: string | null; name?: string | null; sku?: string | null; discount?: number | null }[] | null;
+    gifts_declined?: { sku?: string | null; name?: string | null; qty?: number | null; reason?: string | null; campaign_id?: string | null }[] | null } | null;
   items: BreakdownItem[];
 };
 export type DiscountBreakdown = {
@@ -23,6 +24,8 @@ export type DiscountBreakdown = {
   coupon: { code: string; amount: number; campaign: string | null } | null;
   points: { points: number; value: number } | null;
   gifts: { sku: string; qty: number; campaign: string | null }[];
+  /** ของแถมที่ลูกค้าไม่ได้รับ (0176): out = ของไม่พอ · declined = ลูกค้าไม่รับ */
+  giftsDeclined: { sku: string; qty: number; reason: "out" | "declined"; campaign: string | null }[];
   total: number;
   /** ที่ส่ง JST จริง: lineDiscount = ส่วนลดรายการ + โปรรายสินค้า · billDiscount = ท้ายบิล + คูปอง + แต้ม */
   jst: { lineDiscount: number; billDiscount: number; freebieLines: number };
@@ -54,9 +57,10 @@ export function discountBreakdown(o: BreakdownOrder, campaignName: (id: string |
   // ส่วนลดท้ายบิลที่พนักงานใส่ = ส่วนที่เหลือหลังหักส่วนลดรายการ/คูปอง/แต้ม จากยอดก่อนลด
   const billManual = Math.max(0, r2(gross - lineTotal - lineCampaignTotal - (coupon?.amount ?? 0) - ptsValue - Number(o.grand_total)));
   const gifts = o.items.filter((i) => i.is_gift).map((i) => ({ sku: i.sku, qty: Number(i.qty), campaign: campaignName(i.gift_campaign_id) ?? (i.gift_source === "campaign" ? "แคมเปญ" : null) }));
+  const giftsDeclined = (o.promo_snapshot?.gifts_declined ?? []).filter((g) => Number(g.qty ?? 1) > 0).map((g) => ({ sku: String(g.sku ?? g.name ?? ""), qty: Number(g.qty ?? 1), reason: g.reason === "out" ? "out" as const : "declined" as const, campaign: campaignName(g.campaign_id) }));
   const billAll = r2(billManual + (coupon?.amount ?? 0) + ptsValue);
   return {
-    gross, lines, lineTotal, lineCampaigns, lineCampaignTotal, billManual, coupon, points, gifts,
+    gross, lines, lineTotal, lineCampaigns, lineCampaignTotal, billManual, coupon, points, gifts, giftsDeclined,
     total: r2(lineTotal + lineCampaignTotal + billAll),
     jst: { lineDiscount: r2(lineTotal + lineCampaignTotal), billDiscount: billAll, freebieLines: gifts.length },
   };

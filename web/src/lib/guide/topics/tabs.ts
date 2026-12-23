@@ -336,8 +336,8 @@ export const TABS: GuideTopic[] = [
     id: "tabs-stock",
     group: "stock",
     title: ["แท็บในเมนูสต๊อก", "Stock menu tabs", "库存菜单标签"],
-    summary: ["สต๊อก (ภาพรวม · รายสาขา · สินค้า & SN · สมุดเข้า-ออก · คำแนะนำ) + ความเคลื่อนไหว + ตามรอย SN", "Stock (overview · branches · products & serials · ledger · advice) + movement + serial tracking", "库存（概览·门店·商品与SN·流水·建议）+ 变动 + 序列追踪"],
-    pages: ["/admin/inventory", "/admin/movement", "/admin/serials"],
+    summary: ["สต๊อก (ภาพรวม · รายสาขา · สินค้า & SN · สมุดเข้า-ออก · คำแนะนำ) + ตามรอย SN", "Stock (overview · branches · products & serials · ledger · advice) + serial tracking", "库存（概览·门店·商品与SN·流水·建议）+ 序列追踪"],
+    pages: ["/admin/inventory", "/admin/serials"],
     start: "/admin/inventory",
     minutes: 6,
     perm: "inventory.view",
@@ -390,12 +390,6 @@ export const TABS: GuideTopic[] = [
         tip: ["ใช้เครื่องสแกนบาร์โค้ดยิงใส่ช่องนี้ได้เลย ไม่ต้องพิมพ์", "You can fire a barcode scanner straight into this box.", "可直接用扫码枪扫入此框。"],
         expect: { example: "7M2A810X0042" },
         demo: "tab-stock-serials",
-      },
-      {
-        path: "/admin/movement", target: "sys-move-scope",
-        title: ["หน้าข้าง ๆ: ความเคลื่อนไหวสต๊อก", "Sibling: Stock movement", "相邻：库存变动"],
-        body: ["ไทม์ไลน์เหตุการณ์: สต๊อก (ขาย ยกเลิก คืน โอน นับ ปรับ รับเข้า) หรือ ทั้งหมด (รวมเปิด/ปิดกะ เข้าระบบ) ค้นหาและส่งออกได้", "Event timeline: Stock (sale, void, refund, transfer, count, adjust, receipt) or All (also shifts and logins); search and export.", "事件时间线：库存（销售、作废、退款、调拨、盘点、调整、收货）或全部（含开关班、登录）；可搜索导出。"],
-        demo: "tab-stock-movement",
       },
       {
         path: "/admin/serials", target: "stock-serial-input",

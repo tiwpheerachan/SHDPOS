@@ -45,7 +45,6 @@ const SOURCES: Src[] = [
     await p.goto(`${BASE}/admin/commission?brand=${b.brand_id}`, { waitUntil: "domcontentloaded" });
     await p.locator('[data-guide="commission-lines-btn"]').first().click({ timeout: 120_000 }); await sleep(5000);
   }, open: (p) => p.locator('[data-guide="commission-lines"] [data-guide="open-in-sheet"]').first(), dl: (p) => sibDl(p.locator('[data-guide="commission-lines"] [data-guide="open-in-sheet"]').first()) },
-  { id: "stock_movement", name: "ความเคลื่อนไหวสต๊อก (CSV)", url: "/admin/movement", prep: async (p) => { await p.locator('[data-guide="sys-move-scope"] button').last().click(); await p.locator('[data-guide="sys-move-range"] button').last().click(); await sleep(1500); }, open: (p) => p.locator('[data-guide="open-in-sheet"]').first(), dl: (p) => sibDl(p.locator('[data-guide="open-in-sheet"]').first()) },
   { id: "catalog", name: "แคตตาล็อกสินค้า", url: "/admin/products?tab=products", open: (p) => p.locator('[data-guide="open-in-sheet"]').first(), dl: (p) => sibDl(p.locator('[data-guide="open-in-sheet"]').first()) },
 ];
 

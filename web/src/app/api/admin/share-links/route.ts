@@ -47,7 +47,7 @@ async function log(kind: Kind, id: string, actor: string, action: string, detail
 // ภาพรวม "ลิงก์ที่แชร์ทั้งหมด": ของฉัน (ที่ฉันสร้าง/รายการของฉัน) · ผู้มีสิทธิ์ audit.view เห็นของทุกคน
 const ROUTE: Record<string, string> = { dashboard: "/admin", finance: "/admin/finance", insights_classic: "/admin/insights/classic", inventory: "/admin/inventory", customers: "/admin/customers", transfers: "/admin/transfers", activity: "/admin/activity", movement: "/admin/movement", payments: "/admin/payments", loyalty: "/admin/loyalty", compare: "/admin/compare" };
 const PAGE_NAME: Record<string, string> = { sales_sheet: "ยอดขาย (ตาราง)", dashboard: "แดชบอร์ด", finance: "การเงิน", insights_classic: "AI เครื่องมือเดิม", inventory: "สต๊อก", customers: "ลูกค้า", transfers: "โอนย้าย", activity: "บันทึกการแก้ไข", movement: "ความเคลื่อนไหวสต๊อก", payments: "รับชำระ/EDC", loyalty: "แต้มสะสม", compare: "เปรียบเทียบ" };
-const PUBLIC: Record<string, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/", price_sheet: "/share/price-sheet/", count_run: "/share/count/" };
+const PUBLIC: Record<string, string> = { sheet_view: "/share/sheet/", ai_dashboard: "/share/dashboard/", page_view: "/share/page/", price_sheet: "/share/price-sheet/", count_run: "/share/count/", transfer: "/share/transfer/" };
 async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
   const sb = supabaseAdmin();
   const all = hasPerm(c.email, c.authz, "audit.view");
@@ -77,6 +77,11 @@ async function overview(c: NonNullable<Awaited<ReturnType<typeof ctx>>>) {
       const owner = links.find((l) => l.target_id === r.id)?.created_by as string;
       item.set(r.id as string, { name: `${B.get(r.branch_id as string) ?? ""} · ${PN.get(r.plan_id as string) ?? ""} · ${r.run_date}`, owner, href: `/admin/work?view=counts&run=${r.id}`, page: "ผลรอบนับสต๊อก" });
     }
+  }
+  // ใบโอน (0177): ลิงก์สร้างจาก /api/pos/transfer-share
+  const trIds = [...new Set(links.filter((l) => l.target_kind === "transfer").map((l) => l.target_id as string))];
+  if (trIds.length) for (const t of (await sb.from("pos_ow_transfers").select("pos_transfer_id,transfer_no").in("pos_transfer_id", trIds)).data ?? []) {
+    item.set(t.pos_transfer_id as string, { name: t.transfer_no as string, owner: links.find((l) => l.target_id === t.pos_transfer_id)?.created_by as string, href: `/admin/transfers?doc=${encodeURIComponent(t.transfer_no as string)}`, page: "ใบโอนย้าย" });
   }
   const mineIds = [...item].filter(([, x]) => x.owner === c.me).map(([id]) => id);
   const evq = sb.from("share_events").select("id,target_kind,target_id,action,detail,actor_id,at").order("at", { ascending: false }).limit(150);
@@ -139,7 +144,7 @@ export async function POST(req: NextRequest) {
     if (!UUID.test(linkId)) return null;
     const l = (await sb.from("share_links").select("id,target_kind,target_id,label,expires_at,disabled_at").eq("id", linkId).maybeSingle()).data;
     if (!l) return null;
-    if (l.target_kind === "count_run") return (await sb.from("share_links").select("created_by").eq("id", l.id).single()).data?.created_by === c.me ? l : null;
+    if (l.target_kind === "count_run" || l.target_kind === "transfer") return (await sb.from("share_links").select("created_by").eq("id", l.id).single()).data?.created_by === c.me ? l : null;
     const t = await target(l.target_kind as Kind, l.target_id);
     return t && t.owner_id === c.me ? l : null;
   };

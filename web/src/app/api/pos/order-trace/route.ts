@@ -6,6 +6,8 @@ import { resolveAuthz } from "@/lib/sso/grants";
 import { hasPerm } from "@/lib/sso/guard";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { buildOrderTrace, loadOrder } from "@/lib/server/order-trace";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, orderOk } from "@/lib/server/brand-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +27,7 @@ export async function GET(req: NextRequest) {
     const o = await loadOrder(cu && UUID.test(cu) ? { client_uuid: cu } : { order_no: no });
     if (!o) return reply({ error: "ยังไม่พบบิลนี้ในระบบกลาง (อาจยังไม่ซิงก์)" }, 404);
     if (allowed !== null && !allowed.includes(o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+    if (!(await orderOk(supabaseAdmin(), await brandLimit(profile.email, authz, ["sales.trace"]), o))) return reply({ error: "บิลนี้ไม่มีสินค้าแบรนด์ที่คุณดูแล" }, 403);
     const t = await buildOrderTrace(o, showCost);
     return reply({ order: { order_no: o.order_no, client_uuid: o.client_uuid, status: o.status, grand_total: Number(o.grand_total), created_at: o.created_at, branch: t.raw.branch?.code ?? "" }, stages: t.stages, timeline: t.timeline, show_cost: showCost });
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "ผิดพลาด" }, 503); }

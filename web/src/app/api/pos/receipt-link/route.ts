@@ -4,6 +4,8 @@ import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
 import { visibleBranchIds } from "@/lib/sso/scope";
 import { loadOrder } from "@/lib/server/order-trace";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { brandLimit, orderOk } from "@/lib/server/brand-limit";
 import { docUrl } from "@/lib/server/order-docs";
 
 export const runtime = "nodejs";
@@ -23,6 +25,7 @@ export async function GET(req: NextRequest) {
     if (!o) return reply({ url: null }); // ยังไม่ถึงระบบกลาง — สลิปไม่พิมพ์ QR
     const allowed = await visibleBranchIds(authz);
     if (allowed !== null && !allowed.includes(o.branch_id)) return reply({ error: "ไม่มีสิทธิ์ในสาขาของบิลนี้" }, 403);
+    if (!(await orderOk(supabaseAdmin(), await brandLimit(profile.email, authz, ["pos.sell", "sales.view", "sales.trace"]), o))) return reply({ error: "บิลนี้ไม่มีสินค้าแบรนด์ที่คุณดูแล" }, 403);
     return reply({ url: docUrl("receipt", cu) });
   } catch (e) { return reply({ error: e instanceof Error ? e.message : "ผิดพลาด" }, 503); }
 }
