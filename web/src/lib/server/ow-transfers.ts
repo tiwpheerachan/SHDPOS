@@ -17,7 +17,7 @@ import { owCall, opKey, type OwApiError, type OwResult } from "./ow-write";
 export interface OwTransferView {
   id: string; orderNo: string; status: string; version: number; syncState?: string; jstAllocationNo?: string | null;
   fromWarehouseId?: string; toWarehouseId?: string; remark?: string | null;
-  lines: { sku: string; qty: number; name?: string; isSerialized?: boolean | null; shippedSerials?: { serialNo: string; at?: string }[]; receivedSerials?: { serialNo: string; at?: string }[] }[];
+  lines: { sku: string; qty: number; name?: string; isSerialized?: boolean | null; shippedSerials?: { serialNo: string; at?: string }[]; receivedSerials?: { serialNo: string; at?: string }[]; quantities?: { shippedQty?: number | null; receivedQty?: number | null; openQty?: number | null; writtenOffQty?: number | null } | null }[];
 }
 export type OwLineState = { ow_id: string; status: string; version: number; syncState: string | null; jstAllocationNo: string | null; orderNo: string };
 export class OwTransferError extends Error {
@@ -563,12 +563,17 @@ export async function owListActive(warehouseId: string, maxAgeMs = 60_000): Prom
 export function owActiveInvalidate(warehouseId?: string) { if (warehouseId) activeCache.delete(warehouseId); else activeCache.clear(); }
 const inboundSeen = new Map<string, string>(); // ow_id → updatedAt|status ที่ประมวลผลแล้ว
 
-/** OW รับของเอง (POS ไม่ได้สแกนรับ) → คัดลอก SN ที่รับมาลงใบ ให้ยอดรับตรงกับคลังกลาง · เอกสารเท่านั้น ไม่ขยับสต๊อก (ยอดเข้ามาทาง stock.changed) */
-export function withOwReceipt(items: TransferItem[], lines: Pick<OwLine, "sku" | "receivedSerials">[]): TransferItem[] {
+/** OW รับของเอง (POS ไม่ได้สแกนรับ) → คัดลอก SN/จำนวนที่รับมาลงใบ ให้ยอดรับตรงกับคลังกลาง · เอกสารเท่านั้น ไม่ขยับสต๊อก (ยอดเข้ามาทาง stock.changed) */
+export function withOwReceipt(items: TransferItem[], lines: Pick<OwLine, "sku" | "receivedSerials" | "quantities">[]): TransferItem[] {
   return items.map((it) => {
     if (it.qty_received || it.receivedSerials?.length || it.quarantinedSerials?.length) return it; // POS รับเองแล้ว ไม่ทับ
-    const got = lines.filter((l) => l.sku === it.sku).flatMap((l) => l.receivedSerials ?? []);
-    return got.length ? { ...it, qty_received: got.length, receivedSerials: got.map((x) => ({ serialNo: x.serialNo, at: x.at ?? now() })) } : it;
+    const mine = lines.filter((l) => l.sku === it.sku), got = mine.flatMap((l) => l.receivedSerials ?? []);
+    // ไม่มี SN: OW ให้จำนวนใน quantities (onestock #126) · สินค้า SN หรือ OW รุ่นเก่า = null/ไม่มี → คงเดิม ไม่เดา
+    if (!got.length) {
+      const q = it.isSerialized ? 0 : mine.reduce((n, l) => n + (Number.isInteger(l.quantities?.receivedQty) ? Math.max(0, l.quantities!.receivedQty!) : 0), 0);
+      return q ? { ...it, qty_received: q } : it;
+    }
+    return { ...it, qty_received: got.length, receivedSerials: got.map((x) => ({ serialNo: x.serialNo, at: x.at ?? now() })) };
   });
 }
 

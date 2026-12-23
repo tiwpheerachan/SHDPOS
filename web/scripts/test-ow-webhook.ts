@@ -48,4 +48,9 @@ const ln = [{ sku: "A", receivedSerials: [{ serialNo: "S1", at: "t" }] }] as nev
 eq("OW รับเอง = คัดลอก SN", withOwReceipt([it()], ln).map((x) => [x.qty_received, x.receivedSerials?.[0].serialNo]), [[1, "S1"]]);
 eq("POS รับแล้ว = ไม่ทับ", withOwReceipt([it({ qty_received: 1, receivedSerials: [{ serialNo: "S9" }] })], ln)[0].receivedSerials?.[0].serialNo, "S9");
 eq("OW ไม่ส่ง SN = คงเดิม", withOwReceipt([it()], [{ sku: "A" }] as never)[0].qty_received, 0);
+const qt = (receivedQty: number | null) => [{ sku: "A", quantities: { receivedQty } }] as never;
+eq("ไม่มี SN = ใช้ receivedQty (ปิดยอดขาด 3/5)", withOwReceipt([it({ isSerialized: false, qty_shipped: 5 })], qt(3))[0].qty_received, 3);
+eq("receivedQty null = คงเดิม", withOwReceipt([it({ isSerialized: false })], qt(null))[0].qty_received, 0);
+eq("สินค้า SN ไม่ใช้จำนวนลอย", withOwReceipt([it()], qt(1))[0].qty_received, 0);
+eq("ไม่มี SN แต่ POS รับแล้ว = ไม่ทับ", withOwReceipt([it({ isSerialized: false, qty_received: 2 })], qt(5))[0].qty_received, 2);
 console.log(`PASS ${n} ข้อ`);
