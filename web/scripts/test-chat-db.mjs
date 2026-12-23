@@ -1,19 +1,20 @@
-// ทดสอบฐานข้อมูลแชท (0179) ใน PGlite — ไม่แตะฐานจริง · node scripts/test-chat-db.mjs
+// ทดสอบฐานข้อมูลแชท (0179 + 0180) ใน PGlite — ไม่แตะฐานจริง · node scripts/test-chat-db.mjs
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs"; import assert from "node:assert/strict";
 const db = new PGlite();
 await db.exec("create role anon; create role authenticated; create role service_role; create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint);");
 const sql = fs.readFileSync(new URL("../../supabase/migrations/0179_chat.sql", import.meta.url), "utf8");
-await db.exec(sql); await db.exec(sql); // รันซ้ำได้
+const sql2 = fs.readFileSync(new URL("../../supabase/migrations/0180_chat_organize.sql", import.meta.url), "utf8");
+await db.exec(sql); await db.exec(sql); await db.exec(sql2); await db.exec(sql2); // รันซ้ำได้
 const one = async (q, p) => (await db.query(q, p)).rows[0];
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log("✓", m); };
 const fails = async (f, m, code) => { try { await f(); } catch (e) { return ok(String(e.message).includes(code), m); } assert.fail(m); };
 const U = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const send = (t, who, c, body, reply = null, att = "[]") => one("select * from pos_chat_send($1,$2,$2,$3,$4,$5,$6)", [t, who, U(c), body, reply, att]);
 
-const a = (await one("select pos_chat_open_dm('a','b') id")).id, b = (await one("select pos_chat_open_dm('b','a') id")).id;
+const a = (await one("select pos_chat_open_dm('a','b') id")).id, empty = (await db.query("select * from pos_chat_threads('b')")).rows.length, b = (await one("select pos_chat_open_dm('b','a') id")).id;
 ok(a === b, "ห้องคู่ไม่ซ้ำ ไม่ว่าใครเปิดก่อน");
-ok((await db.query("select * from pos_chat_threads('b')")).rows.length === 0, "ห้องว่างไม่โผล่ฝั่งคนที่ยังไม่ได้รับข้อความ");
+ok(empty === 0, "ห้องว่างไม่โผล่ฝั่งคนที่ยังไม่ได้รับข้อความ");
 const m1 = await send(a, "a", 1, "hello"), m1b = await send(a, "a", 1, "hello");
 ok(m1.id === m1b.id && (await one("select count(*)::int c from chat_messages")).c === 1, "ส่งซ้ำด้วย client_id เดิม = ข้อความเดียว");
 ok((await one("select pos_chat_unread('b') u")).u === 1 && (await one("select pos_chat_unread('a') u")).u === 0, "ยังไม่อ่านนับเฉพาะผู้รับ");
@@ -35,6 +36,33 @@ await db.exec(`update chat_members set muted=true where person_key='a'`);
 ok((await one("select pos_chat_unread('a') u")).u === 0, "ห้องปิดเสียงไม่นับในป้าย");
 await db.exec(`update chat_members set left_at=now() where thread_id='${g}' and person_key='c'`);
 await fails(() => send(g, "c", 5, "x"), "ออกจากกลุ่มแล้วส่งไม่ได้", "chat_not_member");
+// ── 0180: ปักหมุด · ลบฝั่งฉัน · รีแอ็กชัน · คลัง · ปฏิทิน ──
+const all = async (q, p) => (await db.query(q, p)).rows, ids = async (w, t) => (await all("select id from pos_chat_messages($1,$2) order by id", [w, t])).map((x) => Number(x.id));
+const m3 = await send(a, "a", 20, "photo", null, JSON.stringify([{ t: "file", id: U(90), name: "p.png", mime: "image/png", size: 1 }, { t: "link", href: "/admin", label: "x" }])), m4 = await send(a, "b", 21, "secret");
+await one("select pos_chat_mark('a',$1,'hide',true)", [m4.id]);
+ok(!(await ids("a", a)).includes(Number(m4.id)) && (await ids("b", a)).includes(Number(m4.id)), "ลบเฉพาะฉัน: ฉันไม่เห็น อีกฝ่ายยังเห็น");
+ok((await all("select * from pos_chat_threads('a')")).find((x) => x.id === a).last.body === "photo", "ตัวอย่างข้อความล่าสุดไม่โชว์ข้อความที่ฉันลบ");
+ok((await all("select * from pos_chat_search('a',null,'%secret%')")).length === 0 && (await all("select * from pos_chat_search('b',null,'%secret%')")).length === 1, "ค้นหาไม่เจอข้อความที่ฉันลบ");
+ok((await all("select * from pos_chat_library('a',$1,'image')", [a])).length === 1 && (await all("select * from pos_chat_library('a',null,'link')")).length === 1 && (await all("select * from pos_chat_library('c',null,'image')")).length === 0, "คลังแยกชนิด · คนนอกห้องไม่เห็น");
+const dd = await all("select * from pos_chat_days('b',$1,current_date-2,current_date+2)", [a]);
+ok(dd.length === 1 && dd[0].n === 4 && Number(dd[0].first_id) === Number(m1.id), "ปฏิทินนับข้อความต่อวัน + ข้อความแรก");
+const r1 = await one("select * from pos_chat_touch('b',$1,'react',true,'👍')", [m3.id]); await one("select * from pos_chat_touch('b',$1,'react',true,'👍')", [m3.id]);
+ok(Number(r1.rev) > Number(m4.rev) && (await one("select count(*)::int c from chat_reactions")).c === 1, "รีแอ็กชันออก rev ใหม่ ไม่ซ้ำ");
+ok((await one("select * from pos_chat_touch('b',$1,'pin',true,'B')", [m3.id])).pinned_name === "B", "ปักหมุดข้อความ");
+await fails(() => one("select * from pos_chat_touch('c',$1,'pin',true,'C')", [m3.id]), "คนนอกห้องปักหมุดไม่ได้", "chat_no_message");
+await fails(() => one("select * from pos_chat_touch('a',$1,'react',true,'👍')", [m1.id]), "รีแอ็กข้อความที่ยกเลิกแล้วไม่ได้", "chat_no_message");
+await one("select pos_chat_mark('a',$1,'save',true)", [m3.id]); ok((await all("select * from pos_chat_saved('a')")).length === 1 && (await all("select * from pos_chat_saved('b')")).length === 0, "บันทึกไว้ = เห็นคนเดียว");
+const extra = []; for (let i = 0; i < 6; i++) { const t = (await one("insert into chat_threads(kind,title,created_by) values('group',$1,'p') returning id", [`G${i}`])).id; await db.query("insert into chat_members(thread_id,person_key) values($1,'p')", [t]); extra.push(t); }
+for (const t of extra.slice(0, 5)) await one("select pos_chat_pin_thread('p',$1,true)", [t]);
+await fails(() => one("select pos_chat_pin_thread('p',$1,true)", [extra[5]]), "ปักหมุดห้องที่ 6 ไม่ได้", "chat_pin_limit");
+await one("select pos_chat_pin_thread('p',$1,true)", [extra[0]]); await one("select pos_chat_pin_thread('p',$1,false)", [extra[0]]); await one("select pos_chat_pin_thread('p',$1,true)", [extra[5]]);
+ok((await all("select * from pos_chat_threads('p')")).filter((x) => x.pinned_at).length === 5, "เลิกปักแล้วปักห้องใหม่แทนได้");
+await one("select pos_chat_clear('a',$1)", [a]);
+ok((await ids("a", a)).length === 0 && (await ids("b", a)).length === 4 && !(await all("select * from pos_chat_threads('a')")).some((x) => x.id === a), "ลบห้องฝั่งฉัน: หายจากรายการ อีกฝ่ายครบ");
+ok((await all("select * from pos_chat_saved('a')")).length === 0 && (await all("select * from pos_chat_library('a',null,'image')")).length === 0, "ลบห้องแล้วคลัง/ที่บันทึกไม่โผล่ของเก่า");
+ok((await one("select pos_chat_open_dm('a','b') id")).id === a && (await all("select * from pos_chat_threads('a')")).some((x) => x.id === a && !x.last), "เปิดคุยใหม่ได้ห้องเดิม ประวัติว่าง");
+await one("select pos_chat_clear('a',$1)", [a]); const m5 = await send(a, "b", 30, "back");
+ok((await ids("a", a)).join() === String(m5.id) && (await all("select * from pos_chat_threads('a')")).find((x) => x.id === a).unread === 1, "มีข้อความใหม่ ห้องกลับมา เห็นเฉพาะของใหม่");
 await db.exec("set role authenticated"); await fails(() => db.query("select * from chat_messages"), "ผู้ใช้ทั่วไปอ่านตารางตรงไม่ได้", "permission denied");
 await fails(() => db.query("select pos_chat_unread('a')"), "ผู้ใช้ทั่วไปเรียกฟังก์ชันตรงไม่ได้", "permission denied");
 console.log(`PASS ${n}`);

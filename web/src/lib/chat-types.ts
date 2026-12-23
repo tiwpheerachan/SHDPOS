@@ -7,16 +7,24 @@ export type ChatAtt =
   | { t: "link"; href: string; label: string }
   /** คำขออนุมัติ: เก็บแค่เลขที่ — รายละเอียด/สถานะอ่านสดตามสิทธิ์คนดู */
   | { t: "req"; kind: ReqKind; id: string; no: string }
+  /** ส่งต่อมาจากใคร/เมื่อไร */
+  | { t: "fwd"; name: string; at: string }
   | { t: "sys"; e: "create" | "add" | "remove" | "leave" | "rename"; names?: string[]; title?: string };
 /** สิ่งแนบที่หน้าเว็บส่งขึ้นไป — เซิร์ฟเวอร์เติมรายละเอียดเองจากฐานข้อมูล */
 export type ChatAttIn = { t: "file" | "table" | "sheet"; id: string } | { t: "link"; href: string; label: string } | { t: "req"; kind: ReqKind; id: string };
-export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "system"; me: boolean; from: string; name: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; edited: boolean; deleted: boolean };
+export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "system"; me: boolean; from: string; name: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; edited: boolean; deleted: boolean;
+  /** รีแอ็กชัน · me = ฉันกดด้วย */ re?: { e: string; n: number; me: boolean; who: string[] }[]; /** ชื่อคนปักหมุดข้อความ */ pin?: string; /** ฉันบันทึกไว้ */ saved?: boolean };
 export type ChatPerson = { pid: string; name: string; avatar: string | null; title: string | null; branch: string; online?: boolean };
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };
-export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[] };
+export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[] };
 export type ChatTable = { cols: string[]; rows: (string | number | null)[][]; from: string };
 
 export const CHAT_BODY_MAX = 4000, CHAT_FILE_MAX = 20 * 1024 * 1024, CHAT_ATT_MAX = 10;
+export const CHAT_PIN_MAX = 5, CHAT_FWD_MAX = 5, REACTIONS = ["👍", "❤️", "😂", "🎉", "🙏", "✅", "👀", "😢"];
+/** คลังของห้อง/ทุกห้อง */
+export const LIB_KINDS = ["image", "file", "data", "link", "req"] as const;
+export type LibKind = (typeof LIB_KINDS)[number];
+export type LibItem = { msg: number; thread: string; name: string; me: boolean; at: string; a: ChatAtt };
 export const TABLE_ROWS_MAX = 2000, TABLE_COLS_MAX = 40;
 /** นามสกุลที่รับ → ชนิดไฟล์ (ไม่รับไฟล์รันได้/HTML/SVG) */
 export const CHAT_EXT: Record<string, string> = {

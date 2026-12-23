@@ -4,6 +4,7 @@
 //   • rev ของห้องเลื่อนจากการ "ถามข้อความใหม่" เท่านั้น (ไม่เลื่อนจากคำตอบตอนส่ง) → ไม่มีข้อความของคนอื่นถูกข้าม
 import { create } from "zustand";
 import { reqKey, type ReqCard, type ReqCards, type ReqKind, type ReqRef, type ReqStatus } from "@/lib/chat-requests";
+import { playSound, useSound } from "@/lib/chat-sound";
 import type { ChatAtt, ChatAttIn, ChatMsg, ChatThread } from "@/lib/chat-types";
 
 export class ChatError extends Error { constructor(m: string, public status: number) { super(m); } }
@@ -25,24 +26,26 @@ export type ChatIntent = { sheetId?: string; sheetTitle?: string; link?: { href:
 type PulseRow = ReqRef & { no: string; at: string; by: string | null; status: ReqStatus };
 
 type S = {
-  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean }; unread: number; denied: boolean;
-  open: boolean; wide: boolean; active: string | null; intent: ChatIntent | null;
+  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean; /** ฐานข้อมูลลง 0180 แล้ว (ปักหมุด/ลบ/คลัง/ปฏิทิน/รีแอ็กชัน) */ organize: boolean }; unread: number; denied: boolean;
+  /** อยู่หน้าแชทเต็ม (แผงลอยไม่แสดงซ้อน) */ page: boolean; open: boolean; wide: boolean; active: string | null; intent: ChatIntent | null;
   threads: ChatThread[]; threadsReady: boolean; rooms: Record<string, Room>; outbox: Outgoing[]; offline: boolean;
-  /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: "all" | "unread" | "group" | "requests";
+  /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: "all" | "unread" | "group" | "requests" | "saved";
   /** ข้อความที่จะเลื่อนไปหา (จากผลค้นหา) */ focus: { thread: string; id: number } | null;
   cards: ReqCards; reqs: { wait: ReqCard[]; mine: ReqCard[] } | null; pulse: { wait: PulseRow[]; done: PulseRow[] } | null;
   loadPulse: () => Promise<void>; loadReqs: () => Promise<void>; loadCards: (refs: ReqRef[]) => Promise<void>;
   locate: (thread: string, id: number) => Promise<boolean>;
   set: (p: Partial<S>) => void;
   loadUnread: () => Promise<void>; loadThreads: () => Promise<void>;
-  loadRoom: (id: string) => Promise<void>; loadOlder: (id: string) => Promise<void>; poll: (id: string) => Promise<number>;
+  loadRoom: (id: string) => Promise<void>; loadOlder: (id: string, n?: number) => Promise<void>; poll: (id: string) => Promise<number>;
   send: (o: Omit<Outgoing, "cid" | "at" | "error">) => void; flush: () => Promise<void>; drop: (cid: string) => void; retry: (cid: string) => void;
   apply: (thread: string, m: ChatMsg) => void; markRead: (id: string) => void;
+  /** เอาข้อความออกจากหน้าจอ (ลบเฉพาะฉัน) */ forget: (thread: string, id: number) => void;
+  /** ลบห้องฝั่งฉัน */ clear: (thread: string) => Promise<void>; pinThread: (thread: string, on: boolean) => Promise<void>;
 };
 const boxKey = (me: string) => `shd:chat:outbox:${me}`;
 const saveBox = (me: string, o: Outgoing[]) => { try { if (o.length) localStorage.setItem(boxKey(me), JSON.stringify(o)); else localStorage.removeItem(boxKey(me)); } catch { /* ไม่มีที่เก็บ */ } };
 const readBox = (me: string): Outgoing[] => { try { const v = JSON.parse(localStorage.getItem(boxKey(me)) ?? "[]") as Outgoing[]; return Array.isArray(v) ? v : []; } catch { return []; } };
-export const toIn = (a: ChatAtt): ChatAttIn | null => (a.t === "link" ? { t: "link", href: a.href, label: a.label } : a.t === "sys" ? null : a.t === "req" ? { t: "req", kind: a.kind, id: a.id } : { t: a.t, id: a.id });
+export const toIn = (a: ChatAtt): ChatAttIn | null => (a.t === "link" ? { t: "link", href: a.href, label: a.label } : a.t === "sys" || a.t === "fwd" ? null : a.t === "req" ? { t: "req", kind: a.kind, id: a.id } : { t: a.t, id: a.id });
 
 /** รวมข้อความ: ทับด้วย id เดิมเมื่อ rev ใหม่กว่า · เรียงตาม id */
 export function mergeMsgs(cur: ChatMsg[], add: ChatMsg[]): ChatMsg[] {
@@ -61,13 +64,13 @@ export const useChat = create<S>((set, get) => {
   type Page = { items: ChatMsg[]; more: boolean; reads: { pid: string; read: number }[] };
   const reads = (p: Page) => Object.fromEntries(p.reads.map((x) => [x.pid, x.read]));
   return {
-    me: "", name: "", can: { sheet: false, share_sheet: false, requests: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
+    me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
     set: (p) => set(p),
     loadUnread: async () => {
       try {
         const j = await chatGet<{ n: number; me: string }>({ kind: "unread" });
         // เปลี่ยนคนในเครื่องเดียวกัน (สลับกะ) → ล้างของคนเดิมออกจากหน่วยความจำ แล้วโหลดคิวของคนนี้
-        if (j.me !== get().me) { set({ me: j.me, outbox: readBox(j.me), threads: [], threadsReady: false, rooms: {}, active: null, intent: null, focus: null, filter: "all", cards: {}, reqs: null, pulse: null }); if (get().open) void get().loadThreads().catch(() => undefined); }
+        if (j.me !== get().me) { set({ me: j.me, outbox: readBox(j.me), threads: [], threadsReady: false, rooms: {}, active: null, intent: null, focus: null, filter: "all", cards: {}, reqs: null, pulse: null }); if (get().open || get().page) void get().loadThreads().catch(() => undefined); }
         set({ unread: j.n, denied: false, offline: false });
         if (get().outbox.some((o) => !o.error)) void get().flush();
       } catch (e) { const st = (e as ChatError).status; if (st === 401 || st === 403) set({ denied: true, unread: 0, open: false, me: "", threads: [], threadsReady: false, rooms: {}, active: null, outbox: [], cards: {}, reqs: null, pulse: null }); else set({ offline: true }); }
@@ -91,16 +94,16 @@ export const useChat = create<S>((set, get) => {
     },
     locate: async (id, msg) => {
       if (!get().rooms[id]?.loaded) await get().loadRoom(id);
-      for (let i = 0; i < 50; i++) { const r = get().rooms[id]; if (r.items.some((m) => m.id === msg)) return true; if (!r.more || (r.items[0]?.id ?? 0) < msg) return false; await get().loadOlder(id); }
+      for (let i = 0; i < 50; i++) { const r = get().rooms[id]; if (r.items.some((m) => m.id === msg)) return true; if (!r.more || (r.items[0]?.id ?? 0) < msg) return false; await get().loadOlder(id, 300); }
       return false;
     },
     loadRoom: async (id) => {
       const p = await chatGet<Page>({ kind: "messages", thread: id });
       room(id, () => ({ items: p.items, more: p.more, rev: Math.max(0, ...p.items.map((m) => m.rev)), reads: reads(p), loaded: true }));
     },
-    loadOlder: async (id) => {
+    loadOlder: async (id, n) => {
       const first = get().rooms[id]?.items[0]?.id; if (!first) return;
-      const p = await chatGet<Page>({ kind: "messages", thread: id, before: first });
+      const p = await chatGet<Page>({ kind: "messages", thread: id, before: first, n });
       room(id, (r) => ({ ...r, items: mergeMsgs(r.items, p.items), more: p.more }));
     },
     poll: async (id) => {
@@ -133,7 +136,7 @@ export const useChat = create<S>((set, get) => {
             const j = await chatPost<{ item: ChatMsg }>({ action: "send", as: who, thread: cur.thread, cid: cur.cid, body: cur.body, reply: cur.reply?.id, att: cur.att.map(toIn).filter(Boolean) });
             if (!j.item) throw new ChatError("โหมดฝึก: ข้อความนี้ไม่ได้ส่งจริง", 400);
             if (get().me !== who) return;
-            get().apply(cur.thread, j.item); setBox(get().outbox.filter((x) => x.cid !== cur.cid)); wait = 0; set({ offline: false });
+            get().apply(cur.thread, j.item); setBox(get().outbox.filter((x) => x.cid !== cur.cid)); wait = 0; set({ offline: false }); if (useSound.getState().on && useSound.getState().sent) playSound("sent");
           } catch (e) {
             if (get().me !== who) return;
             const st = (e as ChatError).status;
@@ -145,6 +148,13 @@ export const useChat = create<S>((set, get) => {
       } finally { flushing = false; }
     },
     apply: (thread, m) => room(thread, (r) => (r.loaded ? { ...r, items: mergeMsgs(r.items, [m]) } : r)),
+    forget: (thread, id) => room(thread, (r) => ({ ...r, items: r.items.filter((m) => m.id !== id) })),
+    clear: async (thread) => {
+      await chatPost({ action: "clear", thread });
+      set((s) => { const rooms = { ...s.rooms }; delete rooms[thread]; return { rooms, threads: s.threads.filter((t) => t.id !== thread), active: s.active === thread ? null : s.active }; });
+      await get().loadThreads().catch(() => undefined);
+    },
+    pinThread: async (thread, on) => { await chatPost({ action: "pin_thread", thread, on }); await get().loadThreads().catch(() => undefined); },
     markRead: (id) => {
       const last = get().rooms[id]?.items.at(-1)?.id, t = get().threads.find((x) => x.id === id);
       if (!last || !t || (t.read >= last && !t.unread)) return;
@@ -154,4 +164,4 @@ export const useChat = create<S>((set, get) => {
   };
 });
 /** เปิดแชทจากหน้าอื่น พร้อมสิ่งที่จะส่ง */
-export const openChat = (intent?: ChatIntent) => useChat.getState().set({ open: true, intent: intent ?? null });
+export const openChat = (intent?: ChatIntent) => useChat.getState().set({ open: !useChat.getState().page, intent: intent ?? null });

@@ -3,9 +3,10 @@
 //   GET ?kind=unread                         → { n }  จำนวนที่ยังไม่อ่าน (ป้ายบนแถบ)
 //   GET ?kind=threads                        → ห้องของฉัน + สมาชิก + ข้อความล่าสุด
 //   GET ?kind=people&q=                      → คนในระบบที่คุยได้
-//   GET ?kind=messages&thread=[&after=rev | &before=id]  → ข้อความ · after = ใหม่/แก้/ยกเลิกหลัง rev (ไม่ข้ามข้อความ)
+//   GET ?kind=messages&thread=[&after=rev | &before=id&n=]  → ข้อความ · after = ใหม่/แก้/ยกเลิกหลัง rev (ไม่ข้ามข้อความ)
 //   GET ?kind=search&q=[&thread=]            → ค้นหาในห้องของฉัน
-//   GET ?kind=files&thread=                  → ไฟล์/ตารางทั้งหมดในห้อง
+//   GET ?kind=library&type=image|file|data|link|req[&thread=][&before=id] → คลังของห้อง (ไม่ใส่ thread = ทุกห้องของฉัน)
+//   GET ?kind=days&thread=&month=YYYY-MM     → วันที่มีข้อความ (ปฏิทินย้อนแชท) · ?kind=pins&thread= · ?kind=saved
 //   GET ?kind=file&id=[&thumb=1][&dl=1]      → พาไปลิงก์ไฟล์ชั่วคราว (10 นาที)
 //   GET ?kind=table&id=                      → ตารางเต็มที่ส่งจากชีต
 //   GET ?kind=requests[&with=pid]            → คำขอที่รอฉัน + ที่ฉันขอ · with = เรื่องที่ค้างกับคนนั้น (chat.requests)
@@ -14,6 +15,7 @@
 //   POST {action}: dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
 //                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on}
 //                  table {thread,sheet_id,name,from,cols,rows}  (sheet.share + เปิดชีตนั้นได้) · share_sheet {thread,sheet_id} (เจ้าของไฟล์)
+//                  pin_thread {thread,on} (≤5) · clear {thread} ลบห้องฝั่งฉัน · hide {id} ลบข้อความฝั่งฉัน · save {id,on} · pin {id,on} · react {id,emoji,on} · forward {id,threads[]}
 // =====================================================================
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -21,10 +23,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
-import { CHAT_BUCKET, MSG_COLS, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
+import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
-import { CHAT_ATT_MAX, CHAT_BODY_MAX, cleanAppHref, cleanTable, type ChatAtt, type ChatThread } from "@/lib/chat-types";
+import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatThread, type LibKind } from "@/lib/chat-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,13 +35,13 @@ const fail = (e: unknown) => { if (e instanceof PosError) return reply({ error: 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (x: unknown, what = "รหัส") => { const s = String(x ?? ""); if (!UUID.test(s)) throw new PosError(`${what}ไม่ถูกต้อง`); return s; };
 const int = (x: unknown) => { const n = Number(x); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
-const PAGE = 40;
+const PAGE = 40, NOT_YET = "ฟีเจอร์นี้รออัปเดตฐานข้อมูล (0180)";
 const refsOf = (s: string | null): ReqRef[] => (s ?? "").split(",").slice(0, 60).map((x) => x.split(":")).filter((x) => isReqKind(x[0]) && UUID.test(x[1] ?? "")).map(([kind, id]) => ({ kind, id }) as ReqRef);
 const likeEsc = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const must = <T,>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw dbError(r.error.message); return r.data; };
 
 async function threadsOf(sb: SupabaseClient, c: ChatCtx): Promise<ChatThread[]> {
-  type Raw = { id: string; kind: "dm" | "group"; title: string | null; role: string; muted: boolean; rev: number; last_message_at: string; last_read_id: number; unread: number; last: { body: string | null; sender_key: string; sender_name: string; kind: string; deleted: boolean; att: string | null } | null; members: { k: string; role: "owner" | "member"; read: number }[] | null };
+  type Raw = { id: string; kind: "dm" | "group"; title: string | null; role: string; muted: boolean; rev: number; last_message_at: string; last_read_id: number; unread: number; last: { body: string | null; sender_key: string; sender_name: string; kind: string; deleted: boolean; att: string | null } | null; pinned_at: string | null; members: { k: string; role: "owner" | "member"; read: number }[] | null };
   const [rows, d, on] = await Promise.all([
     sb.rpc("pos_chat_threads", { p_person: c.key }).then((r) => must(r) as Raw[]), directory(sb),
     c.can.presence ? sb.from("admin_presence").select("email").gte("updated_at", new Date(Date.now() - 120_000).toISOString()).limit(500).then((r) => new Set((r.data ?? []).map((x) => String(x.email).toLowerCase()))) : Promise.resolve(null),
@@ -47,7 +49,7 @@ async function threadsOf(sb: SupabaseClient, c: ChatCtx): Promise<ChatThread[]> 
   return rows.map((t) => {
     const members = (t.members ?? []).map((m) => ({ ...personView(d, m.k), role: m.role, read: Number(m.read), ...(on ? { online: on.has(m.k) } : {}) }));
     const other = members.find((m) => m.pid !== c.pid);
-    return { id: t.id, kind: t.kind, title: t.kind === "dm" ? other?.name ?? "—" : t.title ?? "", avatar: t.kind === "dm" ? other?.avatar ?? null : null, mine: t.role === "owner", muted: t.muted, rev: Number(t.rev), at: t.last_message_at, unread: t.unread, read: Number(t.last_read_id),
+    return { id: t.id, kind: t.kind, title: t.kind === "dm" ? other?.name ?? "—" : t.title ?? "", avatar: t.kind === "dm" ? other?.avatar ?? null : null, mine: t.role === "owner", muted: t.muted, pinned: !!t.pinned_at, rev: Number(t.rev), at: t.last_message_at, unread: t.unread, read: Number(t.last_read_id),
       last: t.last ? { body: t.last.body ?? "", name: t.last.sender_name, me: t.last.sender_key === c.key, deleted: t.last.deleted, system: t.last.kind === "system", att: t.last.att } : null, members };
   });
 }
@@ -95,7 +97,7 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ n: Number(must(await sb.rpc("pos_chat_unread", { p_person: c.key })) ?? 0), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests }, items: await threadsOf(sb, c) });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, organize: await organized(sb) }, items: await threadsOf(sb, c) });
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
       const items = [...d.byKey.values()].filter((p) => p.active && p.key !== c.key && (!q || `${p.name} ${p.branch} ${p.title ?? ""}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, "th")).slice(0, 80).map((p) => personView(d, p.key));
@@ -113,9 +115,12 @@ export async function GET(req: NextRequest) {
     }
     if (kind === "search") {
       const q = (sp.get("q") ?? "").trim().slice(0, 80); if (q.length < 2) return reply({ items: [] });
-      const mine = must(await sb.from("chat_members").select("thread_id").eq("person_key", c.key).is("left_at", null)) ?? [];
-      const only = sp.get("thread"), ids = mine.map((x) => String(x.thread_id)).filter((x) => !only || x === only); if (!ids.length) return reply({ items: [] });
-      const rows = must(await sb.from("chat_messages").select("id,thread_id,sender_key,sender_name,body,created_at").in("thread_id", ids).eq("kind", "user").is("deleted_at", null).ilike("body", `%${likeEsc(q)}%`).order("id", { ascending: false }).limit(30)) ?? [];
+      if (!(await organized(sb))) {
+        const mine = (must(await sb.from("chat_members").select("thread_id").eq("person_key", c.key).is("left_at", null)) ?? []) as { thread_id: string }[], only = sp.get("thread") ? uuid(sp.get("thread"), "ห้อง") : null, ids = mine.map((x) => x.thread_id).filter((x) => !only || x === only);
+        const old = ids.length ? ((must(await sb.from("chat_messages").select(`thread_id,${MSG_COLS}`).in("thread_id", ids).eq("kind", "user").is("deleted_at", null).ilike("body", `%${likeEsc(q)}%`).order("id", { ascending: false }).limit(30)) ?? []) as unknown as (MsgRow & { thread_id: string })[]) : [];
+        return reply({ items: old.map((m) => ({ id: Number(m.id), thread: m.thread_id, name: m.sender_name, me: m.sender_key === c.key, body: m.body.slice(0, 300), at: m.created_at })) });
+      }
+      const rows = (must(await sb.rpc("pos_chat_search", { p_person: c.key, p_thread: sp.get("thread") ? uuid(sp.get("thread"), "ห้อง") : null, p_like: `%${likeEsc(q)}%` })) ?? []) as (MsgRow & { thread_id: string })[];
       return reply({ items: rows.map((m) => ({ id: Number(m.id), thread: m.thread_id, name: m.sender_name, me: m.sender_key === c.key, body: String(m.body).slice(0, 200), at: m.created_at })) });
     }
     if (kind === "file" || kind === "table") {
@@ -128,22 +133,37 @@ export async function GET(req: NextRequest) {
       if (s.error || !s.data) throw Error(s.error?.message ?? "sign");
       return NextResponse.redirect(s.data.signedUrl, { status: 302, headers: { "Cache-Control": "private, max-age=300" } });
     }
+    if (["saved", "library", "days", "pins"].includes(kind ?? "") && !(await organized(sb))) throw new PosError(NOT_YET, 503);
+    if (kind === "saved") {
+      const rows = (must(await sb.rpc("pos_chat_saved", { p_person: c.key })) ?? []) as (MsgRow & { thread_id: string })[];
+      return reply({ items: rows.map((m) => ({ id: Number(m.id), thread: m.thread_id, name: m.sender_name, me: m.sender_key === c.key, body: m.body.slice(0, 300), at: m.created_at, att: m.attachments })) });
+    }
+    if (kind === "library") {
+      const type = sp.get("type") as LibKind, n = 60; if (!LIB_KINDS.includes(type)) throw new PosError("ชนิดไม่ถูกต้อง");
+      const rows = (must(await sb.rpc("pos_chat_library", { p_person: c.key, p_thread: sp.get("thread") ? uuid(sp.get("thread"), "ห้อง") : null, p_kind: type, p_before: int(sp.get("before")) || null, p_limit: n })) ?? []) as { message_id: number; thread_id: string; sender_key: string; sender_name: string; created_at: string; att: ChatAtt }[];
+      return reply({ items: rows.map((x) => ({ msg: Number(x.message_id), thread: x.thread_id, name: x.sender_name, me: x.sender_key === c.key, at: x.created_at, a: x.att })), more: new Set(rows.map((x) => x.message_id)).size >= n });
+    }
     const thread = uuid(sp.get("thread"), "ห้อง");
     await memberOf(sb, thread, c.key);
-    if (kind === "files") {
-      const rows = (must(await sb.from("chat_messages").select("id,sender_name,created_at,attachments").eq("thread_id", thread).is("deleted_at", null).eq("kind", "user").neq("attachments", "[]").order("id", { ascending: false }).limit(200)) ?? []) as { id: number; sender_name: string; created_at: string; attachments: ChatAtt[] }[];
-      return reply({ items: rows.flatMap((m) => m.attachments.map((a) => ({ msg: Number(m.id), name: m.sender_name, at: m.created_at, a }))) });
+    if (kind === "days") {
+      const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(sp.get("month") ?? ""); if (!m) throw new PosError("เดือนไม่ถูกต้อง");
+      const end = new Date(Date.UTC(+m[1], +m[2], 0)).toISOString().slice(0, 10);
+      const rows = (must(await sb.rpc("pos_chat_days", { p_person: c.key, p_thread: thread, p_from: `${m[0]}-01`, p_to: end })) ?? []) as { day: string; n: number; first_id: number }[];
+      return reply({ items: rows.map((x) => ({ day: String(x.day).slice(0, 10), n: x.n, id: Number(x.first_id) })) });
+    }
+    if (kind === "pins") {
+      const cl = must(await sb.from("chat_members").select("cleared_id").eq("thread_id", thread).eq("person_key", c.key).single()) as { cleared_id: number };
+      const rows = (must(await sb.from("chat_messages").select(PIN_COLS).eq("thread_id", thread).not("pinned_at", "is", null).is("deleted_at", null).gt("id", cl.cleared_id).order("pinned_at", { ascending: false }).limit(20)) ?? []) as unknown as MsgRow[];
+      return reply({ items: await viewRows(sb, thread, rows, c.key) });
     }
     if (kind === "messages") {
       const after = sp.get("after"), before = int(sp.get("before"));
       const reads = sb.from("chat_members").select("person_key,last_read_id").eq("thread_id", thread).is("left_at", null).then((r) => (must(r) ?? []).map((x) => ({ pid: pidOf(x.person_key), read: Number(x.last_read_id) })));
-      let q = sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread);
-      const delta = after !== null;
-      q = delta ? q.gt("rev", Math.max(0, Math.floor(Number(after)) || 0)).order("rev", { ascending: true }).limit(200) : (before ? q.lt("id", before) : q).order("id", { ascending: false }).limit(PAGE + 1);
-      const [res, rd] = await Promise.all([q, reads]);
+      const delta = after !== null, n = delta ? 199 : Math.min(300, int(sp.get("n")) || PAGE);
+      const [res, rd] = await Promise.all([!(await organized(sb)) ? (delta ? sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread).gt("rev", Math.max(0, Math.floor(Number(after)) || 0)).order("rev", { ascending: true }).limit(200) : (before ? sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread).lt("id", before) : sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread)).order("id", { ascending: false }).limit(n + 1)) : sb.rpc("pos_chat_messages", { p_person: c.key, p_thread: thread, p_after: delta ? Math.max(0, Math.floor(Number(after)) || 0) : null, p_before: delta ? null : before || null, p_limit: n + 1 }), reads]);
       let rows = (must(res) ?? []) as unknown as MsgRow[];
-      const more = delta ? rows.length === 200 : rows.length > PAGE;
-      if (!delta) rows = rows.slice(0, PAGE).reverse();
+      const more = delta ? rows.length === 200 : rows.length > n;
+      if (!delta) rows = rows.slice(0, n).reverse();
       return reply({ items: await viewRows(sb, thread, rows, c.key), more, reads: rd });
     }
     return reply({ error: "ไม่รู้จักคำสั่ง" }, 400);
@@ -173,6 +193,33 @@ export async function POST(req: NextRequest) {
       const m = must(await sb.rpc("pos_chat_change", { p_id: id, p_sender: c.key, p_body: b.action === "edit" ? body : null })) as MsgRow & { thread_id: string };
       return reply({ item: (await viewRows(sb, m.thread_id, [m], c.key))[0] });
     }
+    if (["react", "pin", "save", "hide", "forward", "pin_thread", "clear"].includes(String(b.action)) && !(await organized(sb))) throw new PosError(NOT_YET, 503);
+    if (b.action === "react" || b.action === "pin") {
+      if (b.action === "react" && !REACTIONS.includes(String(b.emoji))) throw new PosError("รีแอ็กชันไม่ถูกต้อง");
+      const m = must(await sb.rpc("pos_chat_touch", { p_person: c.key, p_id: int(b.id), p_op: b.action, p_on: !!b.on, p_val: b.action === "react" ? String(b.emoji) : c.name })) as MsgRow & { thread_id: string };
+      return reply({ item: (await viewRows(sb, m.thread_id, [m], c.key))[0] });
+    }
+    if (b.action === "save" || b.action === "hide") { must(await sb.rpc("pos_chat_mark", { p_person: c.key, p_id: int(b.id), p_kind: b.action, p_on: b.action === "hide" ? true : !!b.on })); return reply({ ok: true }); }
+    if (b.action === "forward") {
+      const to = [...new Set((Array.isArray(b.threads) ? b.threads : []).map((x) => uuid(x, "ห้อง")))];
+      if (!to.length || to.length > CHAT_FWD_MAX) throw new PosError(`เลือกห้องปลายทาง 1–${CHAT_FWD_MAX} ห้อง`);
+      const m = must(await sb.from("chat_messages").select(`thread_id,${MSG_COLS}`).eq("id", int(b.id)).eq("kind", "user").is("deleted_at", null).maybeSingle()) as unknown as (MsgRow & { thread_id: string }) | null;
+      if (!m || !must(await sb.rpc("pos_chat_sees", { p_person: c.key, p_thread: m.thread_id, p_message: int(b.id) }))) throw new PosError("ไม่พบข้อความนี้", 404);
+      // สิทธิ์เดียวกับตอนส่งเอง: ข้อมูลชีตต้องมี sheet.share · ไฟล์ชีต/คำขอต้องเปิดเห็นเอง
+      const keep = m.attachments.filter((a) => a.t !== "fwd" && a.t !== "sys"), was = m.attachments.find((a) => a.t === "fwd");
+      if (keep.some((a) => a.t === "table") && !c.can.shareSheet) throw new PosError("ไม่มีสิทธิ์ส่งต่อข้อมูลจากชีต (sheet.share)", 403);
+      const plain = await resolveAtt(sb, c, m.thread_id, keep.filter((a) => a.t !== "file" && a.t !== "table"));
+      for (const t of to) await memberOf(sb, t, c.key);
+      for (const t of to) {
+        const own: ChatAtt[] = [];
+        for (const a of keep) if (a.t === "file" || a.t === "table") {
+          const f = must(await sb.from("chat_files").select("kind,name,mime,size,w,h,path,thumb_path,data,sheet_id").eq("id", a.id).eq("thread_id", m.thread_id).maybeSingle()) as Record<string, unknown> | null; if (!f) throw new PosError("ไม่พบไฟล์", 404);
+          const x = must(await sb.from("chat_files").insert({ ...f, thread_id: t, uploader_key: c.key }).select("id").single()) as { id: string }; own.push({ ...a, id: x.id });
+        }
+        must(await sb.rpc("pos_chat_send", { p_thread: t, p_sender: c.key, p_name: c.name, p_client: crypto.randomUUID(), p_body: m.body, p_reply: null, p_att: [...own, ...plain, was ?? { t: "fwd", name: m.sender_name, at: m.created_at }] }));
+      }
+      return reply({ ok: true, n: to.length });
+    }
     // เครื่องหน้าร้านสลับคนใช้: ข้อความค้างของคนเดิมต้องไม่ถูกส่งในชื่อคนใหม่ (401 = หน้าเว็บเก็บไว้รอเจ้าของกลับมา)
     if (b.action === "send" && b.as && b.as !== c.pid) throw new PosError("ผู้ใช้ในเครื่องเปลี่ยนแล้ว", 401);
     const thread = uuid(b.thread, "ห้อง"), my = await memberOf(sb, thread, c.key);
@@ -185,6 +232,8 @@ export async function POST(req: NextRequest) {
       return reply({ item: (await viewRows(sb, thread, [m], c.key))[0] });
     }
     if (b.action === "read") { must(await sb.from("chat_members").update({ last_read_id: int(b.id) }).eq("thread_id", thread).eq("person_key", c.key).lt("last_read_id", int(b.id))); return reply({ ok: true }); }
+    if (b.action === "pin_thread") { must(await sb.rpc("pos_chat_pin_thread", { p_person: c.key, p_thread: thread, p_on: !!b.on })); return reply({ ok: true }); }
+    if (b.action === "clear") { must(await sb.rpc("pos_chat_clear", { p_person: c.key, p_thread: thread })); return reply({ ok: true }); }
     if (b.action === "mute") { must(await sb.from("chat_members").update({ muted: !!b.on }).eq("thread_id", thread).eq("person_key", c.key)); return reply({ ok: true }); }
     if (b.action === "table") {
       if (!c.can.shareSheet) throw new PosError("ไม่มีสิทธิ์แชร์ข้อมูลจากชีต (sheet.share)", 403);
@@ -213,7 +262,8 @@ export async function POST(req: NextRequest) {
     if (T.kind !== "group") throw new PosError("ใช้ได้เฉพาะห้องกลุ่ม");
     if (b.action === "add") {
       const people = await keysOf(sb, c, b.pids); if (!people.length) throw new PosError("เลือกสมาชิกอย่างน้อย 1 คน");
-      must(await sb.from("chat_members").upsert(people.map((p) => ({ thread_id: thread, person_key: p.key, left_at: null })), { onConflict: "thread_id,person_key" }));
+      const v2 = await organized(sb);
+      must(await sb.from("chat_members").upsert(people.map((p) => ({ thread_id: thread, person_key: p.key, left_at: null, ...(v2 ? { hidden: false } : {}) })), { onConflict: "thread_id,person_key" }));
       await system(sb, c, thread, { t: "sys", e: "add", names: people.map((p) => p.name) });
       return reply({ ok: true });
     }

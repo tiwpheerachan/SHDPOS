@@ -65,7 +65,7 @@ export const SOURCE_POLICIES: SourceDef[] = [
   { id: "customers", match: ["/admin/customers", "/admin/loyalty"], kind: "snapshot", label: t3("ลูกค้า / สะสมแต้ม", "Customers / loyalty", "顾客 / 积分"), why: WHY.customer },
   { id: "logs", match: ["/admin/audit", "/admin/activity", "/admin/approvals", "/admin/onewarehouse", "/admin/system-status"], kind: "snapshot", label: t3("ประวัติ / ตรวจสอบ", "Logs / audit", "日志 / 审计"), why: WHY.log },
   { id: "pos_orders", match: ["/pos/orders", "/pos/recovery", "/pos/holds", "/pos/pickups", "/pos/returns", "/pos/sell", "/pos/quotations", "/pos/deferred-sales", "/pos/shift"], kind: "snapshot", label: t3("บิลหน้าร้าน", "Store bills", "门店账单"), why: WHY.money },
-  { id: "reports", match: ["/admin/insights", "/dashboard", "/admin/compare", "/admin/employees", "/admin/learning", "/admin/stores", "/admin/dataverse", "/admin", "/pos", "/share"], kind: "snapshot", label: t3("รายงาน", "Report", "报表"), why: WHY.report },
+  { id: "reports", match: ["/admin/insights", "/dashboard", "/admin/compare", "/admin/employees", "/admin/learning", "/admin/chat", "/admin/stores", "/admin/dataverse", "/admin", "/pos", "/share"], kind: "snapshot", label: t3("รายงาน", "Report", "报表"), why: WHY.report },
 ];
 const DEFAULT_SNAPSHOT: SourceDef = { id: "report", match: [], kind: "snapshot", label: t3("รายงาน", "Report", "报表"), why: WHY.report };
 const FREE: SourceDef = SOURCE_POLICIES[0];

@@ -11,5 +11,11 @@ export const BANK: QuizBank = {
     { q: ["ข้อความขึ้นว่า \"รอส่ง\" ควรทำอย่างไร", "A message shows Waiting to send. What should you do?", "消息显示「等待发送」，应怎么做？"],
       choices: [["พิมพ์ส่งใหม่หลาย ๆ ครั้ง", "Type and send it again several times", "反复重新输入发送"], ["ล้างข้อมูลเบราว์เซอร์", "Clear the browser data", "清除浏览器数据"], ["ปล่อยไว้ ระบบส่งให้เองเมื่อเน็ตกลับมา", "Leave it; it sends when you are back online", "无需操作，联网后自动发送"], ["ออกจากกลุ่มแล้วเข้าใหม่", "Leave the group and rejoin", "退出群组再加入"]],
       answer: 2, explain: ["ข้อความเก็บในเครื่องและส่งเองโดยไม่ซ้ำ การล้างเบราว์เซอร์จะทำให้ข้อความที่ยังไม่ส่งหาย", "It is kept on the device and sent once. Clearing browser data would lose unsent messages.", "消息保存在本机并只发送一次；清除浏览器数据会丢失未发送的消息。"] },
+    { q: ["ส่งข้อความผิดห้อง อยากให้ทุกคนในห้องไม่เห็นข้อความนั้น ต้องเลือกอะไร", "You posted in the wrong chat and want nobody there to see it. What do you choose?", "消息发错聊天，想让所有人都看不到，应选择什么？"],
+      choices: [["ยกเลิกข้อความ (ทุกคน)", "Unsend for everyone", "撤回（所有人）"], ["ลบเฉพาะฉัน", "Delete for me", "仅为我删除"], ["ลบแชท (ฝั่งฉัน)", "Delete chat (for me)", "删除聊天（仅自己）"], ["ปิดแจ้งเตือนห้องนี้", "Mute the chat", "静音该聊天"]],
+      answer: 0, explain: ["\"ลบเฉพาะฉัน\" และ \"ลบแชท\" ซ่อนแค่ฝั่งคุณ คนอื่นยังเห็น", "Delete for me and Delete chat only hide it on your side; others still see it.", "「仅为我删除」和「删除聊天」只在您这边隐藏，其他人仍能看到。"] },
+    { q: ["อยากหารูปที่เพื่อนส่งเมื่อเดือนก่อน แต่จำข้อความไม่ได้ วิธีไหนเร็วที่สุด", "You need a photo a colleague sent last month but don't remember the text. What is fastest?", "想找同事上个月发的图片，但不记得内容，最快的方法是？"],
+      choices: [["เลื่อนขึ้นไปเรื่อย ๆ", "Keep scrolling up", "一直向上滚动"], ["ขอให้ส่งใหม่", "Ask them to resend", "请对方重发"], ["เปิดคลังของห้อง ดูรูปเรียงตามวันที่", "Open the chat library, sorted by date", "打开聊天资料库，按日期查看"], ["ปักหมุดห้องนั้น", "Pin the chat", "置顶该聊天"]],
+      answer: 2, explain: ["คลังแยกรูป ไฟล์ ชีต และบอกคนส่งกับเวลา กดเวลาใต้รูปเพื่อไปที่ข้อความ", "The library separates photos, files and sheets with sender and time. Press the time to go to the message.", "资料库按图片、文件、表格分类并显示发送人和时间，点击时间可跳转到消息。"] },
   ],
 };

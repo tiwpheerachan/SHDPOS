@@ -1,6 +1,6 @@
 import type { GuideTopic } from "../types";
 
-// แชทกับเพื่อนร่วมงาน (0179) — ปุ่มบนแถบด้านบนทั้งหลังบ้านและหน้าร้าน
+// แชทกับเพื่อนร่วมงาน (0179, 0180) — ปุ่มบนแถบด้านบนทั้งหลังบ้านและหน้าร้าน
 export const CHAT: GuideTopic[] = [
   {
     id: "team-chat",
@@ -9,7 +9,7 @@ export const CHAT: GuideTopic[] = [
     summary: ["คุยตัวต่อตัวหรือเป็นกลุ่ม ส่งไฟล์และข้อมูลจากชีต และอนุมัติคำขอได้ในแชท", "Talk one-to-one or in groups, send files and sheet data, and approve requests in chat", "单聊或群聊，发送文件和表格数据，并可在聊天中审批"],
     pages: ["/admin"],
     start: "/admin",
-    minutes: 3,
+    minutes: 5,
     perm: "chat.use",
     steps: [
       {
@@ -46,6 +46,31 @@ export const CHAT: GuideTopic[] = [
         title: ["ส่งไฟล์และข้อมูลจากชีต", "Send files and sheet data", "发送文件和表格数据"],
         body: ["ในห้องแชท กด + หรือลากไฟล์มาวาง\nเลือก \"จากชีตงาน\" แล้วส่งได้ 2 แบบ: ทั้งไฟล์ (คนรับเปิดชีตจริง) หรือเลือกเฉพาะคอลัมน์และแถว (ส่งค่า ณ ตอนนั้น)", "In a chat press + or drop a file.\nChoose From a sheet, then send either the whole file (they open the live sheet) or only chosen columns and rows (values at that moment).", "在聊天中点 + 或拖入文件。\n选择「来自工作表」，可发送整个文件（对方打开实时工作表），或仅发送所选列和行（当时的值）。"],
         tip: ["ก่อนส่งข้อมูลจากชีต ดูตัวอย่างและจำนวนแถวด้านล่างก่อนเสมอ คนรับเปิดดูได้แม้ไม่มีสิทธิ์ในชีต", "Check the preview and row count before sending: recipients can read it even without access to the sheet.", "发送前请查看预览和行数：对方即使没有工作表权限也能查看。"],
+      },
+      {
+        target: "chat-sound",
+        open: ["chat-open"],
+        title: ["เปิด/ปิดเสียงแจ้งเตือน", "Turn sound on or off", "开启或关闭提示音"],
+        body: ["กดรูปลำโพงเพื่อเปิดหรือปิดเสียง ปรับความดัง และเลือกเสียง\nคำขออนุมัติมีเสียงเคาะนำหน้า ฟังแล้วรู้ว่าเป็นเรื่องที่ต้องอนุมัติ", "Press the speaker to turn sound on or off, set the volume and choose a sound.\nApproval requests start with a knock, so you can tell them apart.", "点击喇叭图标可开关提示音、调节音量和选择声音。\n审批申请以敲击声开头，便于区分。"],
+        tip: ["ตั้งค่าแยกแต่ละเครื่อง และต้องแตะหน้าเว็บก่อนหนึ่งครั้งเสียงจึงดัง", "Settings are per device, and you need to click the page once before sound can play.", "设置仅对本设备生效，需先点击页面一次才能播放声音。"],
+      },
+      {
+        target: "chat-full",
+        open: ["chat-open"],
+        title: ["หน้าแชทเต็มจอ", "Full chat page", "完整聊天页"],
+        body: ["กดไอคอนนี้หรือเมนู \"แชท\" เพื่อเปิดหน้าเต็ม เห็นรายการห้อง ข้อความ และคลังพร้อมกัน", "Press this icon or the Chat menu to see the chat list, messages and library side by side.", "点击此图标或「聊天」菜单，可同时查看聊天列表、消息和资料库。"],
+      },
+      {
+        title: ["ปักหมุดและลบแชท", "Pin and delete chats", "置顶与删除聊天"],
+        body: ["กด ... ที่ห้อง (หรือคลิกขวา) แล้วเลือกปักหมุด ได้สูงสุด 5 ห้อง ห้องอื่นพับไว้ใต้ \"แชทอื่น\" ห้องที่มีข้อความใหม่ยังโผล่ให้เห็น\n\"ลบแชท\" ลบเฉพาะฝั่งคุณ อีกฝ่ายยังเห็นประวัติ", "Press ... on a chat (or right-click) to pin it, up to 5. The rest fold under Other chats; chats with new messages stay visible.\nDelete chat removes only your copy; others keep the history.", "在聊天上点 …（或右键）可置顶，最多 5 个。其余折叠在「其他聊天」下，有新消息的仍会显示。\n「删除聊天」仅删除您这边的记录，对方仍可查看。"],
+      },
+      {
+        title: ["คลังรูป ไฟล์ และปฏิทิน", "Library and calendar", "资料库与日历"],
+        body: ["ในห้องแชท กดรูปโฟลเดอร์เพื่อดูรูป ไฟล์ ชีต ลิงก์ และคำขอที่เคยส่ง พร้อมชื่อคนส่งและเวลา\nกดรูปปฏิทินแล้วเลือกวันที่มีแถบสี เพื่อย้อนไปข้อความแรกของวันนั้น", "In a chat, press the folder to see every photo, file, sheet, link and request, with sender and time.\nPress the calendar and pick a marked day to jump to its first message.", "在聊天中点击文件夹，可查看发送过的图片、文件、表格、链接和申请，以及发送人和时间。\n点击日历并选择有标记的日期，可跳转到当天第一条消息。"],
+      },
+      {
+        title: ["ทำอะไรกับข้อความได้บ้าง", "What you can do with a message", "消息操作"],
+        body: ["กด ... ข้างข้อความ: กดอีโมจิ ส่งต่อ บันทึกไว้ดูทีหลัง ปักหมุดให้ทั้งห้องเห็น\n\"ลบเฉพาะฉัน\" ซ่อนจากฝั่งคุณ ส่วน \"ยกเลิกข้อความ\" เอาออกจากทุกคน (เฉพาะข้อความของคุณ)", "Press ... beside a message to react, forward, save for later or pin it for everyone.\nDelete for me hides it on your side; Unsend removes it for everyone (your own messages only).", "点消息旁的 … 可添加表情、转发、收藏或置顶给所有人。\n「仅为我删除」只在您这边隐藏；「撤回」对所有人生效（仅限自己的消息）。"],
       },
       {
         title: ["เน็ตหลุดข้อความไม่หาย", "Messages survive a lost connection", "断网时消息不会丢失"],

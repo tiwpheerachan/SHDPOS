@@ -12,7 +12,7 @@ import {
   Search, PanelLeftClose, PanelLeftOpen, ChevronDown, Command, Home, Activity, FileText, LogOut, Contact, CalendarClock, Ticket, Network, Landmark, Wand2, CreditCard, MonitorPlay, ReceiptText, Cloud,
   BadgePercent, Star, CloudDownload, UserCog, History, Database,
   CalendarCheck,
-  Share2, GitCompareArrows, GraduationCap, Sheet, RotateCcw, PackagePlus,
+  Share2, GitCompareArrows, GraduationCap, MessagesSquare, Sheet, RotateCcw, PackagePlus,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { useTheme } from "@/lib/theme";
@@ -46,6 +46,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/admin", icon: LayoutDashboard, key: "dashboard", perm: "dashboard.view" },
       { href: "/admin/work", icon: CalendarClock, key: "work", perm: "work.view" },
+      { href: "/admin/chat", icon: MessagesSquare, key: "chat", perm: "chat.use" },
       { href: "/admin/learning", icon: GraduationCap, key: "learning", perm: "guide.view" },
       { href: "/admin/insights", icon: Wand2, key: "insights", perm: "report.employee_perf" },
       { hub: "money", icon: Landmark, children: [
@@ -216,6 +217,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     customers: L("ลูกค้า", "Customers", "客户"),
     stores: L("ร้าน", "Stores", "店铺"),
     work: L("งานของฉัน", "My work", "我的任务"),
+    chat: L("แชท", "Chat", "聊天"),
     learning: L("การเรียนรู้ & สอบ", "Learning & quizzes", "学习与测验"),
     deferredsales: L("บิลรอปิด", "Pending bills", "待结账"),
     tasks: L("ติดตามลูกค้า", "Follow-ups", "跟进任务"),

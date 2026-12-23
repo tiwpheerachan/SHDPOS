@@ -19,6 +19,7 @@ class Q {
   upsert(d: object | object[], o: { onConflict: string }) { this.conflict = o.onConflict; return this.insert(d); }
   update(d: object) { this.op = "update"; this.data = [d as never]; return this; }
   eq(c: string, v: unknown) { return this.c(c, "=", v); } neq(c: string, v: unknown) { return this.c(c, "<>", v); } gt(c: string, v: unknown) { return this.c(c, ">", v); } lt(c: string, v: unknown) { return this.c(c, "<", v); } gte(c: string, v: unknown) { return this.c(c, ">=", v); } ilike(c: string, v: unknown) { return this.c(c, "ilike", v); }
+  not(c: string, _o: string, _v: null) { this.w.push(`${c} is not null`); return this; }
   is(c: string, _v: null) { this.w.push(`${c} is null`); return this; }
   in(c: string, v: unknown[]) { this.w.push(`${c} in (${v.map((x) => { this.p.push(x); return `$${this.p.length}`; }).join(",") || "null"})`); return this; }
   order(c: string, o?: { ascending: boolean }) { this.ord = ` order by ${c} ${o?.ascending === false ? "desc" : "asc"}`; return this; }
@@ -41,7 +42,7 @@ const files = new Map<string, unknown>();
 const sb = {
   from: (t: string) => new Q(t),
   rpc: async (fn: string, a: Record<string, unknown>) => {
-    try { const ks = Object.keys(a), r = await db.query(`select * from ${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(",")})`, ks.map((k) => (k === "p_att" ? JSON.stringify(a[k]) : a[k]))); const rows = JSON.parse(JSON.stringify(r.rows)); return { data: ["pos_chat_threads"].includes(fn) ? rows : rows[0] && Object.keys(rows[0]).length === 1 ? Object.values(rows[0])[0] : rows[0], error: null }; } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+    try { const ks = Object.keys(a), r = await db.query(`select * from ${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(",")})`, ks.map((k) => (k === "p_att" ? JSON.stringify(a[k]) : a[k]))); const rows = JSON.parse(JSON.stringify(r.rows)); return { data: ["pos_chat_threads", "pos_chat_messages", "pos_chat_search", "pos_chat_library", "pos_chat_days", "pos_chat_saved"].includes(fn) ? rows : rows[0] && Object.keys(rows[0]).length === 1 ? Object.values(rows[0])[0] : rows[0], error: null }; } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   },
   storage: { from: () => ({ createSignedUrl: async (p: string) => ({ data: { signedUrl: `https://files.test/${p}` }, error: null }), upload: async (p: string, b: unknown) => { files.set(p, b); return { data: {}, error: null }; }, remove: async () => ({ error: null }) }) },
 };
@@ -60,7 +61,7 @@ M._load = (r, p, m) => { const k = Object.keys(fake).find((x) => r.replace(/\\/g
 let n = 0; const ok = (c: unknown, m: string) => { assert.ok(c, m); n++; };
 async function main() {
   await db.exec("create role anon; create role authenticated; create role service_role; create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint); create table guide_group_members(group_id uuid, person_key text); create table admin_presence(email text, updated_at timestamptz); create table app_sheets(id uuid primary key default gen_random_uuid(), title text, owner_key text, visibility text, share_mode text, shared_with text[] default '{}', shared_groups uuid[] default '{}', deleted_at timestamptz); create table app_sheet_events(sheet_id uuid, kind text, actor_key text, actor_name text, detail jsonb); create table audit_logs(action text, actor_id uuid, actor_name text, ref_table text, ref_id text, ref_no text, before_data jsonb, after_data jsonb);");
-  await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0179_chat.sql"), "utf8"));
+  await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0179_chat.sql"), "utf8")); await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0180_chat_organize.sql"), "utf8"));
   const { NextRequest } = await import("next/server"), api = await import("../src/app/api/chat/route"), up = await import("../src/app/api/chat/files/route"), { pidOf } = await import("../src/lib/server/chat");
   let nonce = 0; // คุกกี้ใหม่ทุกครั้ง = ไม่ใช้ผลตรวจสิทธิ์ที่จำไว้
   const H = () => ({ cookie: `s=${who}${++nonce}`, host: "localhost", origin: "http://localhost" });
@@ -82,7 +83,7 @@ async function main() {
   const ms = await get(`kind=messages&thread=${t}&after=0`); ok(ms.j.items.length === 1 && !JSON.stringify(ms.j).includes("@"), "ข้อความไม่มีอีเมล");
   ok((await post({ action: "edit", id: s1.j.item.id, body: "hack" })).s === 403 && (await post({ action: "unsend", id: s1.j.item.id })).s === 403, "แก้/ยกเลิกของคนอื่นไม่ได้");
   await post({ action: "read", thread: t, id: s1.j.item.id }); ok((await get("kind=unread")).j.n === 0, "อ่านแล้วป้ายหาย");
-  as("c"); for (const k of ["messages", "files"]) ok((await get(`kind=${k}&thread=${t}`)).s === 403, `คนนอกห้องดู ${k} ไม่ได้`);
+  as("c"); for (const k of ["messages", "days&month=2026-12", "pins"]) ok((await get(`kind=${k}&thread=${t}`)).s === 403, `คนนอกห้องดู ${k} ไม่ได้`);
   ok((await post({ action: "send", thread: t, cid: cid(), body: "x" })).s === 403 && (await get("kind=search&q=hello")).j.items.length === 0, "คนนอกห้องส่ง/ค้นไม่ได้");
 
   // ไฟล์
@@ -114,6 +115,27 @@ async function main() {
   as("a"); await post({ action: "remove", thread: g, pid: pid("c") }); as("c"); ok((await get(`kind=messages&thread=${g}`)).s === 403, "ถูกนำออกแล้วเข้าไม่ได้");
   as("a"); await post({ action: "leave", thread: g }); as("b"); ok((await get("kind=threads")).j.items.find((x: { id: string }) => x.id === g).mine, "ผู้ดูแลออก → ส่งต่อให้คนถัดไป");
   as("a"); const u = await post({ action: "unsend", id: s1.j.item.id }); ok(u.j.item.deleted && u.j.item.body === "", "ยกเลิกแล้วไม่ส่งเนื้อหาออกไป");
+
+  // 0180: คลัง · ปฏิทิน · รีแอ็กชัน · ปักหมุด · บันทึก · ลบฝั่งฉัน · ส่งต่อ
+  as("a"); const g2 = (await post({ action: "group", title: "G2", pids: [pid("c")] })).j.id;
+  const lib = await get(`kind=library&type=file&thread=${t}`); ok(lib.j.items.length === 1 && lib.j.items[0].at && !JSON.stringify(lib.j).includes("@"), "คลังไฟล์มีเวลาส่ง ไม่มีอีเมล");
+  as("c"); ok((await get(`kind=library&type=file&thread=${t}`)).j.items.length === 0, "คนนอกห้องไม่เห็นคลัง"); as("a");
+  const src = lib.j.items[0].msg, fw = await post({ action: "forward", id: src, threads: [g2] }); ok(fw.s === 200, `ส่งต่อได้ ${JSON.stringify(fw.j)}`);
+  as("c"); const got = (await get(`kind=messages&thread=${g2}`)).j.items.at(-1); ok(got.att[0].name === "note.txt" && got.att[0].id !== f.j.item.id && got.att[1].t === "fwd", "ส่งต่อ = ไฟล์ชุดใหม่ของห้องปลายทาง + บอกที่มา");
+  ok((await get(`kind=file&id=${got.att[0].id}`)).s === 302 && (await get(`kind=file&id=${f.j.item.id}`)).s === 403, "ผู้รับเปิดไฟล์ที่ส่งต่อได้ แต่ไม่ได้สิทธิ์ห้องต้นทาง");
+  ok((await post({ action: "forward", id: src, threads: [g2] })).s === 404 && (await post({ action: "react", id: src, emoji: "👍", on: true })).s === 404 && (await post({ action: "save", id: src, on: true })).s === 404, "คนนอกห้องส่งต่อ/รีแอ็ก/บันทึกไม่ได้");
+  as("b"); ok((await post({ action: "forward", id: src, threads: [g2] })).s === 403, "ส่งต่อเข้าห้องที่ตัวเองไม่อยู่ไม่ได้");
+  const tm = (await get(`kind=library&type=data&thread=${t}`)).j.items.length; as("a", "sheet.use", "sheet.share"); const tmsg = (await post({ action: "send", thread: t, cid: cid(), body: "", att: [{ t: "table", id: tr.j.item.id }] })).j.item.id;
+  as("b"); ok(tm === 0 && (await post({ action: "forward", id: tmsg, threads: [t] })).s === 403, "ส่งต่อข้อมูลชีตต้องมี sheet.share");
+  ok((await post({ action: "react", id: src, emoji: "x", on: true })).s === 400, "รีแอ็กชันนอกรายการไม่รับ");
+  const re = (await post({ action: "react", id: src, emoji: "👍", on: true })).j.item; ok(re.re[0].n === 1 && re.re[0].me && re.re[0].who[0] === "Person B", "รีแอ็กชันบอกว่าใครกด");
+  await post({ action: "pin", id: src, on: true }); as("a"); ok((await get(`kind=pins&thread=${t}`)).j.items[0].pin === "Person B", "ข้อความปักหมุดเห็นทั้งห้อง");
+  await post({ action: "save", id: src, on: true }); ok((await get("kind=saved")).j.items.length === 1, "บันทึกไว้ดู"); as("b"); ok((await get("kind=saved")).j.items.length === 0, "ที่บันทึกเป็นส่วนตัว");
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" }), cal = (await get(`kind=days&thread=${t}&month=${day.slice(0, 7)}`)).j.items; ok(cal.length === 1 && cal[0].day === day && cal[0].id > 0, `ปฏิทินบอกวันที่คุย ${JSON.stringify(cal)}`);
+  await post({ action: "hide", id: src }); ok(!(await get(`kind=messages&thread=${t}`)).j.items.some((x: { id: number }) => x.id === src), "ลบเฉพาะฉัน"); as("a"); ok((await get(`kind=messages&thread=${t}`)).j.items.some((x: { id: number }) => x.id === src), "อีกฝ่ายยังเห็น");
+  await post({ action: "pin_thread", thread: t, on: true }); ok((await get("kind=threads")).j.items[0].pinned, "ปักหมุดห้องขึ้นบนสุด");
+  await post({ action: "clear", thread: t }); ok(!(await get("kind=threads")).j.items.some((x: { id: string }) => x.id === t) && (await get(`kind=messages&thread=${t}`)).j.items.length === 0 && (await get(`kind=pins&thread=${t}`)).j.items.length === 0, "ลบห้องฝั่งฉัน");
+  as("b"); ok((await get(`kind=messages&thread=${t}`)).j.items.length === 2, "ลบห้องแล้วอีกฝ่ายยังครบ");
   console.log(`PASS ${n} ข้อ`);
 }
 main().then(() => process.exit(0), (e) => { console.error("FAIL", e.message ?? e); process.exit(1); });

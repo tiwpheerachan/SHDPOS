@@ -49,19 +49,34 @@ export async function memberOf(sb: SupabaseClient, thread: string, key: string):
   return { role: String(r.data.role), last_read_id: Number(r.data.last_read_id) };
 }
 
-export type MsgRow = { id: number; rev: number; client_id: string; kind: "user" | "system"; sender_key: string; sender_name: string; body: string; reply_to: number | null; attachments: ChatAtt[]; created_at: string; edited_at: string | null; deleted_at: string | null };
+export type MsgRow = { id: number; rev: number; client_id: string; kind: "user" | "system"; sender_key: string; sender_name: string; body: string; reply_to: number | null; attachments: ChatAtt[]; created_at: string; edited_at: string | null; deleted_at: string | null; pinned_at?: string | null; pinned_name?: string | null };
 export const MSG_COLS = "id,rev,client_id,kind,sender_key,sender_name,body,reply_to,attachments,created_at,edited_at,deleted_at";
+export const PIN_COLS = `${MSG_COLS},pinned_at,pinned_name`;
+// ฐานข้อมูลยังไม่ลง 0180 → แชทใช้แบบเดิมได้ตามปกติ และซ่อนฟีเจอร์ใหม่ (ถามซ้ำทุก 1 นาทีจนกว่าจะลง)
+let org = false, orgAt = 0;
+export async function organized(sb: SupabaseClient): Promise<boolean> {
+  if (org || Date.now() - orgAt < 60_000) return org;
+  const r = await sb.from("chat_reactions").select("message_id").limit(1);
+  if (r.error && !/PGRST205|42P01/.test(r.error.code ?? "") && !/does not exist|schema cache/i.test(r.error.message)) throw Error(r.error.message);
+  org = !r.error; orgAt = Date.now(); return org;
+}
 /** ข้อความสำหรับหน้าเว็บ — ยกเลิกแล้ว = ไม่ส่งเนื้อหา/สิ่งแนบออกไป (รวมที่ถูกอ้างถึงในข้อความตอบกลับ) */
 export function msgView(m: MsgRow, me: string, replies: Map<number, MsgRow>): ChatMsg {
   const q = m.reply_to ? replies.get(Number(m.reply_to)) : undefined, gone = !!m.deleted_at;
   return { id: Number(m.id), rev: Number(m.rev), cid: m.client_id, kind: m.kind, me: m.sender_key === me, from: pidOf(m.sender_key), name: m.sender_name, body: gone ? "" : m.body,
     reply: q && !gone ? { id: Number(q.id), name: q.sender_name, body: q.deleted_at ? "" : q.body.slice(0, 160) || (q.attachments?.length ? "📎" : "") } : null,
-    att: gone ? [] : m.attachments ?? [], at: m.created_at, edited: !!m.edited_at, deleted: gone };
+    att: gone ? [] : m.attachments ?? [], at: m.created_at, edited: !!m.edited_at, deleted: gone, ...(m.pinned_at && !gone ? { pin: m.pinned_name ?? "" } : {}) };
 }
 export async function viewRows(sb: SupabaseClient, thread: string, rows: MsgRow[], me: string): Promise<ChatMsg[]> {
   const have = new Map(rows.map((r) => [Number(r.id), r])), want = [...new Set(rows.map((r) => Number(r.reply_to)).filter((x) => x && !have.has(x)))];
   if (want.length) { const r = await sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread).in("id", want); for (const x of (r.data ?? []) as unknown as MsgRow[]) have.set(Number(x.id), x); }
-  return rows.map((r) => msgView(r, me, have));
+  const ids = rows.filter((r) => r.kind === "user" && !r.deleted_at).map((r) => Number(r.id)); if (!ids.length || !(await organized(sb))) return rows.map((r) => msgView(r, me, have));
+  const [re, mk, d] = await Promise.all([sb.from("chat_reactions").select("message_id,person_key,emoji").in("message_id", ids).order("created_at", { ascending: true }).limit(5000), sb.from("chat_marks").select("message_id").eq("person_key", me).eq("kind", "save").in("message_id", ids), directory(sb)]);
+  if (re.error || mk.error) throw Error((re.error ?? mk.error)!.message);
+  const saved = new Set((mk.data ?? []).map((x) => Number(x.message_id))), by = new Map<number, Map<string, string[]>>();
+  for (const x of (re.data ?? []) as { message_id: number; person_key: string; emoji: string }[]) { const m = by.get(Number(x.message_id)) ?? new Map<string, string[]>(); m.set(x.emoji, [...(m.get(x.emoji) ?? []), x.person_key]); by.set(Number(x.message_id), m); }
+  return rows.map((r) => { const v = msgView(r, me, have), m = by.get(v.id);
+    return { ...v, ...(m && !v.deleted ? { re: [...m].map(([e, ks]) => ({ e, n: ks.length, me: ks.includes(me), who: ks.slice(0, 20).map((k) => d.byKey.get(k)?.name ?? "—") })) } : {}), ...(saved.has(v.id) ? { saved: true } : {}) }; });
 }
-const DB_ERR: Record<string, [string, number]> = { chat_not_member: ["คุณไม่ได้อยู่ในห้องนี้", 403], chat_not_found: ["ไม่พบห้องแชท", 404], chat_not_yours: ["แก้ได้เฉพาะข้อความของตัวเอง", 403], chat_bad_reply: ["ไม่พบข้อความที่ตอบกลับ", 400], chat_self: ["เลือกคนอื่นเพื่อเริ่มคุย", 400] };
+const DB_ERR: Record<string, [string, number]> = { chat_not_member: ["คุณไม่ได้อยู่ในห้องนี้", 403], chat_not_found: ["ไม่พบห้องแชท", 404], chat_not_yours: ["แก้ได้เฉพาะข้อความของตัวเอง", 403], chat_bad_reply: ["ไม่พบข้อความที่ตอบกลับ", 400], chat_pin_limit: ["ปักหมุดห้องได้สูงสุด 5 ห้อง เลิกปักห้องอื่นก่อน", 409], chat_msg_pin_limit: ["ปักหมุดข้อความได้สูงสุด 20 ข้อความต่อห้อง", 409], chat_no_message: ["ไม่พบข้อความนี้", 404], chat_self: ["เลือกคนอื่นเพื่อเริ่มคุย", 400] };
 export function dbError(msg: string): Error { const k = Object.keys(DB_ERR).find((x) => msg.includes(x)); return k ? new PosError(DB_ERR[k][0], DB_ERR[k][1]) : Error(msg); }
