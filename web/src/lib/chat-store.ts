@@ -3,6 +3,7 @@
 //   • ส่งซ้ำใช้ cid เดิมเสมอ → เซิร์ฟเวอร์ไม่บันทึกซ้ำ
 //   • rev ของห้องเลื่อนจากการ "ถามข้อความใหม่" เท่านั้น (ไม่เลื่อนจากคำตอบตอนส่ง) → ไม่มีข้อความของคนอื่นถูกข้าม
 import { create } from "zustand";
+import { reqKey, type ReqCard, type ReqCards, type ReqKind, type ReqRef, type ReqStatus } from "@/lib/chat-requests";
 import type { ChatAtt, ChatAttIn, ChatMsg, ChatThread } from "@/lib/chat-types";
 
 export class ChatError extends Error { constructor(m: string, public status: number) { super(m); } }
@@ -20,12 +21,18 @@ export const chatUpload = (fd: FormData) => call<{ item: Extract<ChatAtt, { t: "
 export type Outgoing = { cid: string; thread: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; error?: string };
 export type Room = { items: ChatMsg[]; more: boolean; rev: number; reads: Record<string, number>; loaded: boolean };
 /** สิ่งที่หน้าอื่นส่งมาให้แนบ (เช่น ปุ่ม "ส่งเข้าแชท" ในชีต) */
-export type ChatIntent = { sheetId?: string; sheetTitle?: string; link?: { href: string; label: string } };
+export type ChatIntent = { sheetId?: string; sheetTitle?: string; link?: { href: string; label: string }; req?: { kind: ReqKind; id: string; no: string } };
+type PulseRow = ReqRef & { no: string; at: string; by: string | null; status: ReqStatus };
 
 type S = {
-  me: string; name: string; can: { sheet: boolean; share_sheet: boolean }; unread: number; denied: boolean;
+  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean }; unread: number; denied: boolean;
   open: boolean; wide: boolean; active: string | null; intent: ChatIntent | null;
   threads: ChatThread[]; threadsReady: boolean; rooms: Record<string, Room>; outbox: Outgoing[]; offline: boolean;
+  /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: "all" | "unread" | "group" | "requests";
+  /** ข้อความที่จะเลื่อนไปหา (จากผลค้นหา) */ focus: { thread: string; id: number } | null;
+  cards: ReqCards; reqs: { wait: ReqCard[]; mine: ReqCard[] } | null; pulse: { wait: PulseRow[]; done: PulseRow[] } | null;
+  loadPulse: () => Promise<void>; loadReqs: () => Promise<void>; loadCards: (refs: ReqRef[]) => Promise<void>;
+  locate: (thread: string, id: number) => Promise<boolean>;
   set: (p: Partial<S>) => void;
   loadUnread: () => Promise<void>; loadThreads: () => Promise<void>;
   loadRoom: (id: string) => Promise<void>; loadOlder: (id: string) => Promise<void>; poll: (id: string) => Promise<number>;
@@ -35,7 +42,7 @@ type S = {
 const boxKey = (me: string) => `shd:chat:outbox:${me}`;
 const saveBox = (me: string, o: Outgoing[]) => { try { if (o.length) localStorage.setItem(boxKey(me), JSON.stringify(o)); else localStorage.removeItem(boxKey(me)); } catch { /* ไม่มีที่เก็บ */ } };
 const readBox = (me: string): Outgoing[] => { try { const v = JSON.parse(localStorage.getItem(boxKey(me)) ?? "[]") as Outgoing[]; return Array.isArray(v) ? v : []; } catch { return []; } };
-export const toIn = (a: ChatAtt): ChatAttIn | null => (a.t === "link" ? { t: "link", href: a.href, label: a.label } : a.t === "sys" ? null : { t: a.t, id: a.id });
+export const toIn = (a: ChatAtt): ChatAttIn | null => (a.t === "link" ? { t: "link", href: a.href, label: a.label } : a.t === "sys" ? null : a.t === "req" ? { t: "req", kind: a.kind, id: a.id } : { t: a.t, id: a.id });
 
 /** รวมข้อความ: ทับด้วย id เดิมเมื่อ rev ใหม่กว่า · เรียงตาม id */
 export function mergeMsgs(cur: ChatMsg[], add: ChatMsg[]): ChatMsg[] {
@@ -45,6 +52,7 @@ export function mergeMsgs(cur: ChatMsg[], add: ChatMsg[]): ChatMsg[] {
   return [...m.values()].sort((a, b) => a.id - b.id);
 }
 const EMPTY: Room = { items: [], more: false, rev: 0, reads: {}, loaded: false };
+const cardQ = new Map<string, ReqRef>(); let cardP: Promise<void> | null = null;
 let flushing = false, wait = 0, timer: ReturnType<typeof setTimeout> | null = null;
 
 export const useChat = create<S>((set, get) => {
@@ -53,21 +61,38 @@ export const useChat = create<S>((set, get) => {
   type Page = { items: ChatMsg[]; more: boolean; reads: { pid: string; read: number }[] };
   const reads = (p: Page) => Object.fromEntries(p.reads.map((x) => [x.pid, x.read]));
   return {
-    me: "", name: "", can: { sheet: false, share_sheet: false }, unread: 0, denied: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
+    me: "", name: "", can: { sheet: false, share_sheet: false, requests: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
     set: (p) => set(p),
     loadUnread: async () => {
       try {
         const j = await chatGet<{ n: number; me: string }>({ kind: "unread" });
         // เปลี่ยนคนในเครื่องเดียวกัน (สลับกะ) → ล้างของคนเดิมออกจากหน่วยความจำ แล้วโหลดคิวของคนนี้
-        if (j.me !== get().me) { set({ me: j.me, outbox: readBox(j.me), threads: [], threadsReady: false, rooms: {}, active: null, intent: null }); if (get().open) void get().loadThreads().catch(() => undefined); }
+        if (j.me !== get().me) { set({ me: j.me, outbox: readBox(j.me), threads: [], threadsReady: false, rooms: {}, active: null, intent: null, focus: null, filter: "all", cards: {}, reqs: null, pulse: null }); if (get().open) void get().loadThreads().catch(() => undefined); }
         set({ unread: j.n, denied: false, offline: false });
         if (get().outbox.some((o) => !o.error)) void get().flush();
-      } catch (e) { const st = (e as ChatError).status; if (st === 401 || st === 403) set({ denied: true, unread: 0, open: false, me: "", threads: [], threadsReady: false, rooms: {}, active: null, outbox: [] }); else set({ offline: true }); }
+      } catch (e) { const st = (e as ChatError).status; if (st === 401 || st === 403) set({ denied: true, unread: 0, open: false, me: "", threads: [], threadsReady: false, rooms: {}, active: null, outbox: [], cards: {}, reqs: null, pulse: null }); else set({ offline: true }); }
     },
     loadThreads: async () => {
       const j = await chatGet<{ me: { pid: string; name: string }; can: S["can"]; items: ChatThread[] }>({ kind: "threads" });
       if (get().me && j.me.pid !== get().me) return; // เปลี่ยนคนระหว่างรอ
       set((s) => ({ me: j.me.pid, name: j.me.name, can: j.can, threads: j.items, threadsReady: true, offline: false, unread: Math.min(100, j.items.reduce((n, t) => n + (t.muted ? 0 : t.unread), 0)), active: s.active && !j.items.some((t) => t.id === s.active) ? null : s.active }));
+    },
+    loadPulse: async () => { const me = get().me, j = await chatGet<NonNullable<S["pulse"]>>({ kind: "pulse" }); if (get().me === me) set({ pulse: { wait: j.wait ?? [], done: j.done ?? [] } }); },
+    loadReqs: async () => {
+      const me = get().me, j = await chatGet<NonNullable<S["reqs"]>>({ kind: "requests" }); if (get().me !== me) return;
+      const p = (c: ReqCard): PulseRow => ({ kind: c.kind, id: c.id, no: c.no, at: c.at, by: c.by, status: c.status });
+      set({ reqs: j, pulse: { wait: j.wait.map(p), done: j.mine.filter((c) => c.status !== "pending").map(p) } });
+    },
+    // หลายการ์ดในห้องเดียวกันถามพร้อมกัน → รวมเป็นคำขอเดียว
+    loadCards: (refs) => {
+      for (const r of refs) cardQ.set(reqKey(r), r);
+      cardP ??= new Promise<void>((ok, no) => setTimeout(() => { const list = [...cardQ.values()].slice(0, 60), me = get().me; for (const r of list) cardQ.delete(reqKey(r)); cardP = null; chatGet<{ cards: ReqCards }>({ kind: "cards", refs: list.map(reqKey).join(",") }).then((j) => { if (get().me === me) set((s) => ({ cards: { ...s.cards, ...j.cards } })); ok(); }, no); }, 40));
+      return cardP;
+    },
+    locate: async (id, msg) => {
+      if (!get().rooms[id]?.loaded) await get().loadRoom(id);
+      for (let i = 0; i < 50; i++) { const r = get().rooms[id]; if (r.items.some((m) => m.id === msg)) return true; if (!r.more || (r.items[0]?.id ?? 0) < msg) return false; await get().loadOlder(id); }
+      return false;
     },
     loadRoom: async (id) => {
       const p = await chatGet<Page>({ kind: "messages", thread: id });

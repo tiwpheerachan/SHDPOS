@@ -12,7 +12,7 @@ export function AnimatedNumber({ value, money, decimals = 0, suffix, className }
   return (
     <span className={className}>
       <span data-export-hide aria-hidden><NumberFlow value={v} locales="en-US" format={money ? { ...format, style: "currency", currency: "THB", currencyDisplay: "narrowSymbol" } : format} suffix={suffix} willChange /></span>
-      <span data-export-only className="sr-only">{text}</span>
+      <span data-export-only className="sr-only select-none">{text}</span>
     </span>
   );
 }

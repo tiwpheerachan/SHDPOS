@@ -8,7 +8,7 @@ import { tr } from "@/lib/i18n/tr";
 // =====================================================================
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, ChevronRight, Filter as FilterIcon, ArrowUpRight, ArrowDownRight, Sparkles, ExternalLink, Layers } from "lucide-react";
+import { X, ChevronRight, Filter as FilterIcon, ArrowUpRight, ArrowDownRight, ExternalLink, Layers } from "lucide-react";
 import { isCountedSale, saleAt, bkkDay, bkkWeekday } from "@/lib/sales-basis";
 import { formatCompact, formatInt } from "@/lib/money";
 import type { Order } from "@/lib/types";
@@ -172,7 +172,7 @@ export function SalesDrill({ orders, prevOrders, ctx, start, title, onClose, onA
             <ul className="space-y-1.5">
               {insights.map((s, i) => (
                 <li key={i} className={`flex gap-2 text-[12.5px] rounded-xl px-3 py-2 ${s.tone === "up" ? "bg-ok/[0.07]" : s.tone === "down" ? "bg-warn/[0.09]" : "bg-surface"}`}>
-                  {s.tone === "up" ? <ArrowUpRight size={14} className="text-ok shrink-0 mt-0.5" /> : s.tone === "down" ? <ArrowDownRight size={14} className="text-warn shrink-0 mt-0.5" /> : <Sparkles size={13} className="text-muted shrink-0 mt-0.5" />}{s.text}
+                  {s.tone === "up" ? <ArrowUpRight size={14} className="text-ok shrink-0 mt-0.5" /> : s.tone === "down" ? <ArrowDownRight size={14} className="text-warn shrink-0 mt-0.5" /> : <span className="w-1 h-1 rounded-full bg-muted shrink-0 mt-2 mx-1" />}{s.text}
                 </li>
               ))}
             </ul>

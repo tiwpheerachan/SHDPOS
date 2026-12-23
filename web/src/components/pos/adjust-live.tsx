@@ -13,6 +13,7 @@ import { PosPage } from "@/components/pos/page-shell";
 import { StockGrid, StockKpis, ChipGroup, type SCol } from "@/components/pos/stock-grid";
 import { copyText, type CtxItem } from "@/components/admin/xgrid";
 import { can } from "@/lib/permissions";
+import { ShareRequestButton } from "@/components/chat/share-request";
 import { formatTHB, formatInt } from "@/lib/money";
 import { uuidv4 } from "@/lib/uuid";
 import { useL } from "@/lib/i18n/provider";
@@ -269,7 +270,7 @@ export function AdjustLive() {
                   </tr>))}</tbody>
               </Table>
             </div>
-            {open.status === "pending" ? <div className="flex justify-end">{decideButtons(open)}</div> : null}
+            {open.status === "pending" ? <div className="flex flex-wrap items-center justify-end gap-2"><ShareRequestButton kind="adjust" id={open.id} no={open.adj_no} />{decideButtons(open)}</div> : null}
           </div>
         ) : null}
       </Drawer>

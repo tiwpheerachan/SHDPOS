@@ -100,7 +100,7 @@ export const TABS: GuideTopic[] = [
         path: "/admin/sales?tab=overview", target: "sales-tabs",
         title: ["แท็บ ภาพรวม", "Overview tab", "总览标签"],
         body: ["ตัวเลขหลักเทียบช่วงก่อนหน้า ยอดสุทธิหลังหักคืน แนวโน้มรายวัน สัดส่วนวิธีชำระ/ช่องทาง แผนที่ความร้อน วัน×ชั่วโมง และสินค้า/สาขา/พนักงานท็อป\nใช้เมื่อ: ประชุมเช้า อยากรู้ว่า “ช่วงนี้ดีขึ้นหรือแย่ลง”", "Key figures vs the previous period, net after returns, daily trend, payment/channel mix, day×hour heat map and top products/branches/staff.\nUse it in a morning meeting to see whether things are getting better or worse.", "核心指标对比上期、扣除退货后的净额、每日趋势、付款/渠道构成、星期×小时热力图及热门商品/门店/员工。\n用于晨会判断近期是变好还是变差。"],
-        tip: ["กดชื่อพนักงานในอันดับท็อป = กระโดดไปแท็บผลงานพนักงานของคนนั้นทันที", "Click a name in the top staff list to jump straight to that person's performance.", "点击热门员工姓名可直接跳到其业绩页。"],
+        tip: ["กดตัวเลข แท่ง หรือชื่อใดก็ได้ = เปิดที่มาพร้อมบิลของตัวเลขนั้น", "Click any figure, bar or name to open its source and bills.", "点击任意数字、柱形或名称可打开其来源及单据。"],
         demo: "tab-sales-overview",
       },
       {

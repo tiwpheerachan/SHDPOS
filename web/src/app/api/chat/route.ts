@@ -8,6 +8,9 @@
 //   GET ?kind=files&thread=                  → ไฟล์/ตารางทั้งหมดในห้อง
 //   GET ?kind=file&id=[&thumb=1][&dl=1]      → พาไปลิงก์ไฟล์ชั่วคราว (10 นาที)
 //   GET ?kind=table&id=                      → ตารางเต็มที่ส่งจากชีต
+//   GET ?kind=requests[&with=pid]            → คำขอที่รอฉัน + ที่ฉันขอ · with = เรื่องที่ค้างกับคนนั้น (chat.requests)
+//   GET ?kind=pulse · ?kind=cards&refs=kind:id,…  → ป้ายแจ้งเตือนคำขอ · สถานะล่าสุดของการ์ด
+//   GET ?kind=teams                          → กลุ่มสำเร็จรูป (ทีมสาขา/ผู้อนุมัติ)
 //   POST {action}: dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
 //                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on}
 //                  table {thread,sheet_id,name,from,cols,rows}  (sheet.share + เปิดชีตนั้นได้) · share_sheet {thread,sheet_id} (เจ้าของไฟล์)
@@ -19,6 +22,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
 import { CHAT_BUCKET, MSG_COLS, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
+import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
+import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
 import { CHAT_ATT_MAX, CHAT_BODY_MAX, cleanAppHref, cleanTable, type ChatAtt, type ChatThread } from "@/lib/chat-types";
 
 export const runtime = "nodejs";
@@ -29,6 +34,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (x: unknown, what = "รหัส") => { const s = String(x ?? ""); if (!UUID.test(s)) throw new PosError(`${what}ไม่ถูกต้อง`); return s; };
 const int = (x: unknown) => { const n = Number(x); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 const PAGE = 40;
+const refsOf = (s: string | null): ReqRef[] => (s ?? "").split(",").slice(0, 60).map((x) => x.split(":")).filter((x) => isReqKind(x[0]) && UUID.test(x[1] ?? "")).map(([kind, id]) => ({ kind, id }) as ReqRef);
 const likeEsc = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const must = <T,>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw dbError(r.error.message); return r.data; };
 
@@ -62,6 +68,12 @@ async function resolveAtt(sb: SupabaseClient, c: ChatCtx, thread: string, input:
   for (const a of input as Record<string, unknown>[]) {
     if (a?.t === "link") { const href = cleanAppHref(a.href); if (!href) throw new PosError("ลิงก์ไม่ถูกต้อง"); out.push({ t: "link", href, label: String(a.label ?? "").trim().slice(0, 120) || href }); }
     else if (a?.t === "sheet") { const s = await sheetFor(sb, c, uuid(a.id, "ชีต")); out.push({ t: "sheet", id: s.id, title: s.title }); }
+    else if (a?.t === "req") {
+      if (!c.can.requests || !isReqKind(a.kind)) throw new PosError("ไม่มีสิทธิ์แชร์คำขอในแชท", 403);
+      const ref = { kind: a.kind, id: uuid(a.id, "คำขอ") }, card = (await requestCards(sb, c, [ref]))[reqKey(ref)];
+      if (!card) throw new PosError("ไม่พบคำขอ หรือไม่มีสิทธิ์เห็นคำขอนี้", 404);
+      out.push({ t: "req", ...ref, no: card.no });
+    }
     else if (a?.t === "file" || a?.t === "table") {
       // แนบได้เฉพาะของที่ตัวเองอัปโหลดในห้องนี้
       const f = must(await sb.from("chat_files").select("id,kind,name,mime,size,w,h,thumb_path,data").eq("id", uuid(a.id, "ไฟล์")).eq("thread_id", thread).eq("uploader_key", c.key).maybeSingle());
@@ -83,16 +95,26 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ n: Number(must(await sb.rpc("pos_chat_unread", { p_person: c.key })) ?? 0), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet }, items: await threadsOf(sb, c) });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests }, items: await threadsOf(sb, c) });
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
       const items = [...d.byKey.values()].filter((p) => p.active && p.key !== c.key && (!q || `${p.name} ${p.branch} ${p.title ?? ""}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, "th")).slice(0, 80).map((p) => personView(d, p.key));
       return reply({ items });
     }
+    if (kind === "requests" || kind === "pulse" || kind === "cards") {
+      if (!c.can.requests) return reply(kind === "cards" ? { cards: {} } : { wait: [], mine: [], done: [], items: [] });
+      if (kind === "pulse") return reply(await requestPulse(sb, c));
+      if (kind === "cards") return reply({ cards: await requestCards(sb, c, refsOf(sp.get("refs"))) });
+      return reply(sp.get("with") ? { items: await requestsWith(sb, c, String(sp.get("with"))) } : await myRequests(sb, c));
+    }
+    if (kind === "teams") {
+      const d = await directory(sb);
+      return reply({ items: (await teamSuggest(sb, c)).map(({ pids, ...t }) => ({ ...t, people: pids.map((p) => d.byPid.get(p)).filter((p) => p?.active).map((p) => personView(d, p!.key)) })).filter((t) => t.people.length) });
+    }
     if (kind === "search") {
       const q = (sp.get("q") ?? "").trim().slice(0, 80); if (q.length < 2) return reply({ items: [] });
       const mine = must(await sb.from("chat_members").select("thread_id").eq("person_key", c.key).is("left_at", null)) ?? [];
-      const ids = mine.map((x) => String(x.thread_id)); if (!ids.length) return reply({ items: [] });
+      const only = sp.get("thread"), ids = mine.map((x) => String(x.thread_id)).filter((x) => !only || x === only); if (!ids.length) return reply({ items: [] });
       const rows = must(await sb.from("chat_messages").select("id,thread_id,sender_key,sender_name,body,created_at").in("thread_id", ids).eq("kind", "user").is("deleted_at", null).ilike("body", `%${likeEsc(q)}%`).order("id", { ascending: false }).limit(30)) ?? [];
       return reply({ items: rows.map((m) => ({ id: Number(m.id), thread: m.thread_id, name: m.sender_name, me: m.sender_key === c.key, body: String(m.body).slice(0, 200), at: m.created_at })) });
     }

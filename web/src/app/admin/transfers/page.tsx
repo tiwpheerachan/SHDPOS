@@ -10,6 +10,7 @@ import { IntegrationNotice } from "@/components/pos/integration-notice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageViews } from "@/components/admin/page-views";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ShareRequestButton } from "@/components/chat/share-request";
 import { nanoid } from "nanoid";
 import { ArrowLeftRight, Plus, Trash2, Check, X, Clock, Barcode, CircleAlert, Printer, ScanLine, Truck, PackageCheck, Upload, FileText, Boxes, ChevronRight, ChevronLeft, RotateCcw, Share2, Link as LinkIcon, ExternalLink, FileDown, Download, Copy, Home, MapPin, CornerDownRight, Loader2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
@@ -663,6 +664,7 @@ export default function AdminTransfersPage() {
           <div className="flex gap-2 w-full items-center flex-wrap">
             <Button variant="soft" onClick={() => printCO(detail)}><Printer size={15} /> {L("พิมพ์ใบ CO", "Print CO", "打印CO")}</Button>
             {isLiveMode() ? <TransferDocsButton transferId={detail.id} /> : null}
+            <ShareRequestButton kind="transfer" id={detail.id} no={detail.transfer_no} />
             <div className="relative">
               <Button variant="soft" onClick={() => void openShare(detail)}><Share2 size={15} /> {L("แชร์ฟอร์ม", "Share", "分享")}</Button>
               {shareOpen ? <>

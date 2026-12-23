@@ -107,7 +107,13 @@ export const SALES: GuideTopic[] = [
         path: "/admin/sales?tab=overview",
         target: "sales-overview-trend",
         title: ["ภาพรวม: แนวโน้มยอดขาย", "Overview: sales trend", "总览：销售趋势"],
-        body: ["กราฟใหญ่คือยอดขายสุทธิรายวันหรือรายเดือน เส้นประคือช่วงก่อนหน้า จุดสีส้มคือวันที่ขายดีที่สุด", "The large chart shows net sales by day or month. The dashed line is the previous period; the orange dot is the best day.", "大图显示按日或按月的净销售额；虚线为上一周期，橙色点为最佳日。"],
+        body: ["กราฟใหญ่คือยอดขายรายวันหรือรายเดือน สลับดูจำนวนบิล เฉลี่ยต่อบิล หรือส่วนลดได้ เส้นประคือช่วงก่อนหน้า\nกดจุดบนกราฟเพื่อดูบิลของวันนั้น", "The large chart shows sales by day or month; switch it to bills, average per bill or discounts. The dashed line is the previous period.\nClick a point to see that day's bills.", "大图显示按日或按月的销售额，可切换为单据数、客单价或折扣；虚线为上一周期。\n点击图上的点可查看当天单据。"],
+      },
+      {
+        path: "/admin/sales?tab=overview",
+        target: "sales-overview-kpi",
+        title: ["กดตัวเลขเพื่อดูที่มา", "Click a figure to see its source", "点击数字查看来源"],
+        body: ["กดตัวเลขใดก็ได้ จะเห็นวิธีคิด แยกตามสาขา พนักงาน ช่องทาง หรือวัน และบิลที่เกี่ยวข้อง\nกราฟอื่นในหน้านี้กดได้ทุกจุดเช่นกัน", "Click any figure to see how it is calculated, split by branch, staff, channel or day, with its bills.\nEvery other chart on this page is clickable too.", "点击任意数字可查看计算方式，并按门店、员工、渠道或日期拆分及相关单据。\n本页其他图表同样可点击。"],
       },
       {
         path: "/admin/sales?tab=overview",

@@ -14,8 +14,9 @@ const ChatPanel = dynamic(() => import("./chat-panel").then((m) => m.ChatPanel),
 
 export function ChatLauncher() {
   const L = useL(), { employee } = useSession(), toast = useToast((s) => s.push);
-  const { unread, open, denied, loadUnread, set, flush } = useChat();
-  const allowed = !!employee && can(employee, "chat.use"), prev = useRef<number | null>(null), [ever, setEver] = useState(false);
+  const { unread, open, denied, loadUnread, set, flush, me, pulse, loadPulse, filter } = useChat();
+  const asks = !!employee && can(employee, "chat.requests"), [seen, setSeen] = useState<string[] | null>(null);
+  const allowed = !!employee && can(employee, "chat.use"), prev = useRef<number | null>(null), told = useRef<Set<string> | null>(null), [ever, setEver] = useState(false);
   useEffect(() => {
     if (!allowed) return;
     const stop = pollWhileVisible(() => (useChat.getState().open && useChat.getState().threadsReady ? undefined : loadUnread()), 20_000, { runNow: true });
@@ -23,6 +24,18 @@ export function ChatLauncher() {
     window.addEventListener("online", on);
     return () => { stop(); window.removeEventListener("online", on); };
   }, [allowed, employee?.id, loadUnread, flush]);
+  useEffect(() => { if (allowed && asks && me) return pollWhileVisible(() => loadPulse().catch(() => undefined), 60_000, { runNow: true }); }, [allowed, asks, me, loadPulse]);
+  // แจ้งเตือนคำขอ: เรื่องใหม่ที่รอฉัน + เรื่องของฉันที่ถูกตัดสินแล้ว — แจ้งครั้งเดียวต่อเรื่องต่อเครื่อง
+  const key = `shd:chat:reqseen:${me}`, mark = (r: { kind: string; id: string; status: string }) => `${r.kind}:${r.id}:${r.status}`;
+  useEffect(() => { if (!me) return; try { const v = JSON.parse(localStorage.getItem(key) ?? "null"); setSeen(Array.isArray(v) ? v : []); } catch { setSeen([]); } told.current = null; }, [me, key]);
+  useEffect(() => {
+    if (!pulse || !seen) return;
+    const all = [...pulse.wait, ...pulse.done], fresh = all.filter((r) => !(told.current ?? new Set(seen)).has(mark(r)));
+    if (fresh.length && !open) { const f = fresh[0], w = f.status === "pending"; toast({ tone: w ? "warn" : f.status === "approved" ? "ok" : "info", title: w ? L("มีคำขอรออนุมัติ", "A request needs your approval", "有申请待您审批") : f.status === "approved" ? L("คำขอของคุณได้รับอนุมัติ", "Your request was approved", "您的申请已批准") : L("คำขอของคุณไม่ได้รับอนุมัติ", "Your request was not approved", "您的申请未获批准"), body: `${f.no}${w && f.by ? ` · ${f.by}` : ""}${fresh.length > 1 ? L(` และอีก ${fresh.length - 1} เรื่อง`, ` and ${fresh.length - 1} more`, ` 等 ${fresh.length} 项`) : ""} · ${L("ดูในแชท", "see chat", "请查看聊天")}` }, 7000); }
+    told.current = new Set(all.map(mark));
+    if (open && filter === "requests" && all.some((r) => !seen.includes(mark(r)))) { const v = all.map(mark); setSeen(v); try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* ไม่มีที่เก็บ */ } }
+  }, [pulse, seen, open, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const newAsks = asks && pulse && seen ? [...pulse.wait, ...pulse.done].filter((r) => !seen.includes(mark(r))).length : 0, badge = unread + newAsks;
   useEffect(() => { if (open) setEver(true); }, [open]);
   useEffect(() => {
     if (prev.current !== null && unread > prev.current && !open) toast({ tone: "info", title: L("มีข้อความใหม่ในแชท", "New chat message", "有新聊天消息") });
@@ -32,10 +45,10 @@ export function ChatLauncher() {
   const label = L("แชทกับเพื่อนร่วมงาน", "Team chat", "同事聊天");
   return (
     <>
-      <button type="button" data-guide="chat-open" aria-label={unread ? `${label} (${unread})` : label} aria-expanded={open} title={label} onClick={() => set({ open: !open })}
+      <button type="button" data-guide="chat-open" aria-label={badge ? `${label} (${badge})` : label} aria-expanded={open} title={label} onClick={() => set({ open: !open })}
         className={`relative h-9 w-9 grid place-items-center rounded-xl hover:bg-surface2 ${open ? "bg-surface2 text-ink" : "text-muted"}`}>
         <MessageCircle size={17} />
-        {unread > 0 ? <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[9px] font-bold min-w-4 h-4 px-1 rounded-full grid place-items-center tnum">{unread > 99 ? "99+" : unread}</span> : null}
+        {badge > 0 ? <span className="absolute -top-0.5 -right-0.5 bg-rose-500 text-white text-[9px] font-bold min-w-4 h-4 px-1 rounded-full grid place-items-center tnum">{badge > 99 ? "99+" : badge}</span> : null}
       </button>
       {ever ? <ChatPanel /> : null}
     </>

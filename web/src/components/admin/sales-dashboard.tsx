@@ -15,8 +15,8 @@ import { OwSaleBadge } from "@/components/pos/ow-sale-badge";
 import { Segmented } from "@/components/ui";
 import { tr } from "@/lib/i18n/tr";
 
-const PAY = (): Record<string, string> => ({ cash: tr("เงินสด", "Cash", "现金"), credit_card: tr("บัตรเครดิต", "Credit card", "信用卡"), debit_card: tr("บัตรเดบิต", "Debit card", "借记卡"), qr_promptpay: tr("พร้อมเพย์", "PromptPay", "PromptPay"), bank_transfer: tr("โอนเงิน", "Bank transfer", "银行转账"), edc: "EDC", installment: tr("ผ่อนชำระ", "Installment", "分期付款"), gift_card: tr("บัตรของขวัญ", "Gift card", "礼品卡"), store_credit: tr("เครดิตร้าน", "Store credit", "店铺余额"), online_marketplace: tr("มาร์เก็ตเพลส", "Marketplace", "电商平台"), online_payment: tr("ชำระออนไลน์", "Online payment", "线上支付"), unspecified: tr("ไม่ระบุ", "Not specified", "未注明"), other: tr("อื่น ๆ", "Other", "其他") });
-const CH = (): Record<string, string> => ({ offline: tr("หน้าร้าน", "In-store", "门店"), online_shopee: "Shopee", online_lazada: "Lazada", online_tiktok: "TikTok", online_website: tr("เว็บไซต์", "Website", "官网"), event: tr("อีเวนต์", "Event", "活动"), b2b: tr("ขายส่ง", "Wholesale", "批发"), other: tr("อื่น ๆ", "Other", "其他") });
+export const PAY = (): Record<string, string> => ({ cash: tr("เงินสด", "Cash", "现金"), credit_card: tr("บัตรเครดิต", "Credit card", "信用卡"), debit_card: tr("บัตรเดบิต", "Debit card", "借记卡"), qr_promptpay: tr("พร้อมเพย์", "PromptPay", "PromptPay"), bank_transfer: tr("โอนเงิน", "Bank transfer", "银行转账"), edc: "EDC", installment: tr("ผ่อนชำระ", "Installment", "分期付款"), gift_card: tr("บัตรของขวัญ", "Gift card", "礼品卡"), store_credit: tr("เครดิตร้าน", "Store credit", "店铺余额"), online_marketplace: tr("มาร์เก็ตเพลส", "Marketplace", "电商平台"), online_payment: tr("ชำระออนไลน์", "Online payment", "线上支付"), unspecified: tr("ไม่ระบุ", "Not specified", "未注明"), other: tr("อื่น ๆ", "Other", "其他") });
+export const CH = (): Record<string, string> => ({ offline: tr("หน้าร้าน", "In-store", "门店"), online_shopee: "Shopee", online_lazada: "Lazada", online_tiktok: "TikTok", online_website: tr("เว็บไซต์", "Website", "官网"), event: tr("อีเวนต์", "Event", "活动"), b2b: tr("ขายส่ง", "Wholesale", "批发"), other: tr("อื่น ๆ", "Other", "其他") });
 const DAYS = () => tr("อา|จ|อ|พ|พฤ|ศ|ส", "Sun|Mon|Tue|Wed|Thu|Fri|Sat", "日|一|二|三|四|五|六").split("|");
 const baht = (n: number) => formatTHB(n, false);
 const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : a > 0 ? 100 : 0);
@@ -63,16 +63,16 @@ export function Bars({ rows, total, color = "bg-brand" }: { rows: { label: strin
 export type OverviewModel = {
   kpi: { gross: number; net: number; bills: number; units: number; disc: number; gp: number; members: number; refunds: number; cn: number; voids: number; voidAmt: number; avg: number; pGross: number; pBills: number; pAvg: number; hasPrev: boolean; showCost: boolean; /** ยอดของบิลที่มีต้นทุน (POS) — ฐานคิด GP% · บิล Lark ไม่มีต้นทุน */ gpGross?: number };
   spark: number[];
-  trend: { cur: number[]; prev: number[]; labels: string[]; hourly: boolean; monthly?: boolean };
+  trend: { cur: number[]; prev: number[]; labels: string[]; hourly: boolean; monthly?: boolean; /** วัน/เดือนจริงของแต่ละจุด · ตัวเลขประกอบ (ลิงก์แชร์เก่าไม่มี) */ keys?: string[]; bills?: number[]; pBills?: number[]; disc?: number[]; gp?: number[]; members?: number[] };
   pay: { label: string; value: number }[]; ch: { label: string; value: number }[];
-  heat: { noTimeLark?: boolean; g: number[][]; max: number; peak: { d: number; h: number; v: number }; hours: [number, number] };
-  weekday: { label: string; cur: number; prev: number }[];
+  heat: { /** จำนวนบิลต่อช่อง */ n?: number[][]; noTimeLark?: boolean; g: number[][]; max: number; peak: { d: number; h: number; v: number }; hours: [number, number] };
+  weekday: { label: string; cur: number; prev: number; bills?: number }[];
   basket: { label: string; value: number }[];
   categories: { label: string; value: number }[];
   /** "category" = หมวดสินค้า · "brand" = ใช้แบรนด์แทนเมื่อสินค้ายังไม่ได้ตั้งหมวด */
   catKind?: "category" | "brand";
   topProducts: { sku: string; name: string; qty: number; sales: number }[];
-  topBranches: { id: string; name: string; value: number }[];
+  topBranches: { id: string; name: string; value: number; bills?: number }[];
   topStaff: { id: string; name: string; value: number; bills: number }[];
 };
 
@@ -111,7 +111,7 @@ export function buildOverview({ orders, adjustments, prev, branches, employees, 
     for (const o of sold) { const i = idx.get(bkkDay(saleAt(o)).slice(0, 7)); if (i !== undefined) cur[i] += o.grand_total; }
     const shift = +range.to - +range.from + 1;
     for (const o of pSold) { const i = idx.get(bkkDay(new Date(+new Date(o.created_at) + shift).toISOString()).slice(0, 7)); if (i !== undefined) pv[i] += o.grand_total; }
-    trend = { cur, prev: pv, labels: months.map((m) => { const [y, mm] = m.split("-"); return `${+mm}/${y.slice(2)}`; }), hourly: false, monthly: true };
+    trend = { cur, prev: pv, labels: months.map((m) => { const [y, mm] = m.split("-"); return `${+mm}/${y.slice(2)}`; }), hourly: false, monthly: true, keys: months };
   } else {
     const days: string[] = [];
     for (let d = new Date(range.from); d <= range.to && days.length < 400; d = new Date(+d + 86400_000)) days.push(bkkDay(d.toISOString()));
@@ -120,18 +120,27 @@ export function buildOverview({ orders, adjustments, prev, branches, employees, 
     for (const o of sold) { const i = idx.get(bkkDay(saleAt(o))); if (i !== undefined) cur[i] += o.grand_total; }
     const shift = +range.to - +range.from + 1;
     for (const o of pSold) { const i = idx.get(bkkDay(new Date(+new Date(o.created_at) + shift).toISOString())); if (i !== undefined) pv[i] += o.grand_total; }
-    trend = { cur, prev: pv, labels: days.map((d) => { const [, m, dd] = d.split("-"); return `${+dd}/${+m}`; }), hourly: false };
+    trend = { cur, prev: pv, labels: days.map((d) => { const [, m, dd] = d.split("-"); return `${+dd}/${+m}`; }), hourly: false, keys: days };
+  }
+  // ตัวเลขประกอบต่อจุดบนกราฟ (บิล · ส่วนลด · กำไร · สมาชิก)
+  {
+    const N = trend.cur.length, z = () => Array(N).fill(0) as number[], at = trend.hourly ? null : new Map(trend.keys!.map((k, i) => [k, i])), slot = (iso: string) => (at ? at.get(trend.monthly ? bkkDay(iso).slice(0, 7) : bkkDay(iso)) : bkkHour(iso));
+    const e = { bills: z(), pBills: z(), disc: z(), gp: z(), members: z() }, sh = +range.to - +range.from + 1;
+    for (const o of trend.hourly ? timed : sold) { const i = slot(saleAt(o)); if (i === undefined) continue; e.bills[i]++; e.disc[i] += o.discount_total; e.gp[i] += showCost ? o.gross_profit : 0; if (o.customer_id) e.members[i]++; }
+    for (const o of pSold) { if (trend.hourly && o.source === "lark") continue; const i = trend.hourly ? bkkHour(o.created_at) : slot(new Date(+new Date(o.created_at) + sh).toISOString()); if (i !== undefined) e.pBills[i] += o.n ?? 1; }
+    Object.assign(trend, showCost ? e : { ...e, gp: undefined });
   }
   const agg = (pairs: [string, number][]) => { const m = new Map<string, number>(); for (const [k, v] of pairs) m.set(k, (m.get(k) ?? 0) + v); return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value })); };
   const pay = agg(sold.flatMap((o) => o.payments.map((p) => [PAY()[p.method] ?? p.method, p.amount] as [string, number])));
   const ch = agg(sold.map((o) => [CH()[o.channel] ?? o.channel, o.grand_total]));
   const g = Array.from({ length: 7 }, () => Array(24).fill(0));
-  for (const o of timed) g[bkkWeekday(saleAt(o))][bkkHour(saleAt(o))] += o.grand_total;
+  const gn = Array.from({ length: 7 }, () => Array(24).fill(0) as number[]);
+  for (const o of timed) { const d = bkkWeekday(saleAt(o)), h = bkkHour(saleAt(o)); g[d][h] += o.grand_total; gn[d][h]++; }
   let peak = { d: 0, h: 0, v: 0 }; g.forEach((row, d) => row.forEach((v, h) => { if (v > peak.v) peak = { d, h, v }; }));
   const hs = g.flatMap((row) => row.map((v, h) => (v > 0 ? h : -1))).filter((h) => h >= 0);
-  const heat = { noTimeLark: timed.length < sold.length, g, max: Math.max(1, ...g.flat()), peak, hours: (hs.length ? [Math.min(8, ...hs), Math.max(21, ...hs)] : [8, 21]) as [number, number] };
-  const wd = Array.from({ length: 7 }, (_, d) => ({ label: DAYS()[d], cur: 0, prev: 0 }));
-  for (const o of sold) wd[bkkWeekday(saleAt(o))].cur += o.grand_total;
+  const heat = { n: gn, noTimeLark: timed.length < sold.length, g, max: Math.max(1, ...g.flat()), peak, hours: (hs.length ? [Math.min(8, ...hs), Math.max(21, ...hs)] : [8, 21]) as [number, number] };
+  const wd = Array.from({ length: 7 }, (_, d) => ({ label: DAYS()[d], cur: 0, prev: 0, bills: 0 }));
+  for (const o of sold) { const w = wd[bkkWeekday(saleAt(o))]; w.cur += o.grand_total; w.bills++; }
   for (const o of pSold) wd[bkkWeekday(o.created_at)].prev += o.grand_total;
   const BUCKETS: [string, number][] = [["< 500", 500], ["500–1K", 1000], ["1K–3K", 3000], ["3K–5K", 5000], ["5K–10K", 10000], ["10K–20K", 20000], ["20K+", Infinity]];
   const basket = BUCKETS.map(([label]) => ({ label, value: 0 }));
@@ -148,7 +157,8 @@ export function buildOverview({ orders, adjustments, prev, branches, employees, 
   const pm = new Map<string, { name: string; qty: number; sales: number }>();
   for (const o of sold) for (const i of o.items) { if (i.is_gift) continue; const c = pm.get(i.sku) ?? { name: i.name, qty: 0, sales: 0 }; c.qty += i.qty; c.sales += i.line_total; pm.set(i.sku, c); }
   const topProducts = [...pm.entries()].map(([sku, v]) => ({ sku, ...v })).sort((a, b) => b.sales - a.sales).slice(0, 7);
-  const topBranches = agg(sold.map((o) => [o.branch_id, o.grand_total])).slice(0, 6).map((r) => { const b = branches.find((x) => x.id === r.label); return { id: r.label, name: b ? b.name_th ?? b.name : r.label, value: r.value }; });
+  const brBills = new Map<string, number>(); for (const o of sold) brBills.set(o.branch_id, (brBills.get(o.branch_id) ?? 0) + 1);
+  const topBranches = agg(sold.map((o) => [o.branch_id, o.grand_total])).slice(0, 6).map((r) => { const b = branches.find((x) => x.id === r.label); return { id: r.label, name: b ? b.name_th ?? b.name : r.label, value: r.value, bills: brBills.get(r.label) ?? 0 }; });
   const sm = new Map<string, { v: number; n: number }>();
   for (const o of sold) { const id = o.salesperson_id ?? o.cashier_id; if (!id) continue; const c = sm.get(id) ?? { v: 0, n: 0 }; c.v += o.grand_total; c.n++; sm.set(id, c); }
   const topStaff = [...sm.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 6).map(([id, c]) => ({ id, name: empName(employees.find((e) => e.id === id)), value: c.v, bills: c.n }));

@@ -10,7 +10,10 @@ import { useSalesData } from "@/lib/hooks/use-sales-data";
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
 import { StaffPerformance } from "@/components/admin/staff-performance";
 import { BrandView } from "@/components/admin/brand-view";
-import { buildOverview } from "@/components/admin/sales-dashboard";
+import { buildOverview, PAY, CH } from "@/components/admin/sales-dashboard";
+import { SalesDrill, type DrillCtx } from "@/components/admin/sales-drill";
+import { MetricPanel } from "@/components/admin/metric-panel";
+import { pickOrders, type OvPick } from "@/lib/overview-pick";
 import { OverviewView } from "@/components/admin/sales-overview";
 import { SalesSheet, SourceTag } from "@/components/admin/sales-sheet";
 import { ViewsMenu, ShareMenu, DownloadMenu, type ReportState } from "@/components/admin/report-actions";
@@ -119,13 +122,15 @@ function AdminSalesPage() {
   // ผลงานพนักงาน: ช่วงก่อนหน้า (ยาวเท่ากัน ชุดเดียวกับ prev ของเซิร์ฟเวอร์) แบบบิลเต็ม — ใช้เทียบรายคน · โหลดเฉพาะตอนเปิดแท็บนี้
   const staffOn = tab === "staff" && can(employee, "report.employee_perf");
   const prevRange = useMemo(() => { const len = +filter.to - +filter.from; return { from: new Date(+filter.from - len), to: new Date(+filter.from - 1) }; }, [filter.from, filter.to]);
-  const prevData = useSalesData(prevRange, { enabled: staffOn });
+  // ภาพรวม: กดจุดไหน = เปิดที่มาของตัวเลขนั้น (โหลดบิลช่วงก่อนหน้าเมื่อกดครั้งแรกเท่านั้น)
+  const [ov, setOv] = useState<OvPick | null>(null), [ovDrill, setOvDrill] = useState<{ title: string; orders: Order[]; prev: Order[] } | null>(null), [ovUsed, setOvUsed] = useState(false);
+  const prevOn = staffOn || (tab === "overview" && ovUsed), prevData = useSalesData(prevRange, { enabled: prevOn });
   const prevStaff = useMemo(() => {
-    if (!staffOn || prevData.loading || prevData.error) return null;
+    if (!prevOn || prevData.loading || prevData.error) return null;
     const vis = data.live ? prevData.orders : (() => { const ids = new Set(visibleBranchIds(employee, branches.map((b) => b.id))); return prevData.orders.filter((o) => ids.has(o.branch_id)); })();
     const f2 = { ...dFilter, from: prevRange.from, to: prevRange.to };
     return bySrc(applyOrderFilters(vis, f2, { branches: [...branches, ...prevData.branches.filter((b) => !branches.some((x) => x.id === b.id))], products }));
-  }, [staffOn, prevData.loading, prevData.error, prevData.orders, prevData.branches, data.live, dFilter, prevRange, branches, products, employee, dSrc]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prevOn, prevData.loading, prevData.error, prevData.orders, prevData.branches, data.live, dFilter, prevRange, branches, products, employee, dSrc]); // eslint-disable-line react-hooks/exhaustive-deps
   const staffFilter = (patch: { brandIds?: string[]; branchIds?: string[]; salespersonIds?: string[]; day?: string }) => {
     let f: AdminFilter = { ...filter };
     if (patch.brandIds) f = { ...f, brandIds: patch.brandIds };
@@ -176,6 +181,15 @@ function AdminSalesPage() {
   const buildOv = () => buildOverview({ orders: rows, adjustments, prev: prevRows, branches, employees, showCost, range: { from: dFilter.from, to: dFilter.to }, productCat, catName: cats, brandName });
   const overview = useMemo(() => tab !== "overview" ? null : buildOverview({ orders: rows, adjustments, prev: prevRows, branches, employees, showCost, range: { from: dFilter.from, to: dFilter.to }, productCat, catName: cats, brandName }),
     [tab, rows, adjustments, prevRows, branches, employees, showCost, dFilter.from, dFilter.to, productCat, cats, brandName]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ovCtx: DrillCtx = useMemo(() => {
+    const br = new Map(branches.map((b) => [b.id, b])), em = new Map(employees.map((e) => [e.id, e.nickname || [e.first_name, e.last_name].filter(Boolean).join(" ")]));
+    return { branchName: (id) => br.get(id)?.name_th ?? br.get(id)?.name ?? id, brandName: (id) => brandName.get(id) ?? L("ไม่ระบุแบรนด์", "No brand", "未指定品牌"), personName: (id) => em.get(id) ?? "—", payLabel: (m) => PAY()[m] ?? m, chanLabel: (c) => CH()[c] ?? c, branchBrand: (id) => br.get(id)?.brand_id ?? null };
+  }, [branches, employees, brandName, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ovPicked = useMemo(() => {
+    if (!ov || ov.k === "metric" || !overview) return null;
+    const t = overview.trend, c = { from: dFilter.from, to: dFilter.to, hourly: t.hourly, monthly: t.monthly, keys: t.keys, payLabel: ovCtx.payLabel, chLabel: ovCtx.chanLabel, catLabel: (id: string | null | undefined) => cats.get((id && productCat.get(id)) || "") ?? L("ไม่ระบุหมวด", "Uncategorized", "未分类"), brandLabel: (id: string | null | undefined) => (id && brandName.get(id)) || L("ไม่ระบุแบรนด์", "No brand", "未指定品牌") };
+    return { title: ov.title, orders: pickOrders(ov, rows, c), prev: pickOrders(ov, prevStaff ?? [], { ...c, shift: +dFilter.to - +dFilter.from + 1 }) };
+  }, [ov, overview, rows, prevStaff, ovCtx, cats, productCat, brandName, dFilter.from, dFilter.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const excelRows = () => {
     const m = overview ?? buildOv(), k = m.kpi, R: { section: string; label: string; value: string | number }[] = [];
     const add = (section: string, label: string, value: string | number) => R.push({ section, label, value });
@@ -291,8 +305,11 @@ function AdminSalesPage() {
 
       <div ref={reportRef} className="space-y-4">
       {tab === "bills" ? <SalesSheet orders={sheetOrders} branches={branches} brands={brands} employees={employees} products={products} catName={cats} showCost={showCost} owStatus={owStatus as never} onExportCsv={exportCsv} pageState={sheetPageState} applyPageState={applySheetPage} /> : null}
-      {tab === "overview" && overview ? <OverviewView m={overview}
+      {tab === "overview" && overview ? <OverviewView m={overview} onPick={(p) => { setOvUsed(true); setOvDrill(null); setOv(p); }}
         onDrill={(to, patch) => { if (to === "staff" && patch?.person) { const u = new URLSearchParams(sp.toString()); u.set("tab", "staff"); u.set("person", String(patch.person)); router.push(`/admin/sales?${u}`, { scroll: false }); } else setTab(to); }} /> : null}
+
+      {tab === "overview" && ov?.k === "metric" && !ovDrill ? <MetricPanel id={ov.id} title={ov.title} orders={rows} prev={prevStaff} adjustments={adjustments} ctx={ovCtx} onClose={() => setOv(null)} onDrill={(title, orders) => { setOvDrill({ title, orders, prev: [] }); }} /> : null}
+      {tab === "overview" && (ovDrill || ovPicked) ? <SalesDrill key={(ovDrill ?? ovPicked)!.title} orders={(ovDrill ?? ovPicked)!.orders} prevOrders={(ovDrill ?? ovPicked)!.prev} ctx={ovCtx} start={[]} title={(ovDrill ?? ovPicked)!.title} onClose={() => { if (ovDrill) setOvDrill(null); else setOv(null); }} /> : null}
 
       {tab === "branch" ? <BranchView orders={rows} branches={branches} brands={brands} showCost={showCost} L={L} locale={locale} onDrill={(id) => drill({ branchIds: [id] })} /> : null}
       {tab === "product" ? <ProductSalesView orders={rows} branches={branches} brands={brands} employees={employees} L={L} locale={locale} /> : null}

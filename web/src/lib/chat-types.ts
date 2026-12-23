@@ -1,12 +1,15 @@
 // ชนิดข้อมูลแชท ใช้ร่วมหน้าเว็บ/เซิร์ฟเวอร์ (ไม่มีอีเมล — คนอ้างด้วย pid ที่เซิร์ฟเวอร์สร้าง)
+import { type ReqKind } from "@/lib/chat-requests";
 export type ChatAtt =
   | { t: "file"; id: string; name: string; mime: string; size: number; w?: number; h?: number; thumb?: boolean }
   | { t: "table"; id: string; name: string; from: string; cols: string[]; rows: number; preview: (string | number | null)[][] }
   | { t: "sheet"; id: string; title: string }
   | { t: "link"; href: string; label: string }
+  /** คำขออนุมัติ: เก็บแค่เลขที่ — รายละเอียด/สถานะอ่านสดตามสิทธิ์คนดู */
+  | { t: "req"; kind: ReqKind; id: string; no: string }
   | { t: "sys"; e: "create" | "add" | "remove" | "leave" | "rename"; names?: string[]; title?: string };
 /** สิ่งแนบที่หน้าเว็บส่งขึ้นไป — เซิร์ฟเวอร์เติมรายละเอียดเองจากฐานข้อมูล */
-export type ChatAttIn = { t: "file" | "table" | "sheet"; id: string } | { t: "link"; href: string; label: string };
+export type ChatAttIn = { t: "file" | "table" | "sheet"; id: string } | { t: "link"; href: string; label: string } | { t: "req"; kind: ReqKind; id: string };
 export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "system"; me: boolean; from: string; name: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; edited: boolean; deleted: boolean };
 export type ChatPerson = { pid: string; name: string; avatar: string | null; title: string | null; branch: string; online?: boolean };
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };

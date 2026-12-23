@@ -5,6 +5,7 @@
 //   ตัวกรองแถวเดียว: ช่วงวันที่ · แบรนด์ · สาขา · ประเภท · เหตุผล · วิธีคืนเงิน · สถานะ · พนักงาน · ค้น SKU/SN/RT/บิล
 //   มุมมอง/แชร์ (PageViews report="returns") · Excel/เปิดในชีต (ExportShareBar) · เจาะ: แถว → รายละเอียด + ที่มาของบิล + ไทม์ไลน์ SN + ศูนย์เอกสาร
 // =====================================================================
+import { ShareRequestButton } from "@/components/chat/share-request";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { RotateCcw, RefreshCcw, Wallet, Percent, Wrench, Hourglass, RefreshCw, Search, Check, X, ScanLine, FileText, Store, Tag, User, ListFilter, CalendarRange, ArrowRight, Image as ImageIcon } from "lucide-react";
@@ -393,6 +394,7 @@ export function ReturnsReport() {
                     <Button variant="primary" className="flex-1 !h-11" loading={busy === r.id} onClick={() => void decide(r, true)}><Check size={15} />{L("อนุมัติ", "Approve", "批准")}</Button>
                     <Button variant="soft" className="flex-1 !h-11" disabled={!!busy} onClick={() => void decide(r, false)}><X size={15} />{L("ปฏิเสธ", "Reject", "拒绝")}</Button>
                   </div></>) : <p className="text-[12px] text-muted">{L("ต้องมีสิทธิ์อนุมัติคืนสินค้า", "Requires return approval permission", "需审批权限")}</p>}
+                <ShareRequestButton kind="return" id={r.id} no={r.return_no} className="w-full !h-10" />
               </Card>
             ))}
           </div>

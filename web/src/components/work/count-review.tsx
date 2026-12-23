@@ -6,6 +6,7 @@
 //                        อนุมัติ (ปรับสต๊อกครั้งเดียว) / สั่งนับซ้ำเฉพาะรายการที่เลือก / ไม่อนุมัติ (ต้องมีหมายเหตุ) · Excel
 //   API: /api/admin/count-review · สิทธิ์ inventory.count_approve + สาขาในขอบเขต
 // =====================================================================
+import { ShareRequestButton } from "@/components/chat/share-request";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, RefreshCw, XCircle, Paperclip, MessageSquareWarning, ScanLine, FileText, Film, ChevronDown, Store, CalendarClock, FileDown, Search, AlertTriangle, Eye, EyeOff, Package } from "lucide-react";
@@ -245,6 +246,7 @@ export function CountReviewPage({ id }: { id: string }) {
       {canAct ? (
         <div data-guide="count-review-actions" className="sticky bottom-0 z-10 -mx-4 sm:mx-0 px-4 py-3 sm:rounded-2xl border-t sm:border border-line bg-surface/95 backdrop-blur flex flex-wrap items-center gap-2">
           <span className="text-[12px] text-muted flex-1 min-w-[160px]">{sel.size ? L(`เลือก ${sel.size} รายการสำหรับนับซ้ำ`, `${sel.size} selected for recount`, `已选 ${sel.size} 项复盘`) : L("ติ๊กรายการที่ต้องการให้นับซ้ำ หรืออนุมัติทั้งรอบ", "Tick lines to send back for recount, or approve the whole count", "勾选需复盘的项目或整轮批准")}</span>
+          <ShareRequestButton kind="count" id={s.id} no={s.count_no} />
           <Button variant="ghost" onClick={() => { setAct("reject"); setNote(""); }}><XCircle size={15} /> {L("ไม่อนุมัติ", "Reject", "驳回")}</Button>
           <Button variant="soft" disabled={!sel.size} onClick={() => { setAct("recount"); setNote(""); }}><RefreshCw size={15} /> {L(`สั่งนับซ้ำ (${sel.size})`, `Recount (${sel.size})`, `复盘 (${sel.size})`)}</Button>
           <Button variant="ok" onClick={() => { setAct("approve"); setNote(""); }}><CheckCircle2 size={15} /> {L("อนุมัติ + ปรับสต๊อก", "Approve & post", "批准并调整")}</Button>
