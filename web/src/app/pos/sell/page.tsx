@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { nanoid } from "nanoid";
@@ -1302,7 +1303,7 @@ export default function SellPage() {
           <button type="button" onClick={() => setMobileCart(true)} className="md:hidden absolute inset-x-3 bottom-3 h-14 px-4 rounded-2xl bg-ink text-surface shadow-card flex items-center gap-3">
             <span className="relative"><ShoppingCart size={20} /><span className="absolute -top-2 -right-2.5 min-w-[18px] h-[18px] px-1 grid place-items-center rounded-full bg-brand text-brandInk text-[10.5px] font-bold tnum">{units}</span></span>
             <span className="ml-1 text-[14px] font-semibold">{L("ดูตะกร้า", "View cart", "查看购物车")}</span>
-            <span className="ml-auto text-[17px] font-bold tnum">{formatTHB(totals.grandTotal)}</span><ChevronRight size={18} />
+            <AnimatedNumber value={totals.grandTotal} money decimals={2} className="ml-auto text-[17px] font-bold tnum" /><ChevronRight size={18} />
           </button>
         ) : null}
       </section>
@@ -1676,7 +1677,7 @@ export default function SellPage() {
               <span className="block text-sm font-semibold">{t.pos.grandTotal}</span>
               <span className="block text-[11px] text-muted tnum">{t.pos.vat} {formatTHB(totals.vatAmount)}</span>
             </span>
-            <span className="text-[28px] leading-none font-bold tnum">{formatTHB(totals.grandTotal)}</span>
+            <AnimatedNumber value={totals.grandTotal} money decimals={2} className="text-[28px] leading-none font-bold tnum" />
           </div>
 
           <div data-guide="pos-later-options" className="space-y-1.5 pt-0.5">

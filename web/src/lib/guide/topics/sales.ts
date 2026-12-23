@@ -105,6 +105,18 @@ export const SALES: GuideTopic[] = [
       },
       {
         path: "/admin/sales?tab=overview",
+        target: "sales-overview-trend",
+        title: ["ภาพรวม: แนวโน้มยอดขาย", "Overview: sales trend", "总览：销售趋势"],
+        body: ["กราฟใหญ่คือยอดขายสุทธิรายวันหรือรายเดือน เส้นประคือช่วงก่อนหน้า จุดสีส้มคือวันที่ขายดีที่สุด", "The large chart shows net sales by day or month. The dashed line is the previous period; the orange dot is the best day.", "大图显示按日或按月的净销售额；虚线为上一周期，橙色点为最佳日。"],
+      },
+      {
+        path: "/admin/sales?tab=overview",
+        target: "sales-overview-flow",
+        title: ["เส้นทางเงิน", "Money flow", "资金流向"],
+        body: ["ซ้าย = ยอดมาจากสาขาไหน กลาง = ยอดรวม ขวา = ลูกค้าจ่ายด้วยวิธีใด", "Left: which branches the sales come from. Centre: the total. Right: how customers paid.", "左：销售来自哪些门店；中：总额；右：客户付款方式。"],
+      },
+      {
+        path: "/admin/sales?tab=overview",
         target: "sales-tabs",
         title: ["ภาพรวม = กดตัวเลขเพื่อดูที่มา", "Overview: click to see sources", "总览：点击查看来源"],
         body: ["ในแท็บภาพรวม กราฟและอันดับต่าง ๆ กดได้ ระบบจะพาไปแท็บที่เกี่ยวข้องหรือเปิดผลงานรายคนให้", "In Overview, charts and rankings are clickable — they take you to the related tab or a person's dashboard.", "在总览中，图表与排行均可点击，会跳转到相关标签或个人仪表盘。"],

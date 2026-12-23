@@ -2,7 +2,8 @@
 // หน้าเปิดลิงก์แชร์รายงาน (ภาพนิ่ง · ไม่ต้องล็อกอิน) — ตัวเลขที่สรุปไว้ตอนสร้างลิงก์ · ดาวน์โหลด PDF/รูปภาพได้
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, Clock, Loader2, ShieldCheck } from "lucide-react";
-import { OverviewView, type OverviewModel } from "@/components/admin/sales-dashboard";
+import type { OverviewModel } from "@/components/admin/sales-dashboard";
+import { OverviewView } from "@/components/admin/sales-overview";
 import { DownloadMenu } from "@/components/admin/report-actions";
 import { useL } from "@/lib/i18n/provider";
 

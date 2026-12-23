@@ -137,17 +137,24 @@ export async function exportElement(el: HTMLElement, filename: string, kind: "pd
   const fix = document.createElement("style"); fix.textContent = 'body > div > img[src^="data:image/gif;base64,R0lGODlhAQAB"]{display:inline !important}'; document.head.appendChild(fix);
   // หัวเรื่องที่มีเฉพาะในไฟล์ (ชื่อรายงาน/วันที่): ใส่ data-export-only + hidden
   const only = [...el.querySelectorAll<HTMLElement>("[data-export-only]")]; only.forEach((x) => { x.style.display = "block"; });
+  // ตัวเลขเคลื่อนไหว (shadow DOM) วาดลงภาพไม่ได้ → สลับเป็นข้อความธรรมดาระหว่างส่งออก
+  const nums = [...el.querySelectorAll<HTMLElement>("[data-export-hide]")]; nums.forEach((x) => { x.style.display = "none"; });
+  const plain = only.filter((x) => x.classList.contains("sr-only")); plain.forEach((x) => { x.classList.remove("sr-only"); x.style.display = "inline"; });
+  // กราฟ SVG ถูกแปลงเป็นรูปแยก จึงไม่รู้จักตัวแปรสีของธีม → แทนด้วยค่าสีจริงในสำเนา
+  const root = getComputedStyle(document.documentElement);
+  const solve = (v: string): string => { let out = v; for (let i = 0; i < 4 && out.includes("var("); i++) out = out.replace(/var\((--[\w-]+)\)/g, (_, n: string) => root.getPropertyValue(n).trim()); return out.replace(/rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/g, (_, r, g, b, a) => (a ? `rgba(${r},${g},${b},${a})` : `rgb(${r},${g},${b})`)); };
+  const onclone = (doc: Document) => doc.querySelectorAll("svg, svg *").forEach((n) => { for (const at of [...n.attributes]) if (at.value.includes("var(")) n.setAttribute(at.name, solve(at.value)); });
   const prevBg = el.style.background; el.style.background = getComputedStyle(document.body).backgroundColor || "#ffffff";
   try {
     if (kind === "png") {
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: el.style.background });
+      const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: el.style.background, onclone });
       const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `${filename}.png`; a.click();
     } else {
       const html2pdf = (await import("html2pdf.js")).default;
-      await html2pdf().set({ margin: 6, filename: `${filename}.pdf`, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(el).save();
+      await html2pdf().set({ margin: 6, filename: `${filename}.pdf`, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, onclone }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(el).save();
     }
-  } finally { el.style.background = prevBg; only.forEach((x) => { x.style.display = ""; }); fix.remove(); }
+  } finally { el.style.background = prevBg; only.forEach((x) => { x.style.display = ""; }); plain.forEach((x) => x.classList.add("sr-only")); nums.forEach((x) => { x.style.display = ""; }); fix.remove(); }
 }
 export function DownloadMenu({ target, filename, excel, extra }: { target: () => HTMLElement | null; filename: () => string; excel?: () => { title: string; rows: { section: string; label: string; value: string | number }[] }; extra?: { title: string; sub?: string; onClick: () => void; sheet?: () => SheetPayload<Record<string, unknown>> }[] }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<"" | "pdf" | "png">("");

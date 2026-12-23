@@ -58,6 +58,8 @@
   --destructive: var(--c-danger);
   --destructive-foreground: 255 255 255;
   /* chart palette (5 สี) — navy → purple → orange(pop) → aqua → peach */
+  /* ชุดสีกราฟสีสัน (ผ่านการตรวจตาบอดสี) — ใช้ตามลำดับ ห้ามสลับ: rgb(var(--viz-n)) */
+  --viz-1: 37 125 224; --viz-2: 244 114 48; --viz-3: 0 184 148; --viz-4: 242 166 0; --viz-5: 238 127 172; --viz-6: 0 138 23; --viz-7: 106 76 226;
   --chart-1: var(--c-brand);
   --chart-2: var(--c-violet);
   --chart-3: var(--c-orange);
@@ -70,6 +72,7 @@
 }
 
 :root[data-theme="dark"] {
+  --viz-1: 51 140 237; --viz-2: 231 102 36; --viz-3: 0 168 136; --viz-4: 210 142 5; --viz-5: 226 77 139; --viz-6: 10 172 35; --viz-7: 152 135 239;
   --c-bg: 18 18 22;             /* #121216 */
   --c-surface: 26 26 32;        /* #1A1A20 */
   --c-surface-2: 34 35 42;      /* #22232A */

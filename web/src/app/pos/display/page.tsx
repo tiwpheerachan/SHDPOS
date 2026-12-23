@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useState } from "react";
 import { ShoppingBag, CheckCircle2, QrCode, CreditCard } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -126,7 +127,7 @@ export default function CustomerDisplayPage() {
               {(data.vat ?? 0) > 0 ? <div className="flex justify-between text-sm text-muted"><span>{L("VAT 7% (รวมในยอด)", "VAT 7% (included)", "VAT 7%（已含）")}</span><span className="tnum">{formatTHB(data.vat!)}</span></div> : null}
               <div className="border-t border-line pt-4">
                 <p className="text-sm text-muted">{t.pos.grandTotal}</p>
-                <p className="text-5xl font-semibold tnum mt-1">{formatTHB(data.grandTotal)}</p>
+                <p className="text-5xl font-semibold tnum mt-1"><AnimatedNumber value={data.grandTotal} money decimals={2} /></p>
               </div>
             </div>
           </div>

@@ -59,40 +59,9 @@ export function Bars({ rows, total, color = "bg-brand" }: { rows: { label: strin
   );
 }
 
-// กราฟแนวโน้มขนาดเล็ก (SVG) — ช่วงปัจจุบันเป็นพื้นที่ · ช่วงก่อนหน้าเป็นเส้นประ
-function Trend({ cur, prev, labels }: { cur: number[]; prev: number[]; labels: string[] }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const W = 600, H = 150, P = 6, n = cur.length;
-  const max = Math.max(1, ...cur, ...prev);
-  const x = (i: number) => (n <= 1 ? W / 2 : P + (i * (W - 2 * P)) / (n - 1));
-  const y = (v: number) => H - P - (v / max) * (H - 2 * P - 10);
-  const path = (vals: number[]) => vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const area = n ? `${path(cur)} L${x(n - 1)},${H - P} L${x(0)},${H - P} Z` : "";
-  const ticks = n <= 8 ? labels.map((_, i) => i) : [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor((3 * n) / 4), n - 1];
-  return (
-    <div className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[150px]" preserveAspectRatio="none" onMouseLeave={() => setHover(null)}>
-        <defs><linearGradient id="trendFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="rgb(var(--c-brand))" stopOpacity="0.28" /><stop offset="100%" stopColor="rgb(var(--c-brand))" stopOpacity="0" /></linearGradient></defs>
-        {[0.25, 0.5, 0.75].map((g) => <line key={g} x1={0} x2={W} y1={H * g} y2={H * g} stroke="rgb(var(--c-line))" strokeDasharray="3 4" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
-        {prev.some((v) => v > 0) ? <path d={path(prev)} fill="none" stroke="rgb(var(--c-muted))" strokeOpacity="0.55" strokeDasharray="4 4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /> : null}
-        {n ? <path d={area} fill="url(#trendFill)" /> : null}
-        {n ? <path d={path(cur)} fill="none" stroke="rgb(var(--c-brand))" strokeWidth="2.2" vectorEffect="non-scaling-stroke" /> : null}
-        {cur.map((v, i) => <rect key={i} x={x(i) - W / Math.max(n, 1) / 2} y={0} width={W / Math.max(n, 1)} height={H} fill="transparent" onMouseEnter={() => setHover(i)} />)}
-        {hover !== null ? <><line x1={x(hover)} x2={x(hover)} y1={0} y2={H} stroke="rgb(var(--c-brand))" strokeOpacity="0.3" vectorEffect="non-scaling-stroke" /><circle cx={x(hover)} cy={y(cur[hover])} r="3.5" fill="rgb(var(--c-brand))" /></> : null}
-      </svg>
-      {hover !== null ? (
-        <div className="absolute top-0 right-0 rounded-lg bg-surface border border-line shadow-sm px-2.5 py-1.5 text-[11px] tnum pointer-events-none">
-          <b>{labels[hover]}</b> · {baht(cur[hover])}{prev[hover] ? <span className="text-muted"> · {tr("ก่อนหน้า", "Previous", "上期")} {baht(prev[hover])}</span> : null}
-        </div>
-      ) : null}
-      <div className="flex justify-between text-[10px] text-muted mt-1 tnum">{ticks.map((i) => <span key={i}>{labels[i]}</span>)}</div>
-    </div>
-  );
-}
-
 // ── โมเดลภาพรวม (ตัวเลขที่สรุปแล้ว · JSON ล้วน) — ใช้ทั้งหน้ายอดขาย และลิงก์แชร์ภาพนิ่ง (ไม่มีข้อมูลส่วนตัวลูกค้า) ──
 export type OverviewModel = {
-  kpi: { gross: number; net: number; bills: number; units: number; disc: number; gp: number; members: number; refunds: number; cn: number; voids: number; voidAmt: number; avg: number; pGross: number; pBills: number; pAvg: number; hasPrev: boolean; showCost: boolean };
+  kpi: { gross: number; net: number; bills: number; units: number; disc: number; gp: number; members: number; refunds: number; cn: number; voids: number; voidAmt: number; avg: number; pGross: number; pBills: number; pAvg: number; hasPrev: boolean; showCost: boolean; /** ยอดของบิลที่มีต้นทุน (POS) — ฐานคิด GP% · บิล Lark ไม่มีต้นทุน */ gpGross?: number };
   spark: number[];
   trend: { cur: number[]; prev: number[]; labels: string[]; hourly: boolean; monthly?: boolean };
   pay: { label: string; value: number }[]; ch: { label: string; value: number }[];
@@ -124,7 +93,7 @@ export function buildOverview({ orders, adjustments, prev, branches, employees, 
   // บิลระบบเดิม (Lark) ไม่มีเวลาขาย → ไม่เอาไปคิดรายชั่วโมง/แผนที่ความร้อน
   const timed = sold.filter((o) => o.source !== "lark");
   const kpi = { gross, net: gross - refunds - cn, bills, units, disc, gp, members: sold.filter((o) => o.customer_id).length, refunds, cn, voids: voids.length,
-    voidAmt: voids.reduce((s, o) => s + o.grand_total, 0), avg: bills ? gross / bills : 0, pGross, pBills, pAvg: pBills ? pGross / pBills : 0, hasPrev: prev.length > 0, showCost };
+    voidAmt: voids.reduce((s, o) => s + o.grand_total, 0), avg: bills ? gross / bills : 0, pGross, pBills, pAvg: pBills ? pGross / pBills : 0, hasPrev: prev.length > 0, showCost, gpGross: timed.reduce((s, o) => s + o.grand_total, 0) };
 
   const spanDays = Math.max(1, Math.round((+range.to - +range.from) / 86400_000));
   let trend: OverviewModel["trend"];
@@ -170,7 +139,9 @@ export function buildOverview({ orders, adjustments, prev, branches, employees, 
   const noCat = tr("ไม่ระบุหมวด", "Uncategorized", "未分类"), noBrand = tr("ไม่ระบุแบรนด์", "No brand", "未指定品牌");
   let categories = agg(sold.flatMap((o) => o.items.filter((i) => !i.is_gift).map((i) => [catName?.get((i.product_id && productCat?.get(i.product_id)) || "") ?? noCat, i.line_total] as [string, number]))).slice(0, 7);
   let catKind: "category" | "brand" = "category";
-  if (categories.length === 1 && categories[0].label === noCat && brandName) {
+  // สินค้าเกือบทั้งหมดยังไม่ตั้งหมวด (≥90%) → สัดส่วนตามแบรนด์มีประโยชน์กว่า
+  const catSum = categories.reduce((s, r) => s + r.value, 0);
+  if (brandName && categories[0]?.label === noCat && categories[0].value >= catSum * 0.9) {
     const byBrand = agg(sold.flatMap((o) => o.items.filter((i) => !i.is_gift).map((i) => [(i.brand_id && brandName.get(i.brand_id)) || noBrand, i.line_total] as [string, number]))).slice(0, 7);
     if (byBrand.some((r) => r.label !== noBrand)) { categories = byBrand; catKind = "brand"; }
   }
@@ -227,125 +198,6 @@ export function Spark({ values }: { values: number[] }) {
   const d = values.map((v, i) => `${i ? "L" : "M"}${((i * W) / (values.length - 1)).toFixed(1)},${(H - (v / max) * (H - 2) - 1).toFixed(1)}`).join(" ");
   return <svg viewBox={`0 0 ${W} ${H}`} className="w-20 h-[22px]" preserveAspectRatio="none"><path d={d} fill="none" stroke="rgb(var(--c-brand))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>;
 }
-// จากยอดก่อนลด → สุทธิ (waterfall แนวนอนอ่านง่าย)
-function Flow({ k }: { k: OverviewModel["kpi"] }) {
-  const before = k.gross + k.disc;
-  const rows = [
-    { label: tr("ยอดก่อนส่วนลด", "Before discount", "折扣前金额"), value: before, tone: "bg-brand/40", sign: "" },
-    { label: tr("หักส่วนลด", "Less discounts", "减折扣"), value: -k.disc, tone: "bg-warn", sign: "−" },
-    { label: tr("ยอดขาย", "Sales", "销售额"), value: k.gross, tone: "bg-brand", sign: "" },
-    { label: tr("หักคืนเงิน", "Less refunds", "减退款"), value: -k.refunds, tone: "bg-danger", sign: "−" },
-    { label: tr("หักใบลดหนี้", "Less credit notes", "减红字发票"), value: -k.cn, tone: "bg-danger/70", sign: "−" },
-    { label: tr("ยอดสุทธิ", "Net sales", "净销售额"), value: k.net, tone: "bg-ok", sign: "" },
-  ];
-  const max = Math.max(1, before);
-  let run = before;
-  return (
-    <div className="space-y-1.5">
-      {rows.map((r, i) => {
-        const neg = r.value < 0; const start = neg ? run + r.value : 0; const w = Math.abs(r.value);
-        if (neg) run += r.value; else if (i) run = r.value;
-        return (
-          <div key={r.label} className="grid grid-cols-[88px_1fr_76px] items-center gap-2 text-[11px]">
-            <span className={`truncate ${r.sign ? "text-muted" : "font-medium"}`}>{r.label}</span>
-            <div className="relative h-4 rounded bg-surface2/60"><div className={`absolute top-0 h-4 rounded ${r.tone}`} style={{ left: `${(start / max) * 100}%`, width: `${Math.max((w / max) * 100, w ? 0.8 : 0)}%` }} /></div>
-            <span className={`tnum text-right ${neg ? "text-danger" : ""}`}>{r.sign}{baht(Math.abs(r.value))}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export function OverviewView({ m, onDrill }: { m: OverviewModel; onDrill?: (tab: "branch" | "staff" | "bills", patch?: Record<string, unknown>) => void }) {
-  const k = m.kpi;
-  const payTotal = m.pay.reduce((s, r) => s + r.value, 0), chTotal = m.ch.reduce((s, r) => s + r.value, 0);
-  const { g, max, peak, hours } = m.heat;
-  const drill = onDrill ?? (() => undefined);
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-        <div className="card px-3.5 py-3 min-w-0 ring-1 ring-brand/25 bg-brand/[0.04] col-span-2 sm:col-span-1">
-          <div className="flex items-center justify-between gap-1"><p className="text-[11px] text-muted">{tr("ยอดขาย", "Sales", "销售额")}</p><Delta v={pct(k.gross, k.pGross)} show={k.hasPrev} /></div>
-          <div className="flex items-end justify-between gap-2 mt-1"><p className="text-lg font-bold tnum leading-tight text-brand truncate">{baht(k.gross)}</p><Spark values={m.spark} /></div>
-          <p className="text-[10.5px] text-muted truncate mt-0.5">{k.hasPrev ? tr(`ช่วงก่อน ${baht(k.pGross)}`, `Prev. ${baht(k.pGross)}`, `上期 ${baht(k.pGross)}`) : "—"}</p>
-        </div>
-        <Kpi label={tr("ยอดสุทธิ (หลังคืน/ลดหนี้)", "Net (after refunds/credits)", "净额（扣除退款/红字）")} value={baht(k.net)} sub={k.refunds || k.cn ? tr(`คืน ${baht(k.refunds)} · ลดหนี้ ${baht(k.cn)}`, `Refunds ${baht(k.refunds)} · credits ${baht(k.cn)}`, `退款 ${baht(k.refunds)} · 红字 ${baht(k.cn)}`) : tr("ไม่มีคืนเงิน/ลดหนี้", "No refunds/credits", "无退款/红字")} />
-        <Kpi label={tr("จำนวนบิล", "Bills", "单据数")} value={formatInt(k.bills)} delta={pct(k.bills, k.pBills)} showDelta={k.hasPrev} sub={k.voids ? tr(`ยกเลิก ${k.voids} บิล · ${baht(k.voidAmt)}`, `${k.voids} voided · ${baht(k.voidAmt)}`, `作废 ${k.voids} 张 · ${baht(k.voidAmt)}`) : tr("ไม่มีบิลยกเลิก", "No voided bills", "无作废单据")} />
-        <Kpi label={tr("เฉลี่ยต่อบิล", "Avg per bill", "客单价")} value={baht(k.avg)} delta={pct(k.avg, k.pAvg)} showDelta={k.hasPrev && k.pBills > 0} sub={tr(`${formatInt(k.units)} ชิ้น · ${k.bills ? (k.units / k.bills).toFixed(1) : 0} ชิ้น/บิล`, `${formatInt(k.units)} units · ${k.bills ? (k.units / k.bills).toFixed(1) : 0} per bill`, `${formatInt(k.units)} 件 · ${k.bills ? (k.units / k.bills).toFixed(1) : 0} 件/单`)} />
-        <Kpi label={tr("ส่วนลด", "Discounts", "折扣")} value={baht(k.disc)} sub={`${k.gross + k.disc > 0 ? ((k.disc / (k.gross + k.disc)) * 100).toFixed(1) : 0}% ${tr("ของยอดก่อนลด", "of pre-discount", "占折前金额")}`} tone="warn" />
-        {k.showCost ? <Kpi label={tr("กำไรขั้นต้น", "Gross profit", "毛利")} value={baht(k.gp)} sub={`GP ${k.gross ? ((k.gp / (k.gross / 1.07)) * 100).toFixed(1) : 0}% ${tr("ของยอดก่อน VAT", "of pre-VAT", "占税前金额")}`} tone="ok" />
-          : <Kpi label={tr("ลูกค้าสมาชิก", "Member customers", "会员顾客")} value={`${k.bills ? Math.round((k.members / k.bills) * 100) : 0}%`} sub={tr(`${formatInt(k.members)} จาก ${formatInt(k.bills)} บิล`, `${formatInt(k.members)} of ${formatInt(k.bills)} bills`, `${formatInt(k.bills)} 单中 ${formatInt(k.members)} 单`)} />}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-4">
-        <Panel className="lg:col-span-2" title={m.trend.hourly ? tr("ยอดขายรายชั่วโมง", "Hourly sales", "每小时销售额") : m.trend.monthly ? tr("แนวโน้มยอดขายรายเดือน", "Monthly sales trend", "每月销售趋势") : tr("แนวโน้มยอดขายรายวัน", "Daily sales trend", "每日销售趋势")} icon={<TrendingUp size={14} className="text-brand" />}
-          action={<span className="text-[10.5px] text-muted inline-flex items-center gap-3"><span className="inline-flex items-center gap-1"><span className="w-3 h-0.5 bg-brand rounded" />{tr("ช่วงนี้", "This period", "本期")}</span><span className="inline-flex items-center gap-1"><span className="w-3 border-t border-dashed border-muted" />{tr("ช่วงก่อนหน้า", "Previous period", "上期")}</span></span>}>
-          {k.bills ? <Trend cur={m.trend.cur} prev={m.trend.prev} labels={m.trend.labels} /> : <p className="text-xs text-muted py-10 text-center">{tr("ไม่มียอดขายในช่วงนี้", "No sales in this period", "此期间暂无销售")}</p>}
-        </Panel>
-        <Panel title={tr("จากยอดก่อนลด → ยอดสุทธิ", "Pre-discount → net", "折前金额 → 净额")} icon={<ReceiptText size={14} className="text-brand" />}><Flow k={k} /></Panel>
-      </div>
-
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Panel title={tr("วิธีรับชำระ", "Payment methods", "付款方式")} icon={<ReceiptText size={14} className="text-brand" />}>{payTotal ? <Donut rows={m.pay} /> : <p className="text-xs text-muted">{tr("ไม่มีข้อมูล", "No data", "暂无数据")}</p>}</Panel>
-        <Panel title={tr("ช่องทางขาย", "Sales channels", "销售渠道")} icon={<Store size={14} className="text-brand" />}><Bars rows={m.ch.slice(0, 5)} total={chTotal} color="bg-[rgb(var(--chart-4))]" /></Panel>
-        <Panel title={m.catKind === "brand" ? tr("สัดส่วนตามแบรนด์", "Share by brand", "品牌占比") : tr("หมวดสินค้า", "Categories", "商品类别")} icon={<Package size={14} className="text-brand" />} action={m.catKind === "brand" ? <span className="text-[10px] text-muted">{tr("สินค้ายังไม่ตั้งหมวด", "Products not categorized", "商品未设类别")}</span> : null}>{m.categories.length ? <Donut rows={m.categories} /> : <p className="text-xs text-muted">{tr("ไม่มีข้อมูล", "No data", "暂无数据")}</p>}</Panel>
-        <Panel title={tr("ขนาดบิล (จำนวนบิล)", "Bill size (bill count)", "单据金额分布（单数）")} icon={<ReceiptText size={14} className="text-brand" />}><Columns rows={m.basket} highlightMax /></Panel>
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-4">
-        <Panel className="lg:col-span-2" title={tr("ช่วงเวลาขายดี (วัน × ชั่วโมง)", "Peak times (day × hour)", "销售高峰（日 × 时）")} icon={<Clock size={14} className="text-brand" />}
-          action={<span className="text-[10.5px] text-muted">{peak.v ? <>{tr("พีค", "Peak", "高峰")} {DAYS()[peak.d]} {String(peak.h).padStart(2, "0")}:00 · {baht(peak.v)}</> : null}{m.heat.noTimeLark ? <>{peak.v ? " · " : ""}{tr("ไม่รวมบิล Lark (ระบบเดิมไม่มีเวลาขาย)", "Excludes Lark bills (no sale time)", "不含 Lark 单据（无销售时间）")}</> : null}</span>}>
-          <div className="overflow-x-auto">
-            <div className="grid gap-[3px] min-w-[420px]" style={{ gridTemplateColumns: `28px repeat(${hours[1] - hours[0] + 1}, minmax(0,1fr))` }}>
-              <span />
-              {Array.from({ length: hours[1] - hours[0] + 1 }, (_, i) => <span key={i} className="text-[9px] text-muted text-center tnum">{(hours[0] + i) % 3 === 0 ? hours[0] + i : ""}</span>)}
-              {g.map((row, d) => [
-                <span key={`d${d}`} className="text-[10px] text-muted self-center">{DAYS()[d]}</span>,
-                ...row.slice(hours[0], hours[1] + 1).map((v, i) => (
-                  <span key={`${d}-${i}`} title={`${DAYS()[d]} ${hours[0] + i}:00 · ${baht(v)}`} className="h-5 rounded-[4px]" style={{ background: v ? `rgb(var(--c-brand) / ${0.12 + (v / max) * 0.88})` : "rgb(var(--c-surface-2))" }} />
-                )),
-              ])}
-            </div>
-          </div>
-        </Panel>
-        <Panel title={tr("รายวันในสัปดาห์", "By weekday", "按星期")} icon={<TrendingUp size={14} className="text-brand" />} action={k.hasPrev ? <span className="text-[10px] text-muted">{tr("เทา = ช่วงก่อนหน้า", "Grey = previous period", "灰色 = 上期")}</span> : null}>
-          <Columns rows={m.weekday.map((w) => ({ label: w.label, value: w.cur, prev: k.hasPrev ? w.prev : undefined }))} fmt={baht} highlightMax />
-        </Panel>
-      </div>
-
-      <div className="grid md:grid-cols-3 gap-4">
-        <Panel title={tr("สินค้าขายดี", "Top products", "畅销商品")} icon={<Package size={14} className="text-brand" />}>
-          {m.topProducts.length ? <ol className="space-y-2">{m.topProducts.map((p, i) => (
-            <li key={p.sku} className="flex items-center gap-2.5 text-xs">
-              <span className={`w-5 h-5 rounded-md grid place-items-center text-[10px] font-bold shrink-0 ${i < 3 ? "bg-brand/12 text-brand" : "bg-surface2 text-muted"}`}>{i + 1}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate font-medium">{p.name}</span><span className="block text-[10px] text-muted font-mono truncate">{p.sku}</span></span>
-              <span className="text-right shrink-0 tnum"><span className="block font-semibold">{baht(p.sales)}</span><span className="block text-[10px] text-muted">{formatInt(p.qty)} {tr("ชิ้น", "pcs", "件")}</span></span>
-            </li>))}</ol> : <p className="text-xs text-muted">{tr("ไม่มีข้อมูล", "No data", "暂无数据")}</p>}
-        </Panel>
-        <Panel title={tr("สาขาท็อป", "Top branches", "门店排行")} icon={<Store size={14} className="text-brand" />} action={onDrill ? <button onClick={() => drill("branch")} className="text-[11px] text-brand inline-flex items-center gap-0.5">{tr("ดูทุกสาขา", "All branches", "全部门店")}<ArrowUpRight size={12} /></button> : null}>
-          <Bars rows={m.topBranches.map((b) => ({ label: b.name, value: b.value }))} total={k.gross} />
-        </Panel>
-        <Panel title={tr("พนักงานท็อป", "Top staff", "员工排行")} icon={<Users size={14} className="text-brand" />} action={onDrill ? <button onClick={() => drill("staff")} className="text-[11px] text-brand inline-flex items-center gap-0.5">{tr("ผลงานทั้งหมด", "All performance", "全部业绩")}<ArrowUpRight size={12} /></button> : null}>
-          {m.topStaff.length ? <div className="space-y-2">{m.topStaff.map((st, i) => (
-            <button key={st.id} disabled={!onDrill} onClick={() => drill("staff", { person: st.id })} className="w-full flex items-center gap-2.5 text-xs text-left hover:bg-surface2/60 rounded-lg -mx-1 px-1 py-0.5 disabled:hover:bg-transparent">
-              <span className={`w-5 h-5 rounded-full grid place-items-center text-[10px] font-bold shrink-0 ${i === 0 ? "bg-warn/20 text-warn" : "bg-surface2 text-muted"}`}>{i + 1}</span>
-              <span className="flex-1 truncate" translate="no">{st.name}</span><span className="text-muted tnum">{st.bills} {tr("บิล", "bills", "单")}</span><span className="font-semibold tnum w-24 text-right">{baht(st.value)}</span>
-            </button>))}</div> : <p className="text-xs text-muted">{tr("ไม่มีข้อมูล", "No data", "暂无数据")}</p>}
-        </Panel>
-      </div>
-      {k.refunds || k.cn || k.voids ? <p className="text-[11px] text-muted flex items-center gap-1.5"><RotateCcw size={12} />{tr("ยอดสุทธิ = ยอดขาย − คืนเงินจากใบรับคืน − ใบลดหนี้ส่วนลด (ลงตามวันที่เกิด) · บิลยกเลิกไม่นับในยอดขาย", "Net = sales − return refunds − discount credit notes (by occurrence date) · voided bills excluded", "净额 = 销售额 − 退货退款 − 折扣红字发票（按发生日期）· 作废单据不计入")}</p> : null}
-    </div>
-  );
-}
-
-export function SalesOverview(props: Parameters<typeof buildOverview>[0] & { onDrill: (tab: "branch" | "staff" | "bills", patch?: Record<string, unknown>) => void; onModel?: (m: OverviewModel) => void }) {
-  const { onDrill, onModel, ...args } = props;
-  const m = useMemo(() => buildOverview(args), [args.orders, args.adjustments, args.prev, args.branches, args.employees, args.showCost, args.range.from, args.range.to, args.productCat, args.catName]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { onModel?.(m); }, [m]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <OverviewView m={m} onDrill={onDrill} />;
-}
-
 // ── รายการบิล (แท็บแรก) ───────────────────────────────────────
 type BillStatus = "all" | "sold" | "refund" | "void";
 export function BillsView({ orders, branches, employees, showCost, owStatus, onExport }: {
