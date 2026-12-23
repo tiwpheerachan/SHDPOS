@@ -9,8 +9,9 @@ import { BANK as LEARNING } from "./learning";
 import { BANK as AIQ } from "./ai";
 import { BANK as TABSQ } from "./tabs";
 import { BANK as TAXQ } from "./taxinv";
+import { BANK as CHATQ } from "./chat";
 
 const merged: QuizBank = {};
-for (const b of [CORE, COMMERCE, OPS, POS_MORE, SYSTEM, LEARNING, AIQ, TABSQ, TAXQ]) for (const [k, v] of Object.entries(b)) merged[k] = [...(merged[k] ?? []), ...v];
+for (const b of [CORE, COMMERCE, OPS, POS_MORE, SYSTEM, LEARNING, AIQ, TABSQ, TAXQ, CHATQ]) for (const [k, v] of Object.entries(b)) merged[k] = [...(merged[k] ?? []), ...v];
 export const QUIZ_BANK = merged;
 export const builtinQuestions = (topicId: string): (QuizQuestion & { id: string })[] => (merged[topicId] ?? []).map((q, i) => ({ ...q, id: `b:${topicId}:${i}` }));

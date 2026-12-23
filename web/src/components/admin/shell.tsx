@@ -29,6 +29,7 @@ import { OnlinePresence, PagePeers, PresenceBeacon } from "@/components/admin/on
 import { WorkspaceTabs } from "@/components/admin/workspace-tabs";
 import { GuideButton } from "@/components/guide/lazy";
 import { WorkNotifications } from "@/components/work/notifications";
+import { ChatLauncher } from "@/components/chat/chat-launcher";
 import { BrandReveal } from "@/components/brand-reveal";
 
 // ทุกเมนูต้องมี perm (กฎ: ทุกฟีเจอร์ต้องติ๊กสิทธิ์ได้ในหน้า ผู้ใช้ & สิทธิ์) — ดู scripts/check-permissions.cjs
@@ -464,10 +465,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 <LiveDot /> LIVE
               </span>
 
-              <Link href="/" className="p-2 rounded-xl hover:bg-surface2 text-muted" title={t.app.home}>
+              <Link href="/" className="hidden sm:block p-2 rounded-xl hover:bg-surface2 text-muted" title={t.app.home}>
                 <Home size={17} />
               </Link>
 
+              <ChatLauncher />
               <WorkNotifications admin/>
               <div className="relative">
                 <button ref={notifBtnRef} onClick={() => setNotifOpen((v) => !v)} className="relative p-2 rounded-xl hover:bg-surface2 text-muted" aria-label={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")} title={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")}>

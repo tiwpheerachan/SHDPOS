@@ -22,6 +22,7 @@ import { BranchSwitcher } from "@/components/pos/branch-switcher";
 import { GuideButton } from "@/components/guide/lazy";
 import { openDisplayWindow } from "@/lib/customer-display";
 import { WorkNotifications } from "@/components/work/notifications";
+import { ChatLauncher } from "@/components/chat/chat-launcher";
 import { formatTHB } from "@/lib/money";
 import { AccountSwitchButton } from "@/components/auth/account-switcher";
 
@@ -143,6 +144,7 @@ export function PosTopBar() {
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="hidden xl:block"><LiveClock compact /></span>
           <PagePeers />
+          <ChatLauncher />
           <WorkNotifications/>
 
           {shift ? (

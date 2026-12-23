@@ -1,6 +1,7 @@
 // รวมหัวข้อคู่มือทุกหมวด — เพิ่มหัวข้อใหม่: เขียนในไฟล์หมวด (topics/*.ts) แล้วเพิ่มในรายการนี้
 import type { GuideTopic } from "./types";
 import { BASIC } from "./topics/basic";
+import { CHAT } from "./topics/chat";
 import { POS } from "./topics/pos";
 import { SALES } from "./topics/sales";
 import { PRODUCT } from "./topics/product";
@@ -17,7 +18,7 @@ import { AI } from "./topics/ai";
 import { TABS } from "./topics/tabs";
 import { TAXINV } from "./topics/taxinv";
 
-export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM, ...OPS, ...POS_MORE, ...SYSTEM, ...LEARNING, ...AI, ...TABS, ...TAXINV];
+export const GUIDE_TOPICS: GuideTopic[] = [...BASIC, ...CHAT, ...POS, ...SALES, ...PRODUCT, ...STOCK, ...TRANSFER, ...PROMO, ...CUSTOMER, ...TEAM, ...OPS, ...POS_MORE, ...SYSTEM, ...LEARNING, ...AI, ...TABS, ...TAXINV];
 const BY_ID = new Map(GUIDE_TOPICS.map((t) => [t.id, t]));
 export const topicById = (id: string) => BY_ID.get(id);
 

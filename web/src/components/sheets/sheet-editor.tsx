@@ -15,13 +15,14 @@ import Link from "next/link";
 import {
   ArrowLeft, Download, Share2, Upload, History, Loader2, Check, AlertTriangle, Rows3, Columns3, Trash2, Plus, ClipboardCheck,
   ArrowDownAZ, ArrowUpZA, Lock, Copy, Scissors, ClipboardPaste, Eraser, ChevronDown, Pencil, CloudOff, FunctionSquare, EyeOff, Eye, Palette, Shield,
-  Filter, Ruler, TableCellsMerge, ListChecks, Highlighter, Tags, AtSign, Group, ArrowLeft as MoveL, ArrowRight as MoveR, Paintbrush, ReceiptText,
+  Filter, Ruler, TableCellsMerge, ListChecks, Highlighter, Tags, AtSign, Group, ArrowLeft as MoveL, ArrowRight as MoveR, Paintbrush, ReceiptText, MessageCircle,
 } from "lucide-react";
 import type { BillRef } from "@/lib/sheets/table-types";
 import { forgetPendingSheet, pendingSheet, type OpenData, type PendingSheet } from "@/lib/sheets-client";
 import type { CollabInitial } from "@/lib/sheets/collab";
 import { useSession } from "@/lib/store/session";
 import { can as canPerm } from "@/lib/permissions";
+import { openChat } from "@/lib/chat-store";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, EmptyState, Modal } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
@@ -1461,6 +1462,7 @@ export function SheetEditor({ id }: { id: string }) {
           {collab.template ? <Tb data-guide="sheet-issues-open" active={issuesOpen} icon={<AlertTriangle size={15} className={lint && lint.counts.error ? "text-danger" : lint && lint.counts.warn ? "text-warn" : undefined} />} text={L(`ปัญหา ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `Issues ${lint ? lint.counts.error + lint.counts.warn : "…"}`, `问题 ${lint ? lint.counts.error + lint.counts.warn : "…"}`)} label={L("ปัญหา/คำผิดที่ตรวจพบ (SKU · วันที่ · ราคา · สาขา · ตัวเลือก) + คำแก้กดเดียว", "Detected issues/typos (SKU · dates · prices · branches · options) + one-click fixes", "检测到的问题/错别字 + 一键修正")} onClick={() => setIssuesOpen((x) => !x)} /> : null}
           {collab.template ? <Tb data-guide="sheet-preview-open" icon={<Eye size={15} />} text={L("พรีวิว", "Preview", "预览")} label={L("พรีวิว ปัจจุบัน vs หลังแก้ (จำลองด้วยตัวคิดของระบบ · ไม่บันทึก)", "Preview current vs after (simulated with the system's own rules · nothing saved)", "预览 当前 vs 修改后")} onClick={() => { if (dirty) void save(); setDlg("preview"); }} /> : null}
           {can.apply && (!collab.template || tplDef?.apply) && (!!collab.template || !src.info || src.info.generic.price || src.info.generic.cost) ? <Tb data-guide="sheet-apply" icon={<Upload size={15} />} text={L("นำไปใช้กับระบบ", "Apply to system", "应用到系统")} label={serverApply(tplDef) ? L("พรีวิว ปัจจุบัน vs หลังแก้ แล้วนำไปใช้ผ่านเส้นทางเดิมของระบบ", "Preview current vs after, then apply through the system's own route", "预览后通过系统原流程应用") : L("อัปเดตราคา/ต้นทุนจากชีตนี้ (ตรวจก่อนยืนยัน)", "Update prices/costs from this sheet (with review)", "用此表更新价格/成本（先审核）")} onClick={() => { if (dirty) void save(); setDlg(collab.template ? "preview" : "apply"); }} /> : null}
+          {me && canPerm(me, "chat.use") ? <Tb data-guide="sheet-to-chat" icon={<MessageCircle size={15} />} label={L("ส่งเข้าแชท (ทั้งไฟล์ หรือเลือกคอลัมน์)", "Send to chat (file or columns)", "发送到聊天（文件或列）")} onClick={() => openChat({ sheetId: id, sheetTitle: meta?.title })} /> : null}
           {can.share ? <Tb data-guide="sheet-share" icon={<Share2 size={15} />} text={L("แชร์", "Share", "共享")} label={L("แชร์ให้ทีม/คน/กลุ่ม", "Share with team/people/groups", "共享")} onClick={() => setDlg("share")} /> : null}
           <button data-guide="sheet-download" onClick={() => void download()} className="h-8 px-2.5 rounded-lg bg-ink text-surface text-[12px] inline-flex items-center gap-1.5 hover:opacity-90"><Download size={14} />.xlsx</button>
         </div>} />

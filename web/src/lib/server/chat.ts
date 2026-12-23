@@ -1,0 +1,67 @@
+// แชทในแอป — ตัวตน/สิทธิ์/แปลงข้อมูล (ใช้ที่ /api/chat และ /api/chat/files) · ฐานข้อมูล 0179
+//   คนในแชทอ้างด้วย pid (HMAC ของคีย์คน) — หน้าเว็บไม่เห็นอีเมลเพื่อนร่วมงาน
+import crypto from "node:crypto";
+import type { NextRequest } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
+import { resolveAuthz } from "@/lib/sso/grants";
+import { hasPerm } from "@/lib/sso/guard";
+import { listPeople, personOf } from "@/lib/server/guide";
+import { PosError } from "@/lib/server/pos-context";
+import type { ChatAtt, ChatMsg, ChatPerson } from "@/lib/chat-types";
+
+export const CHAT_BUCKET = "chat-files";
+export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean } };
+
+export const pidOf = (key: string) => crypto.createHmac("sha256", process.env.SSO_SESSION_SECRET ?? "").update(`chat:${key}`).digest("hex").slice(0, 20);
+
+// หน้าเว็บถามถี่ (ทุก 3–20 วินาที) → จำผลตรวจสิทธิ์ 30 วินาทีต่อคุกกี้ · ถอนสิทธิ์มีผลภายใน 30 วินาที
+const seen = new Map<string, { until: number; ctx: ChatCtx }>();
+export async function chatCtx(req: NextRequest): Promise<ChatCtx> {
+  const raw = req.cookies.get(SSO_COOKIE)?.value, profile = readSession(raw);
+  if (!profile || !raw) throw new PosError("กรุณาเข้าสู่ระบบ", 401);
+  const k = crypto.createHash("sha256").update(raw).digest("hex"), hit = seen.get(k);
+  if (hit && hit.until > Date.now()) return hit.ctx;
+  const authz = await resolveAuthz(profile), me = personOf(profile);
+  if (!me || !authz.allowed || !hasPerm(profile.email, authz, "chat.use")) { seen.delete(k); throw new PosError("ไม่มีสิทธิ์ใช้แชท", 403); }
+  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), presence: hasPerm(profile.email, authz, "presence.view") } };
+  if (seen.size > 500) seen.clear();
+  seen.set(k, { until: Date.now() + 30_000, ctx });
+  return ctx;
+}
+
+type Person = { key: string; name: string; branch: string; active: boolean; avatar: string | null; title: string | null };
+let dir: { until: number; p: Promise<Directory> } | null = null;
+export type Directory = { byKey: Map<string, Person>; byPid: Map<string, Person> };
+export function directory(sb: SupabaseClient): Promise<Directory> {
+  if (dir && dir.until > Date.now()) return dir.p;
+  const p = listPeople(sb).then((list) => ({ byKey: new Map(list.map((x) => [x.key, x])), byPid: new Map(list.map((x) => [pidOf(x.key), x])) }));
+  dir = { until: Date.now() + 60_000, p };
+  p.catch(() => { dir = null; });
+  return p;
+}
+export const personView = (d: Directory, key: string, fallback?: string): ChatPerson => { const p = d.byKey.get(key); return { pid: pidOf(key), name: p?.name ?? fallback ?? "—", avatar: p?.avatar ?? null, title: p?.title ?? null, branch: p?.branch ?? "" }; };
+
+export async function memberOf(sb: SupabaseClient, thread: string, key: string): Promise<{ role: string; last_read_id: number }> {
+  const r = await sb.from("chat_members").select("role,last_read_id").eq("thread_id", thread).eq("person_key", key).is("left_at", null).maybeSingle();
+  if (r.error) throw Error(r.error.message);
+  if (!r.data) throw new PosError("คุณไม่ได้อยู่ในห้องนี้", 403);
+  return { role: String(r.data.role), last_read_id: Number(r.data.last_read_id) };
+}
+
+export type MsgRow = { id: number; rev: number; client_id: string; kind: "user" | "system"; sender_key: string; sender_name: string; body: string; reply_to: number | null; attachments: ChatAtt[]; created_at: string; edited_at: string | null; deleted_at: string | null };
+export const MSG_COLS = "id,rev,client_id,kind,sender_key,sender_name,body,reply_to,attachments,created_at,edited_at,deleted_at";
+/** ข้อความสำหรับหน้าเว็บ — ยกเลิกแล้ว = ไม่ส่งเนื้อหา/สิ่งแนบออกไป (รวมที่ถูกอ้างถึงในข้อความตอบกลับ) */
+export function msgView(m: MsgRow, me: string, replies: Map<number, MsgRow>): ChatMsg {
+  const q = m.reply_to ? replies.get(Number(m.reply_to)) : undefined, gone = !!m.deleted_at;
+  return { id: Number(m.id), rev: Number(m.rev), cid: m.client_id, kind: m.kind, me: m.sender_key === me, from: pidOf(m.sender_key), name: m.sender_name, body: gone ? "" : m.body,
+    reply: q && !gone ? { id: Number(q.id), name: q.sender_name, body: q.deleted_at ? "" : q.body.slice(0, 160) || (q.attachments?.length ? "📎" : "") } : null,
+    att: gone ? [] : m.attachments ?? [], at: m.created_at, edited: !!m.edited_at, deleted: gone };
+}
+export async function viewRows(sb: SupabaseClient, thread: string, rows: MsgRow[], me: string): Promise<ChatMsg[]> {
+  const have = new Map(rows.map((r) => [Number(r.id), r])), want = [...new Set(rows.map((r) => Number(r.reply_to)).filter((x) => x && !have.has(x)))];
+  if (want.length) { const r = await sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread).in("id", want); for (const x of (r.data ?? []) as unknown as MsgRow[]) have.set(Number(x.id), x); }
+  return rows.map((r) => msgView(r, me, have));
+}
+const DB_ERR: Record<string, [string, number]> = { chat_not_member: ["คุณไม่ได้อยู่ในห้องนี้", 403], chat_not_found: ["ไม่พบห้องแชท", 404], chat_not_yours: ["แก้ได้เฉพาะข้อความของตัวเอง", 403], chat_bad_reply: ["ไม่พบข้อความที่ตอบกลับ", 400], chat_self: ["เลือกคนอื่นเพื่อเริ่มคุย", 400] };
+export function dbError(msg: string): Error { const k = Object.keys(DB_ERR).find((x) => msg.includes(x)); return k ? new PosError(DB_ERR[k][0], DB_ERR[k][1]) : Error(msg); }

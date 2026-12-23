@@ -1,0 +1,40 @@
+// ทดสอบฐานข้อมูลแชท (0179) ใน PGlite — ไม่แตะฐานจริง · node scripts/test-chat-db.mjs
+import { PGlite } from "@electric-sql/pglite";
+import fs from "node:fs"; import assert from "node:assert/strict";
+const db = new PGlite();
+await db.exec("create role anon; create role authenticated; create role service_role; create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint);");
+const sql = fs.readFileSync(new URL("../../supabase/migrations/0179_chat.sql", import.meta.url), "utf8");
+await db.exec(sql); await db.exec(sql); // รันซ้ำได้
+const one = async (q, p) => (await db.query(q, p)).rows[0];
+let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log("✓", m); };
+const fails = async (f, m, code) => { try { await f(); } catch (e) { return ok(String(e.message).includes(code), m); } assert.fail(m); };
+const U = (i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+const send = (t, who, c, body, reply = null, att = "[]") => one("select * from pos_chat_send($1,$2,$2,$3,$4,$5,$6)", [t, who, U(c), body, reply, att]);
+
+const a = (await one("select pos_chat_open_dm('a','b') id")).id, b = (await one("select pos_chat_open_dm('b','a') id")).id;
+ok(a === b, "ห้องคู่ไม่ซ้ำ ไม่ว่าใครเปิดก่อน");
+ok((await db.query("select * from pos_chat_threads('b')")).rows.length === 0, "ห้องว่างไม่โผล่ฝั่งคนที่ยังไม่ได้รับข้อความ");
+const m1 = await send(a, "a", 1, "hello"), m1b = await send(a, "a", 1, "hello");
+ok(m1.id === m1b.id && (await one("select count(*)::int c from chat_messages")).c === 1, "ส่งซ้ำด้วย client_id เดิม = ข้อความเดียว");
+ok((await one("select pos_chat_unread('b') u")).u === 1 && (await one("select pos_chat_unread('a') u")).u === 0, "ยังไม่อ่านนับเฉพาะผู้รับ");
+await fails(() => send(a, "c", 2, "x"), "คนนอกห้องส่งไม่ได้", "chat_not_member");
+const m2 = await send(a, "b", 3, "reply", m1.id);
+ok(Number(m2.rev) === 2 && Number(m2.reply_to) === Number(m1.id), "ตอบกลับ + rev เรียงต่อกัน");
+const g = (await one("insert into chat_threads(kind,title,created_by) values('group','G','a') returning id")).id;
+await db.exec(`insert into chat_members(thread_id,person_key,role) values('${g}','a','owner'),('${g}','c','member')`);
+await fails(() => send(g, "a", 4, "x", m1.id), "ตอบกลับข้อความข้ามห้องไม่ได้", "chat_bad_reply");
+const e = await one("select * from pos_chat_change($1,'a','hello2')", [m1.id]);
+ok(e.body === "hello2" && e.history[0].body === "hello" && Number(e.rev) === 3, "แก้ข้อความเก็บของเดิม + ออก rev ใหม่");
+await fails(() => one("select * from pos_chat_change($1,'b','x')", [m1.id]), "แก้ข้อความคนอื่นไม่ได้", "chat_not_yours");
+const d = await one("select * from pos_chat_change($1,'a',null)", [m1.id]);
+ok(d.deleted_at && d.body === "hello2" && Number(d.rev) === 4, "ยกเลิกข้อความ = ซ่อน แต่ต้นฉบับยังอยู่");
+ok((await db.query("select id from chat_messages where thread_id=$1 and rev>2 order by rev", [a])).rows.length === 1, "ถามด้วย rev ได้ทั้งข้อความใหม่/แก้/ยกเลิก");
+const th = (await db.query("select * from pos_chat_threads('a')")).rows;
+ok(th.length === 2 && th.find((x) => x.id === a).unread === 1 && th.find((x) => x.id === a).members.length === 2, "รายการห้อง + ยังไม่อ่าน + สมาชิก");
+await db.exec(`update chat_members set muted=true where person_key='a'`);
+ok((await one("select pos_chat_unread('a') u")).u === 0, "ห้องปิดเสียงไม่นับในป้าย");
+await db.exec(`update chat_members set left_at=now() where thread_id='${g}' and person_key='c'`);
+await fails(() => send(g, "c", 5, "x"), "ออกจากกลุ่มแล้วส่งไม่ได้", "chat_not_member");
+await db.exec("set role authenticated"); await fails(() => db.query("select * from chat_messages"), "ผู้ใช้ทั่วไปอ่านตารางตรงไม่ได้", "permission denied");
+await fails(() => db.query("select pos_chat_unread('a')"), "ผู้ใช้ทั่วไปเรียกฟังก์ชันตรงไม่ได้", "permission denied");
+console.log(`PASS ${n}`);

@@ -1,0 +1,219 @@
+// =====================================================================
+// /api/chat — แชทในแอป (0179) · สิทธิ์ chat.use ทุกคำสั่ง + ต้องเป็นสมาชิกห้อง
+//   GET ?kind=unread                         → { n }  จำนวนที่ยังไม่อ่าน (ป้ายบนแถบ)
+//   GET ?kind=threads                        → ห้องของฉัน + สมาชิก + ข้อความล่าสุด
+//   GET ?kind=people&q=                      → คนในระบบที่คุยได้
+//   GET ?kind=messages&thread=[&after=rev | &before=id]  → ข้อความ · after = ใหม่/แก้/ยกเลิกหลัง rev (ไม่ข้ามข้อความ)
+//   GET ?kind=search&q=[&thread=]            → ค้นหาในห้องของฉัน
+//   GET ?kind=files&thread=                  → ไฟล์/ตารางทั้งหมดในห้อง
+//   GET ?kind=file&id=[&thumb=1][&dl=1]      → พาไปลิงก์ไฟล์ชั่วคราว (10 นาที)
+//   GET ?kind=table&id=                      → ตารางเต็มที่ส่งจากชีต
+//   POST {action}: dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
+//                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on}
+//                  table {thread,sheet_id,name,from,cols,rows}  (sheet.share + เปิดชีตนั้นได้) · share_sheet {thread,sheet_id} (เจ้าของไฟล์)
+// =====================================================================
+import crypto from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
+import { access, type SheetAccessRow } from "@/lib/sheets/access";
+import { CHAT_BUCKET, MSG_COLS, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
+import { CHAT_ATT_MAX, CHAT_BODY_MAX, cleanAppHref, cleanTable, type ChatAtt, type ChatThread } from "@/lib/chat-types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
+const fail = (e: unknown) => { if (e instanceof PosError) return reply({ error: e.message }, e.status); console.error("[chat]", e); return reply({ error: "ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง" }, 500); };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid = (x: unknown, what = "รหัส") => { const s = String(x ?? ""); if (!UUID.test(s)) throw new PosError(`${what}ไม่ถูกต้อง`); return s; };
+const int = (x: unknown) => { const n = Number(x); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+const PAGE = 40;
+const likeEsc = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+const must = <T,>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw dbError(r.error.message); return r.data; };
+
+async function threadsOf(sb: SupabaseClient, c: ChatCtx): Promise<ChatThread[]> {
+  type Raw = { id: string; kind: "dm" | "group"; title: string | null; role: string; muted: boolean; rev: number; last_message_at: string; last_read_id: number; unread: number; last: { body: string | null; sender_key: string; sender_name: string; kind: string; deleted: boolean; att: string | null } | null; members: { k: string; role: "owner" | "member"; read: number }[] | null };
+  const [rows, d, on] = await Promise.all([
+    sb.rpc("pos_chat_threads", { p_person: c.key }).then((r) => must(r) as Raw[]), directory(sb),
+    c.can.presence ? sb.from("admin_presence").select("email").gte("updated_at", new Date(Date.now() - 120_000).toISOString()).limit(500).then((r) => new Set((r.data ?? []).map((x) => String(x.email).toLowerCase()))) : Promise.resolve(null),
+  ]);
+  return rows.map((t) => {
+    const members = (t.members ?? []).map((m) => ({ ...personView(d, m.k), role: m.role, read: Number(m.read), ...(on ? { online: on.has(m.k) } : {}) }));
+    const other = members.find((m) => m.pid !== c.pid);
+    return { id: t.id, kind: t.kind, title: t.kind === "dm" ? other?.name ?? "—" : t.title ?? "", avatar: t.kind === "dm" ? other?.avatar ?? null : null, mine: t.role === "owner", muted: t.muted, rev: Number(t.rev), at: t.last_message_at, unread: t.unread, read: Number(t.last_read_id),
+      last: t.last ? { body: t.last.body ?? "", name: t.last.sender_name, me: t.last.sender_key === c.key, deleted: t.last.deleted, system: t.last.kind === "system", att: t.last.att } : null, members };
+  });
+}
+
+/** ชีตที่ผู้ส่งเปิดได้จริง (กันส่ง/อ้างไฟล์ที่ไม่มีสิทธิ์) */
+async function sheetFor(sb: SupabaseClient, c: ChatCtx, id: string) {
+  if (!c.can.useSheet) throw new PosError("ไม่มีสิทธิ์ใช้ชีตงาน", 403);
+  const [r, g] = await Promise.all([sb.from("app_sheets").select("id,title,owner_key,visibility,share_mode,shared_with,shared_groups,deleted_at").eq("id", id).maybeSingle(), sb.from("guide_group_members").select("group_id").eq("person_key", c.key)]);
+  const row = must(r) as (SheetAccessRow & { id: string; title: string; deleted_at: string | null }) | null;
+  if (!row || row.deleted_at || access({ key: c.key, groups: (g.data ?? []).map((x) => String(x.group_id)), can: { history: false, revert: false, revertDenied: false } }, row) === "none") throw new PosError("เปิดชีตนี้ไม่ได้", 404);
+  return row;
+}
+
+async function resolveAtt(sb: SupabaseClient, c: ChatCtx, thread: string, input: unknown): Promise<ChatAtt[]> {
+  if (!Array.isArray(input) || !input.length) return [];
+  if (input.length > CHAT_ATT_MAX) throw new PosError(`แนบได้ไม่เกิน ${CHAT_ATT_MAX} รายการต่อข้อความ`);
+  const out: ChatAtt[] = [];
+  for (const a of input as Record<string, unknown>[]) {
+    if (a?.t === "link") { const href = cleanAppHref(a.href); if (!href) throw new PosError("ลิงก์ไม่ถูกต้อง"); out.push({ t: "link", href, label: String(a.label ?? "").trim().slice(0, 120) || href }); }
+    else if (a?.t === "sheet") { const s = await sheetFor(sb, c, uuid(a.id, "ชีต")); out.push({ t: "sheet", id: s.id, title: s.title }); }
+    else if (a?.t === "file" || a?.t === "table") {
+      // แนบได้เฉพาะของที่ตัวเองอัปโหลดในห้องนี้
+      const f = must(await sb.from("chat_files").select("id,kind,name,mime,size,w,h,thumb_path,data").eq("id", uuid(a.id, "ไฟล์")).eq("thread_id", thread).eq("uploader_key", c.key).maybeSingle());
+      if (!f) throw new PosError("ไม่พบไฟล์ที่แนบ", 404);
+      if (f.kind === "file") out.push({ t: "file", id: f.id, name: f.name, mime: f.mime ?? "", size: Number(f.size ?? 0), ...(f.w && f.h ? { w: f.w, h: f.h } : {}), ...(f.thumb_path ? { thumb: true } : {}) });
+      else { const d = f.data as { cols: string[]; rows: (string | number | null)[][]; from: string }; out.push({ t: "table", id: f.id, name: f.name, from: d.from ?? "", cols: d.cols, rows: d.rows.length, preview: d.rows.slice(0, 4).map((r) => r.slice(0, 6)) }); }
+    } else throw new PosError("สิ่งแนบไม่ถูกต้อง");
+  }
+  return out;
+}
+const system = (sb: SupabaseClient, c: ChatCtx, thread: string, a: Extract<ChatAtt, { t: "sys" }>) =>
+  sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: crypto.randomUUID(), p_body: "", p_reply: null, p_att: [a], p_kind: "system" }).then(must);
+async function keysOf(sb: SupabaseClient, c: ChatCtx, pids: unknown) {
+  const d = await directory(sb), list = Array.isArray(pids) ? [...new Set(pids.map(String))].slice(0, 200) : [];
+  return list.map((p) => d.byPid.get(p)).filter((p): p is NonNullable<typeof p> => !!p && p.active && p.key !== c.key);
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
+    if (kind === "unread") return reply({ n: Number(must(await sb.rpc("pos_chat_unread", { p_person: c.key })) ?? 0), me: c.pid });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet }, items: await threadsOf(sb, c) });
+    if (kind === "people") {
+      const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
+      const items = [...d.byKey.values()].filter((p) => p.active && p.key !== c.key && (!q || `${p.name} ${p.branch} ${p.title ?? ""}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, "th")).slice(0, 80).map((p) => personView(d, p.key));
+      return reply({ items });
+    }
+    if (kind === "search") {
+      const q = (sp.get("q") ?? "").trim().slice(0, 80); if (q.length < 2) return reply({ items: [] });
+      const mine = must(await sb.from("chat_members").select("thread_id").eq("person_key", c.key).is("left_at", null)) ?? [];
+      const ids = mine.map((x) => String(x.thread_id)); if (!ids.length) return reply({ items: [] });
+      const rows = must(await sb.from("chat_messages").select("id,thread_id,sender_key,sender_name,body,created_at").in("thread_id", ids).eq("kind", "user").is("deleted_at", null).ilike("body", `%${likeEsc(q)}%`).order("id", { ascending: false }).limit(30)) ?? [];
+      return reply({ items: rows.map((m) => ({ id: Number(m.id), thread: m.thread_id, name: m.sender_name, me: m.sender_key === c.key, body: String(m.body).slice(0, 200), at: m.created_at })) });
+    }
+    if (kind === "file" || kind === "table") {
+      const f = must(await sb.from("chat_files").select("thread_id,kind,name,mime,path,thumb_path,data").eq("id", uuid(sp.get("id"), "ไฟล์")).maybeSingle());
+      if (!f || f.kind !== kind) throw new PosError("ไม่พบไฟล์", 404);
+      await memberOf(sb, f.thread_id, c.key);
+      if (kind === "table") return reply({ name: f.name, ...(f.data as object) });
+      const inline = !sp.get("dl") && /^(image|video|audio)\/|^application\/pdf$/.test(f.mime ?? "");
+      const s = await sb.storage.from(CHAT_BUCKET).createSignedUrl(sp.get("thumb") && f.thumb_path ? f.thumb_path : f.path, 600, inline ? undefined : { download: f.name });
+      if (s.error || !s.data) throw Error(s.error?.message ?? "sign");
+      return NextResponse.redirect(s.data.signedUrl, { status: 302, headers: { "Cache-Control": "private, max-age=300" } });
+    }
+    const thread = uuid(sp.get("thread"), "ห้อง");
+    await memberOf(sb, thread, c.key);
+    if (kind === "files") {
+      const rows = (must(await sb.from("chat_messages").select("id,sender_name,created_at,attachments").eq("thread_id", thread).is("deleted_at", null).eq("kind", "user").neq("attachments", "[]").order("id", { ascending: false }).limit(200)) ?? []) as { id: number; sender_name: string; created_at: string; attachments: ChatAtt[] }[];
+      return reply({ items: rows.flatMap((m) => m.attachments.map((a) => ({ msg: Number(m.id), name: m.sender_name, at: m.created_at, a }))) });
+    }
+    if (kind === "messages") {
+      const after = sp.get("after"), before = int(sp.get("before"));
+      const reads = sb.from("chat_members").select("person_key,last_read_id").eq("thread_id", thread).is("left_at", null).then((r) => (must(r) ?? []).map((x) => ({ pid: pidOf(x.person_key), read: Number(x.last_read_id) })));
+      let q = sb.from("chat_messages").select(MSG_COLS).eq("thread_id", thread);
+      const delta = after !== null;
+      q = delta ? q.gt("rev", Math.max(0, Math.floor(Number(after)) || 0)).order("rev", { ascending: true }).limit(200) : (before ? q.lt("id", before) : q).order("id", { ascending: false }).limit(PAGE + 1);
+      const [res, rd] = await Promise.all([q, reads]);
+      let rows = (must(res) ?? []) as unknown as MsgRow[];
+      const more = delta ? rows.length === 200 : rows.length > PAGE;
+      if (!delta) rows = rows.slice(0, PAGE).reverse();
+      return reply({ items: await viewRows(sb, thread, rows, c.key), more, reads: rd });
+    }
+    return reply({ error: "ไม่รู้จักคำสั่ง" }, 400);
+  } catch (e) { return fail(e); }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    requireSameOrigin(req);
+    const c = await chatCtx(req), sb = supabaseAdmin();
+    const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    if (b.action === "dm") {
+      const [p] = await keysOf(sb, c, [b.pid]); if (!p) throw new PosError("ไม่พบคนนี้ในระบบ", 404);
+      return reply({ id: must(await sb.rpc("pos_chat_open_dm", { p_a: c.key, p_b: p.key })) });
+    }
+    if (b.action === "group") {
+      const title = String(b.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120), people = await keysOf(sb, c, b.pids);
+      if (!title) throw new PosError("กรุณาตั้งชื่อกลุ่ม"); if (!people.length) throw new PosError("เลือกสมาชิกอย่างน้อย 1 คน");
+      const t = must(await sb.from("chat_threads").insert({ kind: "group", title, created_by: c.key }).select("id").single()) as { id: string };
+      must(await sb.from("chat_members").insert([{ thread_id: t.id, person_key: c.key, role: "owner" }, ...people.map((p) => ({ thread_id: t.id, person_key: p.key, role: "member" }))]));
+      await system(sb, c, t.id, { t: "sys", e: "create", title });
+      return reply({ id: t.id });
+    }
+    if (b.action === "edit" || b.action === "unsend") {
+      const body = String(b.body ?? "").trim(), id = int(b.id);
+      if (b.action === "edit" && (!body || body.length > CHAT_BODY_MAX)) throw new PosError("ข้อความว่างหรือยาวเกินไป");
+      const m = must(await sb.rpc("pos_chat_change", { p_id: id, p_sender: c.key, p_body: b.action === "edit" ? body : null })) as MsgRow & { thread_id: string };
+      return reply({ item: (await viewRows(sb, m.thread_id, [m], c.key))[0] });
+    }
+    // เครื่องหน้าร้านสลับคนใช้: ข้อความค้างของคนเดิมต้องไม่ถูกส่งในชื่อคนใหม่ (401 = หน้าเว็บเก็บไว้รอเจ้าของกลับมา)
+    if (b.action === "send" && b.as && b.as !== c.pid) throw new PosError("ผู้ใช้ในเครื่องเปลี่ยนแล้ว", 401);
+    const thread = uuid(b.thread, "ห้อง"), my = await memberOf(sb, thread, c.key);
+    if (b.action === "send") {
+      const body = String(b.body ?? "").trim();
+      if (body.length > CHAT_BODY_MAX) throw new PosError(`ข้อความยาวเกิน ${CHAT_BODY_MAX.toLocaleString()} ตัวอักษร`);
+      const att = await resolveAtt(sb, c, thread, b.att);
+      if (!body && !att.length) throw new PosError("ข้อความว่าง");
+      const m = must(await sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: uuid(b.cid), p_body: body, p_reply: int(b.reply) || null, p_att: att })) as MsgRow;
+      return reply({ item: (await viewRows(sb, thread, [m], c.key))[0] });
+    }
+    if (b.action === "read") { must(await sb.from("chat_members").update({ last_read_id: int(b.id) }).eq("thread_id", thread).eq("person_key", c.key).lt("last_read_id", int(b.id))); return reply({ ok: true }); }
+    if (b.action === "mute") { must(await sb.from("chat_members").update({ muted: !!b.on }).eq("thread_id", thread).eq("person_key", c.key)); return reply({ ok: true }); }
+    if (b.action === "table") {
+      if (!c.can.shareSheet) throw new PosError("ไม่มีสิทธิ์แชร์ข้อมูลจากชีต (sheet.share)", 403);
+      const s = await sheetFor(sb, c, uuid(b.sheet_id, "ชีต"));
+      let t; try { t = cleanTable(b.cols, b.rows); } catch (e) { throw new PosError((e as Error).message); }
+      const from = `${s.title}${b.from ? ` · ${String(b.from).slice(0, 80)}` : ""}`;
+      const f = must(await sb.from("chat_files").insert({ thread_id: thread, uploader_key: c.key, kind: "table", name: String(b.name ?? "").trim().slice(0, 160) || s.title, data: { ...t, from }, sheet_id: s.id }).select("id,name").single()) as { id: string; name: string };
+      await sb.from("app_sheet_events").insert({ sheet_id: s.id, kind: "shared", actor_key: c.key, actor_name: c.name, detail: { via: "chat", thread, columns: t.cols, rows: t.rows.length } });
+      return reply({ item: { t: "table", id: f.id, name: f.name, from, cols: t.cols, rows: t.rows.length, preview: t.rows.slice(0, 4).map((r) => r.slice(0, 6)) } });
+    }
+    const T = must(await sb.from("chat_threads").select("kind,title").eq("id", thread).single()) as { kind: string; title: string | null };
+    if (b.action === "share_sheet") {
+      // ให้คนในห้องเปิดไฟล์ได้: เพิ่มชื่อเข้า "แชร์รายคน" ของไฟล์ (เจ้าของไฟล์ + sheet.share เท่านั้น · ไฟล์ส่วนตัว → ดูอย่างเดียว)
+      const s = await sheetFor(sb, c, uuid(b.sheet_id, "ชีต"));
+      if (s.owner_key !== c.key || !c.can.shareSheet) throw new PosError("ให้สิทธิ์เปิดไฟล์ได้เฉพาะเจ้าของไฟล์ที่มีสิทธิ์แชร์", 403);
+      if (s.visibility === "team") return reply({ ok: true, mode: s.share_mode });
+      const ms = must(await sb.from("chat_members").select("person_key").eq("thread_id", thread).is("left_at", null)) ?? [];
+      const before = { visibility: s.visibility, share_mode: s.share_mode, shared_with: s.shared_with, shared_groups: s.shared_groups };
+      const priv = s.visibility === "private";
+      const after = { visibility: "people", share_mode: priv ? "view" : s.share_mode, shared_with: [...new Set([...(priv ? [] : s.shared_with ?? []), ...ms.map((m) => String(m.person_key)).filter((k) => k !== c.key)])].slice(0, 300), shared_groups: priv ? [] : s.shared_groups ?? [] };
+      must(await sb.from("app_sheets").update(after).eq("id", s.id));
+      await sb.from("app_sheet_events").insert({ sheet_id: s.id, kind: "shared", actor_key: c.key, actor_name: c.name, detail: { ...after, via: "chat" } });
+      await sb.from("audit_logs").insert({ action: "sheet_share", actor_id: c.actor, actor_name: c.name, ref_table: "app_sheets", ref_id: s.id, ref_no: s.title.slice(0, 80), before_data: before, after_data: after });
+      return reply({ ok: true, mode: after.share_mode });
+    }
+    if (T.kind !== "group") throw new PosError("ใช้ได้เฉพาะห้องกลุ่ม");
+    if (b.action === "add") {
+      const people = await keysOf(sb, c, b.pids); if (!people.length) throw new PosError("เลือกสมาชิกอย่างน้อย 1 คน");
+      must(await sb.from("chat_members").upsert(people.map((p) => ({ thread_id: thread, person_key: p.key, left_at: null })), { onConflict: "thread_id,person_key" }));
+      await system(sb, c, thread, { t: "sys", e: "add", names: people.map((p) => p.name) });
+      return reply({ ok: true });
+    }
+    if (b.action === "leave") {
+      must(await sb.from("chat_members").update({ left_at: new Date().toISOString(), role: "member" }).eq("thread_id", thread).eq("person_key", c.key));
+      const rest = must(await sb.from("chat_members").select("person_key,role").eq("thread_id", thread).is("left_at", null).order("joined_at")) ?? [];
+      if (rest.length && !rest.some((m) => m.role === "owner")) must(await sb.from("chat_members").update({ role: "owner" }).eq("thread_id", thread).eq("person_key", rest[0].person_key));
+      await system(sb, c, thread, { t: "sys", e: "leave" });
+      return reply({ ok: true });
+    }
+    if (my.role !== "owner") throw new PosError("ทำได้เฉพาะผู้ดูแลกลุ่ม", 403);
+    if (b.action === "rename") {
+      const title = String(b.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120); if (!title) throw new PosError("กรุณาตั้งชื่อกลุ่ม");
+      must(await sb.from("chat_threads").update({ title }).eq("id", thread)); await system(sb, c, thread, { t: "sys", e: "rename", title });
+      return reply({ ok: true });
+    }
+    if (b.action === "remove") {
+      const d = await directory(sb), p = d.byPid.get(String(b.pid ?? "")); if (!p || p.key === c.key) throw new PosError("ไม่พบสมาชิก", 404);
+      must(await sb.from("chat_members").update({ left_at: new Date().toISOString(), role: "member" }).eq("thread_id", thread).eq("person_key", p.key));
+      await system(sb, c, thread, { t: "sys", e: "remove", names: [p.name] });
+      return reply({ ok: true });
+    }
+    return reply({ error: "ไม่รู้จักคำสั่ง" }, 400);
+  } catch (e) { return fail(e); }
+}
