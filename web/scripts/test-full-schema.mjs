@@ -50,4 +50,5 @@ await (await import('./test-edc.mjs')).testEdc(db,ids);
 await (await import('./test-missing-products.mjs')).testMissingProducts(db,ids);
 await (await import('./test-count-ow-missing.mjs')).testCountOwMissing(db,ids);
 console.log(`PASS: ${await (await import('./test-approvals-db.mjs')).testApprovals(db,ids)} approval PIN / quotation regressions`);
+console.log(`PASS: ${await (await import('./test-ow-event-queue.mjs')).testOwEventQueue(db)} OW event queue regressions`);
 await db.close();

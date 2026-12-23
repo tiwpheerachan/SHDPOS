@@ -64,8 +64,15 @@ async function applyEvent(type: string, data: Record<string, unknown>): Promise<
   return "ignored: event type";
 }
 
-/** ประมวลผล event ที่ค้าง · ล้ม = ลองใหม่แบบเว้นช่วง (สูงสุด 10 ครั้ง) */
+/** ประมวลผล event ที่ค้าง · ล้ม = ลองใหม่แบบเว้นช่วง (สูงสุด 10 ครั้ง)
+ *  ใบโอนเดียวกันทำทีละตัว (0178) → วนหยิบต่อจนหมด เผื่อมีตัวใหม่เข้ามาระหว่างที่ถือใบอยู่ */
 export async function drainOwEvents(limit = 10): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < 5; i++) { const n = await drainOnce(limit); total += n; if (!n) break; }
+  if (total) await processRechecks(owConfig().source);
+  return total;
+}
+async function drainOnce(limit: number): Promise<number> {
   const sb = supabaseAdmin();
   const { data, error } = await sb.rpc("pos_ow_claim_events", { p_limit: limit });
   if (error) throw new Error("inbox_claim: " + error.message);
@@ -73,12 +80,11 @@ export async function drainOwEvents(limit = 10): Promise<number> {
   for (const r of rows) {
     try {
       const result = await applyEvent(r.event_type, r.payload ?? {});
-      await sb.from("pos_ow_event_inbox").update({ processed_at: new Date().toISOString(), result: result.slice(0, 500) }).eq("id", r.id);
+      await sb.from("pos_ow_event_inbox").update({ processed_at: new Date().toISOString(), leased_until: null, result: result.slice(0, 500) }).eq("id", r.id);
     } catch (e) {
-      await sb.from("pos_ow_event_inbox").update({ result: `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500), next_attempt_at: new Date(Date.now() + Math.min(30, 2 ** (r.attempts - 1)) * 60_000).toISOString() }).eq("id", r.id);
+      await sb.from("pos_ow_event_inbox").update({ leased_until: null, result: `error: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500), next_attempt_at: new Date(Date.now() + Math.min(30, 2 ** (r.attempts - 1)) * 60_000).toISOString() }).eq("id", r.id);
     }
   }
-  if (rows.length) await processRechecks(owConfig().source);
   return rows.length;
 }
 
