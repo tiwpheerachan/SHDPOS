@@ -1029,7 +1029,7 @@ export const BANK: QuizBank = {
     {
       q: ["อยากเห็นงานเป็น 4 คอลัมน์ตามสถานะและเปลี่ยนสถานะเร็ว ๆ ใช้อะไร", "You want tasks in 4 status columns with quick status changes. What do you use?", "想按状态分 4 列查看任务并快速改状态，用什么？"],
       choices: [
-        ["ปฏิทินงาน", "Task calendar", "任务日历"],
+        ["ปฏิทินงานของฉัน", "My calendar", "我的日历"],
         ["ปฏิทินขาย", "Sales calendar", "销售日历"],
         ["ดาวน์โหลด Excel", "Download Excel", "下载 Excel"],
         ["มุมมอง “บอร์ด” ในแท็บรายการงาน", "The “Board” view in the Task list tab", "任务列表标签中的「看板」视图"],

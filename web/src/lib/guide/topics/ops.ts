@@ -914,7 +914,7 @@ export const OPS: GuideTopic[] = [
     steps: [
       {
         title: ["งานของฉัน", "My work", "我的工作"],
-        body: ["แท็บหลัก: ปฏิทินขาย (ยอดขายตามสิทธิ์ของคุณ) · ภาพรวม · รายการงาน · ปฏิทินงาน และงานสาขา/ลูกค้าเข้าร้านถ้ามีสิทธิ์ ข้อมูลงานรีเฟรชเองทุก 30 วินาที", "Main tabs: Sales calendar (sales within your access) · Overview · Task list · Task calendar, plus Store tasks and Store traffic if permitted. Tasks refresh every 30 seconds.", "主要标签：销售日历（权限内销售额）· 概览 · 任务列表 · 任务日历，有权限时还有门店任务与进店客流。任务每 30 秒自动刷新。"],
+        body: ["แท็บหลัก: ปฏิทินขาย (ยอดขายตามสิทธิ์ของคุณ) · ภาพรวม · รายการงาน · ปฏิทินงานของฉัน และงานสาขา/ลูกค้าเข้าร้านถ้ามีสิทธิ์ ข้อมูลงานรีเฟรชเองทุก 30 วินาที", "Main tabs: Sales calendar (sales within your access) · Overview · Task list · My calendar, plus Store tasks and Store traffic if permitted. Tasks refresh every 30 seconds.", "主要标签：销售日历（权限内销售额）· 概览 · 任务列表 · 我的日历，有权限时还有门店任务与进店客流。任务每 30 秒自动刷新。"],
         tip: ["เปิดหน้านี้เป็นหน้าแรกของวัน จะเห็นงานเกินกำหนดก่อนเรื่องอื่น", "Open this page first thing each day to see overdue work before anything else.", "每天先打开此页，最先看到逾期任务。"],
       },
       {
@@ -963,7 +963,7 @@ export const OPS: GuideTopic[] = [
       },
       {
         title: ["ตามงานได้ครบ!", "Fully on top of tasks!", "全面掌握任务！"],
-        body: ["แท็บ “ปฏิทินงาน” แสดงงานตามวันกำหนดส่ง กดวันเพื่อดูงานของวันนั้นและสร้างงานเพิ่มได้", "The “Task calendar” tab shows tasks by due date; click a day to see them and add more.", "「任务日历」按截止日显示任务，点击日期可查看并新建任务。"],
+        body: ["แท็บ “ปฏิทินงานของฉัน” แสดงงานตามวันกำหนดส่ง กดวันเพื่อดูงานของวันนั้นและสร้างงานเพิ่มได้", "The “My calendar” tab shows tasks by due date; click a day to see them and add more.", "「我的日历」按截止日显示任务，点击日期可查看并新建任务。"],
         tip: ["ประชุมทีมสั้น ๆ ใช้มุมมองบอร์ดไล่ทีละคอลัมน์ ใช้เวลาไม่เกิน 10 นาที", "For a quick team stand-up, walk the board column by column — 10 minutes max.", "团队短会按看板逐列过一遍，不超过 10 分钟。"],
       },
     ],

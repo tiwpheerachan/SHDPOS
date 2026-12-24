@@ -28,9 +28,9 @@ export function JobsStore() {
   }, [branchId, okForm, okCount]);
   useEffect(() => { setF(null); setCounts(null); void load(); const t = setInterval(() => { if (!document.hidden) void load(); }, 60_000); return () => clearInterval(t); }, [load]);
   const groups = useMemo(() => {
-    const all = [...(f?.ready ? f.runs.map(formJob) : []), ...(counts ?? []).map((r) => countJob(r, L))], by = (a: Job, b: Job) => a.starts_at.localeCompare(b.starts_at), late = (j: Job) => Number(j.phase === "overdue");
-    return { now: all.filter((j) => NOW_PHASES.includes(j.phase)).sort((a, b) => late(b) - late(a) || by(a, b)), next: all.filter((j) => j.phase === "upcoming").sort(by), done: all.filter((j) => ["submitted", "reviewed", "cancelled"].includes(j.phase)).sort((a, b) => by(b, a)) };
-  }, [f, counts, L]);
+    const all = [...(f?.ready ? f.runs.map(formJob) : []), ...(counts ?? []).map((r) => countJob(r, L))], by = (a: Job, b: Job) => a.starts_at.localeCompare(b.starts_at), mine = (j: Job) => Number(j.people.some((p) => p.id === employee?.id)), late = (j: Job) => Number(j.phase === "overdue");
+    return { now: all.filter((j) => NOW_PHASES.includes(j.phase)).sort((a, b) => mine(b) - mine(a) || late(b) - late(a) || by(a, b)), next: all.filter((j) => j.phase === "upcoming").sort(by), done: all.filter((j) => ["submitted", "reviewed", "cancelled"].includes(j.phase)).sort((a, b) => by(b, a)) };
+  }, [f, counts, L, employee?.id]);
   if (!branchId) return <p className="rounded-2xl border border-line bg-surface p-6 text-center text-[13.5px] text-muted">{L("เลือกสาขาจากแถบด้านบนก่อน งานของสาขาจะขึ้นที่นี่", "Pick a branch in the top bar to see its tasks", "请先在顶部选择门店")}</p>;
   const openJob = (j: Job) => router.push(j.count ? countHref(j.count) : runLink(j.id));
   const start = async (id: string) => { setBusy(id); try { const r = await api<{ id: string }>("/api/forms", { action: "run_new", branch_id: branchId, form_id: id }); router.push(runLink(r.id)); } catch (e) { toast.push({ tone: "danger", title: L("เปิดแบบฟอร์มไม่สำเร็จ", "Couldn't open form", "无法打开表单"), body: errText(e) }); setBusy(""); } };
@@ -38,7 +38,7 @@ export function JobsStore() {
   const row = (j: Job) => (
     <li key={j.key}><button type="button" onClick={() => openJob(j)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-surface2/60">
       {j.kind === "count" ? <ClipboardCheck size={18} className="text-muted shrink-0" /> : <FileCheck2 size={18} className="text-muted shrink-0" />}
-      <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium truncate">{j.title}</span><span className="block text-[12px] text-muted">{j.kind === "count" ? L("นับสต๊อก", "Stock count", "盘点") : L(`แบบฟอร์ม ${j.form!.questions} ข้อ`, `Form, ${j.form!.questions} questions`, `表单 ${j.form!.questions} 题`)} · {dayText(j.date, L)} {slotText(j, L)}{j.by ? ` · ${j.by}` : ""}</span></span>
+      <span className="min-w-0 flex-1"><span className="block text-[14px] font-medium truncate">{j.title}</span><span className="block text-[12px] text-muted">{j.kind === "count" ? L("นับสต๊อก", "Stock count", "盘点") : L(`แบบฟอร์ม ${j.form!.questions} ข้อ`, `Form, ${j.form!.questions} questions`, `表单 ${j.form!.questions} 题`)} · {dayText(j.date, L)} {slotText(j, L)}{j.by ? ` · ${j.by}` : ""}</span>{j.people.length ? <span className={`block text-[12px] ${j.people.some((p) => p.id === employee?.id) ? "text-brand font-medium" : "text-muted"}`}>{j.people.some((p) => p.id === employee?.id) ? L("มอบให้คุณ", "Assigned to you", "分派给您") : L("มอบให้", "Assigned to", "分派给")}{j.people.filter((p) => p.id !== employee?.id).length ? ` ${j.people.filter((p) => p.id !== employee?.id).map((p) => p.name).join(", ")}` : ""}</span> : null}</span>
       {j.pct !== null ? <b className={`tnum text-[14px] ${j.passed === false ? "text-danger" : ""}`}>{j.pct}%</b> : null}
       <Badge tone={PHASE_TONE[j.phase]}>{j.label ?? phaseText(j.phase, L)}</Badge><ChevronRight size={15} className="text-muted shrink-0" />
     </button></li>);

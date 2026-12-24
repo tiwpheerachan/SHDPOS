@@ -14,6 +14,8 @@
 //   match ส่งตรวจแล้ว และไม่มีรายการต่างเลย (นับตรงครบ)
 // =====================================================================
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { JobPerson } from "@/lib/jobs";
+import { peopleOf } from "@/lib/server/job-people";
 
 export type RunPhase = "upcoming" | "open" | "overdue" | "counting" | "recount" | "review" | "done" | "cancelled";
 export type CountRun = {
@@ -26,6 +28,7 @@ export type CountRun = {
   progress: { total: number; done: number } | null; photos: number;
   diff: { lines: number; plus: number; minus: number; value: number } | null; match: boolean;
   result: Record<string, unknown> | null; cancel_reason: string | null; history: unknown[];
+  /** คนที่ได้รับมอบให้นับ (0184) */ people?: JobPerson[];
 };
 
 const BKK = 7 * 3600_000;
@@ -38,11 +41,12 @@ export async function ensureRuns(sb: SupabaseClient, back = 7, ahead = 21) {
   if (error) throw new Error(error.message);
 }
 
-export async function loadRuns(sb: SupabaseClient, opt: { branchIds?: string[]; from?: string; to?: string; planId?: string; runId?: string }): Promise<CountRun[]> {
+export async function loadRuns(sb: SupabaseClient, opt: { branchIds?: string[]; from?: string; to?: string; planId?: string; runId?: string; runIds?: string[] }): Promise<CountRun[]> {
   let q = sb.from("pos_count_runs").select("*").order("starts_at", { ascending: true }).limit(4000);
   if (opt.from) q = q.gte("run_date", opt.from);
   if (opt.to) q = q.lte("run_date", opt.to);
   if (opt.runId) q = q.eq("id", opt.runId);
+  if (opt.runIds) q = q.in("id", opt.runIds.length ? opt.runIds : ["00000000-0000-0000-0000-000000000000"]);
   if (opt.branchIds) q = q.in("branch_id", opt.branchIds.length ? opt.branchIds : ["00000000-0000-0000-0000-000000000000"]);
   if (opt.planId) q = q.eq("plan_id", opt.planId);
   const runs = await q;
@@ -53,12 +57,13 @@ export async function loadRuns(sb: SupabaseClient, opt: { branchIds?: string[]; 
   const planIds = [...new Set(rows.map((r) => r.plan_id as string))];
   const branchIds = [...new Set(rows.map((r) => r.branch_id as string))];
   const sessIds = rows.map((r) => r.session_id as string | null).filter(Boolean) as string[];
-  const [plans, branches, sessions, lines, photos] = await Promise.all([
+  const [plans, branches, sessions, lines, photos, crew] = await Promise.all([
     sb.from("pos_count_plans").select("id,name,count_kind,require_photo,mode,blind,scope_type,scope").in("id", planIds),
     sb.from("branches").select("id,name,name_th").in("id", branchIds),
     sessIds.length ? sb.from("pos_count_sessions").select("id,count_no,status,count_kind,submitted_at,approved_at,result").in("id", sessIds) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     loadLines(sb, sessIds),
     sessIds.length ? sb.from("pos_count_photos").select("session_id").in("session_id", sessIds).is("deleted_at", null) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    peopleOf(sb, "count", rows.map((r) => r.id as string)),
   ]);
   const P = new Map((plans.data ?? []).map((p) => [p.id as string, p]));
   const B = new Map((branches.data ?? []).map((b) => [b.id as string, (b.name_th as string) || (b.name as string)]));
@@ -106,7 +111,7 @@ export async function loadRuns(sb: SupabaseClient, opt: { branchIds?: string[]; 
       submitted_at: (s?.submitted_at as string | null) ?? null, approved_at: (s?.approved_at as string | null) ?? null,
       progress: r.session_id ? prog.get(r.session_id as string) ?? null : null, photos: r.session_id ? ph.get(r.session_id as string) ?? 0 : 0,
       diff, match: !!diff && diff.lines === 0,
-      result: (s?.result as Record<string, unknown> | null) ?? null, cancel_reason: (r.cancel_reason as string | null) ?? null, history: (r.history as unknown[]) ?? [],
+      result: (s?.result as Record<string, unknown> | null) ?? null, cancel_reason: (r.cancel_reason as string | null) ?? null, history: (r.history as unknown[]) ?? [], people: crew.get(r.id as string) ?? [],
     };
   });
 }

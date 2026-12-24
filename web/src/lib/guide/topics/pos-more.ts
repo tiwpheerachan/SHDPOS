@@ -164,8 +164,8 @@ export const POS_MORE: GuideTopic[] = [
       {
         target: "ops-work-tabs",
         title: ["แท็บต่าง ๆ", "The tabs", "标签页"],
-        body: ["ปฏิทินขาย (เปิดมาเป็นหน้านี้) · ภาพรวม (สรุปงานวันนี้) · รายการงาน (แบบรายการหรือบอร์ด) · ปฏิทินงาน (ดูงานตามวันครบกำหนด) · งานสาขา (แบบฟอร์ม นับสต๊อก และลูกค้าเข้าร้าน)", "Sales calendar (default) · Overview (today's tasks) · Task list (list or board) · Task calendar (by due date) · Store tasks (forms, stock counts and visitors).", "销售日历（默认）· 概览（今日任务）· 任务列表（列表或看板）· 任务日历（按到期日）· 门店任务（表单、盘点与客流）。"],
-        tip: ["จะดูกล่องสรุปงานในขั้นถัดไป ให้กดแท็บ “ภาพรวม” ก่อน · อยากเห็นงานเรียงตามวันครบกำหนด กด “ปฏิทินงาน”", "To see the summary boxes in the next step, tap “Overview” first · to see tasks by due date, tap “Task calendar”.", "下一步要看任务汇总，请先点「概览」· 想按到期日查看任务，点「任务日历」。"],
+        body: ["ปฏิทินขาย (เปิดมาเป็นหน้านี้) · ภาพรวม (สรุปงานวันนี้) · รายการงาน (แบบรายการหรือบอร์ด) · ปฏิทินงานของฉัน (งานที่คนอื่นมอบให้คุณ) · งานสาขา (แบบฟอร์ม นับสต๊อก และลูกค้าเข้าร้าน)", "Sales calendar (default) · Overview (today's tasks) · Task list (list or board) · My calendar (tasks others gave you) · Store tasks (forms, stock counts and visitors).", "销售日历（默认）· 概览（今日任务）· 任务列表（列表或看板）· 我的日历（他人分派给您的任务）· 门店任务（表单、盘点与客流）。"],
+        tip: ["จะดูกล่องสรุปงานในขั้นถัดไป ให้กดแท็บ “ภาพรวม” ก่อน · อยากเห็นงานที่คนอื่นมอบให้เรียงตามวัน กด “ปฏิทินงานของฉัน”", "To see the summary boxes in the next step, tap “Overview” first · to see tasks others gave you by day, tap “My calendar”.", "下一步要看任务汇总，请先点「概览」· 想按日期查看分派给您的任务，点「我的日历」。"],
       },
       {
         title: ["ปฏิทินขาย = ยอดตามสิทธิ์ของคุณ", "Sales calendar = sales within your access", "销售日历 = 权限内的销售"],

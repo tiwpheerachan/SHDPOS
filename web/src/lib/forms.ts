@@ -1,5 +1,6 @@
 import { COUNT_SLOTS, SLOTS, type Slot } from "./daily-report";
 import type { FormAccess } from "./form-access";
+import type { JobPerson } from "./jobs";
 // แบบฟอร์มประเมินสาขา (0181) — ชนิดคำถาม · ตรวจแม่แบบ · ตรวจคำตอบ · คิดคะแนน  ใช้ร่วมหน้าเว็บและเซิร์ฟเวอร์ (คะแนนจริงคิดที่เซิร์ฟเวอร์)
 export const FIELD_TYPES = ["section", "check", "score", "choice", "number", "text", "list", "photo", "auto"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -134,7 +135,7 @@ export type FormTpl = { id: string; brand_id: string | null; brand_name: string 
 export type FormPlan = { id: string; form_id: string; form_name: string; name: string; branch_ids: string[]; freq: "daily" | "weekly" | "monthly"; every: number; weekdays: number[]; monthdays: number[]; start_date: string; end_date: string | null; start_time: string; window_min: number; note: string | null; active: boolean; version: number; editable: boolean };
 export type FormRun = {
   id: string; plan_id: string | null; plan_name: string | null; note: string | null; form_id: string; form_name: string; brand_id: string | null; questions: number; layout: FormLayout; /** ผู้เปิดดูกรอกได้ / ดูผลได้ (ตามที่ตั้งไว้ในแบบฟอร์ม) */ mine: { fill: boolean; view: boolean }; branch_id: string; branch_name: string; run_date: string; starts_at: string; due_at: string;
-  phase: RunPhase; late: boolean; pct: number | null; passed: boolean | null; fails: number; by: string | null; at: string | null; return_note: string | null; cancel_reason: string | null;
+  phase: RunPhase; late: boolean; pct: number | null; passed: boolean | null; fails: number; by: string | null; at: string | null; return_note: string | null; cancel_reason: string | null; /** คนที่ได้รับมอบให้ทำ (0184) */ people?: JobPerson[];
 };
 export type FormFile = { id: string; field_id: string; url: string | null; name: string | null; by: string | null; at: string; mine: boolean };
 export type FormRunDetail = {

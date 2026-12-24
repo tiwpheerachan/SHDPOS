@@ -12,13 +12,16 @@ export async function GET(req: NextRequest) {
       p_actor: ctx.actor,
     });
     if (reminders.error) throw Error("อ่านการเตือนไม่สำเร็จ");
-    const [r, c] = await Promise.all([
+    const list = (cols: string) =>
       sb
         .from("pos_work_notifications")
-        .select("id,task_id,title,read_at,created_at")
+        .select(cols)
         .eq("recipient_id", ctx.actor)
         .order("created_at", { ascending: false })
-        .limit(50),
+        .limit(50);
+    const [r, c] = await Promise.all([
+      // href มีหลัง 0184 (แจ้งเตือนงานที่ไม่ใช่ pos_work_items) — ฐานเก่ายังอ่านได้ตามเดิม
+      list("id,task_id,href,title,read_at,created_at").then((x) => (x.error ? list("id,task_id,title,read_at,created_at") : x)),
       sb
         .from("pos_work_notifications")
         .select("id", { count: "exact", head: true })

@@ -62,17 +62,6 @@ export function thaiDay(value: string | Date) {
     day: "2-digit",
   }).format(new Date(value));
 }
-export function monthCells(month: string) {
-  const [y, m] = month.split("-").map(Number),
-    first = new Date(Date.UTC(y, m - 1, 1)),
-    offset = (first.getUTCDay() + 6) % 7,
-    count = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return Array.from({ length: Math.ceil((count + offset) / 7) * 7 }, (_, i) =>
-    i >= offset && i < offset + count
-      ? `${month}-${String(i - offset + 1).padStart(2, "0")}`
-      : null,
-  );
-}
 export async function workRead(params: Record<string, string> = {}) {
   const r = await fetch("/api/work?" + new URLSearchParams(params), {
     cache: "no-store",

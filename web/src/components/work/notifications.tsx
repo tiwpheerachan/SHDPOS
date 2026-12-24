@@ -86,7 +86,7 @@ export function WorkNotifications({ admin = false }: { admin?: boolean }) {
                 onClick={() => {
                   void read(n.id).catch(() => {});
                   setOpen(false);
-                  router.push(`${admin ? "/admin" : "/pos"}/work?task=${n.task_id}`);
+                  router.push(`${admin ? "/admin" : "/pos"}${n.href ?? (n.task_id ? `/work?task=${n.task_id}` : "/work")}`);
                 }}
               >
                 <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.read_at ? "bg-line" : "bg-brand"}`} />

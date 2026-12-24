@@ -297,7 +297,7 @@ function ProdFilm() {
 }
 
 // ═════════ งานของฉัน ═════════
-const WORK_TABS: T3[] = [["ปฏิทินขาย", "Sales calendar", "销售日历"], ["ภาพรวม", "Overview", "概览"], ["รายการงาน", "Task list", "任务列表"], ["ปฏิทินงาน", "Task calendar", "任务日历"]];
+const WORK_TABS: T3[] = [["ปฏิทินขาย", "Sales calendar", "销售日历"], ["ภาพรวม", "Overview", "概览"], ["รายการงาน", "Task list", "任务列表"], ["ปฏิทินงานของฉัน", "My calendar", "我的日历"]];
 const WorkSales = () => (
   <Frame title={<TabBar items={WORK_TABS} on={0} />}>
     <div className="grid grid-cols-7 gap-0.5">{[38, 52, 41, 66, 90, 120, 74].map((v, i) => <div key={i} className="rounded bg-surface border border-line p-0.5 text-center"><p className="text-[9px] text-muted">{i + 1}</p><p className={`text-[9.5px] font-semibold ${v > 80 ? "text-ok" : ""}`}>{v}K</p></div>)}</div>

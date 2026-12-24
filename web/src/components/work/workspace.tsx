@@ -10,8 +10,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
-  Pin, Plus, ChevronLeft, ChevronRight, ArrowUpRight, CalendarRange, CheckCircle2, Footprints, Clock3, CalendarDays, LayoutGrid,
-  ListTodo, BarChart3, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, CircleDot, ClipboardCheck,
+  Pin, Plus, ArrowUpRight, CalendarRange, CheckCircle2, Footprints, Clock3, CalendarDays, LayoutGrid,
+  ListTodo, BarChart3, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, ClipboardCheck,
 } from "lucide-react";
 import { Button, Avatar } from "@/components/ui";
 import { useSession } from "@/lib/store/session";
@@ -22,21 +22,19 @@ import { WorkTaskDialog } from "./task-dialog";
 import { SalesExplorer } from "./sales-explorer";
 import { CountRunsBoard, runIsNow } from "./count-runs-board";
 import { CountPlansAdmin } from "./count-plans-admin";
+import { MyCalendar } from "./my-calendar";
 import { JobsAdmin } from "@/components/forms/jobs-admin";
 import { JobsStore } from "@/components/forms/jobs-store";
 import { TrafficReport } from "@/components/forms/traffic-report";
 import { NOW_PHASES, type FormRun } from "@/lib/forms";
 import { can } from "@/lib/permissions";
 import {
-  workList, workWrite, workStatus, workPriority, personName, isWorkOpen, thaiDay, monthCells,
+  workList, workWrite, workStatus, workPriority, personName, isWorkOpen, thaiDay,
   type WorkItem, type WorkStatus,
 } from "@/lib/work";
 
 type View = "sales" | "today" | "list" | "calendar" | "counts" | "jobs" | "traffic";
 const today = () => thaiDay(new Date());
-const currentMonth = () => today().slice(0, 7);
-const dateLabel = (value: string) =>
-  new Date(value + "T12:00:00+07:00").toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const dueLabel = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : tr("ยังไม่กำหนดเวลา", "No due time", "未设定时间");
 const isOverdue = (t: WorkItem) => isWorkOpen(t) && !!t.due_at && Date.parse(t.due_at) < Date.now();
@@ -54,9 +52,8 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const session = useSession(), sp = useSearchParams(), router = useRouter();
   const L = useL();
   const [reportDay, setReportDay] = useState<string | undefined>();
-  const [view, setView] = useState<View>(() => { const v = sp.get("view"); return v === "counts" || v === "jobs" || (v === "traffic" && admin) ? v : "sales"; });
-  const [month, setMonth] = useState(currentMonth);
-  const [day, setDay] = useState(today);
+  const [view, setView] = useState<View>(() => { const v = sp.get("view"); return v === "counts" || v === "jobs" || v === "calendar" || (v === "traffic" && admin) ? v : "sales"; });
+  const [jobPerson, setJobPerson] = useState<string | null>(null);
   const [branch, setBranch] = useState(admin ? "all" : (session.branchId ?? "all"));
   const [scope, setScope] = useState<"mine" | "created" | "team">("mine");
   const [status, setStatus] = useState<"open" | "all" | WorkStatus>("open");
@@ -96,6 +93,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branch]);
   useEffect(() => { const id = sp.get("task"); if (id) setEdit({ id }); }, [sp]);
+  useEffect(() => { if (sp.get("view") === "calendar") setView("calendar"); }, [sp]); // กดจากการแจ้งเตือนขณะเปิดหน้านี้อยู่
 
   // รอบนับสต๊อกตามตาราง (0144): ป้ายจำนวนรอบที่ต้องทำตอนนี้ + แถบเตือน "รอบนับวันนี้"
   //   หน้าร้าน = สาขาที่เลือกอยู่ · หลังบ้าน = ทุกสาขาที่มองเห็น
@@ -180,8 +178,6 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     Date.parse(a.due_at ?? "2100-01-01") - Date.parse(b.due_at ?? "2100-01-01"));
   const rows = sorted.filter((t) => status === "all" || (status === "open" && isWorkOpen(t)) || status === t.status);
   const next = [...open].sort((a, b) => Date.parse(a.due_at ?? "2100-01-01") - Date.parse(b.due_at ?? "2100-01-01")).slice(0, 3);
-  const cells = monthCells(month);
-  const dayTasks = filtered.filter((t) => thaiDay(t.due_at || t.created_at) === day);
   const countBy = (s: WorkStatus) => filtered.filter((t) => t.status === s).length;
   const workload = useMemo(() => {
     const m = new Map<string, { name: string; photo?: string | null; open: number; over: number }>();
@@ -196,11 +192,6 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const maxLoad = Math.max(1, ...workload.map((w) => w.open));
   const progress = doneToday.length + open.length ? doneToday.length / (doneToday.length + open.length) : 0;
 
-  function moveMonth(delta: number) {
-    const [y, m] = month.split("-").map(Number), d = new Date(Date.UTC(y, m - 1 + delta, 1));
-    const value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-    setMonth(value); setDay(value + "-01");
-  }
   async function pin(t: WorkItem) {
     try { await workWrite({ action: "pin", id: t.id, pinned: !t.pinned }); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : L("ปักหมุดไม่สำเร็จ", "Failed to pin", "置顶失败")); }
@@ -262,7 +253,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     ["sales", BarChart3, L("ปฏิทินขาย", "Sales calendar", "销售日历")],
     ["today", LayoutGrid, L("ภาพรวม", "Overview", "概览")],
     ["list", ListTodo, L("รายการงาน", "Task list", "任务列表")],
-    ["calendar", CalendarDays, L("ปฏิทินงาน", "Task calendar", "任务日历")],
+    ["calendar", CalendarDays, L("ปฏิทินงานของฉัน", "My calendar", "我的日历")],
     ...(canJobs ? [["jobs", CalendarRange, L("งานสาขา", "Store tasks", "门店任务")] as const] : []),
     ...(canCount && (admin || view === "counts") ? [["counts", ClipboardCheck, L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
     ...(canTraffic ? [["traffic", Footprints, L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流")] as const] : []),
@@ -278,7 +269,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
         </h1>
         <div data-guide="ops-work-tabs" className="flex overflow-x-auto max-w-full rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 no-scrollbar">
           {tabs.map(([v, Icon, label]) => (
-            <button key={v} onClick={() => setView(v)}
+            <button key={v} onClick={() => { setJobPerson(null); setView(v); }}
               className={`h-8 px-3 flex items-center gap-1.5 rounded-xl text-xs whitespace-nowrap transition ${view === v ? "bg-brand text-brandInk shadow-sm" : "text-muted hover:bg-surface"}`}>
               <Icon size={13} />{label}
               {v === "list" && open.length ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${view === v ? "bg-white/20" : "bg-surface2"}`}>{open.length}</span> : null}
@@ -289,7 +280,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
           ))}
         </div>
         <div className="flex flex-wrap gap-2 items-center ml-auto">
-          {view !== "sales" && !store ? (
+          {view !== "sales" && view !== "calendar" && !store ? (
             <>
               <div data-guide="ops-work-scope" className="inline-flex rounded-xl bg-surface/70 border border-line p-0.5">
                 {(["mine", "created", ...(data.can_team ? ["team"] : [])] as const).map((s) => (
@@ -307,7 +298,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               <Button size="icon" onClick={() => void load()} aria-label={L("โหลดงานใหม่", "Reload tasks", "重新加载任务")}><RefreshCw size={13} /></Button>
             </>
           ) : null}
-          {!store ? <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button> : null}
+          {!store && view !== "calendar" ? <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button> : null}
         </div>
       </header>
 
@@ -329,7 +320,9 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
       ) : view === "jobs" ? (
-        admin ? <JobsAdmin openReport={canTraffic ? (x) => { setReportDay(x); setView("traffic"); } : undefined} /> : <JobsStore />
+        admin ? <JobsAdmin person={jobPerson} openReport={canTraffic ? (x) => { setReportDay(x); setView("traffic"); } : undefined} /> : <JobsStore />
+      ) : view === "calendar" ? (
+        <MyCalendar admin={admin} openTask={(id) => setEdit({ id })} assignTo={admin && can(emp, "form.plan") ? (id) => { setJobPerson(id); setView("jobs"); } : undefined} />
       ) : view === "traffic" ? (
         <TrafficReport day={reportDay} overview={seeTraffic} />
       ) : view === "counts" ? (
@@ -354,7 +347,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
             {([
               [L("งานที่ยังเปิด", "Open tasks", "未完成任务"), open.length, L("รอทำ กำลังทำ และติดขัด", "To do, in progress and blocked", "待办、进行中和受阻"), ListTodo, () => { setView("list"); setStatus("open"); }],
               [L("เกินกำหนด", "Overdue", "已逾期"), overdue.length, L("ต้องตามก่อน", "Follow up first", "需优先跟进"), AlertTriangle, () => { setView("list"); setStatus("open"); }],
-              [L("ครบกำหนดวันนี้", "Due today", "今日到期"), dueToday.length, L("ต้องเสร็จภายในวันนี้", "Must finish today", "须今日完成"), Flame, () => { setView("calendar"); setMonth(currentMonth()); setDay(today()); }],
+              [L("ครบกำหนดวันนี้", "Due today", "今日到期"), dueToday.length, L("ต้องเสร็จภายในวันนี้", "Must finish today", "须今日完成"), Flame, () => setView("calendar")],
               [L("เสร็จแล้ววันนี้", "Done today", "今日已完成"), doneToday.length, L(`ปักหมุด ${pins.length} งาน`, `${pins.length} pinned`, `置顶 ${pins.length} 项`), CheckCircle2, () => { setView("list"); setStatus("done"); }],
             ] as const).map(([label, value, hint, Icon, go], i) => (
               <button key={label} onClick={go}
@@ -536,63 +529,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
                 </div>
               )}
             </section>
-          ) : (
-            <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4">
-              <section className="work-card p-3 sm:p-5">
-                <div className="flex flex-wrap justify-between gap-2 items-center mb-5">
-                  <div>
-                    <h2 className="text-sm font-semibold">{L("ปฏิทินงาน", "Task calendar", "任务日历")}</h2>
-                    <p className="work-caption">{new Date(month + "-01T12:00:00+07:00").toLocaleDateString("th-TH", { month: "long", year: "numeric" })} · {L("ตามกำหนดส่ง (ไม่มีกำหนด = วันสร้าง)", "By due date (none = created date)", "按截止日期（无截止 = 创建日期）")}</p>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button size="icon" aria-label={L("เดือนก่อน", "Previous month", "上个月")} onClick={() => moveMonth(-1)}><ChevronLeft size={14} /></Button>
-                    <Button size="sm" onClick={() => { setMonth(currentMonth()); setDay(today()); }}>{L("วันนี้", "Today", "今天")}</Button>
-                    <Button size="icon" aria-label={L("เดือนถัดไป", "Next month", "下个月")} onClick={() => moveMonth(1)}><ChevronRight size={14} /></Button>
-                  </div>
-                </div>
-                <div data-guide="ops-work-calendar" className="grid grid-cols-7 gap-1 sm:gap-1.5">
-                  {(L("จ.|อ.|พ.|พฤ.|ศ.|ส.|อา.", "Mon|Tue|Wed|Thu|Fri|Sat|Sun", "一|二|三|四|五|六|日")).split("|").map((l) => <p key={l} className="text-center text-[10px] text-muted pb-2">{l}</p>)}
-                  {cells.map((date, index) => {
-                    if (!date) return <div key={"blank" + index} />;
-                    const entries = filtered.filter((t) => thaiDay(t.due_at || t.created_at) === date);
-                    const late = entries.filter(isOverdue).length;
-                    return (
-                      <button key={date} onClick={() => setDay(date)}
-                        className={`min-w-0 text-left min-h-[76px] sm:min-h-[104px] rounded-xl p-1.5 sm:p-2 border transition ${day === date ? "border-brand/50 bg-brand/5 shadow-sm" : "border-line/50 hover:border-brand/25 bg-surface/35"}`}>
-                        <div className="flex items-center justify-between">
-                          <p className={`text-[11px] w-5 h-5 grid place-items-center rounded-full ${date === today() ? "bg-brand text-brandInk" : "text-muted"}`}>{Number(date.slice(-2))}</p>
-                          {late ? <span className="w-1.5 h-1.5 rounded-full bg-danger" title={L(`เกินกำหนด ${late}`, `Overdue ${late}`, `逾期 ${late}`)} /> : null}
-                        </div>
-                        <div className="space-y-1 mt-1.5">
-                          {entries.slice(0, 2).map((t) => (
-                            <p key={t.id} className={`text-[9px] sm:text-[10px] truncate rounded-md px-1.5 py-1 ${t.status === "done" ? "bg-ok/10 text-ok line-through" : t.priority === "urgent" ? "bg-danger/10 text-danger" : t.status === "blocked" ? "bg-warn/10 text-warn" : "bg-brand/6 text-ink"}`}>{t.title}</p>
-                          ))}
-                          {entries.length > 2 ? <p className="text-[9px] text-muted pl-1">+{entries.length - 2} {L("งาน", "tasks", "项")}</p> : null}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex flex-wrap gap-3 mt-4 text-[10px] text-muted">
-                  {[["bg-brand/40", L("งาน", "Task", "任务")], ["bg-danger/60", L("เร่งด่วน / เกินกำหนด", "Urgent / overdue", "紧急 / 逾期")], ["bg-warn/60", L("ติดขัด", "Blocked", "受阻")], ["bg-ok/60", L("เสร็จแล้ว", "Done", "已完成")]].map(([c, l]) => (
-                    <span key={l} className="flex items-center gap-1"><CircleDot size={10} className={c.replace("bg-", "text-")} />{l}</span>
-                  ))}
-                </div>
-              </section>
-              <aside className="work-card p-4 sm:p-5 xl:sticky xl:top-4 self-start">
-                <p className="work-caption">{L("วันที่เลือก", "Selected day", "所选日期")}</p>
-                <h3 className="text-sm font-semibold mt-0.5">{dateLabel(day)}</h3>
-                <p className="text-[11px] text-muted mt-1 mb-3">{L(`${dayTasks.length} งาน · เปิด ${dayTasks.filter(isWorkOpen).length}`, `${dayTasks.length} tasks · ${dayTasks.filter(isWorkOpen).length} open`, `${dayTasks.length} 项 · 未完成 ${dayTasks.filter(isWorkOpen).length}`)}</p>
-                {dayTasks.length ? dayTasks.map((t) => row(t, true)) : (
-                  <div className="py-10 text-center">
-                    <CalendarDays size={22} className="mx-auto text-muted/40" />
-                    <p className="work-caption mt-2">{L("ไม่มีงานในวันนี้", "No tasks on this day", "当天没有任务")}</p>
-                  </div>
-                )}
-                <Button size="sm" className="w-full mt-3" onClick={() => setEdit({})}><Plus size={13} />{L("สร้างงาน", "New task", "新建任务")}</Button>
-              </aside>
-            </div>
-          )}
+          ) : null}
         </>
       )}
 

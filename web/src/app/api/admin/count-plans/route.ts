@@ -29,7 +29,8 @@ import { UUID, object } from "@/lib/server/sale-validation";
 import { ensureRuns, loadRuns, loadRunDetail, runBranch } from "@/lib/server/count-runs";
 import { owCentral } from "@/lib/server/count-central";
 import { analyzeCount, cachedCountAi } from "@/lib/server/count-ai";
-import { bkkToday, dayNum, dayStr, matchesDate, type SchedulePlan } from "@/lib/count-schedule";
+import { onlyAssigned } from "@/lib/server/job-people";
+import { bkkToday, dayNum, dayStr, matchesDate, slotTimes, type SchedulePlan } from "@/lib/count-schedule";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { withCompression } from "@/lib/server/with-compression";
 export const runtime = "nodejs";
@@ -119,6 +120,9 @@ async function regenerate(sb: SupabaseClient, plan: Record<string, unknown>, opt
   const branches = (plan.branch_ids as string[]) ?? [];
   const drop = (r.data ?? []).filter((x) => opt.all || !plan.active || !branches.includes(x.branch_id as string) || !matchesDate(sp, x.run_date as string)
     || (!((x.history as unknown[]) ?? []).length && Date.parse(x.starts_at as string) > Date.now())).map((x) => x.id as string);
+  // มอบคนนับไว้แล้วและยังตรงตาราง: เก็บชื่อคนไว้ แค่เลื่อนเวลาตามตารางใหม่
+  const gone = new Set(drop);
+  for (const x of r.data ?? []) if (!gone.has(x.id as string) && onlyAssigned(x.history) && Date.parse(x.starts_at as string) > Date.now()) await sb.from("pos_count_runs").update(slotTimes(sp, x.run_date as string)).eq("id", x.id).is("session_id", null);
   for (let i = 0; i < drop.length; i += 200) {
     const d = await sb.from("pos_count_runs").delete().in("id", drop.slice(i, i + 200)).eq("status", "scheduled").is("session_id", null);
     if (d.error) throw Error(d.error.message);

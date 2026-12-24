@@ -57,6 +57,7 @@ export function DropdownFilter({ label, icon, options, selected, onChange, singl
                     {o.avatar}
                     <span className="flex-1 min-w-0">
                       <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate">{o.label}</span>
+                        {o.amount == null && o.count != null ? <span className="tnum text-muted shrink-0">{o.count}</span> : null}
                         {o.amount != null ? <span className="tnum text-muted shrink-0">฿{formatCompact(o.amount)}{total ? <span className="text-[10px]"> · {((Math.max(0, o.amount) / total) * 100).toFixed(0)}%</span> : null}</span> : null}</span>
                       {o.amount != null ? <span className="block h-1 mt-1 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-[rgb(var(--chart-1))]/60" style={{ width: `${(Math.max(0, o.amount) / max) * 100}%` }} /></span> : null}
                     </span>

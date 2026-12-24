@@ -19,7 +19,7 @@ import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
 type Central = { linked: boolean; ok?: boolean; hidden?: boolean; reason?: string; items: { product_id: string; central: number | null }[] };
 type F = "all" | "diff" | "uncounted" | "skipped";
 
-export function CountRunDetail({ run, mode, onClose, onPrimary }: { run: CountRun | null; mode: "admin" | "store"; onClose: () => void; onPrimary?: (r: CountRun) => void }) {
+export function CountRunDetail({ run, mode, onClose, onPrimary, extra }: { /** ส่วนเพิ่มบนสุด (เช่น คนทำ) */ extra?: React.ReactNode; run: CountRun | null; mode: "admin" | "store"; onClose: () => void; onPrimary?: (r: CountRun) => void }) {
   const { L, PH, fmtDT, dayLabel, kindText } = useCountText();
   const [d, setD] = useState<RunDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -117,6 +117,7 @@ export function CountRunDetail({ run, mode, onClose, onPrimary }: { run: CountRu
         {r?.session_id ? <a href={mode === "admin" ? `/admin/work/count/${r.session_id}` : `/pos/count/${r.session_id}`} target="_blank" rel="noreferrer" className="h-10 px-4 rounded-xl bg-brand text-brandInk text-sm font-medium inline-flex items-center gap-1.5 hover:opacity-90"><ExternalLink size={15} />{L("เปิดหน้ารอบนับ", "Open count page", "打开盘点页")}</a> : null}
       </div>}>
       <div className="p-4 sm:p-5 space-y-4" data-guide="count-run-detail">
+        {extra}
         {err ? <EmptyState icon={<AlertTriangle size={24} />} title={L("โหลดรายละเอียดไม่สำเร็จ", "Couldn't load details", "加载详情失败")} body={err} /> : null}
         {r ? (
           <div className="rounded-2xl border border-line p-3 grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -6,9 +6,9 @@ import { ROLE_LABEL } from "@/lib/permissions";
 import { FORM_ROLES, isOpen, type AccessList, type FormAccess } from "@/lib/form-access";
 export type Person = { id: string; name: string; role: string };
 type Lx = (th: string, en: string, zh: string) => string;
-const role = (r: string, L: Lx) => { const x = ROLE_LABEL[r as keyof typeof ROLE_LABEL]; return x ? L(x.th, x.en, x.zh) : r; };
+export const roleName = (r: string, L: Lx) => { const x = ROLE_LABEL[r as keyof typeof ROLE_LABEL]; return x ? L(x.th, x.en, x.zh) : r; };
 /** สรุปสั้น ๆ เช่น "หัวหน้ากะ, ผู้จัดการร้าน และอีก 2 คน" */
-export const accessText = (l: AccessList, people: Person[], L: Lx) => { if (isOpen(l)) return L("ทุกคนที่มีสิทธิ์", "Everyone with permission", "所有有权限的人"); const a = [...l.roles.map((r) => role(r, L)), ...l.people.map((p) => people.find((x) => x.id === p)?.name ?? "—")]; return a.length > 3 ? L(`${a.slice(0, 2).join(", ")} และอีก ${a.length - 2}`, `${a.slice(0, 2).join(", ")} +${a.length - 2}`, `${a.slice(0, 2).join("、")} 等 ${a.length}`) : a.join(", "); };
+export const accessText = (l: AccessList, people: Person[], L: Lx) => { if (isOpen(l)) return L("ทุกคนที่มีสิทธิ์", "Everyone with permission", "所有有权限的人"); const a = [...l.roles.map((r) => roleName(r, L)), ...l.people.map((p) => people.find((x) => x.id === p)?.name ?? "—")]; return a.length > 3 ? L(`${a.slice(0, 2).join(", ")} และอีก ${a.length - 2}`, `${a.slice(0, 2).join(", ")} +${a.length - 2}`, `${a.slice(0, 2).join("、")} 等 ${a.length}`) : a.join(", "); };
 export function AccessEditor({ value, set, people }: { value: FormAccess; set: (v: FormAccess) => void; people: Person[] }) {
   const L = useL();
   const part = (k: "fill" | "view", title: string, help: string) => {
@@ -16,8 +16,8 @@ export function AccessEditor({ value, set, people }: { value: FormAccess; set: (
     return (
       <fieldset className="space-y-2.5 min-w-0"><legend className="text-[13.5px] font-medium">{title}</legend>
         <p className="text-[12.5px] text-muted">{isOpen(l) ? L("ทุกคนที่มีสิทธิ์ในสาขา เลือกตำแหน่งหรือชื่อถ้าต้องการจำกัด", "Everyone with permission at the branch. Pick roles or names to limit it.", "门店内所有有权限的人；如需限制请选择职位或姓名。") : help}</p>
-        <div className="flex flex-wrap gap-1.5">{FORM_ROLES.map((r) => { const on = l.roles.includes(r); return <button key={r} type="button" aria-pressed={on} onClick={() => up({ roles: on ? l.roles.filter((x) => x !== r) : [...l.roles, r] })} className={`h-8 px-3 rounded-full border text-[12.5px] ${on ? "border-brand bg-brand text-brandInk" : "border-line bg-surface hover:bg-surface2"}`}>{role(r, L)}</button>; })}
-          <DropdownFilter label={L("ระบุชื่อคน", "Pick people", "指定人员")} options={people.map((p) => ({ value: p.id, label: `${p.name} · ${role(p.role, L)}` }))} selected={l.people} onChange={(v) => up({ people: v })} /></div>
+        <div className="flex flex-wrap gap-1.5">{FORM_ROLES.map((r) => { const on = l.roles.includes(r); return <button key={r} type="button" aria-pressed={on} onClick={() => up({ roles: on ? l.roles.filter((x) => x !== r) : [...l.roles, r] })} className={`h-8 px-3 rounded-full border text-[12.5px] ${on ? "border-brand bg-brand text-brandInk" : "border-line bg-surface hover:bg-surface2"}`}>{roleName(r, L)}</button>; })}
+          <DropdownFilter label={L("ระบุชื่อคน", "Pick people", "指定人员")} options={people.map((p) => ({ value: p.id, label: `${p.name} · ${roleName(p.role, L)}` }))} selected={l.people} onChange={(v) => up({ people: v })} /></div>
         {l.people.length ? <p className="text-[12.5px]">{l.people.map((p) => people.find((x) => x.id === p)?.name ?? "—").join(", ")}</p> : null}
       </fieldset>);
   };

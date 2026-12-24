@@ -13,6 +13,7 @@ import { bkkToday, dayNum, dayStr, matchesDate, slotTimes, type SchedulePlan } f
 import { cleanAccess, mayFill, mayView, type FormViewer } from "@/lib/form-access";
 import { metricsOf, prefillOf, reportReady, salesMath } from "@/lib/server/daily-sales";
 import { REPORT_METRICS, runPhase, type FormLayout, type Answers, type FormField, type FormFile, type FormRun, type FormRunDetail } from "@/lib/forms";
+import { onlyAssigned, peopleOf } from "@/lib/server/job-people";
 import { dayCells, sumCells, type SalesCell, type TrafficRow } from "@/lib/traffic";
 
 export const FORM_BUCKET = "form-evidence";
@@ -70,8 +71,11 @@ export async function ensureFormRuns(sb: SupabaseClient, force = false) {
 }
 /** ตารางเปลี่ยน/ปิด: เอางานที่ยังไม่มีใครทำออก แล้วสร้างใหม่ (งานที่มีคำตอบ รูป หรือหัวหน้าเคยเลื่อน/ยกเลิก เก็บไว้) */
 export async function rebuildRuns(sb: SupabaseClient, plan: PlanRow) {
-  const runs = must(await sb.from("pos_form_runs").select("id,starts_at,history").eq("plan_id", plan.id).gte("run_date", bkkToday()).limit(20000), "อ่านงานเดิม") as { id: string; starts_at: string; history: unknown[] }[];
-  const free = runs.filter((r) => !r.history?.length && (!plan.active || Date.parse(r.starts_at) > Date.now())).map((r) => r.id);
+  const runs = must(await sb.from("pos_form_runs").select("id,branch_id,run_date,starts_at,history").eq("plan_id", plan.id).gte("run_date", bkkToday()).limit(20000), "อ่านงานเดิม") as { id: string; branch_id: string; run_date: string; starts_at: string; history: unknown[] }[];
+  // งานที่มอบคนไว้แล้วและยังตรงตาราง: เก็บชื่อคนไว้ แค่เลื่อนเวลาตามตารางใหม่ (ถ้ายังไม่ถึงเวลา)
+  const keep = plan.active ? runs.filter((r) => onlyAssigned(r.history) && plan.branch_ids.includes(r.branch_id) && matchesDate(plan, r.run_date)) : [], kept = new Set(keep.map((r) => r.id));
+  for (const r of keep) if (Date.parse(r.starts_at) > Date.now()) must(await sb.from("pos_form_runs").update(slotTimes(plan, r.run_date)).eq("id", r.id).select("id"), "ปรับเวลางาน");
+  const free = runs.filter((r) => !kept.has(r.id) && (!r.history?.length || onlyAssigned(r.history)) && (!plan.active || Date.parse(r.starts_at) > Date.now())).map((r) => r.id);
   for (let i = 0; i < free.length; i += 200) {
     const ids = free.slice(i, i + 200), [s, f] = await Promise.all([sb.from("pos_form_submissions").select("run_id").in("run_id", ids), sb.from("pos_form_files").select("run_id").in("run_id", ids)]);
     const used = new Set([...must(s, "ตรวจงานเดิม"), ...must(f, "ตรวจงานเดิม")].map((x) => (x as { run_id: string }).run_id)), del = ids.filter((x) => !used.has(x));
@@ -89,9 +93,10 @@ export async function namesOf(sb: SupabaseClient, ids: (string | null | undefine
 
 type SubRow = { id: string; run_id: string; status: string; pct: number | null; passed: boolean | null; fails: number; filled_by: string; submitted_at: string; review_note: string | null };
 /** งานตามสาขา · ตัดงานของแบบฟอร์มที่ทั้งกรอกและดูไม่ได้ และปิดผลของคนอื่นถ้ากรอกได้อย่างเดียว */
-export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from?: string; to?: string; id?: string }): Promise<FormRun[]> {
+export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from?: string; to?: string; id?: string; ids?: string[] }): Promise<FormRun[]> {
   let q = sb.from("pos_form_runs").select("id,plan_id,form_id,branch_id,run_date,starts_at,due_at,cancelled_at,cancel_reason").order("starts_at", { ascending: true }).limit(10000);
   if (o.id) q = q.eq("id", o.id);
+  if (o.ids) q = q.in("id", o.ids.length ? o.ids : NONE);
   if (o.from) q = q.gte("run_date", o.from);
   if (o.to) q = q.lte("run_date", o.to);
   if (o.branches) q = q.in("branch_id", o.branches.length ? o.branches : NONE);
@@ -104,7 +109,7 @@ export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branche
     sb.from("pos_forms").select("*").in("id", uniq("form_id")), sb.from("branches").select("id,name,name_th").in("id", uniq("branch_id"))]);
   const live = new Map<string, SubRow>(), back = new Map<string, SubRow>();
   for (const s of subs.flatMap((r) => must(r, "อ่านผลประเมิน") as unknown as SubRow[])) (s.status === "returned" ? back : live).set(s.run_id, s);
-  const names = await namesOf(sb, [...live.values()].map((s) => s.filled_by));
+  const [names, crew] = await Promise.all([namesOf(sb, [...live.values()].map((s) => s.filled_by)), peopleOf(sb, "form", ids)]);
   const pm = new Map((must(P, "อ่านตารางงาน") as { id: string; name: string; note: string | null }[]).map((x) => [x.id, x])), fm = new Map((must(F, "อ่านแบบฟอร์ม") as unknown as { id: string; name: string; brand_id: string | null; fields: FormField[]; layout?: FormLayout; access?: unknown }[]).map((x) => [x.id, { ...x, mine: formAccess(c, x) }])),
     bm = new Map((must(B, "อ่านสาขา") as { id: string; name: string; name_th: string | null }[]).map((x) => [x.id, x.name_th || x.name]));
   return runs.filter((r) => { const m = fm.get(r.form_id)?.mine; return !!m && (m.view || m.fill); }).map((r) => {
@@ -112,7 +117,7 @@ export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branche
     return { id: r.id, plan_id: r.plan_id, plan_name: r.plan_id ? pm.get(r.plan_id)?.name ?? null : null, note: r.plan_id ? pm.get(r.plan_id)?.note ?? null : null, form_id: r.form_id, form_name: f?.name ?? "—", brand_id: f?.brand_id ?? null,
       questions: (f?.fields ?? []).filter((x) => x.type !== "section" && x.type !== "auto").length, layout: f?.layout ?? "standard", mine: { fill: !!f?.mine.fill, view: seen }, branch_id: r.branch_id, branch_name: bm.get(r.branch_id) ?? "—", run_date: r.run_date, starts_at: r.starts_at, due_at: r.due_at, phase,
       late: s ? Date.parse(s.submitted_at) > Date.parse(r.due_at) : phase === "overdue" || (phase === "returned" && Date.now() > Date.parse(r.due_at)), pct: seen ? s?.pct ?? null : null, passed: seen ? s?.passed ?? null : null, fails: seen ? s?.fails ?? 0 : 0,
-      by: s ? names.get(s.filled_by) ?? null : null, at: s?.submitted_at ?? null, return_note: phase === "returned" ? back.get(r.id)?.review_note ?? null : null, cancel_reason: r.cancel_reason };
+      by: s ? names.get(s.filled_by) ?? null : null, at: s?.submitted_at ?? null, return_note: phase === "returned" ? back.get(r.id)?.review_note ?? null : null, cancel_reason: r.cancel_reason, people: crew.get(r.id) ?? [] };
   });
 }
 

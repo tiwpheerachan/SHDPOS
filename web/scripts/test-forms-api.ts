@@ -12,7 +12,7 @@ import { dayNum, dayStr } from "../src/lib/count-schedule";
 import { dayCells, hourly, sumCells, type TrafficRow } from "../src/lib/traffic";
 
 const db = new PGlite(), val = (v: unknown) => (v !== null && typeof v === "object" && !(v instanceof Date) ? (Array.isArray(v) && (!v.length || typeof v[0] !== "object") ? v : JSON.stringify(v)) : v);
-const CAST: Record<string, string> = { fields: "::jsonb", history: "::jsonb", answers: "::jsonb", access: "::jsonb" };
+const CAST: Record<string, string> = { fields: "::jsonb", history: "::jsonb", answers: "::jsonb", access: "::jsonb", scope: "::jsonb", thr: "::jsonb" };
 class Q {
   w: string[] = []; p: unknown[] = []; cols = "*"; ord: string[] = []; lim = ""; op = "select"; data: Record<string, unknown>[] = []; ret = false; one = 0; conflict = ""; ignore = false;
   constructor(private t: string, private args: unknown[] = []) { this.p = [...args]; }
@@ -43,7 +43,7 @@ class Q {
 }
 const U = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, B1 = U(11), B2 = U(12), BR1 = U(1), BR2 = U(2);
 const files = new Map<string, unknown>();
-const sb = { from: (t: string) => new Q(t), rpc: (fn: string, a: Record<string, unknown>) => { const ks = Object.keys(a); return new Q(`${fn}(${ks.map((k, i) => `${k} => $${i + 1}${k === "p_acl" ? "::jsonb" : ""}`).join(",")})`, ks.map((k) => (k === "p_acl" && a[k] ? JSON.stringify(a[k]) : a[k]))); },
+const sb = { from: (t: string) => new Q(t), rpc: (fn: string, a: Record<string, unknown>) => { const ks = Object.keys(a); return new Q(`${fn}(${ks.map((k, i) => `${k} => $${i + 1}${k === "p_acl" || k === "p_rows" ? "::jsonb" : ""}`).join(",")})`, ks.map((k) => ((k === "p_acl" || k === "p_rows") && a[k] ? JSON.stringify(a[k]) : a[k]))); },
   storage: { from: () => ({ createSignedUrl: async (p: string) => ({ data: { signedUrl: `https://f.test/${p}` } }), createSignedUrls: async (ps: string[]) => ({ data: ps.map((p) => ({ signedUrl: `https://f.test/${p}` })) }), upload: async (p: string, b: unknown) => { files.set(p, b); return { data: {}, error: null }; }, remove: async () => ({ error: null }) }) } };
 type Who = { id: number; branches: string[] | null; brands: string[] | null; perms: string[]; sales?: unknown; scope?: string; role?: string };
 let who: Who;
@@ -174,6 +174,56 @@ async function main() {
   // วันที่ไม่ได้แตะบันทึกเลย ใช้จำนวนลูกค้าในรายงาน
   await db.query("delete from pos_traffic where day=$1", [yest]); const tr = await get("/api/traffic"), yc = sumCells(dayCells(tr.j.rows, tr.j.sales, tr.j.closed).filter((c) => c.day === yest && c.branch_id === B1)); ok(yc.chances === 8 && yc.buyers === 2 && yc.unlogged === 0, `รายงานแทนการแตะบันทึก ${JSON.stringify(yc)}`);
   who = { ...chief, sales: undefined }; ok((await get(`/api/forms/report?from=${yest}&to=${yest}`)).j.reports.every((r: { sales: unknown }) => r.sales === null) && (await get("/api/forms/targets")).s === 403, "ไม่มีสิทธิ์ยอดขาย: ไม่มียอดหลุด");
+
+  // ── มอบงานเป็นรายคน (0184) ──
+  await (async () => {
+  const AS = await import("../src/app/api/forms/assign/route"), CA = await import("../src/app/api/work/calendar/route"), NT = "pos_work_notifications";
+  const aGet = async (u: string, R: { GET: (r: InstanceType<typeof NextRequest>) => Promise<Response> } = AS) => { const r = await R.GET(new NextRequest(`http://localhost${u}`, { headers: H })); return { s: r.status, j: await r.json() }; };
+  const aPost = async (b: object) => { const r = await AS.POST(new NextRequest("http://localhost/api/forms/assign", { method: "POST", headers: H, body: JSON.stringify(b) })); return { s: r.status, j: await r.json() }; };
+  const cnt = async (q: string, p: unknown[] = []) => Number((((await db.query(q, p)).rows[0]) as { c: number }).c), tmr = dayStr(dayNum(today) + 1), d2 = dayStr(dayNum(today) + 2), span = `from=${today}&to=${dayStr(dayNum(today) + 6)}`;
+  who = boss; ok((await aGet(`/api/forms/assign?${span}`)).j.ready === false && (await aPost({ action: "assign", cells: [], tasks: [] })).s === 503, "ยังไม่ลง 0184: หน้าเดิมใช้ได้ มอบงานขึ้นข้อความ");
+  await db.exec(`alter table employees add if not exists app_access boolean default true; alter table employees add if not exists data_scope text default 'branch'; alter table employees add if not exists home_branch_id uuid; alter table employees add if not exists photo_url text;
+    create table employee_branches(employee_id uuid, branch_id uuid); create table employee_brands(employee_id uuid, brand_id uuid); create table categories(id uuid primary key, name_th text, is_active boolean default true); create table products0(id uuid);
+    create table pos_count_sessions(id uuid primary key, count_no text, status text, count_kind text, submitted_at timestamptz, approved_at timestamptz, result jsonb); create table pos_count_lines(session_id uuid, product_id uuid, count1 int, skipped boolean, variance numeric, variance_value numeric);
+    create function pos_assert_actor_active(p_actor uuid) returns void language plpgsql as $$begin if not exists(select 1 from employees where id=p_actor and status='active') then raise exception 'employee_access_revoked'; end if; end$$;
+    create table pos_work_items(id uuid primary key default gen_random_uuid(), branch_id uuid not null, created_by uuid not null, assigned_to uuid not null, title text not null, description text not null default '', status text not null default 'todo', priority text not null default 'normal', due_at timestamptz, source_kind text not null default 'manual', source_id uuid, version int default 1, created_at timestamptz default now(), updated_at timestamptz default now());
+    create table pos_work_activity(id uuid primary key default gen_random_uuid(), task_id uuid, actor_id uuid, action text, body text default '', detail jsonb default '{}');
+    create table pos_work_notifications(id uuid primary key default gen_random_uuid(), recipient_id uuid not null, task_id uuid not null, event_key text not null, title text not null, read_at timestamptz, created_at timestamptz default now(), unique(recipient_id, event_key));`);
+  const m144 = M("0144_count_plans.sql"); await db.exec(grab(m144, "create table if not exists pos_count_plans", "\n);")); await db.exec(grab(m144, "create table if not exists pos_count_runs", "\n);")); await db.exec(grab(m144, "create table if not exists pos_count_photos", "\n);")); await db.exec(M("0152_count_yield_sn.sql"));
+  await db.exec(M("0184_job_people.sql")); await db.exec(M("0184_job_people.sql")); const now1 = Date.now; Date.now = () => now1() + 31_000;
+  await db.exec(`insert into employees(id,first_name,home_branch_id,data_scope) values('${U(51)}','Ann','${B1}','branch'),('${U(52)}','Ben','${B1}','branch'),('${U(53)}','Cat','${B2}','branch'),('${U(54)}','Hq',null,'company'),('${U(55)}','Gone','${B1}','branch'); update employees set status='resigned' where id='${U(55)}'; update employees set data_scope='company' where id='${U(21)}';`);
+  const chef: Who = { ...boss, perms: [...boss.perms, "inventory.count_plan"] }, fm = (await post("forms", { action: "form_save", form: { name: "มอบงาน", fields: [F[1]], brand_id: BR1 } })).j.id as string;
+  const fT = { kind: "form", form_id: fm, people: [U(51), U(52)], start: "09:00", end: "18:00" }, cT = { kind: "count", count_kind: "qty", scope_type: "full", title: "นับทั้งร้าน", people: [U(51)], start: "10:00", end: "12:00" }, gT = { kind: "task", title: "จัดชั้นโชว์", description: "", priority: "high", people: [U(52)], start: "09:00", end: "17:00" };
+  const cells = [{ branch_id: B1, day: tmr }, { branch_id: B1, day: d2 }], go = (tasks: object[], c: object[] = cells) => aPost({ action: "assign", cells: c, tasks });
+  who = staff; ok((await go([fT])).s === 403 && (await aGet(`/api/forms/assign?${span}`)).s === 403, "พนักงานมอบงานไม่ได้");
+  who = boss; ok((await go([fT, cT])).s === 403 && (await cnt("select count(*) c from pos_job_people")) === 0, "ไม่มีสิทธิ์ตั้งนับสต๊อก: ไม่บันทึกอะไรเลย");
+  who = { ...lead, perms: [...lead.perms] }; ok((await go([fT])).s === 403, "มอบให้สาขานอกขอบเขตไม่ได้");
+  who = chef; ok((await go([{ ...fT, people: [U(53)] }])).s === 403 && (await go([{ ...fT, people: [U(55)] }])).s === 403, "คนสาขาอื่น / คนที่ลาออกแล้ว เลือกไม่ได้");
+  ok((await go([{ ...gT, people: [] }])).s === 400 && (await go([{ ...cT, end: "10:05" }])).s === 400 && (await go([])).s === 400 && (await go([fT], [])).s === 400, "งานทั่วไปต้องมีคนทำ · เวลาผิด · ไม่มีงาน/ช่อง");
+  const a1 = await go([fT, cT, gT]); ok(a1.s === 200 && a1.j.added === 6 && !a1.j.skipped.length, `3 งาน × 2 วัน ในครั้งเดียว ${JSON.stringify(a1.j)}`);
+  ok((await cnt("select count(*) c from pos_job_people")) === 6 && (await cnt(`select count(*) c from ${NT} where recipient_id=$1`, [U(51)])) === 1, "ใส่ชื่อครบ และแจ้งเตือนคนละครั้งเดียวต่อการมอบหนึ่งครั้ง");
+  const a2 = await go([fT, cT, gT]); ok(a2.j.added === 0 && (await cnt("select count(*) c from pos_form_runs where form_id=$1", [fm])) === 2 && (await cnt("select count(*) c from pos_count_runs")) === 2 && (await cnt("select count(*) c from pos_work_items")) === 2 && (await cnt(`select count(*) c from ${NT}`)) === 2, `กดซ้ำไม่เบิ้ล ไม่แจ้งเตือนซ้ำ ${JSON.stringify(a2.j)}`);
+  const a3 = await go([{ ...cT, people: [U(52)] }]); ok(a3.j.joined === 2 && (await cnt("select count(*) c from pos_count_runs")) === 2, "มีรอบนับเดิมอยู่แล้ว: เพิ่มชื่อคนให้งานเดิม");
+  const mix = await go([fT, { ...gT, title: "งานรวม", people: [U(52), U(53)] }], [{ branch_id: B1, day: today }, { branch_id: B2, day: today }].map((x) => ({ ...x, day: dayStr(dayNum(today) + 3) }))); ok(mix.j.added === 3 && mix.j.skipped.some((x: { why: string }) => x.why === "brand") && (await cnt("select count(*) c from pos_work_items where title='งานรวม' and branch_id=$1 and assigned_to=$2", [B2, U(52)])) === 0, `หลายสาขา: ข้ามสาขาที่ไม่ขายแบรนด์ และแต่ละคนได้งานเฉพาะสาขาตัวเอง ${JSON.stringify(mix.j)}`);
+  const pastR = await go([fT, gT], [{ branch_id: B1, day: yest }]); ok(pastR.j.added === 1 && pastR.j.skipped[0].why === "past", "ย้อนหลังได้เฉพาะแบบฟอร์ม");
+  const board = await aGet(`/api/forms/assign?${span}`); ok(board.j.ready && board.j.tasks.length === 4 && board.j.people.some((p: { id: string; branches: string[] }) => p.id === U(51) && p.branches.join() === B1) && !board.j.people.some((p: { id: string }) => p.id === U(55)), "ตาราง: งานทั่วไปและรายชื่อคนพร้อมสาขา");
+  who = lead; const lb = await aGet(`/api/forms/assign?${span}`); ok(lb.j.tasks.every((t: { branch_id: string }) => t.branch_id === B2) && !lb.j.people.some((p: { id: string }) => p.id === U(51)) && lb.j.can.count === false, "หัวหน้าสาขาอื่นไม่เห็นงานและคนนอกสาขา");
+  // ปฏิทินรายคน
+  const ann: Who = { id: 51, branches: [B1], brands: [BR1], perms: ["form.fill", "inventory.count"] }; who = ann;
+  const mine = await aGet(`/api/work/calendar?${span}`, CA); ok(mine.s === 200 && mine.j.forms.length === 3 && mine.j.counts.length === 2 && mine.j.tasks.length === 0 && mine.j.team === null && mine.j.forms[0].people.some((p: { by_name: string }) => p.by_name === "Boss"), `งานของฉัน: ครบทุกชนิด และบอกว่าใครมอบ ${mine.j.forms?.length}/${mine.j.counts?.length}`);
+  ok((await aGet(`/api/work/calendar?${span}&person=${U(52)}`, CA)).s === 403, "พนักงานดูปฏิทินคนอื่นไม่ได้");
+  who = boss; const ben = await aGet(`/api/work/calendar?${span}&person=${U(52)}`, CA); ok(ben.j.person.name === "Ben" && ben.j.forms.length === 3 && ben.j.counts.length === 2 && ben.j.tasks.length === 3 && ben.j.team.length > 3, `หัวหน้าดูปฏิทินของลูกทีมได้ ${ben.j.tasks?.length}`);
+  who = lead; ok((await aGet(`/api/work/calendar?${span}&person=${U(52)}`, CA)).s === 403 && (await aGet(`/api/work/calendar?${span}&person=${U(53)}`, CA)).j.tasks.length === 1, "หัวหน้าดูได้เฉพาะคนในสาขาที่ดูแล");
+  // เปลี่ยนคนทำ
+  who = chef; const fr = (await db.query("select id from pos_form_runs where form_id=$1 and run_date=$2", [fm, tmr])).rows[0] as { id: string };
+  ok((await aPost({ action: "people", kind: "form", run_id: fr.id, people: [U(52)] })).s === 200 && (await cnt("select count(*) c from pos_job_people where form_run_id=$1", [fr.id])) === 1, "เปลี่ยนคนทำ: เอาคนเดิมออก"); ok((await aPost({ action: "people", kind: "form", run_id: fr.id, people: [U(53)] })).s === 403, "เปลี่ยนเป็นคนสาขาอื่นไม่ได้");
+  // แบบฟอร์มที่จำกัดคนกรอก + ตารางประจำที่มอบคนแล้ว
+  const lim = (await post("forms", { action: "form_save", form: { name: "เฉพาะ Ann", fields: [F[1]], brand_id: BR1, access: { fill: { roles: [], people: [U(51)] }, view: { roles: [], people: [] } } } })).j.id; ok((await go([{ ...fT, form_id: lim }])).j.error.includes("Ben"), "คนที่แบบฟอร์มไม่ให้กรอก มอบไม่ได้ และบอกชื่อ");
+  const pl2 = await post("forms", { action: "plan_save", plan: { ...plan, form_id: fm, name: "ประจำ", start_date: dayStr(dayNum(today) + 5), start_time: "10:00", window_min: 60 } }), pr = (await db.query("select id from pos_form_runs where plan_id=$1 order by run_date limit 1", [pl2.j.id])).rows[0] as { id: string };
+  await aPost({ action: "people", kind: "form", run_id: pr.id, people: [U(51)] }); await post("forms", { action: "plan_save", plan: { ...plan, id: pl2.j.id, version: 1, form_id: fm, name: "ประจำ", start_date: dayStr(dayNum(today) + 5), start_time: "13:00", window_min: 60 } });
+  ok((await cnt("select count(*) c from pos_job_people p join pos_form_runs r on r.id=p.form_run_id where r.id=$1 and extract(hour from r.starts_at at time zone 'Asia/Bangkok')=13", [pr.id])) === 1, "แก้เวลาตารางประจำ: ชื่อคนยังอยู่ และเวลาขยับตาม");
+  await post("forms", { action: "plan_active", id: pl2.j.id, active: false }); ok((await cnt("select count(*) c from pos_form_runs where plan_id=$1", [pl2.j.id])) === 0, "ปิดตาราง: งานที่มอบไว้แต่ยังไม่ทำหายไปด้วย");
+  })();
   console.log(`PASS ${n} ข้อ`);
 }
 main().then(() => process.exit(0), (e) => { console.error("FAIL", e.message ?? e); process.exit(1); });

@@ -163,7 +163,7 @@ export const BANK: QuizBank = {
 
   "tabs-work": [
     { q: ["อยากเห็นยอดขายรายวันของสาขาที่ตัวเองดูแลในรูปปฏิทิน", "You want daily sales of your branches as a calendar.", "想以日历形式查看所管门店的每日销售。"],
-      choices: [["ปฏิทินงาน", "Task calendar", "任务日历"], ["ปฏิทินขาย", "Sales calendar", "销售日历"], ["รายการงาน", "Task list", "任务列表"], ["ภาพรวม", "Overview", "概览"]],
+      choices: [["ปฏิทินงานของฉัน", "My calendar", "我的日历"], ["ปฏิทินขาย", "Sales calendar", "销售日历"], ["รายการงาน", "Task list", "任务列表"], ["ภาพรวม", "Overview", "概览"]],
       answer: 1, explain: ["ปฏิทินขายแสดงยอดรายวันตามสิทธิ์", "The sales calendar shows daily sales within your access.", "销售日历按权限显示每日销售。"] },
     { q: ["มอบงานให้ลูกทีมไปแล้ว อยากตามว่าทำถึงไหน ใช้ตัวเลือกไหน", "You assigned tasks to your team and want to chase them. Which option?", "已把任务交给组员，想跟进进度，用哪个选项？"],
       choices: [["ของฉัน", "Mine", "我的"], ["ส่งต่อโดยฉัน", "Assigned by me", "我分派的"], ["ปฏิทินขาย", "Sales calendar", "销售日历"], ["ไม่มีวิธี", "No way", "没有办法"]],
@@ -171,9 +171,9 @@ export const BANK: QuizBank = {
     { q: ["อยากลากงานจาก “รอทำ” ไป “กำลังทำ” ใช้มุมมองไหน", "You want to drag a task from “to do” to “in progress”. Which view?", "想把任务从「待办」拖到「进行中」，用哪个视图？"],
       choices: [["บอร์ดในแท็บรายการงาน", "Board in Task list", "任务列表中的看板"], ["ปฏิทินขาย", "Sales calendar", "销售日历"], ["ภาพรวม", "Overview", "概览"], ["หน้ายอดขาย", "Sales page", "销售页"]],
       answer: 0, explain: ["รายการงานสลับเป็นบอร์ดได้ ลากการ์ดเปลี่ยนสถานะ", "Task list has a board view to drag cards.", "任务列表可切换看板拖动卡片。"] },
-    { q: ["สร้างงานแล้วไม่ขึ้นในปฏิทินงาน น่าจะเพราะอะไร", "A new task doesn't show on the task calendar. Likely why?", "新任务未出现在任务日历，可能原因？"],
-      choices: [["ยังไม่ได้ใส่กำหนดเวลา", "No due time set", "未设截止时间"], ["ชื่องานยาวเกิน", "Name too long", "名称太长"], ["ต้องรีสตาร์ทเครื่อง", "Must restart", "需重启"], ["ปฏิทินแสดงแค่งานเสร็จ", "Calendar shows only done tasks", "日历只显示已完成"]],
-      answer: 0, explain: ["ปฏิทินงานแสดงตามวันครบกำหนด", "The calendar is based on due dates.", "任务日历按截止日期显示。"] },
+    { q: ["สร้างงานแล้วไม่ขึ้นในปฏิทินงานของฉัน น่าจะเพราะอะไร", "A new task doesn't show on My calendar. Likely why?", "新任务未出现在我的日历，可能原因？"],
+      choices: [["มอบให้คนอื่น หรือเป็นงานที่สร้างให้ตัวเองซึ่งซ่อนไว้ก่อน", "It was given to someone else, or it's your own task, hidden by default", "任务分派给了他人，或是默认隐藏的自建任务"], ["ชื่องานยาวเกิน", "Name too long", "名称太长"], ["ต้องรีสตาร์ทเครื่อง", "Must restart", "需重启"], ["ปฏิทินแสดงแค่งานเสร็จ", "Calendar shows only done tasks", "日历只显示已完成"]],
+      answer: 0, explain: ["ปฏิทินนี้แสดงงานที่คนอื่นมอบให้คุณ ติ๊กรวมงานที่สร้างเองได้", "It shows tasks others gave you; tick to include your own.", "该日历显示他人分派给您的任务，可勾选包含自建任务。"] },
     { q: ["จุดแดงบนแท็บภาพรวมหมายความว่าอะไร", "What does a red dot on the Overview tab mean?", "概览标签上的红点表示？"],
       choices: [["มีงานใหม่", "New tasks", "新任务"], ["มีงานเกินกำหนด", "Overdue tasks", "逾期任务"], ["ยอดขายตก", "Sales dropped", "销售下降"], ["มีข้อความ", "Messages", "有消息"]],
       answer: 1, explain: ["จุดแดง = มีงานเกินกำหนด", "Red dot = overdue tasks.", "红点 = 有逾期任务。"] },
