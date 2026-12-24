@@ -1,8 +1,19 @@
+import { COUNT_SLOTS, SLOTS, type Slot } from "./daily-report";
+import type { FormAccess } from "./form-access";
 // แบบฟอร์มประเมินสาขา (0181) — ชนิดคำถาม · ตรวจแม่แบบ · ตรวจคำตอบ · คิดคะแนน  ใช้ร่วมหน้าเว็บและเซิร์ฟเวอร์ (คะแนนจริงคิดที่เซิร์ฟเวอร์)
-export const FIELD_TYPES = ["section", "check", "score", "choice", "number", "text", "photo", "auto"] as const;
+export const FIELD_TYPES = ["section", "check", "score", "choice", "number", "text", "list", "photo", "auto"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 /** ตัวเลขที่ระบบเติมให้เอง ณ ตอนส่ง */
-export const METRICS = ["sales", "bills", "visits", "rate"] as const;
+export const METRICS = ["sales", "bills", "visits", "rate", "target", "mtd", "mtd_ach", "mtd_gap", "avg", "forecast", "forecast_ach", "today_target", "today_ach", "today_gap", "walkin_sales", "col_sales"] as const;
+/** ตัวเลขชุดเป้า/สะสม (0183) — คิดที่ lib/daily-report.ts */
+export const REPORT_METRICS: readonly string[] = METRICS.slice(4);
+export const PCT_METRICS: readonly string[] = ["rate", "mtd_ach", "forecast_ach", "today_ach"];
+/** ใบที่แสดงหลังส่ง */
+export const LAYOUTS = ["standard", "daily_sales"] as const;
+export type FormLayout = (typeof LAYOUTS)[number];
+/** ตั้งต้นคำตอบจากที่พนักงานแตะบันทึกลูกค้าไว้ (แก้ได้) */
+export const PREFILLS = ["visits", "looking", "lost"] as const;
+export type Prefill = (typeof PREFILLS)[number];
 export type Metric = (typeof METRICS)[number];
 export type FormField = {
   id: string; type: FieldType; label: string; help?: string; required?: boolean;
@@ -12,6 +23,7 @@ export type FormField = {
   /** ไม่ผ่าน → ต้องแนบรูป */ photo_on_fail?: boolean;
   options?: string[]; unit?: string; metric?: Metric;
   /** แสดงเฉพาะเมื่อข้อก่อนหน้า (check) ไม่ผ่าน */ show_if_fail?: string;
+  /** ช่องในใบรายงานขายประจำวันที่ข้อนี้ไปแสดง */ slot?: Slot; prefill?: Prefill;
 };
 export type Answer = { v?: string | number | null; note?: string; files?: string[] };
 export type Answers = Record<string, Answer>;
@@ -22,7 +34,7 @@ export const SCORED: FieldType[] = ["check", "score"];
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
 /** ตรวจแม่แบบ → คืนคำถามที่สะอาดแล้ว หรือโยนข้อความผิดพลาด */
-export function cleanFields(raw: unknown): FormField[] {
+export function cleanFields(raw: unknown, layout: FormLayout = "standard"): FormField[] {
   if (!Array.isArray(raw) || !raw.length) throw new Error("เพิ่มคำถามอย่างน้อย 1 ข้อ");
   if (raw.length > 100) throw new Error("แบบฟอร์มมีได้ไม่เกิน 100 ข้อ");
   const out: FormField[] = [], seen = new Set<string>();
@@ -44,10 +56,18 @@ export function cleanFields(raw: unknown): FormField[] {
     }
     if (type === "number") { const u = str(f.unit, 20); if (u) o.unit = u; }
     if (type === "auto") { if (!METRICS.includes(f.metric as Metric)) throw new Error(`ข้อ ${n}: เลือกตัวเลขที่ให้ระบบเติม`); o.metric = f.metric as Metric; }
+    if (type !== "section" && type !== "auto" && type !== "photo" && f.slot && layout === "daily_sales") {
+      const slot = f.slot as Slot; if (!SLOTS.includes(slot)) throw new Error(`ข้อ ${n}: ช่องในใบรายงานไม่ถูกต้อง`);
+      if (out.some((p) => p.slot === slot)) throw new Error(`ข้อ ${n}: มีข้ออื่นใช้ช่องนี้ในใบรายงานแล้ว`);
+      if (COUNT_SLOTS.includes(slot) && type !== "number") throw new Error(`ข้อ ${n}: ช่องนี้ในใบรายงานต้องเป็นตัวเลข`);
+      o.slot = slot;
+    }
+    if (PREFILLS.includes(f.prefill as Prefill) && (type === "number" ? f.prefill !== "lost" : type === "list" && f.prefill === "lost")) o.prefill = f.prefill as Prefill;
     const dep = str(f.show_if_fail, 40);
     if (dep) { if (!out.some((p) => p.id === dep && p.type === "check")) throw new Error(`ข้อ ${n}: เงื่อนไขต้องอ้างถึงข้อ “ผ่าน/ไม่ผ่าน” ที่อยู่ก่อนหน้า`); o.show_if_fail = dep; }
     seen.add(id); out.push(o);
   }
+  if (layout === "daily_sales" && !out.some((f) => f.slot === "walkins")) throw new Error("ใบรายงานขายประจำวันต้องมีข้อ “ลูกค้าเข้าร้าน”");
   if (out.every((f) => f.type === "section")) throw new Error("เพิ่มคำถามอย่างน้อย 1 ข้อ");
   return out;
 }
@@ -75,8 +95,9 @@ export function cleanAnswers(fields: FormField[], raw: unknown): Answers {
     if (!empty(x.v) && f.type !== "photo") {
       if (f.type === "check") { if (!["pass", "fail", "na"].includes(String(x.v))) throw bad(); a.v = String(x.v); }
       else if (f.type === "score") { const n = Number(x.v); if (!Number.isInteger(n) || n < 1 || n > (f.max ?? 5)) throw bad(); a.v = n; }
-      else if (f.type === "number") { const n = Number(x.v); if (!Number.isFinite(n) || Math.abs(n) > 1e12) throw bad(); a.v = n; }
+      else if (f.type === "number") { const n = Number(x.v); if (!Number.isFinite(n) || Math.abs(n) > 1e12 || (f.slot && COUNT_SLOTS.includes(f.slot) && (!Number.isInteger(n) || n < 0))) throw bad(); a.v = n; }
       else if (f.type === "choice") { if (!f.options?.includes(String(x.v))) throw bad(); a.v = String(x.v); }
+      else if (f.type === "list") { const s = String(x.v).split("\n").map((l) => l.trim().slice(0, 300)).filter(Boolean).slice(0, 20).join("\n"); if (s) a.v = s; }
       else { const s = str(x.v, 2000); if (s) a.v = s; }
     }
     const note = str(x.note, 500); if (note) a.note = note;
@@ -109,15 +130,15 @@ export function runPhase(r: { starts_at: string; due_at: string; cancelled_at?: 
 }
 export const NOW_PHASES: RunPhase[] = ["open", "overdue", "returned"];
 
-export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number };
+export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number; layout: FormLayout; access: FormAccess };
 export type FormPlan = { id: string; form_id: string; form_name: string; name: string; branch_ids: string[]; freq: "daily" | "weekly" | "monthly"; every: number; weekdays: number[]; monthdays: number[]; start_date: string; end_date: string | null; start_time: string; window_min: number; note: string | null; active: boolean; version: number; editable: boolean };
 export type FormRun = {
-  id: string; plan_id: string | null; plan_name: string | null; note: string | null; form_id: string; form_name: string; brand_id: string | null; questions: number; branch_id: string; branch_name: string; run_date: string; starts_at: string; due_at: string;
+  id: string; plan_id: string | null; plan_name: string | null; note: string | null; form_id: string; form_name: string; brand_id: string | null; questions: number; layout: FormLayout; /** ผู้เปิดดูกรอกได้ / ดูผลได้ (ตามที่ตั้งไว้ในแบบฟอร์ม) */ mine: { fill: boolean; view: boolean }; branch_id: string; branch_name: string; run_date: string; starts_at: string; due_at: string;
   phase: RunPhase; late: boolean; pct: number | null; passed: boolean | null; fails: number; by: string | null; at: string | null; return_note: string | null; cancel_reason: string | null;
 };
 export type FormFile = { id: string; field_id: string; url: string | null; name: string | null; by: string | null; at: string; mine: boolean };
 export type FormRunDetail = {
-  run: FormRun; form: { version: number; pass_pct: number; description: string }; fields: FormField[]; answers: Answers; files: FormFile[]; auto: Record<string, number | null>;
+  run: FormRun; form: { version: number; pass_pct: number; description: string }; fields: FormField[]; answers: Answers; files: FormFile[]; auto: Record<string, number | null>; prefill: Record<string, string | number>;
   submission: { id: string; status: string; score: number; max: number; pct: number | null; passed: boolean | null; failed: string[]; filled_by_id: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null } | null;
   can: { fill: boolean; review: boolean; plan: boolean };
 };

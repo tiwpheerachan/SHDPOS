@@ -132,7 +132,7 @@ export function ShareMenu({ teamUrl, snapshot, title, canPublic = true }: { team
 }
 
 // ── ดาวน์โหลด ──
-export async function exportElement(el: HTMLElement, filename: string, kind: "pdf" | "png") {
+export async function exportElement(el: HTMLElement, filename: string, kind: "pdf" | "png", portrait = false) {
   // html2canvas วัดเส้นฐานตัวอักษรด้วย <img> ชั่วคราวใต้ body — Tailwind ตั้ง img เป็น block ทำให้ข้อความเลื่อนลง/โดนตัด จึงคืนเป็น inline เฉพาะรูปวัดระหว่างส่งออก
   const fix = document.createElement("style"); fix.textContent = 'body > div > img[src^="data:image/gif;base64,R0lGODlhAQAB"]{display:inline !important}'; document.head.appendChild(fix);
   // หัวเรื่องที่มีเฉพาะในไฟล์ (ชื่อรายงาน/วันที่): ใส่ data-export-only + hidden
@@ -152,7 +152,7 @@ export async function exportElement(el: HTMLElement, filename: string, kind: "pd
       const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `${filename}.png`; a.click();
     } else {
       const html2pdf = (await import("html2pdf.js")).default;
-      await html2pdf().set({ margin: 6, filename: `${filename}.pdf`, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, onclone }, jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(el).save();
+      await html2pdf().set({ margin: 6, filename: `${filename}.pdf`, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true, onclone }, jsPDF: { unit: "mm", format: "a4", orientation: portrait ? "portrait" : "landscape" }, pagebreak: { mode: ["css", "legacy"] } }).from(el).save();
     }
   } finally { el.style.background = prevBg; only.forEach((x) => { x.style.display = ""; }); plain.forEach((x) => x.classList.add("sr-only")); nums.forEach((x) => { x.style.display = ""; }); fix.remove(); }
 }

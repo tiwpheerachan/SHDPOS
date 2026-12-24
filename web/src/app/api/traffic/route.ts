@@ -1,5 +1,6 @@
 // /api/traffic — ลูกค้าเข้าร้าน × ยอดขาย (0181) · นิยามตัวเลข: lib/traffic.ts
 //   GET ?branch_id=&day=       วันเดียวของสาขา (หน้าร้านกดบันทึก)                 สิทธิ์ traffic.log หรือ traffic.view
+//   GET ?part=meta             สาขา + แบรนด์ในขอบเขต (ตัวกรองของรายงานขายประจำวัน/เป้า)   สิทธิ์ traffic.view / form.view / form.review / sales.target
 //   GET ?from=&to=             ทุกสาขาในขอบเขต + ช่วงก่อนหน้ายาวเท่ากัน (รายงาน)     สิทธิ์ traffic.view
 //   POST {add, client_id, branch_id, at?, groups, people, source, outcome, reason, brand_id, interest, note} · {update, id, …} · {remove, id} · {close|reopen, branch_id, day}
 import { NextRequest, NextResponse } from "next/server";
@@ -11,6 +12,7 @@ import { branchBrandMap } from "@/lib/server/branch-brands";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import { OUTCOMES, REASONS, SOURCES } from "@/lib/traffic";
 import { formsReady, must, needBranch, salesCells, scopeIds, storeCtx, trafficRows } from "@/lib/server/forms";
+import { reportTraffic } from "@/lib/server/daily-sales";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const reply = (d: unknown, s = 200) => NextResponse.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
@@ -21,8 +23,14 @@ const strip = (r: object & { created_by?: string }, me: string | null) => { cons
 async function getHandler(req: NextRequest) {
   try {
     const c = await storeCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, today = bkkToday();
-    if (!c.can.log && !c.can.view) throw new PosError("ไม่มีสิทธิ์ดูข้อมูลลูกค้าเข้าร้าน", 403);
+    if (!c.can.log && !c.can.view && !c.can.results && !c.can.target) throw new PosError("ไม่มีสิทธิ์ดูข้อมูลลูกค้าเข้าร้าน", 403);
     if (!(await formsReady(sb))) return reply({ ready: false });
+    if (sp.get("part") === "meta") {
+      const ids = scopeIds(c); let q = sb.from("branches").select("id,name,name_th").eq("is_active", true).neq("branch_type", "warehouse").order("code").limit(2000); if (ids) q = q.in("id", ids);
+      const [B, R, bb] = await Promise.all([q, sb.from("brands").select("id,name,name_th,logo_url").order("name"), branchBrandMap(c.branches)]);
+      return reply({ ready: true, branches: (must(B, "อ่านสาขา") as { id: string; name: string; name_th: string | null }[]).map((b) => ({ id: b.id, name: b.name_th || b.name, brands: bb.map[b.id] ?? [] })), brands: (must(R, "อ่านแบรนด์") as { id: string; name: string; name_th: string | null; logo_url: string | null }[]).filter((b) => (c.brands === null || c.brands.includes(b.id)) && Object.values(bb.map).some((l) => l.includes(b.id))).map((b) => ({ id: b.id, name: b.name_th || b.name, logo: b.logo_url })) });
+    }
+    if (!c.can.log && !c.can.view) throw new PosError("ไม่มีสิทธิ์ดูข้อมูลลูกค้าเข้าร้าน", 403);
     const branch = sp.get("branch_id");
     if (branch) {
       if (!UUID.test(branch)) throw new PosError("สาขาไม่ถูกต้อง"); needBranch(c, branch);
@@ -36,7 +44,8 @@ async function getHandler(req: NextRequest) {
     const ids = scopeIds(c), pFrom = dayStr(dayNum(from) - len);
     let bq = sb.from("branches").select("id,name,name_th,brand_id").eq("is_active", true).neq("branch_type", "warehouse").order("code").limit(2000); if (ids) bq = bq.in("id", ids);
     const [t, sales, B, R, bb] = await Promise.all([trafficRows(sb, ids, pFrom, to), salesCells(sb, c, ids, pFrom, to), bq, sb.from("brands").select("id,name,name_th").order("name"), branchBrandMap(c.branches)]);
-    return reply({ ready: true, today, from, to, prev_from: pFrom, rows: t.rows.map((r) => strip(r as never, c.actor)), closed: t.closed.map(({ closed_by: _x, note: _n, ...x }) => x), sales,
+    const extra = await reportTraffic(sb, c, ids, pFrom, to, t, sales);
+    return reply({ ready: true, today, from, to, prev_from: pFrom, rows: [...t.rows, ...extra].map((r) => strip(r as never, c.actor)), closed: t.closed.map(({ closed_by: _x, note: _n, ...x }) => x), sales,
       branches: (must(B, "อ่านสาขา") as { id: string; name: string; name_th: string | null; brand_id: string | null }[]).map((b) => ({ id: b.id, name: b.name_th || b.name, brands: bb.map[b.id] ?? [] })),
       brands: (must(R, "อ่านแบรนด์") as { id: string; name: string; name_th: string | null }[]).filter((b) => c.brands === null || c.brands.includes(b.id)).map((b) => ({ id: b.id, name: b.name_th || b.name })) });
   } catch (e) { return fail(e); }

@@ -13,12 +13,15 @@ import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import { countBy, dayCells, hourly, outcomeText, reasonText, sourceText, sumCells, type SalesCell, type Sum, type TrafficRow } from "@/lib/traffic";
 import { hm } from "@/components/work/count-shared";
 import { NotReady, api, dayText, errText } from "./form-text";
+import { DailyReports, type BrandRef } from "./daily-reports";
+import { SalesTargets } from "./sales-targets";
+import { GlassTabs } from "@/components/work/count-shared";
 
 type Payload = { ready: boolean; today: string; from: string; to: string; prev_from: string; rows: TrafficRow[]; closed: { branch_id: string; day: string }[]; sales: SalesCell[]; branches: { id: string; name: string; brands: string[] }[]; brands: { id: string; name: string }[] };
 type BranchRow = { id: string; name: string; s: Sum; p: Sum };
 const pct = (v: number | null) => (v === null ? "–" : `${(v * 100).toFixed(1)}%`), num = (n: number) => n.toLocaleString("th-TH");
 
-export function TrafficReport() {
+function TrafficOverview() {
   const L = useL(), [span, setSpan] = useState(30), [custom, setCustom] = useState<{ from: string; to: string } | null>(null), [brand, setBrand] = useState<string[]>([]), [branch, setBranch] = useState<string[]>([]);
   const [d, setD] = useState<Payload | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [at, setAt] = useState<Date | null>(null), [open, setOpen] = useState<string | null>(null);
   const today = bkkToday(), from = custom?.from ?? dayStr(dayNum(today) - span + 1), to = custom?.to ?? today;
@@ -27,7 +30,7 @@ export function TrafficReport() {
   const v = useMemo(() => {
     if (!d?.ready) return null;
     const list = d.branches.filter((b) => (!brand.length || b.brands.some((x) => brand.includes(x))) && (!branch.length || branch.includes(b.id))), ok = new Set(list.map((b) => b.id)), cur = (x: { day: string }) => x.day >= d.from;
-    const rows = d.rows.filter((r) => ok.has(r.branch_id)), sales = d.sales.filter((r) => ok.has(r.branch_id)), cells = dayCells(rows, sales, d.closed.filter((c) => ok.has(c.branch_id))), now = cells.filter(cur), prev = cells.filter((c) => !cur(c)), nowRows = rows.filter(cur);
+    const rows = d.rows.filter((r) => ok.has(r.branch_id)), sales = d.sales.filter((r) => ok.has(r.branch_id)), cells = dayCells(rows, sales, d.closed.filter((c) => ok.has(c.branch_id))), now = cells.filter(cur), prev = cells.filter((c) => !cur(c)), nowRows = rows.filter((r) => cur(r) && !r.form);
     const days = new Map<string, { buyers: number; others: number }>(); for (const c of now) if (c.logged) { const x = days.get(c.day) ?? { buyers: 0, others: 0 }; x.buyers += c.buyers; x.others += c.looking + c.interested; days.set(c.day, x); }
     const table: BranchRow[] = list.map((b) => ({ id: b.id, name: b.name, s: sumCells(now.filter((c) => c.branch_id === b.id)), p: sumCells(prev.filter((c) => c.branch_id === b.id)) })).filter((x) => x.s.days || x.s.unlogged).sort((a, b) => b.s.chances - a.s.chances);
     const lost = nowRows.filter((r) => r.reason === "no_stock" || r.reason === "no_model");
@@ -83,6 +86,20 @@ export function TrafficReport() {
       <StoreGrid<BranchRow> data-guide="traffic-branches" id="store-traffic" cols={cols} rows={v.table} rowKey={(r) => r.id} onRowClick={(r) => setOpen(r.id)} exportName="store-traffic" exportTitle={L("ลูกค้าเข้าร้าน × ยอดขาย", "Traffic vs sales", "客流与销售")} empty={L("ช่วงนี้ยังไม่มีข้อมูล", "No data in this period", "此期间暂无数据")} />
       <Drawer open={!!bo} onClose={() => setOpen(null)} title={bo?.name ?? ""} subtitle={bo ? `${L("อัตราซื้อ", "Conversion", "成交率")} ${pct(bo.s.rate)} · ${num(bo.s.chances)} ${L("กลุ่ม", "groups", "组")}` : ""}>{bo ? <ul className="p-5 divide-y divide-line">{v.now.filter((c) => c.branch_id === bo.id).sort((a, b) => b.day.localeCompare(a.day)).map((c) => <li key={c.day} className="py-3"><div className="flex flex-wrap items-baseline gap-x-3 text-[13.5px]"><b>{dayText(c.day, L)}</b>{c.logged ? <span className="tnum">{L(`ซื้อ ${c.buyers} จาก ${c.chances}`, `${c.buyers} of ${c.chances} bought`, `${c.chances} 组中 ${c.buyers} 组购买`)}{c.chances ? ` · ${pct(c.buyers / c.chances)}` : ""}</span> : <span className="text-warn">{L("ไม่ได้บันทึกคนเข้า", "Visitors not logged", "未登记客流")}</span>}<span className="ml-auto tnum text-muted">{L(`${c.bills} บิล`, `${c.bills} bills`, `${c.bills} 单`)} · {formatTHB(c.amount)}</span></div>
         <ul className="mt-1 text-[12.5px] text-muted space-y-0.5">{v.nowRows.filter((r) => r.branch_id === bo.id && r.day === c.day).map((r) => <li key={r.id}>{hm(r.at)} {outcomeText(r.outcome, L)}{r.groups > 1 ? ` ×${r.groups}` : ""}{r.source ? ` · ${sourceText(r.source, L)}` : ""}{r.reason ? ` · ${reasonText(r.reason, L)}` : ""}{r.interest ? ` · ${r.interest}` : ""}{r.by ? ` · ${r.by}` : ""}</li>)}</ul></li>)}</ul> : null}</Drawer>
+    </div>
+  );
+}
+
+type Tab = "overview" | "daily" | "targets";
+type Meta = { ready: boolean; branches: { id: string; name: string; brands: string[] }[]; brands: BrandRef[] };
+/** ลูกค้าเข้าร้าน × ยอดขาย · รายงานขายประจำวัน (0183) · เป้ายอดขาย */
+export function TrafficReport({ day, overview = true }: { day?: string; overview?: boolean }) {
+  const L = useL(), [tab, setTab] = useState<Tab>(day || !overview ? "daily" : "overview"), [meta, setMeta] = useState<Meta | null>(null), [err, setErr] = useState("");
+  useEffect(() => { if (tab !== "overview" && !meta) api<Meta>("/api/traffic?part=meta").then((x) => { setMeta(x); setErr(""); }).catch((e) => setErr(errText(e))); }, [tab, meta]);
+  return (
+    <div className="space-y-4">
+      <GlassTabs size="sm" value={tab} onChange={setTab} items={[...(overview ? [{ key: "overview" as const, label: L("ภาพรวม", "Overview", "概览"), "data-guide": "traffic-tab-overview" }] : []), { key: "daily" as const, label: L("รายงานขายประจำวัน", "Daily sales report", "每日销售报告"), "data-guide": "traffic-tab-daily" }, { key: "targets" as const, label: L("เป้ายอดขาย", "Sales targets", "销售目标"), "data-guide": "traffic-tab-targets" }]} />
+      {tab === "overview" ? <TrafficOverview /> : err ? <p role="alert" className="text-[13px] text-danger">{err}</p> : !meta ? <Skeleton className="h-72" /> : !meta.ready ? <NotReady /> : tab === "daily" ? <DailyReports day0={day} branches={meta.branches} brands={meta.brands} /> : <SalesTargets brands={meta.brands} />}
     </div>
   );
 }

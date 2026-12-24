@@ -3,6 +3,7 @@
 //   GET ?part=admin&from=&to=       งานทุกสาขาในขอบเขต + แม่แบบ + ตาราง + ตัวเลือก                  สิทธิ์ form.manage / form.plan / form.review
 //   GET ?part=fails&from=&to=       หัวข้อที่ไม่ผ่านบ่อย (นับจากผลที่ส่งแล้ว)                          สิทธิ์ form.review
 //   GET ?run=<id>                   งานเดียว: คำถาม คำตอบ รูป คะแนน
+//   run_assign {form_id, branch_ids, day}  ส่งงานให้สาขาทำครั้งเดียว วันนี้/ล่วงหน้า/ย้อนหลังไม่เกิน 31 วัน (สิทธิ์ form.plan)
 //   POST form_save · form_active · plan_save · plan_active · run_new · run_extend · run_cancel · run_restore · submit · review
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -12,8 +13,10 @@ import { UUID, object } from "@/lib/server/sale-validation";
 import { withCompression } from "@/lib/server/with-compression";
 import { branchBrandMap } from "@/lib/server/branch-brands";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
-import { SCORED, cleanAnswers, cleanFields, missing, scoreOf, type Answers, type FormField } from "@/lib/forms";
-import { autoValues, editsForm, ensureFormRuns, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, scopeIds, seesBranch, seesForm, storeCtx, type StoreCtx } from "@/lib/server/forms";
+import { cleanAccess, isOpen } from "@/lib/form-access";
+import { reportReady } from "@/lib/server/daily-sales";
+import { LAYOUTS, SCORED, cleanAnswers, cleanFields, missing, scoreOf, type Answers, type FormField, type FormLayout } from "@/lib/forms";
+import { autoValues, editsForm, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, scopeIds, seesBranch, seesForm, storeCtx, type StoreCtx } from "@/lib/server/forms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +25,7 @@ const fail = (e: unknown) => reply({ error: e instanceof Error ? e.message : "�
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const uuid = (v: unknown, what: string) => { if (typeof v !== "string" || !UUID.test(v)) throw new PosError(`${what}ไม่ถูกต้อง`); return v; };
 const text = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-type FormRow = { id: string; brand_id: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; updated_at: string };
+type FormRow = { id: string; brand_id: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; updated_at: string; layout?: FormLayout; access?: unknown };
 
 async function audit(sb: SupabaseClient, c: StoreCtx, event: string, table: string, id: string, branch: string | null, after: Record<string, unknown>, before?: unknown) {
   await sb.from("audit_logs").insert({ action: "store_form", actor_id: c.actor, actor_name: c.name, branch_id: branch, ref_table: table, ref_id: id, before_data: before ?? null, after_data: { event, ...after } });
@@ -31,7 +34,7 @@ async function audit(sb: SupabaseClient, c: StoreCtx, event: string, table: stri
 async function getHandler(req: NextRequest) {
   try {
     const c = await storeCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams;
-    if (!c.can.fill && !c.can.manage && !c.can.plan && !c.can.review) throw new PosError("ไม่มีสิทธิ์ใช้แบบฟอร์มสาขา", 403);
+    if (!c.can.fill && !c.can.manage && !c.can.plan && !c.can.review && !c.can.results) throw new PosError("ไม่มีสิทธิ์ใช้แบบฟอร์มสาขา", 403);
     if (!(await formsReady(sb))) return reply({ ready: false });
     const run = sp.get("run");
     if (run) return reply({ ready: true, ...(await formRunDetail(sb, c, uuid(run, "รหัสงาน"))) });
@@ -40,17 +43,17 @@ async function getHandler(req: NextRequest) {
     if (sp.get("part") === "store") {
       if (!c.can.fill) throw new PosError("ไม่มีสิทธิ์กรอกแบบฟอร์ม", 403);
       const b = uuid(sp.get("branch_id"), "สาขา"); needBranch(c, b);
-      const [runs, forms, bb] = await Promise.all([loadFormRuns(sb, { branches: [b], from: dayStr(t - 14), to: dayStr(t + 14) }), sb.from("pos_forms").select("id,name,brand_id,description").eq("active", true).order("name").limit(300), branchBrandMap([b])]);
+      const [runs, forms, bb] = await Promise.all([loadFormRuns(sb, c, { branches: [b], from: dayStr(t - 14), to: dayStr(t + 14) }), sb.from("pos_forms").select("*").eq("active", true).order("name").limit(300), branchBrandMap([b])]);
       const sold = bb.map[b] ?? [];
-      return reply({ ready: true, today, runs, forms: (must(forms, "อ่านแบบฟอร์ม") as { id: string; name: string; brand_id: string | null; description: string }[]).filter((f) => seesForm(c, f.brand_id) && (!f.brand_id || !sold.length || sold.includes(f.brand_id))), can: c.can });
+      return reply({ ready: true, today, runs, forms: (must(forms, "อ่านแบบฟอร์ม") as unknown as FormRow[]).filter((f) => seesForm(c, f.brand_id) && formAccess(c, f).fill && (!f.brand_id || !sold.length || sold.includes(f.brand_id))).map((f) => ({ id: f.id, name: f.name, brand_id: f.brand_id, description: f.description })), can: c.can });
     }
-    if (!c.can.manage && !c.can.plan && !c.can.review) throw new PosError("ไม่มีสิทธิ์ดูตารางงานสาขา", 403);
+    if (!c.can.manage && !c.can.plan && !c.can.review && !c.can.results) throw new PosError("ไม่มีสิทธิ์ดูตารางงานสาขา", 403);
     const from = DATE.test(sp.get("from") ?? "") ? sp.get("from")! : dayStr(t - 6), to = DATE.test(sp.get("to") ?? "") ? sp.get("to")! : today;
     if (to < from || dayNum(to) - dayNum(from) > 92) throw new PosError("เลือกช่วงวันที่ได้ไม่เกิน 92 วัน");
     const ids = scopeIds(c);
     if (sp.get("part") === "fails") {
-      if (!c.can.review) throw new PosError("ไม่มีสิทธิ์ดูผลประเมิน", 403);
-      const done = (await loadFormRuns(sb, { branches: ids, from, to })).filter((r) => r.phase === "submitted" || r.phase === "reviewed").slice(-3000), byRun = new Map(done.map((r) => [r.id, r]));
+      if (!c.can.results) throw new PosError("ไม่มีสิทธิ์ดูผลประเมิน", 403);
+      const done = (await loadFormRuns(sb, c, { branches: ids, from, to })).filter((r) => r.mine.view && (r.phase === "submitted" || r.phase === "reviewed")).slice(-3000), byRun = new Map(done.map((r) => [r.id, r]));
       const m = new Map<string, { label: string; form: string; n: number; total: number; branches: Set<string> }>();
       for (let i = 0; i < done.length; i += 200) for (const s of must(await sb.from("pos_form_submissions").select("run_id,fields,answers").neq("status", "returned").in("run_id", done.slice(i, i + 200).map((r) => r.id)), "อ่านผลประเมิน") as unknown as { run_id: string; fields: FormField[]; answers: Answers }[]) {
         const r = byRun.get(s.run_id)!, bad = new Set(scoreOf(s.fields, s.answers, 0).failed);
@@ -59,14 +62,15 @@ async function getHandler(req: NextRequest) {
       return reply({ ready: true, items: [...m.values()].filter((x) => x.n).sort((a, b) => b.n - a.n || b.n / b.total - a.n / a.total).slice(0, 12).map((x) => ({ ...x, branches: [...x.branches] })) });
     }
     let bq = sb.from("branches").select("id,code,name,name_th,is_active,brand_id").neq("branch_type", "warehouse").order("code").limit(2000); if (ids) bq = bq.in("id", ids);
-    const [runs, F, P, B, R, bb] = await Promise.all([loadFormRuns(sb, { branches: ids, from, to }), sb.from("pos_forms").select("*").order("updated_at", { ascending: false }).limit(500), sb.from("pos_form_plans").select("*").order("created_at", { ascending: false }).limit(1000), bq, sb.from("brands").select("id,name,name_th").order("name"), branchBrandMap(c.branches)]);
-    const brands = (must(R, "อ่านแบรนด์") as { id: string; name: string; name_th: string | null }[]).filter((x) => c.brands === null || c.brands.includes(x.id)), bn = new Map(brands.map((x) => [x.id, x.name_th || x.name]));
+    const [ready2, E, runs, F, P, B, R, bb] = await Promise.all([reportReady(sb), c.can.manage ? sb.from("employees").select("id,first_name,last_name,nickname,role").eq("status", "active").order("first_name").limit(2000) : Promise.resolve({ data: [], error: null }), loadFormRuns(sb, c, { branches: ids, from, to }), sb.from("pos_forms").select("*").order("updated_at", { ascending: false }).limit(500), sb.from("pos_form_plans").select("*").order("created_at", { ascending: false }).limit(1000), bq, sb.from("brands").select("id,name,name_th,logo_url").order("name"), branchBrandMap(c.branches)]);
+    const brands = (must(R, "อ่านแบรนด์") as { id: string; name: string; name_th: string | null; logo_url: string | null }[]).filter((x) => c.brands === null || c.brands.includes(x.id)), bn = new Map(brands.map((x) => [x.id, x.name_th || x.name]));
     const forms = (must(F, "อ่านแบบฟอร์ม") as unknown as FormRow[]).filter((f) => seesForm(c, f.brand_id)), plans = (must(P, "อ่านตาราง") as unknown as { form_id: string; branch_ids: string[]; active: boolean }[]).filter((p) => p.branch_ids.some((b) => seesBranch(c, b)));
     const fn = new Map(forms.map((f) => [f.id, f.name]));
-    return reply({ ready: true, today, from, to, can: { ...c.can, central: c.brands === null }, runs,
-      forms: forms.map((f) => ({ id: f.id, brand_id: f.brand_id, brand_name: f.brand_id ? bn.get(f.brand_id) ?? null : null, name: f.name, description: f.description, fields: f.fields, pass_pct: f.pass_pct, active: f.active, version: f.version, updated_at: f.updated_at, editable: editsForm(c, f.brand_id), used: plans.filter((p) => p.active && p.form_id === f.id).length })),
+    return reply({ ready: true, report: ready2, today, from, to, can: { ...c.can, central: c.brands === null }, runs,
+      forms: forms.map((f) => ({ id: f.id, brand_id: f.brand_id, brand_name: f.brand_id ? bn.get(f.brand_id) ?? null : null, name: f.name, description: f.description, fields: f.fields, pass_pct: f.pass_pct, active: f.active, version: f.version, updated_at: f.updated_at, editable: editsForm(c, f.brand_id), layout: f.layout ?? "standard", access: cleanAccess(f.access), used: plans.filter((p) => p.active && p.form_id === f.id).length })),
       plans: plans.map((p) => ({ ...p, form_name: fn.get(p.form_id) ?? "—", editable: c.can.plan && p.branch_ids.every((b) => seesBranch(c, b)), branch_ids: p.branch_ids.filter((b) => seesBranch(c, b)) })),
-      meta: { branches: (must(B, "อ่านสาขา") as { id: string; code: string; name: string; name_th: string | null; is_active: boolean; brand_id: string | null }[]).map((b) => ({ id: b.id, code: b.code, name: b.name_th || b.name, active: b.is_active, brand_id: b.brand_id, brands: bb.map[b.id] ?? [] })), brands: brands.map((b) => ({ id: b.id, name: b.name_th || b.name })), categories: [] } });
+      meta: { branches: (must(B, "อ่านสาขา") as { id: string; code: string; name: string; name_th: string | null; is_active: boolean; brand_id: string | null }[]).map((b) => ({ id: b.id, code: b.code, name: b.name_th || b.name, active: b.is_active, brand_id: b.brand_id, brands: bb.map[b.id] ?? [] })), brands: brands.map((b) => ({ id: b.id, name: b.name_th || b.name, logo: b.logo_url })), categories: [],
+        people: (must(E, "อ่านรายชื่อ") as { id: string; first_name: string | null; last_name: string | null; nickname: string | null; role: string }[]).map((e) => ({ id: e.id, name: [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname || "—", role: e.role })) } });
   } catch (e) { return fail(e); }
 }
 export const GET = withCompression(getHandler);
@@ -102,11 +106,13 @@ export async function POST(req: NextRequest) {
       if (!editsForm(c, brand_id)) throw new PosError(brand_id ? "แบรนด์นี้อยู่นอกขอบเขตของคุณ" : "แบบฟอร์มที่ใช้ทุกแบรนด์ สร้างได้เฉพาะคนที่ดูแลทุกแบรนด์", 403);
       if (name.length < 2) throw new PosError("ตั้งชื่อแบบฟอร์มอย่างน้อย 2 ตัวอักษร");
       if (!Number.isInteger(pass) || pass < 0 || pass > 100) throw new PosError("เกณฑ์ผ่านต้องเป็น 0–100");
-      const row = { brand_id, name, description: text(p.description, 500), fields: cleanFields(p.fields), pass_pct: pass, updated_by: c.actor, updated_at: now };
+      const layout = (LAYOUTS as readonly string[]).includes(String(p.layout)) ? (p.layout as FormLayout) : "standard", access = cleanAccess(p.access), plain = layout === "standard" && isOpen(access.fill) && isOpen(access.view), ready2 = await reportReady(sb);
+      if (!plain && !ready2) throw new PosError("ฐานข้อมูลยังไม่เปิดใช้ใบรายงานและการกำหนดคนกรอก/คนดู (0183)", 503);
+      const row = { brand_id, name, description: text(p.description, 500), fields: cleanFields(p.fields, layout), pass_pct: pass, updated_by: c.actor, updated_at: now, ...(ready2 ? { layout, access } : {}) };
       if (!p.id) { const r = must(await sb.from("pos_forms").insert({ ...row, created_by: c.actor }).select("id").single(), "สร้างแบบฟอร์ม") as { id: string }; await audit(sb, c, "form_create", "pos_forms", r.id, null, { name, brand_id }); return reply({ ok: true, id: r.id }); }
       const old = await getForm(uuid(p.id, "แบบฟอร์ม")); if (!editsForm(c, old.brand_id)) throw new PosError("ไม่มีสิทธิ์แก้แบบฟอร์มนี้", 403);
       const r = must(await sb.from("pos_forms").update({ ...row, version: old.version + 1 }).eq("id", old.id).eq("version", Number(p.version)).select("id"), "บันทึกแบบฟอร์ม") as unknown[]; if (!r.length) throw conflict();
-      await audit(sb, c, "form_edit", "pos_forms", old.id, null, { name, version: old.version + 1 }, { name: old.name, fields: old.fields, pass_pct: old.pass_pct });
+      await audit(sb, c, "form_edit", "pos_forms", old.id, null, { name, version: old.version + 1, access }, { name: old.name, fields: old.fields, pass_pct: old.pass_pct, access: old.access });
       return reply({ ok: true, id: old.id });
     }
     if (b.action === "form_active") {
@@ -142,9 +148,22 @@ export async function POST(req: NextRequest) {
     }
     if (b.action === "run_new") {
       need(c.can.fill); const branch = uuid(b.branch_id, "สาขา"); needBranch(c, branch);
-      const f = await getForm(uuid(b.form_id, "แบบฟอร์ม")); if (!f.active) throw new PosError("แบบฟอร์มนี้ปิดใช้อยู่");
+      const f = await getForm(uuid(b.form_id, "แบบฟอร์ม")); if (!f.active) throw new PosError("แบบฟอร์มนี้ปิดใช้อยู่"); if (!formAccess(c, f).fill) throw new PosError("แบบฟอร์มนี้กำหนดคนกรอกไว้ และไม่มีชื่อคุณ", 403);
       const r = must(await sb.from("pos_form_runs").insert({ form_id: f.id, branch_id: branch, run_date: bkkToday(), starts_at: now, due_at: new Date(Date.now() + 4 * 3600_000).toISOString(), created_by: c.actor }).select("id").single(), "เปิดแบบฟอร์ม") as { id: string };
       return reply({ ok: true, id: r.id });
+    }
+
+    if (b.action === "run_assign") {
+      need(c.can.plan); const f = await getForm(uuid(b.form_id, "แบบฟอร์ม")), day = String(b.day ?? ""), t = dayNum(bkkToday()), ids = [...new Set(Array.isArray(b.branch_ids) ? b.branch_ids.map(String) : [])];
+      if (!f.active) throw new PosError("แบบฟอร์มนี้ปิดใช้อยู่");
+      if (!ids.length || ids.length > 500 || ids.some((x) => !UUID.test(x))) throw new PosError("เลือกสาขาอย่างน้อย 1 สาขา"); ids.forEach((x) => needBranch(c, x));
+      if (!DATE.test(day) || Number.isNaN(dayNum(day)) || t - dayNum(day) > 31 || dayNum(day) - t > 60) throw new PosError("เลือกวันได้ย้อนหลังไม่เกิน 31 วัน และล่วงหน้าไม่เกิน 60 วัน");
+      if (f.brand_id) { const m = (await branchBrandMap(ids)).map; if (ids.some((x) => m[x]?.length && !m[x].includes(f.brand_id!))) throw new PosError("มีสาขาที่ไม่ได้ขายแบรนด์ของแบบฟอร์มนี้"); }
+      // กดซ้ำไม่เบิ้ล: สาขาที่มีงานของแบบฟอร์มนี้ในวันนั้นอยู่แล้วข้ามไป
+      const has = new Set((must(await sb.from("pos_form_runs").select("branch_id").eq("form_id", f.id).eq("run_date", day).is("cancelled_at", null).in("branch_id", ids), "ตรวจงานเดิม") as { branch_id: string }[]).map((x) => x.branch_id)), add = ids.filter((x) => !has.has(x));
+      const starts = `${day}T09:00:00+07:00`, due = new Date(Math.max(Date.parse(`${day}T23:59:00+07:00`), Date.now() + 24 * 3600_000 * Number(dayNum(day) < t))).toISOString();
+      if (add.length) { must(await sb.from("pos_form_runs").insert(add.map((x) => ({ form_id: f.id, branch_id: x, run_date: day, starts_at: starts, due_at: due, created_by: c.actor }))).select("id"), "ส่งงานให้สาขา"); await audit(sb, c, "run_assign", "pos_forms", f.id, null, { day, branches: add }); }
+      return reply({ ok: true, added: add.length, skipped: has.size });
     }
 
     const run = (await sb.from("pos_form_runs").select("*").eq("id", uuid(b.run_id, "งาน")).maybeSingle()).data as { id: string; form_id: string; branch_id: string; run_date: string; starts_at: string; due_at: string; cancelled_at: string | null; history: unknown[] } | null;
@@ -167,7 +186,7 @@ export async function POST(req: NextRequest) {
       if (cur) { if (cur.client_id === cid) return reply({ ok: true, id: cur.id, duplicate: true }); throw new PosError("มีคนส่งงานนี้ไปแล้ว เปิดดูผลได้เลย", 409); }
       if (run.cancelled_at) throw new PosError("หัวหน้ายกเลิกงานนี้แล้ว", 409);
       if (Date.now() < Date.parse(run.starts_at) - 12 * 3600_000) throw new PosError("ยังไม่ถึงเวลา เริ่มกรอกได้ก่อนเวลา 12 ชั่วโมง");
-      const f = await getForm(run.form_id);
+      const f = await getForm(run.form_id); if (!formAccess(c, f).fill) throw new PosError("แบบฟอร์มนี้กำหนดคนกรอกไว้ และไม่มีชื่อคุณ", 403);
       if (Number(b.form_version) !== f.version) throw new PosError("แบบฟอร์มเพิ่งถูกแก้ไข ระบบโหลดคำถามใหม่ให้ คำตอบเดิมยังอยู่ ตรวจแล้วกดส่งอีกครั้ง", 409);
       const a = cleanAnswers(f.fields, b.answers), ids = Object.values(a).flatMap((x) => x.files ?? []);
       if (ids.some((x) => !UUID.test(x))) throw new PosError("รูปไม่ถูกต้อง");
@@ -183,7 +202,7 @@ export async function POST(req: NextRequest) {
       return reply({ ok: true, id: r.data.id, pct: s.pct, passed: s.passed, fails: s.fails });
     }
     if (b.action === "review") {
-      need(c.can.review); const cur = await live(), back = b.result === "return", note = text(b.note, 1000);
+      need(c.can.review); const cur = await live(), back = b.result === "return", note = text(b.note, 1000); if (!formAccess(c, await getForm(run.form_id)).view) throw new PosError("แบบฟอร์มนี้กำหนดคนดูผลไว้ และไม่มีชื่อคุณ", 403);
       if (!cur || cur.status !== "submitted") throw new PosError("งานนี้ถูกตรวจไปแล้ว หรือยังไม่ได้ส่ง", 409);
       if (cur.filled_by === c.actor) throw new PosError("ตรวจงานที่ตัวเองกรอกไม่ได้ ให้คนอื่นตรวจ", 403);
       if (back && note.length < 3) throw new PosError("บอกพนักงานว่าต้องแก้อะไร อย่างน้อย 3 ตัวอักษร");

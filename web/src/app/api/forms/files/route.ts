@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { UUID } from "@/lib/server/sale-validation";
-import { FORM_BUCKET, formsReady, must, needBranch, storeCtx } from "@/lib/server/forms";
+import { FORM_BUCKET, formsReady, must, needBranch, storeCtx, formAccess } from "@/lib/server/forms";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,6 +18,8 @@ async function openRun(req: NextRequest, id: string) {
   const run = (await sb.from("pos_form_runs").select("id,branch_id,form_id,cancelled_at").eq("id", id).maybeSingle()).data as { id: string; branch_id: string; form_id: string; cancelled_at: string | null } | null;
   if (!run) throw new PosError("ไม่พบงานนี้", 404);
   needBranch(c, run.branch_id);
+  const form = (await sb.from("pos_forms").select("*").eq("id", run.form_id).maybeSingle()).data as { brand_id: string | null; access?: unknown } | null;
+  if (!form || !formAccess(c, form).fill) throw new PosError("แบบฟอร์มนี้กำหนดคนกรอกไว้ และไม่มีชื่อคุณ", 403);
   if (run.cancelled_at || (must(await sb.from("pos_form_submissions").select("id").eq("run_id", id).neq("status", "returned").limit(1), "ตรวจงาน") as unknown[]).length) throw new PosError("งานนี้ปิดแล้ว แก้รูปไม่ได้", 409);
   return { c, sb, run, actor: c.actor };
 }

@@ -6,10 +6,13 @@ import path from "node:path";
 import Module from "node:module";
 import { PGlite } from "@electric-sql/pglite";
 import { cleanFields, missing, scoreOf, visible, type FormField } from "../src/lib/forms";
+import { dayMath, daysInMonth } from "../src/lib/daily-report";
+import { reportsXlsx, sheetRows } from "../src/lib/daily-sheet";
+import { dayNum, dayStr } from "../src/lib/count-schedule";
 import { dayCells, hourly, sumCells, type TrafficRow } from "../src/lib/traffic";
 
 const db = new PGlite(), val = (v: unknown) => (v !== null && typeof v === "object" && !(v instanceof Date) ? (Array.isArray(v) && (!v.length || typeof v[0] !== "object") ? v : JSON.stringify(v)) : v);
-const CAST: Record<string, string> = { fields: "::jsonb", history: "::jsonb", answers: "::jsonb" };
+const CAST: Record<string, string> = { fields: "::jsonb", history: "::jsonb", answers: "::jsonb", access: "::jsonb" };
 class Q {
   w: string[] = []; p: unknown[] = []; cols = "*"; ord: string[] = []; lim = ""; op = "select"; data: Record<string, unknown>[] = []; ret = false; one = 0; conflict = ""; ignore = false;
   constructor(private t: string, private args: unknown[] = []) { this.p = [...args]; }
@@ -42,13 +45,13 @@ const U = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}
 const files = new Map<string, unknown>();
 const sb = { from: (t: string) => new Q(t), rpc: (fn: string, a: Record<string, unknown>) => { const ks = Object.keys(a); return new Q(`${fn}(${ks.map((k, i) => `${k} => $${i + 1}${k === "p_acl" ? "::jsonb" : ""}`).join(",")})`, ks.map((k) => (k === "p_acl" && a[k] ? JSON.stringify(a[k]) : a[k]))); },
   storage: { from: () => ({ createSignedUrl: async (p: string) => ({ data: { signedUrl: `https://f.test/${p}` } }), createSignedUrls: async (ps: string[]) => ({ data: ps.map((p) => ({ signedUrl: `https://f.test/${p}` })) }), upload: async (p: string, b: unknown) => { files.set(p, b); return { data: {}, error: null }; }, remove: async () => ({ error: null }) }) } };
-type Who = { id: number; branches: string[] | null; brands: string[] | null; perms: string[]; sales?: unknown; scope?: string };
+type Who = { id: number; branches: string[] | null; brands: string[] | null; perms: string[]; sales?: unknown; scope?: string; role?: string };
 let who: Who;
 const fake: Record<string, unknown> = {
   "lib/supabase/admin": { supabaseAdmin: () => sb }, "lib/sso/session-cookie": { SSO_COOKIE: "s", readSession: () => ({ email: `u${who.id}@corp.test`, name: `U${who.id}` }) },
-  "lib/sso/grants": { resolveAuthz: async () => ({ allowed: true, employee_id: U(who.id), data_scope: who.scope ?? "branch" }) }, "lib/sso/guard": { hasPerm: (_e: string, _a: unknown, p: string) => who.perms.includes(p) },
+  "lib/sso/grants": { resolveAuthz: async () => ({ allowed: true, role: who.role ?? "staff", employee_id: U(who.id), data_scope: who.scope ?? "branch" }) }, "lib/sso/guard": { hasPerm: (_e: string, _a: unknown, p: string) => who.perms.includes(p) },
   "lib/sso/scope": { visibleBranchIds: async () => who.branches, visibleBrandIds: () => who.brands },
-  "lib/sso/access": { aclFor: async () => (who.sales === undefined ? { pairs: [], nb: "none" } : who.sales), aclAny: (a: { pairs: unknown[] } | null) => a === null || a.pairs.length > 0 },
+  "lib/sso/access": { aclFor: async () => (who.sales === undefined ? { pairs: [], nb: "none" } : who.sales), aclAny: (a: { pairs: unknown[] } | null) => a === null || a.pairs.length > 0, aclOk: (a: unknown) => a === null },
 };
 const Mo = Module as unknown as { _load: (r: string, p: unknown, m: boolean) => unknown }, load0 = Mo._load;
 Mo._load = (r, p, m) => { const k = Object.keys(fake).find((x) => r.replace(/\.ts$/, "").endsWith(x)); return k ? fake[k] : load0(r, p, m); };
@@ -72,11 +75,11 @@ async function main() {
   // ── ฐานในหน่วยความจำ ──
   const M = (f: string) => fs.readFileSync(path.join(__dirname, "../../supabase/migrations", f), "utf8"), grab = (x: string, a: string, b: string) => x.slice(x.indexOf(a), x.indexOf(b, x.indexOf(a)) + b.length);
   await db.exec(fs.readFileSync(path.join(__dirname, "test-forms-db.mjs"), "utf8").match(/BASE = `([\s\S]*?)`;/)![1]);
-  await db.exec("alter table branches add branch_type text default 'store'; alter table brands add name_th text; create table branch_brands(branch_id uuid, brand_id uuid); create table audit_logs(action text, actor_id uuid, actor_name text, branch_id uuid, ref_table text, ref_id text, before_data jsonb, after_data jsonb);");
-  const { NextRequest } = await import("next/server"), A = await import("../src/app/api/forms/route"), T2 = await import("../src/app/api/traffic/route"), X = await import("../src/app/api/forms/files/route");
+  await db.exec("alter table branches add branch_type text default 'store'; alter table brands add name_th text; alter table brands add logo_url text; create table branch_brands(branch_id uuid, brand_id uuid); create table audit_logs(action text, actor_id uuid, actor_name text, branch_id uuid, ref_table text, ref_id text, before_data jsonb, after_data jsonb);");
+  const { NextRequest } = await import("next/server"), A = await import("../src/app/api/forms/route"), T2 = await import("../src/app/api/traffic/route"), RP = await import("../src/app/api/forms/report/route"), TG = await import("../src/app/api/forms/targets/route"), X = await import("../src/app/api/forms/files/route");
   const H = { cookie: "s=1", host: "localhost", origin: "http://localhost" };
-  const get = async (u: string) => { const r = await (u.startsWith("/api/forms") ? A : T2).GET(new NextRequest(`http://localhost${u}`, { headers: H })); return { s: r.status, j: await r.json() }; };
-  const post = async (u: string, b: object, h: Record<string, string> = {}) => { const r = await (u === "forms" ? A : T2).POST(new NextRequest(`http://localhost/api/${u}`, { method: "POST", headers: { ...H, ...h }, body: JSON.stringify(b) })); return { s: r.status, j: await r.json() }; };
+  const get = async (u: string) => { const r = await (u.startsWith("/api/forms/report") ? RP : u.startsWith("/api/forms/targets") ? TG : u.startsWith("/api/forms") ? A : T2).GET(new NextRequest(`http://localhost${u}`, { headers: H })); return { s: r.status, j: await r.json() }; };
+  const post = async (u: string, b: object, h: Record<string, string> = {}) => { const r = await (u === "forms/targets" ? TG : u === "forms" ? A : T2).POST(new NextRequest(`http://localhost/api/${u}`, { method: "POST", headers: { ...H, ...h }, body: JSON.stringify(b) })); return { s: r.status, j: await r.json() }; };
   const boss: Who = { id: 21, branches: null, brands: null, perms: ["form.manage", "form.plan", "form.review", "traffic.view", "form.fill", "traffic.log"], sales: null }, staff: Who = { id: 22, branches: [B1], brands: [BR1], perms: ["form.fill", "traffic.log"] }, lead: Who = { id: 23, branches: [B2], brands: [BR2], perms: ["form.manage", "form.plan", "form.review", "form.fill", "traffic.view", "traffic.log"], sales: { pairs: [{ b: BR2, r: "all" }], nb: "none" } };
   who = boss; ok((await get("/api/forms?part=admin")).j.ready === false && (await get("/api/traffic")).j.ready === false, "ยังไม่ลงฐาน: หน้าเว็บรู้และไม่พัง");
   await db.exec(grab(M("0098_legacy_compact_customer.sql"), "create function legacy_lines_norm", "$$;")); await db.exec(grab(M("0112_brand_access.sql"), "create or replace function acl_ok", "    end)\n$$;")); await db.exec(M("0181_store_forms_traffic.sql"));
@@ -134,6 +137,43 @@ async function main() {
   who = staff; const id = day.j.rows[0].id; who = { ...staff, id: 23 }; ok((await post("traffic", { action: "remove", id })).s === 403, "ลบรายการของคนอื่นไม่ได้"); who = staff;
   ok((await post("traffic", { action: "update", id, outcome: "interested", groups: 2 })).s === 200 && (await post("traffic", { action: "remove", id })).s === 200 && (await get(`/api/traffic?branch_id=${B1}`)).j.rows.length === 1, "แก้และลบของตัวเองได้");
   ok((await post("traffic", { action: "close", branch_id: B1, day: today })).s === 200 && (await get(`/api/traffic?branch_id=${B1}`)).j.closed.length === 1, "ยืนยันวันครบ");
+
+  // ── สูตรใบรายงาน: ตรงกับใบตัวอย่างของหน้าร้าน (22 ธ.ค. เป้า 350,000 สะสม 273,077 วันนี้ 1,890) ──
+  const ex = dayMath({ day: "2026-12-22", target: 350000, before: 273077 - 1890, walkin: 1890, col: 0 });
+  ok(Math.round(ex.avg) === 12413 && Math.round(ex.forecast) === 384790 && Math.round(ex.todayTarget!) === 8757 && Math.round(ex.todayAch! * 100) === 22 && Math.round(ex.gap!) === 76923 && (ex.ach! * 100).toFixed(2) === "78.02", `สูตรตรงใบตัวอย่าง ${JSON.stringify(ex)}`);
+  // ── รายงานขายประจำวัน (0183) ──
+  who = boss; ok((await get("/api/forms/report")).j.ready === false && (await post("forms", { action: "form_save", form: { name: "จำกัดคน", fields: [F[1]], brand_id: null, access: { fill: { roles: ["manager"] } } } })).s === 503, "ยังไม่ลง 0183: ฟอร์มเดิมใช้ได้ ส่วนใหม่บอกชัด");
+  await db.exec(M("0183_daily_sales_report.sql")); await db.exec(M("0183_daily_sales_report.sql")); const now1 = Date.now; Date.now = () => now1() + 31_000;
+  const all = [...boss.perms, "form.view", "sales.target"], chief: Who = { ...boss, perms: all, role: "hq" };
+  const DF = [{ id: "au", type: "auto", label: "เป้า", metric: "target" }, { id: "ap", type: "auto", label: "%", metric: "mtd_ach" }, { id: "w", type: "number", label: "เข้า", slot: "walkins", prefill: "visits" }, { id: "np", type: "list", label: "ไม่ซื้อ", slot: "nonpurchase", required: false, prefill: "lost" }, { id: "x", type: "text", label: "อื่น", required: false }];
+  who = chief; ok((await post("forms", { action: "form_save", form: { name: "Daily", fields: DF.filter((x) => x.id !== "w"), layout: "daily_sales" } })).s === 400, "ใบรายงานต้องมีลูกค้าเข้าร้าน");
+  const f2 = await post("forms", { action: "form_save", form: { name: "Daily", fields: DF, layout: "daily_sales", brand_id: null, access: { fill: { roles: ["manager"], people: [U(22)] }, view: { roles: ["hq"] } } } }); ok(f2.s === 200, JSON.stringify(f2.j));
+  const yest = dayStr(dayNum(today) - 1), as = (o: object) => post("forms", { action: "run_assign", form_id: f2.j.id, branch_ids: [B1], day: yest, ...o });
+  ok((await as({ day: dayStr(dayNum(today) - 40) })).s === 400 && (await as({ branch_ids: [] })).s === 400, "ย้อนหลังเกิน 31 วัน / ไม่เลือกสาขา ไม่ได้");
+  who = staff; ok((await as({})).s === 403, "พนักงานส่งงานให้สาขาไม่ได้"); who = chief;
+  const a1 = await as({}), a2 = await as({ branch_ids: [B1, B2] }); ok(a1.j.added === 1 && a2.j.added === 1 && a2.j.skipped === 1, `ส่งงานย้อนหลัง กดซ้ำไม่เบิ้ล ${JSON.stringify([a1.j, a2.j])}`);
+  const tg = (rows: object[], month = yest.slice(0, 7)) => post("forms/targets", { month, rows });
+  who = staff; ok((await tg([{ branch_id: B1, amount: 5, was: null }])).s === 403, "พนักงานตั้งเป้าไม่ได้");
+  who = { ...lead, perms: [...lead.perms, "sales.target"] }; ok((await tg([{ branch_id: B1, amount: 5, was: null }])).s === 403, "ตั้งเป้าสาขานอกขอบเขตไม่ได้"); who = chief;
+  ok((await tg([{ branch_id: B1, amount: 31000, was: null }])).s === 200 && (await tg([{ branch_id: B1, amount: 1, was: null }])).s === 409 && (await tg([{ branch_id: B1, amount: -1, was: 31000 }])).s === 400, "ตั้งเป้าได้ · คนอื่นแก้ไปก่อนไม่ทับ · ติดลบไม่ได้");
+  await db.query(`insert into orders(branch_id,status,grand_total,channel,created_at) values($1,'completed',700,'offline',$2),($1,'completed',300,'online',$2),($1,'voided',999,'offline',$2)`, [B1, `${yest}T05:00:00Z`]);
+  await db.query(`insert into pos_traffic(client_id,branch_id,at,groups,people,outcome,reason,interest,created_by) values(gen_random_uuid(),$1,$2,4,4,'looking','price','X50',$3)`, [B1, `${yest}T06:00:00Z`, U(22)]);
+  const mine = (await db.query("select id from pos_form_runs where form_id=$1 and branch_id=$2", [f2.j.id, B1])).rows[0] as { id: string };
+  who = { ...staff, id: 24 }; ok((await get(`/api/forms?run=${mine.id}`)).s >= 403 && !(await get(`/api/forms?part=store&branch_id=${B1}`)).j.forms.some((x: { id: string }) => x.id === f2.j.id) && (await post("forms", { action: "run_new", branch_id: B1, form_id: f2.j.id })).s === 403, "คนที่ไม่อยู่ในรายชื่อ: ไม่เห็นงาน เปิดเองไม่ได้");
+  ok((await post("forms", { action: "submit", run_id: mine.id, client_id: U(70), form_version: 1, answers: { w: { v: 9 } } })).s === 403, "คนที่ไม่อยู่ในรายชื่อส่งไม่ได้");
+  who = staff; const dd = await get(`/api/forms?run=${mine.id}`); ok(dd.j.can.fill && dd.j.prefill.w === 6 && String(dd.j.prefill.np).includes("X50"), `ตั้งต้นจากที่แตะบันทึก ${JSON.stringify(dd.j.prefill)}`); ok(dd.j.auto.au == null, "ไม่มีสิทธิ์ยอดขาย: ไม่เห็นเป้า/ยอด");
+  const sd = await post("forms", { action: "submit", run_id: mine.id, client_id: U(71), form_version: 1, answers: { w: { v: 8 }, np: { v: " ก \n\n ข " }, x: { v: "โน้ต" } } }); ok(sd.s === 200, JSON.stringify(sd.j));
+  ok((await get(`/api/forms/report?run=${mine.id}`)).j.reports[0].slots.walkins === 8, "คนกรอกเห็นใบของตัวเอง");
+  who = { ...staff, id: 24, perms: ["form.fill", "form.review", "form.view"], role: "supervisor" }; const hid = await get(`/api/forms/report?from=${yest}&to=${yest}`); ok(hid.s === 200 && !hid.j.reports.some((r: { slots: object }) => Object.keys(r.slots).length) && (await post("forms", { action: "review", run_id: mine.id, result: "ok" })).s === 403, "ไม่อยู่ในรายชื่อคนดู: ไม่เห็นคำตอบ และตรวจไม่ได้");
+  who = chief; const R1 = (await get(`/api/forms/report?from=${yest}&to=${yest}&branch_id=${B1}`)).j.reports, r0 = R1[0];
+  ok(R1.length === 1 && r0.sales.today === 1000 && r0.sales.walkin === 700 && r0.sales.col === 300 && r0.sales.target === 31000 && r0.purchased === 2 && r0.rate === 0.25 && r0.slots.nonpurchase === "ก\nข" && r0.extra[0].value === "โน้ต" && r0.status === "sent", `ใบรายงาน: ยอดจริง แยกช่องทาง อัตราซื้อ ${JSON.stringify(r0)}`);
+  ok(r0.sales.mtd >= 1000 && Math.abs(r0.sales.forecast - (r0.sales.mtd / Number(yest.slice(8))) * daysInMonth(yest)) < 0.01, "สะสมและคาดการณ์");
+  const T3 = (await get(`/api/forms/targets?month=${yest.slice(0, 7)}`)).j; ok(T3.rows.find((x: { branch_id: string }) => x.branch_id === B1).target === 31000, "หน้าเป้าอ่านค่าที่ตั้ง");
+  const rowsX = sheetRows(r0).flatMap((x) => x.cells.map((c) => c.v)); ok(rowsX.includes("DAILY SALES REPORT") && rowsX.includes(31000) && rowsX.includes("1. ก"), "โครงใบครบ");
+  const xl = await reportsXlsx([r0, { ...r0, key: "k2" }]), WB = new (await import("exceljs")).default.Workbook(); await WB.xlsx.load(xl.data); ok(WB.worksheets.length === 3 && WB.worksheets[1].getCell("A1").value === "DAILY SALES REPORT", "Excel: สรุป + ใบละแผ่น ชื่อไม่ชน");
+  // วันที่ไม่ได้แตะบันทึกเลย ใช้จำนวนลูกค้าในรายงาน
+  await db.query("delete from pos_traffic where day=$1", [yest]); const tr = await get("/api/traffic"), yc = sumCells(dayCells(tr.j.rows, tr.j.sales, tr.j.closed).filter((c) => c.day === yest && c.branch_id === B1)); ok(yc.chances === 8 && yc.buyers === 2 && yc.unlogged === 0, `รายงานแทนการแตะบันทึก ${JSON.stringify(yc)}`);
+  who = { ...chief, sales: undefined }; ok((await get(`/api/forms/report?from=${yest}&to=${yest}`)).j.reports.every((r: { sales: unknown }) => r.sales === null) && (await get("/api/forms/targets")).s === 403, "ไม่มีสิทธิ์ยอดขาย: ไม่มียอดหลุด");
   console.log(`PASS ${n} ข้อ`);
 }
 main().then(() => process.exit(0), (e) => { console.error("FAIL", e.message ?? e); process.exit(1); });

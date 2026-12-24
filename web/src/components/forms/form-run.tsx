@@ -10,6 +10,8 @@ import { uuidv4 } from "@/lib/uuid";
 import { workWrite } from "@/lib/work";
 import { missing, visible, type Answer, type Answers, type FormFile, type FormRunDetail } from "@/lib/forms";
 import { FormBody } from "./form-body";
+import { DailySheetCard } from "./daily-sheet-view";
+import type { DailyReport } from "@/lib/daily-report";
 import { PHASE_TONE, NotReady, ShareButtons, api, dayText, errText, phaseText, runLink, slotText } from "./form-text";
 
 type Detail = FormRunDetail & { ready: boolean };
@@ -28,16 +30,17 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
   const L = useL(), toast = useToast(), me = useSession((s) => s.employee?.id ?? "-"), KEY = `shd:form:${me}:${id}`;
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [ans, setAns] = useState<Answers>({}), [files, setFiles] = useState<FormFile[]>([]);
   const [busy, setBusy] = useState<string | null>(null), [upField, setUpField] = useState<string | null>(null), [lack, setLack] = useState(false), [note, setNote] = useState(""), [asked, setAsked] = useState(false), [task, setTask] = useState<"" | "done">("");
-  const cid = useRef(uuidv4()), [saved, setSaved] = useState(false);
+  const cid = useRef(uuidv4()), [saved, setSaved] = useState(false), [sheet, setSheet] = useState<DailyReport | null>(null), [filled, setFilled] = useState(false);
 
   const load = useCallback(async (keep = false) => {
     try {
       const j = await api<Detail>(`/api/forms?run=${id}`); setD(j); setErr("");
       if (!j.ready) return;
       setFiles(j.files);
-      if (j.submission) { try { localStorage.removeItem(KEY); } catch { /* ไม่มีที่เก็บ */ } setAns(j.answers); return; }
-      let a = j.answers;
-      try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as { a: Answers; cid: string } | null; if (x?.a) { a = x.a; cid.current = x.cid; setSaved(true); } } catch { /* ร่างเสีย เริ่มใหม่ */ }
+      if (j.submission) { try { localStorage.removeItem(KEY); } catch { /* ไม่มีที่เก็บ */ } setAns(j.answers); if (j.run.layout === "daily_sales") api<{ reports: DailyReport[] }>(`/api/forms/report?run=${id}`).then((x) => setSheet(x.reports?.[0] ?? null)).catch(() => setSheet(null)); return; }
+      setSheet(null);
+      let a = j.answers; const pre = Object.entries(j.prefill ?? {}); if (pre.length) { a = { ...Object.fromEntries(pre.map(([k, v]) => [k, { v }])), ...a }; setFilled(true); }
+      try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as { a: Answers; cid: string } | null; if (x?.a) { a = x.a; setFilled(false); cid.current = x.cid; setSaved(true); } } catch { /* ร่างเสีย เริ่มใหม่ */ }
       if (!keep) setAns(a);
     } catch (e) { setErr(errText(e)); }
   }, [id, KEY]);
@@ -60,6 +63,7 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
   if (!d) return <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>;
   if (!d.ready) return <NotReady />;
   const { run, submission: s } = d, qs = d.fields.filter((f) => f.type !== "section" && f.type !== "auto" && visible(f, ans)), must = qs.filter((f) => f.required || missing(f, ans)), left = must.filter((f) => missing(f, ans)), fill = d.can.fill;
+  const slotV = (k: string) => { const f = d.fields.find((x) => x.slot === k), v = f ? ans[f.id]?.v : null; return v === undefined || v === null || v === "" ? null : Number(v); }, wi = slotV("walkins"), as = slotV("assisted"), un = slotV("unassisted"), off = wi !== null && as !== null && un !== null && as + un !== wi;
   const early = Date.now() < Date.parse(run.starts_at) - 12 * 3600_000;
 
   const submit = async () => {
@@ -114,7 +118,10 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
           ) : null}
         </section>
       ) : null}
+      {s && sheet ? <DailySheetCard r={sheet} /> : null}
+      {fill && filled ? <p className="text-[12.5px] rounded-xl bg-surface2/70 px-3 py-2">{L("เติมจำนวนลูกค้าจากที่แตะบันทึกไว้วันนี้ให้แล้ว แก้ได้ทุกช่อง", "Visitor numbers are filled in from today's taps. You can change any of them.", "已根据今日登记自动填入客流，均可修改")}</p> : null}
       <FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} />
+      {fill && off ? <p className="text-[13px] text-warn">{L(`ดูแลแล้ว ${as} + ไม่ได้ดูแล ${un} ไม่เท่ากับลูกค้าเข้าร้าน ${wi} ตรวจอีกครั้งก่อนส่ง`, `Assisted ${as} + unassisted ${un} doesn't match ${wi} visitors. Check before submitting.`, `已接待 ${as} + 未接待 ${un} 与客流 ${wi} 不一致，提交前请核对`)}</p> : null}
       {fill ? (
         <footer data-guide="form-submit" className={`${sticky ? "sticky bottom-3 z-10" : ""} rounded-2xl border border-line bg-surface shadow-lg px-4 py-3 flex items-center gap-3`}>
           <div className="min-w-0 flex-1"><p className="text-[13px] font-medium">{left.length ? L(`เหลือ ${left.length} จาก ${must.length} ข้อ`, `${left.length} of ${must.length} left`, `剩余 ${left.length}/${must.length} 题`) : L("ตอบครบแล้ว พร้อมส่ง", "All answered, ready to send", "已全部回答，可提交")}</p>

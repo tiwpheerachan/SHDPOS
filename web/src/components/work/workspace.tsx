@@ -53,6 +53,7 @@ const BOARD: WorkStatus[] = ["todo", "in_progress", "blocked", "done"];
 export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const session = useSession(), sp = useSearchParams(), router = useRouter();
   const L = useL();
+  const [reportDay, setReportDay] = useState<string | undefined>();
   const [view, setView] = useState<View>(() => { const v = sp.get("view"); return v === "counts" || v === "jobs" || (v === "traffic" && admin) ? v : "sales"; });
   const [month, setMonth] = useState(currentMonth);
   const [day, setDay] = useState(today);
@@ -118,7 +119,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   }, [canCount, countBranch, view]);
 
   // งานสาขา (0181): แบบฟอร์มที่ต้องทำตอนนี้ → รวมเป็นแถบเตือนเดียวกับรอบนับ
-  const emp = session.employee, canJobs = admin ? can(emp, "form.manage") || can(emp, "form.plan") || can(emp, "form.review") : can(emp, "form.fill") || can(emp, "inventory.count") || can(emp, "traffic.log"), canTraffic = admin && can(emp, "traffic.view");
+  const emp = session.employee, canJobs = admin ? can(emp, "form.manage") || can(emp, "form.plan") || can(emp, "form.review") || can(emp, "form.view") : can(emp, "form.fill") || can(emp, "inventory.count") || can(emp, "traffic.log"), seeTraffic = can(emp, "traffic.view"), canTraffic = admin && (seeTraffic || can(emp, "form.view") || can(emp, "form.review"));
   const [formNow, setFormNow] = useState<{ n: number; late: number } | null>(null);
   const formUrl = admin ? (canJobs ? "/api/forms?part=admin" : null) : can(emp, "form.fill") && session.branchId ? `/api/forms?part=store&branch_id=${session.branchId}` : null;
   useEffect(() => {
@@ -328,9 +329,9 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
       ) : view === "jobs" ? (
-        admin ? <JobsAdmin /> : <JobsStore />
+        admin ? <JobsAdmin openReport={canTraffic ? (x) => { setReportDay(x); setView("traffic"); } : undefined} /> : <JobsStore />
       ) : view === "traffic" ? (
-        <TrafficReport />
+        <TrafficReport day={reportDay} overview={seeTraffic} />
       ) : view === "counts" ? (
         admin ? <CountPlansAdmin /> : (
           <div className="space-y-3">

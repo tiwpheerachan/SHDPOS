@@ -5,15 +5,19 @@ import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, SlidersHorizontal, Trash2 } 
 import { Button, Field, Input, Select } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { useL } from "@/lib/i18n/provider";
-import { FIELD_TYPES, METRICS, SCORED, cleanFields, scoreOf, type Answers, type FieldType, type FormField, type FormTpl } from "@/lib/forms";
+import { FIELD_TYPES, METRICS, SCORED, cleanFields, scoreOf, type Answers, type FieldType, type FormField, type FormLayout, type FormTpl } from "@/lib/forms";
+import { COUNT_SLOTS, SLOTS, type Slot } from "@/lib/daily-report";
+import { cleanAccess, type FormAccess } from "@/lib/form-access";
+import { AccessEditor, type Person } from "./access-editor";
+import { slotText } from "./daily-text";
 import { FormBody } from "./form-body";
 import { api, cloneField, errText, metricText, newField, starters, typeText } from "./form-text";
 
-export type Draft = { id: string | null; version: number; brand_id: string; name: string; description: string; pass_pct: number; fields: FormField[] };
-export const blankDraft = (brand: string): Draft => ({ id: null, version: 0, brand_id: brand, name: "", description: "", pass_pct: 80, fields: [] });
-export const toDraft = (f: FormTpl, copy = false): Draft => ({ id: copy ? null : f.id, version: f.version, brand_id: f.brand_id ?? "", name: copy ? `${f.name} 2`.slice(0, 120) : f.name, description: f.description, pass_pct: f.pass_pct, fields: f.fields.map((x) => ({ ...x })) });
+export type Draft = { id: string | null; version: number; brand_id: string; name: string; description: string; pass_pct: number; fields: FormField[]; layout: FormLayout; access: FormAccess };
+export const blankDraft = (brand: string): Draft => ({ id: null, version: 0, brand_id: brand, name: "", description: "", pass_pct: 80, fields: [], layout: "standard", access: cleanAccess(null) });
+export const toDraft = (f: FormTpl, copy = false): Draft => ({ id: copy ? null : f.id, version: f.version, brand_id: f.brand_id ?? "", name: copy ? `${f.name} 2`.slice(0, 120) : f.name, description: f.description, pass_pct: f.pass_pct, layout: f.layout ?? "standard", access: cleanAccess(f.access), fields: f.fields.map((x) => ({ ...x })) });
 
-export function FormBuilder({ draft: d, set, brands, central, onClose, onSaved }: { draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; onClose: () => void; onSaved: (id: string) => void }) {
+export function FormBuilder({ draft: d, set, brands, people, central, onClose, onSaved }: { people: Person[]; draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; onClose: () => void; onSaved: (id: string) => void }) {
   const L = useL(), toast = useToast(), [open, setOpen] = useState<string | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryA, setTryA] = useState<Answers>({}), [pane, setPane] = useState<"edit" | "preview">("edit");
   const up = (i: number, p: Partial<FormField>) => set({ ...d, fields: d.fields.map((f, k) => (k === i ? { ...f, ...p } : f)) });
   const move = (i: number, to: number) => { const a = [...d.fields], [x] = a.splice(i, 1); a.splice(to, 0, x); set({ ...d, fields: a }); };
@@ -24,8 +28,8 @@ export function FormBuilder({ draft: d, set, brands, central, onClose, onSaved }
     setErr("");
     try {
       if (d.name.trim().length < 2) throw new Error(L("ตั้งชื่อแบบฟอร์มก่อน", "Name the form first", "请先命名表单"));
-      const fields = cleanFields(d.fields); setBusy(true);
-      const r = await api<{ id: string }>("/api/forms", { action: "form_save", form: { id: d.id, version: d.version, brand_id: d.brand_id || null, name: d.name, description: d.description, pass_pct: d.pass_pct, fields } });
+      const fields = cleanFields(d.fields, d.layout); setBusy(true);
+      const r = await api<{ id: string }>("/api/forms", { action: "form_save", form: { id: d.id, version: d.version, brand_id: d.brand_id || null, name: d.name, description: d.description, pass_pct: d.pass_pct, fields, layout: d.layout, access: d.access } });
       toast.push({ tone: "ok", title: L("บันทึกแบบฟอร์มแล้ว", "Form saved", "表单已保存") }); onSaved(r.id);
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
@@ -34,7 +38,7 @@ export function FormBuilder({ draft: d, set, brands, central, onClose, onSaved }
       <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink h-9"><ArrowLeft size={15} />{L("แบบฟอร์มทั้งหมด", "All forms", "全部表单")}</button>
       <h2 className="text-[18px] font-semibold">{L("เริ่มจากแบบไหน", "Start from", "从哪里开始")}</h2>
       <div data-guide="form-starters" className="grid sm:grid-cols-2 gap-2.5 max-w-3xl">
-        {starters(L).map((t) => <button key={t.key} type="button" onClick={() => set({ ...d, name: t.name, description: "", fields: t.fields })} className="text-left rounded-2xl border border-line bg-surface p-4 hover:border-brand/40"><p className="text-[14.5px] font-semibold">{t.name}</p><p className="text-[12.5px] text-muted mt-0.5">{t.about}</p><p className="text-[12px] text-muted mt-2">{L(`${t.fields.filter((f) => f.type !== "section").length} ข้อ แก้ได้ทุกข้อ`, `${t.fields.filter((f) => f.type !== "section").length} questions, all editable`, `${t.fields.filter((f) => f.type !== "section").length} 题，均可修改`)}</p></button>)}
+        {starters(L).map((t) => <button key={t.key} type="button" onClick={() => set({ ...d, name: t.name, description: "", fields: t.fields, layout: t.layout ?? "standard" })} className="text-left rounded-2xl border border-line bg-surface p-4 hover:border-brand/40"><p className="text-[14.5px] font-semibold">{t.name}</p><p className="text-[12.5px] text-muted mt-0.5">{t.about}</p><p className="text-[12px] text-muted mt-2">{L(`${t.fields.filter((f) => f.type !== "section").length} ข้อ แก้ได้ทุกข้อ`, `${t.fields.filter((f) => f.type !== "section").length} questions, all editable`, `${t.fields.filter((f) => f.type !== "section").length} 题，均可修改`)}</p></button>)}
         <button type="button" onClick={() => add("check")} className="text-left rounded-2xl border border-dashed border-line p-4 hover:border-brand/40"><p className="text-[14.5px] font-semibold">{L("เริ่มจากหน้าว่าง", "Blank form", "空白表单")}</p><p className="text-[12.5px] text-muted mt-0.5">{L("ตั้งหัวข้อและคำถามเองทั้งหมด", "Write every heading and question yourself", "自行设置所有标题与问题")}</p></button>
       </div>
     </div>
@@ -54,8 +58,9 @@ export function FormBuilder({ draft: d, set, brands, central, onClose, onSaved }
             <Field label={L("ชื่อแบบฟอร์ม", "Form name", "表单名称")}><Input value={d.name} maxLength={120} onChange={(e) => set({ ...d, name: e.target.value })} /></Field>
             <Field label={L("ใช้กับแบรนด์", "Brand", "适用品牌")}><Select value={d.brand_id} onChange={(e) => set({ ...d, brand_id: e.target.value })}>{central ? <option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option> : null}{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
             <Field label={L("คำอธิบายให้พนักงาน (ไม่บังคับ)", "Instructions for staff (optional)", "给员工的说明（可选）")}><Input value={d.description} maxLength={500} onChange={(e) => set({ ...d, description: e.target.value })} /></Field>
-            <Field label={L(`ผ่านเมื่อได้ ${d.pass_pct}% ขึ้นไป`, `Pass at ${d.pass_pct}% or more`, `达到 ${d.pass_pct}% 即合格`)}><input type="range" min={0} max={100} step={5} value={d.pass_pct} onChange={(e) => set({ ...d, pass_pct: Number(e.target.value) })} className="w-full h-11 accent-[rgb(var(--c-brand))]" /></Field>
+            {d.layout === "daily_sales" ? <div className="text-[12.5px] text-muted self-end pb-2">{L("ส่งแล้วได้ใบ Daily Sales Report โหลดเป็นรูป PDF หรือ Excel", "Submitting creates a Daily Sales Report to download as image, PDF or Excel", "提交后生成每日销售报告，可下载图片、PDF 或 Excel")}</div> : <Field label={L(`ผ่านเมื่อได้ ${d.pass_pct}% ขึ้นไป`, `Pass at ${d.pass_pct}% or more`, `达到 ${d.pass_pct}% 即合格`)}><input type="range" min={0} max={100} step={5} value={d.pass_pct} onChange={(e) => set({ ...d, pass_pct: Number(e.target.value) })} className="w-full h-11 accent-[rgb(var(--c-brand))]" /></Field>}
           </div>
+          <AccessEditor value={d.access} set={(access) => set({ ...d, access })} people={people} />
           <ol data-guide="form-questions" className="space-y-2">
             {d.fields.map((f, i) => {
               const on = open === f.id, checks = d.fields.slice(0, i).filter((x) => x.type === "check");
@@ -78,6 +83,9 @@ export function FormBuilder({ draft: d, set, brands, central, onClose, onSaved }
                       {SCORED.includes(f.type) ? <label className="flex items-center gap-2">{L("น้ำหนักคะแนน", "Weight", "权重")}<input type="number" min={0} max={100} value={f.weight ?? 1} onChange={(e) => up(i, { weight: Number(e.target.value) })} className="input h-9 w-20 tnum" /></label> : null}
                       {f.type === "score" ? <label className="flex items-center gap-2">{L("คะแนนเต็ม", "Out of", "满分")}<select value={f.max ?? 5} onChange={(e) => up(i, { max: Number(e.target.value) })} className="input h-9 w-20">{[3, 4, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></label> : null}
                       {f.type === "number" ? <label className="flex items-center gap-2">{L("หน่วย", "Unit", "单位")}<input value={f.unit ?? ""} maxLength={20} onChange={(e) => up(i, { unit: e.target.value })} className="input h-9 w-28" /></label> : null}
+                      {d.layout === "daily_sales" && (f.type === "number" || f.type === "text" || f.type === "list" || f.type === "choice") ? <label className="flex items-center gap-2">{L("ช่องในใบรายงาน", "Report cell", "报告单元格")}<select value={f.slot ?? ""} onChange={(e) => up(i, { slot: (e.target.value || undefined) as Slot | undefined })} className="input h-9 flex-1 min-w-0"><option value="">{L("ต่อท้ายใบ", "At the end", "放在末尾")}</option>{SLOTS.filter((s) => (!COUNT_SLOTS.includes(s) || f.type === "number") && !d.fields.some((x) => x.id !== f.id && x.slot === s)).map((s) => <option key={s} value={s}>{slotText(s, L)}</option>)}</select></label> : null}
+                      {f.type === "number" ? <label className="flex items-center gap-2">{L("ตั้งต้นจาก", "Start with", "初始值")}<select value={f.prefill ?? ""} onChange={(e) => up(i, { prefill: (e.target.value || undefined) as FormField["prefill"] })} className="input h-9 flex-1 min-w-0"><option value="">{L("ว่าง", "Blank", "空白")}</option><option value="visits">{L("ลูกค้าที่แตะบันทึกวันนั้น", "Visitors logged that day", "当日登记客流")}</option><option value="looking">{L("คนที่มาดูเฉย ๆ", "Just looking", "随便看看")}</option></select></label> : null}
+                      {f.type === "list" ? <Tick on={f.prefill === "lost"} set={(v) => up(i, { prefill: v ? "lost" : undefined })}>{L("ตั้งต้นจากเหตุผลที่แตะบันทึกไว้", "Start with the reasons logged that day", "以当日登记原因为初始值")}</Tick> : null}
                       {f.type === "auto" ? <label className="flex items-center gap-2">{L("ให้ระบบเติม", "Fill in", "自动填写")}<select value={f.metric} onChange={(e) => up(i, { metric: e.target.value as FormField["metric"], label: metricText(e.target.value as (typeof METRICS)[number], L) })} className="input h-9">{METRICS.map((m) => <option key={m} value={m}>{metricText(m, L)}</option>)}</select></label> : null}
                       {f.type === "choice" ? <label className="sm:col-span-2">{L("ตัวเลือก บรรทัดละ 1 ตัวเลือก", "Choices, one per line", "选项，每行一个")}<textarea rows={4} value={(f.options ?? []).join("\n")} onChange={(e) => up(i, { options: e.target.value.split("\n") })} className="input w-full !h-auto py-2 mt-1" /></label> : null}
                       {checks.length ? <label className="sm:col-span-2 flex flex-wrap items-center gap-2">{L("แสดงข้อนี้", "Show this", "显示条件")}<select value={f.show_if_fail ?? ""} onChange={(e) => up(i, { show_if_fail: e.target.value || undefined })} className="input h-9 flex-1 min-w-[180px]"><option value="">{L("เสมอ", "Always", "始终")}</option>{checks.map((c) => <option key={c.id} value={c.id}>{L("เมื่อไม่ผ่าน:", "When this fails:", "当不合格时：")} {c.label || "—"}</option>)}</select></label> : null}

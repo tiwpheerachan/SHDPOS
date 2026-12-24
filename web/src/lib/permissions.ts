@@ -37,6 +37,8 @@ export const PERMISSION_KEYS = [
   "taxinv.request", "taxinv.manage",
   // แบบฟอร์มประเมินสาขา + ลูกค้าเข้าร้าน (0181): หน้าร้านกรอก · หัวหน้าสร้างแม่แบบ/ตั้งตาราง/ตรวจผล
   "form.fill", "form.manage", "form.plan", "form.review", "traffic.log", "traffic.view",
+  // ดูผลแบบฟอร์ม/รายงานขายประจำวันอย่างเดียว · ตั้งเป้ายอดขายรายสาขา (0183)
+  "form.view", "sales.target",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -91,6 +93,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "traffic.log": { effect: "allow" },
     "form.plan": { effect: "allow" },
     "form.review": { effect: "allow" },
+    "form.view": { effect: "allow" },
     "traffic.view": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
@@ -144,6 +147,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "traffic.log": { effect: "allow" },
     "form.plan": { effect: "allow" },
     "form.review": { effect: "allow" },
+    "form.view": { effect: "allow" },
+    "sales.target": { effect: "allow" },
     "traffic.view": { effect: "allow" },
     "form.manage": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
@@ -224,6 +229,8 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "form.manage": { effect: "allow" },
     "form.plan": { effect: "allow" },
     "form.review": { effect: "allow" },
+    "form.view": { effect: "allow" },
+    "sales.target": { effect: "allow" },
     "traffic.view": { effect: "allow" },
     "form.fill": { effect: "allow" },
     "traffic.log": { effect: "allow" },
@@ -304,6 +311,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     PERMISSION_KEYS.filter((k) => !DEFAULT_OFF.includes(k)).map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   auditor: {
+    "form.view": { effect: "allow" },
     "traffic.view": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.history": { effect: "allow" },
