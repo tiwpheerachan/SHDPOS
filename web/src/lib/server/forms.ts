@@ -11,8 +11,10 @@ import { aclAny, aclFor, type Acl } from "@/lib/sso/access";
 import { PosError } from "@/lib/server/pos-context";
 import { bkkToday, dayNum, dayStr, matchesDate, slotTimes, type SchedulePlan } from "@/lib/count-schedule";
 import { cleanAccess, mayFill, mayView, type FormViewer } from "@/lib/form-access";
-import { metricsOf, prefillOf, reportReady, salesMath } from "@/lib/server/daily-sales";
-import { REPORT_METRICS, asks, runPhase, type FormLayout, type Answers, type FormField, type FormFile, type FormRun, type FormRunDetail } from "@/lib/forms";
+import { prefillOf, reportReady, salesMath } from "@/lib/server/daily-sales";
+import { metricsOf } from "@/lib/daily-report";
+import { compute, forBranch, moneyFields, needsMetrics, refsOf } from "@/lib/form-calc";
+import { REPORT_METRICS, asks, given, runPhase, type FormLayout, type FormStyle, type Answers, type FormField, type FormFile, type FormRun, type FormRunDetail } from "@/lib/forms";
 import { onlyAssigned, peopleOf, staffOf } from "@/lib/server/job-people";
 import { dayCells, sumCells, type SalesCell, type TrafficRow } from "@/lib/traffic";
 
@@ -164,16 +166,36 @@ export async function salesCells(sb: SupabaseClient, c: StoreCtx, branches: stri
   }
 }
 
-/** ตัวเลขที่ฟอร์มให้ระบบเติม (ของสาขาในวันที่ของงาน) */
-export async function autoValues(sb: SupabaseClient, c: StoreCtx, fields: FormField[], branch: string, day: string): Promise<Record<string, number | null>> {
-  const want = fields.filter((f) => f.type === "auto"); if (!want.length) return {};
-  const deep = want.some((f) => REPORT_METRICS.includes(f.metric!)) && (await reportReady(sb));
+/** ตัวเลขจากระบบที่ฟอร์มใช้ (ของสาขาในวันที่ของงาน) · ไม่มีสิทธิ์ยอดขาย = null */
+export async function formMetrics(sb: SupabaseClient, c: StoreCtx, fields: FormField[], branch: string, day: string): Promise<Record<string, number | null>> {
+  if (!needsMetrics(fields)) return {};
+  const deep = fields.some((f) => !!f.cell || (f.type === "auto" ? REPORT_METRICS.includes(f.metric!) : f.type === "calc" && refsOf(f.formula ?? "").some((x) => REPORT_METRICS.includes(x.slice(1))))) && (await reportReady(sb));
   const [t, s, m] = await Promise.all([trafficRows(sb, [branch], day, day), salesCells(sb, c, [branch], day, day), deep ? salesMath(sb, c, [branch], day, day) : null]);
   const x = sumCells(dayCells(t.rows, s ?? [], t.closed)), sales = (s ?? []).reduce((a, r) => a + r.amount, 0), bills = (s ?? []).reduce((a, r) => a + r.bills, 0);
-  const v = { sales: s ? Math.round(sales) : null, bills: s ? bills : null, visits: s && x.days ? x.chances + x.service : null, rate: s && x.rate !== null ? Math.round(x.rate * 100) : null, ...metricsOf(m?.get(`${branch}|${day}`)?.math ?? null) } as Record<string, number | null>;
-  return Object.fromEntries(want.map((f) => [f.id, v[f.metric!] ?? null]));
+  return { sales: s ? Math.round(sales) : null, bills: s ? bills : null, visits: s && x.days ? x.chances + x.service : null, rate: s && x.rate !== null ? Math.round(x.rate * 100) : null, ...metricsOf(m?.get(`${branch}|${day}`)?.math ?? null) };
+}
+/** ค่าของข้อที่พนักงานไม่ได้กรอก (ระบบเติม · หัวหน้าตั้ง · คำนวณ) — คิดที่เซิร์ฟเวอร์ตอนส่ง ไม่รับจากหน้าเว็บ */
+export async function givenValues(sb: SupabaseClient, c: StoreCtx, fields: FormField[], answers: Answers, branch: string, day: string) {
+  return compute(fields, answers, { day, metrics: await formMetrics(sb, c, fields, branch, day) }).out;
+}
+/** ฐานลง 0186 แล้ว (หน้าตาฟอร์มแบบตารางช่อง · ที่มาของเทมเพลต) */
+let style = false, styleAt = 0;
+export async function styleReady(sb: SupabaseClient): Promise<boolean> {
+  if (style || Date.now() - styleAt < 30_000) return style;
+  style = !(await sb.from("pos_forms").select("style").limit(1)).error; styleAt = Date.now();
+  return style;
+}
+/** คนที่ตั้งให้รับผลฟอร์มนี้ และเข้าถึงสาขานั้นได้จริง */
+export async function resultTo(sb: SupabaseClient, access: unknown, branch: string, assigners: string[]): Promise<{ id: string; name: string }[]> {
+  const s = cleanAccess(access).send, want = new Set([...s.people, ...(s.assigner ? assigners : [])]); if (!want.size) return [];
+  return (await staffOf(sb, [branch])).filter((p) => want.has(p.id)).map((p) => ({ id: p.id, name: p.name }));
 }
 
+/** คนที่สั่งงานนี้ (คนกดมอบ หรือคนตั้งตาราง) */
+export async function makerOf(sb: SupabaseClient, run: string): Promise<string[]> {
+  const r = (await sb.from("pos_form_runs").select("created_by,plan_id").eq("id", run).maybeSingle()).data as { created_by: string | null; plan_id: string | null } | null; if (r?.created_by || !r?.plan_id) return r?.created_by ? [r.created_by] : [];
+  const p = (await sb.from("pos_form_plans").select("created_by").eq("id", r.plan_id).maybeSingle()).data as { created_by: string | null } | null; return p?.created_by ? [p.created_by] : [];
+}
 export async function formRunDetail(sb: SupabaseClient, c: StoreCtx, id: string): Promise<FormRunDetail> {
   const [run] = await loadFormRuns(sb, c, { branches: null, id });
   if (!run) throw new PosError("ไม่พบงานนี้ อาจถูกลบหรือตารางเปลี่ยน", 404);
@@ -182,22 +204,24 @@ export async function formRunDetail(sb: SupabaseClient, c: StoreCtx, id: string)
   const [F, S, X] = await Promise.all([sb.from("pos_forms").select("*").eq("id", run.form_id).single(),
     sb.from("pos_form_submissions").select("*").eq("run_id", id).order("submitted_at", { ascending: false }).limit(1),
     sb.from("pos_form_files").select("id,field_id,path,file_name,created_by,created_at").eq("run_id", id).is("deleted_at", null).order("created_at", { ascending: true })]);
-  const form = must(F, "อ่านแบบฟอร์ม") as unknown as { fields: FormField[]; version: number; pass_pct: number; description: string; cover?: string | null }, last = (must(S, "อ่านผลประเมิน") as unknown as (SubRow & { fields: FormField[]; answers: Answers; score: number; max_score: number; reviewed_by: string | null; reviewed_at: string | null })[])[0];
+  const form = must(F, "อ่านแบบฟอร์ม") as unknown as { fields: FormField[]; version: number; pass_pct: number; description: string; cover?: string | null; style?: FormStyle; access?: unknown }, last = (must(S, "อ่านผลประเมิน") as unknown as (SubRow & { fields: FormField[]; answers: Answers; score: number; max_score: number; reviewed_by: string | null; reviewed_at: string | null })[])[0];
   const files = must(X, "อ่านรูป") as { id: string; field_id: string; path: string; file_name: string | null; created_by: string; created_at: string }[];
   const names = await namesOf(sb, [...files.map((f) => f.created_by), last?.reviewed_by]);
   const signed = files.length ? (await sb.storage.from(FORM_BUCKET).createSignedUrls(files.map((f) => f.path), 3600)).data ?? [] : [];
-  const live = last && last.status !== "returned" ? last : null, fields = live ? live.fields : form.fields;
+  const live = last && last.status !== "returned" ? last : null, fields = live ? live.fields : forBranch(form.fields, run.branch_id);
   if (last && !run.mine.view && (live || last.filled_by !== c.actor)) throw new PosError(live ? "มีคนส่งงานนี้แล้ว แบบฟอร์มนี้กำหนดคนดูผลไว้ และไม่มีชื่อคุณ" : "งานนี้ถูกส่งกลับให้คนที่กรอกแก้ แบบฟอร์มนี้กำหนดคนดูผลไว้", 403);
-  const answers: Answers = { ...(last?.answers ?? {}) }, auto: Record<string, number | null> = {};
+  const answers: Answers = { ...(last?.answers ?? {}) }, auto: FormRunDetail["auto"] = {}; let metrics: Record<string, number | null> | undefined;
   if (live) {
     const sales = aclAny(await aclFor(c.email, c.authz, "sales.view")) && c.authz.data_scope !== "own";
-    for (const f of fields) if (f.type === "auto") { auto[f.id] = sales || f.metric === "visits" ? ((answers[f.id]?.v as number | undefined) ?? null) : null; delete answers[f.id]; }
-  } else Object.assign(auto, await autoValues(sb, c, fields, run.branch_id, run.run_date).catch(() => ({})));
+    const money = moneyFields(fields);
+    for (const f of fields) if (given(f)) { auto[f.id] = sales || !money.has(f.id) ? answers[f.id]?.v ?? null : null; delete answers[f.id]; }
+  } else { metrics = await formMetrics(sb, c, fields, run.branch_id, run.run_date).catch(() => ({})); Object.assign(auto, compute(fields, answers, { day: run.run_date, metrics }).out); for (const f of fields) if (given(f)) delete answers[f.id]; }
   const failed = live ? fields.filter((f) => (f.type === "check" && answers[f.id]?.v === "fail") || (f.type === "score" && Number(answers[f.id]?.v ?? 99) / (f.max ?? 5) < 0.5)).map((f) => f.id) : [];
   const prefill: Record<string, string | number> = last ? {} : await prefillOf(sb, fields, run.branch_id, run.run_date).catch(() => ({}));
   for (const f of last ? [] : fields) { if (f.prefill === "today") prefill[f.id] = run.run_date; if (f.prefill === "me" && c.actor) prefill[f.id] = c.actor; }
   const people = !live && fields.some((f) => f.type === "person") ? (await staffOf(sb, [run.branch_id])).map((p) => ({ id: p.id, name: p.name })) : undefined;
-  return { run, prefill, people, cover: form.cover ?? null, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
+  const by = (run.people ?? []).map((p) => p.by), made = by.length ? [] : await makerOf(sb, id), to = await resultTo(sb, form.access, run.branch_id, [...by, ...made]).catch(() => []), makers = made.length ? [...(await namesOf(sb, made)).values()] : [...new Set((run.people ?? []).map((p) => p.by_name).filter((x): x is string => !!x))];
+  return { run, prefill, people, metrics, style: form.style ?? "form", to: to.map((p) => p.name), makers, cover: form.cover ?? null, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
     files: files.map((f, i): FormFile => ({ id: f.id, field_id: f.field_id, url: signed[i]?.signedUrl ?? null, name: f.file_name, by: names.get(f.created_by) ?? null, at: f.created_at, mine: f.created_by === c.actor })),
     submission: live ? { id: live.id, status: live.status, score: Number(live.score), max: Number(live.max_score), pct: live.pct, passed: live.passed, failed, filled_by_id: live.filled_by, reviewed_by: live.reviewed_by ? names.get(live.reviewed_by) ?? null : null, reviewed_at: live.reviewed_at, review_note: live.review_note } : null,
     can: { fill: run.mine.fill && !live && run.phase !== "cancelled", review: c.can.review && run.mine.view && !!live && live.status === "submitted" && live.filled_by !== c.actor, plan: c.can.plan, share: c.can.share && run.mine.view && !!live } };

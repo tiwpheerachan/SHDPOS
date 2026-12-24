@@ -4,36 +4,45 @@ import { useRef, useState } from "react";
 import { AlertTriangle, Camera, Check, ImagePlus, Loader2, MessageSquarePlus, Minus, Plus, UserRound, X } from "lucide-react";
 import { Lightbox } from "@/components/ui/lightbox";
 import { useL } from "@/lib/i18n/provider";
-import { CONTENT, PHOTO_MAX, badFormat, missing, photoNeed, visible, wantsPhoto, type Answer, type Answers, type FormField, type FormFile } from "@/lib/forms";
-import { answerText, assetUrl, formatText, metricText } from "./form-text";
+import { CONTENT, PHOTO_MAX, badFormat, given, missing, photoNeed, visible, wantsPhoto, type Answer, type Answers, type FormField, type FormFile } from "@/lib/forms";
+import { answerText, assetUrl, formatText, metricText, type Lx } from "./form-text";
 import { autoText } from "./daily-text";
+import { packRows } from "@/lib/form-result";
 
-export function FormBody({ fields, answers, auto = {}, files = [], onAnswer, onUpload, onRemove, readOnly, failed = [], showMissing, busyField, people, token, from = 0, still, noNote = !!token }: {
-  fields: FormField[]; answers: Answers; auto?: Record<string, number | null>; files?: FormFile[]; onAnswer?: (id: string, a: Answer) => void; onUpload?: (id: string, f: File[]) => void; onRemove?: (f: FormFile) => void;
+/** ค่าของข้อที่พนักงานไม่ต้องกรอก */
+export const givenText = (f: FormField, v: string | number, L: Lx) => (f.type === "auto" ? autoText(f.metric, Number(v)) : f.type === "calc" && !f.pct ? `${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}${f.unit ? ` ${f.unit}` : ""}` : answerText(f, { v }, L));
+
+export function FormBody({ fields, answers, auto = {}, files = [], onAnswer, onUpload, onRemove, readOnly, failed = [], showMissing, busyField, people, token, from = 0, still, noNote = !!token, grid }: {
+  fields: FormField[]; answers: Answers; auto?: Record<string, number | string | null>; files?: FormFile[]; onAnswer?: (id: string, a: Answer) => void; onUpload?: (id: string, f: File[]) => void; onRemove?: (f: FormFile) => void;
   readOnly?: boolean; failed?: string[]; showMissing?: boolean; busyField?: string | null;
-  /** ตัวเลือกของข้อชนิดพนักงาน */ people?: { id: string; name: string }[]; /** รหัสลิงก์สาธารณะ (โหลดรูปประกอบโดยไม่ล็อกอิน) */ token?: string; /** เลขข้อเริ่มต่อจาก */ from?: number; /** การ์ดในหน้าสร้างฟอร์ม: แสดงเฉย ๆ ไม่มีปุ่มเสริม */ still?: boolean; /** ไม่มีช่องหมายเหตุ (ฟอร์มสาธารณะ) */ noNote?: boolean;
+  /** ตัวเลือกของข้อชนิดพนักงาน */ people?: { id: string; name: string }[]; /** รหัสลิงก์สาธารณะ (โหลดรูปประกอบโดยไม่ล็อกอิน) */ token?: string; /** เลขข้อเริ่มต่อจาก */ from?: number; /** การ์ดในหน้าสร้างฟอร์ม: แสดงเฉย ๆ ไม่มีปุ่มเสริม */ still?: boolean; /** ไม่มีช่องหมายเหตุ (ฟอร์มสาธารณะ) */ noNote?: boolean; /** แบบตารางช่อง (0186): แถวละ 6 ส่วน จอแคบเรียงลงมา */ grid?: boolean;
 }) {
   const L = useL(), [box, setBox] = useState<{ list: FormFile[]; i: number } | null>(null);
   let n = from;
+  const none = <span className="text-[12.5px] font-normal text-muted">{L("ยังไม่มีข้อมูล", "No data yet", "暂无数据")}</span>, seen = grid ? fields.filter((f) => visible(f, answers)) : [], span = new Map(packRows(seen.map((f) => f.w ?? 6)).map((x, i) => [seen[i].id, x.w]));
+  const cell = (f: FormField, body: React.ReactNode, tone = "bg-surface p-4") => <div key={f.id} className={`min-w-0 sm:[grid-column:span_var(--w)] ${tone}`} style={{ "--w": span.get(f.id) ?? 6 } as React.CSSProperties}>{body}</div>;
   return (
-    <div className={still ? "" : "space-y-9"}>
+    <div className={still ? "" : grid ? "grid grid-cols-1 sm:grid-cols-6 gap-px bg-line border border-line rounded-2xl overflow-hidden" : "space-y-9"}>
       {fields.map((f, i) => {
         if (!visible(f, answers)) return null;
-        if (CONTENT.includes(f.type)) return (
+        if (grid && f.type === "section") return cell(f, <h3 id={`s-${f.id}`} className="scroll-mt-6 text-[14.5px] font-semibold">{f.label}{f.help ? <span className="ml-2 font-normal text-[12.5px] text-muted">{f.help}</span> : null}</h3>, "bg-surface2 px-4 py-2.5");
+        if (grid && given(f)) return cell(f, <><p className="text-[12.5px] text-muted">{f.label || (f.metric ? metricText(f.metric, L) : "")}</p><p className="tnum text-[17px] font-semibold mt-0.5 break-words">{auto[f.id] == null || auto[f.id] === "" ? none : givenText(f, auto[f.id]!, L)}</p></>, "bg-surface2/45 px-4 py-3");
+        const wrap = (x: React.ReactElement) => (grid ? cell(f, x) : x);
+        if (CONTENT.includes(f.type)) return wrap(
           <div key={f.id} id={still ? undefined : `s-${f.id}`} className={f.type === "section" && !still ? "scroll-mt-6 pt-8 border-t border-line first:pt-0 first:border-0" : ""}>
             {f.type === "section" ? <h3 className="text-[20px] font-semibold tracking-[-.01em] leading-tight">{f.label}</h3> : f.type === "note" && f.label ? <p className="text-[15px] font-medium">{f.label}</p> : null}
             {f.help ? <p className={`whitespace-pre-wrap break-words mt-1 ${f.type === "note" ? "text-[14px] leading-relaxed" : "text-[13.5px] text-muted"}`}>{f.help}</p> : null}
             {f.image ? <Pic name={f.image} alt={f.label} token={token} /> : null}
             {f.type === "image" && f.label ? <p className="text-[12.5px] text-muted mt-1.5">{f.label}</p> : null}
           </div>);
-        if (f.type === "auto") {
-          if (fields[i - 1]?.type === "auto") return null; // ข้อที่ระบบเติมติดกัน รวมเป็นกล่องเดียว
-          const run: FormField[] = []; for (let k = i; fields[k]?.type === "auto"; k++) run.push(fields[k]);
-          return <dl key={f.id} className={`grid ${run.length > 1 ? "grid-cols-2" : ""} gap-x-6 gap-y-4 rounded-2xl bg-surface2/50 px-5 py-4`}>{run.map((x) => <div key={x.id} className="min-w-0"><dt className="text-[12.5px] text-muted">{x.label || metricText(x.metric!, L)}</dt><dd className="tnum text-[18px] font-semibold">{auto[x.id] == null ? <span className="text-[12.5px] font-normal text-muted">{L("ยังไม่มีข้อมูล", "No data yet", "暂无数据")}</span> : autoText(x.metric, auto[x.id]!)}</dd></div>)}</dl>;
+        if (given(f)) {
+          if (fields[i - 1] && given(fields[i - 1])) return null; // ข้อที่ระบบเติมติดกัน รวมเป็นกล่องเดียว
+          const run: FormField[] = []; for (let k = i; fields[k] && given(fields[k]); k++) if (visible(fields[k], answers)) run.push(fields[k]);
+          return <dl key={f.id} className={`grid ${run.length > 1 ? "grid-cols-2" : ""} gap-x-6 gap-y-4 rounded-2xl bg-surface2/50 px-5 py-4`}>{run.map((x) => <div key={x.id} className="min-w-0"><dt className="text-[12.5px] text-muted">{x.label || (x.metric ? metricText(x.metric, L) : "")}</dt><dd className={`tnum font-semibold break-words ${x.words ? "text-[15px]" : "text-[18px]"}`}>{auto[x.id] == null || auto[x.id] === "" ? none : givenText(x, auto[x.id]!, L)}</dd></div>)}</dl>;
         }
         n++;
-        return <Question key={f.id} n={n} still={still} noNote={noNote} people={people} token={token} f={f} a={answers[f.id] ?? {}} files={files.filter((x) => (answers[f.id]?.files ?? []).includes(x.id))} set={(p) => onAnswer?.(f.id, { ...(answers[f.id] ?? {}), ...p })} onUpload={onUpload ? (l) => onUpload(f.id, l) : undefined} onRemove={onRemove} onOpen={(list, i) => setBox({ list, i })}
-          readOnly={!!readOnly} bad={failed.includes(f.id)} lack={showMissing ? missing(f, answers) : null} busy={busyField === f.id} />;
+        return wrap(<Question key={f.id} n={n} slim={grid} still={still} noNote={noNote} people={people} token={token} f={f} a={answers[f.id] ?? {}} files={files.filter((x) => (answers[f.id]?.files ?? []).includes(x.id))} set={(p) => onAnswer?.(f.id, { ...(answers[f.id] ?? {}), ...p })} onUpload={onUpload ? (l) => onUpload(f.id, l) : undefined} onRemove={onRemove} onOpen={(list, i) => setBox({ list, i })}
+          readOnly={!!readOnly} bad={failed.includes(f.id)} lack={showMissing ? missing(f, answers) : null} busy={busyField === f.id} />);
       })}
       {box ? <Lightbox items={box.list.map((x) => ({ url: x.url, name: x.name ?? L("รูปหลักฐาน", "Evidence photo", "凭证照片"), type: "image/jpeg" }))} index={box.i} onClose={() => setBox(null)} /> : null}
     </div>
@@ -45,15 +54,15 @@ function Pic({ name, alt, token }: { name: string; alt: string; token?: string }
   return <img src={assetUrl(name, token)} alt={alt} loading="lazy" className="mt-3 max-h-[420px] max-w-full rounded-2xl" />;
 }
 
-function Question({ still, noNote, people, token, n, f, a, files, set, onUpload, onRemove, onOpen, readOnly, bad, lack, busy }: { still?: boolean; noNote?: boolean; people?: { id: string; name: string }[]; token?: string; n: number; f: FormField; a: Answer; files: FormFile[]; set: (p: Partial<Answer>) => void; onUpload?: (f: File[]) => void; onRemove?: (f: FormFile) => void; onOpen: (l: FormFile[], i: number) => void; readOnly: boolean; bad: boolean; lack: "answer" | "photo" | null; busy: boolean }) {
+function Question({ slim, still, noNote, people, token, n, f, a, files, set, onUpload, onRemove, onOpen, readOnly, bad, lack, busy }: { /** อยู่ในช่องตาราง */ slim?: boolean; still?: boolean; noNote?: boolean; people?: { id: string; name: string }[]; token?: string; n: number; f: FormField; a: Answer; files: FormFile[]; set: (p: Partial<Answer>) => void; onUpload?: (f: File[]) => void; onRemove?: (f: FormFile) => void; onOpen: (l: FormFile[], i: number) => void; readOnly: boolean; bad: boolean; lack: "answer" | "photo" | null; busy: boolean }) {
   const L = useL(), [more, setMore] = useState(false);
   const failNow = a.v === "fail", need = photoNeed(f, a), plain = ["check", "score", "choice", "number"].includes(f.type), note = plain && (failNow || more || !!a.note), ask = !readOnly && wantsPhoto(f), min = f.photo_min ?? 1;
   const opt = (on: boolean, tone = "bg-brand text-brandInk") => `h-12 rounded-xl text-[14px] font-medium transition-colors disabled:cursor-default outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${on ? tone : "bg-surface2/70 text-ink enabled:hover:bg-surface2"} ${readOnly && !on ? "opacity-40" : ""}`;
   const val = <span className="text-[15px] whitespace-pre-wrap break-words">{a.v === undefined || a.v === null || a.v === "" ? <span className="text-muted">{L("ไม่ได้ตอบ", "No answer", "未回答")}</span> : f.type === "text" && f.format === "link" && /^https?:/i.test(String(a.v)) ? <a href={String(a.v)} target="_blank" rel="noopener noreferrer nofollow" className="text-brand underline break-all">{a.v}</a> : answerText(f, a, L)}</span>;
   return (
-    <div id={still ? undefined : `q-${f.id}`} className={`scroll-mt-6 space-y-3 ${bad ? "rounded-2xl bg-danger/[.06] p-4 -mx-4" : ""}`}>
+    <div id={still ? undefined : `q-${f.id}`} className={`scroll-mt-6 ${slim ? "space-y-2" : "space-y-3"} ${bad ? `rounded-2xl bg-danger/[.06] p-4 ${slim ? "" : "-mx-4"}` : ""}`}>
       <div>
-        <p className="text-[15.5px] font-medium leading-snug">{still || readOnly ? <span className="tnum font-normal text-muted">{n}. </span> : null}{f.label}{f.required && !readOnly ? <span className="text-danger" aria-label={L("ต้องตอบ", "Required", "必答")}> *</span> : null}</p>
+        <p className={`${slim ? "text-[13.5px]" : "text-[15.5px]"} font-medium leading-snug`}>{still || readOnly ? <span className="tnum font-normal text-muted">{n}. </span> : null}{f.label}{f.required && !readOnly ? <span className="text-danger" aria-label={L("ต้องตอบ", "Required", "必答")}> *</span> : null}</p>
         {f.help ? <p className="text-[13.5px] text-muted mt-1 whitespace-pre-wrap">{f.help}</p> : null}
         {f.critical ? <p className="text-[12.5px] text-warn mt-1">{L("ข้อสำคัญ ไม่ผ่านข้อนี้ = ไม่ผ่านทั้งฟอร์ม", "Critical: failing this fails the whole form", "关键项：不合格则整表不合格")}</p> : null}
         {ask && f.type !== "photo" ? <p className="mt-1 inline-flex items-center gap-1.5 text-[12.5px] text-muted"><Camera size={13} aria-hidden />{min > 1 ? L(`ข้อนี้ต้องถ่ายรูป อย่างน้อย ${min} รูป`, `Needs at least ${min} photos`, `此题至少需 ${min} 张照片`) : L("ข้อนี้ต้องถ่ายรูป", "Needs a photo", "此题需拍照")}</p> : null}
@@ -68,9 +77,9 @@ function Question({ still, noNote, people, token, n, f, a, files, set, onUpload,
         <div className="flex gap-2 max-w-[520px]" role="radiogroup" aria-label={f.label}>{Array.from({ length: f.max ?? 5 }, (_, i) => i + 1).map((v) => <button key={v} type="button" role="radio" aria-checked={a.v === v} disabled={readOnly} onClick={() => set({ v })} className={`${opt(a.v === v)} flex-1 min-w-0 tnum`}>{v}</button>)}</div>
       ) : readOnly && ["choice", "multi", "date", "time", "person"].includes(f.type) ? val
         : f.type === "choice" || f.type === "multi" ? <Options f={f} value={String(a.v ?? "")} set={(v) => set({ v })} />
-        : f.type === "date" || f.type === "time" ? <input type={f.type} aria-label={f.label} value={String(a.v ?? "")} onChange={(e) => set({ v: e.target.value })} className="input h-12 w-auto min-w-[190px] text-[15px] tnum" />
+        : f.type === "date" || f.type === "time" ? <input type={f.type} aria-label={f.label} value={String(a.v ?? "")} onChange={(e) => set({ v: e.target.value })} className={`input h-12 ${slim ? "w-full" : "w-auto min-w-[190px]"} text-[15px] tnum`} />
         : f.type === "person" ? <PersonBox label={f.label} people={people} value={String(a.v ?? "")} set={(v) => set({ v })} />
-        : f.type === "number" ? (readOnly ? val : <label className="flex items-center gap-2.5"><input aria-label={f.label} inputMode="decimal" value={a.v ?? ""} onChange={(e) => { const s = e.target.value.replace(/[^\d.-]/g, ""); set({ v: s }); }} className="input h-12 w-44 text-[16px] tnum" />{f.unit ? <span className="text-[14px] text-muted">{f.unit}</span> : null}</label>)
+        : f.type === "number" ? (readOnly ? val : <label className="flex items-center gap-2.5"><input aria-label={f.label} inputMode="decimal" value={a.v ?? ""} onChange={(e) => { const s = e.target.value.replace(/[^\d.-]/g, ""); set({ v: s }); }} className={`input h-12 ${slim ? "w-full min-w-0" : "w-44"} text-[16px] tnum`} />{f.unit || f.pct ? <span className="text-[14px] text-muted">{f.unit ?? "%"}</span> : null}</label>)
           : f.type === "list" ? (readOnly ? (a.v ? <ol className="list-decimal pl-5 text-[15px] space-y-0.5">{String(a.v).split("\n").map((x, i) => <li key={i}>{x}</li>)}</ol> : val) : <Lines label={f.label} value={String(a.v ?? "")} set={(v) => set({ v })} />)
           : f.type === "text" ? (readOnly ? val : f.format ? <><input aria-label={f.label} type={f.format === "phone" ? "tel" : f.format === "email" ? "email" : f.format === "link" ? "url" : "text"} maxLength={300} value={String(a.v ?? "")} onChange={(e) => set({ v: e.target.value })} className="input h-12 w-full text-[15px]" />{a.v && badFormat(f.format, String(a.v).trim()) ? <p className="text-[12.5px] text-warn">{L("ยังไม่ใช่รูปแบบ", "This doesn't look like a valid", "格式不正确：")} {formatText(f.format, L)}</p> : null}</> : <textarea aria-label={f.label} rows={3} maxLength={2000} value={String(a.v ?? "")} onChange={(e) => set({ v: e.target.value })} className="input w-full !h-auto min-h-[92px] py-3 text-[15px] resize-y" />) : null}
       {note ? (readOnly ? (a.note ? <p className="text-[14px] whitespace-pre-wrap break-words"><span className="text-muted">{L("หมายเหตุ", "Note", "备注")}: </span>{a.note}</p> : null) : <input aria-label={L("หมายเหตุ", "Note", "备注")} value={a.note ?? ""} maxLength={500} onChange={(e) => set({ note: e.target.value })} placeholder={failNow ? L("เกิดอะไรขึ้น แก้อย่างไร", "What happened? What was done?", "出了什么问题？如何处理？") : L("หมายเหตุ", "Note", "备注")} className="input h-12 w-full text-[14.5px]" />) : null}

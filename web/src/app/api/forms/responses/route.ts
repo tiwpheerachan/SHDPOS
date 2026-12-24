@@ -9,6 +9,7 @@ import { withCompression } from "@/lib/server/with-compression";
 import { editsTpl, formAccess, loadFormRuns, must, namePeople, namesOf, scopeIds, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
 import { staffOf } from "@/lib/server/job-people";
 import { aclAny, aclFor } from "@/lib/sso/access";
+import { compute, forBranch, moneyFields } from "@/lib/form-calc";
 import { cleanAnswers, missing, scoreOf, type Answers, type FormField, type FormResponse } from "@/lib/forms";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 export const runtime = "nodejs";
@@ -29,16 +30,16 @@ async function getHandler(req: NextRequest) {
     if (!formAccess(c, f).view || !(c.can.results || mine(c, f) || editsTpl(c, f))) throw new PosError("ไม่มีสิทธิ์ดูคำตอบของแบบฟอร์มนี้", 403);
     const today = bkkToday(), from = dayStr(dayNum(today) - days + 1), rows: FormResponse[] = [];
     const [runs, R, sales] = await Promise.all([loadFormRuns(sb, c, { branches: scopeIds(c), from, to: today }), (await shareReady(sb)) ? sb.from("pos_form_responses").select("id,source,submitted_at,filled_by,pct,passed,answers").eq("form_id", f.id).is("deleted_at", null).gte("submitted_at", `${from}T00:00:00+07:00`).order("submitted_at", { ascending: false }).limit(1000) : Promise.resolve({ data: [], error: null }), aclFor(c.email, c.authz, "sales.view")]);
-    const done = new Map(runs.filter((r) => r.form_id === f.id && r.mine.view && (r.phase === "submitted" || r.phase === "reviewed")).map((r) => [r.id, r])), ids = [...done.keys()], money = aclAny(sales) && c.authz.data_scope !== "own", autos = f.fields.filter((x) => x.type === "auto" && x.metric !== "visits").map((x) => x.id);
+    const done = new Map(runs.filter((r) => r.form_id === f.id && r.mine.view && (r.phase === "submitted" || r.phase === "reviewed")).map((r) => [r.id, r])), ids = [...done.keys()], money = aclAny(sales) && c.authz.data_scope !== "own", autos = moneyFields(f.fields);
     for (let i = 0; i < ids.length; i += 200) for (const s of must(await sb.from("pos_form_submissions").select("id,run_id,submitted_at,pct,passed,answers,fields").neq("status", "returned").in("run_id", ids.slice(i, i + 200)), "อ่านคำตอบ") as unknown as { id: string; run_id: string; submitted_at: string; pct: number | null; passed: boolean | null; answers: Answers; fields: FormField[] }[]) {
-      const r = done.get(s.run_id)!, a = { ...s.answers }; if (!money) for (const k of [...autos, ...s.fields.filter((x) => x.type === "auto" && x.metric !== "visits").map((x) => x.id)]) delete a[k]; // ไม่มีสิทธิ์ยอดขาย → ไม่เห็นตัวเลขที่ระบบเติม
+      const r = done.get(s.run_id)!, a = { ...s.answers }; if (!money) for (const k of [...autos, ...moneyFields(s.fields)]) delete a[k]; // ไม่มีสิทธิ์ยอดขาย → ไม่เห็นตัวเลขที่ระบบเติม
       rows.push({ id: s.id, source: "branch", run_id: s.run_id, at: s.submitted_at, by: r.by, branch: r.branch_name, pct: s.pct, passed: s.passed, answers: a });
     }
     const extra = must(R, "อ่านคำตอบ") as unknown as { id: string; source: "public" | "self"; submitted_at: string; filled_by: string | null; pct: number | null; passed: boolean | null; answers: Answers }[], names = await namesOf(sb, extra.map((x) => x.filled_by));
     for (const x of extra) rows.push({ id: x.id, source: x.source, run_id: null, at: x.submitted_at, by: x.filled_by ? names.get(x.filled_by) ?? null : null, branch: null, pct: x.pct, passed: x.passed, answers: x.answers });
     rows.sort((a, b) => b.at.localeCompare(a.at));
     const people = f.fields.some((x) => x.type === "person") ? (await staffOf(sb, scopeIds(c))).map((p) => ({ id: p.id, name: p.name })) : [];
-    return reply({ fields: f.fields, rows, people, can: { hide: editsTpl(c, f), fill: mine(c, f) && f.active } });
+    return reply({ fields: forBranch(f.fields, null), rows, people, can: { hide: editsTpl(c, f), fill: mine(c, f) && f.active } });
   } catch (e) { return fail(e); }
 }
 export const GET = withCompression(getHandler);
@@ -52,10 +53,10 @@ export async function POST(req: NextRequest) {
       if (!UUID.test(cid)) throw new PosError("รหัสการส่งไม่ถูกต้อง"); if (!f.active) throw new PosError("แบบฟอร์มนี้ปิดใช้อยู่");
       if (Number(b.form_version) !== f.version) throw new PosError("แบบฟอร์มเพิ่งถูกแก้ไข โหลดใหม่แล้วส่งอีกครั้ง", 409);
       // ไม่ได้ผูกกับงานของสาขา จึงไม่มียอดขายให้เติมและไม่มีที่เก็บรูป: ข้ามข้อชนิดนั้น
-      const qs = f.fields.map((x) => (x.type === "photo" ? { ...x, required: false } : x.photo_on_fail || x.photo_must ? { ...x, photo_on_fail: undefined, photo_must: undefined } : x)), a = cleanAnswers(qs, b.answers); for (const x of Object.values(a)) delete x.files;
+      const fields = forBranch(f.fields, null), qs = fields.map((x) => (x.type === "photo" ? { ...x, required: false } : x.photo_on_fail || x.photo_must ? { ...x, photo_on_fail: undefined, photo_must: undefined } : x)), a = cleanAnswers(qs, b.answers); for (const x of Object.values(a)) delete x.files;
       const lack = qs.find((q) => missing(q, a)); if (lack) throw new PosError(`ยังไม่ได้ตอบข้อ “${lack.label}”`);
-      await namePeople(sb, qs, a); const s = scoreOf(qs, a, f.pass_pct);
-      const r = await sb.from("pos_form_responses").insert({ client_id: cid, form_id: f.id, source: "self", form_version: f.version, fields: f.fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();
+      await namePeople(sb, qs, a); const s = scoreOf(qs, a, f.pass_pct); for (const x of fields) if (x.type === "fixed" || x.type === "calc") a[x.id] = { v: compute(fields, a, { day: bkkToday(), metrics: {} }).out[x.id] };
+      const r = await sb.from("pos_form_responses").insert({ client_id: cid, form_id: f.id, source: "self", form_version: f.version, fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();
       if (r.error && !/duplicate|unique/i.test(r.error.message)) throw new PosError("ส่งไม่สำเร็จ ลองอีกครั้ง", 503);
       return reply({ ok: true });
     }

@@ -19,6 +19,20 @@ export const JOBS: GuideTopic[] = [
     ],
   },
   {
+    id: "form-cells",
+    group: "team",
+    title: ["ตั้งค่าแต่ละช่องและส่งผลให้คนที่ต้องรู้", "Set up each cell and who gets the result", "设置每个单元格与结果接收人"],
+    summary: ["เลือกว่าช่องไหนหัวหน้าตั้ง ช่องไหนคำนวณ ช่องไหนพนักงานกรอก แล้วกำหนดคนรับผล", "Choose which cells you set, which are calculated and which staff fill in, then pick who gets the result", "选择由主管设置、自动计算或员工填写的单元格，并指定结果接收人"],
+    pages: ["/admin/work"], start: "/admin/work?view=jobs", minutes: 4, perm: "form.manage",
+    steps: [
+      { target: "cell-sheet", open: ["jobs-more", "jobs-new-form", "form-starters@0"], title: ["กดช่องบนใบ", "Press a cell on the sheet", "点击单据上的单元格"], body: ["เลือก Daily Sales Report แล้วจะเห็นใบจริง สีของช่องบอกว่าค่ามาจากไหน กดช่องที่ต้องการเปลี่ยน\nถ้าต้องการแถวเพิ่ม กด \"เพิ่มแถวท้ายใบ\"", "Pick Daily Sales Report to see the real sheet. Colours show where each value comes from. Press the cell you want to change.\nFor more rows, press Add a row at the end.", "选择 Daily Sales Report 后显示实际单据，颜色表示数值来源，点击要更改的单元格。\n如需更多行，点击「在末尾添加一行」。"] },
+      { target: "cell-source", open: ["jobs-more", "jobs-new-form", "form-starters@0"], placement: "left", title: ["เลือกว่าค่ามาจากไหน", "Choose where the value comes from", "选择数值来源"], body: ["หัวหน้าตั้งไว้ = คุณใส่ค่าเอง ต่างกันแต่ละสาขาได้ · คำนวณ = คิดตามสูตรที่คุณเขียน · พนักงานกรอก = สาขาพิมพ์เอง\nMONTHLY TARGET ใส่เป้าของแต่ละสาขาได้จากตรงนี้เลย", "Set by manager: you enter it, per branch if needed. Calculated: worked out from your formula. Staff fill in: the branch types it.\nFor MONTHLY TARGET you can enter each branch's target right here.", "主管设置＝由您填写，可按门店不同；自动计算＝按您的公式；员工填写＝门店自行输入。\nMONTHLY TARGET 可直接在此填写各门店目标。"], tip: ["เปลี่ยนช่องหนึ่ง ช่องที่คิดต่อจากมันเปลี่ยนตาม เช่น เป้าเปลี่ยน % ก็เปลี่ยน", "Changing one cell updates those that depend on it: a new target changes the percentages.", "更改某格后，依赖它的单元格会随之变化，如目标改变则百分比也变。"] },
+      { target: "form-style", open: ["jobs-more", "jobs-new-form", "form-starters@1"], title: ["เลือกหน้าตาตอนกรอก", "Choose how it's filled in", "选择填写方式"], body: ["เรียงเป็นข้อแบบ Google Form หรือเป็นช่องแบบใบกระดาษ ฟอร์มทั่วไปที่เป็นช่อง ตั้งความกว้างของแต่ละช่องได้ในการ์ดคำถาม\nใบที่พิมพ์ออกมาใช้หน้าตาเดียวกัน", "One question at a time like Google Forms, or boxes like a paper form. With boxes, set each cell's width on its question card.\nThe finished sheet uses the same look.", "可像 Google 表单逐题排列，或像纸质表的单元格。使用单元格时可在题目卡片中设置宽度。\n成品单据采用相同外观。"] },
+      { target: "form-send", open: ["jobs-more", "jobs-new-form", "form-starters@0", "form-tab-settings"], title: ["ส่งผลให้ใคร", "Who gets the result", "结果发送给谁"], body: ["เลือกชื่อคน หรือให้ส่งกลับไปที่คนมอบงาน ทันทีที่สาขาส่ง คนเหล่านี้ได้แจ้งเตือนและเปิดดูผลได้\nคนรับต้องดูแลสาขานั้นอยู่แล้ว", "Pick names, or send it to whoever assigned the task. They're notified as soon as the branch submits and can open the result.\nThey must already have access to that branch.", "选择姓名，或发送给分派任务的人。门店提交后他们立即收到通知并可查看结果。\n接收人须已有该门店权限。"] },
+      { target: "jobs-forms", open: ["jobs-tab-forms"], title: ["ใช้เป็นเทมเพลต และดูว่าใครใช้อยู่", "Use as a template and see who uses it", "用作模板并查看使用人"], body: ["กด \"ใช้เป็นเทมเพลต\" เพื่อทำฟอร์มของตัวเองจากฟอร์มที่มี ของเดิมไม่เปลี่ยน แต่ค่ารายสาขาและคนรับผลต้องตั้งใหม่\nเปิดฟอร์มแล้วดูแท็บ \"คนที่เกี่ยวข้อง\" จะเห็นว่าใครสั่ง ใครถูกสั่ง ผลส่งให้ใคร และใครดูได้", "Press Use as template to make your own form from an existing one. The original stays the same, but branch values and recipients must be set again.\nInside a form, the People tab shows who assigned it, who fills it in, who gets results and who can see them.", "点击「用作模板」可基于现有表单创建自己的表单，原表单不变，但门店数值与接收人需重新设置。\n打开表单的「相关人员」标签，可查看谁分派、谁填写、结果发给谁、谁可查看。"] },
+    ],
+  },
+  {
     id: "form-public-link",
     group: "team",
     title: ["ส่งแบบฟอร์มให้ลูกค้าและดูคำตอบ", "Send a form to customers and read the answers", "向顾客发送表单并查看回复"],

@@ -14,10 +14,12 @@ import { withCompression } from "@/lib/server/with-compression";
 import { branchBrandMap } from "@/lib/server/branch-brands";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import { cleanAccess, isOpen } from "@/lib/form-access";
+import { forBranch } from "@/lib/form-calc";
+import { peopleOf } from "@/lib/server/job-people";
 import { reportReady } from "@/lib/server/daily-sales";
 import { randomBytes } from "node:crypto";
-import { ASSET, LAYOUTS, SCORED, VISIBILITY, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, type Answers, type FormField, type FormLayout, type Visibility } from "@/lib/forms";
-import { autoValues, editsForm, editsTpl, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, namePeople, namesOf, scopeIds, seesBranch, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
+import { ASSET, LAYOUTS, SCORED, STYLES, VISIBILITY, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, type Answers, type FormField, type FormLayout, type FormStyle, type Visibility } from "@/lib/forms";
+import { givenValues, makerOf, resultTo, styleReady, editsForm, editsTpl, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, namePeople, namesOf, scopeIds, seesBranch, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,7 +28,7 @@ const fail = (e: unknown) => reply({ error: e instanceof Error ? e.message : "�
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const uuid = (v: unknown, what: string) => { if (typeof v !== "string" || !UUID.test(v)) throw new PosError(`${what}ไม่ถูกต้อง`); return v; };
 const text = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
-type FormRow = { id: string; brand_id: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; updated_at: string; layout?: FormLayout; access?: unknown; visibility?: Visibility; created_by?: string | null; public_token?: string | null; public_opts?: unknown; cover?: string | null };
+type FormRow = { id: string; brand_id: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; updated_at: string; layout?: FormLayout; access?: unknown; visibility?: Visibility; created_by?: string | null; public_token?: string | null; public_opts?: unknown; cover?: string | null; style?: FormStyle; copied_from?: string | null };
 
 async function audit(sb: SupabaseClient, c: StoreCtx, event: string, table: string, id: string, branch: string | null, after: Record<string, unknown>, before?: unknown) {
   await sb.from("audit_logs").insert({ action: "store_form", actor_id: c.actor, actor_name: c.name, branch_id: branch, ref_table: table, ref_id: id, before_data: before ?? null, after_data: { event, ...after } });
@@ -69,13 +71,21 @@ async function getHandler(req: NextRequest) {
     const fn = new Map(forms.map((f) => [f.id, f.name])), [ready5, owners] = await Promise.all([shareReady(sb), namesOf(sb, forms.map((f) => f.created_by))]);
     const got = new Map((ready5 && forms.length ? (must(await sb.rpc("pos_form_response_counts", { p_forms: forms.map((f) => f.id) }), "นับคำตอบ") as unknown as { form_id: string; n: number }[]) : []).map((x) => [x.form_id, x.n]));
     return reply({ ready: true, report: ready2, share: ready5, today, from, to, can: { ...c.can, central: c.brands === null }, runs,
-      forms: forms.map((f) => ({ id: f.id, brand_id: f.brand_id, brand_name: f.brand_id ? bn.get(f.brand_id) ?? null : null, name: f.name, description: f.description, fields: f.fields, pass_pct: f.pass_pct, active: f.active, version: f.version, updated_at: f.updated_at, editable: editsTpl(c, f), visibility: f.visibility ?? "team", cover: f.cover ?? null, public_opts: cleanPublicOpts(f.public_opts), public_token: editsTpl(c, f) ? f.public_token ?? null : null, owner: owners.get(f.created_by ?? "") ?? null, mine: !!c.actor && f.created_by === c.actor, responses: got.get(f.id) ?? 0, layout: f.layout ?? "standard", access: cleanAccess(f.access), used: plans.filter((p) => p.active && p.form_id === f.id).length })),
+      forms: forms.map((f) => ({ id: f.id, brand_id: f.brand_id, brand_name: f.brand_id ? bn.get(f.brand_id) ?? null : null, name: f.name, description: f.description, fields: editsTpl(c, f) ? f.fields : forBranch(f.fields, null), style: f.style ?? "form", from: f.copied_from ? fn.get(f.copied_from) ?? null : null, pass_pct: f.pass_pct, active: f.active, version: f.version, updated_at: f.updated_at, editable: editsTpl(c, f), visibility: f.visibility ?? "team", cover: f.cover ?? null, public_opts: cleanPublicOpts(f.public_opts), public_token: editsTpl(c, f) ? f.public_token ?? null : null, owner: owners.get(f.created_by ?? "") ?? null, mine: !!c.actor && f.created_by === c.actor, responses: got.get(f.id) ?? 0, layout: f.layout ?? "standard", access: cleanAccess(f.access), used: plans.filter((p) => p.active && p.form_id === f.id).length })),
       plans: plans.map((p) => ({ ...p, form_name: fn.get(p.form_id) ?? "—", editable: c.can.plan && p.branch_ids.every((b) => seesBranch(c, b)), branch_ids: p.branch_ids.filter((b) => seesBranch(c, b)) })),
       meta: { branches: (must(B, "อ่านสาขา") as { id: string; code: string; name: string; name_th: string | null; is_active: boolean; brand_id: string | null }[]).map((b) => ({ id: b.id, code: b.code, name: b.name_th || b.name, active: b.is_active, brand_id: b.brand_id, brands: bb.map[b.id] ?? [] })), brands: brands.map((b) => ({ id: b.id, name: b.name_th || b.name, logo: b.logo_url })), categories: [],
         people: (must(E, "อ่านรายชื่อ") as { id: string; first_name: string | null; last_name: string | null; nickname: string | null; role: string }[]).map((e) => ({ id: e.id, name: [e.first_name, e.last_name].filter(Boolean).join(" ") || e.nickname || "—", role: e.role })) } });
   } catch (e) { return fail(e); }
 }
 export const GET = withCompression(getHandler);
+
+/** แจ้งเตือนคนรับผล (ที่ตั้งไว้ในฟอร์ม และเข้าถึงสาขานี้ได้) — ส่งไม่ได้ก็ไม่กระทบผลที่ส่งแล้ว */
+async function tell(sb: SupabaseClient, c: StoreCtx, f: FormRow, run: { id: string; branch_id: string; run_date: string }, sub: string): Promise<number> {
+  const send = cleanAccess(f.access).send; if (!send.people.length && !send.assigner) return 0;
+  const by = send.assigner ? ((await peopleOf(sb, "form", [run.id])).get(run.id) ?? []).map((p) => p.by) : [], to = (await resultTo(sb, f.access, run.branch_id, by.length || !send.assigner ? by : await makerOf(sb, run.id))).filter((p) => p.id !== c.actor); if (!to.length) return 0;
+  const b = (await sb.from("branches").select("name,name_th").eq("id", run.branch_id).maybeSingle()).data as { name: string; name_th: string | null } | null, title = `ผลฟอร์ม: ${f.name} · ${b?.name_th || b?.name || ""} ${run.run_date.slice(8, 10)}/${run.run_date.slice(5, 7)}`.slice(0, 300);
+  must(await sb.from("pos_work_notifications").insert(to.map((p) => ({ recipient_id: p.id, event_key: `form:${sub}`, title, href: `/pos/forms/${run.id}` }))).select("id"), "แจ้งคนรับผล"); return to.length;
+}
 
 function cleanPlan(p: Record<string, unknown>) {
   const name = text(p.name, 120), int = (v: unknown, lo: number, hi: number, m: string) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new PosError(m); return n; };
@@ -108,15 +118,16 @@ export async function POST(req: NextRequest) {
       if (!editsForm(c, brand_id)) throw new PosError(brand_id ? "แบรนด์นี้อยู่นอกขอบเขตของคุณ" : "แบบฟอร์มที่ใช้ทุกแบรนด์ สร้างได้เฉพาะคนที่ดูแลทุกแบรนด์", 403);
       if (name.length < 2) throw new PosError("ตั้งชื่อแบบฟอร์มอย่างน้อย 2 ตัวอักษร");
       if (!Number.isInteger(pass) || pass < 0 || pass > 100) throw new PosError("เกณฑ์ผ่านต้องเป็น 0–100");
-      const layout = (LAYOUTS as readonly string[]).includes(String(p.layout)) ? (p.layout as FormLayout) : "standard", access = cleanAccess(p.access), plain = layout === "standard" && isOpen(access.fill) && isOpen(access.view), ready2 = await reportReady(sb);
+      const layout = (LAYOUTS as readonly string[]).includes(String(p.layout)) ? (p.layout as FormLayout) : "standard", access = cleanAccess(p.access), plain = layout === "standard" && isOpen(access.fill) && isOpen(access.view) && !access.send.people.length && !access.send.assigner, ready2 = await reportReady(sb);
       if (!plain && !ready2) throw new PosError("ฐานข้อมูลยังไม่เปิดใช้ใบรายงานและการกำหนดคนกรอก/คนดู (0183)", 503);
       const ready5 = await shareReady(sb), visibility = (VISIBILITY as readonly string[]).includes(String(p.visibility)) ? (p.visibility as Visibility) : "team", cover = text(p.cover, 60);
       if (!ready5 && (visibility !== "team" || cover)) throw new PosError("ฐานข้อมูลยังไม่เปิดใช้ฟอร์มเฉพาะฉันและฟอร์มสาธารณะ (0185)", 503);
       if (visibility === "public") { if (!c.can.publish) throw new PosError("ไม่มีสิทธิ์เปิดแบบฟอร์มเป็นลิงก์สาธารณะ", 403); if (layout !== "standard") throw new PosError("Daily Sales Report มียอดขายของร้าน เปิดเป็นสาธารณะไม่ได้"); }
       if (cover && !ASSET.test(cover)) throw new PosError("รูปหัวฟอร์มไม่ถูกต้อง");
+      const ready6 = await styleReady(sb), style = (STYLES as readonly string[]).includes(String(p.style)) ? (p.style as FormStyle) : "form"; if (!ready6 && style !== "form") throw new PosError("ฐานข้อมูลยังไม่เปิดใช้ฟอร์มแบบตารางช่อง (0186)", 503);
       const token = visibility === "public" ? { public_token: randomBytes(24).toString("base64url") } : {}, shareCols = ready5 ? { visibility, cover: cover || null, public_opts: cleanPublicOpts(p.public_opts) } : {};
-      const row = { brand_id, name, description: text(p.description, 500), fields: cleanFields(p.fields, layout, visibility), pass_pct: pass, updated_by: c.actor, updated_at: now, ...(ready2 ? { layout, access } : {}), ...shareCols };
-      if (!p.id) { const r = must(await sb.from("pos_forms").insert({ ...row, ...token, created_by: c.actor }).select("id").single(), "สร้างแบบฟอร์ม") as { id: string }; await audit(sb, c, "form_create", "pos_forms", r.id, null, { name, brand_id, visibility }); return reply({ ok: true, id: r.id }); }
+      const row = { brand_id, name, description: text(p.description, 500), fields: cleanFields(p.fields, layout, visibility), pass_pct: pass, updated_by: c.actor, updated_at: now, ...(ready2 ? { layout, access } : {}), ...(ready6 ? { style } : {}), ...shareCols };
+      if (!p.id) { const src = ready6 && p.from ? await getForm(uuid(p.from, "เทมเพลต")) : null, r = must(await sb.from("pos_forms").insert({ ...row, ...token, ...(src ? { copied_from: src.id } : {}), created_by: c.actor }).select("id").single(), "สร้างแบบฟอร์ม") as { id: string }; await audit(sb, c, "form_create", "pos_forms", r.id, null, { name, brand_id, visibility, from: src?.id }); return reply({ ok: true, id: r.id }); }
       const old = await getForm(uuid(p.id, "แบบฟอร์ม")); if (!editsTpl(c, old)) throw new PosError("ไม่มีสิทธิ์แก้แบบฟอร์มนี้", 403);
       if (visibility === "me" && old.visibility !== "me") {
         if (old.created_by !== c.actor) throw new PosError("ตั้งเป็น “เฉพาะฉัน” ได้เฉพาะคนที่สร้างแบบฟอร์มนี้", 403);
@@ -205,18 +216,19 @@ export async function POST(req: NextRequest) {
       if (Date.now() < Date.parse(run.starts_at) - 12 * 3600_000) throw new PosError("ยังไม่ถึงเวลา เริ่มกรอกได้ก่อนเวลา 12 ชั่วโมง");
       const f = await getForm(run.form_id); if (!formAccess(c, f).fill) throw new PosError("แบบฟอร์มนี้กำหนดคนกรอกไว้ และไม่มีชื่อคุณ", 403);
       if (Number(b.form_version) !== f.version) throw new PosError("แบบฟอร์มเพิ่งถูกแก้ไข ระบบโหลดคำถามใหม่ให้ คำตอบเดิมยังอยู่ ตรวจแล้วกดส่งอีกครั้ง", 409);
-      const a = cleanAnswers(f.fields, b.answers), ids = Object.values(a).flatMap((x) => x.files ?? []);
+      const fields = forBranch(f.fields, run.branch_id), a = cleanAnswers(fields, b.answers), ids = Object.values(a).flatMap((x) => x.files ?? []);
       if (ids.some((x) => !UUID.test(x))) throw new PosError("รูปไม่ถูกต้อง");
       const files = new Map((ids.length ? (must(await sb.from("pos_form_files").select("id,field_id").eq("run_id", run.id).is("deleted_at", null).in("id", ids), "ตรวจรูป") as { id: string; field_id: string }[]) : []).map((x) => [x.id, x.field_id]));
       for (const [k, x] of Object.entries(a)) if (x.files) { x.files = x.files.filter((i) => files.get(i) === k); if (!x.files.length) delete x.files; }
-      const lack = f.fields.map((q) => [q, missing(q, a)] as const).find(([, m]) => m);
+      const lack = fields.map((q) => [q, missing(q, a)] as const).find(([, m]) => m);
       if (lack) throw new PosError(lack[1] === "photo" ? `รูปข้อ “${lack[0].label}” ยังไม่ครบ ต้องมีอย่างน้อย ${photoNeed(lack[0], a[lack[0].id])} รูป` : `ยังไม่ได้ตอบข้อ “${lack[0].label}”`);
-      await namePeople(sb, f.fields, a); const s = scoreOf(f.fields, a, f.pass_pct);
-      for (const [k, v] of Object.entries(await autoValues(sb, c, f.fields, run.branch_id, run.run_date))) a[k] = { v };
-      const r = await sb.from("pos_form_submissions").insert({ client_id: cid, run_id: run.id, form_version: f.version, fields: f.fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();
+      await namePeople(sb, fields, a); const s = scoreOf(fields, a, f.pass_pct);
+      for (const [k, v] of Object.entries(await givenValues(sb, c, fields, a, run.branch_id, run.run_date))) a[k] = { v };
+      const r = await sb.from("pos_form_submissions").insert({ client_id: cid, run_id: run.id, form_version: f.version, fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();
       if (r.error) throw /duplicate|unique/i.test(r.error.message) ? new PosError("มีคนส่งงานนี้ไปแล้ว เปิดดูผลได้เลย", 409) : new PosError("ส่งไม่สำเร็จ คำตอบยังอยู่ในเครื่อง ลองอีกครั้ง", 503);
       await audit(sb, c, "submit", "pos_form_submissions", String(r.data.id), run.branch_id, { run: run.id, pct: s.pct, passed: s.passed, fails: s.fails });
-      return reply({ ok: true, id: r.data.id, pct: s.pct, passed: s.passed, fails: s.fails });
+      const sent = await tell(sb, c, f, run, String(r.data.id)).catch((e) => { console.error(`[forms] แจ้งคนรับผล: ${(e as Error).message}`); return 0; });
+      return reply({ ok: true, id: r.data.id, pct: s.pct, passed: s.passed, fails: s.fails, sent });
     }
     if (b.action === "review") {
       need(c.can.review); const cur = await live(), back = b.result === "return", note = text(b.note, 1000); if (!formAccess(c, await getForm(run.form_id)).view) throw new PosError("แบบฟอร์มนี้กำหนดคนดูผลไว้ และไม่มีชื่อคุณ", 403);

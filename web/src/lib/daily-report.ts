@@ -7,6 +7,11 @@ export type Slot = (typeof SLOTS)[number];
 /** ช่องที่ต้องเป็นจำนวนเต็มไม่ติดลบ */
 export const COUNT_SLOTS: readonly Slot[] = ["walkins", "assisted", "unassisted", "presented", "demoed", "browsing"];
 export const LIST_SLOTS: readonly Slot[] = ["nonpurchase", "col_reason"];
+/** ช่องยอดขายในใบ: ปกติระบบเติม หัวหน้าเปลี่ยนที่มาได้ (0186) */
+export const CELLS = ["target", "mtd", "ach", "gap", "avg", "today_target", "today", "walkin", "col", "today_ach", "today_gap", "forecast", "forecast_ach", "purchased", "rate"] as const;
+export type SheetCell = (typeof CELLS)[number];
+export const CELL_METRIC: Record<SheetCell, string> = { target: "target", mtd: "mtd", ach: "mtd_ach", gap: "mtd_gap", avg: "avg", today_target: "today_target", today: "sales", walkin: "walkin_sales", col: "col_sales", today_ach: "today_ach", today_gap: "today_gap", forecast: "forecast", forecast_ach: "forecast_ach", purchased: "bills", rate: "rate" };
+export const PCT_CELLS: readonly SheetCell[] = ["ach", "today_ach", "forecast_ach", "rate"];
 
 export type DayMath = {
   target: number | null; mtd: number; ach: number | null; gap: number | null; avg: number; forecast: number; forecastAch: number | null;
@@ -26,9 +31,12 @@ export type DailyReport = {
   run_id: string | null; status: "sent" | "reviewed" | "waiting" | "none"; by: string | null; at: string | null;
   /** null = ผู้ดูไม่มีสิทธิ์ยอดขาย */ sales: DayMath | null; /** เห็นยอดเฉพาะบางแบรนด์ของสาขา */ partial: boolean;
   purchased: number | null; walkins: number | null; /** คนเข้ามาจากการแตะหน้าร้าน ไม่ใช่จากฟอร์ม */ walkins_auto: boolean; rate: number | null;
-  slots: Partial<Record<Slot, string | number>>; extra: { label: string; value: string }[];
+  slots: Partial<Record<Slot, string | number>>; extra: { label: string; value: string; /** ข้อในฟอร์ม */ id?: string }[];
 };
 /** อัตราซื้อของใบ: ผู้ซื้อ ÷ คนเข้า (คนเข้าน้อยกว่าผู้ซื้อ = ลืมนับ ใช้ผู้ซื้อเป็นฐาน ไม่เกิน 100%) */
 export const convRate = (walkins: number | null, purchased: number | null) => (walkins === null || purchased === null ? null : Math.max(walkins, purchased) ? purchased / Math.max(walkins, purchased) : null);
+const pc = (v: number | null) => (v === null ? null : Math.round(v * 10000) / 100);
+/** ค่าของชนิดคำถาม "ระบบเติมให้" ชุดเป้า/สะสม */
+export const metricsOf = (m: DayMath | null): Record<string, number | null> => ({ target: m?.target ?? null, mtd: m?.mtd ?? null, mtd_ach: pc(m?.ach ?? null), mtd_gap: m?.gap ?? null, avg: m?.avg ?? null, forecast: m?.forecast ?? null, forecast_ach: pc(m?.forecastAch ?? null), today_target: m?.todayTarget ?? null, today_ach: pc(m?.todayAch ?? null), today_gap: m?.todayGap ?? null, walkin_sales: m?.walkin ?? null, col_sales: m?.col ?? null });
 export const linesOf = (v: unknown) => String(v ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
 export const reportFile = (r: Pick<DailyReport, "branch_name" | "day">) => `daily-sales-${r.day}-${r.branch_name.replace(/[\\/:*?"<>|\s]+/g, "-")}`;

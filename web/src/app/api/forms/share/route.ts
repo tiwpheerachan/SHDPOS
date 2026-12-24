@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     } else {
       const photos: Record<string, string[]> = {}; for (const f of d.files) (photos[f.field_id] ??= []).push(f.id);
       const s = d.submission, brand = run.brand_id ? ((await sb.from("brands").select("name").eq("id", run.brand_id).maybeSingle()).data as { name: string } | null)?.name ?? null : null;
-      payload = { title, kind: "form", result: { form: run.form_name, branch: run.branch_name, brand, day: run.run_date, by: run.by, at: run.at, reviewed_by: s.reviewed_by, score: s.pct === null ? null : { pct: s.pct, score: s.score, max: s.max, passed: s.passed, pass_pct: d.form.pass_pct }, rows: resultRows({ fields: d.fields, answers: d.answers, auto: d.auto, failed: s.failed, photos }) } };
+      payload = { title, kind: "form", result: { form: run.form_name, branch: run.branch_name, brand, day: run.run_date, by: run.by, at: run.at, reviewed_by: s.reviewed_by, score: s.pct === null ? null : { pct: s.pct, score: s.score, max: s.max, passed: s.passed, pass_pct: d.form.pass_pct }, style: d.style, rows: resultRows({ fields: d.fields, answers: d.answers, auto: d.auto, failed: s.failed, photos }) } };
     }
     const x = must(await sb.from("pos_report_snapshots").insert({ report: key(run.id), title, payload, created_by: c.actor, expires_at: new Date(Date.now() + days * DAY).toISOString() }).select(COLS).single(), "สร้างลิงก์") as unknown as Snap;
     await sb.from("audit_logs").insert({ action: "form_result_share", actor_id: c.actor, actor_name: c.name, branch_id: run.branch_id, ref_table: "pos_report_snapshots", ref_id: x.id, before_data: null, after_data: { run_id: run.id, days, expires_at: x.expires_at } });

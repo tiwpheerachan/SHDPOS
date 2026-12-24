@@ -2,7 +2,7 @@
 // ใบ DAILY SALES REPORT บนจอ (โครงเดียวกับ Excel — lib/daily-sheet.ts) + ปุ่มโหลด รูป / PDF / Excel
 import { useL } from "@/lib/i18n/provider";
 import { reportFile, type DailyReport } from "@/lib/daily-report";
-import { COLS, FILL, INK, fmtCell, reportsXlsx, sheetRows } from "@/lib/daily-sheet";
+import { COLS, FILL, INK, fmtCell, reportsXlsx, sheetRows, type Cell } from "@/lib/daily-sheet";
 import { A4Frame } from "./a4-frame";
 
 export async function saveXlsx(list: DailyReport[]) {
@@ -10,13 +10,13 @@ export async function saveXlsx(list: DailyReport[]) {
   a.href = URL.createObjectURL(new Blob([x.data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); a.download = x.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 export const DAILY_W = COLS.reduce((a, b) => a + b, 0);
-/** ใบรายงานเป็นเอกสาร จึงเป็นพื้นขาวเสมอ ไม่ตามธีมมืด */
-export function DailySheet({ r }: { r: DailyReport }) {
+/** ใบรายงานเป็นเอกสาร จึงเป็นพื้นขาวเสมอ ไม่ตามธีมมืด · put = วาดช่องเอง (ตอนกรอก/ตั้งค่าช่อง) คืน null = ช่องปกติ */
+export function DailySheet({ r, put, edit }: { r: DailyReport; put?: (x: Cell) => { node: React.ReactNode; bg?: string } | null; /** กำลังกรอก: กว้างตามจอ และมีบรรทัดว่างให้พิมพ์ต่อ */ edit?: boolean }) {
   return (
-    <table style={{ width: DAILY_W, tableLayout: "fixed", borderCollapse: "collapse", background: "#fff", color: "#111", fontFamily: "Tahoma, 'Noto Sans Thai', sans-serif", fontSize: 13, lineHeight: 1.35 }}>
-      <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
-      <tbody>{sheetRows(r).map((row, i) => <tr key={i} style={{ height: row.h }}>{row.cells.map((x) => (
-        <td key={x.c} colSpan={x.cs} rowSpan={x.rs} style={{ border: "1.5px solid #111", padding: "2px 6px", background: x.fill ? `#${FILL[x.fill]}` : "#fff", fontWeight: x.b ? 700 : 400, fontSize: x.size, textAlign: x.al === "c" ? "center" : x.al === "r" ? "right" : "left", color: x.ink ? `#${INK[x.ink]}` : undefined, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" }}>{fmtCell(x)}</td>))}</tr>)}</tbody>
+    <table style={{ width: edit ? "100%" : DAILY_W, minWidth: edit ? 760 : undefined, tableLayout: "fixed", borderCollapse: "collapse", background: "#fff", color: "#111", fontFamily: "Tahoma, 'Noto Sans Thai', sans-serif", fontSize: 13, lineHeight: 1.35 }}>
+      <colgroup>{COLS.map((w, i) => <col key={i} style={{ width: edit ? `${(w / DAILY_W) * 100}%` : w }} />)}</colgroup>
+      <tbody>{sheetRows(r, edit).map((row, i) => <tr key={i} style={{ height: row.h }}>{row.cells.map((x) => { const p = x.k ? put?.(x) : null; return (
+        <td key={x.c} colSpan={x.cs} rowSpan={x.rs} style={{ border: "1.5px solid #111", padding: p ? 0 : "2px 6px", height: p ? row.h : undefined, background: p?.bg ?? (x.fill ? `#${FILL[x.fill]}` : "#fff"), fontWeight: x.b ? 700 : 400, fontSize: x.size, textAlign: x.al === "c" ? "center" : x.al === "r" ? "right" : "left", color: x.ink ? `#${INK[x.ink]}` : undefined, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" }}>{p ? p.node : fmtCell(x)}</td>); })}</tr>)}</tbody>
     </table>
   );
 }

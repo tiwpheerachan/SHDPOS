@@ -1,21 +1,21 @@
 "use client";
 // ไอคอนและเมนูชนิดคำถาม (หน้าสร้างฟอร์ม)
 import { useRef, useState } from "react";
-import { AlignLeft, CalendarDays, Calculator, Camera, ChevronDown, CircleCheck, CircleDot, Clock, Hash, Heading, Image as ImageIcon, List, SquareCheck, Star, Type, UserRound } from "lucide-react";
+import { AlignLeft, CalendarDays, Calculator, Camera, ChevronDown, CircleCheck, CircleDot, Clock, Hash, Heading, Image as ImageIcon, List, Sigma, SquareCheck, Star, Tag, Type, UserRound } from "lucide-react";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { useL } from "@/lib/i18n/provider";
 import { NOT_PUBLIC, type FieldType, type Visibility } from "@/lib/forms";
 import { typeText, type Lx } from "./form-text";
 
-const ICON: Record<FieldType, typeof Type> = { section: Heading, note: AlignLeft, image: ImageIcon, check: CircleCheck, score: Star, choice: CircleDot, multi: SquareCheck, number: Hash, text: Type, list: List, date: CalendarDays, time: Clock, person: UserRound, photo: Camera, auto: Calculator };
+const ICON: Record<FieldType, typeof Type> = { section: Heading, note: AlignLeft, image: ImageIcon, check: CircleCheck, score: Star, choice: CircleDot, multi: SquareCheck, number: Hash, text: Type, list: List, date: CalendarDays, time: Clock, person: UserRound, photo: Camera, auto: Calculator, fixed: Tag, calc: Sigma };
 export function TypeIcon({ t, size = 16, className }: { t: FieldType; size?: number; className?: string }) { const I = ICON[t]; return <I size={size} className={className} aria-hidden />; }
 export const TYPE_GROUPS: { key: string; name: (L: Lx) => string; types: FieldType[] }[] = [
   { key: "ask", name: (L) => L("คำถาม", "Questions", "问题"), types: ["text", "choice", "multi", "number", "date", "time", "person", "list"] },
   { key: "rate", name: (L) => L("ประเมินและหลักฐาน", "Checks and evidence", "评估与凭证"), types: ["check", "score", "photo"] },
-  { key: "sys", name: (L) => L("ข้อมูลจากระบบ", "From the system", "系统数据"), types: ["auto"] },
+  { key: "sys", name: (L) => L("พนักงานไม่ต้องกรอก", "Nothing for staff to fill in", "员工无需填写"), types: ["auto", "fixed", "calc"] },
   { key: "content", name: (L) => L("เนื้อหา", "Content", "内容"), types: ["section", "note", "image"] },
 ];
-const typeHelp = (t: FieldType, L: Lx) => ({ text: L("สั้น ยาว เบอร์โทร อีเมล ลิงก์", "Short, long, phone, email, link", "短/长文字、电话、邮箱、链接"), choice: L("แสดงเป็นรายการเลื่อนลงได้", "Can show as a dropdown", "可显示为下拉列表"), person: L("เลือกจากรายชื่อในสาขา", "Pick from branch staff", "从门店员工中选择"), auto: L("ยอดขาย บิล ลูกค้าเข้าร้าน", "Sales, bills, visitors", "销售额、单数、客流"), check: L("ให้คะแนนได้ บังคับรูปเมื่อไม่ผ่าน", "Scored; photo if it fails", "可计分，不合格须附照片") } as Partial<Record<FieldType, string>>)[t];
+const typeHelp = (t: FieldType, L: Lx) => ({ text: L("สั้น ยาว เบอร์โทร อีเมล ลิงก์", "Short, long, phone, email, link", "短/长文字、电话、邮箱、链接"), choice: L("แสดงเป็นรายการเลื่อนลงได้", "Can show as a dropdown", "可显示为下拉列表"), person: L("เลือกจากรายชื่อในสาขา", "Pick from branch staff", "从门店员工中选择"), fixed: L("เช่น เป้า งบ ใส่ค่าต่างกันแต่ละสาขาได้", "e.g. a target or budget; can differ by branch", "如目标、预算，可按门店设置"), calc: L("คิดจากช่องอื่นตามสูตรของคุณ", "Worked out from other cells by your formula", "按您的公式由其他单元格计算"), auto: L("ยอดขาย บิล ลูกค้าเข้าร้าน", "Sales, bills, visitors", "销售额、单数、客流"), check: L("ให้คะแนนได้ บังคับรูปเมื่อไม่ผ่าน", "Scored; photo if it fails", "可计分，不合格须附照片") } as Partial<Record<FieldType, string>>)[t];
 
 export function TypeMenu({ pick, vis, layout = "standard", now }: { pick: (t: FieldType) => void; vis: Visibility; layout?: string; now?: FieldType }) {
   const L = useL();

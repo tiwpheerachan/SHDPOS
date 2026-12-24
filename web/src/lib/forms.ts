@@ -1,13 +1,22 @@
-import { COUNT_SLOTS, SLOTS, type Slot } from "./daily-report";
+import { CELLS, COUNT_SLOTS, PCT_CELLS, SLOTS, type SheetCell, type Slot } from "./daily-report";
+import { checkFormulas } from "./form-calc";
 import type { FormAccess } from "./form-access";
 import type { JobPerson } from "./jobs";
 // แบบฟอร์มประเมินสาขา (0181) — ชนิดคำถาม · ตรวจแม่แบบ · ตรวจคำตอบ · คิดคะแนน  ใช้ร่วมหน้าเว็บและเซิร์ฟเวอร์ (คะแนนจริงคิดที่เซิร์ฟเวอร์)
-export const FIELD_TYPES = ["section", "note", "image", "check", "score", "choice", "multi", "number", "text", "list", "date", "time", "person", "photo", "auto"] as const;
+export const FIELD_TYPES = ["section", "note", "image", "check", "score", "choice", "multi", "number", "text", "list", "date", "time", "person", "photo", "auto", "fixed", "calc"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 /** บล็อกเนื้อหา ไม่ใช่คำถาม */
 export const CONTENT: readonly FieldType[] = ["section", "note", "image"];
+/** ข้อที่พนักงานไม่ต้องกรอก: ระบบเติม (auto) · หัวหน้าตั้งไว้ (fixed) · คำนวณตามสูตร (calc) */
+export const GIVEN: readonly FieldType[] = ["auto", "fixed", "calc"];
+export const given = (f: { type: FieldType }) => GIVEN.includes(f.type);
 /** ข้อที่คนตอบเอง */
-export const asks = (f: { type: FieldType }) => !CONTENT.includes(f.type) && f.type !== "auto";
+export const asks = (f: { type: FieldType }) => !CONTENT.includes(f.type) && !given(f);
+/** หน้าตาตอนกรอกและในใบผลลัพธ์ (0186): เรียงเป็นข้อ · ตารางช่องเหมือนใบกระดาษ */
+export const STYLES = ["form", "sheet"] as const;
+export type FormStyle = (typeof STYLES)[number];
+/** ความกว้างช่องในแบบตาราง (จาก 6 ส่วน) */
+export const WIDTHS = [2, 3, 4, 6] as const;
 /** รูปแบบคำตอบของข้อความ (ไม่ระบุ = ยาวได้) */
 export const TEXT_FORMATS = ["short", "phone", "email", "link"] as const;
 export type TextFormat = (typeof TEXT_FORMATS)[number];
@@ -16,7 +25,7 @@ export const VISIBILITY = ["me", "team", "public"] as const;
 export type Visibility = (typeof VISIBILITY)[number];
 export type PublicOpts = { /** ปิดรับหลังวันนี้ */ until?: string; /** รับไม่เกินกี่คำตอบ */ limit?: number; thanks?: string };
 /** ชนิดที่ใช้ในลิงก์สาธารณะไม่ได้: เปิดเผยยอดขาย/รายชื่อพนักงาน หรือให้คนนอกอัปโหลดไฟล์ */
-export const NOT_PUBLIC: readonly FieldType[] = ["auto", "person", "photo"];
+export const NOT_PUBLIC: readonly FieldType[] = ["auto", "fixed", "calc", "person", "photo"];
 /** รูปต่อข้อ */
 export const PHOTO_MAX = 20;
 export const ASSET = /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
@@ -46,6 +55,10 @@ export type FormField = {
   /** ตัวเลือก: แสดงเป็นรายการเลื่อนลง / พิมพ์คำตอบอื่นได้ */ dropdown?: boolean; other?: boolean;
   format?: TextFormat;
   /** ช่องในใบรายงานขายประจำวันที่ข้อนี้ไปแสดง */ slot?: Slot; prefill?: Prefill;
+  /** ช่องยอดขายในใบรายงานที่ข้อนี้มาแทนค่าจากระบบ */ cell?: SheetCell;
+  /** หัวหน้าตั้งไว้: ค่าที่ใช้ทุกสาขา และค่าเฉพาะสาขา (ส่งให้พนักงานเฉพาะค่าของสาขาตัวเอง) */ value?: string | number; values?: Record<string, string | number>; /** ค่าเป็นข้อความ */ words?: boolean;
+  /** สูตรของช่องคำนวณ (lib/form-calc.ts) */ formula?: string; /** แสดงเป็นเปอร์เซ็นต์ */ pct?: boolean;
+  /** ความกว้างในแบบตาราง */ w?: number;
 };
 export type Answer = { v?: string | number | null; note?: string; files?: string[]; /** ชื่อที่แสดง (คำตอบชนิดพนักงาน) */ t?: string };
 export type Answers = Record<string, Answer>;
@@ -83,10 +96,26 @@ export function cleanFields(raw: unknown, layout: FormLayout = "standard", visib
     if (type === "number") { const u = str(f.unit, 20); if (u) o.unit = u; }
     if (type === "text" && TEXT_FORMATS.includes(f.format as TextFormat)) o.format = f.format as TextFormat;
     if (type === "auto") { if (!METRICS.includes(f.metric as Metric)) throw new Error(`ข้อ ${n}: เลือกตัวเลขที่ให้ระบบเติม`); o.metric = f.metric as Metric; }
-    if (["number", "text", "list", "choice"].includes(type) && f.slot && layout === "daily_sales") {
+    if (type === "fixed") {
+      if (f.words) o.words = true;
+      const val = (v: unknown): string | number | undefined => { if (v === undefined || v === null || String(v).trim() === "") return undefined; if (o.words) return str(String(v), 500) || undefined; const x = Number(v); if (!Number.isFinite(x) || Math.abs(x) > 1e12) throw new Error(`ข้อ ${n} “${label}”: ค่าที่ตั้งไว้ต้องเป็นตัวเลข`); return x; };
+      const v = val(f.value); if (v !== undefined) o.value = v;
+      const by = Object.entries((f.values && typeof f.values === "object" ? f.values : {}) as object).slice(0, 500).flatMap(([k, x]) => { const y = val(x); return /^[0-9a-f-]{36}$/i.test(k) && y !== undefined ? [[k, y] as const] : []; }); if (by.length) o.values = Object.fromEntries(by);
+    }
+    if (type === "calc") o.formula = str(f.formula, 1000);
+    if ((type === "calc" || (type === "fixed" && !o.words)) && f.pct) o.pct = true;
+    if (given({ type }) && type !== "auto" && !o.pct) { const u = str(f.unit, 20); if (u) o.unit = u; }
+    if (f.cell && layout === "daily_sales" && ["number", "fixed", "calc"].includes(type)) {
+      const cell = f.cell as SheetCell; if (!CELLS.includes(cell)) throw new Error(`ข้อ ${n}: ช่องในใบรายงานไม่ถูกต้อง`);
+      if (out.some((p) => p.cell === cell)) throw new Error(`ข้อ ${n}: มีข้ออื่นใช้ช่องนี้ในใบรายงานแล้ว`);
+      if (o.words) throw new Error(`ข้อ ${n}: ช่องนี้ในใบรายงานต้องเป็นตัวเลข`);
+      o.cell = cell; if (PCT_CELLS.includes(cell)) { o.pct = true; delete o.unit; } else delete o.pct;
+    }
+    const w0 = Number(f.w); if ((WIDTHS as readonly number[]).includes(w0) && w0 !== 6 && type !== "section") o.w = w0;
+    if (["number", "text", "list", "choice", "fixed", "calc"].includes(type) && f.slot && !o.cell && layout === "daily_sales") {
       const slot = f.slot as Slot; if (!SLOTS.includes(slot)) throw new Error(`ข้อ ${n}: ช่องในใบรายงานไม่ถูกต้อง`);
       if (out.some((p) => p.slot === slot)) throw new Error(`ข้อ ${n}: มีข้ออื่นใช้ช่องนี้ในใบรายงานแล้ว`);
-      if (COUNT_SLOTS.includes(slot) && type !== "number") throw new Error(`ข้อ ${n}: ช่องนี้ในใบรายงานต้องเป็นตัวเลข`);
+      if (COUNT_SLOTS.includes(slot) && type !== "number" && type !== "calc" && (type !== "fixed" || o.words)) throw new Error(`ข้อ ${n}: ช่องนี้ในใบรายงานต้องเป็นตัวเลข`);
       o.slot = slot;
     }
     const pre = f.prefill as Prefill; if (type === "number" ? pre === "visits" || pre === "looking" : type === "list" ? pre === "lost" : type === "date" ? pre === "today" : type === "person" && pre === "me") o.prefill = pre;
@@ -102,6 +131,7 @@ export function cleanFields(raw: unknown, layout: FormLayout = "standard", visib
   }
   if (layout === "daily_sales" && !out.some((f) => f.slot === "walkins")) throw new Error("ใบรายงานขายประจำวันต้องมีข้อ “ลูกค้าเข้าร้าน”");
   if (out.every((f) => CONTENT.includes(f.type))) throw new Error("เพิ่มคำถามอย่างน้อย 1 ข้อ");
+  checkFormulas(out, METRICS);
   return out;
 }
 
@@ -179,7 +209,7 @@ export function runPhase(r: { starts_at: string; due_at: string; cancelled_at?: 
 }
 export const NOW_PHASES: RunPhase[] = ["open", "overdue", "returned"];
 
-export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number; layout: FormLayout; access: FormAccess; visibility: Visibility; cover: string | null; public_opts: PublicOpts; /** มีให้เฉพาะคนที่แก้ฟอร์มนี้ได้ */ public_token: string | null; owner: string | null; mine: boolean; responses: number };
+export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number; layout: FormLayout; access: FormAccess; visibility: Visibility; cover: string | null; public_opts: PublicOpts; /** มีให้เฉพาะคนที่แก้ฟอร์มนี้ได้ */ public_token: string | null; owner: string | null; mine: boolean; responses: number; style: FormStyle; /** ทำมาจากเทมเพลตไหน */ from: string | null };
 /** คำตอบหนึ่งชุดในหน้าสรุป */
 export type FormResponse = { id: string; source: "branch" | "public" | "self"; run_id: string | null; at: string; by: string | null; branch: string | null; pct: number | null; passed: boolean | null; answers: Answers };
 export type FormPlan = { id: string; form_id: string; form_name: string; name: string; branch_ids: string[]; freq: "daily" | "weekly" | "monthly"; every: number; weekdays: number[]; monthdays: number[]; start_date: string; end_date: string | null; start_time: string; window_min: number; note: string | null; active: boolean; version: number; editable: boolean };
@@ -189,9 +219,10 @@ export type FormRun = {
 };
 export type FormFile = { id: string; field_id: string; url: string | null; name: string | null; by: string | null; at: string; mine: boolean };
 export type FormRunDetail = {
-  run: FormRun; form: { version: number; pass_pct: number; description: string }; fields: FormField[]; answers: Answers; files: FormFile[]; auto: Record<string, number | null>; prefill: Record<string, string | number>;
+  run: FormRun; form: { version: number; pass_pct: number; description: string }; fields: FormField[]; answers: Answers; files: FormFile[]; auto: Record<string, number | string | null>; prefill: Record<string, string | number>;
   submission: { id: string; status: string; score: number; max: number; pct: number | null; passed: boolean | null; failed: string[]; filled_by_id: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null } | null;
   can: { fill: boolean; review: boolean; plan: boolean; /** แชร์ใบผลลัพธ์เป็นลิงก์ได้ */ share?: boolean }; cover?: string | null; /** ตัวเลือกของข้อชนิดพนักงาน */ people?: { id: string; name: string }[];
+  style?: FormStyle; /** ตัวเลขจากระบบให้สูตรคิดสดตอนกรอก (มีเฉพาะงานที่ยังไม่ส่ง) */ metrics?: Record<string, number | null>; /** ชื่อคนที่จะได้รับผล */ to?: string[]; /** ใครสั่งงานนี้ */ makers?: string[];
 };
 
 export function cleanPublicOpts(v: unknown): PublicOpts {
@@ -201,3 +232,10 @@ export function cleanPublicOpts(v: unknown): PublicOpts {
   if (thanks) out.thanks = thanks;
   return out;
 }
+/** คนที่เกี่ยวข้องกับแบบฟอร์ม (/api/forms/people) · รายชื่อว่าง = ไม่จำกัด */
+export type FormPeople = {
+  owner: string | null; from: string | null; copies: string[]; visibility: Visibility;
+  plans: { id: string; name: string; branches: number; active: boolean; by: string | null; freq: "daily" | "weekly" | "monthly"; every: number; weekdays: number[]; monthdays: number[] }[];
+  jobs: { id: string; day: string; branch: string; to: string[]; by: string[]; phase: RunPhase; done_by: string | null; at: string | null }[];
+  send: { people: string[]; assigner: boolean }; fill: { roles: string[]; people: string[] }; view: { roles: string[]; people: string[] };
+};

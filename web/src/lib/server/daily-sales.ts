@@ -4,8 +4,10 @@ import { aclAny, aclFor, aclOk, type Acl } from "@/lib/sso/access";
 import { PosError } from "@/lib/server/pos-context";
 import { branchBrandMap } from "@/lib/server/branch-brands";
 import { dayNum, dayStr } from "@/lib/count-schedule";
-import { convRate, dayMath, monthOf, type DailyReport, type DayMath, type Slot } from "@/lib/daily-report";
-import type { Answers, FormField, FormRun } from "@/lib/forms";
+import { convRate, dayMath, monthOf, type DailyReport, type DayMath } from "@/lib/daily-report";
+import type { Answer, Answers, FormField, FormRun } from "@/lib/forms";
+import { fillDaily } from "@/lib/daily-fill";
+import { valueText } from "@/lib/form-result";
 import { dayCells, outcomeText, reasonText, sumCells, type SalesCell, type TrafficRow } from "@/lib/traffic";
 import { loadFormRuns, must, trafficRows, type StoreCtx } from "@/lib/server/forms";
 
@@ -47,9 +49,6 @@ export async function salesMath(sb: SupabaseClient, c: StoreCtx, branches: strin
   return out;
 }
 
-const pc = (v: number | null) => (v === null ? null : Math.round(v * 10000) / 100);
-/** ค่าของชนิดคำถาม "ระบบเติมให้" ชุดเป้า/สะสม */
-export const metricsOf = (m: DayMath | null): Record<string, number | null> => ({ target: m?.target ?? null, mtd: m?.mtd ?? null, mtd_ach: pc(m?.ach ?? null), mtd_gap: m?.gap ?? null, avg: m?.avg ?? null, forecast: m?.forecast ?? null, forecast_ach: pc(m?.forecastAch ?? null), today_target: m?.todayTarget ?? null, today_ach: pc(m?.todayAch ?? null), today_gap: m?.todayGap ?? null, walkin_sales: m?.walkin ?? null, col_sales: m?.col ?? null });
 
 /** ตั้งต้นคำตอบจากที่พนักงานแตะบันทึกลูกค้าไว้วันนั้น (พนักงานแก้ได้ก่อนส่ง) */
 export async function prefillOf(sb: SupabaseClient, fields: FormField[], branch: string, day: string): Promise<Record<string, string | number>> {
@@ -64,7 +63,7 @@ export async function prefillOf(sb: SupabaseClient, fields: FormField[], branch:
 }
 
 type Sub = { run_id: string; fields: FormField[]; answers: Answers; status: string };
-const show = (f: FormField, v: unknown) => (f.type === "check" ? ({ pass: "ผ่าน", fail: "ไม่ผ่าน", na: "ไม่เกี่ยว" } as Record<string, string>)[String(v)] ?? "" : f.type === "number" ? `${Number(v).toLocaleString("en-US")}${f.unit ? ` ${f.unit}` : ""}` : f.type === "score" ? `${v}/${f.max ?? 5}` : String(v).split("\n").join(" · "));
+const show = (f: FormField, a: Answer) => (f.type === "check" ? ({ pass: "ผ่าน", fail: "ไม่ผ่าน", na: "ไม่เกี่ยว" } as Record<string, string>)[String(a.v)] ?? "" : f.type === "person" ? a.t ?? "—" : valueText(f, a).split("\n").join(" · "));
 /** ใบรายงานของทุกสาขา-วันที่มีฟอร์มรายงาน มียอดขาย หรือมีการบันทึกลูกค้า · ยอดขายคิดสดทุกครั้ง (บิลที่เข้ามาทีหลังไม่ตกหล่น) */
 export async function dailyReports(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from: string; to: string; runId?: string }): Promise<DailyReport[]> {
   if (dayNum(o.to) - dayNum(o.from) > 31) throw new PosError("เลือกช่วงวันที่ของรายงานได้ไม่เกิน 32 วัน");
@@ -81,16 +80,12 @@ export async function dailyReports(sb: SupabaseClient, c: StoreCtx, o: { branche
     if (o.runId && !all.length) continue;
     if (!all.length && !s?.bills && !cell) continue;
     for (const run of sent.length ? sent : [all[0] ?? null]) {
-      const sub = run ? subs.get(run.id) : undefined, slots: DailyReport["slots"] = {}, extra: DailyReport["extra"] = [];
-      for (const f of sub?.fields ?? []) {
-        const v = sub!.answers[f.id]?.v; if (v === undefined || v === null || v === "" || f.type === "section" || f.type === "auto") continue;
-        if (f.slot) slots[f.slot as Slot] = v; else extra.push({ label: f.label, value: f.type === "person" ? sub!.answers[f.id].t ?? "—" : show(f, v) });
-      }
-      const typed = slots.walkins === undefined ? null : Number(slots.walkins), bought = cell?.logged ? cell.bought : 0, purchased = s ? Math.max(s.bills, bought) : cell?.logged ? bought : null;
-      const walkins = typed ?? (cell?.logged ? Math.max(purchased ?? 0, cell.bought) + cell.looking + cell.interested : null), sold = bb.map[b.id] ?? [], bid = run?.brand_id ?? b.brand_id;
-      out.push({ key: run ? run.id : k, branch_id: b.id, branch_name: b.name_th || b.name, location: b.name, brand: bid ? brand.get(bid) ?? "" : sold.map((x) => brand.get(x)).filter(Boolean).join(" / "), brand_id: bid, day, run_id: run?.id ?? null,
+      const sub = run ? subs.get(run.id) : undefined, bought = cell?.logged ? cell.bought : 0, purchased = s ? Math.max(s.bills, bought) : cell?.logged ? bought : null;
+      const walkins = cell?.logged ? Math.max(purchased ?? 0, cell.bought) + cell.looking + cell.interested : null, sold = bb.map[b.id] ?? [], bid = run?.brand_id ?? b.brand_id;
+      const r: DailyReport = { key: run ? run.id : k, branch_id: b.id, branch_name: b.name_th || b.name, location: b.name, brand: bid ? brand.get(bid) ?? "" : sold.map((x) => brand.get(x)).filter(Boolean).join(" / "), brand_id: bid, day, run_id: run?.id ?? null,
         status: sub ? (sub.status === "reviewed" ? "reviewed" : "sent") : run ? "waiting" : "none", by: sub ? run!.by : null, at: sub ? run!.at : null, sales: s?.math ?? null, partial: !!s && acl !== "none" && acl !== null && !sold.every((x) => aclOk(acl, x, b.id)),
-        purchased, walkins, walkins_auto: typed === null && walkins !== null, rate: convRate(walkins, purchased), slots, extra });
+        purchased, walkins, walkins_auto: walkins !== null, rate: convRate(walkins, purchased), slots: {}, extra: [] };
+      out.push(sub ? fillDaily(r, sub.fields, sub.answers, show) : r);
     }
   }
   return out;
