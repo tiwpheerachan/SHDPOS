@@ -19,14 +19,14 @@ import { usePriceBook, priceEntry, priceOf, refreshPriceBook } from "@/lib/prici
 import { useCart } from "@/lib/store/cart";
 import { useToast } from "@/components/toast-host";
 import {
-  listProducts, listCategories, stockForBranch, employeesAtBranch, commitSale,
+  listProducts, stockForBranch, employeesAtBranch, commitSale,
   getBranch, holdBill, listHolds, removeHold, currentShift, validateCoupon,
   fetchActiveGiftCampaigns, fetchBrandWallet, listBrands, type GiftCampaign,
   listReservedOrders, deliverOrder, cancelReservedOrder, expireReservations,
   listPromoCampaigns, listOrders, promoDiscount, type PromoCampaign,
 } from "@/lib/data/repo";
 import { computeCampaignGifts, giftSig, type GiftSlot } from "@/lib/promo/gifts";
-import type { Branch, CartLine, Category, Employee, LineCampaign, Order, Product, StockLevel, PaymentEntry } from "@/lib/types";
+import type { Branch, CartLine, Employee, LineCampaign, Order, Product, StockLevel, PaymentEntry } from "@/lib/types";
 import { availableQty } from "@/lib/stock";
 import { formatTHB, lineTotal, lineCampaignDiscount, lineManualDiscount, round2 } from "@/lib/money";
 import { can, discountLimit, discountApprovalLevel, needsApproval } from "@/lib/permissions";
@@ -58,6 +58,7 @@ import { autoLinePromos, linePromoAmount as linePromoAmt, toLineCampaign } from 
 import { buildSellInsights, suggestPairs, type SellInsights } from "@/lib/pos/sell-insights";
 import { ProductCard, ProductRow, QuickStrip, CheckoutTodos, CartStart, GiftGroup, type GiftRow, type SellItem, type TodoItem } from "@/components/pos/sell-parts";
 import { useGuide } from "@/lib/guide/store";
+import { cachedMenuCats, inMenu, loadMenuCats, menuOf, NO_CAT, type MenuCat } from "@/lib/menu-categories";
 
 const COMPANY = {
   name_th: "บริษัท เอส เอช ดี เทคโนโลยี จำกัด",
@@ -77,12 +78,13 @@ export default function SellPage() {
   const L = (th: string, en: string, zh: string) => (locale === "th" ? th : locale === "zh" ? zh : en);
 
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [menuCats, setMenuCats] = useState<Map<string, MenuCat>>(new Map());
   const [stock, setStock] = useState<Map<string, StockLevel>>(new Map());
   const [staff, setStaff] = useState<Employee[]>([]);
   const [branch, setBranch] = useState<Branch>();
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState<string>("all");
+  const [subCatId, setSubCatId] = useState<string>("all");
   // สาขาหลายแบรนด์: กรองตามแบรนด์ + ชื่อแบรนด์บนการ์ด (แบรนด์มาจากสินค้า — สแกน SN ก็รู้ว่าแบรนด์อะไร)
   const [brandFilter, setBrandFilter] = useState<string>("all");
   const [brandNames, setBrandNames] = useState<Map<string, string>>(new Map());
@@ -183,11 +185,10 @@ export default function SellPage() {
   useEffect(() => {
     if (!branchId) return;
     void (async () => {
-      const [p, c, s, b, sh] = await Promise.all([
-        listProducts(), listCategories(), employeesAtBranch(branchId), getBranch(branchId), currentShift(branchId),
+      const [p, s, b, sh] = await Promise.all([
+        listProducts(), employeesAtBranch(branchId), getBranch(branchId), currentShift(branchId),
       ]);
       setProducts(p);
-      setCategories(c);
       setStaff(s);
       setBranch(b);
       session.setShift(sh ?? null);
@@ -366,13 +367,24 @@ export default function SellPage() {
   const multiBrand = branchBrandList.length > 1;
   useEffect(() => { if (brandFilter !== "all" && !branchBrandList.some((b) => b.id === brandFilter)) setBrandFilter("all"); }, [branchBrandList, brandFilter]);
 
-  // หมวดที่มีสินค้าจริงในแบรนด์ที่เลือกเท่านั้น + จำนวน
-  const shelfCategories = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const p of shelf) if (p.category_id && (brandFilter === "all" || p.brand_id === brandFilter)) n.set(p.category_id, (n.get(p.category_id) ?? 0) + 1);
-    return categories.filter((c) => n.has(c.id)).map((c) => ({ c, n: n.get(c.id)! }));
-  }, [shelf, categories, brandFilter]);
-  useEffect(() => { if (categoryId !== "all" && !shelfCategories.some((x) => x.c.id === categoryId)) setCategoryId("all"); }, [shelfCategories, categoryId]);
+  // หมวดจาก MDM ที่มีสินค้าจริงในแบรนด์ที่เลือก: ปุ่มหลัก L2 · เลือกแล้วมีปุ่มย่อย L3 · ไม่มีหมวด = "ยังไม่จัดหมวด"
+  useEffect(() => {
+    let alive = true;
+    const put = (c: MenuCat[]) => { if (alive && c.length) setMenuCats(new Map(c.map((x) => [x.id, x]))); };
+    put(cachedMenuCats());
+    if (isLiveMode()) void loadMenuCats().then(put);
+    return () => { alive = false; };
+  }, []);
+  const [shelfCategories, subCategories] = useMemo(() => {
+    const name = (c: MenuCat) => (locale === "th" ? c.name_th : locale === "zh" ? c.name_zh : null) || c.name_en;
+    const rows = shelf.filter((p) => brandFilter === "all" || p.brand_id === brandFilter);
+    const l2 = menuOf(rows, menuCats, "menu_l2", name, L("ยังไม่จัดหมวด", "Uncategorized", "未分类"));
+    const l3 = categoryId === "all" || categoryId === NO_CAT ? [] : menuOf(rows.filter((p) => p.menu_l2 === categoryId), menuCats, "menu_l3", name, L("ยังไม่แยกย่อย", "No subcategory", "未细分"));
+    return [l2, l3.length > 1 ? l3 : []];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shelf, menuCats, brandFilter, categoryId, locale]);
+  useEffect(() => { if (categoryId !== "all" && !shelfCategories.some((x) => x.id === categoryId)) setCategoryId("all"); }, [shelfCategories, categoryId]);
+  useEffect(() => { if (subCatId !== "all" && !subCategories.some((x) => x.id === subCatId)) setSubCatId("all"); }, [subCategories, subCatId]);
 
   // บิล 60 วันล่าสุดของสาขา (ในเครื่อง) → ขายบ่อย / มักซื้อคู่กัน
   useEffect(() => {
@@ -391,7 +403,7 @@ export default function SellPage() {
       .filter((p) => !filmRollIds.has(p.id))
       .filter((p) => q || p.unit_condition !== "spare") // อะไหล่: ไม่แสดงในหน้าปกติ — พิมพ์ค้นหา/สแกนถึงเห็น
       .filter((p) => (brandFilter === "all" ? true : p.brand_id === brandFilter))
-      .filter((p) => (categoryId === "all" ? true : p.category_id === categoryId))
+      .filter((p) => inMenu(p, categoryId, subCatId))
       .filter((p) => {
         if (!q) return true;
         return (
@@ -406,9 +418,9 @@ export default function SellPage() {
     // มีของก่อน → ขายบ่อยก่อน → ลำดับเดิม
     rows.forEach((p) => rank.set(p.id, (has(p) ? 1e9 : 0) + (insights?.sold.get(p.id) ?? 0)));
     return [...rows].sort((a, b) => rank.get(b.id)! - rank.get(a.id)!);
-  }, [branchProducts, query, categoryId, brandFilter, filmRollIds, stock, insights, inStockOnly]);
+  }, [branchProducts, query, categoryId, subCatId, brandFilter, filmRollIds, stock, insights, inStockOnly]);
   const visible = useMemo(() => matched.slice(0, 120), [matched]);
-  useEffect(() => { setSelIdx(-1); }, [query, categoryId, brandFilter]);
+  useEffect(() => { setSelIdx(-1); }, [query, categoryId, subCatId, brandFilter]);
   useEffect(() => { if (selIdx >= 0) document.querySelector("[data-sell-active]")?.scrollIntoView({ block: "nearest" }); }, [selIdx]);
 
   // SKU ที่อยู่ในแคมเปญของแถม (ร่วมรายการ/ของแถม) → แสดงป้าย "โปร"
@@ -1249,8 +1261,8 @@ export default function SellPage() {
               ))}
               {shelfCategories.length > 1 ? <span className="shrink-0 w-px h-5 bg-line mx-1" /> : null}
             </>) : null}
-            {shelfCategories.length > 1 || !multiBrand ? [{ id: "all", label: multiBrand ? L("ทุกหมวด", "All categories", "全部分类") : t.common.all, n: 0 }, ...shelfCategories.map(({ c, n }) => ({ id: c.id, label: pick({ th: c.name_th, en: c.name_en, zh: c.name_zh }), n }))].map((c) => (
-              <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)}
+            {shelfCategories.length > 1 || !multiBrand ? [{ id: "all", label: multiBrand ? L("ทุกหมวด", "All categories", "全部分类") : t.common.all, n: 0 }, ...(shelfCategories.length > 1 ? shelfCategories : [])].map((c) => (
+              <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => { setCategoryId(c.id); setSubCatId("all"); }}
                 className={`shrink-0 h-9 px-3 rounded-xl border text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors ${categoryId === c.id ? "border-brand text-brand bg-brand/[0.08]" : "border-line text-muted hover:text-ink"}`}>
                 {c.label}{c.n ? <span className="text-[11px] font-normal opacity-65 tnum">{c.n}</span> : null}
               </button>
@@ -1267,6 +1279,16 @@ export default function SellPage() {
           </div>
         </div>
 
+        {subCategories.length ? (
+          <div className="px-3 sm:px-4 py-1.5 flex items-center gap-1 overflow-x-auto border-b border-line" role="group" aria-label={L("หมวดย่อย", "Subcategories", "子分类")}>
+            {[{ id: "all", label: t.common.all as string, n: 0 }, ...subCategories].map((c) => (
+              <button key={c.id} type="button" aria-pressed={subCatId === c.id} onClick={() => setSubCatId(c.id)}
+                className={`shrink-0 h-8 px-2.5 rounded-lg text-[12px] inline-flex items-center gap-1.5 transition-colors ${subCatId === c.id ? "bg-brand/[0.1] text-brand font-semibold" : "text-muted hover:text-ink hover:bg-surface2"}`}>
+                {c.label}{c.n ? <span className="text-[11px] font-normal opacity-65 tnum">{c.n}</span> : null}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div data-guide="pos-products" className={`flex-1 overflow-y-auto p-3 sm:p-4 ${cart.lines.length ? "pb-24 md:pb-4" : ""}`}>
           {pairPicks.length ? <QuickStrip icon="pair" title={L("ลูกค้ามักซื้อคู่กัน", "Often bought together", "常一起购买")} hint={L("ลองเสนอให้ลูกค้า", "Worth suggesting", "可向顾客推荐")} items={pairPicks.map(toItem)} onAdd={addProduct} />
             : <QuickStrip icon="hot" title={L("ขายบ่อยที่สาขานี้", "Best sellers here", "本店热销")} hint={L("60 วันล่าสุด", "last 60 days", "近 60 天")} items={hotPicks.map(toItem)} onAdd={addProduct} />}

@@ -725,6 +725,12 @@ export const SYSTEM: GuideTopic[] = [
         tip: ["รอบล่าสุดเก่ากว่า 12 ชั่วโมง = การดึงอัตโนมัติอาจหยุด ดูหน้าสถานะการเชื่อมต่อประกอบ", "Last round older than 12 hours = auto-pull may have stopped — check the system status page too.", "最近一轮超过 12 小时 = 自动拉取可能已停止 — 请同时查看系统状态页。"],
       },
       {
+        target: "sys-dvc-webhook",
+        title: ["อัปเดตทันที (Webhook)", "Instant updates (webhook)", "即时更新（Webhook）"],
+        body: ["เมื่อทีม Dataverse แก้สินค้า หมวด แบรนด์ หรือสาขา ระบบได้รับสัญญาณแล้วดึงข้อมูลใหม่ให้เอง หลายสัญญาณติดกันจะรวมเป็นรอบเดียว\nถ้าสัญญาณไม่มา ยังมีรอบดึงทุก 6 ชั่วโมงกันตกหล่น", "When Dataverse changes products, categories, brands or branches, POS gets a signal and pulls fresh data; bursts are merged into one pull.\nIf a signal is missed, the 6-hour sync catches it.", "Dataverse 修改商品、分类、品牌或门店时，系统收到信号后自动拉取；连续信号合并为一次。\n若信号遗漏，每 6 小时的同步会补上。"],
+        tip: ["การเปลี่ยนโลโก้ยังไม่มีสัญญาณ จะมาในรอบดึงถัดไป", "Logo changes send no signal yet — they arrive with the next scheduled pull.", "Logo 变更暂无信号，将在下一轮同步时更新。"],
+      },
+      {
         target: "sys-dvc-condition",
         title: ["สภาพสินค้า", "Unit condition", "商品状态"],
         body: ["ของใหม่ (ปกติ) · ตัวโชว์ · ชำรุด · อะไหล่ · ตัวอย่าง · ยังไม่ตรวจ — ใช้ค่าจาก MDM ตรง ๆ\nขายเป็นของใหม่ได้เฉพาะ \"ปกติ\" ส่วน \"ยังไม่ตรวจ\" ห้ามถือเป็นของใหม่ หน้าขายจะติดป้ายรอตรวจ", "New (normal) · display · damaged · spare · sample · unreviewed — taken straight from MDM.\nOnly \"normal\" sells as new; \"unreviewed\" must not be treated as new and is tagged at the POS.", "全新（正常）· 展示机 · 残次 · 配件 · 样品 · 未核查 — 直接取自 MDM。\n只有「正常」可作为全新销售；「未核查」不得视为全新，收银时会显示待核查标签。"],

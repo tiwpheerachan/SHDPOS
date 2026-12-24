@@ -130,6 +130,9 @@ export interface Product {
   /** dataverse = ยืนยันใน MDM แล้ว · code = อ่านจากรหัส (ยังไม่ยืนยัน) */
   unit_condition_source?: string | null;
   base_product_id?: string | null;
+  /** รหัสหมวด L2/L3 ของ MDM สำหรับเมนูหน้าขาย (0182) — ว่าง = ยังไม่จัดหมวด */
+  menu_l2?: string | null;
+  menu_l3?: string | null;
   brand_id: string | null;
   category_id: string | null;
   kind: ProductKind;

@@ -962,6 +962,17 @@ export const BANK: QuizBank = {
       explain: ["ปกติระบบดึงเองทุก 6 ชั่วโมง กดเองเฉพาะหลังต้นทาง publish", "It auto-syncs every 6 hours; press manually only after a publish.", "系统每 6 小时自动同步，只在源端发布后手动点一次。"],
     },
     {
+      q: ["Dataverse แก้ชื่อสินค้า แต่ POS ไม่ได้รับสัญญาณ (Webhook) จะเกิดอะไรขึ้น", "Dataverse renames a product but the webhook signal is missed. What happens?", "Dataverse 改了商品名但信号（Webhook）遗漏，会怎样？"],
+      choices: [
+        ["ต้องพิมพ์ชื่อใหม่ใน POS เอง", "You must retype the name in POS", "需在 POS 手动改名"],
+        ["รอบดึงทุก 6 ชั่วโมงจะเก็บให้เอง", "The 6-hour sync picks it up", "每 6 小时的同步会补上"],
+        ["สินค้าจะหายจากหน้าขาย", "The product disappears from the sell page", "商品会从收银页消失"],
+        ["ต้องสร้างสินค้าใหม่", "You must create a new product", "需要新建商品"],
+      ],
+      answer: 1,
+      explain: ["Webhook ทำให้อัปเดตเร็วขึ้น ส่วนรอบดึงทุก 6 ชั่วโมงกันตกหล่น", "The webhook makes updates faster; the 6-hour sync is the safety net.", "Webhook 让更新更快，每 6 小时的同步用于兜底。"],
+    },
+    {
       q: ["ถ้าหมวดหมู่ยังมีแค่ \"Unmapped\" แปลว่าอะไร", "If the only category is \"Unmapped\", what does it mean?", "若只有「Unmapped」分类，表示什么？"],
       choices: [
         ["ต้นทาง Dataverse ยังไม่ publish", "Dataverse hasn't published yet", "Dataverse 尚未发布"],

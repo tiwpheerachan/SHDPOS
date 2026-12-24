@@ -51,16 +51,56 @@ async function upsertChunks(sb: SupabaseClient, table: string, rows: Record<stri
   }
 }
 
+export type MasterPart = "categories" | "brands" | "places";
+export const SYNC_BUSY = "กำลังดึงแคตตาล็อกอยู่แล้ว รอสักครู่แล้วลองใหม่";
+const arr = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+const str = (v: unknown) => (v == null || v === "" ? null : String(v));
+/** หมวด / แบรนด์+โลโก้ / สาขา จาก MDM — ใช้ทั้งในรอบเต็มและตอนได้ webhook เฉพาะส่วน */
+export async function syncDvMaster(sb: SupabaseClient, parts: MasterPart[]): Promise<Partial<Record<MasterPart, number>>> {
+  const now = new Date().toISOString(), done: Partial<Record<MasterPart, number>> = {};
+  await Promise.all(parts.map(async (part) => {
+    if (part === "categories") {
+      const c = (await all<Record<string, unknown>>("master/categories", { scheme: "shd_master" })).out;
+      await upsertChunks(sb, "dv_categories", c.map((x) => ({
+        category_id: String(x.category_id), scheme: String(x.scheme ?? "shd_master"), parent_id: str(x.parent_id), level: x.level ?? null,
+        code: x.code ?? null, name: x.name ?? null, name_th: x.name_th ?? null, name_en: x.name_en ?? null, name_zh: x.name_zh ?? null, synced_at: now })), "scheme,category_id");
+      done.categories = c.length;
+    } else if (part === "brands") {
+      const b = (await all<Record<string, unknown>>("master/brands", {})).out;
+      await upsertChunks(sb, "dv_brands", b.map((x) => ({ brand_id: String(x.brand_id), name: x.name ?? null, name_th: x.name_th ?? null, name_en: x.name_en ?? null, name_zh: x.name_zh ?? null, status: x.status ?? null, logo_url: str(x.logo_url), synced_at: now })), "brand_id");
+      // เขียนโลโก้ลงแบรนด์เฉพาะเว็บจริง — ฐานข้อมูลใช้ร่วมกัน เครื่องทดสอบที่โค้ดใหม่กว่าจะทำให้เว็บจริงชี้ไปเส้นทางที่ยังไม่มี
+      if (process.env.NODE_ENV === "production") { const l = await sb.rpc("pos_apply_dv_logos"); if (l.error) throw Error(`pos_apply_dv_logos: ${l.error.message}`); }
+      done.brands = b.length;
+    } else {
+      const p = (await all<Record<string, unknown>>("master/places", { kind: "branch" })).out;
+      await upsertChunks(sb, "dv_places", p.map((x) => ({
+        dv_place_id: String(x.dv_place_id), kind: x.kind ?? null, partner_type: x.partner_type ?? null, name: x.name_canonical ?? null, name_th: x.name_th ?? null, name_en: x.name_en ?? null, branch_code: str(x.branch_code),
+        brand_ids: arr(x.brand_ids), jst_shop_ids: arr(x.jst_shop_ids), stock_warehouse_id: str(x.stock_warehouse_id), province: str(x.province_name_th) ?? str(x.province_name_en),
+        is_active: x.is_active ?? null, source_updated_at: x.updated_at ?? null, synced_at: now })), "dv_place_id");
+      done.places = p.length;
+    }
+  }));
+  return done;
+}
+
 /** ดึงแคตตาล็อกทั้งหมด (full) — ใช้ทั้งกดเองและหลังทีม Dataverse แจ้ง publish (re-sync ครั้งเดียว) */
 export async function syncDvCatalog(sb: SupabaseClient, opts: { kind?: "manual" | "auto"; actor?: string | null } = {}) {
-  const run = await sb.from("dv_catalog_runs").insert({ kind: opts.kind ?? "manual", actor: opts.actor ?? null }).select("id").single();
-  const runId = run.data?.id as string | undefined;
+  // ดึงได้ทีละตัวทั้งระบบ (0182) — สองเครื่องดึงพร้อมกันจะลบแถวของกันและกันในขั้น "SKU ที่หายไป"
+  const run = await sb.rpc("dv_sync_begin", { p_kind: opts.kind ?? "manual", p_actor: opts.actor ?? null });
+  const v182 = run.error?.code !== "PGRST202"; // ยังไม่ลง 0182 → ดึงแบบเดิม (ไม่มีตัวกันชน/โลโก้/สาขา/หมวดเมนู)
+  if (run.error && v182) throw Error(`dv_sync_begin: ${run.error.message}`);
+  const old = v182 ? null : await sb.from("dv_catalog_runs").insert({ kind: opts.kind ?? "manual", actor: opts.actor ?? null }).select("id").single();
+  if (old?.error) throw Error(`dv_catalog_runs: ${old.error.message}`);
+  const runId = (old ? old.data?.id : run.data) as string | null;
+  if (!runId) throw Error(SYNC_BUSY);
   try {
-    const [skus, prods, cats] = await Promise.all([
+    const [skus, prods, master] = await Promise.all([
       all<DvSku>("master/skus", { category_scheme: "shd_master" }),
       all<Record<string, unknown>>("master/products", {}),
-      all<Record<string, unknown>>("master/categories", { scheme: "shd_master" }),
+      syncDvMaster(sb, v182 ? ["categories", "brands"] : ["categories"]),
     ]);
+    // สาขาต้องมีสิทธิ์ master.places แยก — ล้มก็ไม่ให้แคตตาล็อกล้มตาม
+    const places = !v182 ? null : await syncDvMaster(sb, ["places"]).then((r) => r.places ?? 0).catch((e) => { console.error("[dv-catalog:places]", e instanceof Error ? e.message : e); return null; });
     const map = new Map(((await sb.from("dv_brand_map").select("dv_brand_id,brand_id")).data ?? []).map((m) => [m.dv_brand_id as string, m.brand_id as string]));
     // ของใหม่ (normal) ต่อรหัส — ไว้ผูกตัวโชว์/ชำรุดกลับหารุ่นปกติ
     const normalByCode = new Map<string, string>();
@@ -80,21 +120,21 @@ export async function syncDvCatalog(sb: SupabaseClient, opts: { kind?: "manual" 
     await upsertChunks(sb, "dv_products", prods.out.map((p) => ({
       product_id: p.product_id, brand_dv: p.brand_id ?? null, name: p.name ?? null, name_th: p.name_th ?? null, name_en: p.name_en ?? null, name_zh: p.name_zh ?? null,
       status: p.status ?? null, merged_into_product_id: p.merged_into_product_id ?? null, synced_at: now })), "product_id");
-    await upsertChunks(sb, "dv_categories", cats.out.map((c) => ({
-      category_id: String(c.category_id), scheme: String(c.scheme ?? "shd_master"), parent_id: c.parent_id == null ? null : String(c.parent_id), level: c.level ?? null,
-      code: c.code ?? null, name: c.name ?? null, name_th: c.name_th ?? null, name_en: c.name_en ?? null, name_zh: c.name_zh ?? null, synced_at: now })), "scheme,category_id");
     // SKU ที่หายไปจากต้นทาง → ลบ (ต้นทางไม่ลบ sku_id แต่กันข้อมูลค้าง) — เฉพาะเมื่อดึงได้ครบ (มีข้อมูล)
     if (skuRows.length > 1000) await sb.from("dv_skus").delete().lt("synced_at", now);
     // สภาพสินค้า → แคตตาล็อก POS (0117) — ป้ายตัวโชว์/ชำรุด/อะไหล่ในหน้าขาย
     const applied = await sb.rpc("pos_apply_dv_conditions");
     if (applied.error) throw Error(`pos_apply_dv_conditions: ${applied.error.message}`);
+    // หมวด L2/L3 สำหรับเมนูหน้าขาย (0182)
+    const menu = v182 ? await sb.rpc("pos_apply_dv_menu") : { data: 0, error: null };
+    if (menu.error) throw Error(`pos_apply_dv_menu: ${menu.error.message}`);
     // ยอดขาย/ราคาอ้างอิงต่อ SKU (หน้า "สินค้าทุกแบรนด์") — ไม่ให้งานล้มทั้งก้อนถ้าคำนวณไม่สำเร็จ
     const stats = await sb.rpc("refresh_dv_sku_stats");
     if (stats.error) console.error("[dv-catalog:stats]", stats.error.message);
-    if (runId) await sb.from("dv_catalog_runs").update({ status: "ok", skus: skuRows.length, products: prods.out.length, categories: cats.out.length, request_id: skus.rid, finished_at: new Date().toISOString() }).eq("id", runId);
-    return { skus: skuRows.length, products: prods.out.length, categories: cats.out.length, request_id: skus.rid, pos: applied.data };
+    await sb.from("dv_catalog_runs").update({ status: "ok", skus: skuRows.length, products: prods.out.length, categories: master.categories ?? 0, request_id: skus.rid, finished_at: new Date().toISOString() }).eq("id", runId);
+    return { skus: skuRows.length, products: prods.out.length, categories: master.categories ?? 0, brands: master.brands ?? 0, places, menu_updated: menu.data as number, request_id: skus.rid, pos: applied.data };
   } catch (e) {
-    if (runId) await sb.from("dv_catalog_runs").update({ status: "error", error: e instanceof Error ? e.message : String(e), finished_at: new Date().toISOString() }).eq("id", runId);
+    await sb.from("dv_catalog_runs").update({ status: "error", error: e instanceof Error ? e.message : String(e), finished_at: new Date().toISOString() }).eq("id", runId);
     throw e;
   }
 }

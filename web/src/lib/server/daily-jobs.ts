@@ -5,7 +5,8 @@
 // =====================================================================
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { dataverseReady, syncLegacyRecent } from "@/lib/server/dataverse";
-import { syncDvCatalog } from "@/lib/server/dv-catalog";
+import { SYNC_BUSY, syncDvCatalog } from "@/lib/server/dv-catalog";
+import { drainDvEvents } from "@/lib/server/dv-events";
 
 const g = globalThis as unknown as { __dailyJobs?: boolean };
 
@@ -55,9 +56,11 @@ export function startDailyJobs(): void {
       try {
         const r = await syncDvCatalog(supabaseAdmin(), { kind: "auto" });
         console.log(JSON.stringify({ at: new Date().toISOString(), dv_catalog: r.skus, pos: r.pos }));
-      } catch (e) { console.error("[daily-jobs:dv-catalog]", e instanceof Error ? e.message : e); }
+      } catch (e) { if (!(e instanceof Error && e.message === SYNC_BUSY)) console.error("[daily-jobs:dv-catalog]", e instanceof Error ? e.message : e); }
     };
     setTimeout(() => void catalog(), 5 * 60_000);
     setInterval(() => void catalog(), 6 * 3600_000);
+    // webhook ที่ค้าง (เซิร์ฟเวอร์รีสตาร์ตกลางทาง / รอรวมรอบ) · เฉพาะเครื่องที่ตั้ง secret ไว้ = เครื่องที่รับ webhook จริง
+    if (process.env.DATAVERSE_WEBHOOK_SECRET) setInterval(() => void drainDvEvents().catch((e) => console.error("[daily-jobs:dv-webhook]", e instanceof Error ? e.message : e)), 60_000);
   }
 }

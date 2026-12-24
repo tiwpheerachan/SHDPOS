@@ -12,7 +12,8 @@ import { formatTHB, formatInt } from "@/lib/money";
 type L3 = (th: string, en: string, zh: string) => string;
 type Brand = { id: string; code: string; name: string; origin: "manual" | "dataverse_auto"; origin_note: string | null; dv: { id: string; source: string; note: string | null }[]; skus: number; normal: number; lark_lines: number; lark_amount: number };
 type Data = {
-  ready: boolean; total: number;
+  ready: boolean; total: number; logos: number; places: number;
+  webhook: { configured: boolean; ready: boolean; last: { event_type: string; received_at: string; processed_at: string | null; result: string | null } | null; last24h: number; waiting: number; stuck: number } | null;
   conds: { cond: string; n: number; from_code: number; linked: number; grades: { g: string; n: number }[]; hints: { h: string; n: number }[] }[];
   brands: Brand[]; unmapped_brands: { dv: string; n: number }[];
   issues: { key: string; n: number; sample: (string | null)[] }[];
@@ -63,6 +64,18 @@ export function DvCatalogPanel({ L }: { L: L3 }) {
         <button data-guide="sys-dvc-sync" disabled={!!busy || !d.ready} onClick={() => void post({ action: "sync" }, "sync", L("ดึงแคตตาล็อกใหม่แล้ว", "Catalog re-synced", "目录已重新同步"))}
           className="h-9 px-4 rounded-xl bg-ink text-surface text-[12.5px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50">
           {busy === "sync" ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}{L("ดึงใหม่ทั้งหมด", "Full re-sync", "全量重新同步")}</button>
+      </Card>
+
+      {/* webhook + โลโก้ + สาขา */}
+      <Card data-guide="sys-dvc-webhook" className="p-4 text-[12.5px]">
+        <p className="font-semibold text-[14px]">{L("อัปเดตทันทีเมื่อ Dataverse แก้ข้อมูล (Webhook)", "Instant updates from Dataverse (webhook)", "Dataverse 变更即时更新（Webhook）")}</p>
+        <p className={`mt-1 ${d.webhook?.stuck ? "text-danger" : "text-muted"}`}>
+          {!d.webhook?.ready ? L("ยังไม่เปิดใช้ — ต้องอัปเดตฐานข้อมูล (0182) ก่อน", "Not enabled — database update (0182) needed", "未启用 — 需先更新数据库（0182）")
+            : !d.webhook.configured ? L("เครื่องนี้ยังไม่ได้ตั้ง DATAVERSE_WEBHOOK_SECRET — ระหว่างนี้ใช้รอบดึงทุก 6 ชั่วโมง", "DATAVERSE_WEBHOOK_SECRET is not set on this server — the 6-hour sync covers it meanwhile", "本服务器未设置 DATAVERSE_WEBHOOK_SECRET — 期间由每 6 小时同步覆盖")
+            : !d.webhook.last ? L("พร้อมรับ ยังไม่มีข้อความเข้ามา", "Ready, nothing received yet", "已就绪，尚未收到消息")
+            : L(`ล่าสุด ${d.webhook.last.event_type} · ${d.webhook.last.result ?? "รอดำเนินการ"} · 24 ชม. ${formatInt(d.webhook.last24h)} ข้อความ · รอทำ ${formatInt(d.webhook.waiting)}`, `Last ${d.webhook.last.event_type} · ${d.webhook.last.result ?? "pending"} · ${formatInt(d.webhook.last24h)} in 24h · ${formatInt(d.webhook.waiting)} waiting`, `最近 ${d.webhook.last.event_type} · ${d.webhook.last.result ?? "待处理"} · 24 小时 ${formatInt(d.webhook.last24h)} 条 · 待处理 ${formatInt(d.webhook.waiting)}`)}
+        </p>
+        {d.webhook?.ready ? <p className="mt-1 text-muted">{L(`แบรนด์ที่มีโลโก้ใน MDM ${formatInt(d.logos)} · สาขาใน MDM ${formatInt(d.places)}`, `${formatInt(d.logos)} brands with an MDM logo · ${formatInt(d.places)} MDM branches`, `MDM 有 Logo 的品牌 ${formatInt(d.logos)} · MDM 门店 ${formatInt(d.places)}`)}</p> : null}
       </Card>
 
       {/* สภาพสินค้า */}

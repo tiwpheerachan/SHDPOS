@@ -9,6 +9,7 @@ import { hasPerm } from "@/lib/sso/guard";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { syncDvCatalog } from "@/lib/server/dv-catalog";
 import { dataverseReady } from "@/lib/server/dataverse";
+import { dvWebhookStatus } from "@/lib/server/dv-events";
 import { requireSameOrigin } from "@/lib/server/pos-context";
 
 export const runtime = "nodejs";
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
   const sb = supabaseAdmin();
   try {
     type S = { sku_id: string; sku_code: string | null; brand_dv: string | null; brand_id: string | null; cond: string; cond_grade: string | null; cond_source: string; cond_hint: string | null; base_sku_id: string | null; serial_tracking: boolean | null; unit: string | null; variant_id: string | null; product_id: string | null; category_ids: string[] };
-    const [skus, brands, map, runs, prodMerged, cats, sales] = await Promise.all([
+    const [skus, brands, map, runs, prodMerged, cats, sales, webhook, logos, places] = await Promise.all([
       readAll<S>((a, b) => sb.from("dv_skus").select("sku_id,sku_code,brand_dv,brand_id,cond,cond_grade,cond_source,cond_hint,base_sku_id,serial_tracking,unit,variant_id,product_id,category_ids").range(a, b)),
       sb.from("brands").select("id,code,name,origin,origin_note,is_active,created_at").order("name"),
       sb.from("dv_brand_map").select("dv_brand_id,brand_id,source,note"),
@@ -42,6 +43,9 @@ export async function GET(req: NextRequest) {
       sb.from("dv_products").select("product_id", { count: "exact", head: true }).eq("status", "merged"),
       sb.from("dv_categories").select("category_id", { count: "exact", head: true }).eq("scheme", "shd_master"),
       sb.rpc("dv_brand_sales"),
+      dvWebhookStatus().catch(() => null),
+      sb.from("dv_brands").select("brand_id", { count: "exact", head: true }).not("logo_url", "is", null),
+      sb.from("dv_places").select("dv_place_id", { count: "exact", head: true }),
     ]);
     const k = (c: string, src?: string, g?: string | null) => skus.filter((s) => s.cond === c && (!src || s.cond_source === src) && (g === undefined || s.cond_grade === g)).length;
     const conds = ["normal", "display", "damaged", "spare", "sample", "unreviewed"].map((c) => ({
@@ -66,7 +70,7 @@ export async function GET(req: NextRequest) {
     ];
     const groups = new Map<string, number>(); for (const s of skus) if (s.product_id) groups.set(s.product_id, (groups.get(s.product_id) ?? 0) + 1);
     return reply({
-      ready: dataverseReady(), total: skus.length, conds, brands: brandRows, unmapped_brands: unmappedBrands, issues, runs: runs.data ?? [],
+      ready: dataverseReady(), total: skus.length, webhook, logos: logos.count ?? 0, places: places.count ?? 0, conds, brands: brandRows, unmapped_brands: unmappedBrands, issues, runs: runs.data ?? [],
       publish: { merged_products: prodMerged.count ?? 0, categories: cats.count ?? 0, multi_sku_products: [...groups.values()].filter((n) => n > 1).length,
         with_attributes: 0, with_category: skus.filter((s) => s.category_ids?.length).length },
     });
