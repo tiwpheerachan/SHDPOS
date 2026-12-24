@@ -292,7 +292,7 @@ body {
 /* =====================================================================
    รอบนับสต๊อก (count-*.tsx) — เรียบแบบหน้ายอดขาย: พื้นทึบ ไม่ไล่สี · motion เฉพาะตัวชี้แท็บ
    ===================================================================== */
-.cnt-seg-ind { background: rgb(var(--c-surface)); box-shadow: 0 1px 2px rgb(17 17 17 / .06), 0 0 0 1px rgb(var(--c-line) / .8); transition: left .28s cubic-bezier(.22,1,.36,1), width .28s cubic-bezier(.22,1,.36,1); }
+.cnt-seg-ind { background: rgb(var(--c-surface)); box-shadow: 0 1px 3px rgb(17 17 17 / .1), 0 1px 2px rgb(17 17 17 / .05); transition: transform .42s cubic-bezier(.3,1.28,.45,1), width .42s cubic-bezier(.3,1.28,.45,1); }
 :root[data-theme="dark"] .cnt-seg-ind { box-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 0 0 1px rgb(var(--c-line)); }
 .cnt-underline { transition: left .28s cubic-bezier(.22,1,.36,1), width .28s cubic-bezier(.22,1,.36,1); }
 @media (prefers-reduced-motion: reduce) { .cnt-seg-ind, .cnt-underline { transition: none !important; } }

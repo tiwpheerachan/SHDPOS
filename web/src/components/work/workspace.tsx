@@ -10,8 +10,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
-  Pin, Plus, ArrowUpRight, CalendarRange, CheckCircle2, Footprints, Clock3, CalendarDays, LayoutGrid,
-  ListTodo, BarChart3, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, ClipboardCheck,
+  Pin, Plus, ArrowUpRight, CheckCircle2, Clock3,
+  ListTodo, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, ClipboardCheck,
 } from "lucide-react";
 import { Button, Avatar } from "@/components/ui";
 import { useSession } from "@/lib/store/session";
@@ -19,6 +19,7 @@ import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { formatTHB } from "@/lib/money";
 import { runIsNow } from "./run-now";
+import { GlassTabs } from "./count-shared";
 import { NOW_PHASES, type FormRun } from "@/lib/forms";
 import { can } from "@/lib/permissions";
 import {
@@ -264,13 +265,13 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
 
   const store = view === "counts" || view === "jobs" || view === "traffic";
   const tabs = [
-    ["sales", BarChart3, L("ปฏิทินขาย", "Sales calendar", "销售日历")],
-    ["today", LayoutGrid, L("ภาพรวม", "Overview", "概览")],
-    ["list", ListTodo, L("รายการงาน", "Task list", "任务列表")],
-    ["calendar", CalendarDays, L("ปฏิทินงานของฉัน", "My calendar", "我的日历")],
-    ...(canJobs ? [["jobs", CalendarRange, L("งานสาขา", "Store tasks", "门店任务")] as const] : []),
-    ...(canCount && (admin || view === "counts") ? [["counts", ClipboardCheck, L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
-    ...(canTraffic ? [["traffic", Footprints, L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流")] as const] : []),
+    ["sales", L("ปฏิทินขาย", "Sales calendar", "销售日历")],
+    ["today", L("ภาพรวม", "Overview", "概览")],
+    ["list", L("รายการงาน", "Task list", "任务列表")],
+    ["calendar", L("ปฏิทินงานของฉัน", "My calendar", "我的日历")],
+    ...(canJobs ? [["jobs", L("งานสาขา", "Store tasks", "门店任务")] as const] : []),
+    ...(canCount && (admin || view === "counts") ? [["counts", L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
+    ...(canTraffic ? [["traffic", L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流")] as const] : []),
   ] as const;
 
   return (
@@ -280,29 +281,17 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
         <h1 className="text-xl sm:text-2xl tracking-tight font-semibold whitespace-nowrap" title={new Date().toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
           {L("งานของฉัน", "My work", "我的工作")}
         </h1>
-        <div data-guide="ops-work-tabs" className="flex overflow-x-auto max-w-full gap-0.5 no-scrollbar">
-          {tabs.map(([v, Icon, label]) => (
-            <button key={v} onClick={() => { setJobPerson(null); setView(v); }}
-              className={`h-9 px-3.5 flex items-center gap-2 rounded-full text-[13px] whitespace-nowrap transition-colors ${view === v ? "bg-surface text-ink font-medium shadow-[0_1px_2px_rgb(var(--c-ink)/.06),0_4px_14px_-6px_rgb(var(--c-ink)/.18)]" : "text-muted hover:text-ink hover:bg-surface/60"}`}>
-              <Icon size={15} />{label}
-              {v === "list" && open.length ? <span className="text-[12px] tnum text-muted">{open.length}</span> : null}
-              {v === "today" && overdue.length ? <span className="ml-0.5 w-1.5 h-1.5 rounded-full bg-danger" /> : null}
-              {v === "jobs" && jobNow.n ? <span className={`text-[12px] tnum font-medium ${jobNow.late ? "text-danger" : "text-muted"}`}>{jobNow.n}</span> : null}
-              {v === "counts" && countNow?.n ? <span className={`text-[12px] tnum font-medium ${countNow.late ? "text-danger" : "text-muted"}`}>{countNow.n}</span> : null}
-            </button>
-          ))}
+        <div data-guide="ops-work-tabs" className="max-w-full min-w-0 flex">
+          <GlassTabs<View> value={view} onChange={(v) => { setJobPerson(null); setView(v); }} label={L("งานของฉัน", "My work", "我的工作")} items={tabs.map(([key, label]) => ({
+            key, label,
+            badge: key === "list" ? open.length || null : key === "today" ? overdue.length || null : key === "jobs" ? jobNow.n || null : key === "counts" ? countNow?.n || null : null,
+            hot: key === "today" || (key === "jobs" && !!jobNow.late) || (key === "counts" && !!countNow?.late),
+          }))} />
         </div>
         <div className="flex flex-wrap gap-2 items-center ml-auto">
           {view !== "sales" && view !== "calendar" && !store ? (
             <>
-              <div data-guide="ops-work-scope" className="inline-flex rounded-xl bg-surface/70 border border-line p-0.5">
-                {(["mine", "created", ...(data.can_team ? ["team"] : [])] as const).map((s) => (
-                  <button key={s} onClick={() => setScope(s as "mine" | "created" | "team")}
-                    className={`text-[11px] px-2.5 h-7 rounded-lg ${scope === s ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>
-                    {s === "mine" ? L("ของฉัน", "Mine", "我的") : s === "created" ? L("ส่งต่อโดยฉัน", "Assigned by me", "我分派的") : L("ทีมที่ดูแล", "My team", "我管理的团队")}
-                  </button>
-                ))}
-              </div>
+              <span data-guide="ops-work-scope" className="inline-flex max-w-full"><GlassTabs size="sm" value={scope} onChange={setScope} items={(["mine", "created", ...(data.can_team ? ["team" as const] : [])] as const).map((k) => ({ key: k, label: k === "mine" ? L("ของฉัน", "Mine", "我的") : k === "created" ? L("ส่งต่อโดยฉัน", "Assigned by me", "我分派的") : L("ทีมที่ดูแล", "My team", "我管理的团队") }))} /></span>
               <select aria-label={L("สาขาของงาน", "Task branch", "任务门店")} className="work-field !w-44" value={branch} onChange={(e) => setBranch(e.target.value)}>
                 <option value="all">{L("ทุกสาขาที่มีสิทธิ์", "All permitted branches", "所有有权限的门店")}</option>
                 {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
@@ -482,13 +471,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
                   <option value="all">{L("ทุกความสำคัญ", "All priorities", "全部优先级")}</option>
                   {Object.entries(workPriority).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
-                <div data-guide="ops-work-layout" className="inline-flex rounded-xl bg-surface2/70 p-0.5">
-                  {([["rows", Rows3, L("รายการ", "List", "列表")], ["board", Columns3, L("บอร์ด", "Board", "看板")]] as const).map(([k, Icon, l]) => (
-                    <button key={k} onClick={() => setLayout(k)} className={`h-8 px-2.5 rounded-lg text-xs flex items-center gap-1 ${layout === k ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>
-                      <Icon size={13} />{l}
-                    </button>
-                  ))}
-                </div>
+                <span data-guide="ops-work-layout" className="inline-flex"><GlassTabs size="sm" value={layout} onChange={setLayout} items={[{ key: "rows", icon: <Rows3 size={13} />, label: L("รายการ", "List", "列表") }, { key: "board", icon: <Columns3 size={13} />, label: L("บอร์ด", "Board", "看板") }]} /></span>
               </div>
               {layout === "rows" ? (
                 <>

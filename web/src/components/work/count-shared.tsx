@@ -59,32 +59,35 @@ export const TONE_DOT: Record<Tone, string> = {
 export const kindTag = (k: string | null | undefined) => (k === "qty" ? "bg-mint/80 text-ink" : k === "sn" ? "bg-lavender text-ink" : "bg-peach/70 text-ink");
 
 /** แท็บแบบเม็ดยา + กรอบแก้วเลื่อนตามแท็บที่เลือก (ใช้แท็บย่อย "รอบนับ / ตารางนับ" และมุมมองหน้าร้าน) */
-export function GlassTabs<T extends string>({ value, onChange, items, size = "md", className = "" }: {
-  value: T; onChange: (v: T) => void; className?: string; size?: "sm" | "md";
-  items: { key: T; label: React.ReactNode; icon?: React.ReactNode; badge?: React.ReactNode; "data-guide"?: string }[];
+export function GlassTabs<T extends string>({ value, onChange, items, size = "md", className = "", label }: {
+  value: T; onChange: (v: T) => void; className?: string; size?: "sm" | "md"; /** ชื่อแถบสำหรับโปรแกรมอ่านจอ */ label?: string;
+  items: { key: T; label: React.ReactNode; icon?: React.ReactNode; badge?: React.ReactNode; /** ตัวเลขเร่งด่วน */ hot?: boolean; "data-guide"?: string }[];
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [pill, setPill] = useState<{ left: number; width: number } | null>(null);
   useLayoutEffect(() => {
-    const measure = () => { const el = refs.current[value]; if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth }); };
+    const box = wrap.current, el = refs.current[value];
+    const measure = () => { if (el) setPill({ left: el.offsetLeft, width: el.offsetWidth }); };
     measure();
+    // จอแคบ: เลื่อนแถบให้เห็นแท็บที่เลือก (ไม่ขยับทั้งหน้า)
+    if (box && el && box.scrollWidth > box.clientWidth) box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    if (ro && wrap.current) ro.observe(wrap.current);
+    if (ro) { if (box) ro.observe(box); for (const x of Object.values(refs.current)) if (x) ro.observe(x); }
     return () => ro?.disconnect();
   }, [value, items.length]);
-  const h = size === "sm" ? "h-8 px-2.5 text-[12.5px]" : "h-10 px-3.5 text-[13.5px]";
+  const h = size === "sm" ? "h-8 px-3.5 text-[13px]" : "h-9 px-4 text-[13.5px]";
   return (
-    <div ref={wrap} role="tablist" className={`relative inline-flex items-center gap-0.5 rounded-2xl p-1 bg-surface2 border border-line max-w-full overflow-x-auto ${className}`}>
-      {pill ? <span aria-hidden className="cnt-seg-ind absolute top-1 bottom-1 rounded-xl pointer-events-none" style={{ left: pill.left, width: pill.width }} /> : null}
+    <div ref={wrap} role="tablist" aria-label={label} className={`relative inline-flex items-center rounded-full p-1 bg-ink/[.06] max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}>
+      {pill ? <span aria-hidden className="cnt-seg-ind absolute top-1 bottom-1 left-0 rounded-full pointer-events-none" style={{ transform: `translateX(${pill.left}px)`, width: pill.width }} /> : null}
       {items.map((it) => {
         const on = it.key === value;
         return (
           <button key={it.key} ref={(el) => { refs.current[it.key] = el; }} type="button" role="tab" aria-selected={on} aria-current={on ? "page" : undefined} data-guide={it["data-guide"]}
             onClick={() => onChange(it.key)}
-            className={`relative z-[1] ${h} rounded-xl font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${on ? "text-ink" : "text-muted hover:text-ink"}`}>
+            className={`relative z-[1] shrink-0 ${h} rounded-full font-medium inline-flex items-center gap-2 whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset ${on ? "text-ink" : "text-ink/65 hover:text-ink"}`}>
             {it.icon ? <span>{it.icon}</span> : null}{it.label}
-            {it.badge != null ? <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] tnum grid place-items-center transition-colors ${on ? "bg-brand text-brandInk" : "bg-surface text-muted border border-line"}`}>{it.badge}</span> : null}
+            {it.badge != null ? <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11.5px] tnum grid place-items-center transition-colors ${it.hot ? `${on ? "bg-danger/10" : "bg-surface/80"} text-danger` : on ? "bg-surface2 text-ink" : "bg-surface/80 text-ink/70"}`}>{it.badge}</span> : null}
           </button>
         );
       })}
