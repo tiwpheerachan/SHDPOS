@@ -1,5 +1,5 @@
 "use client";
-import { SourceTag } from "@/components/admin/sales-sheet";
+import { SourceTag } from "@/components/admin/source-tag";
 import { TagChip } from "@/components/admin/sheet-tags";
 
 // =====================================================================
@@ -20,14 +20,18 @@ import { useScopeFilter } from "@/lib/store/scope-filter";
 import type { Branch } from "@/lib/types";
 import { Drawer, EmptyState, Modal, Table, Th, Td, Avatar, Button } from "@/components/ui";
 import { ExportShareBar } from "@/components/admin/export-share";
-import { CustomerDashboard } from "@/components/admin/customer-dashboard";
-import { CustomerDrill, type DrillStart } from "@/components/admin/customer-drill";
+import { type DrillStart } from "@/components/admin/customer-drill";
 import { OrderTraceButton } from "@/components/order-trace";
-import { CustomerFollowups } from "@/components/admin/customer-followups";
-import { CrmInsights } from "@/components/admin/crm-insights";
 import { TipLayer } from "@/components/admin/chart-tip";
 import { formatTHB } from "@/lib/money";
 import { useI18n } from "@/lib/i18n/provider";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const CustomerDashboard = lazyView(() => import("@/components/admin/customer-dashboard").then((m) => m.CustomerDashboard));
+const CustomerDrill = lazyPanel(() => import("@/components/admin/customer-drill").then((m) => m.CustomerDrill));
+const CustomerFollowups = lazyView(() => import("@/components/admin/customer-followups").then((m) => m.CustomerFollowups));
+const CrmInsights = lazyView(() => import("@/components/admin/crm-insights").then((m) => m.CrmInsights));
 
 type Segment = "new" | "returning" | "vip" | "lost";
 

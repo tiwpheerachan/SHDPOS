@@ -5,25 +5,30 @@
 //   หัวหน้ากลุ่ม (กลุ่มที่ตัวเองนำ) / guide.manage (ทุกกลุ่มในแบรนด์ที่ดูได้ · เจ้าของ = ทั้งหมด):
 //     ดูแลทีม › ภาพรวมทีม (กราฟ + รายคน × รายบท · PNG/PDF/Excel · แชร์ = learning-dashboard) · กำหนดการเรียน (บท · เกณฑ์ · ช่วงเวลา · ตั้งค่าสอบ) · ข้อสอบของกลุ่ม · กลุ่ม & หัวหน้า (learning-groups)
 // =====================================================================
-import { useAttemptReview } from "@/components/guide/quiz";
+import { useAttemptReview } from "@/components/guide/quiz-review-host";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BarChart3, UserCheck, Loader2, Search, Plus, Trash2, Pencil, X, Check, Users, BookOpen, ClipboardCheck, CalendarClock, Save, Share2, Link2, GraduationCap, PlayCircle, RotateCcw, AlertTriangle, Clock, Shuffle, Timer, Repeat, Crown, UserMinus, Dumbbell } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Drawer } from "@/components/ui";
-import { GUIDE_TOPICS, topicById } from "@/lib/guide/registry";
+import { GUIDE_TOPICS, topicById } from "@/lib/guide/catalog";
 import { GROUP_LABEL, type T3 } from "@/lib/guide/types";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { listBrands } from "@/lib/data/repo";
 import { useGuide } from "@/lib/guide/store";
 import { useLearning, topicStatus } from "@/lib/guide/learning";
 import { useVisibleTopics } from "@/components/guide/guide";
-import { LearningDashboard } from "@/components/guide/learning-dashboard";
-import { GroupDrawer, LearningGroups } from "@/components/guide/learning-groups";
 import { Ring, post, useTx, type Admin, type Assignment, type CQ, type Group } from "@/components/guide/learning-shared";
-import { PracticeBoard } from "@/components/guide/practice-board";
 import { Face, PersonSearch, type Found } from "@/components/guide/people";
-import { MyEvaluees, EvaluatorsAdmin } from "@/components/guide/evaluators";
 import type { EmployeeRole } from "@/lib/types";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const LearningDashboard = lazyView(() => import("@/components/guide/learning-dashboard").then((m) => m.LearningDashboard));
+const GroupDrawer = lazyPanel(() => import("@/components/guide/learning-groups").then((m) => m.GroupDrawer));
+const LearningGroups = lazyView(() => import("@/components/guide/learning-groups").then((m) => m.LearningGroups));
+const PracticeBoard = lazyView(() => import("@/components/guide/practice-board").then((m) => m.PracticeBoard));
+const MyEvaluees = lazyView(() => import("@/components/guide/evaluators").then((m) => m.MyEvaluees));
+const EvaluatorsAdmin = lazyView(() => import("@/components/guide/evaluators").then((m) => m.EvaluatorsAdmin));
 
 const ROLES: EmployeeRole[] = ["staff", "supervisor", "manager", "brand_admin", "auditor", "owner"];
 export function LearningCenter() {
@@ -410,7 +415,7 @@ function AssignDrawer({ a, d, roleL, onClose, onSaved }: { a: Assignment; d: Adm
             return (
               <div key={g} className="border-b border-line/60 last:border-0">
                 <label className="flex items-center gap-2 px-3 py-1.5 bg-surface2/60 text-[12px] font-semibold cursor-pointer"><input type="checkbox" checked={all} onChange={() => set({ topics: all ? f.topics.filter((x) => !ts.some((t) => t.id === x)) : [...new Set([...f.topics, ...ts.map((t) => t.id)])] })} />{tx(GROUP_LABEL[g])}</label>
-                {ts.map((t) => { const n = (d.qcount[t.id]?.builtin ?? 0) + (d.qcount[t.id]?.custom ?? 0); return <label key={t.id} className="flex items-center gap-2 px-6 py-1.5 hover:bg-surface2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={f.topics.includes(t.id)} onChange={() => set({ topics: toggle(f.topics, t.id) })} /><span className="flex-1">{tx(t.title)}</span><span className="text-[11px] text-muted">{L(`${t.steps.length} ขั้น · ${n} ข้อสอบ`, `${t.steps.length} steps · ${n} Qs`, `${t.steps.length} 步 · ${n} 题`)}</span></label>; })}
+                {ts.map((t) => { const n = (d.qcount[t.id]?.builtin ?? 0) + (d.qcount[t.id]?.custom ?? 0); return <label key={t.id} className="flex items-center gap-2 px-6 py-1.5 hover:bg-surface2 text-[12.5px] cursor-pointer"><input type="checkbox" checked={f.topics.includes(t.id)} onChange={() => set({ topics: toggle(f.topics, t.id) })} /><span className="flex-1">{tx(t.title)}</span><span className="text-[11px] text-muted">{L(`${t.step_count} ขั้น · ${n} ข้อสอบ`, `${t.step_count} steps · ${n} Qs`, `${t.step_count} 步 · ${n} 题`)}</span></label>; })}
               </div>);
           })}</div>
         </div>

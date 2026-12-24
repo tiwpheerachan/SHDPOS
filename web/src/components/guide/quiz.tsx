@@ -1,10 +1,9 @@
 "use client";
 // แบบทดสอบท้ายบท: เริ่ม → ตอบทีละข้อ → ส่ง (ตรวจที่เซิร์ฟเวอร์) → คะแนน ผ่าน/ไม่ผ่าน + เฉลยรายข้อ · ทำใหม่ · แชร์คะแนน · แชร์ข้อสอบ
 import { useCallback, useEffect, useRef, useState } from "react";
-import { create } from "zustand";
 import { X, Loader2, ClipboardCheck, ChevronLeft, ChevronRight, Award, RotateCcw, Share2, Link2, Check, XCircle, BookOpen, Dumbbell, Volume2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { topicById } from "@/lib/guide/registry";
+import { topicById } from "@/lib/guide/catalog";
 import { exercisesForTopic } from "@/lib/guide/practice/registry";
 import { speakQuiz, stopVoice } from "@/lib/guide/voice";
 import { useGuide } from "@/lib/guide/store";
@@ -272,13 +271,4 @@ export function AttemptReviewModal({ attemptId, person = "me", onClose }: { atte
         </div>
       </div>
     </div>);
-}
-
-// เปิดเฉลยย้อนหลังได้จากทุกที่: openAttemptReview(id, person?) · แสดงโดย <AttemptReviewHost /> (อยู่ใน GuideHost)
-export const useAttemptReview = create<{ id: string | null; person: string; open: (id: string, person?: string) => void; close: () => void }>((set) => ({
-  id: null, person: "me", open: (id, person = "me") => set({ id, person }), close: () => set({ id: null }),
-}));
-export function AttemptReviewHost() {
-  const { id, person, close } = useAttemptReview();
-  return id ? <AttemptReviewModal key={id} attemptId={id} person={person} onClose={close} /> : null;
 }

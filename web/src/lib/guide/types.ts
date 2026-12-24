@@ -49,6 +49,9 @@ export type GuideTopic = {
   steps: GuideStep[];
 };
 
+/** หัวข้อในสารบัญ (ไม่มีเนื้อหาแต่ละขั้น) — file = ไฟล์หมวดที่เก็บเนื้อหา */
+export type GuideTopicInfo = Omit<GuideTopic, "steps"> & { step_count: number; file: string };
+
 export const GROUP_LABEL: Record<GuideTopic["group"], T3> = {
   basic: ["เริ่มต้นใช้งาน", "Getting started", "入门"],
   pos: ["หน้าขาย", "Point of sale", "收银"],

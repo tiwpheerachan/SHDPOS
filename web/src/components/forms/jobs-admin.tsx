@@ -19,18 +19,22 @@ import type { FormPlan, FormRun, FormTpl, RunPhase } from "@/lib/forms";
 import { GlassTabs, dow } from "@/components/work/count-shared";
 import { Q, RoundPreview, ScheduleSteps, branchText, presetOf, type SchedForm } from "@/components/work/count-plan-form";
 import { FormBuilder, blankDraft, toDraft, type Draft } from "./form-builder";
-import { FormRunView } from "./form-run";
 import { PHASE_TONE, NotReady, ShareButtons, api, dayText, errText, phaseText } from "./form-text";
 import { TONES, TONE_VAR, ToneIcon, countJob, formJob, taskJob, toneOf, toneText, type Job } from "./jobs-shared";
 import { BrandLogo, DayDrawer, PhaseBar, doneOf, type JBranch, type JBrand } from "./jobs-week";
 import { JobsBoard, type AssignInit } from "./jobs-board";
-import { CrewEditor, JobsAssign } from "./jobs-assign";
-import { MyCalendar } from "@/components/work/my-calendar";
-import { WorkTaskDialog } from "@/components/work/task-dialog";
+import { CrewEditor } from "./jobs-assign";
 import type { AssignResult, BoardMeta, SkipWhy } from "@/lib/jobs";
 import { accessText, type Person } from "./access-editor";
 import { isOpen } from "@/lib/form-access";
-import { CountRunDetail } from "@/components/work/count-run-detail";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const MyCalendar = lazyView(() => import("@/components/work/my-calendar").then((m) => m.MyCalendar));
+const WorkTaskDialog = lazyPanel(() => import("@/components/work/task-dialog").then((m) => m.WorkTaskDialog));
+const CountRunDetail = lazyPanel(() => import("@/components/work/count-run-detail").then((m) => m.CountRunDetail));
+const JobsAssign = lazyPanel(() => import("./jobs-assign").then((m) => m.JobsAssign));
+const FormRunView = lazyView(() => import("./form-run").then((m) => m.FormRunView));
 
 type Branch = JBranch;
 type Payload = { ready: boolean; today: string; can: { manage: boolean; plan: boolean; review: boolean; results: boolean; view: boolean; central: boolean }; runs: FormRun[]; forms: FormTpl[]; plans: FormPlan[]; meta: { branches: Branch[]; brands: JBrand[]; categories: { id: string; name: string }[]; people: Person[] } };

@@ -9,7 +9,7 @@ import { Button, Card, Select, Input } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { useI18n } from "@/lib/i18n/provider";
 import { formatTHB, formatInt } from "@/lib/money";
-import { SourceTag } from "@/components/admin/sales-sheet";
+import { SourceTag } from "@/components/admin/source-tag";
 import { DvCatalogPanel } from "@/components/admin/dv-catalog-panel";
 
 type Month = { ym: string; lines: number; bills: number; amount: number; unmapped_lines: number; synced_at: string | null };

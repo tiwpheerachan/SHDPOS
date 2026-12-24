@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, Clock3, GraduationCap, Users, Sparkles } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { topicById } from "@/lib/guide/registry";
+import { topicById } from "@/lib/guide/catalog";
 import { personStatus, STATUS_ORDER, summarize, type Bar, type PersonStatus } from "@/lib/guide/report-stats";
 import type { Report, ReportRow } from "@/components/guide/learning-report";
 import { useTx } from "@/components/guide/learning-shared";

@@ -34,7 +34,7 @@ function pages(dir, rel = ".") {
 }
 function sourceOf(file) {
   let src = fs.readFileSync(file, "utf8");
-  for (const m of src.matchAll(/from "@\/components\/admin\/([\w-]+)"/g)) {
+  for (const m of src.matchAll(/(?:from |import\()"@\/components\/admin\/([\w-]+)"/g)) {
     if (["filters", "page-views", "share-center", "dropdown-filter"].includes(m[1])) continue; // ไฟล์ที่นิยามตัวมาตรฐานเอง ไม่นับ
     const f = path.join(compDir, `${m[1]}.tsx`);
     if (fs.existsSync(f)) src += "\n" + fs.readFileSync(f, "utf8");

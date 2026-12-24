@@ -14,19 +14,25 @@ import {
   Ticket, Plus, Trash2, Loader2, Pencil, TrendingUp, Users, Tag, Power, Gift, Search, X, Store, Layers, BarChart3, Rows3, LayoutGrid, Network,
 } from "lucide-react";
 import { EmptyState, Drawer, Segmented } from "@/components/ui";
-import { CouponAnalytics, DEFAULT_USAGE_STATE, type UsageState } from "@/components/admin/coupon-analytics";
-import { CampaignSheet, type SheetCampaign } from "@/components/admin/campaign-sheet";
-import { ProductPromoView } from "@/components/admin/product-promo-view";
-import { PromoLinkMap } from "@/components/admin/promo-link-map";
+import { DEFAULT_USAGE_STATE, type UsageState } from "@/components/admin/coupon-analytics";
+import { type SheetCampaign } from "@/components/admin/campaign-sheet";
 import { useSession } from "@/lib/store/session";
 import { can } from "@/lib/permissions";
-import { GiftWizard, type WizCampaign, type WizProd } from "@/components/admin/gift-wizard";
+import { type WizCampaign, type WizProd } from "@/components/admin/gift-wizard";
 import { useAdminScope } from "@/components/admin/filters";
 import { useI18n } from "@/lib/i18n/provider";
 import { useScopeFilter } from "@/lib/store/scope-filter";
 import { SearchSelect } from "@/components/admin/search-select";
 import { formatTHB } from "@/lib/money";
 import { Maximize2, Minimize2, ImagePlus } from "lucide-react";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const CouponAnalytics = lazyView(() => import("@/components/admin/coupon-analytics").then((m) => m.CouponAnalytics));
+const CampaignSheet = lazyView(() => import("@/components/admin/campaign-sheet").then((m) => m.CampaignSheet));
+const ProductPromoView = lazyView(() => import("@/components/admin/product-promo-view").then((m) => m.ProductPromoView));
+const PromoLinkMap = lazyView(() => import("@/components/admin/promo-link-map").then((m) => m.PromoLinkMap));
+const GiftWizard = lazyPanel(() => import("@/components/admin/gift-wizard").then((m) => m.GiftWizard));
 
 interface ProdRef { product_id: string | null; sku: string; name: string | null; gift_qty?: number; is_active?: boolean; brand_id?: string | null; gift_group?: string | null; gift_priority?: number }
 interface Campaign {

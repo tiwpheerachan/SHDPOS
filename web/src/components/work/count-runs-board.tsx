@@ -20,11 +20,11 @@ import { Button, Modal, Badge } from "@/components/ui";
 import { useL } from "@/lib/i18n/provider";
 import { useToast } from "@/components/toast-host";
 import type { CountRun, RunPhase } from "@/lib/server/count-runs";
+import { runIsNow } from "./run-now";
 
 type Kind = "qty" | "sn";
 type Payload = { runs: CountRun[]; can_approve: boolean; me: string | null; now: string };
 
-const NOW_PHASES: RunPhase[] = ["open", "overdue", "counting", "recount"];
 const EARLY_MS = 12 * 3600_000; // เริ่มได้ก่อนเวลา 12 ชม. (ตรงกับ pos_count_run_start)
 
 /** ระยะเวลาแบบอ่านง่าย (นาที / ชม. / วัน) */
@@ -41,7 +41,6 @@ export function useDuration() {
 }
 
 /** รอบที่ต้องทำตอนนี้ (ป้ายแจ้งเตือน) */
-export const runIsNow = (r: Pick<CountRun, "phase">) => NOW_PHASES.includes(r.phase);
 
 /** embedded = ฝังในหน้า /pos/count (ค่าเริ่มต้นมุมมอง "วันนี้" · ไม่แสดงกลุ่มเสร็จแล้ว เพราะมีตารางประวัติด้านล่าง)
  *  onOpenSession = เปิดรอบนับในหน้าเดียวกัน (แทนการเปลี่ยนหน้าไป /pos/count?session=) */

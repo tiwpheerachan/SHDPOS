@@ -4,7 +4,6 @@ import { AccountSwitchButton } from "@/components/auth/account-switcher";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, Suspense } from "react";
-import { motion } from "framer-motion";
 import clsx from "clsx";
 import {
   LayoutDashboard, TrendingUp, Coins, Users, Package, Boxes, ArrowLeftRight, ScanLine,
@@ -347,7 +346,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                   const badge = hub ? hub.children.reduce((x, c) => x + (badges[c.key] ?? 0), 0) : badges[n.key] ?? 0;
                   const text = hub ? hubLabel[hub.hub] : label[n.key];
                   return (
-                    <motion.div key={hub ? `hub:${hub.hub}` : n.href} whileTap={{ scale: 0.95 }} transition={{ type: "spring", stiffness: 500, damping: 30 }}>
+                    <div key={hub ? `hub:${hub.hub}` : n.href} className="transition-transform duration-150 active:scale-95">
                       <Link
                         href={n.href}
                         title={collapsed ? text : hub ? hub.children.map((c) => label[c.key]).join(" · ") : undefined}
@@ -357,7 +356,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           active ? "text-brand font-semibold" : "text-muted font-medium hover:text-ink hover:bg-surface2"
                         )}
                       >
-                        {active && <motion.span layoutId="navActivePill" className="absolute inset-0 rounded-xl shd-nav-glass" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}
+                        {active && <span className="absolute inset-0 rounded-xl shd-nav-glass shd-pill-in" />}
                         <span className="relative z-10 shrink-0">
                           <Icon key={active ? "on" : "off"} size={18} className={clsx("shrink-0", active ? "text-brand shd-nav-draw" : "")} />
                         </span>
@@ -370,7 +369,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           </span>
                         ) : null}
                       </Link>
-                    </motion.div>
+                    </div>
                   );
                 })}
               </div>
@@ -475,9 +474,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <WorkNotifications admin/>
               <div className="relative">
                 <button ref={notifBtnRef} onClick={() => setNotifOpen((v) => !v)} className="relative p-2 rounded-xl hover:bg-surface2 text-muted" aria-label={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")} title={L("แจ้งเตือนการโอนย้าย", "Transfer notifications", "调拨通知")}>
-                  <motion.span animate={queueCount > 0 && !notifOpen ? { rotate: [0, -12, 12, -8, 8, 0] } : {}} transition={{ duration: 0.6, repeat: queueCount > 0 && !notifOpen ? Infinity : 0, repeatDelay: 2.5 }} style={{ display: "inline-block", transformOrigin: "50% 10%" }}>
+                  <span className={clsx("inline-block", queueCount > 0 && !notifOpen && "shd-wiggle")}>
                     <ArrowLeftRight size={17} />
-                  </motion.span>
+                  </span>
                   {queueCount > 0 ? (
                     <span className="absolute -top-0.5 -right-0.5 inline-flex items-center justify-center">
                       {!notifOpen ? <span className="absolute inline-flex h-full w-full rounded-full bg-rose-500/60 animate-ping" /> : null}
@@ -552,7 +551,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 return (
                   <Link key={c.href} href={c.href} aria-current={on ? "page" : undefined}
                     className={clsx("relative h-9 px-3.5 rounded-xl text-[13px] inline-flex items-center gap-2 whitespace-nowrap transition-colors", on ? "text-brand font-semibold" : "text-muted font-medium hover:text-ink")}>
-                    {on && <motion.span layoutId={`hubTab:${currentHub.hub}`} className="absolute inset-0 rounded-xl shd-nav-glass" transition={{ type: "spring", stiffness: 480, damping: 36 }} />}
+                    {on && <span className="absolute inset-0 rounded-xl shd-nav-glass shd-pill-in" />}
                     <CI size={15} className="relative z-10" />
                     <span className="relative z-10">{label[c.key]}</span>
                     {b > 0 ? <span className="relative z-10 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold grid place-items-center">{b}</span> : null}

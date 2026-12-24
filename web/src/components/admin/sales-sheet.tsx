@@ -28,7 +28,8 @@ import { OpenInSheetButton, useOpenInSheet } from "@/components/admin/open-in-sh
 import { SheetViewTabs, type SheetViewState } from "@/components/admin/sheet-view-tabs";
 import { LegacyDocsCell } from "@/components/admin/legacy-docs";
 import { LarkBillDrawer, pqLabel } from "@/components/admin/lark-bill-drawer";
-export { TagChip, PersonChip };
+import { SourceTag } from "@/components/admin/source-tag";
+export { TagChip, PersonChip, SourceTag };
 
 type Mode = "bill" | "line";
 type Kind = "text" | "enum" | "num" | "money" | "date";
@@ -853,13 +854,6 @@ function ColumnFilterMenu({ col, rect, rows, value, onClose, onApply, onSort, fr
     </div>,
     document.body,
   );
-}
-
-/** ป้ายแหล่งข้อมูล: POS = ขายในระบบนี้ · Lark = ระบบเดิม (ดึงจาก Dataverse) */
-export function SourceTag({ source }: { source: "pos" | "lark" }) {
-  return source === "lark"
-    ? <span title={tr("ข้อมูลจากระบบเดิม (Lark) ผ่าน Dataverse", "From the legacy system (Lark) via Dataverse", "来自旧系统 (Lark)")} className="inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-semibold tracking-wide border border-[#C9B37E] text-[#7A5E22] bg-[#FBF6EA] dark:bg-[#2C2619] dark:text-[#E2C98F] dark:border-[#6B5A30]" translate="no">Lark</span>
-    : <span title={tr("ขายในระบบ SHD POS", "Sold in SHD POS", "在 SHD POS 销售")} className="inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-semibold tracking-wide border border-line text-ink bg-surface2" translate="no">POS</span>;
 }
 
 /** บิลจากระบบเดิม — ไม่มีที่มาในระบบนี้ แสดงรายการตามที่ดึงมา */

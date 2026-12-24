@@ -5,9 +5,9 @@ import { Check, Crown, Globe2, Link2, Loader2, Share2, UserPlus, X, Trash2, Exte
 import { useI18n } from "@/lib/i18n/provider";
 import { Drawer } from "@/components/ui";
 import { stampFilename } from "@/lib/export";
-import { topicById } from "@/lib/guide/registry";
+import { topicById } from "@/lib/guide/catalog";
 import { summarize } from "@/lib/guide/report-stats";
-import { useAttemptReview } from "@/components/guide/quiz";
+import { useAttemptReview } from "@/components/guide/quiz-review-host";
 import { LearningReport, type ReportRow } from "@/components/guide/learning-report";
 import { LearningCharts, matchPick, useStatusLook, type Pick } from "@/components/guide/learning-charts";
 import { DownloadMenu } from "@/components/admin/report-actions";

@@ -48,6 +48,9 @@ for (const f of fs.readdirSync(path.join(src, "lib/guide/quiz")).filter((f) => !
     });
   }
 }
+// สารบัญที่หน้าเว็บใช้ต้องตรงกับเนื้อหาจริง
+const gi = require("./gen-guide-index.cjs");
+if (!fs.existsSync(gi.out) || fs.readFileSync(gi.out, "utf8") !== gi.build()) problems.push("สารบัญคู่มือไม่ตรงกับเนื้อหา — รัน node scripts/gen-guide-index.cjs แล้ว commit ไฟล์ index.generated.ts");
 console.log(`ข้อสอบ: ${qn} ข้อ (เรียงลำดับ ${qOrder}) · ครอบคลุม ${qTopics.size}/${ids.size} เรื่อง`);
 console.log(`คู่มือ: ${topics} เรื่อง · ${steps} ขั้นตอน · จุดชี้ในโค้ด ${anchors.size} จุด`);
 if (problems.length) { console.log(problems.map((p) => "  ✗ " + p).join("\n")); process.exit(1); } else console.log("✓ ผ่าน");

@@ -4,6 +4,7 @@
 //   syncLegacyRange(from,to): ดึงทุกหน้า → จับคู่ร้าน/สินค้า/แบรนด์ → upsert ตาม line_id → ลบบรรทัดในช่วงที่ต้นทางไม่มีแล้ว
 //   ระบบเดิมยังใช้อยู่ → งานอัตโนมัติดึงเดือนนี้ + เดือนก่อนซ้ำทุกชั่วโมง
 // =====================================================================
+import { createHash } from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { clearLegacyCache } from "@/lib/server/legacy-sales";
 
@@ -106,6 +107,7 @@ async function readAll<T>(build: (from: number, to: number) => PromiseLike<{ dat
 }
 
 /** ดึง + บันทึกยอดขาย Lark ช่วง from–to (YYYY-MM-DD รวมปลาย, ไม่เกิน 366 วัน) */
+const lastRecalc = new Map<string, { sig: string; at: number }>();
 export async function syncLegacyRange(sb: SupabaseClient, from: string, to: string, kind: "backfill" | "auto" | "manual", actor?: string | null) {
   const run = await sb.from("legacy_sync_runs").insert({ kind, date_from: from, date_to: to, actor: actor ?? null }).select("id").single();
   const runId = run.data?.id;
@@ -229,6 +231,12 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
       if (r.error) throw Error(r.error.message);
     }
 
+    // รอบอัตโนมัติ (ทุก 15 นาที) ที่ข้อมูลเหมือนรอบก่อนทุกบรรทัด → ไม่ต้องคำนวณสรุป/ผูกลูกค้าซ้ำ (~3 วิ/รอบ บนฐานข้อมูล) · ทำเต็มอย่างน้อยทุก 3 ชม.
+    const sig = createHash("sha1").update(rows.map(({ synced_at: _, ...r }) => JSON.stringify(r)).sort().join("\n")).digest("hex"), was = lastRecalc.get(`${from}|${to}`);
+    if (kind === "auto" && !gone.length && was?.sig === sig && Date.now() - was.at < 3 * 3600_000) {
+      if (runId) await sb.from("legacy_sync_runs").update({ status: "ok", fetched: lines.length, upserted, removed: 0, finished_at: new Date().toISOString() }).eq("id", runId);
+      return { fetched: lines.length, upserted, removed: 0, places: placeRows.length, customers: null };
+    }
     if (people.size) await sb.rpc("legacy_refresh_person_counts");
     // ลูกค้า: สร้าง/รวมด้วยเบอร์โทร (ไม่มีเบอร์ใช้อีเมล) แล้วผูกบรรทัด — ทำเมื่อ Dataverse ส่งข้อมูลลูกค้ามาแล้ว
     let customers: { new_customers: number; linked_lines: number } | null = null;
@@ -241,6 +249,7 @@ export async function syncLegacyRange(sb: SupabaseClient, from: string, to: stri
     { const rr = await sb.rpc("legacy_refresh_customer_agg"); if (rr.error) console.error("[legacy] refresh customer agg", rr.error.message);
     }
     if (runId) await sb.from("legacy_sync_runs").update({ status: "ok", fetched: lines.length, upserted, removed: gone.length, finished_at: new Date().toISOString() }).eq("id", runId);
+    lastRecalc.set(`${from}|${to}`, { sig, at: Date.now() });
     clearLegacyCache(); // ยอดระบบเดิมเปลี่ยน → หน้ายอดขายเห็นของใหม่ทันที (lib/server/legacy-sales แคช 60 วิ)
     return { fetched: lines.length, upserted, removed: gone.length, places: placeRows.length, customers };
   } catch (e) {

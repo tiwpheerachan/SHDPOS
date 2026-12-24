@@ -12,22 +12,26 @@ import { ShieldCheck, ShieldAlert, Loader2, Download, Search, Package, Store, Bo
 import { useI18n } from "@/lib/i18n/provider";
 import { formatInt } from "@/lib/money";
 import { downloadExcel, stampFilename } from "@/lib/export";
-import { StockTraceDrawer, type TraceTarget } from "@/components/admin/stock-trace-drawer";
+import { type TraceTarget } from "@/components/admin/stock-trace-drawer";
 import { DocLink } from "@/components/admin/doc-link";
-import { StockProductList } from "@/components/admin/stock-products";
-import { StockProductDrawer } from "@/components/admin/stock-product-drawer";
-import { StockDashboard } from "@/components/admin/stock-dashboard";
-import { StockBranches } from "@/components/admin/stock-branches";
-import { FlowCharts } from "@/components/admin/stock-charts";
 import { StockFilterBar, type FilterChip } from "@/components/admin/stock-filter-bar";
 import { matchProduct, matchStatus, PRODUCT_FILTER, useBuckets, useMoveTypes, useStatusMeta, type ProductFilter, type ProductRef, type Row } from "@/components/admin/stock-ui";
 import type { StockProducts } from "@/lib/server/stock-products";
 import { focusBranch } from "@/lib/stock-status";
-import { StockAdvice } from "@/components/admin/stock-advice";
-import { StockSerials } from "@/components/admin/stock-serials";
-import { CostImportDrawer } from "@/components/admin/cost-import-drawer";
 import { PageViews } from "@/components/admin/page-views";
 import { OpenInSheetButton } from "@/components/admin/open-in-sheet-button";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const StockTraceDrawer = lazyPanel(() => import("@/components/admin/stock-trace-drawer").then((m) => m.StockTraceDrawer));
+const StockProductDrawer = lazyPanel(() => import("@/components/admin/stock-product-drawer").then((m) => m.StockProductDrawer));
+const StockDashboard = lazyView(() => import("@/components/admin/stock-dashboard").then((m) => m.StockDashboard));
+const StockBranches = lazyView(() => import("@/components/admin/stock-branches").then((m) => m.StockBranches));
+const StockProductList = lazyView(() => import("@/components/admin/stock-products").then((m) => m.StockProductList));
+const FlowCharts = lazyView(() => import("@/components/admin/stock-charts").then((m) => m.FlowCharts));
+const StockAdvice = lazyView(() => import("@/components/admin/stock-advice").then((m) => m.StockAdvice));
+const StockSerials = lazyView(() => import("@/components/admin/stock-serials").then((m) => m.StockSerials));
+const CostImportDrawer = lazyPanel(() => import("@/components/admin/cost-import-drawer").then((m) => m.CostImportDrawer));
 
 type Daily = { day: string; qty_in: number; qty_out: number; by_type: Record<string, number>; closing_qty: number; closing_value: number | null };
 export { useMoveTypes };

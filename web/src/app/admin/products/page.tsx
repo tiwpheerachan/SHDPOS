@@ -6,26 +6,33 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Package, Search, Tag, CalendarRange, Plus, Pencil, Pause, Play, X, Copy, ChevronLeft, ChevronRight, AlertTriangle, Coins, Store, Layers, Boxes, CheckCircle2, ShieldCheck, RefreshCw, Lock, Unlock, FileDown, FileUp, History, Warehouse, Car } from "lucide-react";
-import { BranchStockTab } from "@/components/admin/branch-stock-tab";
-import { ExportTemplateModal, ImportPricesModal, PriceHistoryTab, ProductPriceTimeline } from "@/components/admin/price-import";
 import { useI18n } from "@/lib/i18n/provider";
 import { isLiveMode } from "@/lib/supabase/client";
-import { ProductsLegacy } from "@/components/admin/products-legacy";
-import { ProductReviewDrawer } from "@/components/admin/product-review-drawer";
-import { CommissionTab } from "@/components/admin/commission-tab";
 import { PriceSourceBar } from "@/components/admin/brand-settings";
-import { FilmSettingsTab } from "@/components/admin/film-settings-tab";
 import { Badge, Button, Drawer, EmptyState, Field, Input, Modal, Segmented, Select, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { formatTHB, formatInt } from "@/lib/money";
 import { PRICE_TYPE, ROUNDING, bkkEndExclusive, bkkStart, describeRule, ruleValue, toBkkYmd, type PriceMode, type PriceRule, type PriceScope, type PriceType, type Rounding } from "@/lib/pricing/rules";
 import { SkuImage, skuImageUrl } from "@/components/sku-image";
 import { CatalogTable } from "@/components/admin/catalog-table";
-import { PricingWorkspace } from "@/components/admin/pricing-workspace";
-import { PriceSheet } from "@/components/admin/price-sheet";
-import { PriceLogTab } from "@/components/admin/price-log-tab";
 import { invalidateCache } from "@/lib/client-cache";
-import { PriceTypesDialog, usePriceTypes } from "@/components/admin/price-types-dialog";
+import { usePriceTypes } from "@/components/admin/price-types-dialog";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const BranchStockTab = lazyView(() => import("@/components/admin/branch-stock-tab").then((m) => m.BranchStockTab));
+const ExportTemplateModal = lazyPanel(() => import("@/components/admin/price-import").then((m) => m.ExportTemplateModal));
+const ImportPricesModal = lazyPanel(() => import("@/components/admin/price-import").then((m) => m.ImportPricesModal));
+const PriceHistoryTab = lazyView(() => import("@/components/admin/price-import").then((m) => m.PriceHistoryTab));
+const ProductPriceTimeline = lazyPanel(() => import("@/components/admin/price-import").then((m) => m.ProductPriceTimeline));
+const ProductsLegacy = lazyView(() => import("@/components/admin/products-legacy").then((m) => m.ProductsLegacy));
+const ProductReviewDrawer = lazyPanel(() => import("@/components/admin/product-review-drawer").then((m) => m.ProductReviewDrawer));
+const CommissionTab = lazyView(() => import("@/components/admin/commission-tab").then((m) => m.CommissionTab));
+const FilmSettingsTab = lazyView(() => import("@/components/admin/film-settings-tab").then((m) => m.FilmSettingsTab));
+const PricingWorkspace = lazyView(() => import("@/components/admin/pricing-workspace").then((m) => m.PricingWorkspace));
+const PriceSheet = lazyView(() => import("@/components/admin/price-sheet").then((m) => m.PriceSheet));
+const PriceLogTab = lazyView(() => import("@/components/admin/price-log-tab").then((m) => m.PriceLogTab));
+const PriceTypesDialog = lazyPanel(() => import("@/components/admin/price-types-dialog").then((m) => m.PriceTypesDialog));
 
 type P = { id: string; sku: string; name_th: string; name_en?: string | null; brand_id: string | null; category_id: string | null; price: number; cost: number | null; is_active: boolean; track_serial: boolean; image_url: string | null;
   current_price: number; rule_id: string | null; rule_name: string | null; price_type: string | null; rule_ends_at: string | null; branch_rules: number };

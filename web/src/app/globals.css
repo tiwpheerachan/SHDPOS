@@ -301,3 +301,10 @@ body {
 .cl-pin-last tr > :last-child { position: sticky; right: 0; z-index: 2; background: rgb(var(--c-surface)); box-shadow: -8px 0 10px -8px rgb(0 0 0 / 0.18); }
 .cl-pin-last thead tr > :last-child { background: #132436; z-index: 11; }
 .cl-pin-last tbody tr:hover > :last-child { background: rgb(var(--c-surface-2)); }
+
+/* เมนูหลังบ้าน: แถบที่เลือกอยู่ + ไอคอนสั่นเมื่อมีงานรอ (แทนไลบรารีแอนิเมชัน) */
+@keyframes shd-pill-in { from { opacity: 0; transform: scale(.94) } }
+.shd-pill-in { animation: shd-pill-in .18s ease-out }
+@keyframes shd-wiggle { 0%, 20%, 100% { transform: rotate(0) } 4% { transform: rotate(-12deg) } 8% { transform: rotate(12deg) } 12% { transform: rotate(-8deg) } 16% { transform: rotate(8deg) } }
+.shd-wiggle { transform-origin: 50% 10%; animation: shd-wiggle 3.1s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { .shd-pill-in, .shd-wiggle { animation: none } }

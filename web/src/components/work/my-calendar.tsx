@@ -6,7 +6,6 @@ import { CalendarPlus, ChevronLeft, ChevronRight, MapPin, UserRound } from "luci
 import { Avatar, Button, Drawer, Skeleton } from "@/components/ui";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { StockFilterBar, type FilterChip } from "@/components/admin/stock-filter-bar";
-import { FormRunView } from "@/components/forms/form-run";
 import { api, dayText, errText, phaseText } from "@/components/forms/form-text";
 import { PhaseBar, doneOf } from "@/components/forms/jobs-week";
 import { Crew, JobBlock, PhaseMark, TONES, TONE_VAR, ToneIcon, countHref, countJob, formJob, isDone, statusText, taskJob, timeText, toneOf, toneText, type Job } from "@/components/forms/jobs-shared";
@@ -14,8 +13,12 @@ import { useL } from "@/lib/i18n/provider";
 import { WD_EN, WD_TH, WD_ZH, bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import type { RunPhase } from "@/lib/forms";
 import type { CalendarData } from "@/lib/jobs";
-import { CountRunDetail } from "./count-run-detail";
 import { GlassTabs, dow } from "./count-shared";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const CountRunDetail = lazyPanel(() => import("./count-run-detail").then((m) => m.CountRunDetail));
+const FormRunView = lazyView(() => import("@/components/forms/form-run").then((m) => m.FormRunView));
 
 const monday = (d: string) => dayStr(dayNum(d) - ((dow(d) + 6) % 7)), PHASES: RunPhase[] = ["overdue", "open", "returned", "upcoming", "submitted", "reviewed"];
 

@@ -4,18 +4,13 @@ import { OrderTraceButton } from "@/components/order-trace";
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { OwSaleBadge, useOwSaleStatus } from "@/components/pos/ow-sale-badge";
 import { Download, Search, LayoutDashboard, Store, Tag, Users, ReceiptText, Loader2, AlertTriangle, Cloud, ChevronRight, Package } from "lucide-react";
-import { ProductSalesView } from "@/components/admin/product-sales";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
-import { StaffPerformance } from "@/components/admin/staff-performance";
-import { BrandView } from "@/components/admin/brand-view";
 import { buildOverview, PAY, CH } from "@/components/admin/sales-dashboard";
-import { SalesDrill, type DrillCtx } from "@/components/admin/sales-drill";
-import { MetricPanel } from "@/components/admin/metric-panel";
+import { type DrillCtx } from "@/components/admin/sales-drill";
 import { pickOrders, type OvPick } from "@/lib/overview-pick";
-import { OverviewView } from "@/components/admin/sales-overview";
-import { SalesSheet, SourceTag } from "@/components/admin/sales-sheet";
+import { SourceTag } from "@/components/admin/source-tag";
 import { ViewsMenu, ShareMenu, DownloadMenu, type ReportState } from "@/components/admin/report-actions";
 import { rangeToDates, EMPTY_FILTER, type AdminFilter } from "@/components/admin/filters";
 import { listCategories } from "@/lib/data/repo";
@@ -29,12 +24,19 @@ import { FilterBar, useDefaultFilter } from "@/components/admin/filters";
 import { applyOrderFilters, summarize, salesSeries, paymentMix, topProducts, byBranch } from "@/lib/analytics";
 import { formatTHB, formatInt } from "@/lib/money";
 import { can, visibleBranchIds } from "@/lib/permissions";
-import { BranchRadar, SalesAreaTrend, InsightBars, MixDonut } from "@/components/charts-rich";
-import CellColumnTrend from "@/components/ui/cell-column-trend";
-import type { ChartConfig } from "@/components/ui/chart";
 import { isCountedSale, saleAt, bkkHour } from "@/lib/sales-basis";
 import { usePendingSkuSales, pendingToOrders } from "@/lib/hooks/use-pending-sku-sales";
 import Link from "next/link";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const ProductSalesView = lazyView(() => import("@/components/admin/product-sales").then((m) => m.ProductSalesView));
+const StaffPerformance = lazyView(() => import("@/components/admin/staff-performance").then((m) => m.StaffPerformance));
+const BrandView = lazyView(() => import("@/components/admin/brand-view").then((m) => m.BrandView));
+const SalesDrill = lazyPanel(() => import("@/components/admin/sales-drill").then((m) => m.SalesDrill));
+const MetricPanel = lazyPanel(() => import("@/components/admin/metric-panel").then((m) => m.MetricPanel));
+const OverviewView = lazyView(() => import("@/components/admin/sales-overview").then((m) => m.OverviewView));
+const SalesSheet = lazyView(() => import("@/components/admin/sales-sheet").then((m) => m.SalesSheet));
 
 type Tab = "overview" | "branch" | "brand" | "product" | "staff" | "bills";
 

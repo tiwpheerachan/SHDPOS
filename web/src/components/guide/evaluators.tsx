@@ -7,9 +7,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, UserCheck, Plus, X, BookOpen, ClipboardCheck, Dumbbell, PencilLine, ChevronRight, Users, Search, Trash2 } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { topicById } from "@/lib/guide/registry";
+import { topicById } from "@/lib/guide/catalog";
 import { EXERCISES } from "@/lib/guide/practice/registry";
-import { useAttemptReview } from "@/components/guide/quiz";
+import { useAttemptReview } from "@/components/guide/quiz-review-host";
 import { PracticeReview } from "@/components/guide/practice-board";
 import { Face, PersonSearch, type Found } from "@/components/guide/people";
 import type { T3 } from "@/lib/guide/types";

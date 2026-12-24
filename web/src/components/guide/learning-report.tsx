@@ -4,7 +4,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, AlertTriangle, Search, Download } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
-import { topicById } from "@/lib/guide/registry";
+import { topicById } from "@/lib/guide/catalog";
 import { downloadExcel, stampFilename } from "@/lib/export";
 import type { T3 } from "@/lib/guide/types";
 import { Face } from "@/components/guide/people";

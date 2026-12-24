@@ -14,10 +14,6 @@ import { uuidv4 } from "../uuid";
 import { db, kvGet, kvSet, stockKey, type HeldBill } from "../offline/db";
 import { enqueue, refreshCounts, flush } from "../offline/sync";
 import { supabase, isLiveMode } from "../supabase/client";
-import {
-  DEMO_BRANDS, DEMO_BRANCHES, DEMO_TERMINALS, DEMO_EMPLOYEES, DEMO_PRODUCTS,
-  DEMO_CATEGORIES, DEMO_CUSTOMERS, buildDemoStock, buildDemoOrders, buildDemoAudit, buildDemoOrgPositions,
-} from "../demo-data";
 import { computeTotals, lineTotal, lineDiscount, lineCost, round2, VAT_RATE } from "../money";
 import { stockView } from "../stock";
 import type {
@@ -32,6 +28,8 @@ import { fromColumnar, type Columnar } from "../catalog-wire";
 const CATALOG_VERSION = "2026-11-19.1";
 // เวอร์ชันข้อมูลจำลอง (orders/audit/stock/customers/org) — เปลี่ยนเพื่อรีเฟรช demo ให้เป็นวันที่ล่าสุด
 const DEMO_DATA_VERSION = "2026-11-17.2";
+// ข้อมูลจำลองโหลดเมื่อต้องใช้จริงเท่านั้น (โหมดสาธิต/ล้างของเก่าครั้งเดียว) — ไม่ติดไปกับโค้ดทุกหน้า
+const demoData = () => import("../demo-data");
 const DEMO_ORDER_ID = /^o-\d+-0000-0000-000000000000$/;
 
 // ---------------------------------------------------------------------
@@ -62,7 +60,10 @@ async function doBootstrap(): Promise<void> {
     // แคตตาล็อกมีในเครื่องแล้ว แต่พนักงาน/สาขาเปลี่ยนบ่อย (เพิ่มผู้ใช้ใหม่ ฯลฯ)
     // → รีเฟรชตารางเล็กเหล่านี้ทุกครั้งที่เปิดแอป เพื่อให้ชื่อในรายงานตรงเสมอ
     if (isLiveMode()) {
-      try { await refreshDirectory(); } catch { /* ออฟไลน์: ใช้ของเดิมในเครื่องได้ */ }
+      //   รายชื่อในเครื่องยังใหม่ (ไม่เกิน 12 ชม.) → เปิดหน้าทันที แล้วรีเฟรชเบื้องหลัง · เก่ากว่านั้นรอไม่เกิน 2.5 วิ (เน็ตช้าไม่ทำให้เปิดแอปไม่ขึ้น)
+      const fresh = Date.now() - (await kvGet<number>("directory_at", 0)) < 12 * 3600_000;
+      const job = refreshDirectory().then(() => kvSet("directory_at", Date.now())).catch(() => { /* ออฟไลน์: ใช้ของเดิมในเครื่องได้ */ });
+      if (!fresh) await Promise.race([job, new Promise((r) => setTimeout(r, 2500))]);
     }
   } else {
     if (isLiveMode()) {
@@ -94,7 +95,7 @@ async function purgeDemoDataOnce(): Promise<void> {
   if ((await kvGet<string>("demo_purged_version", "")) === DEMO_PURGE_VERSION) return;
   const orders = await d.orders.toArray();
   const demoOrderIds = orders.filter((o) => DEMO_ORDER_ID.test(o.id)).map((o) => o.id);
-  const demoCustIds = DEMO_CUSTOMERS.map((c) => c.id);
+  const demoCustIds = (await demoData()).DEMO_CUSTOMERS.map((c) => c.id);
   await d.transaction("rw", [d.orders, d.customers, d.audit], async () => {
     if (demoOrderIds.length) await d.orders.bulkDelete(demoOrderIds);
     await d.customers.bulkDelete(demoCustIds);
@@ -119,6 +120,7 @@ async function ensureDemoData(): Promise<void> {
   const sample = await d.orders.limit(25).toArray();
   const onlyDemo = sample.length === 0 || sample.every((o) => DEMO_ORDER_ID.test(o.id));
   if (!onlyDemo) { await kvSet("demo_data_version", DEMO_DATA_VERSION); return; }
+  const { DEMO_CUSTOMERS, buildDemoAudit, buildDemoOrders, buildDemoOrgPositions, buildDemoStock } = await demoData();
 
   const orders = buildDemoOrders(90);
   const audit = buildDemoAudit(orders);
@@ -170,6 +172,8 @@ export async function refreshDirectory(): Promise<void> {
 
 async function seedDemo(): Promise<void> {
   const d = db();
+  const { DEMO_BRANDS, DEMO_BRANCHES, DEMO_TERMINALS, DEMO_EMPLOYEES, DEMO_PRODUCTS, DEMO_CATEGORIES, DEMO_CUSTOMERS,
+    buildDemoAudit, buildDemoOrders, buildDemoOrgPositions, buildDemoStock } = await demoData();
   const orders = buildDemoOrders(90);
   const audit = buildDemoAudit(orders);
   const stock = buildDemoStock().map((s) => ({ ...s, key: stockKey(s.branch_id, s.product_id) }));

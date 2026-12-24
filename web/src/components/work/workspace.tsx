@@ -18,20 +18,24 @@ import { useSession } from "@/lib/store/session";
 import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { formatTHB } from "@/lib/money";
-import { WorkTaskDialog } from "./task-dialog";
-import { SalesExplorer } from "./sales-explorer";
-import { CountRunsBoard, runIsNow } from "./count-runs-board";
-import { CountPlansAdmin } from "./count-plans-admin";
-import { MyCalendar } from "./my-calendar";
-import { JobsAdmin } from "@/components/forms/jobs-admin";
-import { JobsStore } from "@/components/forms/jobs-store";
-import { TrafficReport } from "@/components/forms/traffic-report";
+import { runIsNow } from "./run-now";
 import { NOW_PHASES, type FormRun } from "@/lib/forms";
 import { can } from "@/lib/permissions";
 import {
   workList, workWrite, workStatus, workPriority, personName, isWorkOpen, thaiDay,
   type WorkItem, type WorkStatus,
 } from "@/lib/work";
+import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
+
+// โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
+const WorkTaskDialog = lazyPanel(() => import("./task-dialog").then((m) => m.WorkTaskDialog));
+const SalesExplorer = lazyView(() => import("./sales-explorer").then((m) => m.SalesExplorer));
+const CountRunsBoard = lazyView(() => import("./count-runs-board").then((m) => m.CountRunsBoard));
+const CountPlansAdmin = lazyView(() => import("./count-plans-admin").then((m) => m.CountPlansAdmin));
+const MyCalendar = lazyView(() => import("./my-calendar").then((m) => m.MyCalendar));
+const JobsAdmin = lazyView(() => import("@/components/forms/jobs-admin").then((m) => m.JobsAdmin));
+const JobsStore = lazyView(() => import("@/components/forms/jobs-store").then((m) => m.JobsStore));
+const TrafficReport = lazyView(() => import("@/components/forms/traffic-report").then((m) => m.TrafficReport));
 
 type View = "sales" | "today" | "list" | "calendar" | "counts" | "jobs" | "traffic";
 const today = () => thaiDay(new Date());
