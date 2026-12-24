@@ -191,7 +191,7 @@ export type FormFile = { id: string; field_id: string; url: string | null; name:
 export type FormRunDetail = {
   run: FormRun; form: { version: number; pass_pct: number; description: string }; fields: FormField[]; answers: Answers; files: FormFile[]; auto: Record<string, number | null>; prefill: Record<string, string | number>;
   submission: { id: string; status: string; score: number; max: number; pct: number | null; passed: boolean | null; failed: string[]; filled_by_id: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null } | null;
-  can: { fill: boolean; review: boolean; plan: boolean }; cover?: string | null; /** ตัวเลือกของข้อชนิดพนักงาน */ people?: { id: string; name: string }[];
+  can: { fill: boolean; review: boolean; plan: boolean; /** แชร์ใบผลลัพธ์เป็นลิงก์ได้ */ share?: boolean }; cover?: string | null; /** ตัวเลือกของข้อชนิดพนักงาน */ people?: { id: string; name: string }[];
 };
 
 export function cleanPublicOpts(v: unknown): PublicOpts {

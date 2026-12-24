@@ -10,9 +10,10 @@ import { useL } from "@/lib/i18n/provider";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import type { DailyReport } from "@/lib/daily-report";
 import { DailySheetCard, saveXlsx } from "./daily-sheet-view";
+import { ShareResult } from "./share-result";
 import { NotReady, ShareButtons, api, dayText, errText, runLink } from "./form-text";
 
-type Payload = { ready: boolean; today: string; reports: DailyReport[] };
+type Payload = { ready: boolean; can_share?: boolean; today: string; reports: DailyReport[] };
 export type BrandRef = { id: string; name: string; logo?: string | null };
 export const baht = (n: number) => `฿${Math.round(n).toLocaleString("en-US")}`;
 /** แถบเทียบเป้า: เขียว ถึงเป้า · เหลือง เกินครึ่ง · ส้ม ต่ำกว่าครึ่ง (มีตัวเลขกำกับเสมอ) */
@@ -56,7 +57,7 @@ export function DailyReports({ day0, branches, brands }: { day0?: string; branch
                 <span className="mt-1 flex gap-2 text-[11.5px] text-muted">{multi ? <span>{dayText(r.day, L)}</span> : null}<span className="inline-flex items-center gap-1"><i className="w-1.5 h-1.5 rounded-full" style={{ background: r.status === "waiting" ? "rgb(var(--viz-2))" : r.status === "none" ? "rgb(var(--c-muted)/.5)" : "rgb(var(--viz-3))" }} />{stateText(r.status)}</span>{r.walkins !== null ? <span className="tnum">{L(`เข้า ${r.walkins} กลุ่ม`, `${r.walkins} groups`, `${r.walkins} 组`)}</span> : null}{r.by ? <span className="truncate">{r.by}</span> : null}</span>
               </button></li>); })}{list.length ? null : <li className="px-4 py-10 text-center text-[13px] text-muted">{L("ไม่มีรายงานตามตัวกรองนี้", "No reports match these filters", "没有符合筛选的报告")}</li>}</ul>
           </div>
-          {cur ? <DailySheetCard key={cur.key} r={cur} actions={cur.run_id ? <ShareButtons href={runLink(cur.run_id)} label={`Daily Sales Report · ${cur.branch_name} · ${dayText(cur.day, L)}`} /> : null} /> : null}
+          {cur ? <DailySheetCard key={cur.key} r={cur} actions={cur.run_id ? <>{d.can_share && (cur.status === "sent" || cur.status === "reviewed") ? <ShareResult runId={cur.run_id} title={`${cur.branch_name} · ${dayText(cur.day, L)}`} sales /> : null}<ShareButtons href={runLink(cur.run_id)} label={`Daily Sales Report · ${cur.branch_name} · ${dayText(cur.day, L)}`} /></> : null} /> : null}
         </div>
       ) : null}
     </div>

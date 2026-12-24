@@ -129,8 +129,9 @@ async function regenerate(sb: SupabaseClient, plan: Record<string, unknown>, opt
   }
   // รอบนับกล่องที่ถูกข้ามเพราะวันเดียวกันมีรอบ SN (yield_to_sn) — ล้างของวันนี้เป็นต้นไปให้ตัวสร้างคิดใหม่ตามตารางล่าสุด
   //   (ปิดตัวเลือก/ย้ายวันรอบ SN/เอาสาขาออก → รอบนับกล่องกลับมาเอง · ยังมีรอบ SN อยู่ → ถูกข้ามซ้ำตามเดิม)
+  //   calendar_cleared = ล้างปฏิทินทั้งชุด (24 ธ.ค. 2026): เพิ่มสาขากลับเข้าตารางแล้วรอบของวันนี้เป็นต้นไปต้องกลับมา
   const yielded = await sb.from("pos_count_runs").select("id,history").eq("status", "cancelled").is("session_id", null).gte("run_date", today);
-  const yIds = (yielded.data ?? []).filter((x) => ((x.history as { reason?: string }[]) ?? []).some((h) => h?.reason === "yield_to_sn")).map((x) => x.id as string);
+  const yIds = (yielded.data ?? []).filter((x) => ((x.history as { reason?: string }[]) ?? []).some((h) => h?.reason === "yield_to_sn" || h?.reason === "calendar_cleared")).map((x) => x.id as string);
   for (let i = 0; i < yIds.length; i += 200) await sb.from("pos_count_runs").delete().in("id", yIds.slice(i, i + 200)).eq("status", "cancelled").is("session_id", null);
   if (!plan.active) { if (yIds.length) await ensureRuns(sb); return { removed: drop.length }; }
   const t0 = new Date(Date.now() - 2000).toISOString();

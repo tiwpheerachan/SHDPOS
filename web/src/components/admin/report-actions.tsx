@@ -132,7 +132,20 @@ export function ShareMenu({ teamUrl, snapshot, title, canPublic = true }: { team
 }
 
 // ── ดาวน์โหลด ──
-export async function exportElement(el: HTMLElement, filename: string, kind: "pdf" | "png", portrait = false) {
+/** ใบเอกสารความกว้างคงที่ → PDF A4 แนวตั้ง: ย่อทั้งใบให้พอดีกระดาษ (ไม่ตัดขอบขวา) · ยาวเกินหน้าขึ้นหน้าใหม่ที่รอยต่อแถว (tr / data-row) */
+async function sheetPdf(el: HTMLElement, canvas: HTMLCanvasElement, filename: string, margin: number) {
+  const { jsPDF } = await import("jspdf"), pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" }), box = el.getBoundingClientRect(), mm = (210 - margin * 2) / box.width, px = canvas.width / box.width;
+  const page = (297 - margin * 2) / mm, gap = margin ? 0 : 48, H = box.height, cuts: [number, number][] = [], ends = [...el.querySelectorAll<HTMLElement>("tr, [data-row]")].map((x) => x.getBoundingClientRect().bottom - box.top);
+  if (H <= page + 2) cuts.push([0, H]);
+  else for (let y = 0; H - y > 1;) { const room = page - gap * (cuts.length ? 2 : 1), to = H - y <= room ? H : Math.max(...ends.filter((e) => e > y + 1 && e <= y + room), 0) || y + room; cuts.push([y, to]); y = to; }
+  cuts.forEach(([a, b], i) => {
+    const c = document.createElement("canvas"); c.width = canvas.width; c.height = Math.max(1, Math.round((b - a) * px)); const g = c.getContext("2d")!; g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, -Math.round(a * px));
+    if (i) pdf.addPage(); pdf.addImage(c.toDataURL("image/jpeg", 0.95), "JPEG", margin, margin + (i ? gap * mm : 0), 210 - margin * 2, (b - a) * mm);
+  });
+  pdf.save(`${filename}.pdf`);
+}
+/** sheet = ใบเอกสารพื้นขาวความกว้างคงที่ (ขอบกระดาษเป็นมม.) */
+export async function exportElement(el: HTMLElement, filename: string, kind: "pdf" | "png", portrait = false, sheet?: { margin: number }) {
   // html2canvas วัดเส้นฐานตัวอักษรด้วย <img> ชั่วคราวใต้ body — Tailwind ตั้ง img เป็น block ทำให้ข้อความเลื่อนลง/โดนตัด จึงคืนเป็น inline เฉพาะรูปวัดระหว่างส่งออก
   const fix = document.createElement("style"); fix.textContent = 'body > div > img[src^="data:image/gif;base64,R0lGODlhAQAB"]{display:inline !important}'; document.head.appendChild(fix);
   // หัวเรื่องที่มีเฉพาะในไฟล์ (ชื่อรายงาน/วันที่): ใส่ data-export-only + hidden
@@ -144,9 +157,12 @@ export async function exportElement(el: HTMLElement, filename: string, kind: "pd
   const root = getComputedStyle(document.documentElement);
   const solve = (v: string): string => { let out = v; for (let i = 0; i < 4 && out.includes("var("); i++) out = out.replace(/var\((--[\w-]+)\)/g, (_, n: string) => root.getPropertyValue(n).trim()); return out.replace(/rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/g, (_, r, g, b, a) => (a ? `rgba(${r},${g},${b},${a})` : `rgb(${r},${g},${b})`)); };
   const onclone = (doc: Document) => doc.querySelectorAll("svg, svg *").forEach((n) => { for (const at of [...n.attributes]) if (at.value.includes("var(")) n.setAttribute(at.name, solve(at.value)); });
-  const prevBg = el.style.background; el.style.background = getComputedStyle(document.body).backgroundColor || "#ffffff";
+  const prevBg = el.style.background; el.style.background = sheet ? "#ffffff" : getComputedStyle(document.body).backgroundColor || "#ffffff";
   try {
-    if (kind === "png") {
+    if (sheet && kind === "pdf") {
+      const html2canvas = (await import("html2canvas")).default;
+      await sheetPdf(el, await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: "#ffffff", onclone }), filename, sheet.margin);
+    } else if (kind === "png") {
       const html2canvas = (await import("html2canvas")).default;
       const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: el.style.background, onclone });
       const a = document.createElement("a"); a.href = canvas.toDataURL("image/png"); a.download = `${filename}.png`; a.click();

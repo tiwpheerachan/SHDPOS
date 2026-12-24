@@ -10,6 +10,8 @@ import { useL } from "@/lib/i18n/provider";
 import { asks, missing, type Answers, type FormField, type FormResponse } from "@/lib/forms";
 import { uuidv4 } from "@/lib/uuid";
 import { FormBody } from "./form-body";
+import { ResultCard } from "./result-sheet";
+import { resultRows } from "@/lib/form-result";
 import { answerText, api, errText, type Lx } from "./form-text";
 
 type Data = { fields: FormField[]; rows: FormResponse[]; people: { id: string; name: string }[]; can: { hide: boolean; fill: boolean } };
@@ -41,7 +43,8 @@ export function FormResponses({ id, name, version, dirty }: { id: string; name: 
           : <div className="grid lg:grid-cols-2 gap-3">{qs.map((f) => <Sum key={f.id} f={f} rows={d.rows} />)}</div>}
       <Drawer open={!!one} onClose={() => setOne(null)} width="lg" title={one ? one.by ?? srcText(one.source, L) : ""} subtitle={one ? `${when(one.at)} · ${one.branch ?? srcText(one.source, L)}${one.pct !== null ? ` · ${one.pct}%` : ""}` : ""}
         footer={one && one.source !== "branch" && d.can.hide ? <div className="flex w-full items-center justify-end gap-2 text-[13px]">{ask ? <><span className="mr-auto">{L("คำตอบนี้จะไม่ถูกนับในสรุป", "It won't be counted in the summary", "将不再计入汇总")}</span><Button size="sm" variant="ghost" onClick={() => setAsk(false)}>{L("ไม่เอาออก", "Keep it", "保留")}</Button><Button size="sm" variant="danger" onClick={() => void hide()}>{L("เอาออก", "Remove", "移除")}</Button></> : <Button size="sm" variant="ghost" onClick={() => setAsk(true)}><Trash2 size={14} />{L("เอาคำตอบนี้ออก", "Remove this answer", "移除此回复")}</Button>}</div> : undefined}>
-        {one ? <div className="p-5 space-y-3">{one.run_id ? <a href={`/pos/forms/${one.run_id}`} className="text-[13px] text-brand hover:underline">{L("เปิดใบเต็มพร้อมรูป", "Open the full result with photos", "打开完整结果（含照片）")}</a> : null}<FormBody readOnly fields={d.fields.filter((f) => f.type !== "auto")} answers={one.answers} /></div> : null}
+        {one ? <div className="p-5 space-y-3">{one.run_id ? <a href={`/pos/forms/${one.run_id}`} className="text-[13px] text-brand hover:underline">{L("เปิดใบเต็มพร้อมรูป", "Open the full result with photos", "打开完整结果（含照片）")}</a> : null}{one.run_id ? <FormBody readOnly fields={d.fields.filter((f) => f.type !== "auto")} answers={one.answers} />
+          : <ResultCard min={0.42} r={{ form: name, branch: one.branch, brand: null, day: new Date(Date.parse(one.at) + 7 * 3600_000).toISOString().slice(0, 10), by: one.by, at: one.at, reviewed_by: null, score: null, rows: resultRows({ fields: d.fields.filter((f) => f.type !== "auto" && f.type !== "photo"), answers: one.answers }) }} />}</div> : null}
       </Drawer>
       {fill ? <SelfFill id={id} name={name} version={version} d={d} close={() => setFill(false)} done={() => { setFill(false); void load(); }} /> : null}
     </div>

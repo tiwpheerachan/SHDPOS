@@ -18,7 +18,7 @@ import { dayCells, sumCells, type SalesCell, type TrafficRow } from "@/lib/traff
 
 export const FORM_BUCKET = "form-evidence";
 const NONE = ["00000000-0000-0000-0000-000000000000"];
-export type StoreCtx = { email: string; authz: AppAuthz; actor: string | null; name: string; branches: string[] | null; brands: string[] | null; can: { fill: boolean; manage: boolean; plan: boolean; review: boolean; log: boolean; view: boolean; /** เปิดฟอร์มเป็นลิงก์สาธารณะ */ publish: boolean; /** ดูผล/รายงานอย่างเดียว */ results: boolean; /** ตั้งเป้ายอดขาย */ target: boolean } };
+export type StoreCtx = { email: string; authz: AppAuthz; actor: string | null; name: string; branches: string[] | null; brands: string[] | null; can: { fill: boolean; manage: boolean; plan: boolean; review: boolean; log: boolean; view: boolean; /** เปิดฟอร์มเป็นลิงก์สาธารณะ */ publish: boolean; /** ดูผล/รายงานอย่างเดียว */ results: boolean; /** ตั้งเป้ายอดขาย */ target: boolean; /** แชร์ใบผลลัพธ์เป็นลิงก์ */ share: boolean } };
 
 export async function storeCtx(req: NextRequest): Promise<StoreCtx> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -27,7 +27,7 @@ export async function storeCtx(req: NextRequest): Promise<StoreCtx> {
   if (!authz.allowed) throw new PosError("ไม่มีสิทธิ์ใช้งาน", 403);
   const h = (k: Parameters<typeof hasPerm>[2]) => hasPerm(profile.email, authz, k), emp = !!authz.employee_id;
   return { email: profile.email, authz, actor: authz.employee_id ?? null, name: profile.name || profile.email, branches: await visibleBranchIds(authz), brands: visibleBrandIds(authz),
-    can: { fill: emp && h("form.fill"), manage: emp && h("form.manage"), plan: emp && h("form.plan"), review: emp && h("form.review"), log: emp && h("traffic.log"), view: h("traffic.view"), publish: emp && h("form.publish"), results: h("form.view") || h("form.review"), target: emp && h("sales.target") } };
+    can: { fill: emp && h("form.fill"), manage: emp && h("form.manage"), plan: emp && h("form.plan"), review: emp && h("form.review"), log: emp && h("traffic.log"), view: h("traffic.view"), publish: emp && h("form.publish"), results: h("form.view") || h("form.review"), target: emp && h("sales.target"), share: emp && h("report.share") } };
 }
 export const seesBranch = (c: StoreCtx, id: string) => c.branches === null || c.branches.includes(id);
 export const needBranch = (c: StoreCtx, id: string) => { if (!seesBranch(c, id)) throw new PosError("สาขานี้อยู่นอกขอบเขตของคุณ", 403); };
@@ -200,5 +200,5 @@ export async function formRunDetail(sb: SupabaseClient, c: StoreCtx, id: string)
   return { run, prefill, people, cover: form.cover ?? null, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
     files: files.map((f, i): FormFile => ({ id: f.id, field_id: f.field_id, url: signed[i]?.signedUrl ?? null, name: f.file_name, by: names.get(f.created_by) ?? null, at: f.created_at, mine: f.created_by === c.actor })),
     submission: live ? { id: live.id, status: live.status, score: Number(live.score), max: Number(live.max_score), pct: live.pct, passed: live.passed, failed, filled_by_id: live.filled_by, reviewed_by: live.reviewed_by ? names.get(live.reviewed_by) ?? null : null, reviewed_at: live.reviewed_at, review_note: live.review_note } : null,
-    can: { fill: run.mine.fill && !live && run.phase !== "cancelled", review: c.can.review && run.mine.view && !!live && live.status === "submitted" && live.filled_by !== c.actor, plan: c.can.plan } };
+    can: { fill: run.mine.fill && !live && run.phase !== "cancelled", review: c.can.review && run.mine.view && !!live && live.status === "submitted" && live.filled_by !== c.actor, plan: c.can.plan, share: c.can.share && run.mine.view && !!live } };
 }

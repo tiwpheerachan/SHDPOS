@@ -1,7 +1,7 @@
 "use client";
 // สร้าง/แก้แบบฟอร์ม (0185) — คำถามเป็นการ์ดเรียงลงมา กดการ์ดไหนแก้การ์ดนั้น · แถบเพิ่มด้านข้าง · แท็บคำตอบและตั้งค่า · ลองตอบในแผงขวา
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Camera, Copy, Eye, GripVertical, Heading, Image as ImageIcon, Loader2, Lock, Globe, Plus, Trash2, Type, Users, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, Copy, Eye, FileText, GripVertical, Heading, Image as ImageIcon, Loader2, Lock, Globe, Plus, Trash2, Type, Users, X } from "lucide-react";
 import { Button, Drawer } from "@/components/ui";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { lazyView } from "@/components/ui/lazy-view";
@@ -20,6 +20,7 @@ import { TypeIcon, TypeMenu, TypePicker } from "./form-types";
 import { uuidv4 } from "@/lib/uuid";
 import { api, assetUrl, cloneField, errText, formatText, guessType, metricText, newField, shrink, typeText, visText } from "./form-text";
 
+const ResultPreview = lazyView(() => import("./result-preview").then((m) => m.ResultPreview));
 const FormResponses = lazyView(() => import("./form-responses").then((m) => m.FormResponses));
 
 const VIS_ICON = { me: Lock, team: Users, public: Globe };
@@ -33,10 +34,12 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
   people: Person[]; draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; /** ฐานลง 0185 แล้ว */ share: boolean; canPublish: boolean; tab?: BuilderTab; onClose: () => void;
   /** stay = อยู่หน้านี้ต่อ (เพิ่งเปิดเป็นสาธารณะ ต้องได้ลิงก์) */ onSaved: (id: string, stay: boolean) => Promise<void> | void;
 }) {
-  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [tryA, setTryA] = useState<Answers>({}), [tryF, setTryF] = useState<FormFile[]>([]), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
+  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [seeOn, setSeeOn] = useState(false), [wide, setWide] = useState(false), [tryA, setTryA] = useState<Answers>({}), [tryF, setTryF] = useState<FormFile[]>([]), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
   const [saved, setSaved] = useState(() => JSON.stringify(formBody(d, d.fields))), dirty = JSON.stringify(formBody(d, d.fields)) !== saved, file = useRef<HTMLInputElement>(null), into = useRef<string>("new"), addBtn = useRef<HTMLButtonElement>(null), [menu, setMenu] = useState(false), [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
   useEffect(() => { setSaved(JSON.stringify(formBody(d, d.fields))); /* โหลดฉบับที่บันทึกแล้วเข้ามาใหม่ */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.id, d.version]);
+  // จอกว้าง: ตัวอย่างผลลัพธ์อยู่ข้างคำถาม · จอแคบ: เปิดเป็นแผงขวา (สร้างครั้งละที่เดียว)
+  useEffect(() => { const q = window.matchMedia("(min-width: 1280px)"), go = () => { setWide(q.matches); if (q.matches) setSeeOn(false); }; go(); q.addEventListener("change", go); return () => q.removeEventListener("change", go); }, []);
   const fields = d.fields, put = (list: FormField[]) => set({ ...d, fields: list }), at = fields.findIndex((f) => f.id === on);
   const edit = (id: string, p: Partial<FormField>) => put(fields.map((f) => (f.id === id ? { ...f, ...p } : f)));
   const focus = (id: string) => { setOn(id); setTimeout(() => { const e = document.getElementById(`fb-${id}`); e?.focus({ preventScroll: true }); e?.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 40); };
@@ -77,6 +80,7 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
     { k: "image", label: L("เพิ่มรูปภาพ", "Add an image", "添加图片"), icon: up === "new" ? <Loader2 size={17} className="animate-spin" /> : <ImageIcon size={17} />, go: () => pickImage("new") },
     { k: "section", label: L("เพิ่มหัวข้อ", "Add a heading", "添加标题"), icon: <Heading size={17} />, go: () => add("section") },
   ];
+  const result = <ResultPreview d={d} answers={tryA} files={tryF} brand={brands.find((b) => b.id === d.brand_id)?.name ?? ""} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -84,6 +88,7 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
         <GlassTabs size="sm" value={tab} onChange={setTab} items={[{ key: "questions", label: L("คำถาม", "Questions", "问题"), "data-guide": "form-tab-questions" }, ...(d.id ? [{ key: "responses" as const, label: L("คำตอบ", "Responses", "回复"), "data-guide": "form-tab-responses" }] : []), { key: "settings", label: L("ตั้งค่าและแชร์", "Settings and sharing", "设置与分享"), "data-guide": "form-tab-settings" }]} />
         <span className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setTab("settings")} title={L("ใครใช้ฟอร์มนี้ได้", "Who can use this form", "谁可使用此表单")} className="inline-flex items-center gap-1.5 h-9 rounded-full border border-line bg-surface px-3 text-[12.5px] hover:bg-surface2"><V size={14} aria-hidden />{visText(d.visibility, L)}</button>
+          {tab === "questions" && !wide ? <Button size="sm" data-guide="form-result-preview" onClick={() => setSeeOn(true)}><FileText size={14} />{L("ดูผลลัพธ์", "See result", "查看结果")}</Button> : null}
           <Button size="sm" data-guide="form-preview" onClick={() => setTryOn(true)}><Eye size={14} />{L("ลองตอบ", "Try it", "试答")}</Button>
           <Button size="sm" variant="primary" data-guide="form-save" loading={busy} disabled={!dirty && !!d.id} onClick={() => void save()}>{dirty || !d.id ? L("บันทึก", "Save", "保存") : L("บันทึกแล้ว", "Saved", "已保存")}</Button>
         </span>
@@ -95,7 +100,8 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
       {tab === "settings" ? <FormSettings d={d} set={set} brands={brands} people={people} central={central} share={share} canPublish={canPublish} dirty={dirty} /> : null}
       {tab === "responses" && d.id ? <FormResponses id={d.id} name={d.name} version={d.version} dirty={dirty} /> : null}
       {tab === "questions" ? (
-        <div className="mx-auto max-w-[830px] flex items-start gap-3 pb-20 sm:pb-6">
+        <div className="xl:grid xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:gap-7 xl:items-start">
+        <div className="mx-auto max-w-[830px] w-full min-w-0 flex items-start gap-3 pb-20 sm:pb-6">
           <ol data-guide="form-questions" className="flex-1 min-w-0 space-y-2.5">
             <li className={`rounded-[22px] bg-surface overflow-hidden transition-shadow ${on === "title" ? "shadow-[0_14px_36px_-20px_rgb(var(--c-ink)/.4)] ring-1 ring-ink/[.08]" : ""}`} onFocusCapture={() => setOn("title")} onClick={() => setOn("title")}>
               {d.cover ? <div className="relative">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover" /><button type="button" aria-label={L("เอารูปหัวฟอร์มออก", "Remove header image", "移除页眉图片")} onClick={() => set({ ...d, cover: null })} className="absolute top-2 right-2 w-9 h-9 grid place-items-center rounded-full bg-black/55 text-white"><X size={15} /></button></div> : null}
@@ -130,7 +136,10 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
             <ToolBtn label={L("เพิ่มคำถามต่อจากข้อนี้", "Add a question below", "在下方添加问题")} onClick={() => add("text", { format: "short" })}><Plus size={18} /></ToolBtn>
             {tools.map((t) => <ToolBtn key={t.k} label={t.label} disabled={t.k === "image" && (!share || !!up)} onClick={t.go}>{t.icon}</ToolBtn>)}
           </div></div>
+        </div>
+        {wide ? <aside data-guide="form-result-preview" aria-label={L("ตัวอย่างผลลัพธ์", "Result preview", "结果预览")} className="sticky top-4 min-w-0 max-h-[calc(100dvh-2rem)] overflow-y-auto space-y-3 pb-4"><h3 className="text-[15px] font-semibold">{L("ผลลัพธ์หลังส่งฟอร์ม", "What you get after submitting", "提交后的结果")}</h3>{result}</aside> : null}
         </div>) : null}
+      <Drawer open={seeOn && !wide} onClose={() => setSeeOn(false)} width="lg" title={L("ผลลัพธ์หลังส่งฟอร์ม", "What you get after submitting", "提交后的结果")}><div className="p-4 sm:p-5">{seeOn ? result : null}</div></Drawer>
 
       <Drawer open={tryOn} onClose={() => setTryOn(false)} width="lg" title={L("ลองตอบ", "Try it", "试答")} subtitle={L("เห็นเหมือนคนกรอก คำตอบและรูปไม่ถูกบันทึก", "What people will see. Nothing is saved.", "与填写者所见相同，答案不会保存")} footer={<div className="flex w-full items-center gap-3 text-[13px]">{s.pct !== null ? <b className={`tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</b> : null}<Button size="sm" className="ml-auto" onClick={() => { tryF.forEach((x) => x.url && URL.revokeObjectURL(x.url)); setTryF([]); setTryA({}); }}>{L("ล้างคำตอบ", "Clear answers", "清空答案")}</Button></div>}>
         <div className="p-5 sm:p-7 space-y-3">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}<p className="text-[19px] font-semibold">{d.name || "—"}</p>{d.description ? <p className="text-[13.5px] whitespace-pre-wrap">{d.description}</p> : null}

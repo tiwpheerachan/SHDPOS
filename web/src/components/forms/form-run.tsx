@@ -11,6 +11,10 @@ import { workWrite } from "@/lib/work";
 import { asks, missing, photoNeed, visible, wantsPhoto, type Answer, type Answers, type FormFile, type FormRunDetail } from "@/lib/forms";
 import { FormBody } from "./form-body";
 import { DailySheetCard } from "./daily-sheet-view";
+import { ResultCard } from "./result-sheet";
+import { ShareResult } from "./share-result";
+import { GlassTabs } from "@/components/work/count-shared";
+import { resultRows } from "@/lib/form-result";
 import type { DailyReport } from "@/lib/daily-report";
 import { PHASE_TONE, NotReady, ShareButtons, api, assetUrl, dayText, errText, phaseText, runLink, shrink, slotText } from "./form-text";
 
@@ -19,7 +23,7 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
   const L = useL(), toast = useToast(), me = useSession((s) => s.employee?.id ?? "-"), KEY = `shd:form:${me}:${id}`;
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [ans, setAns] = useState<Answers>({}), [files, setFiles] = useState<FormFile[]>([]);
   const [busy, setBusy] = useState<string | null>(null), [upField, setUpField] = useState<string | null>(null), [lack, setLack] = useState(false), [note, setNote] = useState(""), [asked, setAsked] = useState(false), [task, setTask] = useState<"" | "done">("");
-  const cid = useRef(uuidv4()), [saved, setSaved] = useState(false), [sheet, setSheet] = useState<DailyReport | null>(null), [filled, setFilled] = useState(false);
+  const cid = useRef(uuidv4()), [saved, setSaved] = useState(false), [sheet, setSheet] = useState<DailyReport | null>(null), [filled, setFilled] = useState(false), [look, setLook] = useState<"answers" | "sheet">("answers");
 
   const load = useCallback(async (keep = false) => {
     try {
@@ -58,6 +62,8 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
   const nav = !!page && heads.length > 1;
   const early = Date.now() < Date.parse(run.starts_at) - 12 * 3600_000;
 
+  const photos: Record<string, string[]> = {}; for (const f of files) if (f.url) (photos[f.field_id] ??= []).push(f.url);
+  const shareBtn = d.can.share ? <ShareResult runId={id} title={`${run.form_name} · ${run.branch_name} · ${dayText(run.run_date, L)}`} sales={run.layout === "daily_sales"} /> : null;
   const submit = async () => {
     if (left.length) { setLack(true); document.getElementById(`q-${left[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     setBusy("submit");
@@ -114,9 +120,11 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
           ) : null}
         </section>
       ) : null}
-      {s && sheet ? <DailySheetCard r={sheet} /> : null}
+      {s && sheet ? <DailySheetCard r={sheet} actions={shareBtn} /> : null}
+      {s && run.layout !== "daily_sales" ? <GlassTabs size="sm" value={look} onChange={setLook} items={[{ key: "answers", label: L("คำตอบ", "Answers", "答案") }, { key: "sheet", label: L("ใบ A4", "A4 sheet", "A4 单据"), "data-guide": "result-a4" }]} /> : null}
+      {s && look === "sheet" && run.layout !== "daily_sales" ? <ResultCard min={0.42} actions={shareBtn} r={{ form: run.form_name, branch: run.branch_name, brand: null, day: run.run_date, by: run.by, at: run.at, reviewed_by: s.reviewed_by, score: s.pct === null ? null : { pct: s.pct, score: s.score, max: s.max, passed: s.passed, pass_pct: d.form.pass_pct }, rows: resultRows({ fields: d.fields, answers: d.answers, auto: d.auto, failed: s.failed, photos }) }} /> : null}
       {fill && filled ? <p className="text-[12.5px] rounded-xl bg-surface2/70 px-3 py-2">{L("เติมจำนวนลูกค้าจากที่แตะบันทึกไว้วันนี้ให้แล้ว แก้ได้ทุกช่อง", "Visitor numbers are filled in from today's taps. You can change any of them.", "已根据今日登记自动填入客流，均可修改")}</p> : null}
-      <div className={page ? "rounded-[26px] bg-surface px-5 py-7 sm:px-9 sm:py-9" : "pt-2"}><FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} people={d.people} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} /></div>
+      <div hidden={!!s && look === "sheet" && run.layout !== "daily_sales"} className={page ? "rounded-[26px] bg-surface px-5 py-7 sm:px-9 sm:py-9" : "pt-2"}><FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} people={d.people} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} /></div>
       {fill && off ? <p className="text-[13px] text-warn">{L(`ดูแลแล้ว ${as} + ไม่ได้ดูแล ${un} ไม่เท่ากับลูกค้าเข้าร้าน ${wi} ตรวจอีกครั้งก่อนส่ง`, `Assisted ${as} + unassisted ${un} doesn't match ${wi} visitors. Check before submitting.`, `已接待 ${as} + 未接待 ${un} 与客流 ${wi} 不一致，提交前请核对`)}</p> : null}
       {fill ? (
         <footer data-guide="form-submit" className={`${sticky ? "sticky bottom-3 z-10" : ""} rounded-[20px] bg-surface ring-1 ring-ink/[.06] shadow-[0_16px_40px_-18px_rgb(var(--c-ink)/.35)] px-4 py-3 flex items-center gap-3`}>
