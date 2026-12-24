@@ -46,20 +46,19 @@ export function PhaseMark({ j, size = 15 }: { j: Job; size?: number }) {
 }
 export function Crew({ people, size = 18, max = 3 }: { people: JobPerson[]; size?: number; max?: number }) {
   const L = useL();
-  if (!people.length) return <span title={L("ยังไม่มีคนทำ", "No one assigned", "未分配人员")} style={{ width: size, height: size }} className="grid place-items-center rounded-full border border-dashed border-warn text-warn shrink-0"><UserPlus size={Math.round(size * 0.6)} aria-hidden /></span>;
+  if (!people.length) return <span title={L("ยังไม่มีคนทำ", "No one assigned", "未分配人员")} style={{ width: size, height: size }} className="grid place-items-center rounded-full bg-surface text-muted shrink-0"><UserPlus size={Math.round(size * 0.58)} aria-hidden /></span>;
   return <span className="flex shrink-0 -space-x-1.5" title={people.map((p) => p.name).join(", ")}>{people.slice(0, max).map((p) => <Avatar key={p.id} name={p.name} src={p.photo} size={size} className="ring-2 ring-surface" />)}{people.length > max ? <span style={{ height: size, minWidth: size }} className="grid place-items-center rounded-full bg-surface2 ring-2 ring-surface text-[10px] tnum px-1">+{people.length - max}</span> : null}</span>;
 }
 
-/** บล็อกงานเต็มความกว้างช่อง — สี = ชนิดงาน · กรอบแดง = เลยกำหนด · จางลง = เสร็จแล้ว */
+/** การ์ดงานในตาราง — พื้นสีอ่อน = ชนิดงาน · พื้นแดงอ่อน + ตัวหนังสือแดง = เลยกำหนด · พื้นเทา + เครื่องหมายถูก = เสร็จ (ไม่มีกรอบและแถบข้าง) */
 export function JobBlock({ j, open, sub, dense, crew = true }: { j: Job; open: (j: Job) => void; /** บรรทัดรอง (เช่นชื่อสาขา) */ sub?: string; dense?: boolean; crew?: boolean }) {
-  const L = useL(), t = toneOf(j), done = j.phase === "reviewed", off = j.phase === "cancelled", v = `var(${TONE_VAR[t]})`, st = statusText(j, L), quiet = j.phase === "open" || j.phase === "upcoming";
+  const L = useL(), t = toneOf(j), done = isDone(j), off = j.phase === "cancelled", late = j.phase === "overdue", v = `var(${TONE_VAR[t]})`, st = statusText(j, L), quiet = j.phase === "open" || j.phase === "upcoming";
   return (
-    <button type="button" data-job onClick={() => open(j)} title={`${j.title} · ${j.branch_name} · ${timeText(j, L)} · ${st}${j.people.length ? ` · ${j.people.map((p) => p.name).join(", ")}` : ""}`}
-      style={{ background: `rgb(${v}/${done || off ? 0.08 : 0.17})`, borderColor: j.phase === "overdue" ? "rgb(var(--c-danger))" : "transparent" }}
-      className={`group/job relative w-full rounded-lg border text-left overflow-hidden transition hover:brightness-[.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${dense ? "pl-2 pr-1.5 py-1" : "pl-2.5 pr-2 py-1.5"}`}>
-      <span aria-hidden className="absolute left-0 inset-y-0 w-[3px]" style={{ background: `rgb(${v}/${done || off ? 0.45 : 1})` }} />
-      <span className="flex items-center gap-1.5"><span style={{ color: `rgb(${v})` }} className="shrink-0"><ToneIcon t={t} /></span><span className={`truncate flex-1 text-[12.5px] font-medium ${off ? "line-through text-muted" : done ? "text-ink/65" : ""}`}>{j.title}</span><PhaseMark j={j} /></span>
-      <span className="mt-1 flex items-center gap-1.5 min-h-[18px]"><span className={`truncate flex-1 text-[11px] tnum ${j.phase === "overdue" ? "text-danger font-medium" : "text-ink/60"}`}>{sub ? `${sub} · ` : ""}{j.pct !== null ? `${j.pct}% · ` : ""}{quiet && !j.label ? timeText(j, L) : st}</span>{crew ? <Crew people={j.people} /> : null}</span>
+    <button type="button" data-job onClick={() => open(j)} title={`${toneText(t, L)} · ${j.title} · ${j.branch_name} · ${timeText(j, L)} · ${st}${j.people.length ? ` · ${j.people.map((p) => p.name).join(", ")}` : ""}`}
+      style={{ background: done || off ? "rgb(var(--c-surface-2)/.7)" : late ? "rgb(var(--c-danger)/.075)" : `rgb(${v}/.11)` }}
+      className={`relative w-full rounded-xl text-left transition duration-150 hover:-translate-y-px hover:shadow-[0_6px_16px_-8px_rgb(var(--c-ink)/.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand motion-reduce:transform-none ${dense ? "px-2 py-1.5" : "px-3 py-2"}`}>
+      <span className="flex items-center gap-2"><i aria-hidden className="w-[7px] h-[7px] rounded-full shrink-0" style={{ background: `rgb(${v}/${done || off ? 0.45 : 1})` }} /><span className={`truncate flex-1 text-[12.5px] font-medium leading-5 ${off ? "line-through text-muted" : done ? "text-muted" : "text-ink"}`}>{j.title}</span>{late ? null : <PhaseMark j={j} />}</span>
+      <span className="flex items-center gap-1.5 min-h-[20px] pl-[15px]"><span className={`truncate flex-1 text-[11.5px] tnum ${late ? "text-danger" : "text-muted"}`}>{sub ? `${sub} · ` : ""}{j.pct !== null ? `${j.pct}% · ` : ""}{quiet && !j.label ? timeText(j, L) : st}</span>{crew && (j.people.length || !(done || off)) ? <Crew people={j.people} size={20} /> : null}</span>
     </button>
   );
 }

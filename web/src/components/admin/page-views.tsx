@@ -16,8 +16,8 @@ const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof
 type View = { id: string; name: string; state: unknown; mine: boolean; owner: string; shared: boolean; shared_with: { id: string }[]; link: { active: boolean; count?: number } | null;
   links?: { label: string | null; expires_at: string | null; status: "active" | "disabled" | "expired"; views: number; mode: string }[] };
 
-export function PageViews<S>({ report, state, onApply, publicPath, snapshot, defaultLabel, normalize, shareButton }: {
-  report: string; state: S; onApply: (s: S) => void;
+export function PageViews<S>({ report, state, onApply, publicPath, snapshot, defaultLabel, normalize, shareButton, param = "view" }: {
+  report: string; /** ชื่อพารามิเตอร์ใน URL — หน้าที่ใช้ ?view= บอกแท็บอยู่แล้ว (/admin/work) ต้องใช้ชื่ออื่น */ param?: string; state: S; onApply: (s: S) => void;
   /** หน้าที่มีหน้าแสดงผลสาธารณะ → แชร์ลิงก์สาธารณะได้ */ publicPath?: string;
   /** สร้างภาพนิ่ง (ตัวเลข ณ ตอนแชร์) */ snapshot?: () => unknown;
   defaultLabel?: string;
@@ -41,7 +41,7 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
   useEffect(() => {
     void load().then((vs) => {
       if (applied.current) return; applied.current = true;
-      const id = new URLSearchParams(window.location.search).get("view");
+      const id = new URLSearchParams(window.location.search).get(param);
       const v = id ? vs.find((x) => x.id === id) : null;
       if (v) { setActive(v.id); onApply(v.state as S); }
     });
@@ -55,7 +55,7 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
   const cur = views.find((v) => v.id === active) ?? null;
   const norm = (x: unknown) => stable(normalize ? normalize(x as S) : x);
   const dirty = !!cur && norm(cur.state) !== norm(state);
-  const setUrl = (id: string | null) => { const u = new URL(window.location.href); if (id) u.searchParams.set("view", id); else u.searchParams.delete("view"); window.history.replaceState(null, "", u.toString()); };
+  const setUrl = (id: string | null) => { const u = new URL(window.location.href); if (id) u.searchParams.set(param, id); else u.searchParams.delete(param); window.history.replaceState(null, "", u.toString()); };
   const pick = (v: View | null) => { setActive(v?.id ?? null); setUrl(v?.id ?? null); if (v) onApply(v.state as S); setOpen(false); };
 
   async function save(body: Record<string, unknown>) {
@@ -75,7 +75,7 @@ export function PageViews<S>({ report, state, onApply, publicPath, snapshot, def
     const id = await save({ name, state });
     if (id) { setActive(id); setUrl(id); setSharing(id); toast.push({ tone: "ok", title: tr(`บันทึกเป็นมุมมอง “${name}” เพื่อแชร์`, `Saved as “${name}” for sharing`, `已保存为“${name}”`) }); }
   };
-  const copyInternal = (v: View) => { const u = new URL(window.location.href); u.searchParams.set("view", v.id); void navigator.clipboard.writeText(u.toString()).then(() => toast.push({ tone: "ok", title: tr("คัดลอกลิงก์ภายในแล้ว (ต้องล็อกอินและได้รับแชร์)", "Internal link copied", "已复制内部链接") })); };
+  const copyInternal = (v: View) => { const u = new URL(window.location.href); u.searchParams.set(param, v.id); void navigator.clipboard.writeText(u.toString()).then(() => toast.push({ tone: "ok", title: tr("คัดลอกลิงก์ภายในแล้ว (ต้องล็อกอินและได้รับแชร์)", "Internal link copied", "已复制内部链接") })); };
 
   return (
     <div ref={box} className="relative inline-flex items-center gap-1.5">

@@ -18,10 +18,12 @@ const DONE: RunPhase[] = ["submitted", "reviewed"], ORDER: RunPhase[] = ["review
 export const doneOf = (list: Job[]) => { const live = list.filter((j) => j.phase !== "cancelled"); return { done: live.filter((j) => DONE.includes(j.phase)).length, all: live.length }; };
 export const mayAssign = (day: string, today: string) => dayNum(today) - dayNum(day) <= 31 && dayNum(day) - dayNum(today) <= 60;
 
+/** โลโก้แบรนด์ทรงกลม: รูปจัตุรัสเต็มวง · รูปแนวนอนย่อให้อยู่ในวง (ไม่ถูกตัด) */
 export function BrandLogo({ b, size = 26 }: { b: JBrand | null; size?: number }) {
-  const [bad, setBad] = useState(false);
-  return b?.logo && !bad ? <span className="inline-grid place-items-center rounded-lg bg-white border border-line overflow-hidden shrink-0 px-1" style={{ height: size, minWidth: size, maxWidth: size * 2.4 }}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={b.logo} alt="" onError={() => setBad(true)} style={{ maxHeight: size - 6, maxWidth: size * 2.4 - 8 }} className="object-contain" /></span>
-    : <span aria-hidden className="inline-grid place-items-center rounded-lg bg-surface2 border border-line text-[11px] font-semibold shrink-0" style={{ height: size, minWidth: size }}>{(b?.name ?? "–").slice(0, 2)}</span>;
+  const [bad, setBad] = useState(false), [wide, setWide] = useState(false);
+  return <span aria-hidden className="inline-grid place-items-center rounded-full overflow-hidden shrink-0 bg-white ring-1 ring-ink/[.07]" style={{ width: size, height: size }}>{b?.logo && !bad
+    ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={b.logo} alt="" onLoad={(e) => { const r = e.currentTarget.naturalWidth / (e.currentTarget.naturalHeight || 1); setWide(r > 1.25 || r < 0.8); }} onError={() => setBad(true)} className={wide ? "object-contain" : "w-full h-full object-cover"} style={wide ? { width: size * 0.74, height: size * 0.74 } : undefined} />
+    : <span className="w-full h-full grid place-items-center bg-surface2 text-muted font-semibold" style={{ fontSize: Math.max(9, size * 0.38) }}>{(b?.name ?? "–").slice(0, 2)}</span>}</span>;
 }
 /** แถบสัดส่วนสถานะ */
 export function PhaseBar({ jobs, className = "h-2" }: { jobs: Job[]; className?: string }) {

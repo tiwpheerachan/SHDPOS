@@ -2,7 +2,8 @@
 // ตารางงานสาขา (หลังบ้าน) — ตารางมอบงาน (สาขาหรือคน × วัน: แบบฟอร์ม + นับสต๊อก + งานทั่วไป) · ผลประเมิน · ตั้งเวลา · แบบฟอร์มของแบรนด์
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, ChevronLeft, ChevronRight, CopyPlus, ListChecks, Pencil, Plus, Power, UserCheck, UserRound } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, CopyPlus, FilePlus2, ListChecks, MoreHorizontal, Pencil, Plus, Power, Search, UserCheck, X } from "lucide-react";
+import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Avatar, Badge, Button, Drawer, Input, Skeleton } from "@/components/ui";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { StockFilterBar, type FilterChip } from "@/components/admin/stock-filter-bar";
@@ -54,6 +55,9 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
   const [d, setD] = useState<Payload | null>(null), [counts, setCounts] = useState<CountRun[]>([]), [fails, setFails] = useState<Fail[]>([]), [err, setErr] = useState(""), [loading, setLoading] = useState(false);
   const [day, setDay] = useState<string | null>(null), [assign, setAssign] = useState<(AssignInit & { form?: string }) | null>(null), [after, setAfter] = useState<AssignInit | null>(null), [tab, setTab] = useState<BuilderTab>("questions"), [copy, setCopy] = useState(false), [count, setCount] = useState<Job | null>(null);
   const [job, setJob] = useState<Job | null>(null), [draft, setDraft] = useState<Draft | null>(null), [plan, setPlan] = useState<PlanDraft | null>(null);
+  const [more, setMore] = useState(false), moreRef = useRef<HTMLButtonElement>(null), closeMore = useCallback(() => setMore(false), []);
+  // จำแท็บย่อยไว้ใน URL: โหลดหน้าใหม่แล้วอยู่ที่เดิม
+  useEffect(() => { const u = new URL(window.location.href); if (sub === "week") u.searchParams.delete("sub"); else u.searchParams.set("sub", sub); if (u.toString() !== window.location.href) window.history.replaceState(window.history.state, "", u.toString()); }, [sub]);
   const today = bkkToday(), results = sub === "results", from = results ? dayStr(dayNum(today) - span + 1) : week, to = results ? today : dayStr(dayNum(week) + weeks * 7 - 1);
   const fresh = useRef<Payload | null>(null);
   const load = useCallback(async () => {
@@ -123,43 +127,64 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
   const saveCrew = (j: Job) => async (people: string[]) => { try { await api("/api/forms/assign", { action: "people", kind: j.kind, run_id: j.id, people }); toast.push({ tone: "ok", title: L("บันทึกคนทำแล้ว", "Saved", "已保存执行人") }); window.dispatchEvent(new Event("shd:work-changed")); setJob(null); setCount(null); await load(); return true; } catch (e) { toast.push({ tone: "danger", title: L("บันทึกไม่สำเร็จ", "Couldn't save", "保存失败"), body: errText(e) }); return false; } };
   const st = { sub, brand, branch, kind, phase, q, span, by, weeks, person, bare, byMe };
 
+  const filters = (
+    <span data-guide="jobs-filters" className="inline-flex flex-wrap items-center gap-0.5">
+      <DropdownFilter quiet label={L("สาขา", "Branch", "门店")} options={bOpts} selected={branch} onChange={setBranch} width={320} />
+      <DropdownFilter quiet label={L("คนทำ", "Person", "执行人")} options={wOpts} selected={person} onChange={setPerson} />
+      <DropdownFilter quiet label={L("งาน", "Task", "任务")} options={kOpts} selected={kind} onChange={setKind} width={320} />
+      <DropdownFilter quiet label={L("สถานะ", "Status", "状态")} options={pOpts} selected={phase} onChange={setPhase} />
+      <label className="relative ml-1"><Search size={14} aria-hidden className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสาขา", "Search branch", "搜索门店")} aria-label={L("ค้นหาสาขา", "Search branch", "搜索门店")} className="h-9 w-40 rounded-full bg-surface2/80 pl-9 pr-3 text-[12.5px] outline-none placeholder:text-muted focus:ring-2 focus:ring-brand/20" /></label>
+    </span>
+  );
+  const seg = <T extends string | number>(value: T, set: (v: T) => void, items: [T, string][], label: string) => <span role="group" aria-label={label} className="inline-flex rounded-full bg-surface2/80 p-0.5">{items.map(([v, t]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={`h-8 px-3.5 rounded-full text-[12.5px] transition-colors ${value === v ? "bg-surface text-ink font-medium shadow-sm" : "text-muted hover:text-ink"}`}>{t}</button>)}</span>;
+  const tools = [
+    ...(d.can.manage ? [{ "data-guide": "jobs-new-form", icon: <FilePlus2 size={17} />, label: L("สร้างแบบฟอร์ม", "New form", "新建表单"), about: L("แบบประเมิน เช็กลิสต์ หรือแบบสอบถาม", "Evaluation, checklist or survey", "评估、清单或问卷"), run: () => { setTab("questions"); setDraft(blank()); } }] : []),
+    ...(d.can.plan ? [{ "data-guide": "jobs-new-plan", icon: <CalendarClock size={17} />, label: L("ตั้งงานประจำ", "Repeating task", "重复任务"), about: L("ขึ้นที่สาขาเองทุกวันหรือทุกสัปดาห์", "Appears daily or weekly by itself", "每天或每周自动出现"), run: () => setPlan(newPlan()) }] : []),
+    ...(canAdd && d.share ? [{ "data-guide": "jobs-copy", icon: <CopyPlus size={17} />, label: L("คัดลอกช่วงวัน", "Copy dates", "复制日期"), about: L("ยกงานไปวางช่วงอื่น หรือเก็บเป็นเทมเพลต", "Paste tasks elsewhere or save a template", "粘贴到其他日期或存为模板"), run: () => setCopy(true) }] : []),
+  ];
+  const y = (x: string, o: Intl.DateTimeFormatOptions) => new Date(`${x}T12:00:00+07:00`).toLocaleDateString(L("th-TH", "en-GB", "zh-CN"), o);
+  const range = week.slice(0, 7) === to.slice(0, 7) ? `${Number(week.slice(8))} – ${y(to, { day: "numeric", month: "long", year: "numeric" })}` : `${y(week, { day: "numeric", month: "short" })} – ${y(to, { day: "numeric", month: "short", year: "numeric" })}`;
+
   return (
-    <div className="space-y-4" data-guide="jobs-admin">
-      <div className="flex flex-wrap items-center gap-2">
-        <GlassTabs size="sm" value={sub} onChange={setSub} items={[{ key: "week", label: L("ตารางสัปดาห์", "Week", "周计划"), "data-guide": "jobs-tab-week" }, { key: "results", label: L("ผลประเมิน", "Results", "评估结果"), "data-guide": "jobs-tab-results" }, { key: "plans", label: L("ตั้งเวลาไว้", "Schedules", "计划"), badge: d.plans.filter((p) => p.active).length, "data-guide": "jobs-tab-plans" }, { key: "forms", label: L("แบบฟอร์ม", "Forms", "表单"), badge: d.forms.filter((f) => f.active).length, "data-guide": "jobs-tab-forms" }]} />
-        {sub === "week" ? <span data-guide="jobs-by"><GlassTabs size="sm" value={by} onChange={setBy} items={[{ key: "branch", label: L("ดูตามสาขา", "By branch", "按门店"), icon: <Building2 size={13} /> }, { key: "person", label: L("ดูตามคน", "By person", "按人员"), icon: <UserRound size={13} /> }]} /></span> : null}
-        <PageViews<typeof st> report="store-jobs" state={st} onApply={(v) => { setSub(v.sub ?? "week"); setBrand(v.brand ?? []); setPhase(v.phase ?? []); setBranch(v.branch ?? []); setKind(v.kind ?? []); setQ(v.q ?? ""); setSpan(v.span ?? 30); setBy(v.by ?? "branch"); setWeeks(v.weeks === 2 ? 2 : 1); setPerson(v.person ?? []); setBare(!!v.bare); setByMe(!!v.byMe); }} />
-        <span className="ml-auto flex gap-2">
-          {d.can.manage ? <Button data-guide="jobs-new-form" size="sm" onClick={() => { setTab("questions"); setDraft(blank()); }}><Plus size={14} />{L("สร้างแบบฟอร์ม", "New form", "新建表单")}</Button> : null}
-          {d.can.plan ? <Button data-guide="jobs-new-plan" size="sm" onClick={() => setPlan(newPlan())}><CalendarClock size={14} />{L("ตั้งงานประจำ", "Repeating task", "重复任务")}</Button> : null}
-          {canAdd && d.share ? <Button data-guide="jobs-copy" size="sm" onClick={() => setCopy(true)}><CopyPlus size={14} />{L("คัดลอกช่วงวัน", "Copy dates", "复制日期")}</Button> : null}
-          {canAdd ? <Button data-guide="jobs-assign" size="sm" variant="primary" onClick={() => setAssign({ cells: [], people: person.length ? person : undefined })}><Plus size={14} />{L("เพิ่มงาน", "Add tasks", "添加任务")}</Button> : null}
+    <div className="space-y-5" data-guide="jobs-admin">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div role="tablist" aria-label={L("งานสาขา", "Store tasks", "门店任务")} className="flex gap-6 overflow-x-auto no-scrollbar">
+          {([{ k: "week", t: L("ตาราง", "Board", "任务表"), c: 0, "data-guide": "jobs-tab-week" }, { k: "results", t: L("ผลประเมิน", "Results", "评估结果"), c: 0, "data-guide": "jobs-tab-results" }, { k: "plans", t: L("งานประจำ", "Repeating", "重复任务"), c: d.plans.filter((p) => p.active).length, "data-guide": "jobs-tab-plans" }, { k: "forms", t: L("แบบฟอร์ม", "Forms", "表单"), c: d.forms.filter((f) => f.active).length, "data-guide": "jobs-tab-forms" }] as { k: Sub; t: string; c: number; "data-guide": string }[]).map(({ k, t, c, "data-guide": g }) => <button key={k} type="button" role="tab" aria-selected={sub === k} data-guide={g} onClick={() => setSub(k)} className={`relative h-10 whitespace-nowrap text-[14px] transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-full after:transition-colors ${sub === k ? "text-ink font-semibold after:bg-ink" : "text-muted hover:text-ink after:bg-transparent"}`}>{t}{c ? <span className="ml-1.5 text-[12px] font-normal text-muted tnum">{c}</span> : null}</button>)}
+        </div>
+        <span className="ml-auto flex items-center gap-2">
+          <PageViews<typeof st> param="saved" report="store-jobs" state={st} onApply={(v) => { setSub(v.sub ?? "week"); setBrand(v.brand ?? []); setPhase(v.phase ?? []); setBranch(v.branch ?? []); setKind(v.kind ?? []); setQ(v.q ?? ""); setSpan(v.span ?? 30); setBy(v.by ?? "branch"); setWeeks(v.weeks === 2 ? 2 : 1); setPerson(v.person ?? []); setBare(!!v.bare); setByMe(!!v.byMe); }} />
+          {tools.length ? <><button ref={moreRef} type="button" data-guide="jobs-more" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((v) => !v)} className="h-9 px-3 inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface text-xs hover:border-ink/40"><MoreHorizontal size={16} />{L("เครื่องมือ", "Tools", "工具")}</button>
+            <AnchoredPopover open={more} anchor={moreRef} onClose={closeMore} width={320} label={L("เครื่องมือ", "Tools", "工具")}><div className="p-2">{tools.map((x) => <button key={x["data-guide"]} type="button" data-guide={x["data-guide"]} onClick={() => { setMore(false); x.run(); }} className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface2"><span className="w-9 h-9 grid place-items-center rounded-full bg-surface2 text-ink shrink-0">{x.icon}</span><span className="min-w-0"><span className="block text-[13.5px] font-medium">{x.label}</span><span className="block text-[12px] text-muted">{x.about}</span></span></button>)}</div></AnchoredPopover></> : null}
+          {canAdd ? <Button data-guide="jobs-assign" size="sm" variant="primary" className="!rounded-full !h-9 !px-4" onClick={() => setAssign({ cells: [], people: person.length ? person : undefined })}><Plus size={15} />{L("เพิ่มงาน", "Add tasks", "添加任务")}</Button> : null}
         </span>
       </div>
-      {used.length > 1 ? <div data-guide="jobs-brands" role="group" aria-label={L("กรองตามแบรนด์", "Filter by brand", "按品牌筛选")} className="flex gap-1.5 overflow-x-auto pb-1 -mb-1">{[null, ...used].map((b) => { const on = b ? brand.includes(b.id) : !brand.length; return <button key={b?.id ?? "all"} type="button" aria-pressed={on} onClick={() => { setBranch([]); setBrand(b ? (on ? brand.filter((x) => x !== b.id) : [...brand, b.id]) : []); }} className={`shrink-0 inline-flex items-center gap-2 h-10 rounded-xl border pl-1.5 pr-3 text-[12.5px] ${on ? "border-brand bg-brand/10 font-medium" : "border-line bg-surface hover:bg-surface2"}`}>{b ? <><BrandLogo b={b} />{b.name}</> : <span className="pl-1.5">{L("ทุกแบรนด์", "All brands", "全部品牌")}</span>}</button>; })}</div> : null}
-      {sub === "week" || results ? <div className="space-y-2">
-        <div data-guide="jobs-filters" className="flex flex-wrap items-center gap-2">
-          {sub === "week" ? <span className="inline-flex items-center gap-1 mr-1"><Button size="icon" aria-label={L("สัปดาห์ก่อน", "Previous week", "上一周")} onClick={() => setWeek(dayStr(dayNum(week) - 7))}><ChevronLeft size={15} /></Button><b className="min-w-[142px] text-center text-[14.5px] tnum">{dayText(week, L)} – {dayText(to, L)}</b><Button size="icon" aria-label={L("สัปดาห์ถัดไป", "Next week", "下一周")} disabled={dayNum(week) > dayNum(today) + 48} onClick={() => setWeek(dayStr(dayNum(week) + 7))}><ChevronRight size={15} /></Button>{week !== monday(today) ? <Button size="sm" variant="ghost" onClick={() => setWeek(monday(today))}>{L("สัปดาห์นี้", "This week", "本周")}</Button> : null}
-            <span role="group" aria-label={L("ช่วงที่แสดง", "Range", "显示范围")} className="inline-flex rounded-xl border border-line p-0.5 ml-1">{([1, 2] as const).map((n) => <button key={n} type="button" aria-pressed={weeks === n} onClick={() => setWeeks(n)} className={`h-8 px-2.5 rounded-lg text-[12.5px] ${weeks === n ? "bg-brand text-brandInk" : "text-muted hover:text-ink"}`}>{L(`${n} สัปดาห์`, `${n} week${n > 1 ? "s" : ""}`, `${n} 周`)}</button>)}</span></span> : null}
-          <DropdownFilter label={L("สาขา", "Branch", "门店")} options={bOpts} selected={branch} onChange={setBranch} width={320} />
-          <DropdownFilter label={L("คนทำ", "Person", "执行人")} options={wOpts} selected={person} onChange={setPerson} />
-          <DropdownFilter label={L("งาน", "Task", "任务")} options={kOpts} selected={kind} onChange={setKind} width={320} />
-          <DropdownFilter label={L("สถานะ", "Status", "状态")} options={pOpts} selected={phase} onChange={setPhase} />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาสาขา", "Search branch", "搜索门店")} aria-label={L("ค้นหาสาขา", "Search branch", "搜索门店")} className="!h-9 !w-36 text-[12.5px]" />
-          {sub === "week" ? <label className="inline-flex items-center gap-1.5 text-[12.5px] text-muted ml-auto"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />{by === "branch" ? L("แสดงสาขาที่ยังไม่มีงาน", "Show branches without tasks", "显示无任务门店") : L("แสดงคนที่ยังไม่มีงาน", "Show people without tasks", "显示无任务人员")}</label> : null}
-        </div>
-        {sub === "week" ? <div data-guide="jobs-quick" className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
-          {quick.map((x) => <button key={x.key} type="button" aria-pressed={x.on} disabled={!x.n && !x.on} onClick={x.set} className={`inline-flex items-center gap-1.5 h-8 rounded-full border px-3 disabled:opacity-45 ${x.on ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink/40"}`}><i className="w-2 h-2 rounded-full" style={{ background: `rgb(var(${x.dot}))` }} />{x.label}<b className="tnum">{x.n}</b></button>)}
-          {total.all ? <span className="ml-auto flex items-center gap-2 text-muted"><PhaseBar jobs={jobs} className="h-2 w-32" /><span className="tnum">{L(`เสร็จ ${total.done} จาก ${total.all} งาน`, `${total.done} of ${total.all} done`, `已完成 ${total.done}/${total.all}`)}</span></span> : null}
-        </div> : null}
-        <StockFilterBar chips={chips} count={L(`${jobs.length} จาก ${pool.length} งาน`, `${jobs.length} of ${pool.length} tasks`, `${jobs.length}/${pool.length} 项`)} onClear={clearAll} />
-      </div> : null}
+      {used.length > 1 && sub !== "forms" ? <div data-guide="jobs-brands" role="group" aria-label={L("กรองตามแบรนด์", "Filter by brand", "按品牌筛选")} className="flex gap-1 overflow-x-auto no-scrollbar py-0.5">{[null, ...used].map((b) => { const on = b ? brand.includes(b.id) : !brand.length; return <button key={b?.id ?? "all"} type="button" aria-pressed={on} onClick={() => { setBranch([]); setBrand(b ? (on ? brand.filter((x) => x !== b.id) : [...brand, b.id]) : []); }} className={`shrink-0 inline-flex items-center gap-2.5 h-11 rounded-full text-[13px] transition-colors ${b ? "pl-1.5 pr-4" : "px-4"} ${on ? "bg-surface text-ink font-medium shadow-[0_1px_2px_rgb(var(--c-ink)/.06),0_4px_14px_-6px_rgb(var(--c-ink)/.18)]" : `text-muted hover:text-ink hover:bg-surface/60 ${b && brand.length ? "opacity-60" : ""}`}`}>{b ? <><BrandLogo b={b} size={32} />{b.name}</> : L("ทุกแบรนด์", "All brands", "全部品牌")}</button>; })}</div> : null}
+      {results ? <div className="space-y-2">{filters}<StockFilterBar chips={chips} count={L(`${jobs.length} จาก ${pool.length} งาน`, `${jobs.length} of ${pool.length} tasks`, `${jobs.length}/${pool.length} 项`)} onClear={clearAll} /></div> : null}
       {err ? <p role="alert" className="text-[13px] text-danger">{err}</p> : null}
 
-      {sub === "week" ? <>
-        <JobsBoard by={by} start={week} weeks={weeks} jobs={jobs} branches={branches} brands={d.meta.brands} staff={board.people} person={person} all={all} busy={loading} canAdd={canAdd} me={me} open={openJob} openDay={setDay} openPerson={setWho} assign={setAssign} />
-        <div className="flex justify-end"><ExportShareBar share={false} size="sm" filename={stampFilename("store-tasks")} title={L("ตารางงานสาขา", "Store tasks", "门店任务")} columns={cols.map((c) => ({ key: c.key, label: c.label, map: (j: Job) => c.text(j) }))} rows={jobs} /></div>
-      </> : null}
+      {sub === "week" ? <section className="rounded-[26px] bg-surface ring-1 ring-ink/[.05] shadow-[0_1px_2px_rgb(var(--c-ink)/.04),0_18px_44px_-28px_rgb(var(--c-ink)/.28)]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 sm:px-6 pt-5 pb-3">
+          <h2 className="text-[21px] font-semibold tracking-tight tnum whitespace-nowrap">{range}</h2>
+          <span className="inline-flex items-center">
+            <button type="button" aria-label={L("สัปดาห์ก่อน", "Previous week", "上一周")} onClick={() => setWeek(dayStr(dayNum(week) - 7))} className="w-9 h-9 grid place-items-center rounded-full text-muted hover:bg-surface2 hover:text-ink"><ChevronLeft size={18} /></button>
+            <button type="button" disabled={week === monday(today)} onClick={() => setWeek(monday(today))} className="h-9 px-3 rounded-full text-[13px] hover:bg-surface2 disabled:text-muted disabled:hover:bg-transparent">{L("สัปดาห์นี้", "This week", "本周")}</button>
+            <button type="button" aria-label={L("สัปดาห์ถัดไป", "Next week", "下一周")} disabled={dayNum(week) > dayNum(today) + 48} onClick={() => setWeek(dayStr(dayNum(week) + 7))} className="w-9 h-9 grid place-items-center rounded-full text-muted hover:bg-surface2 hover:text-ink disabled:opacity-40"><ChevronRight size={18} /></button>
+          </span>
+          <span className="ml-auto flex flex-wrap items-center gap-2"><span data-guide="jobs-by">{seg(by, setBy, [["branch", L("ตามสาขา", "By branch", "按门店")], ["person", L("ตามคน", "By person", "按人员")]], L("มุมมองแถว", "Rows", "行"))}</span>{seg(weeks, setWeeks, [[1, L("1 สัปดาห์", "1 week", "1 周")], [2, L("2 สัปดาห์", "2 weeks", "2 周")]], L("ช่วงที่แสดง", "Range", "显示范围"))}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 sm:px-6 pb-4">
+          <div data-guide="jobs-quick" className="-ml-3 flex flex-wrap items-center text-[13px]">
+            {quick.filter((x) => x.n || x.on).map((x) => <button key={x.key} type="button" aria-pressed={x.on} onClick={x.set} className={`inline-flex items-center gap-2 h-9 rounded-full px-3 transition-colors ${x.on ? "bg-surface2 text-ink font-medium" : "text-muted hover:text-ink hover:bg-surface2/70"}`}><i aria-hidden className="w-2 h-2 rounded-full" style={{ background: `rgb(var(${x.dot}))` }} />{x.label}<b className="tnum text-ink font-semibold">{x.n}</b>{x.on ? <X size={13} aria-hidden /> : null}</button>)}
+            {total.all ? <span className="px-3 text-muted tnum">{L(`เสร็จ ${total.done} จาก ${total.all}`, `${total.done} of ${total.all} done`, `已完成 ${total.done}/${total.all}`)}</span> : null}
+          </div>
+          <span className="ml-auto">{filters}</span>
+        </div>
+        {chips.length ? <div className="px-5 pb-3">
+        <StockFilterBar chips={chips} count={L(`${jobs.length} จาก ${pool.length} งาน`, `${jobs.length} of ${pool.length} tasks`, `${jobs.length}/${pool.length} 项`)} onClear={clearAll} /></div> : null}
+        <JobsBoard by={by} start={week} weeks={weeks} jobs={jobs} branches={branches} brands={d.meta.brands} staff={board.people} person={person} all={all} busy={loading} canAdd={canAdd} me={me} open={openJob} openDay={setDay} openPerson={setWho} assign={setAssign} foot={<>
+          <label className="inline-flex items-center gap-1.5 text-ink"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />{by === "branch" ? L("แสดงสาขาที่ยังไม่มีงาน", "Show branches without tasks", "显示无任务门店") : L("แสดงคนที่ยังไม่มีงาน", "Show people without tasks", "显示无任务人员")}</label>
+          <ExportShareBar share={false} size="sm" filename={stampFilename("store-tasks")} title={L("ตารางงานสาขา", "Store tasks", "门店任务")} columns={cols.map((c) => ({ key: c.key, label: c.label, map: (j: Job) => c.text(j) }))} rows={jobs} /></>} />
+      </section> : null}
 
       {results ? <>
         <div className="flex flex-wrap items-center gap-3 text-[13px]"><div className="inline-flex rounded-xl border border-line p-0.5">{[7, 30, 90].map((n) => <button key={n} type="button" aria-pressed={span === n} onClick={() => setSpan(n)} className={`h-8 px-3 rounded-lg text-[12.5px] ${span === n ? "bg-brand text-brandInk" : "text-muted"}`}>{L(`${n} วัน`, `${n} days`, `${n} 天`)}</button>)}</div>

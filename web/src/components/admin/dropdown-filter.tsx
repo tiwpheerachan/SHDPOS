@@ -9,9 +9,9 @@ import { formatCompact } from "@/lib/money";
 
 export type DdOpt = { value: string; label: string; amount?: number; count?: number; avatar?: React.ReactNode };
 
-export function DropdownFilter({ label, icon, options, selected, onChange, single, allLabel = tr("ทั้งหมด", "All", "全部"), width = 300 }: {
+export function DropdownFilter({ label, icon, options, selected, onChange, single, quiet, allLabel = tr("ทั้งหมด", "All", "全部"), width = 300 }: {
   label: string; icon?: React.ReactNode; options: DdOpt[]; selected: string[]; onChange: (v: string[]) => void;
-  /** เลือกได้ค่าเดียว (เช่น แหล่งข้อมูล) */ single?: boolean; allLabel?: string; width?: number;
+  /** เลือกได้ค่าเดียว (เช่น แหล่งข้อมูล) */ single?: boolean; /** ปุ่มเรียบ ไม่มีกรอบ (วางบนพื้นการ์ด) */ quiet?: boolean; allLabel?: string; width?: number;
 }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -32,7 +32,7 @@ export function DropdownFilter({ label, icon, options, selected, onChange, singl
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)}
-        className={`h-9 pl-3 pr-2 rounded-xl border text-xs inline-flex items-center gap-1.5 max-w-[260px] transition-colors ${on ? "border-ink bg-ink text-surface" : "border-line bg-surface hover:border-ink/40"}`}>
+        className={`h-9 pl-3 pr-2 border inline-flex items-center gap-1.5 max-w-[260px] transition-colors ${quiet ? "rounded-full text-[12.5px]" : "rounded-xl text-xs"} ${on ? "border-ink bg-ink text-surface" : quiet ? "border-transparent hover:bg-surface2" : "border-line bg-surface hover:border-ink/40"}`}>
         {icon ? <span className={on ? "text-surface/80" : "text-muted"}>{icon}</span> : null}
         {on ? <><span className="text-surface/70">{label}</span><span className="font-medium truncate">{first}</span></> : <span title={allLabel}>{label}</span>}
         {selected.length > 1 ? <span className="px-1.5 rounded-full bg-surface/20 text-[10px] tnum">+{selected.length - 1}</span> : null}

@@ -7,7 +7,7 @@
 //   ข้อมูลงานจาก /api/work (รีเฟรช 30 วิ + event "shd:work-changed")
 //   ยอดขายทุกจุดใช้นิยามกลาง lib/sales-basis ผ่าน /api/work/sales/explore → ตัวเลขตรงกับปฏิทินขาย
 // =====================================================================
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Pin, Plus, ArrowUpRight, CalendarRange, CheckCircle2, Footprints, Clock3, CalendarDays, LayoutGrid,
@@ -38,6 +38,7 @@ const JobsStore = lazyView(() => import("@/components/forms/jobs-store").then((m
 const TrafficReport = lazyView(() => import("@/components/forms/traffic-report").then((m) => m.TrafficReport));
 
 type View = "sales" | "today" | "list" | "calendar" | "counts" | "jobs" | "traffic";
+const VIEWS: View[] = ["sales", "today", "list", "calendar", "counts", "jobs", "traffic"];
 const today = () => thaiDay(new Date());
 const dueLabel = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : tr("ยังไม่กำหนดเวลา", "No due time", "未设定时间");
@@ -56,7 +57,15 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const session = useSession(), sp = useSearchParams(), router = useRouter();
   const L = useL();
   const [reportDay, setReportDay] = useState<string | undefined>();
-  const [view, setView] = useState<View>(() => { const v = sp.get("view"); return v === "counts" || v === "jobs" || v === "calendar" || (v === "traffic" && admin) ? v : "sales"; });
+  // แท็บอยู่ใน URL (?view=) และจำแท็บล่าสุดไว้: โหลดใหม่ เปลี่ยนหน้าแล้วกลับมา หรือกดจากแถบแท็บ จะอยู่ที่เดิม
+  const tabOf = (v: string | null): View | null => (v && (VIEWS as string[]).includes(v) && (v !== "traffic" || admin) ? (v as View) : null), memo = admin ? "shd.work.admin" : "shd.work.store";
+  const [view, show] = useState<View>(() => tabOf(sp.get("view")) ?? "sales");
+  const setView = (v: View) => {
+    show(v); try { sessionStorage.setItem(memo, v); } catch { /* ปิดที่เก็บไว้ */ }
+    const u = new URL(window.location.href); if (u.searchParams.get("view") === v) return;
+    for (const k of ["sub", "run", "day", "person", "saved"]) u.searchParams.delete(k);
+    u.searchParams.set("view", v); window.history.replaceState(window.history.state, "", u.toString());
+  };
   const [jobPerson, setJobPerson] = useState<string | null>(null);
   const [branch, setBranch] = useState(admin ? "all" : (session.branchId ?? "all"));
   const [scope, setScope] = useState<"mine" | "created" | "team">("mine");
@@ -97,7 +106,8 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branch]);
   useEffect(() => { const id = sp.get("task"); if (id) setEdit({ id }); }, [sp]);
-  useEffect(() => { if (sp.get("view") === "calendar") setView("calendar"); }, [sp]); // กดจากการแจ้งเตือนขณะเปิดหน้านี้อยู่
+  // ลิงก์/แจ้งเตือน/คู่มือเปลี่ยน ?view= ขณะเปิดหน้านี้อยู่ · ไม่ระบุ = แท็บล่าสุด
+  useLayoutEffect(() => { let last: string | null = null; try { last = sessionStorage.getItem(memo); } catch { /* ปิดที่เก็บไว้ */ } const v = tabOf(sp.get("view")) ?? tabOf(last); if (v) setView(v); }, [sp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // รอบนับสต๊อกตามตาราง (0144): ป้ายจำนวนรอบที่ต้องทำตอนนี้ + แถบเตือน "รอบนับวันนี้"
   //   หน้าร้าน = สาขาที่เลือกอยู่ · หลังบ้าน = ทุกสาขาที่มองเห็น
@@ -213,7 +223,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   }
   function closeEdit() {
     setEdit(null);
-    if (sp.get("task")) router.replace(admin ? "/admin/work" : "/pos/work");
+    if (sp.get("task")) router.replace(`${admin ? "/admin/work" : "/pos/work"}?view=${view}`);
   }
 
   // ── แถวงาน ──
@@ -268,18 +278,17 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {/* หัวเรื่อง + แท็บ + ตัวกรอง อยู่แถวเดียว (ประหยัดพื้นที่) */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <h1 className="text-xl sm:text-2xl tracking-tight font-semibold whitespace-nowrap" title={new Date().toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}>
-          {L("งานของฉัน", "My work", "我的工作")}<span className="text-muted/35 font-normal"> / </span>
-          <span className="text-muted font-normal text-base sm:text-lg">{view === "sales" ? L("ยอดขายตามสิทธิ์ของคุณ", "Sales within your access", "您权限内的销售额") : L("โฟกัสสิ่งที่ต้องทำ", "Focus on what to do", "专注待办事项")}</span>
+          {L("งานของฉัน", "My work", "我的工作")}
         </h1>
-        <div data-guide="ops-work-tabs" className="flex overflow-x-auto max-w-full rounded-2xl bg-surface/65 border border-line/70 p-1 gap-0.5 no-scrollbar">
+        <div data-guide="ops-work-tabs" className="flex overflow-x-auto max-w-full gap-0.5 no-scrollbar">
           {tabs.map(([v, Icon, label]) => (
             <button key={v} onClick={() => { setJobPerson(null); setView(v); }}
-              className={`h-8 px-3 flex items-center gap-1.5 rounded-xl text-xs whitespace-nowrap transition ${view === v ? "bg-brand text-brandInk shadow-sm" : "text-muted hover:bg-surface"}`}>
-              <Icon size={13} />{label}
-              {v === "list" && open.length ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${view === v ? "bg-white/20" : "bg-surface2"}`}>{open.length}</span> : null}
+              className={`h-9 px-3.5 flex items-center gap-2 rounded-full text-[13px] whitespace-nowrap transition-colors ${view === v ? "bg-surface text-ink font-medium shadow-[0_1px_2px_rgb(var(--c-ink)/.06),0_4px_14px_-6px_rgb(var(--c-ink)/.18)]" : "text-muted hover:text-ink hover:bg-surface/60"}`}>
+              <Icon size={15} />{label}
+              {v === "list" && open.length ? <span className="text-[12px] tnum text-muted">{open.length}</span> : null}
               {v === "today" && overdue.length ? <span className="ml-0.5 w-1.5 h-1.5 rounded-full bg-danger" /> : null}
-              {v === "jobs" && jobNow.n ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${jobNow.late ? "bg-danger text-white" : view === v ? "bg-white/20" : "bg-brand/15 text-brand"}`}>{jobNow.n}</span> : null}
-              {v === "counts" && countNow?.n ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${countNow.late ? "bg-danger text-white" : view === v ? "bg-white/20" : "bg-brand/15 text-brand"}`}>{countNow.n}</span> : null}
+              {v === "jobs" && jobNow.n ? <span className={`text-[12px] tnum font-medium ${jobNow.late ? "text-danger" : "text-muted"}`}>{jobNow.n}</span> : null}
+              {v === "counts" && countNow?.n ? <span className={`text-[12px] tnum font-medium ${countNow.late ? "text-danger" : "text-muted"}`}>{countNow.n}</span> : null}
             </button>
           ))}
         </div>
@@ -309,7 +318,7 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {/* แถบเตือนงานสาขาที่ต้องทำตอนนี้ (รอบนับ + แบบฟอร์ม) */}
       {!store && jobNow.n ? (
         <button data-guide="count-run-alert" onClick={() => setView(canJobs ? "jobs" : "counts")}
-          className={`w-full text-left rounded-2xl border px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] transition hover:-translate-y-0.5 ${jobNow.late ? "border-danger/35 bg-danger/5" : "border-brand/30 bg-brand/5"}`}>
+          className={`w-full text-left rounded-2xl px-4 py-3 flex items-center gap-2.5 text-[13px] transition-colors ${jobNow.late ? "bg-danger/[.07] hover:bg-danger/10" : "bg-brand/[.05] hover:bg-brand/[.08]"}`}>
           <ClipboardCheck size={16} className={jobNow.late ? "text-danger shrink-0" : "text-brand shrink-0"} />
           <span className="flex-1 min-w-0">
             <b>{L("งานสาขาที่ต้องทำตอนนี้", "Store tasks due now", "当前门店待办")}</b>

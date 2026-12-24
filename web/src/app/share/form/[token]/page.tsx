@@ -30,7 +30,7 @@ export default function PublicFormPage({ params }: { params: { token: string } }
   const again = () => { cid.current = uuidv4(); forget(); setA({}); setLack(false); setDone(false); void load(); };
   return wrap(
     <div className="space-y-3">
-      <header className="rounded-2xl border border-line bg-surface overflow-hidden">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover, params.token)} alt="" className="w-full aspect-[4/1] object-cover" /> : <div aria-hidden className="h-2 bg-brand" />}
+      <header className="rounded-2xl border border-line bg-surface overflow-hidden">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover, params.token)} alt="" className="w-full aspect-[4/1] object-cover" /> : null}
         <div className="px-5 py-4"><h1 className="text-[23px] font-semibold leading-tight">{d.name}</h1>{d.description && !done ? <p className="mt-1.5 text-[14px] whitespace-pre-wrap">{d.description}</p> : null}
           {done ? <p role="status" className="mt-3 flex items-start gap-2 text-[15px]"><CheckCircle2 size={20} className="text-ok shrink-0 mt-0.5" /><span className="whitespace-pre-wrap">{d.thanks || L("ส่งแล้ว ขอบคุณที่ตอบแบบฟอร์ม", "Sent. Thank you for your answers.", "已提交，感谢您的填写")}</span></p> : d.closed ? <p className="mt-3 text-[14.5px]">{d.closed === "until" ? L("แบบฟอร์มนี้ปิดรับคำตอบแล้ว", "This form no longer accepts answers", "此表单已停止接收回复") : L("แบบฟอร์มนี้รับคำตอบครบจำนวนแล้ว", "This form has reached its limit", "此表单回复数已满")}</p> : null}</div></header>
       {done ? <button type="button" onClick={again} className="h-10 text-[13.5px] text-brand hover:underline">{L("ส่งอีกคำตอบ", "Send another answer", "再填写一份")}</button> : d.closed ? null : <>

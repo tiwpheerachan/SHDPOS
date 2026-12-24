@@ -32,7 +32,7 @@ export function SalesTargets({ brands }: { brands: BrandRef[] }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button size="icon" aria-label={L("เดือนก่อน", "Previous month", "上月")} onClick={() => go(move(month, -1))}><ChevronLeft size={15} /></Button><b className="min-w-[80px] text-center text-[14px] tnum">{Number(mm)}/{y}</b><Button size="icon" aria-label={L("เดือนถัดไป", "Next month", "下月")} onClick={() => go(move(month, 1))}><ChevronRight size={15} /></Button>
         <DropdownFilter label={L("แบรนด์", "Brand", "品牌")} options={brands.map((b) => ({ value: b.id, label: b.name }))} selected={brand} onChange={setBrand} />
-        <PageViews<typeof st> report="sales-targets" state={st} onApply={(v) => setBrand(v.brand ?? [])} />
+        <PageViews<typeof st> param="saved" report="sales-targets" state={st} onApply={(v) => setBrand(v.brand ?? [])} />
         {d.can ? <span className="ml-auto flex flex-wrap gap-2"><Button size="sm" onClick={() => setEdit((o) => ({ ...o, ...Object.fromEntries(rows.filter((r) => val(r) === null && r.prev_target).map((r) => [r.branch_id, String(r.prev_target)])) }))}>{L("ใช้เป้าเดือนก่อนในช่องว่าง", "Fill blanks from last month", "空白处沿用上月目标")}</Button>
           {dirty.length ? <Button size="sm" variant="ghost" onClick={() => setEdit({})}>{L("ไม่บันทึก", "Discard", "放弃")}</Button> : null}<Button size="sm" variant="primary" loading={busy} disabled={!dirty.length || bad} onClick={() => void save()}>{dirty.length ? L(`บันทึก ${dirty.length} สาขา`, `Save ${dirty.length}`, `保存 ${dirty.length} 家`) : L("บันทึก", "Save", "保存")}</Button></span> : null}
       </div>
