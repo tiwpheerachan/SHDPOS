@@ -1,27 +1,30 @@
 "use client";
 // สร้าง/แก้แบบฟอร์ม (0185) — คำถามเป็นการ์ดเรียงลงมา กดการ์ดไหนแก้การ์ดนั้น · แถบเพิ่มด้านข้าง · แท็บคำตอบและตั้งค่า · ลองตอบในแผงขวา
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, GripVertical, Heading, Image as ImageIcon, Loader2, Lock, Globe, Plus, Trash2, Type, Users, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Camera, Copy, Eye, GripVertical, Heading, Image as ImageIcon, Loader2, Lock, Globe, Plus, Trash2, Type, Users, X } from "lucide-react";
 import { Button, Drawer } from "@/components/ui";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { lazyView } from "@/components/ui/lazy-view";
 import { useToast } from "@/components/toast-host";
 import { GlassTabs } from "@/components/work/count-shared";
 import { useL } from "@/lib/i18n/provider";
-import { CONTENT, METRICS, SCORED, TEXT_FORMATS, asks, cleanFields, scoreOf, type Answers, type FieldType, type FormField, type TextFormat, type Visibility } from "@/lib/forms";
+import { CONTENT, METRICS, SCORED, TEXT_FORMATS, asks, cleanFields, photoable, scoreOf, wantsPhoto, type Answers, type FieldType, type FormField, type FormFile, type TextFormat, type Visibility } from "@/lib/forms";
 import { COUNT_SLOTS, SLOTS, type Slot } from "@/lib/daily-report";
 import type { Person } from "./access-editor";
 import { slotText } from "./daily-text";
 import { FormBody } from "./form-body";
 import { formBody, type BuilderTab, type Draft } from "./form-draft";
 import { FormSettings } from "./form-settings";
-import { StarterColumns } from "./forms-gallery";
+import { StarterRows } from "./forms-gallery";
 import { TypeIcon, TypeMenu, TypePicker } from "./form-types";
+import { uuidv4 } from "@/lib/uuid";
 import { api, assetUrl, cloneField, errText, formatText, guessType, metricText, newField, shrink, typeText, visText } from "./form-text";
 
 const FormResponses = lazyView(() => import("./form-responses").then((m) => m.FormResponses));
 
 const VIS_ICON = { me: Lock, team: Users, public: Globe };
+/** ข้อรูปรวมของทั้งงาน (ตั้งจากการ์ดหัวฟอร์ม) */
+const JOB_PHOTOS = "job_photos";
 /** เงื่อนไขการแสดง (รวมรูปแบบเดิม "เมื่อไม่ผ่าน") */
 const condOf = (f: FormField) => (f.show_if_fail ? { id: f.show_if_fail, v: "fail" } : f.show_if);
 const uncond = (f: FormField): FormField => ({ ...f, show_if: undefined, show_if_fail: undefined });
@@ -30,20 +33,21 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
   people: Person[]; draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; /** ฐานลง 0185 แล้ว */ share: boolean; canPublish: boolean; tab?: BuilderTab; onClose: () => void;
   /** stay = อยู่หน้านี้ต่อ (เพิ่งเปิดเป็นสาธารณะ ต้องได้ลิงก์) */ onSaved: (id: string, stay: boolean) => Promise<void> | void;
 }) {
-  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [tryA, setTryA] = useState<Answers>({}), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
+  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [tryA, setTryA] = useState<Answers>({}), [tryF, setTryF] = useState<FormFile[]>([]), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
   const [saved, setSaved] = useState(() => JSON.stringify(formBody(d, d.fields))), dirty = JSON.stringify(formBody(d, d.fields)) !== saved, file = useRef<HTMLInputElement>(null), into = useRef<string>("new"), addBtn = useRef<HTMLButtonElement>(null), [menu, setMenu] = useState(false), [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
   useEffect(() => { setSaved(JSON.stringify(formBody(d, d.fields))); /* โหลดฉบับที่บันทึกแล้วเข้ามาใหม่ */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.id, d.version]);
   const fields = d.fields, put = (list: FormField[]) => set({ ...d, fields: list }), at = fields.findIndex((f) => f.id === on);
   const edit = (id: string, p: Partial<FormField>) => put(fields.map((f) => (f.id === id ? { ...f, ...p } : f)));
   const focus = (id: string) => { setOn(id); setTimeout(() => { const e = document.getElementById(`fb-${id}`); e?.focus({ preventScroll: true }); e?.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 40); };
-  const add = (t: FieldType, more: Partial<FormField> = {}) => { const f = { ...newField(t), ...more, ...(t === "auto" ? { label: metricText("sales", L) } : {}) }, i = at < 0 ? fields.length : at + 1, a = [...fields]; a.splice(i, 0, f); put(a); focus(f.id); };
+  const able = fields.filter(photoable), allPhoto = able.length > 0 && able.every((f) => f.photo_must), jobPhoto = fields.find((f) => f.id === JOB_PHOTOS);
+  const add = (t: FieldType, more: Partial<FormField> = {}) => { const f = { ...newField(t), ...(allPhoto && photoable({ type: t }) ? { photo_must: true } : {}), ...more, ...(t === "auto" ? { label: metricText("sales", L) } : {}) }, i = at < 0 ? fields.length : at + 1, a = [...fields]; a.splice(i, 0, f); put(a); focus(f.id); };
   const move = (from: number, to: number) => { if (to < 0 || to >= fields.length || from === to) return; const a = [...fields], [x] = a.splice(from, 1); a.splice(to, 0, x); put(a); };
   const remove = (id: string) => { const i = fields.findIndex((f) => f.id === id); put(fields.filter((f) => f.id !== id).map((f) => (condOf(f)?.id === id ? uncond(f) : f))); setOn(fields[i + 1]?.id ?? fields[i - 1]?.id ?? "title"); };
   const change = (id: string, t: FieldType, format?: TextFormat) => put(fields.map((f) => {
     if (f.id !== id) return condOf(f)?.id === id ? uncond(f) : f;
     const n = newField(t), opts = ["choice", "multi"].includes(t) && ["choice", "multi"].includes(f.type);
-    return { ...n, id, label: f.label || n.label, help: f.help, image: f.image, show_if: f.show_if, show_if_fail: f.show_if_fail, ...(opts ? { options: f.options, other: f.other } : {}), ...(asks({ type: t }) ? { required: f.required ?? true } : {}), ...(format ? { format } : {}), ...(t === "auto" ? { label: metricText("sales", L) } : {}) };
+    return { ...n, id, label: f.label || n.label, help: f.help, image: f.image, show_if: f.show_if, show_if_fail: f.show_if_fail, ...(opts ? { options: f.options, other: f.other } : {}), ...(asks({ type: t }) ? { required: f.required ?? true } : {}), ...(photoable({ type: t }) && f.photo_must ? { photo_must: true, photo_min: f.photo_min } : {}), ...(format ? { format } : {}), ...(t === "auto" ? { label: metricText("sales", L) } : {}) };
   }));
   const pickImage = (target: string) => { into.current = target; file.current?.click(); };
   const upload = async (f: File) => {
@@ -65,7 +69,7 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
   if (!d.id && !fields.length) return (
     <div className="space-y-4">{back}
       <div><h2 className="text-[18px] font-semibold">{L("เริ่มจากแบบไหน", "Start from", "从哪里开始")}</h2><p className="text-[13px] text-muted">{L("เลือกแล้วแก้ได้ทุกข้อ", "Everything can be changed afterwards", "选择后每项均可修改")}</p></div>
-      <StarterColumns pick={(t) => { set({ ...d, name: t.name, description: "", fields: t.fields, layout: t.layout ?? "standard" }); setOn("title"); }} blank={() => add("text", { format: "short" })} />
+      <StarterRows pick={(t) => { set({ ...d, name: t.name, description: "", fields: t.fields, layout: t.layout ?? "standard" }); setOn("title"); }} blank={() => add("text", { format: "short" })} />
     </div>
   );
   const V = VIS_ICON[d.visibility], tools = [
@@ -93,12 +97,18 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
       {tab === "questions" ? (
         <div className="mx-auto max-w-[830px] flex items-start gap-3 pb-20 sm:pb-6">
           <ol data-guide="form-questions" className="flex-1 min-w-0 space-y-2.5">
-            <li className={`rounded-2xl border bg-surface overflow-hidden ${on === "title" ? "border-brand/50 shadow-md" : "border-line"}`} onFocusCapture={() => setOn("title")} onClick={() => setOn("title")}>
+            <li className={`rounded-[22px] bg-surface overflow-hidden transition-shadow ${on === "title" ? "shadow-[0_14px_36px_-20px_rgb(var(--c-ink)/.4)] ring-1 ring-ink/[.08]" : ""}`} onFocusCapture={() => setOn("title")} onClick={() => setOn("title")}>
               {d.cover ? <div className="relative">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover" /><button type="button" aria-label={L("เอารูปหัวฟอร์มออก", "Remove header image", "移除页眉图片")} onClick={() => set({ ...d, cover: null })} className="absolute top-2 right-2 w-9 h-9 grid place-items-center rounded-full bg-black/55 text-white"><X size={15} /></button></div> : null}
               <div className="px-5 py-4 space-y-1">
                 <input value={d.name} maxLength={120} onChange={(e) => set({ ...d, name: e.target.value })} aria-label={L("ชื่อแบบฟอร์ม", "Form name", "表单名称")} placeholder={L("ชื่อแบบฟอร์ม", "Form name", "表单名称")} className="w-full bg-transparent outline-none text-[24px] font-semibold border-b border-transparent focus:border-brand pb-1" />
                 <Grow value={d.description} max={500} set={(description) => set({ ...d, description })} label={L("คำอธิบายให้คนกรอก", "Instructions", "填写说明")} className="text-[14px]" />
                 {share && !d.cover ? <button type="button" onClick={() => pickImage("cover")} className="inline-flex items-center gap-1.5 h-9 text-[12.5px] text-muted hover:text-ink">{up === "cover" ? <Loader2 size={14} className="animate-spin" /> : <ImageIcon size={14} />}{L("ใส่รูปหัวฟอร์ม", "Add a header image", "添加页眉图片")}</button> : null}
+                <fieldset data-guide="form-photo-all" disabled={d.visibility === "public"} className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-2 text-[13px]"><legend className="sr-only">{L("รูปถ่ายของทั้งฟอร์ม", "Photos for the whole form", "整份表单的照片")}</legend>
+                  <Switch on={!!jobPhoto} set={(v) => put(v ? [...fields, { ...newField("photo"), id: JOB_PHOTOS, label: L("รูปภาพของงานนี้", "Photos of this job", "本次任务照片") }] : fields.filter((f) => f.id !== JOB_PHOTOS))}>{L("งานนี้ต้องถ่ายรูป", "This job needs photos", "此任务需拍照")}</Switch>
+                  {jobPhoto ? <MinPhotos value={jobPhoto.photo_min} set={(photo_min) => edit(JOB_PHOTOS, { photo_min, required: true })} /> : null}
+                  <Switch on={allPhoto} disabled={!able.length} set={(v) => put(fields.map((f) => (photoable(f) ? { ...f, photo_must: v || undefined, photo_min: v ? f.photo_min : undefined } : f)))}>{L("ทุกข้อต้องถ่ายรูป", "Every question needs a photo", "每题都需拍照")}</Switch>
+                  {d.visibility === "public" ? <span className="basis-full text-[12.5px] text-muted">{L("ฟอร์มสาธารณะแนบรูปไม่ได้", "Public forms can't take photos", "公开表单不支持照片")}</span> : null}
+                </fieldset>
                 {d.layout === "daily_sales" ? <p className="text-[12.5px] text-muted">{L("ส่งแล้วได้ใบ Daily Sales Report โหลดเป็นรูป PDF หรือ Excel", "Submitting creates a Daily Sales Report to download as image, PDF or Excel", "提交后生成每日销售报告，可下载图片、PDF 或 Excel")}</p> : null}
               </div>
             </li>
@@ -106,10 +116,10 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
               const active = on === f.id, no = fields.slice(0, i).filter(asks).length;
               return (
                 <li key={f.id} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }} onDrop={(e) => { if (drag) { e.preventDefault(); move(fields.findIndex((x) => x.id === drag.id), i); setDrag(null); } }}
-                  className={`group relative rounded-2xl border bg-surface transition-shadow ${active ? "border-brand/50 shadow-md" : drag?.over === i && drag.id !== f.id ? "border-brand border-dashed" : "border-line hover:border-muted/50"} ${drag?.id === f.id ? "opacity-40" : ""}`}>
+                  className={`group relative rounded-[22px] bg-surface transition-shadow ${active ? "shadow-[0_14px_36px_-20px_rgb(var(--c-ink)/.4)] ring-1 ring-ink/[.08]" : drag?.over === i && drag.id !== f.id ? "ring-2 ring-brand" : "hover:ring-1 hover:ring-ink/[.08]"} ${drag?.id === f.id ? "opacity-40" : ""}`}>
                   <span draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", f.id); setDrag({ id: f.id, over: i }); }} onDragEnd={() => setDrag(null)} title={L("ลากเพื่อย้าย", "Drag to move", "拖动排序")} className={`absolute left-1/2 -translate-x-1/2 top-0.5 cursor-grab text-muted/60 ${active ? "" : "opacity-0 group-hover:opacity-100"}`}><GripVertical size={15} className="rotate-90" aria-hidden /></span>
                   {active ? <Editor f={f} i={i} d={d} edit={(p) => edit(f.id, p)} setAll={put} change={(t, fm) => change(f.id, t, fm)} image={() => pickImage(f.id)} uploading={up === f.id} move={(k) => move(i, i + k)} copy={() => { const a = [...fields], c = cloneField(f); a.splice(i + 1, 0, c); put(a); focus(c.id); }} remove={() => remove(f.id)} />
-                    : <div role="button" tabIndex={0} aria-label={L(`แก้ข้อ ${f.label || typeText(f.type, L)}`, `Edit ${f.label || typeText(f.type, L)}`, `编辑 ${f.label || typeText(f.type, L)}`)} onClick={() => focus(f.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focus(f.id); } }} className="block w-full text-left cursor-pointer rounded-2xl p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                    : <div role="button" tabIndex={0} aria-label={L(`แก้ข้อ ${f.label || typeText(f.type, L)}`, `Edit ${f.label || typeText(f.type, L)}`, `编辑 ${f.label || typeText(f.type, L)}`)} onClick={() => focus(f.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focus(f.id); } }} className="block w-full text-left cursor-pointer rounded-[22px] px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-brand">
                       <div className="pointer-events-none select-none" aria-hidden ref={(e) => e?.setAttribute("inert", "")}><Still f={f} n={no} /></div></div>}
                 </li>);
             })}
@@ -122,9 +132,11 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
           </div></div>
         </div>) : null}
 
-      <Drawer open={tryOn} onClose={() => setTryOn(false)} width="lg" title={L("ลองตอบ", "Try it", "试答")} subtitle={L("เห็นเหมือนคนกรอก คำตอบไม่ถูกบันทึก", "What people will see. Nothing is saved.", "与填写者所见相同，答案不会保存")} footer={<div className="flex w-full items-center gap-3 text-[13px]">{s.pct !== null ? <b className={`tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</b> : null}<Button size="sm" className="ml-auto" onClick={() => setTryA({})}>{L("ล้างคำตอบ", "Clear answers", "清空答案")}</Button></div>}>
-        <div className="p-5 space-y-3">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}<p className="text-[19px] font-semibold">{d.name || "—"}</p>{d.description ? <p className="text-[13.5px] whitespace-pre-wrap">{d.description}</p> : null}
-          <FormBody fields={fields.map((f) => ({ ...f, label: f.label || (CONTENT.includes(f.type) ? "" : "…") }))} answers={tryA} people={people} noNote={d.visibility === "public"} onAnswer={(k, a) => setTryA((x) => ({ ...x, [k]: a }))} /></div>
+      <Drawer open={tryOn} onClose={() => setTryOn(false)} width="lg" title={L("ลองตอบ", "Try it", "试答")} subtitle={L("เห็นเหมือนคนกรอก คำตอบและรูปไม่ถูกบันทึก", "What people will see. Nothing is saved.", "与填写者所见相同，答案不会保存")} footer={<div className="flex w-full items-center gap-3 text-[13px]">{s.pct !== null ? <b className={`tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</b> : null}<Button size="sm" className="ml-auto" onClick={() => { tryF.forEach((x) => x.url && URL.revokeObjectURL(x.url)); setTryF([]); setTryA({}); }}>{L("ล้างคำตอบ", "Clear answers", "清空答案")}</Button></div>}>
+        <div className="p-5 sm:p-7 space-y-3">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}<p className="text-[19px] font-semibold">{d.name || "—"}</p>{d.description ? <p className="text-[13.5px] whitespace-pre-wrap">{d.description}</p> : null}
+          <div className="pt-5"><FormBody fields={fields.map((f) => ({ ...f, label: f.label || (CONTENT.includes(f.type) ? "" : "…") }))} answers={tryA} files={tryF} people={people} noNote={d.visibility === "public"}
+            onUpload={d.visibility === "public" ? undefined : (k, l) => { const x = l.map((f) => ({ id: uuidv4(), field_id: k, url: URL.createObjectURL(f), name: f.name, by: null, at: "", mine: true })); setTryF((y) => [...y, ...x]); setTryA((y) => ({ ...y, [k]: { ...y[k], files: [...(y[k]?.files ?? []), ...x.map((z) => z.id)] } })); }}
+            onRemove={(x) => { if (x.url) URL.revokeObjectURL(x.url); setTryF((y) => y.filter((z) => z.id !== x.id)); setTryA((y) => ({ ...y, [x.field_id]: { ...y[x.field_id], files: y[x.field_id]?.files?.filter((z) => z !== x.id) } })); }} onAnswer={(k, a) => setTryA((x) => ({ ...x, [k]: a }))} /></div></div>
       </Drawer>
     </div>
   );
@@ -133,7 +145,7 @@ export function FormBuilder({ draft: d, set, brands, people, central, share, can
 /** การ์ดที่ไม่ได้แก้อยู่: หน้าตาเดียวกับตอนกรอก */
 function Still({ f, n }: { f: FormField; n: number }) {
   const L = useL(), c = condOf(f);
-  return <div className={asks(f) ? "" : "px-3.5 py-2"}><FormBody fields={[{ ...uncond(f), label: f.label || (f.type === "note" && f.help ? "" : f.type === "image" && f.image ? "" : L(`(ยังไม่ได้พิมพ์${CONTENT.includes(f.type) ? "ข้อความ" : "คำถาม"})`, "(untitled)", "（未填写）")) }]} answers={{}} from={n} still />{c ? <p className="px-4 pb-2 text-[12px] text-muted">{L("แสดงเมื่อตอบข้อก่อนหน้าตามเงื่อนไข", "Shown only when an earlier answer matches", "仅在前面答案符合条件时显示")}</p> : null}</div>;
+  return <div><FormBody fields={[{ ...uncond(f), label: f.label || (f.type === "note" && f.help ? "" : f.type === "image" && f.image ? "" : L(`(ยังไม่ได้พิมพ์${CONTENT.includes(f.type) ? "ข้อความ" : "คำถาม"})`, "(untitled)", "（未填写）")) }]} answers={{}} from={n} still />{c ? <p className="pt-2 text-[12px] text-muted">{L("แสดงเมื่อตอบข้อก่อนหน้าตามเงื่อนไข", "Shown only when an earlier answer matches", "仅在前面答案符合条件时显示")}</p> : null}</div>;
 }
 
 function Editor({ f, i, d, edit, setAll, change, image, uploading, move, copy, remove }: { f: FormField; i: number; d: Draft; edit: (p: Partial<FormField>) => void; setAll: (l: FormField[]) => void; change: (t: FieldType, fm?: TextFormat) => void; image: () => void; uploading: boolean; move: (k: 1 | -1) => void; copy: () => void; remove: () => void }) {
@@ -160,7 +172,7 @@ function Editor({ f, i, d, edit, setAll, change, image, uploading, move, copy, r
         {f.type === "text" ? <label className="flex items-center gap-2">{L("รูปแบบ", "Format", "格式")}<select value={f.format ?? ""} onChange={(e) => edit({ format: (e.target.value || undefined) as TextFormat | undefined })} className="input h-9 flex-1 min-w-0"><option value="">{formatText(undefined, L)}</option>{TEXT_FORMATS.map((k) => <option key={k} value={k}>{formatText(k, L)}</option>)}</select></label> : null}
         {f.type === "date" ? <Tick on={f.prefill === "today"} set={(v) => edit({ prefill: v ? "today" : undefined })}>{L("ใส่วันของงานให้ก่อน", "Start with the task's date", "默认填入任务日期")}</Tick> : null}
         {f.type === "person" ? <Tick on={f.prefill === "me"} set={(v) => edit({ prefill: v ? "me" : undefined })}>{L("ใส่ชื่อคนกรอกให้ก่อน", "Start with the person filling it in", "默认填入填写人")}</Tick> : null}
-        {f.type === "check" ? <><Tick on={!!f.photo_on_fail} set={(v) => edit({ photo_on_fail: v })}>{L("ถ้าไม่ผ่าน ต้องแนบรูป", "Photo required if it fails", "不合格时必须附照片")}</Tick><Tick on={!!f.critical} set={(v) => edit({ critical: v })}>{L("ข้อสำคัญ ไม่ผ่านข้อนี้ = ไม่ผ่านทั้งฟอร์ม", "Critical: failing it fails the form", "关键项：不合格则整表不合格")}</Tick></> : null}
+        {f.type === "check" ? <Tick on={!!f.critical} set={(v) => edit({ critical: v })}>{L("ข้อสำคัญ ไม่ผ่านข้อนี้ = ไม่ผ่านทั้งฟอร์ม", "Critical: failing it fails the form", "关键项：不合格则整表不合格")}</Tick> : null}
         {SCORED.includes(f.type) ? <label className="flex items-center gap-2">{L("น้ำหนักคะแนน", "Weight", "权重")}<input type="number" min={0} max={100} value={f.weight ?? 1} onChange={(e) => edit({ weight: Number(e.target.value) })} className="input h-9 w-20 tnum" /></label> : null}
         {f.type === "score" ? <label className="flex items-center gap-2">{L("คะแนนเต็ม", "Out of", "满分")}<select value={f.max ?? 5} onChange={(e) => edit({ max: Number(e.target.value) })} className="input h-9 w-20">{[3, 4, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></label> : null}
         {f.type === "number" ? <label className="flex items-center gap-2">{L("หน่วย", "Unit", "单位")}<input value={f.unit ?? ""} maxLength={20} onChange={(e) => edit({ unit: e.target.value })} className="input h-9 w-28" /></label> : null}
@@ -171,9 +183,12 @@ function Editor({ f, i, d, edit, setAll, change, image, uploading, move, copy, r
       </div> : null}
       {prev.length ? <label data-guide="form-condition" className="flex flex-wrap items-center gap-2 text-[13px]">{L("แสดงข้อนี้", "Show this", "显示条件")}<select value={c ? `${c.id}|${c.v}` : ""} onChange={(e) => { const [id, ...v] = e.target.value.split("|"); edit({ show_if_fail: undefined, show_if: id ? { id, v: v.join("|") } : undefined }); }} className="input h-9 flex-1 min-w-[200px]"><option value="">{L("เสมอ", "Always", "始终")}</option>{prev.map((p) => <optgroup key={p.id} label={L(`เมื่อ “${p.label || "—"}” ตอบว่า`, `When “${p.label || "—"}” is`, `当「${p.label || "—"}」为`)}>{(p.type === "check" ? [["fail", L("ไม่ผ่าน", "Fail", "不合格")], ["pass", L("ผ่าน", "Pass", "合格")], ["na", L("ไม่เกี่ยว", "N/A", "不适用")]] : (p.options ?? []).filter((o) => o.trim()).map((o) => [o, o])).map(([v, t]) => <option key={v} value={`${p.id}|${v}`}>{t} ({p.label.slice(0, 40) || "—"})</option>)}</optgroup>)}</select></label> : null}
       <div className="flex flex-wrap items-center justify-end gap-0.5 border-t border-line pt-2">
+        {asks(f) && d.visibility !== "public" ? <span className="mr-auto flex flex-wrap items-center gap-2 text-[13px]"><Camera size={16} className={wantsPhoto(f) || f.photo_on_fail ? "text-brand" : "text-muted"} aria-hidden />
+          {f.type === "photo" ? null : <select data-guide="form-photo" aria-label={L("รูปถ่ายของข้อนี้", "Photo for this question", "此题照片")} value={f.photo_must ? "must" : f.photo_on_fail ? "fail" : ""} onChange={(e) => { const v = e.target.value; edit({ photo_must: v === "must" || undefined, photo_on_fail: v === "fail" || undefined, photo_min: v === "must" ? f.photo_min : undefined, ...(v === "must" ? { required: true } : {}) }); }} className="input h-9 w-auto text-[13px]"><option value="">{L("แนบรูปได้ ไม่บังคับ", "Photo optional", "照片选填")}</option>{f.type === "check" ? <option value="fail">{L("ต้องถ่ายรูปเมื่อไม่ผ่าน", "Photo required if it fails", "不合格时必须拍照")}</option> : null}<option value="must">{L("ข้อนี้ต้องถ่ายรูป", "Photo required", "此题必须拍照")}</option></select>}
+          {wantsPhoto(f) ? <MinPhotos value={f.photo_min} set={(photo_min) => edit({ photo_min })} /> : null}</span> : null}
         <IconBtn label={L("เลื่อนขึ้น", "Move up", "上移")} disabled={!i} onClick={() => move(-1)}><ArrowUp size={16} /></IconBtn><IconBtn label={L("เลื่อนลง", "Move down", "下移")} disabled={i === d.fields.length - 1} onClick={() => move(1)}><ArrowDown size={16} /></IconBtn>
         <IconBtn label={L("ทำซ้ำ", "Duplicate", "复制")} onClick={copy}><Copy size={16} /></IconBtn><IconBtn label={L("ลบ", "Delete", "删除")} onClick={remove}><Trash2 size={16} /></IconBtn>
-        {asks(f) ? <label className="ml-2 pl-4 border-l border-line inline-flex items-center gap-2.5 h-9 text-[13px] cursor-pointer">{f.type === "photo" ? L("ต้องแนบรูป", "Photo required", "必须附照片") : L("ต้องตอบ", "Required", "必答")}<input type="checkbox" role="switch" checked={!!f.required} onChange={(e) => edit({ required: e.target.checked })} className="peer sr-only" /><span aria-hidden className="relative w-10 h-6 rounded-full bg-muted/35 peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2 transition-colors after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" /></label> : null}
+        {asks(f) ? <span className="ml-2 pl-4 border-l border-line"><Switch on={!!f.required} set={(required) => edit({ required })}>{f.type === "photo" ? L("ต้องถ่ายรูป", "Photo required", "必须拍照") : L("ต้องตอบ", "Required", "必答")}</Switch></span> : null}
       </div>
     </div>
   );
@@ -194,6 +209,11 @@ function Grow({ value, set, max, label, className = "" }: { value: string; set: 
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { const e = ref.current; if (e) { e.style.height = "auto"; e.style.height = `${e.scrollHeight}px`; } }, [value]);
   return <textarea ref={ref} rows={1} value={value} maxLength={max} onChange={(e) => set(e.target.value)} aria-label={label} placeholder={label} className={`block w-full resize-none overflow-hidden bg-transparent outline-none border-b border-transparent hover:border-line focus:border-brand py-1.5 placeholder:text-muted ${className}`} />;
+}
+const Switch = ({ on, set, disabled, children }: { on: boolean; set: (v: boolean) => void; disabled?: boolean; children: React.ReactNode }) => <label className={`inline-flex items-center gap-2.5 h-9 text-[13px] ${disabled ? "opacity-45" : "cursor-pointer"}`}><input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={(e) => set(e.target.checked)} className="peer sr-only" /><span aria-hidden className="relative w-10 h-6 shrink-0 rounded-full bg-muted/35 peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2 transition-colors after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" />{children}</label>;
+function MinPhotos({ value, set }: { value?: number; set: (n: number | undefined) => void }) {
+  const L = useL(), v = value ?? 1;
+  return <label className="inline-flex items-center gap-2 text-[13px]">{L("อย่างน้อย", "At least", "至少")}<select aria-label={L("จำนวนรูปอย่างน้อย", "Minimum photos", "最少照片数")} value={v} onChange={(e) => set(Number(e.target.value) > 1 ? Number(e.target.value) : undefined)} className="input h-9 w-auto tnum text-[13px]">{[...new Set([1, 2, 3, 4, 5, 6, 8, 10, v])].sort((a, b) => a - b).map((n) => <option key={n}>{n}</option>)}</select>{L("รูป", "photos", "张")}</label>;
 }
 const IconBtn = ({ label, ...p }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" aria-label={label} title={label} {...p} className="w-10 h-10 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-surface2 disabled:opacity-25" />;
 const ToolBtn = ({ label, ...p }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" aria-label={label} title={label} {...p} className="w-11 h-11 grid place-items-center rounded-xl text-muted hover:text-ink hover:bg-surface2 disabled:opacity-30" />;

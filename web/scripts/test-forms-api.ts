@@ -68,6 +68,11 @@ async function main() {
   s = scoreOf(F, { a: { v: "pass" }, b: { v: "fail" }, d: { v: 5 } }, 50); ok(s.pct === 80 && s.passed === false && s.critical.length === 1, "ข้อสำคัญไม่ผ่าน = ไม่ผ่านทั้งฟอร์ม แม้คะแนนถึง");
   s = scoreOf(F, { a: { v: "na" }, b: { v: "na" } }, 80); ok(s.max === 0 && s.passed === null, "ไม่เกี่ยวข้อง ไม่คิดคะแนน");
   ok(!visible(F[3], { a: { v: "pass" } }) && missing(F[3], { a: { v: "pass" } }) === null && missing(F[3], { a: { v: "fail" } }) === "answer" && missing(F[2], { b: { v: "fail" } }) === "photo", "คำถามต่อเนื่องและรูปบังคับเมื่อไม่ผ่าน");
+  const PH = cleanFields([{ id: "a", type: "check", label: "ชั้นวาง", photo_must: true, photo_on_fail: true, photo_min: 2 }, { id: "b", type: "text", label: "เล่า", required: false, photo_must: true }, { id: "c", type: "photo", label: "รูปงาน", photo_min: 3 }, { id: "d", type: "section", label: "หัวข้อ", photo_must: true }]);
+  ok(PH[0].photo_must && PH[0].photo_min === 2 && !PH[0].photo_on_fail && PH[2].photo_min === 3 && !PH[3].photo_must && JSON.stringify(cleanFields(PH)) === JSON.stringify(PH), "ข้อที่ต้องถ่ายรูป: เก็บจำนวน ใช้แทนรูปเมื่อไม่ผ่าน หัวข้อไม่มีรูป ตรวจซ้ำได้ค่าเดิม");
+  ok(missing(PH[0], {}) === "answer" && missing(PH[0], { a: { v: "pass", files: ["1"] } }) === "photo" && missing(PH[0], { a: { v: "pass", files: ["1", "2"] } }) === null && missing(PH[0], { a: { v: "na" } }) === null, "ผ่านก็ต้องมีรูปครบจำนวน · ไม่เกี่ยวไม่ต้องถ่าย");
+  ok(missing(PH[1], {}) === null && missing(PH[1], { b: { v: "x" } }) === "photo" && missing(PH[2], { c: { files: ["1", "2"] } }) === "photo" && missing(PH[2], { c: { files: ["1", "2", "3"] } }) === null, "ข้อไม่บังคับ: ตอบแล้วจึงต้องมีรูป · ข้อรูปถ่ายนับจำนวน");
+  for (const m of [0, 21, 1.5]) throws(() => cleanFields([{ id: "a", type: "photo", label: "x", photo_min: m }]), `จำนวนรูปผิด ${m}`); throws(() => cleanFields([{ id: "a", type: "text", label: "x", photo_must: true }], "standard", "public"), "ฟอร์มสาธารณะบังคับรูปไม่ได้");
   const T = (o: Partial<TrafficRow>): TrafficRow => ({ id: "x", branch_id: "b", at: "", day: "d1", hr: 10, groups: 1, people: 1, source: null, outcome: "looking", reason: null, brand_id: null, interest: null, note: null, by: null, ...o });
   const rows = [T({ groups: 6 }), T({ outcome: "bought", hr: 11 }), T({ outcome: "service" })], sales = [{ branch_id: "b", day: "d1", hr: 14, bills: 2, amount: 3000 }, { branch_id: "b", day: "d2", hr: 9, bills: 5, amount: 900 }], cells = dayCells(rows, sales, []), sum = sumCells(cells);
   ok(sum.buyers === 2 && sum.chances === 8 && sum.rate === 0.25 && sum.service === 1, "ผู้ซื้อใช้ค่าที่มากกว่าระหว่างบิลกับที่กด · บริการไม่ถ่วงอัตรา"); ok(sum.unlogged === 1 && sum.amount === 3000, "วันที่ไม่ได้บันทึกคนเข้าไม่เอามาคิด");
@@ -101,7 +106,7 @@ async function main() {
   ok((await get(`/api/forms?part=store&branch_id=${B2}`)).s === 403, "ดูงานสาขาอื่นไม่ได้");
   const sub = (o: object) => post("forms", { action: "submit", run_id: run.id, client_id: U(91), form_version: 1, ...o });
   ok((await sub({ answers: { a: { v: "pass" } } })).j.error.includes("ถังดับเพลิง"), "ตอบไม่ครบส่งไม่ได้ และบอกว่าข้อไหน");
-  ok((await sub({ answers: { a: { v: "pass" }, b: { v: "fail", files: [U(99)] }, d: { v: 4 } } })).j.error.includes("แนบรูป"), "รูปที่ไม่มีจริงไม่นับ");
+  ok((await sub({ answers: { a: { v: "pass" }, b: { v: "fail", files: [U(99)] }, d: { v: 4 } } })).j.error.includes("ยังไม่ครบ ต้องมีอย่างน้อย 1 รูป"), "รูปที่ไม่มีจริงไม่นับ");
   const upl = async (field: string, name = "a.jpg", type = "image/jpeg") => { const fd = new FormData(); fd.set("run_id", run.id); fd.set("field_id", field); fd.set("file", new File(["x"], name, { type })); const r = await X.POST(new NextRequest("http://localhost/api/forms/files", { method: "POST", headers: H, body: fd })); return { s: r.status, j: await r.json() }; };
   ok((await upl("b", "a.html", "text/html")).s === 400 && (await upl("zz")).s === 409, "รับเฉพาะรูป และต้องเป็นข้อที่มีจริง");
   const ph = await upl("b"); ok(ph.s === 200, JSON.stringify(ph.j));

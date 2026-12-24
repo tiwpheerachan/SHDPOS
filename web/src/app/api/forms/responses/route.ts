@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
       if (!UUID.test(cid)) throw new PosError("รหัสการส่งไม่ถูกต้อง"); if (!f.active) throw new PosError("แบบฟอร์มนี้ปิดใช้อยู่");
       if (Number(b.form_version) !== f.version) throw new PosError("แบบฟอร์มเพิ่งถูกแก้ไข โหลดใหม่แล้วส่งอีกครั้ง", 409);
       // ไม่ได้ผูกกับงานของสาขา จึงไม่มียอดขายให้เติมและไม่มีที่เก็บรูป: ข้ามข้อชนิดนั้น
-      const qs = f.fields.map((x) => (x.type === "photo" ? { ...x, required: false } : x.photo_on_fail ? { ...x, photo_on_fail: undefined } : x)), a = cleanAnswers(qs, b.answers); for (const x of Object.values(a)) delete x.files;
+      const qs = f.fields.map((x) => (x.type === "photo" ? { ...x, required: false } : x.photo_on_fail || x.photo_must ? { ...x, photo_on_fail: undefined, photo_must: undefined } : x)), a = cleanAnswers(qs, b.answers); for (const x of Object.values(a)) delete x.files;
       const lack = qs.find((q) => missing(q, a)); if (lack) throw new PosError(`ยังไม่ได้ตอบข้อ “${lack.label}”`);
       await namePeople(sb, qs, a); const s = scoreOf(qs, a, f.pass_pct);
       const r = await sb.from("pos_form_responses").insert({ client_id: cid, form_id: f.id, source: "self", form_version: f.version, fields: f.fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();

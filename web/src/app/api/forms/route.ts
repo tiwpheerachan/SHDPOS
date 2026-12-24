@@ -16,7 +16,7 @@ import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import { cleanAccess, isOpen } from "@/lib/form-access";
 import { reportReady } from "@/lib/server/daily-sales";
 import { randomBytes } from "node:crypto";
-import { ASSET, LAYOUTS, SCORED, VISIBILITY, cleanAnswers, cleanFields, cleanPublicOpts, missing, scoreOf, type Answers, type FormField, type FormLayout, type Visibility } from "@/lib/forms";
+import { ASSET, LAYOUTS, SCORED, VISIBILITY, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, type Answers, type FormField, type FormLayout, type Visibility } from "@/lib/forms";
 import { autoValues, editsForm, editsTpl, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, namePeople, namesOf, scopeIds, seesBranch, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
 
 export const runtime = "nodejs";
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
       const files = new Map((ids.length ? (must(await sb.from("pos_form_files").select("id,field_id").eq("run_id", run.id).is("deleted_at", null).in("id", ids), "ตรวจรูป") as { id: string; field_id: string }[]) : []).map((x) => [x.id, x.field_id]));
       for (const [k, x] of Object.entries(a)) if (x.files) { x.files = x.files.filter((i) => files.get(i) === k); if (!x.files.length) delete x.files; }
       const lack = f.fields.map((q) => [q, missing(q, a)] as const).find(([, m]) => m);
-      if (lack) throw new PosError(lack[1] === "photo" ? `ยังไม่ได้แนบรูปข้อ “${lack[0].label}”` : `ยังไม่ได้ตอบข้อ “${lack[0].label}”`);
+      if (lack) throw new PosError(lack[1] === "photo" ? `รูปข้อ “${lack[0].label}” ยังไม่ครบ ต้องมีอย่างน้อย ${photoNeed(lack[0], a[lack[0].id])} รูป` : `ยังไม่ได้ตอบข้อ “${lack[0].label}”`);
       await namePeople(sb, f.fields, a); const s = scoreOf(f.fields, a, f.pass_pct);
       for (const [k, v] of Object.entries(await autoValues(sb, c, f.fields, run.branch_id, run.run_date))) a[k] = { v };
       const r = await sb.from("pos_form_submissions").insert({ client_id: cid, run_id: run.id, form_version: f.version, fields: f.fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();

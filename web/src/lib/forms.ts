@@ -17,6 +17,8 @@ export type Visibility = (typeof VISIBILITY)[number];
 export type PublicOpts = { /** ปิดรับหลังวันนี้ */ until?: string; /** รับไม่เกินกี่คำตอบ */ limit?: number; thanks?: string };
 /** ชนิดที่ใช้ในลิงก์สาธารณะไม่ได้: เปิดเผยยอดขาย/รายชื่อพนักงาน หรือให้คนนอกอัปโหลดไฟล์ */
 export const NOT_PUBLIC: readonly FieldType[] = ["auto", "person", "photo"];
+/** รูปต่อข้อ */
+export const PHOTO_MAX = 20;
 export const ASSET = /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
 /** ตัวเลขที่ระบบเติมให้เอง ณ ตอนส่ง */
 export const METRICS = ["sales", "bills", "visits", "rate", "target", "mtd", "mtd_ach", "mtd_gap", "avg", "forecast", "forecast_ach", "today_target", "today_ach", "today_gap", "walkin_sales", "col_sales"] as const;
@@ -36,6 +38,7 @@ export type FormField = {
   /** คะแนนเต็มของ score */ max?: number;
   /** ข้อสำคัญ: ไม่ผ่านข้อนี้ = ไม่ผ่านทั้งฟอร์ม */ critical?: boolean;
   /** ไม่ผ่าน → ต้องแนบรูป */ photo_on_fail?: boolean;
+  /** ข้อนี้ต้องมีรูปทุกครั้งที่ตอบ */ photo_must?: boolean; /** อย่างน้อยกี่รูป (ข้อรูปถ่าย และข้อที่ต้องมีรูป) */ photo_min?: number;
   options?: string[]; unit?: string; metric?: Metric;
   /** แสดงเฉพาะเมื่อข้อก่อนหน้า (check) ไม่ผ่าน */ show_if_fail?: string;
   /** แสดงเฉพาะเมื่อข้อก่อนหน้าตอบค่านี้ (0185) */ show_if?: { id: string; v: string };
@@ -65,10 +68,12 @@ export function cleanFields(raw: unknown, layout: FormLayout = "standard", visib
     if (help) o.help = help;
     if (image) { if (!ASSET.test(image)) throw new Error(`ข้อ ${n}: รูปประกอบไม่ถูกต้อง อัปโหลดใหม่อีกครั้ง`); o.image = image; }
     if (type === "image" ? !image : type === "note" ? !label && !help : !label) throw new Error(type === "image" ? `ข้อ ${n}: ยังไม่ได้เลือกรูป` : type === "note" ? `ข้อ ${n}: ยังไม่ได้ใส่ข้อความ` : `ข้อ ${n}: ยังไม่ได้ใส่คำถาม`);
-    if (visibility === "public" && (NOT_PUBLIC.includes(type) || (type === "check" && f.photo_on_fail))) throw new Error(`ข้อ ${n} “${label}”: ฟอร์มสาธารณะใช้ข้อชนิดรูปถ่าย พนักงาน หรือระบบเติมให้ไม่ได้ เปลี่ยนชนิดข้อหรือเลือก “ทีม”`);
+    if (visibility === "public" && (NOT_PUBLIC.includes(type) || (asks({ type }) && f.photo_must) || (type === "check" && f.photo_on_fail))) throw new Error(`ข้อ ${n} “${label}”: ฟอร์มสาธารณะใช้ข้อที่ต้องถ่ายรูป พนักงาน หรือระบบเติมให้ไม่ได้ เปลี่ยนชนิดข้อหรือเลือก “ทีม”`);
     if (asks({ type })) o.required = f.required !== false; // เก็บ false ไว้ด้วย: ฟอร์มถูกตรวจสองรอบ (หน้าเว็บ+เซิร์ฟเวอร์) ถ้าหายไปจะกลายเป็นบังคับตอบ
     if (SCORED.includes(type)) { const w = Number(f.weight ?? 1); if (!Number.isInteger(w) || w < 0 || w > 100) throw new Error(`ข้อ ${n}: น้ำหนักต้องเป็น 0–100`); o.weight = w; }
-    if (type === "check") { if (f.critical) o.critical = true; if (f.photo_on_fail) o.photo_on_fail = true; }
+    if (type === "check") { if (f.critical) o.critical = true; if (f.photo_on_fail && !f.photo_must) o.photo_on_fail = true; }
+    if (asks({ type }) && type !== "photo" && f.photo_must) o.photo_must = true;
+    if (type === "photo" || o.photo_must) { const m = Number(f.photo_min ?? 1); if (!Number.isInteger(m) || m < 1 || m > PHOTO_MAX) throw new Error(`ข้อ ${n}: จำนวนรูปต้องเป็น 1–${PHOTO_MAX}`); if (m > 1) o.photo_min = m; }
     if (type === "score") { const m = Number(f.max ?? 5); if (!Number.isInteger(m) || m < 2 || m > 10) throw new Error(`ข้อ ${n}: คะแนนเต็มต้องเป็น 2–10`); o.max = m; }
     if (type === "choice" || type === "multi") {
       const opts = Array.isArray(f.options) ? [...new Set(f.options.map((s) => str(s, 80)).filter(Boolean))] : [];
@@ -103,14 +108,22 @@ export function cleanFields(raw: unknown, layout: FormLayout = "standard", visib
 export const visible = (f: FormField, a: Answers) => (f.show_if_fail ? a[f.show_if_fail]?.v === "fail" : !f.show_if || String(a[f.show_if.id]?.v ?? "").split("\n").includes(f.show_if.v));
 const empty = (v: unknown) => v === undefined || v === null || v === "";
 
+/** ตั้งให้ต้องถ่ายรูปได้ไหม (ข้อที่คนตอบเอง และไม่ใช่ข้อรูปถ่ายอยู่แล้ว) */
+export const photoable = (f: { type: FieldType }) => asks(f) && f.type !== "photo";
+/** ข้อที่ต้องถ่ายรูปแน่ ๆ (ไม่รวมข้อที่ขอรูปเฉพาะตอนไม่ผ่าน) */
+export const wantsPhoto = (f: FormField) => (f.type === "photo" ? !!f.required : !!f.photo_must);
+/** ตามคำตอบตอนนี้ ข้อนี้ต้องมีอย่างน้อยกี่รูป */
+export function photoNeed(f: FormField, x: Answer = {}): number {
+  if (f.type === "photo") return f.required ? f.photo_min ?? 1 : 0;
+  if (f.photo_must && asks(f) && x.v !== "na" && (f.required || !empty(x.v))) return f.photo_min ?? 1;
+  return f.photo_on_fail && x.v === "fail" ? 1 : 0;
+}
 /** ข้อนี้ยังขาดอะไร (null = ครบ) — ข้อความเป็นรหัส หน้าเว็บแปลเอง */
 export function missing(f: FormField, a: Answers): "answer" | "photo" | null {
   if (!asks(f) || !visible(f, a)) return null;
   const x = a[f.id] ?? {};
-  if (f.type === "photo") return f.required && !x.files?.length ? "photo" : null;
-  if (f.required && empty(x.v)) return "answer";
-  if (f.photo_on_fail && x.v === "fail" && !x.files?.length) return "photo";
-  return null;
+  if (f.type !== "photo" && f.required && empty(x.v)) return "answer";
+  return (x.files?.length ?? 0) < photoNeed(f, x) ? "photo" : null;
 }
 
 /** ข้อความไม่ตรงรูปแบบที่ข้อกำหนด */
@@ -137,7 +150,7 @@ export function cleanAnswers(fields: FormField[], raw: unknown): Answers {
       else { const s = str(x.v, 2000); if (s) a.v = s; }
     }
     const note = str(x.note, 500); if (note) a.note = note;
-    if (Array.isArray(x.files) && x.files.length) a.files = [...new Set(x.files.map(String))].slice(0, 20);
+    if (Array.isArray(x.files) && x.files.length) a.files = [...new Set(x.files.map(String))].slice(0, PHOTO_MAX);
     if (Object.keys(a).length) out[f.id] = a;
   }
   return out;

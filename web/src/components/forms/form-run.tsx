@@ -1,21 +1,21 @@
 "use client";
 // งานประเมิน 1 งาน — กรอก (คำตอบเก็บในเครื่องจนส่งสำเร็จ) · ดูผล · หัวหน้าตรวจ/ส่งกลับ/สร้างงานแก้ไข
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ClipboardList, RotateCcw, Check } from "lucide-react";
+import { Camera, ClipboardList, RotateCcw, Check } from "lucide-react";
 import { Badge, Button, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { useL } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { uuidv4 } from "@/lib/uuid";
 import { workWrite } from "@/lib/work";
-import { asks, missing, visible, type Answer, type Answers, type FormFile, type FormRunDetail } from "@/lib/forms";
+import { asks, missing, photoNeed, visible, wantsPhoto, type Answer, type Answers, type FormFile, type FormRunDetail } from "@/lib/forms";
 import { FormBody } from "./form-body";
 import { DailySheetCard } from "./daily-sheet-view";
 import type { DailyReport } from "@/lib/daily-report";
 import { PHASE_TONE, NotReady, ShareButtons, api, assetUrl, dayText, errText, phaseText, runLink, shrink, slotText } from "./form-text";
 
 type Detail = FormRunDetail & { ready: boolean };
-export function FormRunView({ id, onChanged, sticky = true }: { id: string; onChanged?: () => void; sticky?: boolean }) {
+export function FormRunView({ id, onChanged, sticky = true, page }: { id: string; onChanged?: () => void; sticky?: boolean; /** เปิดเต็มหน้า (ไม่ใช่แผงขวา): มีพื้นขาวและสารบัญด้านข้าง */ page?: boolean }) {
   const L = useL(), toast = useToast(), me = useSession((s) => s.employee?.id ?? "-"), KEY = `shd:form:${me}:${id}`;
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [ans, setAns] = useState<Answers>({}), [files, setFiles] = useState<FormFile[]>([]);
   const [busy, setBusy] = useState<string | null>(null), [upField, setUpField] = useState<string | null>(null), [lack, setLack] = useState(false), [note, setNote] = useState(""), [asked, setAsked] = useState(false), [task, setTask] = useState<"" | "done">("");
@@ -30,6 +30,7 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
       setSheet(null);
       let a = j.answers; const pre = Object.entries(j.prefill ?? {}); if (pre.length) { a = { ...Object.fromEntries(pre.map(([k, v]) => [k, { v }])), ...a }; setFilled(j.fields.some((f) => ["visits", "looking", "lost"].includes(f.prefill ?? "") && j.prefill?.[f.id] !== undefined)); }
       try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as { a: Answers; cid: string } | null; if (x?.a) { a = x.a; setFilled(false); cid.current = x.cid; setSaved(true); } } catch { /* ร่างเสีย เริ่มใหม่ */ }
+      const have = new Set(j.files.map((x) => x.id)); a = Object.fromEntries(Object.entries(a).map(([k, x]) => [k, x.files ? { ...x, files: x.files.filter((y) => have.has(y)) } : x])); // รูปที่ถูกลบจากเครื่องอื่น ไม่นับว่าแนบแล้ว
       if (!keep) setAns(a);
     } catch (e) { setErr(errText(e)); }
   }, [id, KEY]);
@@ -53,6 +54,8 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
   if (!d.ready) return <NotReady />;
   const { run, submission: s } = d, qs = d.fields.filter((f) => asks(f) && visible(f, ans)), must = qs.filter((f) => f.required || missing(f, ans)), left = must.filter((f) => missing(f, ans)), fill = d.can.fill;
   const slotV = (k: string) => { const f = d.fields.find((x) => x.slot === k), v = f ? ans[f.id]?.v : null; return v === undefined || v === null || v === "" ? null : Number(v); }, wi = slotV("walkins"), as = slotV("assisted"), un = slotV("unassisted"), off = wi !== null && as !== null && un !== null && as + un !== wi;
+  const pics = fill ? qs.filter(wantsPhoto) : [], heads = d.fields.flatMap((f, i) => { if (f.type !== "section") return []; const end = d.fields.findIndex((x, k) => k > i && x.type === "section"), in_ = d.fields.slice(i + 1, end < 0 ? undefined : end).filter((x) => must.includes(x)); return [{ id: f.id, label: f.label, all: in_.length, left: in_.filter((x) => missing(x, ans)).length }]; });
+  const nav = !!page && heads.length > 1;
   const early = Date.now() < Date.parse(run.starts_at) - 12 * 3600_000;
 
   const submit = async () => {
@@ -74,12 +77,15 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
     catch (e) { toast.push({ tone: "danger", title: L("สร้างงานไม่สำเร็จ", "Couldn't create task", "创建任务失败"), body: errText(e) }); } finally { setBusy(null); }
   };
   return (
-    <div className="space-y-4">
-      <header className="space-y-2">
+    <div className={nav ? "lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10" : ""}>
+      {nav ? <nav aria-label={L("หัวข้อในฟอร์ม", "Sections", "章节")} className="hidden lg:block"><ol className="sticky top-6 space-y-0.5 pt-1">{heads.map((h) => <li key={h.id}><button type="button" onClick={() => document.getElementById(`s-${h.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} className="w-full flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13.5px] hover:bg-surface2/70"><span aria-hidden className={`mt-0.5 w-4 h-4 shrink-0 rounded-full grid place-items-center ${fill && h.all && !h.left ? "bg-ok text-white" : "ring-[1.5px] ring-inset ring-muted/40"}`}>{fill && h.all && !h.left ? <Check size={10} strokeWidth={3.5} /> : null}</span><span className="min-w-0 flex-1 leading-snug">{h.label}</span>{fill && h.left ? <span className="tnum text-[12px] text-muted pt-px" aria-label={L(`เหลือ ${h.left} ข้อ`, `${h.left} left`, `剩余 ${h.left} 题`)}>{h.left}</span> : null}</button></li>)}</ol></nav> : null}
+    <div className={`min-w-0 space-y-5 ${page && !nav ? "mx-auto max-w-[760px]" : ""}`}>
+      <header className="space-y-2.5">
         {d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}
-        <div className="flex flex-wrap items-center gap-2"><h2 className="text-[19px] font-semibold leading-tight">{run.form_name}</h2><Badge tone={PHASE_TONE[run.phase]}>{phaseText(run.phase, L)}</Badge>{run.late && run.phase !== "overdue" ? <Badge tone="warn">{L("ช้ากว่ากำหนด", "Late", "迟交")}</Badge> : null}</div>
+        <div className="flex flex-wrap items-center gap-2"><h2 className={`${page ? "text-[26px] tracking-[-.015em]" : "text-[19px]"} font-semibold leading-tight`}>{run.form_name}</h2><Badge tone={PHASE_TONE[run.phase]}>{phaseText(run.phase, L)}</Badge>{run.late && run.phase !== "overdue" ? <Badge tone="warn">{L("ช้ากว่ากำหนด", "Late", "迟交")}</Badge> : null}</div>
         <p className="text-[13px] text-muted">{run.branch_name} · {dayText(run.run_date, L)} {slotText(run, L)}{run.plan_name && run.plan_name !== run.form_name ? ` · ${run.plan_name}` : ""}</p>
-        {d.form.description && !s ? <p className="text-[13px]">{d.form.description}</p> : null}
+        {d.form.description && !s ? <p className="text-[14px] whitespace-pre-wrap">{d.form.description}</p> : null}
+        {pics.length ? <p className="text-[13px] inline-flex items-center gap-1.5"><Camera size={14} aria-hidden />{L(`มี ${pics.length} ข้อที่ต้องถ่ายรูป รวมอย่างน้อย ${pics.reduce((n, f) => n + photoNeed(f, ans[f.id]), 0)} รูป`, `${pics.length} item(s) need photos, at least ${pics.reduce((n, f) => n + photoNeed(f, ans[f.id]), 0)} in total`, `${pics.length} 题需拍照，共至少 ${pics.reduce((n, f) => n + photoNeed(f, ans[f.id]), 0)} 张`)}</p> : null}
         {run.note && !s ? <p className="text-[13px] rounded-xl bg-surface2/70 px-3 py-2">{L("หัวหน้าบอกว่า", "From your manager", "主管留言")}: {run.note}</p> : null}
         {run.return_note ? <p className="text-[13.5px] rounded-xl border border-warn/30 bg-warn/10 px-3 py-2.5"><b>{L("ส่งกลับให้แก้", "Sent back", "退回修改")}:</b> {run.return_note}</p> : null}
         {run.phase === "cancelled" ? <p className="text-[13px] text-muted">{L("ยกเลิกเพราะ", "Cancelled because", "取消原因")}: {run.cancel_reason}</p> : null}
@@ -110,16 +116,17 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
       ) : null}
       {s && sheet ? <DailySheetCard r={sheet} /> : null}
       {fill && filled ? <p className="text-[12.5px] rounded-xl bg-surface2/70 px-3 py-2">{L("เติมจำนวนลูกค้าจากที่แตะบันทึกไว้วันนี้ให้แล้ว แก้ได้ทุกช่อง", "Visitor numbers are filled in from today's taps. You can change any of them.", "已根据今日登记自动填入客流，均可修改")}</p> : null}
-      <FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} people={d.people} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} />
+      <div className={page ? "rounded-[26px] bg-surface px-5 py-7 sm:px-9 sm:py-9" : "pt-2"}><FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} people={d.people} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} /></div>
       {fill && off ? <p className="text-[13px] text-warn">{L(`ดูแลแล้ว ${as} + ไม่ได้ดูแล ${un} ไม่เท่ากับลูกค้าเข้าร้าน ${wi} ตรวจอีกครั้งก่อนส่ง`, `Assisted ${as} + unassisted ${un} doesn't match ${wi} visitors. Check before submitting.`, `已接待 ${as} + 未接待 ${un} 与客流 ${wi} 不一致，提交前请核对`)}</p> : null}
       {fill ? (
-        <footer data-guide="form-submit" className={`${sticky ? "sticky bottom-3 z-10" : ""} rounded-2xl border border-line bg-surface shadow-lg px-4 py-3 flex items-center gap-3`}>
+        <footer data-guide="form-submit" className={`${sticky ? "sticky bottom-3 z-10" : ""} rounded-[20px] bg-surface ring-1 ring-ink/[.06] shadow-[0_16px_40px_-18px_rgb(var(--c-ink)/.35)] px-4 py-3 flex items-center gap-3`}>
           <div className="min-w-0 flex-1"><p className="text-[13px] font-medium">{left.length ? L(`เหลือ ${left.length} จาก ${must.length} ข้อ`, `${left.length} of ${must.length} left`, `剩余 ${left.length}/${must.length} 题`) : L("ตอบครบแล้ว พร้อมส่ง", "All answered, ready to send", "已全部回答，可提交")}</p>
             <div className="h-1.5 mt-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full bg-brand rounded-full transition-all" style={{ width: `${must.length ? ((must.length - left.length) / must.length) * 100 : 100}%` }} /></div>
             {saved ? <p className="text-[11px] text-muted mt-1">{L("เก็บคำตอบไว้ในเครื่องนี้แล้ว ออกแล้วกลับมาทำต่อได้", "Answers are kept on this device; you can come back", "答案已保存在本机，可稍后继续")}</p> : null}</div>
           <Button variant="primary" loading={busy === "submit"} disabled={!!upField || early} onClick={() => void submit()}>{early ? L("ยังไม่ถึงเวลา", "Too early", "未到时间") : L("ส่งผล", "Submit", "提交")}</Button>
         </footer>
       ) : !s && run.phase !== "cancelled" ? <p className="text-[12.5px] text-muted">{L("ดูอย่างเดียว ต้องมีสิทธิ์กรอกแบบฟอร์มในสาขานี้จึงจะส่งผลได้", "View only. You need the fill-in permission for this branch to submit.", "仅可查看，需拥有该门店的填写权限才能提交")}</p> : null}
+    </div>
     </div>
   );
 }

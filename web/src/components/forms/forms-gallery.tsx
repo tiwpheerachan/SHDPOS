@@ -1,32 +1,38 @@
 "use client";
-// หน้ารวมแบบฟอร์ม — แบบสำเร็จเรียงเป็นคอลัมน์ (เห็นคำถามจริงข้างใน) + ตารางแบบฟอร์มของทีม
+// หน้ารวมแบบฟอร์ม — ตารางแบบฟอร์มของทีม (แถวละฟอร์ม เห็นรายละเอียดครบ) + แบบสำเร็จเป็นแถวด้านล่าง
 import { useMemo } from "react";
-import { BarChart3, CalendarClock, Copy, FileCheck2, Globe, Lock, Pencil, Plus, Power, Send, Users } from "lucide-react";
+import { BarChart3, CalendarClock, Camera, Copy, FileCheck2, Globe, Lock, Pencil, Plus, Power, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui";
 import { StoreGrid, type StoreCol } from "@/components/pos/transfers-grid";
 import { useL } from "@/lib/i18n/provider";
-import { asks, type FieldType, type FormField, type FormTpl } from "@/lib/forms";
+import { asks, wantsPhoto, type FormField, type FormTpl } from "@/lib/forms";
 import { isOpen } from "@/lib/form-access";
 import { accessText, type Person } from "./access-editor";
-import { TypeIcon } from "./form-types";
-import { starters, visText, type Starter } from "./form-text";
+import { starters, visText, type Lx, type Starter } from "./form-text";
 import { BrandLogo, type JBrand } from "./jobs-week";
 
 export const countAsks = (f: { fields: FormField[] }) => f.fields.filter((x) => asks(x) || x.type === "auto").length;
-const TONE: Record<string, string> = { daily: "--viz-7", visit: "--viz-1", open: "--viz-4", close: "--viz-3" };
 
-/** แบบสำเร็จ: คอลัมน์ละ 1 แบบ แสดงคำถามจริงข้างใน */
-export function StarterColumns({ pick, blank, busy }: { pick: (s: Starter) => void; blank: () => void; busy?: string | null }) {
-  const L = useL(), list = useMemo(() => starters(L), [L]);
+/** จำนวนข้อที่ต้องถ่ายรูป / ข้อที่ขอรูปเฉพาะตอนไม่ผ่าน */
+const pics = (f: { fields: FormField[] }) => ({ must: f.fields.filter(wantsPhoto).length, fail: f.fields.filter((x) => x.photo_on_fail).length });
+const picText = (f: { fields: FormField[] }, L: Lx) => { const p = pics(f); return p.must ? L(`${p.must} ข้อ`, `${p.must} items`, `${p.must} 题`) : p.fail ? L("เมื่อไม่ผ่าน", "If it fails", "不合格时") : ""; };
+const inside = (f: { fields: FormField[] }) => { const h = f.fields.filter((x) => x.type === "section"); return (h.length > 1 ? h : f.fields.filter(asks)).map((x) => x.label).filter(Boolean).join(" · "); };
+
+/** แบบสำเร็จ: แถวละ 1 แบบ */
+export function StarterRows({ pick, blank, busy }: { pick: (s: Starter) => void; blank: () => void; busy?: string | null }) {
+  const L = useL(), list = useMemo(() => starters(L), [L]), G = "grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(220px,1.1fr)_minmax(200px,1.4fr)_70px_110px_96px] items-center gap-x-6";
   return (
-    <div data-guide="form-starters" className="grid grid-flow-col auto-cols-[minmax(230px,1fr)] gap-3 overflow-x-auto pb-2 snap-x">
-      {list.map((t) => { const v = `var(${TONE[t.key] ?? "--viz-1"})`, n = countAsks(t), show = t.fields.filter((f) => f.type !== "section").slice(0, 6); return (
-        <button key={t.key} type="button" disabled={!!busy} onClick={() => pick(t)} className="snap-start group flex flex-col text-left rounded-[22px] bg-surface ring-1 ring-ink/[.06] overflow-hidden hover:shadow-[0_14px_34px_-20px_rgb(var(--c-ink)/.4)] transition-shadow">
-          <span className="block px-4 pt-4 pb-3 min-h-[104px]"><span className="block text-[14.5px] font-semibold leading-snug">{t.name}</span><span className="block text-[12.5px] text-muted mt-1 leading-snug">{t.about}</span></span>
-          <span className="block flex-1 px-4 pb-3 space-y-2">{show.map((f) => <span key={f.id} className="flex items-center gap-2 text-[12.5px]"><span style={{ color: `rgb(${v})` }} className="shrink-0"><TypeIcon t={f.type as FieldType} size={13} /></span><span className="truncate">{f.label}</span></span>)}</span>
-          <span className="flex items-center px-4 pb-1.5 h-11 text-[12.5px]"><span className="text-muted tnum">{L(`${n} ข้อ`, `${n} questions`, `${n} 题`)}</span><span className="ml-auto text-brand font-medium">{L("ใช้แบบนี้", "Use this", "使用")}</span></span>
-        </button>); })}
-      <button type="button" disabled={!!busy} onClick={blank} className="snap-start flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line min-h-[220px] px-5 text-center hover:border-brand/50"><Plus size={24} className="text-brand" /><span className="text-[14.5px] font-semibold">{L("หน้าว่าง", "Blank form", "空白表单")}</span><span className="text-[12.5px] text-muted">{L("ตั้งคำถามเองทั้งหมด", "Write every question yourself", "自行设置所有问题")}</span></button>
+    <div className="rounded-[22px] bg-surface overflow-hidden">
+      <div aria-hidden className={`${G} hidden md:grid px-5 h-10 text-[12px] text-muted`}><span>{L("แบบสำเร็จ", "Ready-made form", "现成表单")}</span><span>{L("ข้างในมีอะไร", "What's inside", "内容")}</span><span className="text-right">{L("จำนวนข้อ", "Questions", "题数")}</span><span>{L("ต้องถ่ายรูป", "Photos", "需拍照")}</span><span /></div>
+      <div data-guide="form-starters" className="divide-y divide-line md:border-t border-line">
+        {list.map((t) => { const p = picText(t, L); return (
+          <button key={t.key} type="button" disabled={!!busy} onClick={() => pick(t)} className={`${G} group w-full px-5 py-3.5 text-left hover:bg-surface2/50 outline-none focus-visible:bg-surface2/70`}>
+            <span className="min-w-0"><span className="block text-[14.5px] font-medium">{t.name}</span><span className="block text-[12.5px] text-muted leading-snug mt-0.5">{t.about}</span><span className="md:hidden block text-[12.5px] text-muted mt-1 tnum">{L(`${countAsks(t)} ข้อ`, `${countAsks(t)} questions`, `${countAsks(t)} 题`)}{p ? ` · ${L("ถ่ายรูป", "Photos", "拍照")} ${p}` : ""}</span></span>
+            <span className="hidden md:block text-[13px] text-muted line-clamp-2">{inside(t)}</span><span className="hidden md:block text-right text-[13.5px] tnum">{countAsks(t)}</span><span className="hidden md:block text-[13px]">{p}</span>
+            <span className="justify-self-end text-[13px] font-medium text-brand group-hover:underline">{L("ใช้แบบนี้", "Use this", "使用")}</span>
+          </button>); })}
+        <button type="button" disabled={!!busy} onClick={blank} className="w-full flex items-center gap-2.5 px-5 h-14 text-left text-[14px] font-medium hover:bg-surface2/50 outline-none focus-visible:bg-surface2/70"><Plus size={17} className="text-brand" />{L("หน้าว่าง", "Blank form", "空白表单")}<span className="font-normal text-[12.5px] text-muted">{L("ตั้งคำถามเองทั้งหมด", "Write every question yourself", "自行设置所有问题")}</span></button>
+      </div>
     </div>
   );
 }
@@ -36,9 +42,11 @@ export function FormsGallery({ forms, brands, people, can, open, start, blank, s
   const L = useL(), all = L("ทุกแบรนด์", "All brands", "全部品牌"), day = (s: string) => new Date(s).toLocaleDateString(L("th-TH", "en-GB", "zh-CN"), { day: "numeric", month: "short", year: "2-digit" });
   const cols: StoreCol<FormTpl>[] = [
     { key: "name", label: L("แบบฟอร์ม", "Form", "表单"), w: 280, text: (f) => f.name, render: (f) => <span className="flex items-center gap-2.5 min-w-0">{f.brand_id ? <BrandLogo b={brands.find((b) => b.id === f.brand_id) ?? null} size={24} /> : <FileCheck2 size={17} className="text-muted shrink-0" aria-hidden />}<b className="truncate font-medium">{f.name}</b></span> },
+    { key: "about", label: L("รายละเอียด", "Details", "说明"), w: 300, text: (f) => f.description || inside(f) },
+    { key: "n", label: L("จำนวนข้อ", "Questions", "题数"), w: 95, type: "number", right: true, text: (f) => String(countAsks(f)) },
+    { key: "pics", label: L("ต้องถ่ายรูป", "Photos", "需拍照"), w: 115, text: (f) => picText(f, L), render: (f) => { const t = picText(f, L); return t ? <span className="inline-flex items-center gap-1.5"><Camera size={14} className="text-muted" aria-hidden />{t}</span> : null; } },
     { key: "vis", label: L("ใครใช้ได้", "Shared with", "使用范围"), w: 130, text: (f) => visText(f.visibility, L), render: (f) => { const I = VIS[f.visibility]; return <span className="inline-flex items-center gap-1.5"><I size={14} className={f.visibility === "public" ? "text-info" : "text-muted"} aria-hidden />{visText(f.visibility, L)}</span>; } },
     { key: "brand", label: L("แบรนด์", "Brand", "品牌"), w: 130, text: (f) => f.brand_name ?? all },
-    { key: "n", label: L("จำนวนข้อ", "Questions", "题数"), w: 95, type: "number", right: true, text: (f) => String(countAsks(f)) },
     { key: "fill", label: L("ใครกรอก", "Filled in by", "填写人"), w: 170, text: (f) => (f.visibility === "me" ? f.owner ?? "" : f.access && !isOpen(f.access.fill) ? accessText(f.access.fill, people, L) : L("ทุกคนที่มีสิทธิ์", "Everyone with permission", "所有有权限的人")) },
     { key: "plans", label: L("ตารางที่ใช้", "Schedules", "使用计划"), w: 105, type: "number", right: true, text: (f) => (f.used ? String(f.used) : "") },
     { key: "resp", label: L("คำตอบจากลิงก์", "Link answers", "链接回复"), w: 120, type: "number", right: true, text: (f) => (f.responses ? String(f.responses) : "") },
@@ -48,7 +56,6 @@ export function FormsGallery({ forms, brands, people, can, open, start, blank, s
   ];
   return (
     <div className="space-y-5">
-      {can.manage ? <section className="space-y-2.5"><h3 className="text-[14.5px] font-semibold">{L("เริ่มจากแบบสำเร็จ", "Start from a ready-made form", "从现成表单开始")}</h3><StarterColumns pick={start} blank={blank} /></section> : null}
       <section className="space-y-2.5" data-guide="jobs-forms"><h3 className="text-[14.5px] font-semibold">{L("แบบฟอร์มทั้งหมด", "All forms", "全部表单")} <span className="font-normal text-muted tnum">{forms.length}</span></h3>
         <StoreGrid<FormTpl> id="store-forms" cols={cols} rows={forms} rowKey={(f) => f.id} onRowClick={(f) => open(f, f.editable ? "questions" : "responses")} rowClass={(f) => (f.active ? "" : "opacity-60")} defaultHidden={can.manage ? [] : ["resp"]}
           primary={can.plan ? { label: "", w: 112, render: (f) => (f.active && f.visibility !== "me" ? <Button size="sm" onClick={() => send(f)}><Send size={13} />{L("มอบงาน", "Assign", "分派")}</Button> : null) } : undefined}
@@ -56,7 +63,8 @@ export function FormsGallery({ forms, brands, people, can, open, start, blank, s
             ...(f.editable ? [{ label: L("แก้ไข", "Edit", "编辑"), icon: <Pencil size={14} />, onClick: () => open(f, "questions") }] : []), { label: L("ดูคำตอบ", "See answers", "查看回复"), icon: <BarChart3 size={14} />, onClick: () => open(f, "responses") },
             ...(can.plan && f.active && f.visibility !== "me" ? [{ label: L("ตั้งตารางทำซ้ำ", "Schedule repeats", "设置重复计划"), icon: <CalendarClock size={14} />, onClick: () => plan(f) }] : []),
             ...(can.manage ? [{ label: L("ทำสำเนา", "Copy", "复制"), icon: <Copy size={14} />, onClick: () => copy(f) }] : []), ...(f.editable ? [{ label: f.active ? L("ปิดใช้", "Turn off", "停用") : L("เปิดใช้", "Turn on", "启用"), icon: <Power size={14} />, onClick: () => toggle(f) }] : [])]}
-          exportName="store-forms" exportTitle={L("แบบฟอร์ม", "Forms", "表单")} empty={L("ยังไม่มีแบบฟอร์ม เลือกแบบสำเร็จด้านบนเพื่อเริ่ม", "No forms yet. Pick a ready-made one above.", "暂无表单，请从上方选择")} /></section>
+          exportName="store-forms" exportTitle={L("แบบฟอร์ม", "Forms", "表单")} empty={L("ยังไม่มีแบบฟอร์ม เลือกแบบสำเร็จด้านล่างเพื่อเริ่ม", "No forms yet. Pick a ready-made one below.", "暂无表单，请从下方选择")} /></section>
+      {can.manage ? <section className="space-y-2.5"><h3 className="text-[14.5px] font-semibold">{L("สร้างใหม่จากแบบสำเร็จ", "Create from a ready-made form", "从现成表单新建")}</h3><StarterRows pick={start} blank={blank} /></section> : null}
     </div>
   );
 }

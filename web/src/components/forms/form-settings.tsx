@@ -13,7 +13,7 @@ import type { Draft } from "./form-draft";
 import { api, errText, visText } from "./form-text";
 
 export function FormSettings({ d, set, brands, people, central, share, canPublish, dirty }: { d: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; people: Person[]; central: boolean; share: boolean; canPublish: boolean; dirty: boolean }) {
-  const L = useL(), bad = d.visibility === "public" ? d.fields.filter((f) => NOT_PUBLIC.includes(f.type) || (f.type === "check" && f.photo_on_fail)) : [];
+  const L = useL(), bad = d.visibility === "public" ? d.fields.filter((f) => NOT_PUBLIC.includes(f.type) || f.photo_must || (f.type === "check" && f.photo_on_fail)) : [];
   const opts: { k: Visibility; icon: typeof Lock; text: string; why?: string }[] = [
     { k: "me", icon: Lock, text: L("คนอื่นไม่เห็นฟอร์มและคำตอบ มอบให้สาขาไม่ได้", "No one else sees the form or its answers; it can't be assigned", "他人看不到表单与回复，无法分派给门店"), why: !share ? L("ต้องอัปเดตฐานข้อมูลก่อน", "Needs a database update", "需先更新数据库") : !d.mine ? L("ตั้งได้เฉพาะคนที่สร้างฟอร์ม", "Only the person who made the form can choose this", "仅创建者可设置") : undefined },
     { k: "team", icon: Users, text: L("มอบเป็นงานให้สาขาหรือคนได้ ต้องล็อกอินและมีสิทธิ์", "Assign it to branches or people; sign-in and permission needed", "可分派给门店或个人，需登录并有权限") },
