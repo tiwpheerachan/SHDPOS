@@ -3,13 +3,14 @@
 // SHD Workspace — งานของฉัน
 //   แท็บ: ปฏิทินขาย (ค่าเริ่มต้น, <SalesExplorer/>) · ภาพรวม · รายการงาน (รายการ/บอร์ด) · ปฏิทินงาน
 //         · รอบนับสต๊อก (0144: หน้าร้าน = <CountRunsBoard/> รอบของสาขา · หลังบ้าน = <CountPlansAdmin/> ตั้งตารางนับ) — ?view=counts
+//         · งานสาขา (0181: แบบฟอร์มประเมิน + นับสต๊อก + ลูกค้าเข้าร้าน) — ?view=jobs · ลูกค้าเข้าร้าน × ยอดขาย (หลังบ้าน) — ?view=traffic
 //   ข้อมูลงานจาก /api/work (รีเฟรช 30 วิ + event "shd:work-changed")
 //   ยอดขายทุกจุดใช้นิยามกลาง lib/sales-basis ผ่าน /api/work/sales/explore → ตัวเลขตรงกับปฏิทินขาย
 // =====================================================================
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
-  Pin, Plus, ChevronLeft, ChevronRight, ArrowUpRight, CheckCircle2, Clock3, CalendarDays, LayoutGrid,
+  Pin, Plus, ChevronLeft, ChevronRight, ArrowUpRight, CalendarRange, CheckCircle2, Footprints, Clock3, CalendarDays, LayoutGrid,
   ListTodo, BarChart3, Search, RefreshCw, AlertTriangle, Rows3, Columns3, Flame, Receipt, Users, CircleDot, ClipboardCheck,
 } from "lucide-react";
 import { Button, Avatar } from "@/components/ui";
@@ -21,13 +22,17 @@ import { WorkTaskDialog } from "./task-dialog";
 import { SalesExplorer } from "./sales-explorer";
 import { CountRunsBoard, runIsNow } from "./count-runs-board";
 import { CountPlansAdmin } from "./count-plans-admin";
+import { JobsAdmin } from "@/components/forms/jobs-admin";
+import { JobsStore } from "@/components/forms/jobs-store";
+import { TrafficReport } from "@/components/forms/traffic-report";
+import { NOW_PHASES, type FormRun } from "@/lib/forms";
 import { can } from "@/lib/permissions";
 import {
   workList, workWrite, workStatus, workPriority, personName, isWorkOpen, thaiDay, monthCells,
   type WorkItem, type WorkStatus,
 } from "@/lib/work";
 
-type View = "sales" | "today" | "list" | "calendar" | "counts";
+type View = "sales" | "today" | "list" | "calendar" | "counts" | "jobs" | "traffic";
 const today = () => thaiDay(new Date());
 const currentMonth = () => today().slice(0, 7);
 const dateLabel = (value: string) =>
@@ -48,7 +53,7 @@ const BOARD: WorkStatus[] = ["todo", "in_progress", "blocked", "done"];
 export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const session = useSession(), sp = useSearchParams(), router = useRouter();
   const L = useL();
-  const [view, setView] = useState<View>(() => (sp.get("view") === "counts" ? "counts" : "sales"));
+  const [view, setView] = useState<View>(() => { const v = sp.get("view"); return v === "counts" || v === "jobs" || (v === "traffic" && admin) ? v : "sales"; });
   const [month, setMonth] = useState(currentMonth);
   const [day, setDay] = useState(today);
   const [branch, setBranch] = useState(admin ? "all" : (session.branchId ?? "all"));
@@ -111,6 +116,22 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     const t = setInterval(() => { if (!document.hidden) void pull(); }, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [canCount, countBranch, view]);
+
+  // งานสาขา (0181): แบบฟอร์มที่ต้องทำตอนนี้ → รวมเป็นแถบเตือนเดียวกับรอบนับ
+  const emp = session.employee, canJobs = admin ? can(emp, "form.manage") || can(emp, "form.plan") || can(emp, "form.review") : can(emp, "form.fill") || can(emp, "inventory.count") || can(emp, "traffic.log"), canTraffic = admin && can(emp, "traffic.view");
+  const [formNow, setFormNow] = useState<{ n: number; late: number } | null>(null);
+  const formUrl = admin ? (canJobs ? "/api/forms?part=admin" : null) : can(emp, "form.fill") && session.branchId ? `/api/forms?part=store&branch_id=${session.branchId}` : null;
+  useEffect(() => {
+    setFormNow(null); if (!formUrl) return;
+    let alive = true;
+    const pull = () => fetch(formUrl, { cache: "no-store" }).then(async (r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!alive || !j?.ready) return;
+      const now = (j.runs as FormRun[]).filter((r) => NOW_PHASES.includes(r.phase)); setFormNow({ n: now.length, late: now.filter((r) => r.phase === "overdue").length });
+    }).catch(() => {});
+    void pull(); const t = setInterval(() => { if (!document.hidden) void pull(); }, 300_000); window.addEventListener("shd:work-changed", pull);
+    return () => { alive = false; clearInterval(t); window.removeEventListener("shd:work-changed", pull); };
+  }, [formUrl]);
+  const jobNow = { n: (countNow?.n ?? 0) + (formNow?.n ?? 0), late: (countNow?.late ?? 0) + (formNow?.late ?? 0) };
 
   // ยอดขายวันนี้ (การ์ดเชื่อมในภาพรวม) — แหล่งเดียวกับปฏิทินขาย ตัวเลขจึงตรงกัน
   useEffect(() => {
@@ -235,12 +256,15 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     );
   }
 
+  const store = view === "counts" || view === "jobs" || view === "traffic";
   const tabs = [
     ["sales", BarChart3, L("ปฏิทินขาย", "Sales calendar", "销售日历")],
     ["today", LayoutGrid, L("ภาพรวม", "Overview", "概览")],
     ["list", ListTodo, L("รายการงาน", "Task list", "任务列表")],
     ["calendar", CalendarDays, L("ปฏิทินงาน", "Task calendar", "任务日历")],
-    ...(canCount ? [["counts", ClipboardCheck, L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
+    ...(canJobs ? [["jobs", CalendarRange, L("งานสาขา", "Store tasks", "门店任务")] as const] : []),
+    ...(canCount && (admin || view === "counts") ? [["counts", ClipboardCheck, L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
+    ...(canTraffic ? [["traffic", Footprints, L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流")] as const] : []),
   ] as const;
 
   return (
@@ -258,12 +282,13 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               <Icon size={13} />{label}
               {v === "list" && open.length ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${view === v ? "bg-white/20" : "bg-surface2"}`}>{open.length}</span> : null}
               {v === "today" && overdue.length ? <span className="ml-0.5 w-1.5 h-1.5 rounded-full bg-danger" /> : null}
+              {v === "jobs" && jobNow.n ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${jobNow.late ? "bg-danger text-white" : view === v ? "bg-white/20" : "bg-brand/15 text-brand"}`}>{jobNow.n}</span> : null}
               {v === "counts" && countNow?.n ? <span className={`ml-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] grid place-items-center ${countNow.late ? "bg-danger text-white" : view === v ? "bg-white/20" : "bg-brand/15 text-brand"}`}>{countNow.n}</span> : null}
             </button>
           ))}
         </div>
         <div className="flex flex-wrap gap-2 items-center ml-auto">
-          {view !== "sales" && view !== "counts" ? (
+          {view !== "sales" && !store ? (
             <>
               <div data-guide="ops-work-scope" className="inline-flex rounded-xl bg-surface/70 border border-line p-0.5">
                 {(["mine", "created", ...(data.can_team ? ["team"] : [])] as const).map((s) => (
@@ -281,26 +306,31 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
               <Button size="icon" onClick={() => void load()} aria-label={L("โหลดงานใหม่", "Reload tasks", "重新加载任务")}><RefreshCw size={13} /></Button>
             </>
           ) : null}
-          {view !== "counts" ? <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button> : null}
+          {!store ? <Button data-guide="ops-work-new" size="sm" variant="primary" onClick={() => setEdit({})}><Plus size={14} />{L("สร้างงาน", "New task", "新建任务")}</Button> : null}
         </div>
       </header>
 
-      {/* แถบเตือนรอบนับวันนี้ (ทุกแท็บ ยกเว้นแท็บรอบนับเอง) */}
-      {view !== "counts" && countNow?.n ? (
-        <button data-guide="count-run-alert" onClick={() => (admin ? setView("counts") : router.push("/pos/count"))}
-          className={`w-full text-left rounded-2xl border px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] transition hover:-translate-y-0.5 ${countNow.late ? "border-danger/35 bg-danger/5" : "border-brand/30 bg-brand/5"}`}>
-          <ClipboardCheck size={16} className={countNow.late ? "text-danger shrink-0" : "text-brand shrink-0"} />
+      {/* แถบเตือนงานสาขาที่ต้องทำตอนนี้ (รอบนับ + แบบฟอร์ม) */}
+      {!store && jobNow.n ? (
+        <button data-guide="count-run-alert" onClick={() => setView(canJobs ? "jobs" : "counts")}
+          className={`w-full text-left rounded-2xl border px-4 py-2.5 flex items-center gap-2.5 text-[12.5px] transition hover:-translate-y-0.5 ${jobNow.late ? "border-danger/35 bg-danger/5" : "border-brand/30 bg-brand/5"}`}>
+          <ClipboardCheck size={16} className={jobNow.late ? "text-danger shrink-0" : "text-brand shrink-0"} />
           <span className="flex-1 min-w-0">
-            <b>{L("รอบนับวันนี้", "Today's stock counts", "今日盘点")}</b>
-            {" · "}{L(`มี ${countNow.n} รอบที่ต้องนับ`, `${countNow.n} round(s) to count`, `${countNow.n} 轮待盘点`)}
-            {countNow.late ? <span className="text-danger font-medium">{L(` · เลยเวลา ${countNow.late}`, ` · ${countNow.late} overdue`, ` · 逾期 ${countNow.late}`)}</span> : null}
+            <b>{L("งานสาขาที่ต้องทำตอนนี้", "Store tasks due now", "当前门店待办")}</b>
+            {countNow?.n ? L(` · นับสต๊อก ${countNow.n}`, ` · ${countNow.n} stock count(s)`, ` · 盘点 ${countNow.n}`) : null}
+            {formNow?.n ? L(` · แบบฟอร์ม ${formNow.n}`, ` · ${formNow.n} form(s)`, ` · 表单 ${formNow.n}`) : null}
+            {jobNow.late ? <span className="text-danger font-medium">{L(` · เลยเวลา ${jobNow.late}`, ` · ${jobNow.late} overdue`, ` · 逾期 ${jobNow.late}`)}</span> : null}
           </span>
-          <span className="text-brand text-[12px] shrink-0 flex items-center gap-0.5">{L("ไปที่รอบนับ", "Open", "前往")} <ArrowUpRight size={13} /></span>
+          <span className="text-brand text-[12px] shrink-0 flex items-center gap-0.5">{L("ไปที่งานสาขา", "Open", "前往")} <ArrowUpRight size={13} /></span>
         </button>
       ) : null}
 
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
+      ) : view === "jobs" ? (
+        admin ? <JobsAdmin /> : <JobsStore />
+      ) : view === "traffic" ? (
+        <TrafficReport />
       ) : view === "counts" ? (
         admin ? <CountPlansAdmin /> : (
           <div className="space-y-3">

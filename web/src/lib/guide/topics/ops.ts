@@ -914,7 +914,7 @@ export const OPS: GuideTopic[] = [
     steps: [
       {
         title: ["งานของฉัน", "My work", "我的工作"],
-        body: ["หน้านี้มี 4 แท็บ: ปฏิทินขาย (ยอดขายตามสิทธิ์ของคุณ) · ภาพรวม · รายการงาน · ปฏิทินงาน ข้อมูลงานรีเฟรชเองทุก 30 วินาที", "4 tabs: Sales calendar (sales within your access) · Overview · Task list · Task calendar. Tasks refresh every 30 seconds.", "4 个标签：销售日历（权限内销售额）· 概览 · 任务列表 · 任务日历。任务每 30 秒自动刷新。"],
+        body: ["แท็บหลัก: ปฏิทินขาย (ยอดขายตามสิทธิ์ของคุณ) · ภาพรวม · รายการงาน · ปฏิทินงาน และงานสาขา/ลูกค้าเข้าร้านถ้ามีสิทธิ์ ข้อมูลงานรีเฟรชเองทุก 30 วินาที", "Main tabs: Sales calendar (sales within your access) · Overview · Task list · Task calendar, plus Store tasks and Store traffic if permitted. Tasks refresh every 30 seconds.", "主要标签：销售日历（权限内销售额）· 概览 · 任务列表 · 任务日历，有权限时还有门店任务与进店客流。任务每 30 秒自动刷新。"],
         tip: ["เปิดหน้านี้เป็นหน้าแรกของวัน จะเห็นงานเกินกำหนดก่อนเรื่องอื่น", "Open this page first thing each day to see overdue work before anything else.", "每天先打开此页，最先看到逾期任务。"],
       },
       {

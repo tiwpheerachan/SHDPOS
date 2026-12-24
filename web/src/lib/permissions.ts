@@ -35,6 +35,8 @@ export const PERMISSION_KEYS = [
   "auth.pin_switch",
   // คำขอใบกำกับภาษี (0168): หน้าร้านรับคำขอ · หลังบ้าน/บัญชีจัดการคิว (บันทึกเลขที่ออกนอกระบบ/ไฟล์/ยกเลิก)
   "taxinv.request", "taxinv.manage",
+  // แบบฟอร์มประเมินสาขา + ลูกค้าเข้าร้าน (0181): หน้าร้านกรอก · หัวหน้าสร้างแม่แบบ/ตั้งตาราง/ตรวจผล
+  "form.fill", "form.manage", "form.plan", "form.review", "traffic.log", "traffic.view",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -53,6 +55,8 @@ export const DEFAULT_OFF: readonly PermissionKey[] = ["commission.self"];
 
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
+    "form.fill": { effect: "allow" },
+    "traffic.log": { effect: "allow" },
     "transfer.request_sn": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "guide.view": { effect: "allow" },
@@ -83,6 +87,11 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "tax.issue_full": { effect: "allow" },
   },
   supervisor: {
+    "form.fill": { effect: "allow" },
+    "traffic.log": { effect: "allow" },
+    "form.plan": { effect: "allow" },
+    "form.review": { effect: "allow" },
+    "traffic.view": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
@@ -131,6 +140,12 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "sale.pending_item": { effect: "allow" },
   },
   manager: {
+    "form.fill": { effect: "allow" },
+    "traffic.log": { effect: "allow" },
+    "form.plan": { effect: "allow" },
+    "form.review": { effect: "allow" },
+    "traffic.view": { effect: "allow" },
+    "form.manage": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
@@ -206,6 +221,12 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "product.pending_map": { effect: "allow" },
   },
   brand_admin: {
+    "form.manage": { effect: "allow" },
+    "form.plan": { effect: "allow" },
+    "form.review": { effect: "allow" },
+    "traffic.view": { effect: "allow" },
+    "form.fill": { effect: "allow" },
+    "traffic.log": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
@@ -283,6 +304,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     PERMISSION_KEYS.filter((k) => !DEFAULT_OFF.includes(k)).map((k) => [k, { effect: "allow", limit: k === "pos.discount" ? 100 : undefined }])
   ) as Partial<Record<PermissionKey, Rule>>,
   auditor: {
+    "traffic.view": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.history": { effect: "allow" },
     "guide.view": { effect: "allow" },

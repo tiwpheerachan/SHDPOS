@@ -163,8 +163,8 @@ export const POS_MORE: GuideTopic[] = [
       },
       {
         target: "ops-work-tabs",
-        title: ["4 แท็บ", "Four tabs", "四个标签页"],
-        body: ["ปฏิทินขาย (เปิดมาเป็นหน้านี้) · ภาพรวม (สรุปงานวันนี้) · รายการงาน (แบบรายการหรือบอร์ด) · ปฏิทินงาน (ดูงานตามวันครบกำหนด)", "Sales calendar (default) · Overview (today's tasks) · Task list (list or board) · Task calendar (by due date).", "销售日历（默认）· 概览（今日任务）· 任务列表（列表或看板）· 任务日历（按到期日）。"],
+        title: ["แท็บต่าง ๆ", "The tabs", "标签页"],
+        body: ["ปฏิทินขาย (เปิดมาเป็นหน้านี้) · ภาพรวม (สรุปงานวันนี้) · รายการงาน (แบบรายการหรือบอร์ด) · ปฏิทินงาน (ดูงานตามวันครบกำหนด) · งานสาขา (แบบฟอร์ม นับสต๊อก และลูกค้าเข้าร้าน)", "Sales calendar (default) · Overview (today's tasks) · Task list (list or board) · Task calendar (by due date) · Store tasks (forms, stock counts and visitors).", "销售日历（默认）· 概览（今日任务）· 任务列表（列表或看板）· 任务日历（按到期日）· 门店任务（表单、盘点与客流）。"],
         tip: ["จะดูกล่องสรุปงานในขั้นถัดไป ให้กดแท็บ “ภาพรวม” ก่อน · อยากเห็นงานเรียงตามวันครบกำหนด กด “ปฏิทินงาน”", "To see the summary boxes in the next step, tap “Overview” first · to see tasks by due date, tap “Task calendar”.", "下一步要看任务汇总，请先点「概览」· 想按到期日查看任务，点「任务日历」。"],
       },
       {

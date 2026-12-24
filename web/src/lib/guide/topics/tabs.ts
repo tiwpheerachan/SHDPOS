@@ -477,8 +477,8 @@ export const TABS: GuideTopic[] = [
     steps: [
       {
         target: "ops-work-tabs", action: "click",
-        title: ["4 แท็บ", "4 tabs", "4 个标签"],
-        body: ["ปฏิทินขาย (เปิดมาเจอก่อน) · ภาพรวม · รายการงาน · ปฏิทินงาน — ลองกดสลับดู", "Sales calendar (default) · Overview · Task list · Task calendar — try switching.", "销售日历（默认）· 概览 · 任务列表 · 任务日历 — 试着切换。"],
+        title: ["แท็บทั้งหมด", "The tabs", "全部标签"],
+        body: ["ปฏิทินขาย (เปิดมาเจอก่อน) · ภาพรวม · รายการงาน · ปฏิทินงาน — ลองกดสลับดู\nถ้ามีสิทธิ์จะเห็น งานสาขา · รอบนับสต๊อก · ลูกค้าเข้าร้าน ด้วย", "Sales calendar (default) · Overview · Task list · Task calendar — try switching.\nWith permission you also see Store tasks · Stock counts · Store traffic.", "销售日历（默认）· 概览 · 任务列表 · 任务日历 — 试着切换。\n有权限时还会看到 门店任务 · 盘点轮次 · 进店客流。"],
         tip: ["จุดแดงบนแท็บภาพรวม = มีงานเกินกำหนด", "A red dot on Overview = overdue tasks.", "概览上的红点 = 有逾期任务。"],
         demo: "tab-work-sales",
       },

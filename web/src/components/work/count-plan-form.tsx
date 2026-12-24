@@ -26,7 +26,7 @@ const BKK = 7 * 3600_000;
 const hm = (iso: string) => new Date(Date.parse(iso) + BKK).toISOString().slice(11, 16);
 const bdate = (iso: string) => new Date(Date.parse(iso) + BKK).toISOString().slice(0, 10);
 
-export type Preset = "daily" | "weekly" | "biweekly" | "monthly" | "custom";
+export type Preset = "once" | "daily" | "weekly" | "biweekly" | "monthly" | "custom";
 export type Form = {
   id: string | null; version: number | null; name: string; nameTouched: boolean; branch_ids: string[]; count_kind: Kind; scope_type: "full" | "category" | "brand";
   category_id: string; brand_id: string; mode: "freeze" | "cutoff"; blind: boolean; thr_qty: string; thr_pct: string; thr_value: string; recount_other: boolean;
@@ -38,7 +38,7 @@ export const blankForm = (today: string): Form => ({
   thr_qty: "0", thr_pct: "", thr_value: "", recount_other: true, preset: "daily", freq: "daily", every: "1", weekdays: [1], monthdays: [0], start_date: today, end_date: "",
   start_time: "20:00", window_min: 120, require_photo: false, yield_to_sn: false, note: "",
 });
-const presetOf = (freq: CountFreq, every: number): Preset =>
+export const presetOf = (freq: CountFreq, every: number): Preset =>
   freq === "daily" && every === 1 ? "daily" : freq === "weekly" && every === 1 ? "weekly" : freq === "weekly" && every === 2 ? "biweekly" : freq === "monthly" && every === 1 ? "monthly" : "custom";
 export const planToForm = (p: Plan, copy = false): Form => ({
   id: copy ? null : p.id, version: copy ? null : p.version, name: copy ? `${p.name} (copy)`.slice(0, 120) : p.name, nameTouched: true, branch_ids: [...p.branch_ids], count_kind: p.count_kind,
@@ -95,7 +95,7 @@ function suggestName(f: Form, meta: Meta, L: Lx) {
   return `${k} ${fq}${br}`.slice(0, 120);
 }
 
-function Q({ n, t, sub, done, last, children, "data-guide": guide }: { n: number; t: string; sub?: string; done?: boolean; last?: boolean; children: React.ReactNode; "data-guide"?: string }) {
+export function Q({ n, t, sub, done, last, children, "data-guide": guide }: { n: number; t: string; sub?: string; done?: boolean; last?: boolean; children: React.ReactNode; "data-guide"?: string }) {
   return (
     <section data-guide={guide} className="relative space-y-2.5">
       {!last ? <span aria-hidden className={`hidden sm:block absolute left-[15px] top-10 -bottom-7 w-[2px] rounded-full ${done ? "bg-brand/30" : "bg-line"}`} /> : null}
@@ -110,24 +110,13 @@ function Q({ n, t, sub, done, last, children, "data-guide": guide }: { n: number
   );
 }
 
-// ════════════════════════════════════════════════════════════════
-export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, onSave }: {
-  form: Form; setForm: (f: Form | null) => void; meta: Meta; today: string; err: string | null; busy: boolean; onClose: () => void; onSave: () => void;
-}) {
+/** ส่วนที่ตารางทุกชนิดใช้ร่วม (นับสต๊อก · แบบฟอร์มสาขา): สาขาไหน · บ่อยแค่ไหน · เวลาไหน — once = มีตัวเลือก "ครั้งเดียว" */
+export type SchedForm = Pick<Form, "branch_ids" | "preset" | "freq" | "every" | "weekdays" | "monthdays" | "start_date" | "end_date" | "start_time" | "window_min">;
+export function ScheduleSteps({ f, set, meta, done: d3, once }: { f: SchedForm; set: (p: Partial<SchedForm>) => void; meta: Meta; done: boolean[]; once?: boolean }) {
   const { L } = useI18n();
-  const [more, setMore] = useState(false);
   const [q, setQ] = useState("");
-  const set = (p: Partial<Form>) => {
-    const n = { ...f, ...p };
-    if (!n.nameTouched) n.name = suggestName(n, meta, L);
-    setForm(n);
-  };
   const wd = (i: number) => L(WD_TH[i], WD_EN[i], WD_ZH[i]);
-  const sched = formSchedule(f);
-  const preview = useMemo(() => (!f.start_date || (f.freq === "weekly" && !f.weekdays.length) || (f.freq === "monthly" && !f.monthdays.length) || !f.window_min) ? [] : nextOccurrences(sched, today > f.start_date ? today : f.start_date, 6),
-    [f.freq, f.every, f.weekdays.join(), f.monthdays.join(), f.start_date, f.end_date, f.start_time, f.window_min, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (arr: number[], v: number) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v].sort((a, b) => a - b));
-
   // ── สาขา ──
   const active = meta.branches.filter((b) => b.active);
   const allOn = active.length > 0 && active.every((b) => f.branch_ids.includes(b.id));
@@ -146,16 +135,18 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
 
   // ── ความถี่ ──
   const PRESETS: { k: Preset; t: string }[] = [
+    ...(once ? [{ k: "once" as const, t: L("ครั้งเดียว", "Once", "仅一次") }] : []),
     { k: "daily", t: L("ทุกวัน", "Every day", "每天") }, { k: "weekly", t: L("ทุกสัปดาห์", "Every week", "每周") }, { k: "biweekly", t: L("ทุก 2 สัปดาห์", "Every 2 weeks", "每 2 周") },
     { k: "monthly", t: L("ทุกเดือน", "Every month", "每月") }, { k: "custom", t: L("กำหนดเอง", "Custom", "自定义") },
   ];
   const pickPreset = (k: Preset) => {
-    const wds = f.weekdays.length ? f.weekdays : [1], mds = f.monthdays.length ? f.monthdays : [0];
-    if (k === "daily") set({ preset: k, freq: "daily", every: "1" });
-    else if (k === "weekly") set({ preset: k, freq: "weekly", every: "1", weekdays: wds });
-    else if (k === "biweekly") set({ preset: k, freq: "weekly", every: "2", weekdays: wds });
-    else if (k === "monthly") set({ preset: k, freq: "monthly", every: "1", monthdays: mds });
-    else set({ preset: k, weekdays: wds, monthdays: mds });
+    const end = f.preset === "once" ? { end_date: "" } : {}, wds = f.weekdays.length ? f.weekdays : [1], mds = f.monthdays.length ? f.monthdays : [0];
+    if (k === "once") set({ preset: k, freq: "daily", every: "1", end_date: f.start_date });
+    else if (k === "daily") set({ preset: k, freq: "daily", every: "1", ...end });
+    else if (k === "weekly") set({ preset: k, freq: "weekly", every: "1", weekdays: wds, ...end });
+    else if (k === "biweekly") set({ preset: k, freq: "weekly", every: "2", weekdays: wds, ...end });
+    else if (k === "monthly") set({ preset: k, freq: "monthly", every: "1", monthdays: mds, ...end });
+    else set({ preset: k, weekdays: wds, monthdays: mds, ...end });
   };
   const unit = f.freq === "daily" ? L("วัน", "day(s)", "天") : f.freq === "weekly" ? L("สัปดาห์", "week(s)", "周") : L("เดือน", "month(s)", "月");
 
@@ -166,62 +157,12 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
   const TIMES = ["09:00", "10:00", "12:00", "18:00", "20:00", "21:00"];
   const end = endClock(f.start_time, f.window_min || 0);
 
-  const KINDS: { k: Kind; t: string; d: string }[] = [
-    { k: "qty", t: L("นับกล่อง", "Box count", "按箱盘点"), d: L("นับว่าเหลือกี่ชิ้น ไม่ต้องสแกน — เร็ว เหมาะนับทุกวัน", "Count how many are left, no scanning — fast, good for daily checks", "清点剩余数量，无需扫描 — 快速，适合每日") },
-    { k: "sn", t: L("นับ SN", "SN count", "SN 盘点"), d: L("สแกน SN ทุกเครื่อง รู้ว่าเครื่องไหนหาย — ละเอียดที่สุด", "Scan every serial to see exactly which unit is missing — most detailed", "逐台扫描 SN，精确到每台 — 最详细") },
-    { k: "choose", t: L("ให้พนักงานเลือก", "Let staff choose", "员工选择"), d: L("พนักงานเลือกเองตอนกดเริ่ม ว่าจะนับกล่องหรือ SN", "Staff pick box or SN when they start", "员工开始时自行选择按箱或 SN") },
-  ];
-
-  const adv: string[] = [];
-  if (f.scope_type !== "full") adv.push(f.scope_type === "category" ? L("เฉพาะหมวด", "One category", "单品类") : L("เฉพาะแบรนด์", "One brand", "单品牌"));
-  if (f.mode === "freeze") adv.push(L("ล็อกสต๊อก", "Freeze", "冻结"));
-  if (!f.blind) adv.push(L("มีรายการให้ตรวจ", "Guided", "引导盘点"));
-  if (f.require_photo) adv.push(L("บังคับรูป", "Photo required", "需拍照"));
-  if ((Number(f.thr_qty) || 0) > 0 || f.thr_pct || f.thr_value) adv.push(L("เกณฑ์นับซ้ำ", "Recount rule", "复盘阈值"));
-  if (f.end_date) adv.push(L(`ถึง ${f.end_date}`, `until ${f.end_date}`, `至 ${f.end_date}`));
-  if (f.note.trim()) adv.push(L("มีหมายเหตุ", "Has note", "有备注"));
-
-  const problem = validate({ ...f, name: f.name || "xx", branch_ids: f.branch_ids.length ? f.branch_ids : ["x"] }, L);
   const chip = (on: boolean) => `h-10 px-3.5 rounded-xl border text-[13px] font-medium transition-colors ${on ? "bg-brand text-brandInk border-brand" : "border-line bg-surface hover:bg-surface2"}`;
   const pick = (on: boolean) => on ? "bg-brand text-brandInk border-brand" : "border-line hover:bg-surface2";
-  const doneQ = [true, f.branch_ids.length > 0, !(f.freq === "weekly" && !f.weekdays.length) && !(f.freq === "monthly" && !f.monthdays.length), /^\d{2}:\d{2}$/.test(f.start_time) && f.window_min >= 15, f.name.trim().length >= 2];
-  const doneN = doneQ.filter(Boolean).length;
-
   return (
-    <Drawer open onClose={onClose} width="lg" title={f.id ? L("แก้ไขตารางนับ", "Edit count schedule", "编辑盘点计划") : L("ตั้งตารางนับ", "New count schedule", "新建盘点计划")}
-      subtitle={L("ตอบ 5 ข้อด้านล่าง แล้วกดบันทึก — รอบที่ยังไม่มีคนเริ่มจะปรับตามทันที", "Answer the 5 questions below and save — unstarted rounds follow right away", "回答以下 5 题后保存 — 未开始的轮次立即更新")}
-      footer={<div className="flex items-center gap-2 w-full">
-        {err ? <p role="alert" className="text-[12px] text-danger flex items-center gap-1.5 min-w-0"><AlertTriangle size={14} className="shrink-0" /><span className="truncate">{err}</span></p> : null}
-        <span className="ml-auto" /><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button>
-        <Button variant="primary" loading={busy} onClick={onSave}>{L("บันทึก", "Save", "保存")}</Button>
-      </div>}>
-      <div className="p-5 space-y-7" data-guide="count-plan-form">
-        <div className="rounded-xl border border-line bg-surface2/50 px-3.5 py-2.5 flex items-center gap-3">
-          <span className="text-[12px] font-semibold shrink-0">{L(`ตอบแล้ว ${doneN}/5 ข้อ`, `${doneN} of 5 answered`, `已答 ${doneN}/5`)}</span>
-          <span className="flex-1 flex gap-1">{doneQ.map((d, i) => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${d ? "bg-brand" : "bg-line"}`} />)}</span>
-          {doneN === 5 ? <Check size={16} className="text-ok shrink-0" strokeWidth={3} /> : null}
-        </div>
-        {/* 1) นับอะไร */}
-        <Q n={1} done={doneQ[0]} t={L("นับอะไร", "What to count", "盘点什么")} data-guide="count-plan-kind">
-          <div className="grid sm:grid-cols-3 gap-2">
-            {KINDS.map((k) => {
-              const on = f.count_kind === k.k;
-              return (
-                <button key={k.k} type="button" aria-pressed={on} onClick={() => set({ count_kind: k.k })}
-                  className={`relative text-left rounded-2xl border p-3.5 transition-colors ${on ? "border-brand bg-brand/[0.05] ring-1 ring-brand/30" : "border-line hover:bg-surface2"}`}>
-                  <span className={`w-9 h-9 rounded-xl grid place-items-center mb-2 ${k.k === "qty" ? "bg-mint/80" : k.k === "sn" ? "bg-lavender" : "bg-peach/70"} text-ink`}><KindIcon k={k.k} size={18} /></span>
-                  {on ? <span className="absolute top-3 right-3 w-5 h-5 rounded-full grid place-items-center bg-brand text-brandInk"><Check size={12} strokeWidth={3} /></span> : null}
-                  <p className="text-[14px] font-semibold">{k.t}</p>
-                  <p className="text-[11.5px] text-muted mt-0.5 leading-snug">{k.d}</p>
-                </button>
-              );
-            })}
-          </div>
-          {f.count_kind === "qty" ? <p className="text-[11.5px] text-muted mt-2">{L("สินค้ามี SN ที่นับแบบกล่อง จะเห็นผลต่างแต่ไม่ปรับยอด — ถ้าต่าง ให้ตามด้วยนับ SN", "Serial items in a box count show variance but aren't posted — follow up with an SN count", "按箱盘点的 SN 商品只显示差异不调整 — 有差异请再做 SN 盘点")}</p> : null}
-        </Q>
-
+    <>
         {/* 2) สาขาไหน */}
-        <Q n={2} done={doneQ[1]} t={L("สาขาไหน", "Which branches", "哪些门店")} sub={L("แต่ละสาขาได้รอบนับของตัวเอง", "Each branch gets its own rounds", "每个门店独立轮次")} data-guide="count-plan-branches">
+        <Q n={2} done={d3[0]} t={L("สาขาไหน", "Which branches", "哪些门店")} sub={L("แต่ละสาขาได้รอบของตัวเอง", "Each branch gets its own rounds", "每个门店独立轮次")} data-guide="count-plan-branches">
           <div className="space-y-2.5">
             <div className="flex flex-wrap gap-2">
               <button type="button" aria-pressed={allOn} onClick={() => setBranches(allOn ? [] : active.map((b) => b.id))} className={chip(allOn)}>
@@ -264,9 +205,10 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
         </Q>
 
         {/* 3) บ่อยแค่ไหน */}
-        <Q n={3} done={doneQ[2]} t={L("บ่อยแค่ไหน", "How often", "多久一次")} data-guide="count-plan-freq">
+        <Q n={3} done={d3[1]} t={L("บ่อยแค่ไหน", "How often", "多久一次")} data-guide="count-plan-freq">
           <div className="space-y-3">
             <div className="flex flex-wrap gap-2">{PRESETS.map((p) => <button key={p.k} type="button" aria-pressed={f.preset === p.k} onClick={() => pickPreset(p.k)} className={chip(f.preset === p.k)}>{p.t}</button>)}</div>
+            {f.preset === "once" ? <label className="inline-flex items-center gap-2 text-[13px]">{L("ทำวันที่", "On", "日期")}<Input type="date" value={f.start_date} onChange={(e) => set({ start_date: e.target.value, end_date: e.target.value })} className="h-10 w-[170px]" /></label> : null}
             {f.preset === "custom" ? (
               <div className="flex flex-wrap items-center gap-2">
                 <Segmented size="sm" value={f.freq} onChange={(v) => set({ freq: v })}
@@ -302,7 +244,7 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
         </Q>
 
         {/* 4) เวลาไหน */}
-        <Q n={4} done={doneQ[3]} t={L("เวลาไหน", "What time", "什么时间")} sub={L("พนักงานเริ่มได้ก่อนเวลาสูงสุด 12 ชม. เริ่มช้าได้แต่ระบบบันทึกว่าช้า", "Staff can start up to 12 h early; starting late is flagged", "员工最多可提前 12 小时开始，迟开始会被标记")} data-guide="count-plan-time">
+        <Q n={4} done={d3[2]} t={L("เวลาไหน", "What time", "什么时间")} sub={L("พนักงานเริ่มได้ก่อนเวลาสูงสุด 12 ชม. เริ่มช้าได้แต่ระบบบันทึกว่าช้า", "Staff can start up to 12 h early; starting late is flagged", "员工最多可提前 12 小时开始，迟开始会被标记")} data-guide="count-plan-time">
           <div className="space-y-3">
             <div className="flex flex-wrap items-end gap-3">
               <label className="block"><span className="block text-[12px] text-muted mb-1">{L("เริ่ม", "Starts", "开始")}</span>
@@ -310,16 +252,105 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
               <div className="flex flex-wrap gap-1.5 pb-0.5">{TIMES.map((t) => <button key={t} type="button" onClick={() => set({ start_time: t })} className={`transition-colors h-9 px-2.5 rounded-lg border text-[12px] tnum ${pick(f.start_time === t)}`}>{t}</button>)}</div>
             </div>
             <div>
-              <p className="text-[12px] text-muted mb-1">{L("ให้เวลานับนานเท่าไร", "How long to finish", "多长时间内完成")}</p>
+              <p className="text-[12px] text-muted mb-1">{L("ให้เวลาทำนานเท่าไร", "How long to finish", "多长时间内完成")}</p>
               <div className="flex flex-wrap gap-1.5">
                 {DUR.map(([m, t], i) => <button key={i} type="button" onClick={() => set({ window_min: m })} className={`transition-colors h-9 px-3 rounded-lg border text-[12.5px] ${pick(f.window_min === m)}`}>{t}</button>)}
               </div>
               <p className="text-[12.5px] mt-2"><Clock size={13} className="inline -mt-0.5 mr-1 text-muted" />{L("ต้องเสร็จภายใน", "Due by", "截止")} <b className="tnum">{end.clock}{end.days ? ` (+${end.days} ${L("วัน", "d", "天")})` : ""}</b> <span className="text-muted">· {durationText(f.window_min || 0, L)}</span></p>
             </div>
-            <label className="inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">{L("เริ่มใช้ตั้งแต่", "Starting from", "开始日期")}</span>
-              <Input type="date" value={f.start_date} onChange={(e) => set({ start_date: e.target.value })} className="h-9 w-[160px]" /></label>
+            {f.preset !== "once" ? <label className="inline-flex items-center gap-2 text-[12.5px]"><span className="text-muted">{L("เริ่มใช้ตั้งแต่", "Starting from", "开始日期")}</span>
+              <Input type="date" value={f.start_date} onChange={(e) => set({ start_date: e.target.value })} className="h-9 w-[160px]" /></label> : null}
           </div>
         </Q>
+    </>
+  );
+}
+export function RoundPreview({ preview }: { preview: { date: string; starts_at: string; due_at: string }[] }) {
+  const { L } = useI18n();
+  return (
+    <>
+          <p className="text-[11px] text-muted mt-2">{L("6 รอบถัดไป", "Next 6 rounds", "接下来 6 轮")}</p>
+          {preview.length ? <ul className="mt-1 flex flex-wrap gap-1.5">
+            {preview.map((o) => { const past = Date.parse(o.due_at) < Date.now(); return (
+              <li key={`${o.date}|${o.starts_at}|${o.due_at}`} className={`h-8 px-2.5 rounded-lg border text-[12px] tnum inline-flex items-center gap-1.5 ${past ? "text-muted line-through border-line" : "bg-surface border-line"}`}>
+                {!past ? <span className="w-1.5 h-1.5 rounded-full bg-brand" /> : null}
+                {L(WD_TH[new Date(dayNum(o.date) * 86400_000).getUTCDay()], WD_EN[new Date(dayNum(o.date) * 86400_000).getUTCDay()], WD_ZH[new Date(dayNum(o.date) * 86400_000).getUTCDay()])} {o.date.slice(8, 10)}/{o.date.slice(5, 7)} · {hm(o.starts_at)}–{bdate(o.due_at) !== o.date ? `${bdate(o.due_at).slice(8, 10)}/${bdate(o.due_at).slice(5, 7)} ` : ""}{hm(o.due_at)}
+              </li>
+            ); })}
+          </ul> : <p className="text-[12px] text-muted mt-1">{L("ไม่มีรอบในช่วงที่ตั้ง", "No rounds in this range", "该范围内无轮次")}</p>}
+          {preview.some((o) => Date.parse(o.due_at) < Date.now()) ? <p className="text-[11px] text-muted mt-1.5">{L("รอบที่ขีดฆ่าเลยเวลาไปแล้ว ระบบข้ามให้", "Struck-out rounds are already past and will be skipped", "已过时的轮次将被跳过")}</p> : null}
+    </>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════
+export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, onSave }: {
+  form: Form; setForm: (f: Form | null) => void; meta: Meta; today: string; err: string | null; busy: boolean; onClose: () => void; onSave: () => void;
+}) {
+  const { L } = useI18n();
+  const [more, setMore] = useState(false);
+  const set = (p: Partial<Form>) => {
+    const n = { ...f, ...p };
+    if (!n.nameTouched) n.name = suggestName(n, meta, L);
+    setForm(n);
+  };
+  const sched = formSchedule(f);
+  const preview = useMemo(() => (!f.start_date || (f.freq === "weekly" && !f.weekdays.length) || (f.freq === "monthly" && !f.monthdays.length) || !f.window_min) ? [] : nextOccurrences(sched, today > f.start_date ? today : f.start_date, 6),
+    [f.freq, f.every, f.weekdays.join(), f.monthdays.join(), f.start_date, f.end_date, f.start_time, f.window_min, today]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const KINDS: { k: Kind; t: string; d: string }[] = [
+    { k: "qty", t: L("นับกล่อง", "Box count", "按箱盘点"), d: L("นับว่าเหลือกี่ชิ้น ไม่ต้องสแกน — เร็ว เหมาะนับทุกวัน", "Count how many are left, no scanning — fast, good for daily checks", "清点剩余数量，无需扫描 — 快速，适合每日") },
+    { k: "sn", t: L("นับ SN", "SN count", "SN 盘点"), d: L("สแกน SN ทุกเครื่อง รู้ว่าเครื่องไหนหาย — ละเอียดที่สุด", "Scan every serial to see exactly which unit is missing — most detailed", "逐台扫描 SN，精确到每台 — 最详细") },
+    { k: "choose", t: L("ให้พนักงานเลือก", "Let staff choose", "员工选择"), d: L("พนักงานเลือกเองตอนกดเริ่ม ว่าจะนับกล่องหรือ SN", "Staff pick box or SN when they start", "员工开始时自行选择按箱或 SN") },
+  ];
+
+  const adv: string[] = [];
+  if (f.scope_type !== "full") adv.push(f.scope_type === "category" ? L("เฉพาะหมวด", "One category", "单品类") : L("เฉพาะแบรนด์", "One brand", "单品牌"));
+  if (f.mode === "freeze") adv.push(L("ล็อกสต๊อก", "Freeze", "冻结"));
+  if (!f.blind) adv.push(L("มีรายการให้ตรวจ", "Guided", "引导盘点"));
+  if (f.require_photo) adv.push(L("บังคับรูป", "Photo required", "需拍照"));
+  if ((Number(f.thr_qty) || 0) > 0 || f.thr_pct || f.thr_value) adv.push(L("เกณฑ์นับซ้ำ", "Recount rule", "复盘阈值"));
+  if (f.end_date) adv.push(L(`ถึง ${f.end_date}`, `until ${f.end_date}`, `至 ${f.end_date}`));
+  if (f.note.trim()) adv.push(L("มีหมายเหตุ", "Has note", "有备注"));
+
+  const problem = validate({ ...f, name: f.name || "xx", branch_ids: f.branch_ids.length ? f.branch_ids : ["x"] }, L);
+  const doneQ = [true, f.branch_ids.length > 0, !(f.freq === "weekly" && !f.weekdays.length) && !(f.freq === "monthly" && !f.monthdays.length), /^\d{2}:\d{2}$/.test(f.start_time) && f.window_min >= 15, f.name.trim().length >= 2];
+  const doneN = doneQ.filter(Boolean).length;
+
+  return (
+    <Drawer open onClose={onClose} width="lg" title={f.id ? L("แก้ไขตารางนับ", "Edit count schedule", "编辑盘点计划") : L("ตั้งตารางนับ", "New count schedule", "新建盘点计划")}
+      subtitle={L("ตอบ 5 ข้อด้านล่าง แล้วกดบันทึก — รอบที่ยังไม่มีคนเริ่มจะปรับตามทันที", "Answer the 5 questions below and save — unstarted rounds follow right away", "回答以下 5 题后保存 — 未开始的轮次立即更新")}
+      footer={<div className="flex items-center gap-2 w-full">
+        {err ? <p role="alert" className="text-[12px] text-danger flex items-center gap-1.5 min-w-0"><AlertTriangle size={14} className="shrink-0" /><span className="truncate">{err}</span></p> : null}
+        <span className="ml-auto" /><Button variant="ghost" onClick={onClose}>{L("ยกเลิก", "Cancel", "取消")}</Button>
+        <Button variant="primary" loading={busy} onClick={onSave}>{L("บันทึก", "Save", "保存")}</Button>
+      </div>}>
+      <div className="p-5 space-y-7" data-guide="count-plan-form">
+        <div className="rounded-xl border border-line bg-surface2/50 px-3.5 py-2.5 flex items-center gap-3">
+          <span className="text-[12px] font-semibold shrink-0">{L(`ตอบแล้ว ${doneN}/5 ข้อ`, `${doneN} of 5 answered`, `已答 ${doneN}/5`)}</span>
+          <span className="flex-1 flex gap-1">{doneQ.map((d, i) => <span key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${d ? "bg-brand" : "bg-line"}`} />)}</span>
+          {doneN === 5 ? <Check size={16} className="text-ok shrink-0" strokeWidth={3} /> : null}
+        </div>
+        {/* 1) นับอะไร */}
+        <Q n={1} done={doneQ[0]} t={L("นับอะไร", "What to count", "盘点什么")} data-guide="count-plan-kind">
+          <div className="grid sm:grid-cols-3 gap-2">
+            {KINDS.map((k) => {
+              const on = f.count_kind === k.k;
+              return (
+                <button key={k.k} type="button" aria-pressed={on} onClick={() => set({ count_kind: k.k })}
+                  className={`relative text-left rounded-2xl border p-3.5 transition-colors ${on ? "border-brand bg-brand/[0.05] ring-1 ring-brand/30" : "border-line hover:bg-surface2"}`}>
+                  <span className={`w-9 h-9 rounded-xl grid place-items-center mb-2 ${k.k === "qty" ? "bg-mint/80" : k.k === "sn" ? "bg-lavender" : "bg-peach/70"} text-ink`}><KindIcon k={k.k} size={18} /></span>
+                  {on ? <span className="absolute top-3 right-3 w-5 h-5 rounded-full grid place-items-center bg-brand text-brandInk"><Check size={12} strokeWidth={3} /></span> : null}
+                  <p className="text-[14px] font-semibold">{k.t}</p>
+                  <p className="text-[11.5px] text-muted mt-0.5 leading-snug">{k.d}</p>
+                </button>
+              );
+            })}
+          </div>
+          {f.count_kind === "qty" ? <p className="text-[11.5px] text-muted mt-2">{L("สินค้ามี SN ที่นับแบบกล่อง จะเห็นผลต่างแต่ไม่ปรับยอด — ถ้าต่าง ให้ตามด้วยนับ SN", "Serial items in a box count show variance but aren't posted — follow up with an SN count", "按箱盘点的 SN 商品只显示差异不调整 — 有差异请再做 SN 盘点")}</p> : null}
+        </Q>
+
+        <ScheduleSteps f={f} set={set} meta={meta} done={doneQ.slice(1, 4)} />
 
         {/* 5) ตั้งชื่อ */}
         <Q n={5} last done={doneQ[4]} t={L("ตั้งชื่อ", "Name it", "命名")} sub={L("ระบบตั้งให้จากคำตอบด้านบน แก้ได้ — ชื่อนี้ขึ้นบนการ์ดรอบนับที่หน้าร้าน", "Suggested from your answers, editable — shown on the store's round card", "根据上方答案自动生成，可修改 — 显示在门店轮次卡片上")} data-guide="count-plan-name">
@@ -397,16 +428,7 @@ export function PlanDrawer({ form: f, setForm, meta, today, err, busy, onClose, 
         <div data-guide="count-plan-preview" className="rounded-2xl bg-surface2/60 border border-line px-4 py-3">
           <p className="text-[11px] font-medium text-brand flex items-center gap-1.5"><CalendarClock size={13} />{L("สรุป", "Summary", "摘要")}</p>
           <p className="text-[14px] font-semibold mt-0.5">{problem && !f.branch_ids.length ? `${kindLabel(f.count_kind, L)} · ${describeSchedule(sched, L)} · ${L("ยังไม่เลือกสาขา", "no branches yet", "未选门店")}` : problem ?? planSentence({ ...sched, count_kind: f.count_kind, branch_ids: f.branch_ids }, meta, L)}</p>
-          <p className="text-[11px] text-muted mt-2">{L("6 รอบถัดไป", "Next 6 rounds", "接下来 6 轮")}</p>
-          {preview.length ? <ul className="mt-1 flex flex-wrap gap-1.5">
-            {preview.map((o) => { const past = Date.parse(o.due_at) < Date.now(); return (
-              <li key={`${o.date}|${o.starts_at}|${o.due_at}`} className={`h-8 px-2.5 rounded-lg border text-[12px] tnum inline-flex items-center gap-1.5 ${past ? "text-muted line-through border-line" : "bg-surface border-line"}`}>
-                {!past ? <span className="w-1.5 h-1.5 rounded-full bg-brand" /> : null}
-                {L(WD_TH[new Date(dayNum(o.date) * 86400_000).getUTCDay()], WD_EN[new Date(dayNum(o.date) * 86400_000).getUTCDay()], WD_ZH[new Date(dayNum(o.date) * 86400_000).getUTCDay()])} {o.date.slice(8, 10)}/{o.date.slice(5, 7)} · {hm(o.starts_at)}–{bdate(o.due_at) !== o.date ? `${bdate(o.due_at).slice(8, 10)}/${bdate(o.due_at).slice(5, 7)} ` : ""}{hm(o.due_at)}
-              </li>
-            ); })}
-          </ul> : <p className="text-[12px] text-muted mt-1">{L("ไม่มีรอบในช่วงที่ตั้ง", "No rounds in this range", "该范围内无轮次")}</p>}
-          {preview.some((o) => Date.parse(o.due_at) < Date.now()) ? <p className="text-[11px] text-muted mt-1.5">{L("รอบที่ขีดฆ่าเลยเวลาไปแล้ว ระบบข้ามให้", "Struck-out rounds are already past and will be skipped", "已过时的轮次将被跳过")}</p> : null}
+          <RoundPreview preview={preview} />
         </div>
         {err ? <p role="alert" className="text-[12.5px] text-danger flex items-center gap-1.5"><XIcon size={14} />{err}</p> : null}
       </div>
