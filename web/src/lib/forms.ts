@@ -2,8 +2,22 @@ import { COUNT_SLOTS, SLOTS, type Slot } from "./daily-report";
 import type { FormAccess } from "./form-access";
 import type { JobPerson } from "./jobs";
 // แบบฟอร์มประเมินสาขา (0181) — ชนิดคำถาม · ตรวจแม่แบบ · ตรวจคำตอบ · คิดคะแนน  ใช้ร่วมหน้าเว็บและเซิร์ฟเวอร์ (คะแนนจริงคิดที่เซิร์ฟเวอร์)
-export const FIELD_TYPES = ["section", "check", "score", "choice", "number", "text", "list", "photo", "auto"] as const;
+export const FIELD_TYPES = ["section", "note", "image", "check", "score", "choice", "multi", "number", "text", "list", "date", "time", "person", "photo", "auto"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
+/** บล็อกเนื้อหา ไม่ใช่คำถาม */
+export const CONTENT: readonly FieldType[] = ["section", "note", "image"];
+/** ข้อที่คนตอบเอง */
+export const asks = (f: { type: FieldType }) => !CONTENT.includes(f.type) && f.type !== "auto";
+/** รูปแบบคำตอบของข้อความ (ไม่ระบุ = ยาวได้) */
+export const TEXT_FORMATS = ["short", "phone", "email", "link"] as const;
+export type TextFormat = (typeof TEXT_FORMATS)[number];
+/** ใครใช้ฟอร์มได้ (0185): เฉพาะคนสร้าง · ทีมตามสิทธิ์ · ใครมีลิงก์ก็ได้ */
+export const VISIBILITY = ["me", "team", "public"] as const;
+export type Visibility = (typeof VISIBILITY)[number];
+export type PublicOpts = { /** ปิดรับหลังวันนี้ */ until?: string; /** รับไม่เกินกี่คำตอบ */ limit?: number; thanks?: string };
+/** ชนิดที่ใช้ในลิงก์สาธารณะไม่ได้: เปิดเผยยอดขาย/รายชื่อพนักงาน หรือให้คนนอกอัปโหลดไฟล์ */
+export const NOT_PUBLIC: readonly FieldType[] = ["auto", "person", "photo"];
+export const ASSET = /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
 /** ตัวเลขที่ระบบเติมให้เอง ณ ตอนส่ง */
 export const METRICS = ["sales", "bills", "visits", "rate", "target", "mtd", "mtd_ach", "mtd_gap", "avg", "forecast", "forecast_ach", "today_target", "today_ach", "today_gap", "walkin_sales", "col_sales"] as const;
 /** ตัวเลขชุดเป้า/สะสม (0183) — คิดที่ lib/daily-report.ts */
@@ -13,7 +27,7 @@ export const PCT_METRICS: readonly string[] = ["rate", "mtd_ach", "forecast_ach"
 export const LAYOUTS = ["standard", "daily_sales"] as const;
 export type FormLayout = (typeof LAYOUTS)[number];
 /** ตั้งต้นคำตอบจากที่พนักงานแตะบันทึกลูกค้าไว้ (แก้ได้) */
-export const PREFILLS = ["visits", "looking", "lost"] as const;
+export const PREFILLS = ["visits", "looking", "lost", "today", "me"] as const;
 export type Prefill = (typeof PREFILLS)[number];
 export type Metric = (typeof METRICS)[number];
 export type FormField = {
@@ -24,9 +38,13 @@ export type FormField = {
   /** ไม่ผ่าน → ต้องแนบรูป */ photo_on_fail?: boolean;
   options?: string[]; unit?: string; metric?: Metric;
   /** แสดงเฉพาะเมื่อข้อก่อนหน้า (check) ไม่ผ่าน */ show_if_fail?: string;
+  /** แสดงเฉพาะเมื่อข้อก่อนหน้าตอบค่านี้ (0185) */ show_if?: { id: string; v: string };
+  /** รูปประกอบ (ชื่อไฟล์ใน /api/forms/asset) */ image?: string;
+  /** ตัวเลือก: แสดงเป็นรายการเลื่อนลง / พิมพ์คำตอบอื่นได้ */ dropdown?: boolean; other?: boolean;
+  format?: TextFormat;
   /** ช่องในใบรายงานขายประจำวันที่ข้อนี้ไปแสดง */ slot?: Slot; prefill?: Prefill;
 };
-export type Answer = { v?: string | number | null; note?: string; files?: string[] };
+export type Answer = { v?: string | number | null; note?: string; files?: string[]; /** ชื่อที่แสดง (คำตอบชนิดพนักงาน) */ t?: string };
 export type Answers = Record<string, Answer>;
 export type FormScore = { score: number; max: number; pct: number | null; passed: boolean | null; fails: number; failed: string[]; critical: string[] };
 export type RunPhase = "upcoming" | "open" | "overdue" | "returned" | "submitted" | "reviewed" | "cancelled";
@@ -35,7 +53,7 @@ export const SCORED: FieldType[] = ["check", "score"];
 const str = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
 /** ตรวจแม่แบบ → คืนคำถามที่สะอาดแล้ว หรือโยนข้อความผิดพลาด */
-export function cleanFields(raw: unknown, layout: FormLayout = "standard"): FormField[] {
+export function cleanFields(raw: unknown, layout: FormLayout = "standard", visibility: Visibility = "team"): FormField[] {
   if (!Array.isArray(raw) || !raw.length) throw new Error("เพิ่มคำถามอย่างน้อย 1 ข้อ");
   if (raw.length > 100) throw new Error("แบบฟอร์มมีได้ไม่เกิน 100 ข้อ");
   const out: FormField[] = [], seen = new Set<string>();
@@ -43,42 +61,51 @@ export function cleanFields(raw: unknown, layout: FormLayout = "standard"): Form
     const f = (x ?? {}) as Record<string, unknown>, n = i + 1, id = str(f.id, 40), type = f.type as FieldType, label = str(f.label, 200);
     if (!/^[a-z0-9_-]{1,40}$/i.test(id) || seen.has(id)) throw new Error(`ข้อ ${n}: รหัสคำถามซ้ำหรือไม่ถูกต้อง`);
     if (!FIELD_TYPES.includes(type)) throw new Error(`ข้อ ${n}: ชนิดคำถามไม่ถูกต้อง`);
-    if (!label) throw new Error(`ข้อ ${n}: ยังไม่ได้ใส่คำถาม`);
-    const o: FormField = { id, type, label }, help = str(f.help, 300);
+    const o: FormField = { id, type, label }, help = str(f.help, type === "note" ? 2000 : 300), image = str(f.image, 60);
     if (help) o.help = help;
-    if (type !== "section" && type !== "auto" && f.required !== false) o.required = true;
+    if (image) { if (!ASSET.test(image)) throw new Error(`ข้อ ${n}: รูปประกอบไม่ถูกต้อง อัปโหลดใหม่อีกครั้ง`); o.image = image; }
+    if (type === "image" ? !image : type === "note" ? !label && !help : !label) throw new Error(type === "image" ? `ข้อ ${n}: ยังไม่ได้เลือกรูป` : type === "note" ? `ข้อ ${n}: ยังไม่ได้ใส่ข้อความ` : `ข้อ ${n}: ยังไม่ได้ใส่คำถาม`);
+    if (visibility === "public" && (NOT_PUBLIC.includes(type) || (type === "check" && f.photo_on_fail))) throw new Error(`ข้อ ${n} “${label}”: ฟอร์มสาธารณะใช้ข้อชนิดรูปถ่าย พนักงาน หรือระบบเติมให้ไม่ได้ เปลี่ยนชนิดข้อหรือเลือก “ทีม”`);
+    if (asks({ type })) o.required = f.required !== false; // เก็บ false ไว้ด้วย: ฟอร์มถูกตรวจสองรอบ (หน้าเว็บ+เซิร์ฟเวอร์) ถ้าหายไปจะกลายเป็นบังคับตอบ
     if (SCORED.includes(type)) { const w = Number(f.weight ?? 1); if (!Number.isInteger(w) || w < 0 || w > 100) throw new Error(`ข้อ ${n}: น้ำหนักต้องเป็น 0–100`); o.weight = w; }
     if (type === "check") { if (f.critical) o.critical = true; if (f.photo_on_fail) o.photo_on_fail = true; }
     if (type === "score") { const m = Number(f.max ?? 5); if (!Number.isInteger(m) || m < 2 || m > 10) throw new Error(`ข้อ ${n}: คะแนนเต็มต้องเป็น 2–10`); o.max = m; }
-    if (type === "choice") {
+    if (type === "choice" || type === "multi") {
       const opts = Array.isArray(f.options) ? [...new Set(f.options.map((s) => str(s, 80)).filter(Boolean))] : [];
-      if (opts.length < 2 || opts.length > 20) throw new Error(`ข้อ ${n}: ใส่ตัวเลือก 2–20 ตัวเลือก`);
-      o.options = opts;
+      if (opts.length < (type === "multi" ? 1 : 2) || opts.length > 50) throw new Error(`ข้อ ${n}: ใส่ตัวเลือก 2–50 ตัวเลือก`);
+      o.options = opts; if (f.other) o.other = true; if (type === "choice" && f.dropdown) o.dropdown = true;
     }
     if (type === "number") { const u = str(f.unit, 20); if (u) o.unit = u; }
+    if (type === "text" && TEXT_FORMATS.includes(f.format as TextFormat)) o.format = f.format as TextFormat;
     if (type === "auto") { if (!METRICS.includes(f.metric as Metric)) throw new Error(`ข้อ ${n}: เลือกตัวเลขที่ให้ระบบเติม`); o.metric = f.metric as Metric; }
-    if (type !== "section" && type !== "auto" && type !== "photo" && f.slot && layout === "daily_sales") {
+    if (["number", "text", "list", "choice"].includes(type) && f.slot && layout === "daily_sales") {
       const slot = f.slot as Slot; if (!SLOTS.includes(slot)) throw new Error(`ข้อ ${n}: ช่องในใบรายงานไม่ถูกต้อง`);
       if (out.some((p) => p.slot === slot)) throw new Error(`ข้อ ${n}: มีข้ออื่นใช้ช่องนี้ในใบรายงานแล้ว`);
       if (COUNT_SLOTS.includes(slot) && type !== "number") throw new Error(`ข้อ ${n}: ช่องนี้ในใบรายงานต้องเป็นตัวเลข`);
       o.slot = slot;
     }
-    if (PREFILLS.includes(f.prefill as Prefill) && (type === "number" ? f.prefill !== "lost" : type === "list" && f.prefill === "lost")) o.prefill = f.prefill as Prefill;
+    const pre = f.prefill as Prefill; if (type === "number" ? pre === "visits" || pre === "looking" : type === "list" ? pre === "lost" : type === "date" ? pre === "today" : type === "person" && pre === "me") o.prefill = pre;
     const dep = str(f.show_if_fail, 40);
     if (dep) { if (!out.some((p) => p.id === dep && p.type === "check")) throw new Error(`ข้อ ${n}: เงื่อนไขต้องอ้างถึงข้อ “ผ่าน/ไม่ผ่าน” ที่อยู่ก่อนหน้า`); o.show_if_fail = dep; }
+    const w = f.show_if as { id?: unknown; v?: unknown } | undefined;
+    if (w && !dep) {
+      const p = out.find((x) => x.id === w.id), v = str(w.v, 80), can = p?.type === "check" ? ["pass", "fail", "na"] : p?.type === "choice" || p?.type === "multi" ? p.options ?? [] : [];
+      if (!p || !can.includes(v)) throw new Error(`ข้อ ${n}: เงื่อนไขการแสดงไม่ตรงกับคำตอบของข้อก่อนหน้า เลือกใหม่`);
+      o.show_if = { id: p.id, v };
+    }
     seen.add(id); out.push(o);
   }
   if (layout === "daily_sales" && !out.some((f) => f.slot === "walkins")) throw new Error("ใบรายงานขายประจำวันต้องมีข้อ “ลูกค้าเข้าร้าน”");
-  if (out.every((f) => f.type === "section")) throw new Error("เพิ่มคำถามอย่างน้อย 1 ข้อ");
+  if (out.every((f) => CONTENT.includes(f.type))) throw new Error("เพิ่มคำถามอย่างน้อย 1 ข้อ");
   return out;
 }
 
-export const visible = (f: FormField, a: Answers) => !f.show_if_fail || a[f.show_if_fail]?.v === "fail";
+export const visible = (f: FormField, a: Answers) => (f.show_if_fail ? a[f.show_if_fail]?.v === "fail" : !f.show_if || String(a[f.show_if.id]?.v ?? "").split("\n").includes(f.show_if.v));
 const empty = (v: unknown) => v === undefined || v === null || v === "";
 
 /** ข้อนี้ยังขาดอะไร (null = ครบ) — ข้อความเป็นรหัส หน้าเว็บแปลเอง */
 export function missing(f: FormField, a: Answers): "answer" | "photo" | null {
-  if (f.type === "section" || f.type === "auto" || !visible(f, a)) return null;
+  if (!asks(f) || !visible(f, a)) return null;
   const x = a[f.id] ?? {};
   if (f.type === "photo") return f.required && !x.files?.length ? "photo" : null;
   if (f.required && empty(x.v)) return "answer";
@@ -86,18 +113,26 @@ export function missing(f: FormField, a: Answers): "answer" | "photo" | null {
   return null;
 }
 
+/** ข้อความไม่ตรงรูปแบบที่ข้อกำหนด */
+export const badFormat = (k: TextFormat, s: string) => (k === "phone" ? !/^\+?[\d\s()-]{6,20}$/.test(s) : k === "email" ? !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) : k === "link" ? !/^https?:\/\/\S+\.\S+/i.test(s) : false);
+
 /** ตัดคำตอบให้เหลือเฉพาะข้อที่มีจริงและค่าที่ถูกต้อง (ใช้ที่เซิร์ฟเวอร์ก่อนบันทึก) */
 export function cleanAnswers(fields: FormField[], raw: unknown): Answers {
   const src = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, Answer>, out: Answers = {};
   for (const [i, f] of fields.entries()) {
-    if (f.type === "section" || f.type === "auto" || !visible(f, out)) continue;
+    if (!asks(f) || !visible(f, out)) continue;
     const x = src[f.id]; if (!x || typeof x !== "object") continue;
     const bad = () => new Error(`ข้อ ${i + 1} “${f.label}” คำตอบไม่ถูกต้อง`), a: Answer = {};
     if (!empty(x.v) && f.type !== "photo") {
       if (f.type === "check") { if (!["pass", "fail", "na"].includes(String(x.v))) throw bad(); a.v = String(x.v); }
       else if (f.type === "score") { const n = Number(x.v); if (!Number.isInteger(n) || n < 1 || n > (f.max ?? 5)) throw bad(); a.v = n; }
       else if (f.type === "number") { const n = Number(x.v); if (!Number.isFinite(n) || Math.abs(n) > 1e12 || (f.slot && COUNT_SLOTS.includes(f.slot) && (!Number.isInteger(n) || n < 0))) throw bad(); a.v = n; }
-      else if (f.type === "choice") { if (!f.options?.includes(String(x.v))) throw bad(); a.v = String(x.v); }
+      else if (f.type === "choice") { const s = str(x.v, 200); if (!f.options?.includes(s) && !(f.other && s)) throw bad(); a.v = s; }
+      else if (f.type === "multi") { const l = [...new Set(String(x.v).split("\n").map((s) => s.trim().slice(0, 200)).filter(Boolean))], extra = l.filter((s) => !f.options?.includes(s)); if (extra.length > (f.other ? 1 : 0)) throw bad(); if (l.length) a.v = l.join("\n"); }
+      else if (f.type === "date") { const s = String(x.v); if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) !== s) throw bad(); a.v = s; }
+      else if (f.type === "time") { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.v))) throw bad(); a.v = String(x.v); }
+      else if (f.type === "person") { if (!/^[0-9a-f-]{36}$/i.test(String(x.v))) throw bad(); a.v = String(x.v); }
+      else if (f.type === "text" && f.format) { const s = str(x.v, 300); if (s && badFormat(f.format, s)) throw bad(); if (s) a.v = s; }
       else if (f.type === "list") { const s = String(x.v).split("\n").map((l) => l.trim().slice(0, 300)).filter(Boolean).slice(0, 20).join("\n"); if (s) a.v = s; }
       else { const s = str(x.v, 2000); if (s) a.v = s; }
     }
@@ -131,7 +166,9 @@ export function runPhase(r: { starts_at: string; due_at: string; cancelled_at?: 
 }
 export const NOW_PHASES: RunPhase[] = ["open", "overdue", "returned"];
 
-export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number; layout: FormLayout; access: FormAccess };
+export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number; layout: FormLayout; access: FormAccess; visibility: Visibility; cover: string | null; public_opts: PublicOpts; /** มีให้เฉพาะคนที่แก้ฟอร์มนี้ได้ */ public_token: string | null; owner: string | null; mine: boolean; responses: number };
+/** คำตอบหนึ่งชุดในหน้าสรุป */
+export type FormResponse = { id: string; source: "branch" | "public" | "self"; run_id: string | null; at: string; by: string | null; branch: string | null; pct: number | null; passed: boolean | null; answers: Answers };
 export type FormPlan = { id: string; form_id: string; form_name: string; name: string; branch_ids: string[]; freq: "daily" | "weekly" | "monthly"; every: number; weekdays: number[]; monthdays: number[]; start_date: string; end_date: string | null; start_time: string; window_min: number; note: string | null; active: boolean; version: number; editable: boolean };
 export type FormRun = {
   id: string; plan_id: string | null; plan_name: string | null; note: string | null; form_id: string; form_name: string; brand_id: string | null; questions: number; layout: FormLayout; /** ผู้เปิดดูกรอกได้ / ดูผลได้ (ตามที่ตั้งไว้ในแบบฟอร์ม) */ mine: { fill: boolean; view: boolean }; branch_id: string; branch_name: string; run_date: string; starts_at: string; due_at: string;
@@ -141,5 +178,13 @@ export type FormFile = { id: string; field_id: string; url: string | null; name:
 export type FormRunDetail = {
   run: FormRun; form: { version: number; pass_pct: number; description: string }; fields: FormField[]; answers: Answers; files: FormFile[]; auto: Record<string, number | null>; prefill: Record<string, string | number>;
   submission: { id: string; status: string; score: number; max: number; pct: number | null; passed: boolean | null; failed: string[]; filled_by_id: string; reviewed_by: string | null; reviewed_at: string | null; review_note: string | null } | null;
-  can: { fill: boolean; review: boolean; plan: boolean };
+  can: { fill: boolean; review: boolean; plan: boolean }; cover?: string | null; /** ตัวเลือกของข้อชนิดพนักงาน */ people?: { id: string; name: string }[];
 };
+
+export function cleanPublicOpts(v: unknown): PublicOpts {
+  const o = (v ?? {}) as Record<string, unknown>, out: PublicOpts = {}, n = Number(o.limit), thanks = str(o.thanks, 300);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(o.until ?? ""))) out.until = String(o.until);
+  if (Number.isInteger(n) && n > 0) out.limit = Math.min(n, 20_000);
+  if (thanks) out.thanks = thanks;
+  return out;
+}

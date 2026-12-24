@@ -8,24 +8,13 @@ import { useL } from "@/lib/i18n/provider";
 import { useSession } from "@/lib/store/session";
 import { uuidv4 } from "@/lib/uuid";
 import { workWrite } from "@/lib/work";
-import { missing, visible, type Answer, type Answers, type FormFile, type FormRunDetail } from "@/lib/forms";
+import { asks, missing, visible, type Answer, type Answers, type FormFile, type FormRunDetail } from "@/lib/forms";
 import { FormBody } from "./form-body";
 import { DailySheetCard } from "./daily-sheet-view";
 import type { DailyReport } from "@/lib/daily-report";
-import { PHASE_TONE, NotReady, ShareButtons, api, dayText, errText, phaseText, runLink, slotText } from "./form-text";
+import { PHASE_TONE, NotReady, ShareButtons, api, assetUrl, dayText, errText, phaseText, runLink, shrink, slotText } from "./form-text";
 
 type Detail = FormRunDetail & { ready: boolean };
-/** ย่อรูปจากกล้องก่อนส่ง (เน็ตหน้าร้านช้า) — ย่อไม่ได้ก็ส่งไฟล์เดิม */
-async function shrink(f: File): Promise<File> {
-  if (f.size < 1_200_000 || !/jpe?g|png|webp/i.test(f.type)) return f;
-  try {
-    const b = await createImageBitmap(f, { imageOrientation: "from-image" }), k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement("canvas");
-    c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height); b.close();
-    const out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
-    return out && out.size < f.size ? new File([out], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
-  } catch { return f; }
-}
-
 export function FormRunView({ id, onChanged, sticky = true }: { id: string; onChanged?: () => void; sticky?: boolean }) {
   const L = useL(), toast = useToast(), me = useSession((s) => s.employee?.id ?? "-"), KEY = `shd:form:${me}:${id}`;
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [ans, setAns] = useState<Answers>({}), [files, setFiles] = useState<FormFile[]>([]);
@@ -39,7 +28,7 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
       setFiles(j.files);
       if (j.submission) { try { localStorage.removeItem(KEY); } catch { /* ไม่มีที่เก็บ */ } setAns(j.answers); if (j.run.layout === "daily_sales") api<{ reports: DailyReport[] }>(`/api/forms/report?run=${id}`).then((x) => setSheet(x.reports?.[0] ?? null)).catch(() => setSheet(null)); return; }
       setSheet(null);
-      let a = j.answers; const pre = Object.entries(j.prefill ?? {}); if (pre.length) { a = { ...Object.fromEntries(pre.map(([k, v]) => [k, { v }])), ...a }; setFilled(true); }
+      let a = j.answers; const pre = Object.entries(j.prefill ?? {}); if (pre.length) { a = { ...Object.fromEntries(pre.map(([k, v]) => [k, { v }])), ...a }; setFilled(j.fields.some((f) => ["visits", "looking", "lost"].includes(f.prefill ?? "") && j.prefill?.[f.id] !== undefined)); }
       try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as { a: Answers; cid: string } | null; if (x?.a) { a = x.a; setFilled(false); cid.current = x.cid; setSaved(true); } } catch { /* ร่างเสีย เริ่มใหม่ */ }
       if (!keep) setAns(a);
     } catch (e) { setErr(errText(e)); }
@@ -62,7 +51,7 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
   if (err && !d) return <div role="alert" className="rounded-2xl border border-danger/30 bg-danger/5 p-4 text-[13.5px]"><p>{err}</p><Button size="sm" className="mt-3" onClick={() => void load()}>{L("ลองใหม่", "Try again", "重试")}</Button></div>;
   if (!d) return <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>;
   if (!d.ready) return <NotReady />;
-  const { run, submission: s } = d, qs = d.fields.filter((f) => f.type !== "section" && f.type !== "auto" && visible(f, ans)), must = qs.filter((f) => f.required || missing(f, ans)), left = must.filter((f) => missing(f, ans)), fill = d.can.fill;
+  const { run, submission: s } = d, qs = d.fields.filter((f) => asks(f) && visible(f, ans)), must = qs.filter((f) => f.required || missing(f, ans)), left = must.filter((f) => missing(f, ans)), fill = d.can.fill;
   const slotV = (k: string) => { const f = d.fields.find((x) => x.slot === k), v = f ? ans[f.id]?.v : null; return v === undefined || v === null || v === "" ? null : Number(v); }, wi = slotV("walkins"), as = slotV("assisted"), un = slotV("unassisted"), off = wi !== null && as !== null && un !== null && as + un !== wi;
   const early = Date.now() < Date.parse(run.starts_at) - 12 * 3600_000;
 
@@ -87,6 +76,7 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
   return (
     <div className="space-y-4">
       <header className="space-y-2">
+        {d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}
         <div className="flex flex-wrap items-center gap-2"><h2 className="text-[19px] font-semibold leading-tight">{run.form_name}</h2><Badge tone={PHASE_TONE[run.phase]}>{phaseText(run.phase, L)}</Badge>{run.late && run.phase !== "overdue" ? <Badge tone="warn">{L("ช้ากว่ากำหนด", "Late", "迟交")}</Badge> : null}</div>
         <p className="text-[13px] text-muted">{run.branch_name} · {dayText(run.run_date, L)} {slotText(run, L)}{run.plan_name && run.plan_name !== run.form_name ? ` · ${run.plan_name}` : ""}</p>
         {d.form.description && !s ? <p className="text-[13px]">{d.form.description}</p> : null}
@@ -120,7 +110,7 @@ export function FormRunView({ id, onChanged, sticky = true }: { id: string; onCh
       ) : null}
       {s && sheet ? <DailySheetCard r={sheet} /> : null}
       {fill && filled ? <p className="text-[12.5px] rounded-xl bg-surface2/70 px-3 py-2">{L("เติมจำนวนลูกค้าจากที่แตะบันทึกไว้วันนี้ให้แล้ว แก้ได้ทุกช่อง", "Visitor numbers are filled in from today's taps. You can change any of them.", "已根据今日登记自动填入客流，均可修改")}</p> : null}
-      <FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} />
+      <FormBody fields={d.fields} answers={ans} auto={d.auto} files={files} people={d.people} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} />
       {fill && off ? <p className="text-[13px] text-warn">{L(`ดูแลแล้ว ${as} + ไม่ได้ดูแล ${un} ไม่เท่ากับลูกค้าเข้าร้าน ${wi} ตรวจอีกครั้งก่อนส่ง`, `Assisted ${as} + unassisted ${un} doesn't match ${wi} visitors. Check before submitting.`, `已接待 ${as} + 未接待 ${un} 与客流 ${wi} 不一致，提交前请核对`)}</p> : null}
       {fill ? (
         <footer data-guide="form-submit" className={`${sticky ? "sticky bottom-3 z-10" : ""} rounded-2xl border border-line bg-surface shadow-lg px-4 py-3 flex items-center gap-3`}>

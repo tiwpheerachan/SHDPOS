@@ -53,7 +53,7 @@ export const metricsOf = (m: DayMath | null): Record<string, number | null> => (
 
 /** ตั้งต้นคำตอบจากที่พนักงานแตะบันทึกลูกค้าไว้วันนั้น (พนักงานแก้ได้ก่อนส่ง) */
 export async function prefillOf(sb: SupabaseClient, fields: FormField[], branch: string, day: string): Promise<Record<string, string | number>> {
-  const want = fields.filter((f) => f.prefill); if (!want.length) return {};
+  const want = fields.filter((f) => f.prefill && f.prefill !== "today" && f.prefill !== "me"); if (!want.length) return {};
   const t = await trafficRows(sb, [branch], day, day); if (!t.rows.length && !t.closed.length) return {};
   // คนที่ซื้อไม่ได้แตะบันทึก (นับจากบิล) จึงต้องรวมจำนวนบิลด้วย · ใช้แค่จำนวน ไม่ส่งยอดเงินออกไป จึงไม่ขึ้นกับสิทธิ์ดูยอดขาย
   const bills = must(await sb.rpc("pos_traffic_sales", { p_from: day, p_to: day, p_branches: [branch], p_acl: null }), "อ่านจำนวนบิล") as unknown as SalesCell[];
@@ -84,7 +84,7 @@ export async function dailyReports(sb: SupabaseClient, c: StoreCtx, o: { branche
       const sub = run ? subs.get(run.id) : undefined, slots: DailyReport["slots"] = {}, extra: DailyReport["extra"] = [];
       for (const f of sub?.fields ?? []) {
         const v = sub!.answers[f.id]?.v; if (v === undefined || v === null || v === "" || f.type === "section" || f.type === "auto") continue;
-        if (f.slot) slots[f.slot as Slot] = v; else extra.push({ label: f.label, value: show(f, v) });
+        if (f.slot) slots[f.slot as Slot] = v; else extra.push({ label: f.label, value: f.type === "person" ? sub!.answers[f.id].t ?? "—" : show(f, v) });
       }
       const typed = slots.walkins === undefined ? null : Number(slots.walkins), bought = cell?.logged ? cell.bought : 0, purchased = s ? Math.max(s.bills, bought) : cell?.logged ? bought : null;
       const walkins = typed ?? (cell?.logged ? Math.max(purchased ?? 0, cell.bought) + cell.looking + cell.interested : null), sold = bb.map[b.id] ?? [], bid = run?.brand_id ?? b.brand_id;

@@ -1,7 +1,7 @@
 "use client";
 // แผงมอบงาน (ขวา) — เลือกสาขา/วัน → แตะเพิ่มได้หลายงาน (นับสต๊อก · แบบฟอร์ม · งานทั่วไป) → ใส่คนทำของแต่ละงาน
 import { useMemo, useState } from "react";
-import { Check, Copy, Plus, Search, X } from "lucide-react";
+import { Check, Copy, Loader2, Plus, Search, X } from "lucide-react";
 import { Avatar, Button, Drawer } from "@/components/ui";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { useL } from "@/lib/i18n/provider";
@@ -11,7 +11,8 @@ import type { FormTpl } from "@/lib/forms";
 import { mins, worksAt, type AssignCell, type AssignTask, type BoardMeta, type StaffRow } from "@/lib/jobs";
 import { workPriority } from "@/lib/work";
 import { roleName } from "./access-editor";
-import { dayText } from "./form-text";
+import { dayText, starters, type Starter } from "./form-text";
+import { countAsks } from "./forms-gallery";
 import { BrandLogo, mayAssign, type JBranch, type JBrand } from "./jobs-week";
 import { TONE_VAR, ToneIcon, toneText, type Tone } from "./jobs-shared";
 import type { AssignInit } from "./jobs-board";
@@ -40,15 +41,19 @@ type Draft = AssignTask & { uid: number };
 let seq = 0;
 const EMPTY = { people: [] as string[], start: "10:00", end: "18:00" };
 
-export function JobsAssign({ init, preset, forms, branches, brands, meta, close, send }: { init: AssignInit; /** เปิดมาพร้อมแบบฟอร์มนี้ */ preset?: string; forms: FormTpl[]; branches: JBranch[]; brands: JBrand[]; meta: BoardMeta; close: () => void; send: (cells: AssignCell[], tasks: AssignTask[]) => Promise<boolean> }) {
+export function JobsAssign({ init, preset, forms, branches, brands, meta, close, newForm, useStarter, send }: { init: AssignInit; /** เปิดมาพร้อมแบบฟอร์มนี้ */ preset?: string; forms: FormTpl[]; branches: JBranch[]; brands: JBrand[]; meta: BoardMeta; close: () => void; /** ไปหน้าสร้างฟอร์มใหม่ แล้วกลับมามอบต่อ */ newForm?: (cells: AssignCell[]) => void; /** สร้างฟอร์มจากแบบสำเร็จ คืนรหัสฟอร์ม */ useStarter?: (s: Starter, branches: string[]) => Promise<FormTpl | null>; send: (cells: AssignCell[], tasks: AssignTask[]) => Promise<boolean> }) {
   const L = useL(), today = bkkToday(), [cells, setCells] = useState(init.cells), [tasks, setTasks] = useState<Draft[]>(() => (preset ? [{ kind: "form", form_id: preset, ...EMPTY, people: init.people ?? [], uid: ++seq }] : [])), [busy, setBusy] = useState(false), [q, setQ] = useState("");
   const bIds = useMemo(() => [...new Set(cells.map((c) => c.branch_id))], [cells]), dIds = useMemo(() => [...new Set(cells.map((c) => c.day))].sort(), [cells]), [bPick, setBPick] = useState(bIds), [dPick, setDPick] = useState(dIds.length ? dIds : init.days ?? [today]);
   const apply = (b: string[], d: string[]) => { setBPick(b); setDPick(d); setCells(b.flatMap((x) => d.map((y) => ({ branch_id: x, day: y })))); };
   const base = dPick[0] && dPick[0] < today ? dPick[0] : today, strip = Array.from({ length: 14 }, (_, i) => dayStr(dayNum(base) + i)), extra = dPick.filter((d) => !strip.includes(d));
   const nameOf = (id: string) => branches.find((b) => b.id === id)?.name ?? "—", sells = (id: string, brand: string | null) => { const b = branches.find((x) => x.id === id); return !brand || !b?.brands.length || b.brands.includes(brand); };
-  const usable = forms.filter((f) => f.active && (!bIds.length || bIds.some((b) => sells(b, f.brand_id)))).filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()));
+  // แสดงทุกฟอร์ม ที่ใช้ไม่ได้บอกเหตุผล (เดิมหายไปเฉย ๆ จนดูเหมือนไม่มีฟอร์มให้เลือก)
+  const shown = forms.filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase())).map((f) => ({ f, why: f.visibility === "me" ? L("ตั้งเป็นเฉพาะฉัน", "Set to only me", "仅自己可见") : !f.active ? L("ปิดใช้อยู่", "Turned off", "已停用") : bIds.length && !bIds.some((b) => sells(b, f.brand_id)) ? L(`สาขานี้ไม่ได้ขาย ${f.brand_name ?? ""}`, `Branch doesn't sell ${f.brand_name ?? "it"}`, `该门店不销售 ${f.brand_name ?? ""}`) : null })).sort((a, b) => Number(!!a.why) - Number(!!b.why));
+  const ready = useMemo(() => starters(L), [L]).filter((s) => !forms.some((f) => f.name === s.name && f.active)), [making, setMaking] = useState<string | null>(null);
   const people = () => tasks[tasks.length - 1]?.people ?? init.people ?? [];
   const put = (t: AssignTask) => setTasks((l) => [...l, { ...t, uid: ++seq }]), edit = (uid: number, p: object) => setTasks((l) => l.map((t) => (t.uid === uid ? ({ ...t, ...p } as Draft) : t)));
+  const addForm = (f: FormTpl) => put({ kind: "form", form_id: f.id, ...EMPTY, people: people().filter((id) => { const p = meta.people.find((x) => x.id === id); return !!p && mayFill(cleanAccess(f.access), { id, role: p.role, manages: p.role === "owner" }); }) });
+  const starter = async (s: Starter) => { setMaking(s.key); const f = await useStarter!(s, bIds); setMaking(null); if (f) addForm(f); };
   const formOf = (id: string) => forms.find((f) => f.id === id), tone = (t: AssignTask): Tone => (t.kind === "form" ? (formOf(t.form_id)?.layout === "daily_sales" ? "daily" : "form") : t.kind);
   const lastDay = dIds[dIds.length - 1] ?? today, pastOnly = lastDay < today, hasPast = dIds.some((d) => d < today);
   const wrong = (t: Draft): string | null => mins(t.end) - mins(t.start) < 15 ? L("เวลาเสร็จต้องหลังเวลาเริ่มอย่างน้อย 15 นาที", "End must be at least 15 minutes after start", "结束须晚于开始至少 15 分钟") : t.kind === "task" && t.title.trim().length < 2 ? L("ใส่ชื่องาน", "Name the task", "请填写任务名称") : t.kind === "task" && !t.people.length ? L("งานทั่วไปต้องเลือกคนทำ", "Choose who does it", "请选择执行人") : t.kind === "count" && t.scope_type !== "full" && !t.scope_id ? L("เลือกแบรนด์หรือหมวดที่จะนับ", "Choose the brand or category", "请选择品牌或分类") : null;
@@ -66,13 +71,14 @@ export function JobsAssign({ init, preset, forms, branches, brands, meta, close,
         </section>
 
         <section className="space-y-2" data-guide="jobs-pick">
-          <div className="flex items-center gap-2"><h3 className="text-[13.5px] font-medium">{L("แตะเพื่อเพิ่มงาน เลือกได้หลายงาน", "Tap to add tasks, as many as you need", "点击添加任务，可多选")}</h3>{forms.filter((f) => f.active).length > 8 ? <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาแบบฟอร์ม", "Search forms", "搜索表单")} aria-label={L("ค้นหาแบบฟอร์ม", "Search forms", "搜索表单")} className="input h-8 w-40 ml-auto text-[12.5px]" /> : null}</div>
-          <div className="flex flex-wrap gap-2">
-            {meta.can.count && !pastOnly ? <button type="button" className={add} onClick={() => put({ kind: "count", count_kind: "qty", scope_type: "full", scope_id: "", title: L("นับสต๊อกทั้งร้าน", "Full stock count", "全店盘点"), ...EMPTY, people: people() })}><span style={{ color: `rgb(var(${TONE_VAR.count}))` }}><ToneIcon t="count" size={17} /></span>{toneText("count", L)}</button> : null}
-            {meta.can.task && !pastOnly ? <button type="button" className={add} onClick={() => put({ kind: "task", title: "", description: "", priority: "normal", ...EMPTY, people: people() })}><span style={{ color: `rgb(var(${TONE_VAR.task}))` }}><ToneIcon t="task" size={17} /></span>{toneText("task", L)}</button> : null}
-            {meta.can.form ? usable.map((f) => { const used = tasks.some((t) => t.kind === "form" && t.form_id === f.id), b = brands.find((x) => x.id === f.brand_id); return <button key={f.id} type="button" disabled={used} className={add} onClick={() => put({ kind: "form", form_id: f.id, ...EMPTY, people: people().filter((id) => { const p = meta.people.find((x) => x.id === id); return !!p && mayFill(cleanAccess(f.access), { id, role: p.role, manages: p.role === "owner" }); }) })}>{b ? <BrandLogo b={b} size={22} /> : <span style={{ color: `rgb(var(${TONE_VAR[f.layout === "daily_sales" ? "daily" : "form"]}))` }}><ToneIcon t={f.layout === "daily_sales" ? "daily" : "form"} size={17} /></span>}{f.name}{used ? <Check size={13} className="text-brand" /> : null}</button>; }) : null}
-          </div>
-          {meta.can.form && !usable.length ? <p className="text-[12.5px] text-muted">{L("ยังไม่มีแบบฟอร์มที่ใช้กับสาขานี้ได้", "No form fits these branches yet", "暂无适用于这些门店的表单")}</p> : null}
+          {meta.can.form ? <>
+            <div className="flex flex-wrap items-center gap-2"><h3 className="text-[13.5px] font-medium mr-auto">{L("แบบฟอร์มให้กรอก", "Forms to fill in", "需填写的表单")}</h3>{forms.length > 8 ? <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาแบบฟอร์ม", "Search forms", "搜索表单")} aria-label={L("ค้นหาแบบฟอร์ม", "Search forms", "搜索表单")} className="input h-8 w-40 text-[12.5px]" /> : null}{newForm ? <button type="button" onClick={() => newForm(cells)} className="inline-flex items-center gap-1 h-8 px-2 text-[12.5px] text-brand hover:underline"><Plus size={13} />{L("สร้างฟอร์มใหม่", "New form", "新建表单")}</button> : null}</div>
+            {shown.length ? <div className="grid sm:grid-cols-2 gap-2">{shown.map(({ f, why }) => { const used = tasks.some((t) => t.kind === "form" && t.form_id === f.id), b = brands.find((x) => x.id === f.brand_id), tn = f.layout === "daily_sales" ? "daily" : "form"; return <button key={f.id} type="button" disabled={used || !!why} aria-pressed={used} onClick={() => addForm(f)} className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left ${used ? "border-brand bg-brand/5" : "border-line bg-surface enabled:hover:border-brand/60 disabled:opacity-55"}`}>{b ? <BrandLogo b={b} size={26} /> : <span className="w-[26px] grid place-items-center" style={{ color: `rgb(var(${TONE_VAR[tn]}))` }}><ToneIcon t={tn} size={18} /></span>}<span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-medium">{f.name}</span><span className="block truncate text-[12px] text-muted">{why ?? `${L(`${countAsks(f)} ข้อ`, `${countAsks(f)} questions`, `${countAsks(f)} 题`)} · ${f.brand_name ?? L("ทุกแบรนด์", "All brands", "全部品牌")}`}</span></span>{used ? <Check size={15} className="text-brand shrink-0" /> : why ? null : <Plus size={15} className="text-muted shrink-0" />}</button>; })}</div> : <p className="text-[12.5px] text-muted">{q.trim() ? L("ไม่พบแบบฟอร์มนี้", "No match", "未找到") : newForm ? L("ยังไม่มีแบบฟอร์มของทีม แตะแบบสำเร็จด้านล่างได้เลย", "Your team has no forms yet. Tap a ready-made one below.", "团队暂无表单，可直接点击下方现成表单") : L("ยังไม่มีแบบฟอร์ม ให้คนที่มีสิทธิ์สร้างแบบฟอร์มทำก่อน", "No forms yet. Someone who can create forms needs to make one.", "暂无表单，请由有权限的人员创建")}</p>}
+            {useStarter && ready.length ? <div data-guide="jobs-ready-forms" className="rounded-xl bg-surface2/60 px-3 py-2.5"><p className="text-[12.5px] text-muted mb-1.5">{L("แบบสำเร็จ แตะแล้วสร้างฟอร์มและใส่ในงานให้ทันที", "Ready-made: tap to create the form and add it here", "现成表单：点击即创建并加入任务")}</p><div className="flex flex-wrap gap-1.5">{ready.map((s) => <button key={s.key} type="button" disabled={!!making} onClick={() => void starter(s)} className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-line bg-surface px-3 text-[12.5px] hover:border-brand/60 disabled:opacity-50">{making === s.key ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}{s.name}</button>)}</div></div> : null}
+          </> : null}
+          {(meta.can.count || meta.can.task) && !pastOnly ? <div className="flex flex-wrap items-center gap-2 pt-1"><h3 className="text-[13.5px] font-medium">{L("งานอื่น", "Other tasks", "其他任务")}</h3>
+            {meta.can.count ? <button type="button" className={add} onClick={() => put({ kind: "count", count_kind: "qty", scope_type: "full", scope_id: "", title: L("นับสต๊อกทั้งร้าน", "Full stock count", "全店盘点"), ...EMPTY, people: people() })}><span style={{ color: `rgb(var(${TONE_VAR.count}))` }}><ToneIcon t="count" size={17} /></span>{toneText("count", L)}</button> : null}
+            {meta.can.task ? <button type="button" className={add} onClick={() => put({ kind: "task", title: "", description: "", priority: "normal", ...EMPTY, people: people() })}><span style={{ color: `rgb(var(${TONE_VAR.task}))` }}><ToneIcon t="task" size={17} /></span>{toneText("task", L)}</button> : null}</div> : null}
         </section>
 
         {tasks.length ? <section className="space-y-3">

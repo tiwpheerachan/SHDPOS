@@ -5,19 +5,19 @@ import fs from "node:fs";
 import path from "node:path";
 import Module from "node:module";
 import { PGlite } from "@electric-sql/pglite";
-import { cleanFields, missing, scoreOf, visible, type FormField } from "../src/lib/forms";
+import { cleanAnswers, cleanFields, missing, scoreOf, visible, type FormField } from "../src/lib/forms";
 import { dayMath, daysInMonth } from "../src/lib/daily-report";
 import { reportsXlsx, sheetRows } from "../src/lib/daily-sheet";
 import { dayNum, dayStr } from "../src/lib/count-schedule";
 import { dayCells, hourly, sumCells, type TrafficRow } from "../src/lib/traffic";
 
 const db = new PGlite(), val = (v: unknown) => (v !== null && typeof v === "object" && !(v instanceof Date) ? (Array.isArray(v) && (!v.length || typeof v[0] !== "object") ? v : JSON.stringify(v)) : v);
-const CAST: Record<string, string> = { fields: "::jsonb", history: "::jsonb", answers: "::jsonb", access: "::jsonb", scope: "::jsonb", thr: "::jsonb" };
+const CAST: Record<string, string> = { fields: "::jsonb", history: "::jsonb", answers: "::jsonb", access: "::jsonb", scope: "::jsonb", public_opts: "::jsonb", items: "::jsonb", thr: "::jsonb" };
 class Q {
   w: string[] = []; p: unknown[] = []; cols = "*"; ord: string[] = []; lim = ""; op = "select"; data: Record<string, unknown>[] = []; ret = false; one = 0; conflict = ""; ignore = false;
   constructor(private t: string, private args: unknown[] = []) { this.p = [...args]; }
   private c(col: string, o: string, v: unknown) { this.p.push(v); this.w.push(`${col} ${o} $${this.p.length}`); return this; }
-  select(c = "*") { this.cols = c; this.ret = true; return this; }
+  head = false; select(c = "*", o?: { head?: boolean }) { this.cols = o?.head ? "count(*)::int as n" : c; this.head = !!o?.head; this.ret = true; return this; }
   insert(d: object | object[]) { this.op = "insert"; this.data = (Array.isArray(d) ? d : [d]) as never; return this; }
   upsert(d: object | object[], o: { onConflict: string; ignoreDuplicates?: boolean }) { this.conflict = o.onConflict; this.ignore = !!o.ignoreDuplicates; return this.insert(d); }
   update(d: object) { this.op = "update"; this.data = [d as never]; return this; } delete() { this.op = "delete"; return this; }
@@ -36,6 +36,7 @@ class Q {
       else { const set = Object.entries(this.data[0]).map(([k, v]) => `${k}=${put(k, v)}`).join(","); sql = `update ${this.t} set ${set}${where()}${this.ret ? ` returning ${this.cols}` : ""}`; }
       const res = await db.query(sql, this.p, { parsers: { 1082: (s: string) => s } }), rows = JSON.parse(JSON.stringify(res.rows));
       if (this.one === 1 && rows.length !== 1) throw Error("not single");
+      if (this.head) return { data: null, count: rows[0].n, error: null };
       return { data: this.one ? rows[0] ?? null : rows, error: null };
     } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   }
@@ -223,6 +224,54 @@ async function main() {
   await aPost({ action: "people", kind: "form", run_id: pr.id, people: [U(51)] }); await post("forms", { action: "plan_save", plan: { ...plan, id: pl2.j.id, version: 1, form_id: fm, name: "ประจำ", start_date: dayStr(dayNum(today) + 5), start_time: "13:00", window_min: 60 } });
   ok((await cnt("select count(*) c from pos_job_people p join pos_form_runs r on r.id=p.form_run_id where r.id=$1 and extract(hour from r.starts_at at time zone 'Asia/Bangkok')=13", [pr.id])) === 1, "แก้เวลาตารางประจำ: ชื่อคนยังอยู่ และเวลาขยับตาม");
   await post("forms", { action: "plan_active", id: pl2.j.id, active: false }); ok((await cnt("select count(*) c from pos_form_runs where plan_id=$1", [pl2.j.id])) === 0, "ปิดตาราง: งานที่มอบไว้แต่ยังไม่ทำหายไปด้วย");
+  // ── ฟอร์มแบบละเอียด · เฉพาะฉัน/สาธารณะ · คัดลอกช่วงวัน (0185) ──
+  const TP = await import("../src/app/api/forms/templates/route"), RS = await import("../src/app/api/forms/responses/route"), PF = await import("../src/app/api/share/form/[token]/route"), IM = await import("../src/app/api/forms/asset/route");
+  const tPost = async (b: object) => { const r = await TP.POST(new NextRequest("http://localhost/api/forms/templates", { method: "POST", headers: H, body: JSON.stringify(b) })); return { s: r.status, j: await r.json() }; }, rPost = async (b: object) => { const r = await RS.POST(new NextRequest("http://localhost/api/forms/responses", { method: "POST", headers: H, body: JSON.stringify(b) })); return { s: r.status, j: await r.json() }; };
+  const anon = { host: "localhost", origin: "http://localhost" }, pub = (t: string) => ({ params: { token: t } }), pGet = async (t: string) => { const r = await PF.GET(new NextRequest(`http://localhost/api/share/form/${t}`, { headers: anon }), pub(t)); return { s: r.status, j: await r.json() }; }, pPost = async (t: string, b: object, h = {}) => { const r = await PF.POST(new NextRequest(`http://localhost/api/share/form/${t}`, { method: "POST", headers: { ...anon, ...h }, body: JSON.stringify(b) }), pub(t)); return { s: r.status, j: await r.json() }; };
+  // กฎของชนิดคำถามใหม่
+  const N = cleanFields([{ id: "n0", type: "note", label: "", help: "อ่านก่อนตอบ" }, { id: "im", type: "image", label: "", image: `${U(1)}.jpg` }, { id: "ch", type: "choice", label: "รู้จักเราจากไหน", options: ["เพื่อน", "โฆษณา"], other: true, dropdown: true }, { id: "mu", type: "multi", label: "สนใจอะไร", options: ["หุ่นยนต์", "เครื่องดูดฝุ่น"], required: false }, { id: "ad", type: "text", format: "short", label: "โฆษณาไหน", show_if: { id: "ch", v: "โฆษณา" } }, { id: "dt", type: "date", label: "วันที่ซื้อ", required: false }, { id: "tm", type: "time", label: "เวลา", required: false }, { id: "ph", type: "text", format: "phone", label: "เบอร์", required: false }], "standard", "public");
+  ok(!N[0].required && !N[1].required && missing(N[0], {}) === null && N[2].dropdown && N[2].other, "ข้อความ/รูปภาพไม่ใช่คำถาม · ตัวเลือกเลื่อนลงและอื่น ๆ");
+  ok(!visible(N[4], { ch: { v: "เพื่อน" } }) && visible(N[4], { ch: { v: "โฆษณา" } }) && visible({ ...N[4], show_if: { id: "mu", v: "หุ่นยนต์" } }, { mu: { v: "เครื่องดูดฝุ่น\nหุ่นยนต์" } }), "แสดงข้อตามคำตอบก่อนหน้า (รวมแบบเลือกหลายข้อ)");
+  const CA2 = cleanAnswers(N, { ch: { v: "ป้ายหน้าร้าน" }, mu: { v: "หุ่นยนต์\nหุ่นยนต์" }, dt: { v: "2026-12-24" }, tm: { v: "09:30" }, ad: { v: "ข้อที่ซ่อนอยู่" } }); ok(CA2.ch.v === "ป้ายหน้าร้าน" && CA2.mu.v === "หุ่นยนต์" && CA2.dt.v === "2026-12-24" && !CA2.ad, "คำตอบอื่น ๆ · ตัดซ้ำ · ไม่เก็บข้อที่ซ่อน");
+  for (const [a, m] of [[{ dt: { v: "2026-02-31" } }, "วันที่ไม่มีจริง"], [{ tm: { v: "25:00" } }, "เวลาไม่มีจริง"], [{ mu: { v: "ของแปลก" } }, "ตัวเลือกนอกรายการ"], [{ ph: { v: "abc" } }, "เบอร์ผิดรูปแบบ"]] as const) throws(() => cleanAnswers(N, a), m);
+  for (const [f, m] of [[{ id: "a", type: "photo", label: "รูป" }, "รูปถ่าย"], [{ id: "a", type: "person", label: "ใคร" }, "พนักงาน"], [{ id: "a", type: "auto", label: "ยอด", metric: "sales" }, "ยอดขาย"], [{ id: "a", type: "check", label: "x", photo_on_fail: true }, "บังคับรูป"]] as const) throws(() => cleanFields([f, { id: "z", type: "text", label: "z" }], "standard", "public"), `ฟอร์มสาธารณะห้าม: ${m}`);
+  throws(() => cleanFields([{ id: "a", type: "choice", label: "x", options: ["1", "2"] }, { id: "b", type: "text", label: "y", show_if: { id: "a", v: "3" } }]), "เงื่อนไขอ้างคำตอบที่ไม่มี"); throws(() => cleanFields([{ id: "a", type: "image", label: "x", image: "../secret" }]), "ชื่อรูปแปลกปลอม");
+  ok(cleanFields(N, "standard", "public").every((f, i) => !!f.required === !!N[i].required), "ตรวจฟอร์มสองรอบ ข้อที่ไม่บังคับยังไม่บังคับ");
+  // ก่อนลงฐาน
+  who = { ...chef, perms: [...chef.perms, "form.publish"] }; const chef2 = who; ok((await post("forms", { action: "form_save", form: { name: "ลับ", fields: [F[1]], visibility: "me" } })).s === 503 && (await tPost({ action: "preview", source: { from: today, to: today } })).s === 503 && (await post("forms", { action: "form_save", form: { name: "ปกติ", fields: [F[1]] } })).s === 200, "ยังไม่ลง 0185: ฟอร์มทีมใช้ได้ ส่วนใหม่ขึ้นข้อความ");
+  await db.exec(M("0185_form_share_templates.sql")); await db.exec(M("0185_form_share_templates.sql")); const now2 = Date.now; Date.now = () => now2() + 31_000;
+  ok((await cnt("select count(*) c from pos_forms where visibility='team'")) === (await cnt("select count(*) c from pos_forms")), "ฟอร์มเดิมทั้งหมดเป็นของทีมเหมือนเดิม");
+  // เฉพาะฉัน
+  const priv = (await post("forms", { action: "form_save", form: { name: "บันทึกส่วนตัว", fields: [{ id: "a", type: "text", label: "จดอะไร" }, { id: "p", type: "person", label: "คุยกับใคร", required: false }], visibility: "me" } })).j.id as string, seen = async () => (await get("/api/forms?part=admin")).j.forms.some((f: { id: string }) => f.id === priv);
+  ok(await seen(), "เจ้าของเห็นฟอร์มเฉพาะฉัน"); const peer: Who = { ...chef2, id: 54 }; who = peer; ok(!(await seen()) && (await post("forms", { action: "form_active", id: priv, active: false })).s === 404 && (await RS.GET(new NextRequest(`http://localhost/api/forms/responses?form=${priv}`, { headers: H }))).status === 404, "คนอื่นที่มีสิทธิ์สร้างฟอร์มเท่ากันก็ไม่เห็น แก้ไม่ได้ ดูคำตอบไม่ได้");
+  who = chef2; ok((await go([{ ...fT, form_id: priv, people: [] }])).s === 400 && (await post("forms", { action: "plan_save", plan: { ...plan, form_id: priv } })).s === 400, "ฟอร์มเฉพาะฉันมอบให้สาขา/ตั้งตารางไม่ได้");
+  const cid1 = U(901), fillB = { action: "fill", form_id: priv, client_id: cid1, form_version: 1, answers: { a: { v: "ทดสอบ" }, p: { v: U(51) } } }; ok((await rPost(fillB)).s === 200 && (await rPost(fillB)).s === 200 && (await cnt("select count(*) c from pos_form_responses")) === 1, "เจ้าของกรอกเองได้ กดซ้ำไม่เบิ้ล"); who = peer; ok((await rPost({ ...fillB, client_id: U(902) })).s === 404, "คนอื่นกรอกแทนไม่ได้");
+  who = chef2; const own = await RS.GET(new NextRequest(`http://localhost/api/forms/responses?form=${priv}`, { headers: H })), ownJ = await own.json(); ok(ownJ.rows.length === 1 && ownJ.rows[0].answers.p.t === "Ann" && ownJ.can.hide, "คำตอบเก็บชื่อพนักงานไว้อ่าน");
+  ok((await post("forms", { action: "form_save", form: { id: fm, version: 1, name: "มอบงาน", brand_id: BR1, fields: [F[1]], visibility: "me" } })).s === 409, "ฟอร์มที่มอบสาขาอยู่ เปลี่ยนเป็นเฉพาะฉันไม่ได้");
+  // สาธารณะ
+  who = chef; ok((await post("forms", { action: "form_save", form: { name: "ลูกค้า", fields: N, visibility: "public" } })).s === 403, "ไม่มีสิทธิ์เปิดลิงก์สาธารณะ"); who = chef2;
+  const pb = (await post("forms", { action: "form_save", form: { name: "ลูกค้า", fields: N, visibility: "public", public_opts: { limit: 2, thanks: "ขอบคุณ" } } })).j.id as string, tk = (await db.query("select public_token t from pos_forms where id=$1", [pb])).rows[0] as { t: string };
+  const pg = await pGet(tk.t); ok(pg.s === 200 && pg.j.fields.length === N.length && Object.keys(pg.j).sort().join() === "closed,cover,description,fields,name,thanks,version", "ลิงก์เปิดได้โดยไม่ล็อกอิน และส่งออกเฉพาะที่คนตอบต้องเห็น");
+  ok((await pGet("x".repeat(32))).s === 404 && (await pGet("bad")).s === 404, "ลิงก์มั่วเปิดไม่ได้");
+  const ans = { client_id: U(911), form_version: 1, answers: { ch: { v: "โฆษณา", files: [U(1)] }, ad: { v: "Facebook" } } }; ok((await pPost(tk.t, { ...ans, answers: { ch: { v: "โฆษณา" } } })).s === 400 && (await pPost(tk.t, ans, { origin: "https://evil.test" })).s === 403 && (await pPost(tk.t, { ...ans, form_version: 9 })).s === 409, "ตอบไม่ครบ · เว็บอื่นยิงแทน · ฟอร์มถูกแก้");
+  ok((await pPost(tk.t, ans)).s === 200 && (await pPost(tk.t, ans)).j.duplicate === true && (await cnt("select count(*) c from pos_form_responses where form_id=$1 and filled_by is null and answers->'ch'->'files' is null", [pb])) === 1, "ส่งได้ กดซ้ำไม่เบิ้ล ไม่รับไฟล์ ไม่เก็บตัวตน");
+  ok((await pPost(tk.t, { ...ans, client_id: U(912) })).s === 200 && (await pPost(tk.t, { ...ans, client_id: U(913) })).s === 409 && (await pGet(tk.t)).j.closed === "limit" && !(await pGet(tk.t)).j.fields.length, "ครบจำนวนแล้วปิดรับ");
+  const hid = (await db.query("select id from pos_form_responses where client_id=$1", [U(911)])).rows[0] as { id: string }; who = staff; ok((await rPost({ action: "hide", id: hid.id })).s === 403, "พนักงานลบคำตอบไม่ได้"); who = chef2; ok((await rPost({ action: "hide", id: hid.id })).s === 200 && (await pGet(tk.t)).j.closed === null && (await get("/api/forms?part=admin")).j.forms.find((f: { id: string }) => f.id === pb).responses === 1, "เอาคำตอบขยะออกแล้วไม่ถูกนับ");
+  const nl = await post("forms", { action: "form_link", id: pb }); ok(nl.s === 200 && (await pGet(tk.t)).s === 404 && (await pGet(nl.j.public_token)).s === 200, "เปลี่ยนลิงก์: ลิงก์เดิมใช้ไม่ได้ทันที");
+  const img = async (n: string, t = "", h: Record<string, string> = anon) => (await IM.GET(new NextRequest(`http://localhost/api/forms/asset?n=${n}${t ? `&t=${t}` : ""}`, { headers: h }))).status; ok((await img(`${U(2)}.jpg`, nl.j.public_token)) === 404 && (await img("../../x")) === 404, "ลิงก์สาธารณะเปิดได้เฉพาะรูปที่อยู่ในฟอร์มนั้น");
+  who = { ...chef2, perms: chef2.perms.filter((x) => x !== "form.publish") }; ok((await get("/api/forms?part=admin")).j.forms.length > 0, "หน้ารวมเปิดได้"); who = chef2; await post("forms", { action: "form_active", id: pb, active: false }); ok((await pGet(nl.j.public_token)).s === 404, "ปิดใช้ฟอร์ม = ลิงก์ปิด");
+  // คัดลอกช่วงวัน
+  const src = { from: tmr, to: d2, branches: [], kinds: [], people: true }, T10 = dayStr(dayNum(today) + 20), pv = await tPost({ action: "preview", source: src }), k = (r: { items: { kind: string }[] }) => ["form", "count", "task"].map((x) => r.items.filter((i) => i.kind === x).length).join();
+  ok(pv.s === 200 && k(pv.j) === "4,2,2" || k(pv.j) === "2,2,2", `ตัวอย่างก่อนวาง ${k(pv.j)}`);
+  const at = async (d: string) => [await cnt("select count(*) c from pos_form_runs where run_date=$1 and cancelled_at is null", [d]), await cnt("select count(*) c from pos_count_runs where run_date=$1", [d]), await cnt("select count(*) c from pos_work_items where (due_at at time zone 'Asia/Bangkok')::date=$1", [d])], b4 = await at(T10);
+  const cp = await tPost({ action: "copy", source: src, start: T10, times: 2, branches: [] }), af = await at(T10), af2 = await at(dayStr(dayNum(T10) + 2)); ok(cp.s === 200 && af[1] === b4[1] + 1 && af[2] === b4[2] + 1 && af2[1] === 1 && af2[2] === 1, `วาง 2 รอบต่อกัน ${JSON.stringify(cp.j)} ${af} ${af2}`);
+  ok((await cnt("select count(*) c from pos_job_people p join pos_count_runs r on r.id=p.count_run_id where r.run_date=$1", [T10])) === 2, "ชื่อคนทำไปด้วย (รวมคนที่เพิ่มทีหลัง)");
+  const cp2 = await tPost({ action: "copy", source: src, start: T10, times: 2, branches: [] }); ok(cp2.j.added === 0 && (await at(T10)).join() === af.join(), "วางซ้ำไม่เบิ้ล");
+  const far = await tPost({ action: "copy", source: { ...src, kinds: ["count"] }, start: dayStr(dayNum(today) + 60), times: 1, branches: [] }); ok(far.j.added === 1 && far.j.skipped.some((x: { why: string }) => x.why === "far"), "วันเกิน 60 วันข้าม"); ok((await tPost({ action: "copy", source: src, start: yest, times: 1 })).s === 400 && (await tPost({ action: "preview", source: { ...src, to: dayStr(dayNum(tmr) + 40) } })).s === 400, "วางย้อนหลัง/ช่วงยาวเกินไม่ได้");
+  const B2d = dayStr(dayNum(today) + 30), ot = await tPost({ action: "copy", source: { ...src, kinds: ["form", "count"] }, start: B2d, times: 1, branches: [B2] }); ok(ot.j.skipped.some((x: { why: string }) => x.why === "brand") && (await cnt("select count(*) c from pos_count_runs where run_date=$1 and branch_id=$2", [B2d, B2])) === 1 && (await cnt("select count(*) c from pos_job_people p join pos_count_runs r on r.id=p.count_run_id where r.run_date=$1", [B2d])) === 0, `ไปสาขาอื่น: ข้ามฟอร์มคนละแบรนด์ และไม่ลากคนสาขาเดิมไป ${JSON.stringify(ot.j)}`);
+  const sv = await tPost({ action: "save", source: src, name: "สัปดาห์ปกติ" }), mineT = async () => (await (await TP.GET(new NextRequest("http://localhost/api/forms/templates", { headers: H }))).json()).templates as { id: string; mine: boolean; items: number }[]; ok(sv.s === 200 && (await mineT())[0].items === pv.j.items.length, "เก็บเป็นเทมเพลต");
+  who = lead; ok(!(await mineT()).length && (await tPost({ action: "apply", id: sv.j.id, start: T10, times: 1 })).s === 404, "หัวหน้าสาขาอื่นไม่เห็นเทมเพลตที่ไม่มีสาขาตัวเอง"); const lp = await tPost({ action: "preview", source: src }); ok(lp.j.items.every((x: { branch_id: string }) => x.branch_id === B2), "คัดลอกได้เฉพาะสาขาตัวเอง"); who = staff; ok((await tPost({ action: "preview", source: src })).s === 403, "พนักงานคัดลอกงานไม่ได้");
+  who = peer; ok((await mineT()).length === 1 && (await tPost({ action: "delete", id: sv.j.id })).s === 403, "คนอื่นใช้ได้แต่ลบไม่ได้"); const ap = await tPost({ action: "apply", id: sv.j.id, start: dayStr(dayNum(today) + 40), times: 1, branches: [] }); ok(ap.j.added >= 4, `ใช้เทมเพลต ${JSON.stringify(ap.j)}`); who = chef2; ok((await tPost({ action: "delete", id: sv.j.id })).s === 200 && !(await mineT()).length, "เจ้าของลบเทมเพลต");
   })();
   console.log(`PASS ${n} ข้อ`);
 }

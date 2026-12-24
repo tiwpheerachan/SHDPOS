@@ -12,13 +12,13 @@ import { PosError } from "@/lib/server/pos-context";
 import { bkkToday, dayNum, dayStr, matchesDate, slotTimes, type SchedulePlan } from "@/lib/count-schedule";
 import { cleanAccess, mayFill, mayView, type FormViewer } from "@/lib/form-access";
 import { metricsOf, prefillOf, reportReady, salesMath } from "@/lib/server/daily-sales";
-import { REPORT_METRICS, runPhase, type FormLayout, type Answers, type FormField, type FormFile, type FormRun, type FormRunDetail } from "@/lib/forms";
-import { onlyAssigned, peopleOf } from "@/lib/server/job-people";
+import { REPORT_METRICS, asks, runPhase, type FormLayout, type Answers, type FormField, type FormFile, type FormRun, type FormRunDetail } from "@/lib/forms";
+import { onlyAssigned, peopleOf, staffOf } from "@/lib/server/job-people";
 import { dayCells, sumCells, type SalesCell, type TrafficRow } from "@/lib/traffic";
 
 export const FORM_BUCKET = "form-evidence";
 const NONE = ["00000000-0000-0000-0000-000000000000"];
-export type StoreCtx = { email: string; authz: AppAuthz; actor: string | null; name: string; branches: string[] | null; brands: string[] | null; can: { fill: boolean; manage: boolean; plan: boolean; review: boolean; log: boolean; view: boolean; /** ดูผล/รายงานอย่างเดียว */ results: boolean; /** ตั้งเป้ายอดขาย */ target: boolean } };
+export type StoreCtx = { email: string; authz: AppAuthz; actor: string | null; name: string; branches: string[] | null; brands: string[] | null; can: { fill: boolean; manage: boolean; plan: boolean; review: boolean; log: boolean; view: boolean; /** เปิดฟอร์มเป็นลิงก์สาธารณะ */ publish: boolean; /** ดูผล/รายงานอย่างเดียว */ results: boolean; /** ตั้งเป้ายอดขาย */ target: boolean } };
 
 export async function storeCtx(req: NextRequest): Promise<StoreCtx> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -27,7 +27,7 @@ export async function storeCtx(req: NextRequest): Promise<StoreCtx> {
   if (!authz.allowed) throw new PosError("ไม่มีสิทธิ์ใช้งาน", 403);
   const h = (k: Parameters<typeof hasPerm>[2]) => hasPerm(profile.email, authz, k), emp = !!authz.employee_id;
   return { email: profile.email, authz, actor: authz.employee_id ?? null, name: profile.name || profile.email, branches: await visibleBranchIds(authz), brands: visibleBrandIds(authz),
-    can: { fill: emp && h("form.fill"), manage: emp && h("form.manage"), plan: emp && h("form.plan"), review: emp && h("form.review"), log: emp && h("traffic.log"), view: h("traffic.view"), results: h("form.view") || h("form.review"), target: emp && h("sales.target") } };
+    can: { fill: emp && h("form.fill"), manage: emp && h("form.manage"), plan: emp && h("form.plan"), review: emp && h("form.review"), log: emp && h("traffic.log"), view: h("traffic.view"), publish: emp && h("form.publish"), results: h("form.view") || h("form.review"), target: emp && h("sales.target") } };
 }
 export const seesBranch = (c: StoreCtx, id: string) => c.branches === null || c.branches.includes(id);
 export const needBranch = (c: StoreCtx, id: string) => { if (!seesBranch(c, id)) throw new PosError("สาขานี้อยู่นอกขอบเขตของคุณ", 403); };
@@ -37,7 +37,26 @@ export const seesForm = (c: StoreCtx, brand: string | null) => !brand || c.brand
 export const editsForm = (c: StoreCtx, brand: string | null) => c.can.manage && (brand ? c.brands === null || c.brands.includes(brand) : c.brands === null);
 
 /** คนเปิดคนนี้ กรอก/ดูผลแบบฟอร์มนี้ได้ไหม — สิทธิ์ก่อน แล้วค่อยดูรายชื่อที่ตั้งไว้ในแบบฟอร์ม */
-export const formAccess = (c: StoreCtx, f: { brand_id: string | null; access?: unknown }) => { const a = cleanAccess(f.access), w: FormViewer = { id: c.actor, role: c.authz.role, manages: c.authz.isSuperadmin || editsForm(c, f.brand_id) }; return { fill: c.can.fill && mayFill(a, w), view: mayView(a, w) }; };
+export type FormOwn = { brand_id: string | null; visibility?: string; created_by?: string | null };
+/** ฟอร์ม "เฉพาะฉัน" เห็นและแก้ได้เฉพาะคนสร้าง (0185) */
+const privateTo = (c: StoreCtx, f: FormOwn) => (f.visibility === "me" ? !!c.actor && f.created_by === c.actor : null);
+export const seesTpl = (c: StoreCtx, f: FormOwn) => privateTo(c, f) ?? seesForm(c, f.brand_id);
+export const editsTpl = (c: StoreCtx, f: FormOwn) => { const p = privateTo(c, f); return p === null ? editsForm(c, f.brand_id) : p && c.can.manage; };
+export const formAccess = (c: StoreCtx, f: FormOwn & { access?: unknown }) => { const own = privateTo(c, f); if (own !== null) return { fill: own, view: own }; const a = cleanAccess(f.access), w: FormViewer = { id: c.actor, role: c.authz.role, manages: c.authz.isSuperadmin || editsForm(c, f.brand_id) }; return { fill: c.can.fill && mayFill(a, w), view: mayView(a, w) }; };
+
+/** ฐานลง 0185 แล้ว (ฟอร์มเฉพาะฉัน/สาธารณะ · เทมเพลตงาน) */
+let share = false, shareAt = 0;
+export async function shareReady(sb: SupabaseClient): Promise<boolean> {
+  if (share || Date.now() - shareAt < 30_000) return share;
+  share = !(await sb.from("pos_job_templates").select("id").limit(1)).error; shareAt = Date.now();
+  return share;
+}
+/** เติมชื่อให้คำตอบชนิดพนักงาน และปฏิเสธรหัสที่ไม่มีจริง */
+export async function namePeople(sb: SupabaseClient, fields: FormField[], a: Answers) {
+  const want = fields.filter((f) => f.type === "person" && a[f.id]?.v); if (!want.length) return;
+  const names = await namesOf(sb, want.map((f) => String(a[f.id].v)));
+  for (const f of want) { const t = names.get(String(a[f.id].v)); if (!t) throw new PosError(`ข้อ “${f.label}”: ไม่พบพนักงานคนนี้ เลือกใหม่`); a[f.id].t = t; }
+}
 
 // ฐานข้อมูลยังไม่ลง 0181 → หน้าเดิมทั้งหมดใช้ได้ปกติ ส่วนใหม่ขึ้นข้อความว่ายังไม่เปิด (ถามซ้ำทุก 30 วินาที)
 let up = false, upAt = 0;
@@ -110,12 +129,12 @@ export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branche
   const live = new Map<string, SubRow>(), back = new Map<string, SubRow>();
   for (const s of subs.flatMap((r) => must(r, "อ่านผลประเมิน") as unknown as SubRow[])) (s.status === "returned" ? back : live).set(s.run_id, s);
   const [names, crew] = await Promise.all([namesOf(sb, [...live.values()].map((s) => s.filled_by)), peopleOf(sb, "form", ids)]);
-  const pm = new Map((must(P, "อ่านตารางงาน") as { id: string; name: string; note: string | null }[]).map((x) => [x.id, x])), fm = new Map((must(F, "อ่านแบบฟอร์ม") as unknown as { id: string; name: string; brand_id: string | null; fields: FormField[]; layout?: FormLayout; access?: unknown }[]).map((x) => [x.id, { ...x, mine: formAccess(c, x) }])),
+  const pm = new Map((must(P, "อ่านตารางงาน") as { id: string; name: string; note: string | null }[]).map((x) => [x.id, x])), fm = new Map((must(F, "อ่านแบบฟอร์ม") as unknown as { id: string; name: string; brand_id: string | null; fields: FormField[]; layout?: FormLayout; access?: unknown; visibility?: string; created_by?: string | null }[]).map((x) => [x.id, { ...x, mine: formAccess(c, x) }])),
     bm = new Map((must(B, "อ่านสาขา") as { id: string; name: string; name_th: string | null }[]).map((x) => [x.id, x.name_th || x.name]));
   return runs.filter((r) => { const m = fm.get(r.form_id)?.mine; return !!m && (m.view || m.fill); }).map((r) => {
     const s = live.get(r.id) ?? null, f = fm.get(r.form_id), seen = !!f?.mine.view || (!!s && s.filled_by === c.actor), phase = runPhase(r, s, back.has(r.id));
     return { id: r.id, plan_id: r.plan_id, plan_name: r.plan_id ? pm.get(r.plan_id)?.name ?? null : null, note: r.plan_id ? pm.get(r.plan_id)?.note ?? null : null, form_id: r.form_id, form_name: f?.name ?? "—", brand_id: f?.brand_id ?? null,
-      questions: (f?.fields ?? []).filter((x) => x.type !== "section" && x.type !== "auto").length, layout: f?.layout ?? "standard", mine: { fill: !!f?.mine.fill, view: seen }, branch_id: r.branch_id, branch_name: bm.get(r.branch_id) ?? "—", run_date: r.run_date, starts_at: r.starts_at, due_at: r.due_at, phase,
+      questions: (f?.fields ?? []).filter(asks).length, layout: f?.layout ?? "standard", mine: { fill: !!f?.mine.fill, view: seen }, branch_id: r.branch_id, branch_name: bm.get(r.branch_id) ?? "—", run_date: r.run_date, starts_at: r.starts_at, due_at: r.due_at, phase,
       late: s ? Date.parse(s.submitted_at) > Date.parse(r.due_at) : phase === "overdue" || (phase === "returned" && Date.now() > Date.parse(r.due_at)), pct: seen ? s?.pct ?? null : null, passed: seen ? s?.passed ?? null : null, fails: seen ? s?.fails ?? 0 : 0,
       by: s ? names.get(s.filled_by) ?? null : null, at: s?.submitted_at ?? null, return_note: phase === "returned" ? back.get(r.id)?.review_note ?? null : null, cancel_reason: r.cancel_reason, people: crew.get(r.id) ?? [] };
   });
@@ -160,10 +179,10 @@ export async function formRunDetail(sb: SupabaseClient, c: StoreCtx, id: string)
   if (!run) throw new PosError("ไม่พบงานนี้ อาจถูกลบหรือตารางเปลี่ยน", 404);
   needBranch(c, run.branch_id);
   if (!c.can.fill && !c.can.review && !c.can.plan && !c.can.results) throw new PosError("ไม่มีสิทธิ์ดูแบบฟอร์มนี้", 403);
-  const [F, S, X] = await Promise.all([sb.from("pos_forms").select("fields,version,pass_pct,description").eq("id", run.form_id).single(),
+  const [F, S, X] = await Promise.all([sb.from("pos_forms").select("*").eq("id", run.form_id).single(),
     sb.from("pos_form_submissions").select("*").eq("run_id", id).order("submitted_at", { ascending: false }).limit(1),
     sb.from("pos_form_files").select("id,field_id,path,file_name,created_by,created_at").eq("run_id", id).is("deleted_at", null).order("created_at", { ascending: true })]);
-  const form = must(F, "อ่านแบบฟอร์ม") as unknown as { fields: FormField[]; version: number; pass_pct: number; description: string }, last = (must(S, "อ่านผลประเมิน") as unknown as (SubRow & { fields: FormField[]; answers: Answers; score: number; max_score: number; reviewed_by: string | null; reviewed_at: string | null })[])[0];
+  const form = must(F, "อ่านแบบฟอร์ม") as unknown as { fields: FormField[]; version: number; pass_pct: number; description: string; cover?: string | null }, last = (must(S, "อ่านผลประเมิน") as unknown as (SubRow & { fields: FormField[]; answers: Answers; score: number; max_score: number; reviewed_by: string | null; reviewed_at: string | null })[])[0];
   const files = must(X, "อ่านรูป") as { id: string; field_id: string; path: string; file_name: string | null; created_by: string; created_at: string }[];
   const names = await namesOf(sb, [...files.map((f) => f.created_by), last?.reviewed_by]);
   const signed = files.length ? (await sb.storage.from(FORM_BUCKET).createSignedUrls(files.map((f) => f.path), 3600)).data ?? [] : [];
@@ -175,8 +194,10 @@ export async function formRunDetail(sb: SupabaseClient, c: StoreCtx, id: string)
     for (const f of fields) if (f.type === "auto") { auto[f.id] = sales || f.metric === "visits" ? ((answers[f.id]?.v as number | undefined) ?? null) : null; delete answers[f.id]; }
   } else Object.assign(auto, await autoValues(sb, c, fields, run.branch_id, run.run_date).catch(() => ({})));
   const failed = live ? fields.filter((f) => (f.type === "check" && answers[f.id]?.v === "fail") || (f.type === "score" && Number(answers[f.id]?.v ?? 99) / (f.max ?? 5) < 0.5)).map((f) => f.id) : [];
-  const prefill = last ? {} : await prefillOf(sb, fields, run.branch_id, run.run_date).catch(() => ({}));
-  return { run, prefill, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
+  const prefill: Record<string, string | number> = last ? {} : await prefillOf(sb, fields, run.branch_id, run.run_date).catch(() => ({}));
+  for (const f of last ? [] : fields) { if (f.prefill === "today") prefill[f.id] = run.run_date; if (f.prefill === "me" && c.actor) prefill[f.id] = c.actor; }
+  const people = !live && fields.some((f) => f.type === "person") ? (await staffOf(sb, [run.branch_id])).map((p) => ({ id: p.id, name: p.name })) : undefined;
+  return { run, prefill, people, cover: form.cover ?? null, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
     files: files.map((f, i): FormFile => ({ id: f.id, field_id: f.field_id, url: signed[i]?.signedUrl ?? null, name: f.file_name, by: names.get(f.created_by) ?? null, at: f.created_at, mine: f.created_by === c.actor })),
     submission: live ? { id: live.id, status: live.status, score: Number(live.score), max: Number(live.max_score), pct: live.pct, passed: live.passed, failed, filled_by_id: live.filled_by, reviewed_by: live.reviewed_by ? names.get(live.reviewed_by) ?? null : null, reviewed_at: live.reviewed_at, review_note: live.review_note } : null,
     can: { fill: run.mine.fill && !live && run.phase !== "cancelled", review: c.can.review && run.mine.view && !!live && live.status === "submitted" && live.filled_by !== c.actor, plan: c.can.plan } };

@@ -1,8 +1,8 @@
 "use client";
 // ตารางงานสาขา (หลังบ้าน) — ตารางมอบงาน (สาขาหรือคน × วัน: แบบฟอร์ม + นับสต๊อก + งานทั่วไป) · ผลประเมิน · ตั้งเวลา · แบบฟอร์มของแบรนด์
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, ChevronLeft, ChevronRight, Copy, FileCheck2, ListChecks, Pencil, Plus, Power, Send, UserCheck, UserRound } from "lucide-react";
+import { Building2, CalendarClock, ChevronLeft, ChevronRight, CopyPlus, ListChecks, Pencil, Plus, Power, UserCheck, UserRound } from "lucide-react";
 import { Avatar, Badge, Button, Drawer, Input, Skeleton } from "@/components/ui";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { StockFilterBar, type FilterChip } from "@/components/admin/stock-filter-bar";
@@ -18,15 +18,14 @@ import type { CountRun } from "@/lib/server/count-runs";
 import type { FormPlan, FormRun, FormTpl, RunPhase } from "@/lib/forms";
 import { GlassTabs, dow } from "@/components/work/count-shared";
 import { Q, RoundPreview, ScheduleSteps, branchText, presetOf, type SchedForm } from "@/components/work/count-plan-form";
-import { FormBuilder, blankDraft, toDraft, type Draft } from "./form-builder";
-import { PHASE_TONE, NotReady, ShareButtons, api, dayText, errText, phaseText } from "./form-text";
+import { blankDraft, formBody, toDraft, type BuilderTab, type Draft } from "./form-draft";
+import { PHASE_TONE, NotReady, ShareButtons, api, dayText, errText, newField, phaseText, resultToast } from "./form-text";
 import { TONES, TONE_VAR, ToneIcon, countJob, formJob, taskJob, toneOf, toneText, type Job } from "./jobs-shared";
 import { BrandLogo, DayDrawer, PhaseBar, doneOf, type JBranch, type JBrand } from "./jobs-week";
 import { JobsBoard, type AssignInit } from "./jobs-board";
 import { CrewEditor } from "./jobs-assign";
-import type { AssignResult, BoardMeta, SkipWhy } from "@/lib/jobs";
-import { accessText, type Person } from "./access-editor";
-import { isOpen } from "@/lib/form-access";
+import type { AssignResult, BoardMeta } from "@/lib/jobs";
+import type { Person } from "./access-editor";
 import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
 
 // โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
@@ -34,10 +33,13 @@ const MyCalendar = lazyView(() => import("@/components/work/my-calendar").then((
 const WorkTaskDialog = lazyPanel(() => import("@/components/work/task-dialog").then((m) => m.WorkTaskDialog));
 const CountRunDetail = lazyPanel(() => import("@/components/work/count-run-detail").then((m) => m.CountRunDetail));
 const JobsAssign = lazyPanel(() => import("./jobs-assign").then((m) => m.JobsAssign));
+const FormBuilder = lazyView(() => import("./form-builder").then((m) => m.FormBuilder));
+const FormsGallery = lazyView(() => import("./forms-gallery").then((m) => m.FormsGallery));
+const JobsCopy = lazyPanel(() => import("./jobs-copy").then((m) => m.JobsCopy));
 const FormRunView = lazyView(() => import("./form-run").then((m) => m.FormRunView));
 
 type Branch = JBranch;
-type Payload = { ready: boolean; today: string; can: { manage: boolean; plan: boolean; review: boolean; results: boolean; view: boolean; central: boolean }; runs: FormRun[]; forms: FormTpl[]; plans: FormPlan[]; meta: { branches: Branch[]; brands: JBrand[]; categories: { id: string; name: string }[]; people: Person[] } };
+type Payload = { ready: boolean; today: string; share?: boolean; can: { publish: boolean; manage: boolean; plan: boolean; review: boolean; results: boolean; view: boolean; central: boolean }; runs: FormRun[]; forms: FormTpl[]; plans: FormPlan[]; meta: { branches: Branch[]; brands: JBrand[]; categories: { id: string; name: string }[]; people: Person[] } };
 type Sub = "week" | "results" | "plans" | "forms";
 type PlanDraft = SchedForm & { id: string | null; version: number; form_id: string; name: string; touched: boolean; note: string };
 type Fail = { label: string; form: string; n: number; total: number; branches: string[] };
@@ -50,15 +52,17 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
   const [sub, setSub] = useState<Sub>(() => (["results", "plans", "forms"].includes(sp.get("sub") ?? "") ? (sp.get("sub") as Sub) : "week"));
   const [week, setWeek] = useState(() => monday(bkkToday())), [span, setSpan] = useState(30), [brand, setBrand] = useState<string[]>([]), [phase, setPhase] = useState<string[]>([]), [branch, setBranch] = useState<string[]>([]), [kind, setKind] = useState<string[]>([]), [q, setQ] = useState(""), [all, setAll] = useState(false);
   const [d, setD] = useState<Payload | null>(null), [counts, setCounts] = useState<CountRun[]>([]), [fails, setFails] = useState<Fail[]>([]), [err, setErr] = useState(""), [loading, setLoading] = useState(false);
-  const [day, setDay] = useState<string | null>(null), [assign, setAssign] = useState<(AssignInit & { form?: string }) | null>(null), [after, setAfter] = useState<string | null>(null), [count, setCount] = useState<Job | null>(null);
+  const [day, setDay] = useState<string | null>(null), [assign, setAssign] = useState<(AssignInit & { form?: string }) | null>(null), [after, setAfter] = useState<AssignInit | null>(null), [tab, setTab] = useState<BuilderTab>("questions"), [copy, setCopy] = useState(false), [count, setCount] = useState<Job | null>(null);
   const [job, setJob] = useState<Job | null>(null), [draft, setDraft] = useState<Draft | null>(null), [plan, setPlan] = useState<PlanDraft | null>(null);
   const today = bkkToday(), results = sub === "results", from = results ? dayStr(dayNum(today) - span + 1) : week, to = results ? today : dayStr(dayNum(week) + weeks * 7 - 1);
+  const fresh = useRef<Payload | null>(null);
   const load = useCallback(async () => {
     setLoading(true);
     const [a, c, x, m] = await Promise.allSettled([api<Payload>(`/api/forms?part=admin&from=${from}&to=${to}`), api<{ runs: CountRun[] }>(`/api/pos/count-runs?branch_id=all&from=${from}&to=${to}`), results ? api<{ items: Fail[] }>(`/api/forms?part=fails&from=${from}&to=${to}`) : Promise.resolve({ items: [] as Fail[] }), api<BoardMeta>(`/api/forms/assign?from=${from}&to=${to}`)]);
     setBoard(m.status === "fulfilled" ? m.value : NO_BOARD);
-    if (a.status === "fulfilled") { setD(a.value); setErr(""); } else setErr(errText(a.reason));
+    if (a.status === "fulfilled") { setD(a.value); fresh.current = a.value; setErr(""); } else setErr(errText(a.reason));
     setCounts(c.status === "fulfilled" ? c.value.runs ?? [] : []); setFails(x.status === "fulfilled" ? x.value.items ?? [] : []); setLoading(false);
+    return a.status === "fulfilled" ? a.value : null;
   }, [from, to, results]);
   useEffect(() => { void load(); }, [load]);
   const act = async (body: object, ok: string) => { try { const r = await api<{ id?: string }>("/api/forms", body); toast.push({ tone: "ok", title: ok }); window.dispatchEvent(new Event("shd:work-changed")); await load(); return r; } catch (e) { toast.push({ tone: "danger", title: L("ทำรายการไม่สำเร็จ", "That didn't work", "操作失败"), body: errText(e) }); return null; } };
@@ -75,7 +79,12 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
   if (err && !d) return <div role="alert" className="rounded-2xl border border-danger/30 bg-danger/5 p-4 text-[13.5px]"><p>{err}</p><Button size="sm" className="mt-3" onClick={() => void load()}>{L("ลองใหม่", "Try again", "重试")}</Button></div>;
   if (!d) return <Skeleton className="h-72" />;
   if (!d.ready) return <NotReady />;
-  if (draft) return <FormBuilder draft={draft} set={setDraft} brands={d.meta.brands} people={d.meta.people ?? []} central={d.can.central} onClose={() => { setDraft(null); setAfter(null); }} onSaved={(id) => { setDraft(null); if (after && d.can.plan) setAssign({ cells: [], days: [after], form: id }); else setSub("forms"); setAfter(null); void load(); }} />;
+  const blank = () => blankDraft(d.can.central ? "" : d.meta.brands[0]?.id ?? "");
+  if (draft) return <FormBuilder draft={draft} set={setDraft} brands={d.meta.brands} people={d.meta.people ?? []} central={d.can.central} share={!!d.share} canPublish={d.can.publish} tab={tab} onClose={() => { setDraft(null); setAfter(null); void load(); }} onSaved={async (id, stay) => {
+    const f = (await load())?.forms.find((x) => x.id === id);
+    if (f && (stay || draft.id)) { setDraft(toDraft(f)); return; } // แก้ของเดิม หรือเพิ่งเปิดสาธารณะ: อยู่หน้านี้ต่อ
+    setDraft(null); if (after && d.can.plan && f?.visibility !== "me") setAssign({ ...after, form: id }); else setSub("forms"); setAfter(null);
+  }} />;
 
   const newPlan = (form = ""): PlanDraft => ({ id: null, version: 0, form_id: form, name: "", touched: false, note: "", branch_ids: [], preset: "daily", freq: "daily", every: "1", weekdays: [1], monthdays: [0], start_date: today, end_date: "", start_time: "10:00", window_min: 120 });
   const editPlan = (p: FormPlan): PlanDraft => ({ id: p.id, version: p.version, form_id: p.form_id, name: p.name, touched: true, note: p.note ?? "", branch_ids: p.branch_ids, preset: p.end_date === p.start_date ? "once" : presetOf(p.freq, p.every), freq: p.freq, every: String(p.every), weekdays: p.weekdays, monthdays: p.monthdays, start_date: p.start_date, end_date: p.end_date ?? "", start_time: p.start_time.slice(0, 5), window_min: p.window_min });
@@ -121,8 +130,9 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
         {sub === "week" ? <span data-guide="jobs-by"><GlassTabs size="sm" value={by} onChange={setBy} items={[{ key: "branch", label: L("ดูตามสาขา", "By branch", "按门店"), icon: <Building2 size={13} /> }, { key: "person", label: L("ดูตามคน", "By person", "按人员"), icon: <UserRound size={13} /> }]} /></span> : null}
         <PageViews<typeof st> report="store-jobs" state={st} onApply={(v) => { setSub(v.sub ?? "week"); setBrand(v.brand ?? []); setPhase(v.phase ?? []); setBranch(v.branch ?? []); setKind(v.kind ?? []); setQ(v.q ?? ""); setSpan(v.span ?? 30); setBy(v.by ?? "branch"); setWeeks(v.weeks === 2 ? 2 : 1); setPerson(v.person ?? []); setBare(!!v.bare); setByMe(!!v.byMe); }} />
         <span className="ml-auto flex gap-2">
-          {d.can.manage ? <Button data-guide="jobs-new-form" size="sm" onClick={() => setDraft(blankDraft(d.can.central ? "" : d.meta.brands[0]?.id ?? ""))}><Plus size={14} />{L("สร้างแบบฟอร์ม", "New form", "新建表单")}</Button> : null}
+          {d.can.manage ? <Button data-guide="jobs-new-form" size="sm" onClick={() => { setTab("questions"); setDraft(blank()); }}><Plus size={14} />{L("สร้างแบบฟอร์ม", "New form", "新建表单")}</Button> : null}
           {d.can.plan ? <Button data-guide="jobs-new-plan" size="sm" onClick={() => setPlan(newPlan())}><CalendarClock size={14} />{L("ตั้งงานประจำ", "Repeating task", "重复任务")}</Button> : null}
+          {canAdd && d.share ? <Button data-guide="jobs-copy" size="sm" onClick={() => setCopy(true)}><CopyPlus size={14} />{L("คัดลอกช่วงวัน", "Copy dates", "复制日期")}</Button> : null}
           {canAdd ? <Button data-guide="jobs-assign" size="sm" variant="primary" onClick={() => setAssign({ cells: [], people: person.length ? person : undefined })}><Plus size={14} />{L("เพิ่มงาน", "Add tasks", "添加任务")}</Button> : null}
         </span>
       </div>
@@ -162,14 +172,19 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
         {p.active ? <ShareButtons href="/pos/work?view=jobs" label={`${p.name} · ${p.form_name}`} /> : null}
         {p.editable ? <span className="flex gap-1.5"><Button size="sm" onClick={() => setPlan(editPlan(p))}><Pencil size={13} />{L("แก้ไข", "Edit", "编辑")}</Button><Button size="sm" onClick={() => void act({ action: "plan_active", id: p.id, active: !p.active }, p.active ? L("ปิดตารางแล้ว", "Schedule off", "计划已停用") : L("เปิดตารางแล้ว", "Schedule on", "计划已启用"))}><Power size={13} />{p.active ? L("ปิด", "Turn off", "停用") : L("เปิด", "Turn on", "启用")}</Button></span> : null}</li>)}{d.plans.length ? null : <li className="px-4 py-8 text-center text-[13px] text-muted">{L("ยังไม่ได้ตั้งตารางงาน", "No schedules yet", "尚未设置计划")}</li>}</ul> : null}
 
-      {sub === "forms" ? <ul data-guide="jobs-forms" className="rounded-2xl border border-line bg-surface divide-y divide-line">{d.forms.filter((f) => !brand.length || !f.brand_id || brand.includes(f.brand_id)).map((f) => <li key={f.id} className={`flex flex-wrap items-center gap-3 px-4 py-3 ${f.active ? "" : "opacity-60"}`}>{f.brand_id ? <BrandLogo b={d.meta.brands.find((b) => b.id === f.brand_id) ?? null} size={30} /> : <FileCheck2 size={18} className="text-muted" />}<div className="min-w-[200px] flex-1"><p className="text-[14px] font-medium">{f.name}</p><p className="text-[12.5px] text-muted">{f.brand_name ?? L("ทุกแบรนด์", "All brands", "全部品牌")} · {L(`${f.fields.filter((x) => x.type !== "section").length} ข้อ · ผ่านที่ ${f.pass_pct}% · ใช้ใน ${f.used} ตาราง`, `${f.fields.filter((x) => x.type !== "section").length} questions · pass at ${f.pass_pct}% · used in ${f.used} schedules`, `${f.fields.filter((x) => x.type !== "section").length} 题 · 合格线 ${f.pass_pct}% · 用于 ${f.used} 个计划`)}</p>{f.access && !(isOpen(f.access.fill) && isOpen(f.access.view)) ? <p className="text-[12px] text-muted">{L("กรอก", "Fill in", "填写")}: {accessText(f.access.fill, d.meta.people ?? [], L)} · {L("ดูผล", "See results", "查看结果")}: {accessText(f.access.view, d.meta.people ?? [], L)}</p> : null}</div>
-        <span className="flex flex-wrap gap-1.5">{d.can.plan && f.active ? <Button size="sm" onClick={() => setAssign({ cells: [], form: f.id })}><Send size={13} />{L("ส่งครั้งเดียว", "Send once", "发送一次")}</Button> : null}{d.can.plan && f.active ? <Button size="sm" onClick={() => setPlan(newPlan(f.id))}><CalendarClock size={13} />{L("ตั้งตาราง", "Schedule", "安排")}</Button> : null}{f.editable ? <Button size="sm" onClick={() => setDraft(toDraft(f))}><Pencil size={13} />{L("แก้ไข", "Edit", "编辑")}</Button> : null}{d.can.manage ? <Button size="sm" onClick={() => setDraft({ ...toDraft(f, true), brand_id: f.brand_id ?? (d.can.central ? "" : d.meta.brands[0]?.id ?? "") })}><Copy size={13} />{L("ทำสำเนา", "Copy", "复制")}</Button> : null}{f.editable ? <Button size="sm" onClick={() => void act({ action: "form_active", id: f.id, active: !f.active }, f.active ? L("ปิดแบบฟอร์มแล้ว", "Form off", "表单已停用") : L("เปิดแบบฟอร์มแล้ว", "Form on", "表单已启用"))}><Power size={13} />{f.active ? L("ปิด", "Turn off", "停用") : L("เปิด", "Turn on", "启用")}</Button> : null}</span></li>)}{d.forms.length ? null : <li className="px-4 py-8 text-center text-[13px] text-muted">{L("ยังไม่มีแบบฟอร์ม กด “สร้างแบบฟอร์ม” มีตัวอย่างให้เริ่ม 4 แบบ", "No forms yet. “New form” has 4 starters.", "暂无表单，点击「新建表单」有 4 个模板可选")}</li>}</ul> : null}
+      {sub === "forms" ? <FormsGallery forms={d.forms.filter((f) => !brand.length || !f.brand_id || brand.includes(f.brand_id))} brands={d.meta.brands} people={d.meta.people ?? []} can={d.can} open={(f, t) => { setTab(t); setDraft(toDraft(f)); }} start={(t) => { setTab("questions"); setDraft({ ...blank(), name: t.name, fields: t.fields, layout: t.layout ?? "standard" }); }} blank={() => { setTab("questions"); setDraft({ ...blank(), fields: [{ ...newField("text"), format: "short" }] }); }}
+        send={(f) => setAssign({ cells: [], form: f.id })} plan={(f) => setPlan(newPlan(f.id))} copy={(f) => { setTab("questions"); setDraft({ ...toDraft(f, true), brand_id: f.brand_id ?? blank().brand_id }); }} toggle={(f) => void act({ action: "form_active", id: f.id, active: !f.active }, f.active ? L("ปิดแบบฟอร์มแล้ว", "Form off", "表单已停用") : L("เปิดแบบฟอร์มแล้ว", "Form on", "表单已启用"))} /> : null}
 
-      {day && !job && !count && !assign && !plan ? <DayDrawer day={day} set={(x) => { setDay(x); if (x && (x < from || x > to)) setWeek(monday(x)); }} jobs={jobs} brands={d.meta.brands} branches={d.meta.branches} can={{ manage: d.can.manage, plan: d.can.plan, report: !!openReport }} open={openJob} assign={() => setAssign({ cells: [], days: [day] })} newForm={() => { setAfter(day); setDay(null); setDraft(blankDraft(d.can.central ? "" : d.meta.brands[0]?.id ?? "")); }} plan={() => setPlan({ ...newPlan(), start_date: day })} report={() => openReport?.(day)} /> : null}
-      {assign ? <JobsAssign init={assign.cells.length ? assign : { ...assign, cells: [] }} preset={assign.form} forms={d.forms} branches={d.meta.branches} brands={d.meta.brands} meta={board} close={() => setAssign(null)} send={async (cells, tasks) => {
+      {day && !job && !count && !assign && !plan ? <DayDrawer day={day} set={(x) => { setDay(x); if (x && (x < from || x > to)) setWeek(monday(x)); }} jobs={jobs} brands={d.meta.brands} branches={d.meta.branches} can={{ manage: d.can.manage, plan: d.can.plan, report: !!openReport }} open={openJob} assign={() => setAssign({ cells: [], days: [day] })} newForm={() => { setAfter({ cells: [], days: [day] }); setDay(null); setTab("questions"); setDraft(blank()); }} plan={() => setPlan({ ...newPlan(), start_date: day })} report={() => openReport?.(day)} /> : null}
+      {assign ? <JobsAssign init={assign.cells.length ? assign : { ...assign, cells: [] }} preset={assign.form} forms={d.forms} branches={d.meta.branches} brands={d.meta.brands} meta={board} close={() => setAssign(null)}
+        newForm={d.can.manage ? (cells) => { setAfter({ ...assign, cells }); setAssign(null); setTab("questions"); setDraft(blank()); } : undefined}
+        useStarter={d.can.manage ? async (s, ids) => {
+          // ส่วนกลาง = ใช้ได้ทุกแบรนด์ · ผู้ดูแลแบรนด์ = แบรนด์ที่สาขาที่เลือกขาย
+          const mine = d.meta.brands.filter((b) => ids.some((id) => d.meta.branches.find((x) => x.id === id)?.brands.includes(b.id)))[0] ?? d.meta.brands[0], r = await act({ action: "form_save", form: formBody({ ...blank(), name: s.name, layout: s.layout ?? "standard", brand_id: d.can.central ? "" : mine?.id ?? "" }, s.fields) }, L(`สร้างแบบฟอร์ม “${s.name}” แล้ว`, `Form “${s.name}” created`, `已创建表单「${s.name}」`));
+          return r?.id ? fresh.current?.forms.find((f) => f.id === r.id) ?? null : null;
+        } : undefined} send={async (cells, tasks) => {
         try {
-          const r = await api<AssignResult>("/api/forms/assign", { action: "assign", cells, tasks }), why = (w: SkipWhy, n: number) => ({ past: L(`ข้าม ${n} งานในวันที่ผ่านมาแล้ว`, `${n} skipped: day has passed`, `跳过 ${n} 项：日期已过`), brand: L(`ข้าม ${n} สาขาที่ไม่ได้ขายแบรนด์นั้น`, `${n} skipped: branch doesn't sell that brand`, `跳过 ${n} 家：不销售该品牌`), exists: L(`${n} งานมีอยู่แล้ว`, `${n} already there`, `${n} 项已存在`), no_person: L(`ข้าม ${n} สาขาที่ไม่มีคนที่เลือก`, `${n} skipped: none of the people work there`, `跳过 ${n} 家：所选人员不在该店`) })[w];
-          toast.push({ tone: r.added || r.joined ? "ok" : "warn", title: r.added ? L(`มอบงานแล้ว ${r.added} งาน`, `${r.added} tasks assigned`, `已分派 ${r.added} 项`) : r.joined ? L("เพิ่มคนให้งานเดิมแล้ว", "People added to existing tasks", "已为现有任务添加人员") : L("ไม่มีงานใหม่", "Nothing new to add", "没有新任务"), body: [r.added && r.joined ? L(`เพิ่มคนให้งานเดิม ${r.joined} งาน`, `People added to ${r.joined} existing`, `为 ${r.joined} 项现有任务添加人员`) : "", ...r.skipped.map((x) => why(x.why, x.n))].filter(Boolean).join(" · ") || undefined });
+          toast.push(resultToast(await api<AssignResult>("/api/forms/assign", { action: "assign", cells, tasks }), L));
           window.dispatchEvent(new Event("shd:work-changed")); setSub("week"); const first = cells.map((x) => x.day).sort()[0]; if (first < from || first > to) setWeek(monday(first)); else await load(); return true;
         } catch (e) { toast.push({ tone: "danger", title: L("มอบงานไม่สำเร็จ", "Couldn't assign", "分派失败"), body: errText(e) }); return false; }
       }} /> : null}
@@ -177,6 +192,7 @@ export function JobsAdmin({ openReport, person: fromPerson }: { /** ไปแท
       <WorkTaskDialog open={!!task} id={task?.id} branches={d.meta.branches} onClose={() => setTask(null)} onSaved={() => void load()} />
       <Drawer open={!!who} onClose={() => setWho(null)} width="xl" title={L("ปฏิทินรายคน", "Personal calendar", "个人日历")}>{who ? <div className="p-4"><MyCalendar key={who} admin person={who} openTask={(id) => { const j = jobs.find((x) => x.id === id); setTask(j ?? ({ id } as Job)); }} assignTo={canAdd ? (id) => { setWho(null); setBy("person"); setPerson(id ? [id] : []); setSub("week"); } : undefined} /></div> : null}</Drawer>
       <Drawer open={!!job} onClose={() => setJob(null)} width="lg" title={job?.branch_name ?? ""} subtitle={job ? dayText(job.date, L) : ""}>{job ? <div className="p-5 space-y-4">{board.ready ? <CrewEditor key={job.id + job.people.map((p) => p.id).join()} people={job.people} branch={job.branch_id} staff={board.people} can={board.can.form && job.phase !== "submitted" && job.phase !== "reviewed" && job.phase !== "cancelled"} save={saveCrew(job)} /> : null}{d.can.plan ? <RunTools key={job.id} job={job} act={act} close={() => setJob(null)} /> : null}<FormRunView id={job.id} sticky={false} onChanged={() => void load()} /></div> : null}</Drawer>
+      {copy ? <JobsCopy week={week} branches={d.meta.branches} can={board.can} close={() => setCopy(false)} done={(start) => { setCopy(false); setSub("week"); if (start < from || start > to) setWeek(monday(start)); else void load(); }} /> : null}
       {plan ? <PlanDrawer f={plan} set={setPlan} d={d} today={today} save={async () => { const r = await act({ action: "plan_save", plan: { id: plan.id, version: plan.version, form_id: plan.form_id, name: plan.name, note: plan.note, branch_ids: plan.branch_ids, freq: plan.freq, every: Number(plan.every), weekdays: plan.weekdays, monthdays: plan.monthdays, start_date: plan.start_date, end_date: plan.end_date || null, start_time: plan.start_time, window_min: plan.window_min } }, L("บันทึกตารางแล้ว งานขึ้นหน้าร้านให้เอง", "Schedule saved; tasks appear in stores", "计划已保存，任务会出现在门店")); if (r) { setPlan(null); setSub("plans"); } }} /> : null}
     </div>
   );
@@ -203,7 +219,7 @@ function PlanDrawer({ f, set, d, today, save }: { f: PlanDraft; set: (f: PlanDra
     <Drawer open onClose={() => set(null)} width="lg" title={f.id ? L("แก้ไขตารางงาน", "Edit schedule", "编辑计划") : L("ตั้งตารางงานให้สาขา", "Schedule a store task", "为门店安排任务")} footer={<div className="flex items-center gap-2 w-full"><span className="text-[12.5px] text-muted mr-auto">{done.every(Boolean) ? "" : L("ยังตอบไม่ครบทุกข้อ", "Some steps are incomplete", "尚有未完成的步骤")}</span><Button variant="ghost" onClick={() => set(null)}>{L("ยกเลิก", "Cancel", "取消")}</Button><Button variant="primary" loading={busy} disabled={!done.every(Boolean)} onClick={() => { setBusy(true); void save().finally(() => setBusy(false)); }}>{L("บันทึกตาราง", "Save schedule", "保存计划")}</Button></div>}>
       <div className="p-5 space-y-7" data-guide="jobs-plan-form">
         <Q n={1} t={L("ให้สาขากรอกแบบฟอร์มไหน", "Which form?", "填写哪个表单？")} done={done[0]}>
-          <div className="grid sm:grid-cols-2 gap-2">{d.forms.filter((x) => x.active || x.id === f.form_id).map((x) => <button key={x.id} type="button" aria-pressed={x.id === f.form_id} onClick={() => pickForm(x.id)} className={`text-left rounded-xl border px-3.5 py-2.5 ${x.id === f.form_id ? "border-brand bg-brand/5" : "border-line hover:bg-surface2"}`}><span className="block text-[13.5px] font-medium">{x.name}</span><span className="block text-[12px] text-muted">{x.brand_name ?? L("ทุกแบรนด์", "All brands", "全部品牌")}</span></button>)}</div>
+          <div className="grid sm:grid-cols-2 gap-2">{d.forms.filter((x) => (x.active && x.visibility !== "me") || x.id === f.form_id).map((x) => <button key={x.id} type="button" aria-pressed={x.id === f.form_id} onClick={() => pickForm(x.id)} className={`text-left rounded-xl border px-3.5 py-2.5 ${x.id === f.form_id ? "border-brand bg-brand/5" : "border-line hover:bg-surface2"}`}><span className="block text-[13.5px] font-medium">{x.name}</span><span className="block text-[12px] text-muted">{x.brand_name ?? L("ทุกแบรนด์", "All brands", "全部品牌")}</span></button>)}</div>
           {d.forms.some((x) => x.active) ? null : <p className="text-[13px] text-muted">{L("ยังไม่มีแบบฟอร์ม ต้องสร้างก่อน", "No forms yet; create one first", "暂无表单，请先创建")}</p>}
           <p className="text-[12px] text-muted mt-2">{L("ถ้าต้องการให้นับสต๊อก ตั้งที่แท็บ “รอบนับสต๊อก” งานจะขึ้นรวมกันที่หน้าร้าน", "For stock counts use the “Stock counts” tab; both appear together in the store", "盘点请在「盘点轮次」设置，两者会一起显示在门店")}</p>
         </Q>

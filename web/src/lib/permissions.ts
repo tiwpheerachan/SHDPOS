@@ -39,6 +39,8 @@ export const PERMISSION_KEYS = [
   "form.fill", "form.manage", "form.plan", "form.review", "traffic.log", "traffic.view",
   // ดูผลแบบฟอร์ม/รายงานขายประจำวันอย่างเดียว · ตั้งเป้ายอดขายรายสาขา (0183)
   "form.view", "sales.target",
+  // เปิดแบบฟอร์มเป็นลิงก์สาธารณะ ใครมีลิงก์ก็ตอบได้ (0185)
+  "form.publish",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -151,6 +153,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "sales.target": { effect: "allow" },
     "traffic.view": { effect: "allow" },
     "form.manage": { effect: "allow" },
+    "form.publish": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },
     "sheet.ai": { effect: "allow" },
@@ -227,6 +230,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
   },
   brand_admin: {
     "form.manage": { effect: "allow" },
+    "form.publish": { effect: "allow" },
     "form.plan": { effect: "allow" },
     "form.review": { effect: "allow" },
     "form.view": { effect: "allow" },

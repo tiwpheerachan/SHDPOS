@@ -7,8 +7,10 @@ import { useL } from "@/lib/i18n/provider";
 import { openChat } from "@/lib/chat-store";
 import { can } from "@/lib/permissions";
 import { useSession } from "@/lib/store/session";
-import type { FieldType, FormField, FormLayout, FormRun, Metric, RunPhase } from "@/lib/forms";
+import type { Answer, FieldType, FormField, FormLayout, FormRun, Metric, RunPhase, TextFormat, Visibility } from "@/lib/forms";
+import type { AssignResult, SkipWhy } from "@/lib/jobs";
 import { dailyFields, reportMetricText } from "./daily-text";
+import { asks } from "@/lib/forms";
 import { bdate, dow, hm } from "@/components/work/count-shared";
 import { WD_EN, WD_TH, WD_ZH } from "@/lib/count-schedule";
 
@@ -26,7 +28,7 @@ export const errText = (e: unknown) => (e instanceof Error ? e.message : String(
 export const phaseText = (p: RunPhase, L: Lx) => ({ upcoming: L("ยังไม่ถึงเวลา", "Upcoming", "未到时间"), open: L("รอทำ", "To do", "待办"), overdue: L("เลยกำหนด", "Overdue", "已逾期"), returned: L("ส่งกลับให้แก้", "Sent back", "退回修改"), submitted: L("รอตรวจ", "To review", "待审核"), reviewed: L("ตรวจแล้ว", "Reviewed", "已审核"), cancelled: L("ยกเลิก", "Cancelled", "已取消") })[p];
 export const PHASE_TONE: Record<RunPhase, "neutral" | "info" | "danger" | "warn" | "brand" | "ok"> = { upcoming: "neutral", open: "info", overdue: "danger", returned: "warn", submitted: "brand", reviewed: "ok", cancelled: "neutral" };
 export const PHASE_DOT: Record<RunPhase, string> = { upcoming: "border border-muted/60", open: "bg-info", overdue: "bg-danger", returned: "bg-warn", submitted: "bg-brand", reviewed: "bg-ok", cancelled: "bg-muted/40" };
-export const typeText = (t: FieldType, L: Lx) => ({ section: L("หัวข้อ", "Heading", "标题"), check: L("ผ่าน / ไม่ผ่าน", "Pass / fail", "合格/不合格"), score: L("ให้คะแนน", "Rating", "评分"), choice: L("ตัวเลือก", "Choice", "选项"), number: L("ตัวเลข", "Number", "数字"), text: L("ข้อความ", "Text", "文字"), list: L("หลายบรรทัด", "List of lines", "多行列表"), photo: L("รูปถ่าย", "Photo", "照片"), auto: L("ระบบเติมให้", "Filled by system", "系统填写") })[t];
+export const typeText = (t: FieldType, L: Lx) => ({ section: L("หัวข้อ", "Heading", "标题"), note: L("ข้อความอธิบาย", "Text block", "说明文字"), image: L("รูปภาพ", "Image", "图片"), multi: L("เลือกได้หลายข้อ", "Checkboxes", "多选"), date: L("วันที่", "Date", "日期"), time: L("เวลา", "Time", "时间"), person: L("พนักงาน", "Person", "员工"), check: L("ผ่าน / ไม่ผ่าน", "Pass / fail", "合格/不合格"), score: L("ให้คะแนน", "Rating", "评分"), choice: L("เลือก 1 ข้อ", "Multiple choice", "单选"), number: L("ตัวเลข", "Number", "数字"), text: L("ข้อความ", "Text", "文字"), list: L("หลายบรรทัด", "List of lines", "多行列表"), photo: L("รูปถ่าย", "Photo", "照片"), auto: L("ระบบเติมให้", "Filled by system", "系统填写") })[t];
 export const metricText = (m: Metric, L: Lx) => ({ sales: L("ยอดขายของวัน (บาท)", "Sales that day (฿)", "当日销售额（฿）"), bills: L("จำนวนบิลของวัน", "Bills that day", "当日单数"), visits: L("ลูกค้าเข้าร้าน (กลุ่ม)", "Visitor groups", "进店客流（组）"), rate: L("อัตราซื้อ (%)", "Conversion (%)", "成交率（%）"), ...reportMetricText(L) })[m];
 export const dayText = (d: string, L: Lx) => `${L(WD_TH[dow(d)], WD_EN[dow(d)], WD_ZH[dow(d)])} ${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
 export const slotText = (r: Pick<FormRun, "starts_at" | "due_at">, L: Lx) => `${hm(r.starts_at)}–${bdate(r.due_at) !== bdate(r.starts_at) ? `${dayText(bdate(r.due_at), L)} ` : ""}${hm(r.due_at)}`;
@@ -42,6 +44,54 @@ export function ShareButtons({ href, label, size = "sm" }: { href: string; label
     </span>
   );
 }
+/** รูปประกอบฟอร์ม · t = รหัสลิงก์สาธารณะ (หน้าที่ไม่ล็อกอิน) */
+export const assetUrl = (name: string, t?: string) => `/api/forms/asset?n=${name}${t ? `&t=${t}` : ""}`;
+/** ย่อรูปจากกล้องก่อนส่ง (เน็ตหน้าร้านช้า) — ย่อไม่ได้ก็ส่งไฟล์เดิม */
+export async function shrink(f: File): Promise<File> {
+  if (f.size < 1_200_000 || !/jpe?g|png|webp/i.test(f.type)) return f;
+  try {
+    const b = await createImageBitmap(f, { imageOrientation: "from-image" }), k = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement("canvas");
+    c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height); b.close();
+    const out = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
+    return out && out.size < f.size ? new File([out], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
+  } catch { return f; }
+}
+export const formatText = (k: TextFormat | undefined, L: Lx) => (k ? { short: L("ข้อความสั้น", "Short text", "短文字"), phone: L("เบอร์โทร", "Phone number", "电话号码"), email: L("อีเมล", "Email", "邮箱"), link: L("ลิงก์", "Link", "链接") }[k] : L("ข้อความยาว", "Long text", "长文字"));
+export const visText = (v: Visibility, L: Lx) => ({ me: L("เฉพาะฉัน", "Only me", "仅自己"), team: L("ทีม", "Team", "团队"), public: L("สาธารณะ", "Public", "公开") })[v];
+/** คำตอบเป็นข้อความอ่านง่าย (ตารางคำตอบ · ไฟล์ส่งออก · ดูผล) */
+export function answerText(f: FormField, a: Answer | undefined, L: Lx): string {
+  const v = a?.v; if (v === undefined || v === null || v === "") return a?.files?.length ? L(`${a.files.length} รูป`, `${a.files.length} photos`, `${a.files.length} 张照片`) : "";
+  if (f.type === "check") return ({ pass: L("ผ่าน", "Pass", "合格"), fail: L("ไม่ผ่าน", "Fail", "不合格"), na: L("ไม่เกี่ยว", "N/A", "不适用") } as Record<string, string>)[String(v)] ?? "";
+  if (f.type === "person") return a?.t ?? "—";
+  if (f.type === "date") return `${Number(String(v).slice(8, 10))}/${Number(String(v).slice(5, 7))}/${String(v).slice(0, 4)}`;
+  if (f.type === "score") return `${v}/${f.max ?? 5}`;
+  if (typeof v === "number") return `${v.toLocaleString("en-US")}${f.unit ? ` ${f.unit}` : ""}`;
+  return f.type === "multi" ? String(v).split("\n").join(", ") : String(v);
+}
+/** เดาชนิดคำตอบจากคำถามที่พิมพ์ (แค่แนะนำ ผู้ใช้กดเอง) */
+export function guessType(label: string): { type: FieldType; format?: TextFormat } | null {
+  const s = label.toLowerCase(), has = (r: RegExp) => r.test(s);
+  if (s.trim().length < 3) return null;
+  if (has(/อีเมล|e-?mail|邮箱/)) return { type: "text", format: "email" };
+  if (has(/เบอร์|โทรศัพท์|phone|tel\b|电话|手机/)) return { type: "text", format: "phone" };
+  if (has(/ลิงก์|ลิ้ง|\blink\b|\burl\b|链接/)) return { type: "text", format: "link" };
+  if (has(/วันที่|วันไหน|เมื่อไ|\bdate\b|\bwhen\b|日期|哪天/)) return { type: "date" };
+  if (has(/กี่โมง|เวลาใด|เวลาที่|^เวลา|what time|几点|时间/)) return { type: "time" };
+  if (has(/พนักงานคน|ชื่อพนักงาน|ผู้รับผิดชอบ|ใครเป็น|ใครทำ|which staff|\bwho\b|负责人|哪位员工/)) return { type: "person" };
+  if (has(/ถ่ายรูป|รูปถ่าย|แนบรูป|^รูป|ภาพถ่าย|photo|照片|拍照/)) return { type: "photo" };
+  if (has(/เลือกได้หลาย|อะไรบ้าง|ข้อใดบ้าง|select all|哪些/)) return { type: "multi" };
+  if (has(/คะแนน|พึงพอใจ|พอใจแค่ไหน|\brate\b|rating|满意|评分/)) return { type: "score" };
+  if (has(/กี่|จำนวน|เท่าไ|how many|how much|多少|数量/)) return { type: "number" };
+  if (has(/ครบไหม|ครบหรือ|เรียบร้อย|สะอาด|หรือไม่|หรือยัง|ใช้งานได้|是否/)) return { type: "check" };
+  return null;
+}
+/** เหตุที่บางงานถูกข้ามตอนมอบ/คัดลอก */
+export const skipText = (w: SkipWhy, n: number, L: Lx) => ({
+  past: L(`ข้าม ${n} งานในวันหรือเวลาที่ผ่านมาแล้ว`, `${n} skipped: already past`, `跳过 ${n} 项：时间已过`), brand: L(`ข้าม ${n} สาขาที่ไม่ได้ขายแบรนด์นั้น`, `${n} skipped: branch doesn't sell that brand`, `跳过 ${n} 家：不销售该品牌`), exists: L(`${n} งานมีอยู่แล้ว`, `${n} already there`, `${n} 项已存在`), no_person: L(`ข้าม ${n} งานที่ไม่มีคนทำในสาขานั้น`, `${n} skipped: none of the people work there`, `跳过 ${n} 项：所选人员不在该店`),
+  far: L(`ข้าม ${n} งานที่เกิน 60 วันข้างหน้า`, `${n} skipped: more than 60 days ahead`, `跳过 ${n} 项：超过 60 天`), form: L(`ข้าม ${n} งานที่แบบฟอร์มปิดใช้หรือเป็นเฉพาะเจ้าของ`, `${n} skipped: form is off or private`, `跳过 ${n} 项：表单已停用或仅自己可见`), scope: L(`ข้าม ${n} งานนอกขอบเขตของคุณ`, `${n} skipped: outside your access`, `跳过 ${n} 项：超出您的权限`), kind: L(`ข้าม ${n} รอบนับแบบเลือกรายการสินค้า`, `${n} skipped: counts of hand-picked items`, `跳过 ${n} 项：指定商品的盘点`),
+})[w];
+export const resultToast = (r: AssignResult, L: Lx) => ({ tone: r.added || r.joined ? "ok" as const : "warn" as const, title: r.added ? L(`มอบงานแล้ว ${r.added} งาน`, `${r.added} tasks assigned`, `已分派 ${r.added} 项`) : r.joined ? L("เพิ่มคนให้งานเดิมแล้ว", "People added to existing tasks", "已为现有任务添加人员") : L("ไม่มีงานใหม่", "Nothing new to add", "没有新任务"), body: [r.added && r.joined ? L(`เพิ่มคนให้งานเดิม ${r.joined} งาน`, `People added to ${r.joined} existing`, `为 ${r.joined} 项现有任务添加人员`) : "", ...r.skipped.map((x) => skipText(x.why, x.n, L))].filter(Boolean).join(" · ") || undefined });
+
 /** ฐานข้อมูลยังไม่ลง 0181 */
 export function NotReady({ n = "0181" }: { n?: string }) {
   const L = useL();
@@ -49,7 +99,7 @@ export function NotReady({ n = "0181" }: { n?: string }) {
 }
 
 const id = () => Math.random().toString(36).slice(2, 9);
-export const newField = (type: FieldType): FormField => ({ id: id(), type, label: "", ...(type === "section" || type === "auto" ? {} : { required: true }), ...(type === "check" || type === "score" ? { weight: 1 } : {}), ...(type === "score" ? { max: 5 } : {}), ...(type === "choice" ? { options: ["", ""] } : {}), ...(type === "auto" ? { metric: "sales" as const } : {}) });
+export const newField = (type: FieldType): FormField => ({ id: id(), type, label: "", ...(asks({ type }) ? { required: true } : {}), ...(type === "check" || type === "score" ? { weight: 1 } : {}), ...(type === "score" ? { max: 5 } : {}), ...(type === "choice" || type === "multi" ? { options: ["", ""] } : {}), ...(type === "auto" ? { metric: "sales" as const } : {}) });
 export const cloneField = (f: FormField): FormField => ({ ...f, id: id(), options: f.options ? [...f.options] : undefined });
 export type Starter = { key: string; name: string; about: string; fields: FormField[]; layout?: FormLayout };
 export function starters(L: Lx): Starter[] {

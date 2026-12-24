@@ -1,111 +1,201 @@
 "use client";
-// สร้าง/แก้แม่แบบฟอร์มของแบรนด์ — ซ้าย: คำถาม · ขวา: ตัวอย่างที่พนักงานเห็น (ลองตอบแล้วเห็นคะแนนจริง)
-import { useMemo, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
-import { Button, Field, Input, Select } from "@/components/ui";
+// สร้าง/แก้แบบฟอร์ม (0185) — คำถามเป็นการ์ดเรียงลงมา กดการ์ดไหนแก้การ์ดนั้น · แถบเพิ่มด้านข้าง · แท็บคำตอบและตั้งค่า · ลองตอบในแผงขวา
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, Eye, GripVertical, Heading, Image as ImageIcon, Loader2, Lock, Globe, Plus, Trash2, Type, Users, X } from "lucide-react";
+import { Button, Drawer } from "@/components/ui";
+import { AnchoredPopover } from "@/components/ui/anchored-popover";
+import { lazyView } from "@/components/ui/lazy-view";
 import { useToast } from "@/components/toast-host";
+import { GlassTabs } from "@/components/work/count-shared";
 import { useL } from "@/lib/i18n/provider";
-import { FIELD_TYPES, METRICS, SCORED, cleanFields, scoreOf, type Answers, type FieldType, type FormField, type FormLayout, type FormTpl } from "@/lib/forms";
+import { CONTENT, METRICS, SCORED, TEXT_FORMATS, asks, cleanFields, scoreOf, type Answers, type FieldType, type FormField, type TextFormat, type Visibility } from "@/lib/forms";
 import { COUNT_SLOTS, SLOTS, type Slot } from "@/lib/daily-report";
-import { cleanAccess, type FormAccess } from "@/lib/form-access";
-import { AccessEditor, type Person } from "./access-editor";
+import type { Person } from "./access-editor";
 import { slotText } from "./daily-text";
 import { FormBody } from "./form-body";
-import { api, cloneField, errText, metricText, newField, starters, typeText } from "./form-text";
+import { formBody, type BuilderTab, type Draft } from "./form-draft";
+import { FormSettings } from "./form-settings";
+import { StarterColumns } from "./forms-gallery";
+import { TypeIcon, TypeMenu, TypePicker } from "./form-types";
+import { api, assetUrl, cloneField, errText, formatText, guessType, metricText, newField, shrink, typeText, visText } from "./form-text";
 
-export type Draft = { id: string | null; version: number; brand_id: string; name: string; description: string; pass_pct: number; fields: FormField[]; layout: FormLayout; access: FormAccess };
-export const blankDraft = (brand: string): Draft => ({ id: null, version: 0, brand_id: brand, name: "", description: "", pass_pct: 80, fields: [], layout: "standard", access: cleanAccess(null) });
-export const toDraft = (f: FormTpl, copy = false): Draft => ({ id: copy ? null : f.id, version: f.version, brand_id: f.brand_id ?? "", name: copy ? `${f.name} 2`.slice(0, 120) : f.name, description: f.description, pass_pct: f.pass_pct, layout: f.layout ?? "standard", access: cleanAccess(f.access), fields: f.fields.map((x) => ({ ...x })) });
+const FormResponses = lazyView(() => import("./form-responses").then((m) => m.FormResponses));
 
-export function FormBuilder({ draft: d, set, brands, people, central, onClose, onSaved }: { people: Person[]; draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; onClose: () => void; onSaved: (id: string) => void }) {
-  const L = useL(), toast = useToast(), [open, setOpen] = useState<string | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryA, setTryA] = useState<Answers>({}), [pane, setPane] = useState<"edit" | "preview">("edit");
-  const up = (i: number, p: Partial<FormField>) => set({ ...d, fields: d.fields.map((f, k) => (k === i ? { ...f, ...p } : f)) });
-  const move = (i: number, to: number) => { const a = [...d.fields], [x] = a.splice(i, 1); a.splice(to, 0, x); set({ ...d, fields: a }); };
-  const add = (t: FieldType) => { const f = newField(t); set({ ...d, fields: [...d.fields, f] }); setOpen(SCORED.includes(t) || t === "choice" || t === "auto" ? f.id : null); setTimeout(() => document.getElementById(`fb-${f.id}`)?.focus(), 30); };
-  const changeType = (i: number, t: FieldType) => { const o = d.fields[i], n = newField(t); set({ ...d, fields: d.fields.map((f, k) => (k === i ? { ...n, id: o.id, label: o.label, help: o.help, ...(t !== "section" && t !== "auto" ? { required: o.required ?? true } : {}) } : f.show_if_fail === o.id && t !== "check" ? { ...f, show_if_fail: undefined } : f)) }); };
-  const s = useMemo(() => scoreOf(d.fields, tryA, d.pass_pct), [d.fields, d.pass_pct, tryA]);
+const VIS_ICON = { me: Lock, team: Users, public: Globe };
+/** เงื่อนไขการแสดง (รวมรูปแบบเดิม "เมื่อไม่ผ่าน") */
+const condOf = (f: FormField) => (f.show_if_fail ? { id: f.show_if_fail, v: "fail" } : f.show_if);
+const uncond = (f: FormField): FormField => ({ ...f, show_if: undefined, show_if_fail: undefined });
+
+export function FormBuilder({ draft: d, set, brands, people, central, share, canPublish, tab: tab0 = "questions", onClose, onSaved }: {
+  people: Person[]; draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; /** ฐานลง 0185 แล้ว */ share: boolean; canPublish: boolean; tab?: BuilderTab; onClose: () => void;
+  /** stay = อยู่หน้านี้ต่อ (เพิ่งเปิดเป็นสาธารณะ ต้องได้ลิงก์) */ onSaved: (id: string, stay: boolean) => Promise<void> | void;
+}) {
+  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [tryA, setTryA] = useState<Answers>({}), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
+  const [saved, setSaved] = useState(() => JSON.stringify(formBody(d, d.fields))), dirty = JSON.stringify(formBody(d, d.fields)) !== saved, file = useRef<HTMLInputElement>(null), into = useRef<string>("new"), addBtn = useRef<HTMLButtonElement>(null), [menu, setMenu] = useState(false), [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
+  useEffect(() => { setSaved(JSON.stringify(formBody(d, d.fields))); /* โหลดฉบับที่บันทึกแล้วเข้ามาใหม่ */ // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.id, d.version]);
+  const fields = d.fields, put = (list: FormField[]) => set({ ...d, fields: list }), at = fields.findIndex((f) => f.id === on);
+  const edit = (id: string, p: Partial<FormField>) => put(fields.map((f) => (f.id === id ? { ...f, ...p } : f)));
+  const focus = (id: string) => { setOn(id); setTimeout(() => { const e = document.getElementById(`fb-${id}`); e?.focus({ preventScroll: true }); e?.closest("li")?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 40); };
+  const add = (t: FieldType, more: Partial<FormField> = {}) => { const f = { ...newField(t), ...more, ...(t === "auto" ? { label: metricText("sales", L) } : {}) }, i = at < 0 ? fields.length : at + 1, a = [...fields]; a.splice(i, 0, f); put(a); focus(f.id); };
+  const move = (from: number, to: number) => { if (to < 0 || to >= fields.length || from === to) return; const a = [...fields], [x] = a.splice(from, 1); a.splice(to, 0, x); put(a); };
+  const remove = (id: string) => { const i = fields.findIndex((f) => f.id === id); put(fields.filter((f) => f.id !== id).map((f) => (condOf(f)?.id === id ? uncond(f) : f))); setOn(fields[i + 1]?.id ?? fields[i - 1]?.id ?? "title"); };
+  const change = (id: string, t: FieldType, format?: TextFormat) => put(fields.map((f) => {
+    if (f.id !== id) return condOf(f)?.id === id ? uncond(f) : f;
+    const n = newField(t), opts = ["choice", "multi"].includes(t) && ["choice", "multi"].includes(f.type);
+    return { ...n, id, label: f.label || n.label, help: f.help, image: f.image, show_if: f.show_if, show_if_fail: f.show_if_fail, ...(opts ? { options: f.options, other: f.other } : {}), ...(asks({ type: t }) ? { required: f.required ?? true } : {}), ...(format ? { format } : {}), ...(t === "auto" ? { label: metricText("sales", L) } : {}) };
+  }));
+  const pickImage = (target: string) => { into.current = target; file.current?.click(); };
+  const upload = async (f: File) => {
+    const t = into.current; setUp(t);
+    try { const fd = new FormData(); fd.set("file", await shrink(f)); const { name } = await api<{ name: string }>("/api/forms/asset", fd); if (t === "cover") set({ ...d, cover: name }); else if (t === "new") add("image", { image: name }); else edit(t, { image: name }); }
+    catch (e) { toast.push({ tone: "danger", title: L("ใส่รูปไม่สำเร็จ", "Couldn't add image", "图片添加失败"), body: errText(e) }); } finally { setUp(null); }
+  };
+  const s = useMemo(() => scoreOf(fields, tryA, d.pass_pct), [fields, d.pass_pct, tryA]);
   const save = async () => {
     setErr("");
     try {
-      if (d.name.trim().length < 2) throw new Error(L("ตั้งชื่อแบบฟอร์มก่อน", "Name the form first", "请先命名表单"));
-      const fields = cleanFields(d.fields, d.layout); setBusy(true);
-      const r = await api<{ id: string }>("/api/forms", { action: "form_save", form: { id: d.id, version: d.version, brand_id: d.brand_id || null, name: d.name, description: d.description, pass_pct: d.pass_pct, fields, layout: d.layout, access: d.access } });
-      toast.push({ tone: "ok", title: L("บันทึกแบบฟอร์มแล้ว", "Form saved", "表单已保存") }); onSaved(r.id);
+      if (d.name.trim().length < 2) { setTab("questions"); setOn("title"); throw new Error(L("ตั้งชื่อแบบฟอร์มก่อน", "Name the form first", "请先命名表单")); }
+      const list = cleanFields(fields, d.layout, d.visibility); setBusy(true);
+      const r = await api<{ id: string }>("/api/forms", { action: "form_save", form: formBody(d, list) }), stay = d.visibility === "public" && !d.public_token;
+      toast.push({ tone: "ok", title: L("บันทึกแบบฟอร์มแล้ว", "Form saved", "表单已保存") }); await onSaved(r.id, stay); if (stay) setTab("settings");
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   };
-  if (!d.id && !d.fields.length) return (
-    <div className="space-y-4">
-      <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink h-9"><ArrowLeft size={15} />{L("แบบฟอร์มทั้งหมด", "All forms", "全部表单")}</button>
-      <h2 className="text-[18px] font-semibold">{L("เริ่มจากแบบไหน", "Start from", "从哪里开始")}</h2>
-      <div data-guide="form-starters" className="grid sm:grid-cols-2 gap-2.5 max-w-3xl">
-        {starters(L).map((t) => <button key={t.key} type="button" onClick={() => set({ ...d, name: t.name, description: "", fields: t.fields, layout: t.layout ?? "standard" })} className="text-left rounded-2xl border border-line bg-surface p-4 hover:border-brand/40"><p className="text-[14.5px] font-semibold">{t.name}</p><p className="text-[12.5px] text-muted mt-0.5">{t.about}</p><p className="text-[12px] text-muted mt-2">{L(`${t.fields.filter((f) => f.type !== "section").length} ข้อ แก้ได้ทุกข้อ`, `${t.fields.filter((f) => f.type !== "section").length} questions, all editable`, `${t.fields.filter((f) => f.type !== "section").length} 题，均可修改`)}</p></button>)}
-        <button type="button" onClick={() => add("check")} className="text-left rounded-2xl border border-dashed border-line p-4 hover:border-brand/40"><p className="text-[14.5px] font-semibold">{L("เริ่มจากหน้าว่าง", "Blank form", "空白表单")}</p><p className="text-[12.5px] text-muted mt-0.5">{L("ตั้งหัวข้อและคำถามเองทั้งหมด", "Write every heading and question yourself", "自行设置所有标题与问题")}</p></button>
-      </div>
+  const back = <button type="button" onClick={() => (dirty && (d.id || fields.length) ? setLeave(true) : onClose())} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink h-9"><ArrowLeft size={15} />{L("แบบฟอร์มทั้งหมด", "All forms", "全部表单")}</button>;
+  if (!d.id && !fields.length) return (
+    <div className="space-y-4">{back}
+      <div><h2 className="text-[18px] font-semibold">{L("เริ่มจากแบบไหน", "Start from", "从哪里开始")}</h2><p className="text-[13px] text-muted">{L("เลือกแล้วแก้ได้ทุกข้อ", "Everything can be changed afterwards", "选择后每项均可修改")}</p></div>
+      <StarterColumns pick={(t) => { set({ ...d, name: t.name, description: "", fields: t.fields, layout: t.layout ?? "standard" }); setOn("title"); }} blank={() => add("text", { format: "short" })} />
     </div>
   );
+  const V = VIS_ICON[d.visibility], tools = [
+    { k: "text", label: L("เพิ่มข้อความหรือคำอธิบาย", "Add a text block", "添加说明文字"), icon: <Type size={17} />, go: () => add("note") },
+    { k: "image", label: L("เพิ่มรูปภาพ", "Add an image", "添加图片"), icon: up === "new" ? <Loader2 size={17} className="animate-spin" /> : <ImageIcon size={17} />, go: () => pickImage("new") },
+    { k: "section", label: L("เพิ่มหัวข้อ", "Add a heading", "添加标题"), icon: <Heading size={17} />, go: () => add("section") },
+  ];
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink h-9"><ArrowLeft size={15} />{L("แบบฟอร์มทั้งหมด", "All forms", "全部表单")}</button>
-        <div className="lg:hidden inline-flex rounded-xl border border-line p-0.5 ml-auto">{(["edit", "preview"] as const).map((k) => <button key={k} type="button" onClick={() => setPane(k)} className={`h-8 px-3 rounded-lg text-[12.5px] ${pane === k ? "bg-brand text-brandInk" : "text-muted"}`}>{k === "edit" ? L("แก้ไข", "Edit", "编辑") : L("ตัวอย่าง", "Preview", "预览")}</button>)}</div>
-        <Button variant="primary" className="lg:ml-auto" loading={busy} onClick={() => void save()}>{L("บันทึกแบบฟอร์ม", "Save form", "保存表单")}</Button>
+        {back}
+        <GlassTabs size="sm" value={tab} onChange={setTab} items={[{ key: "questions", label: L("คำถาม", "Questions", "问题"), "data-guide": "form-tab-questions" }, ...(d.id ? [{ key: "responses" as const, label: L("คำตอบ", "Responses", "回复"), "data-guide": "form-tab-responses" }] : []), { key: "settings", label: L("ตั้งค่าและแชร์", "Settings and sharing", "设置与分享"), "data-guide": "form-tab-settings" }]} />
+        <span className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={() => setTab("settings")} title={L("ใครใช้ฟอร์มนี้ได้", "Who can use this form", "谁可使用此表单")} className="inline-flex items-center gap-1.5 h-9 rounded-full border border-line bg-surface px-3 text-[12.5px] hover:bg-surface2"><V size={14} aria-hidden />{visText(d.visibility, L)}</button>
+          <Button size="sm" data-guide="form-preview" onClick={() => setTryOn(true)}><Eye size={14} />{L("ลองตอบ", "Try it", "试答")}</Button>
+          <Button size="sm" variant="primary" data-guide="form-save" loading={busy} disabled={!dirty && !!d.id} onClick={() => void save()}>{dirty || !d.id ? L("บันทึก", "Save", "保存") : L("บันทึกแล้ว", "Saved", "已保存")}</Button>
+        </span>
       </div>
-      {err ? <p role="alert" className="text-[13px] text-danger">{err}</p> : null}
-      {d.id ? <p className="text-[12.5px] text-muted">{L("งานที่ยังไม่ส่งจะใช้คำถามใหม่ทันที ผลที่ส่งแล้วไม่เปลี่ยน", "Unsent tasks use the new questions right away; submitted results don't change", "未提交的任务立即使用新问题；已提交结果不变")}</p> : null}
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_380px] gap-5 items-start">
-        <div className={`space-y-4 ${pane === "preview" ? "hidden lg:block" : ""}`}>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <Field label={L("ชื่อแบบฟอร์ม", "Form name", "表单名称")}><Input value={d.name} maxLength={120} onChange={(e) => set({ ...d, name: e.target.value })} /></Field>
-            <Field label={L("ใช้กับแบรนด์", "Brand", "适用品牌")}><Select value={d.brand_id} onChange={(e) => set({ ...d, brand_id: e.target.value })}>{central ? <option value="">{L("ทุกแบรนด์", "All brands", "全部品牌")}</option> : null}{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
-            <Field label={L("คำอธิบายให้พนักงาน (ไม่บังคับ)", "Instructions for staff (optional)", "给员工的说明（可选）")}><Input value={d.description} maxLength={500} onChange={(e) => set({ ...d, description: e.target.value })} /></Field>
-            {d.layout === "daily_sales" ? <div className="text-[12.5px] text-muted self-end pb-2">{L("ส่งแล้วได้ใบ Daily Sales Report โหลดเป็นรูป PDF หรือ Excel", "Submitting creates a Daily Sales Report to download as image, PDF or Excel", "提交后生成每日销售报告，可下载图片、PDF 或 Excel")}</div> : <Field label={L(`ผ่านเมื่อได้ ${d.pass_pct}% ขึ้นไป`, `Pass at ${d.pass_pct}% or more`, `达到 ${d.pass_pct}% 即合格`)}><input type="range" min={0} max={100} step={5} value={d.pass_pct} onChange={(e) => set({ ...d, pass_pct: Number(e.target.value) })} className="w-full h-11 accent-[rgb(var(--c-brand))]" /></Field>}
-          </div>
-          <AccessEditor value={d.access} set={(access) => set({ ...d, access })} people={people} />
-          <ol data-guide="form-questions" className="space-y-2">
-            {d.fields.map((f, i) => {
-              const on = open === f.id, checks = d.fields.slice(0, i).filter((x) => x.type === "check");
+      {leave ? <div role="alert" className="flex flex-wrap items-center gap-2 rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-[13.5px]"><span className="flex-1 min-w-[200px]">{L("ยังไม่ได้บันทึกที่แก้ไว้", "You have unsaved changes", "有未保存的修改")}</span><Button size="sm" onClick={() => setLeave(false)}>{L("แก้ต่อ", "Keep editing", "继续编辑")}</Button><Button size="sm" variant="danger" onClick={onClose}>{L("ออกโดยไม่บันทึก", "Leave without saving", "不保存并离开")}</Button></div> : null}
+      {err ? <p role="alert" className="rounded-xl border border-danger/30 bg-danger/5 px-3.5 py-2.5 text-[13px] text-danger">{err}</p> : null}
+      <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
+
+      {tab === "settings" ? <FormSettings d={d} set={set} brands={brands} people={people} central={central} share={share} canPublish={canPublish} dirty={dirty} /> : null}
+      {tab === "responses" && d.id ? <FormResponses id={d.id} name={d.name} version={d.version} dirty={dirty} /> : null}
+      {tab === "questions" ? (
+        <div className="mx-auto max-w-[830px] flex items-start gap-3 pb-20 sm:pb-6">
+          <ol data-guide="form-questions" className="flex-1 min-w-0 space-y-2.5">
+            <li className={`rounded-2xl border bg-surface overflow-hidden ${on === "title" ? "border-brand/50 shadow-md" : "border-line"}`} onFocusCapture={() => setOn("title")} onClick={() => setOn("title")}>
+              {d.cover ? <div className="relative">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover" /><button type="button" aria-label={L("เอารูปหัวฟอร์มออก", "Remove header image", "移除页眉图片")} onClick={() => set({ ...d, cover: null })} className="absolute top-2 right-2 w-9 h-9 grid place-items-center rounded-full bg-black/55 text-white"><X size={15} /></button></div> : <div aria-hidden className="h-2 bg-brand" />}
+              <div className="px-5 py-4 space-y-1">
+                <input value={d.name} maxLength={120} onChange={(e) => set({ ...d, name: e.target.value })} aria-label={L("ชื่อแบบฟอร์ม", "Form name", "表单名称")} placeholder={L("ชื่อแบบฟอร์ม", "Form name", "表单名称")} className="w-full bg-transparent outline-none text-[24px] font-semibold border-b border-transparent focus:border-brand pb-1" />
+                <Grow value={d.description} max={500} set={(description) => set({ ...d, description })} label={L("คำอธิบายให้คนกรอก", "Instructions", "填写说明")} className="text-[14px]" />
+                {share && !d.cover ? <button type="button" onClick={() => pickImage("cover")} className="inline-flex items-center gap-1.5 h-9 text-[12.5px] text-muted hover:text-ink">{up === "cover" ? <Loader2 size={14} className="animate-spin" /> : <ImageIcon size={14} />}{L("ใส่รูปหัวฟอร์ม", "Add a header image", "添加页眉图片")}</button> : null}
+                {d.layout === "daily_sales" ? <p className="text-[12.5px] text-muted">{L("ส่งแล้วได้ใบ Daily Sales Report โหลดเป็นรูป PDF หรือ Excel", "Submitting creates a Daily Sales Report to download as image, PDF or Excel", "提交后生成每日销售报告，可下载图片、PDF 或 Excel")}</p> : null}
+              </div>
+            </li>
+            {fields.map((f, i) => {
+              const active = on === f.id, no = fields.slice(0, i).filter(asks).length;
               return (
-                <li key={f.id} className={`rounded-2xl border border-line ${f.type === "section" ? "bg-surface2/60" : "bg-surface"}`}>
-                  <div className="flex flex-wrap items-center gap-2 p-2.5">
-                    <input id={`fb-${f.id}`} value={f.label} maxLength={200} onChange={(e) => up(i, { label: e.target.value })} placeholder={f.type === "section" ? L("ชื่อหัวข้อ", "Heading", "标题") : L("คำถาม", "Question", "问题")} aria-label={L(`ข้อ ${i + 1}`, `Item ${i + 1}`, `第 ${i + 1} 项`)} className={`flex-1 min-w-[180px] h-10 px-2.5 rounded-lg bg-transparent outline-none focus:bg-surface2/60 ${f.type === "section" ? "text-[15px] font-semibold" : "text-[14px]"}`} />
-                    <select aria-label={L("ชนิดคำถาม", "Question type", "题型")} value={f.type} onChange={(e) => changeType(i, e.target.value as FieldType)} className="h-9 rounded-lg border border-line bg-surface px-2 text-[12.5px]">{FIELD_TYPES.map((t) => <option key={t} value={t}>{typeText(t, L)}</option>)}</select>
-                    <span className="inline-flex">
-                      {f.type !== "section" ? <IconBtn label={L("ตั้งค่าข้อนี้", "Settings", "设置")} on={on} onClick={() => setOpen(on ? null : f.id)}><SlidersHorizontal size={14} /></IconBtn> : null}
-                      <IconBtn label={L("เลื่อนขึ้น", "Move up", "上移")} disabled={!i} onClick={() => move(i, i - 1)}><ArrowUp size={14} /></IconBtn><IconBtn label={L("เลื่อนลง", "Move down", "下移")} disabled={i === d.fields.length - 1} onClick={() => move(i, i + 1)}><ArrowDown size={14} /></IconBtn>
-                      <IconBtn label={L("ทำซ้ำ", "Duplicate", "复制")} onClick={() => { const a = [...d.fields]; a.splice(i + 1, 0, cloneField(f)); set({ ...d, fields: a }); }}><Copy size={14} /></IconBtn>
-                      <IconBtn label={L("ลบ", "Delete", "删除")} onClick={() => set({ ...d, fields: d.fields.filter((x) => x.id !== f.id).map((x) => (x.show_if_fail === f.id ? { ...x, show_if_fail: undefined } : x)) })}><Trash2 size={14} /></IconBtn>
-                    </span>
-                  </div>
-                  {on ? (
-                    <div className="border-t border-line px-3.5 py-3 grid sm:grid-cols-2 gap-x-5 gap-y-3 text-[13px]">
-                      {f.type !== "auto" ? <Tick on={!!f.required} set={(v) => up(i, { required: v })}>{f.type === "photo" ? L("ต้องแนบรูป", "Photo required", "必须附照片") : L("ต้องตอบ", "Required", "必答")}</Tick> : null}
-                      {f.type === "check" ? <><Tick on={!!f.photo_on_fail} set={(v) => up(i, { photo_on_fail: v })}>{L("ถ้าไม่ผ่าน ต้องแนบรูป", "Photo required if it fails", "不合格时必须附照片")}</Tick><Tick on={!!f.critical} set={(v) => up(i, { critical: v })}>{L("ข้อสำคัญ ไม่ผ่านข้อนี้ = ไม่ผ่านทั้งฟอร์ม", "Critical: failing it fails the form", "关键项：不合格则整表不合格")}</Tick></> : null}
-                      {SCORED.includes(f.type) ? <label className="flex items-center gap-2">{L("น้ำหนักคะแนน", "Weight", "权重")}<input type="number" min={0} max={100} value={f.weight ?? 1} onChange={(e) => up(i, { weight: Number(e.target.value) })} className="input h-9 w-20 tnum" /></label> : null}
-                      {f.type === "score" ? <label className="flex items-center gap-2">{L("คะแนนเต็ม", "Out of", "满分")}<select value={f.max ?? 5} onChange={(e) => up(i, { max: Number(e.target.value) })} className="input h-9 w-20">{[3, 4, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></label> : null}
-                      {f.type === "number" ? <label className="flex items-center gap-2">{L("หน่วย", "Unit", "单位")}<input value={f.unit ?? ""} maxLength={20} onChange={(e) => up(i, { unit: e.target.value })} className="input h-9 w-28" /></label> : null}
-                      {d.layout === "daily_sales" && (f.type === "number" || f.type === "text" || f.type === "list" || f.type === "choice") ? <label className="flex items-center gap-2">{L("ช่องในใบรายงาน", "Report cell", "报告单元格")}<select value={f.slot ?? ""} onChange={(e) => up(i, { slot: (e.target.value || undefined) as Slot | undefined })} className="input h-9 flex-1 min-w-0"><option value="">{L("ต่อท้ายใบ", "At the end", "放在末尾")}</option>{SLOTS.filter((s) => (!COUNT_SLOTS.includes(s) || f.type === "number") && !d.fields.some((x) => x.id !== f.id && x.slot === s)).map((s) => <option key={s} value={s}>{slotText(s, L)}</option>)}</select></label> : null}
-                      {f.type === "number" ? <label className="flex items-center gap-2">{L("ตั้งต้นจาก", "Start with", "初始值")}<select value={f.prefill ?? ""} onChange={(e) => up(i, { prefill: (e.target.value || undefined) as FormField["prefill"] })} className="input h-9 flex-1 min-w-0"><option value="">{L("ว่าง", "Blank", "空白")}</option><option value="visits">{L("ลูกค้าที่แตะบันทึกวันนั้น", "Visitors logged that day", "当日登记客流")}</option><option value="looking">{L("คนที่มาดูเฉย ๆ", "Just looking", "随便看看")}</option></select></label> : null}
-                      {f.type === "list" ? <Tick on={f.prefill === "lost"} set={(v) => up(i, { prefill: v ? "lost" : undefined })}>{L("ตั้งต้นจากเหตุผลที่แตะบันทึกไว้", "Start with the reasons logged that day", "以当日登记原因为初始值")}</Tick> : null}
-                      {f.type === "auto" ? <label className="flex items-center gap-2">{L("ให้ระบบเติม", "Fill in", "自动填写")}<select value={f.metric} onChange={(e) => up(i, { metric: e.target.value as FormField["metric"], label: metricText(e.target.value as (typeof METRICS)[number], L) })} className="input h-9">{METRICS.map((m) => <option key={m} value={m}>{metricText(m, L)}</option>)}</select></label> : null}
-                      {f.type === "choice" ? <label className="sm:col-span-2">{L("ตัวเลือก บรรทัดละ 1 ตัวเลือก", "Choices, one per line", "选项，每行一个")}<textarea rows={4} value={(f.options ?? []).join("\n")} onChange={(e) => up(i, { options: e.target.value.split("\n") })} className="input w-full !h-auto py-2 mt-1" /></label> : null}
-                      {checks.length ? <label className="sm:col-span-2 flex flex-wrap items-center gap-2">{L("แสดงข้อนี้", "Show this", "显示条件")}<select value={f.show_if_fail ?? ""} onChange={(e) => up(i, { show_if_fail: e.target.value || undefined })} className="input h-9 flex-1 min-w-[180px]"><option value="">{L("เสมอ", "Always", "始终")}</option>{checks.map((c) => <option key={c.id} value={c.id}>{L("เมื่อไม่ผ่าน:", "When this fails:", "当不合格时：")} {c.label || "—"}</option>)}</select></label> : null}
-                      {f.type !== "auto" ? <label className="sm:col-span-2">{L("คำอธิบายใต้คำถาม", "Help text", "问题说明")}<input value={f.help ?? ""} maxLength={300} onChange={(e) => up(i, { help: e.target.value })} className="input h-9 w-full mt-1" /></label> : null}
-                    </div>
-                  ) : null}
-                </li>
-              );
+                <li key={f.id} onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }} onDrop={(e) => { if (drag) { e.preventDefault(); move(fields.findIndex((x) => x.id === drag.id), i); setDrag(null); } }}
+                  className={`group relative rounded-2xl border bg-surface transition-shadow ${active ? "border-brand/50 shadow-md" : drag?.over === i && drag.id !== f.id ? "border-brand border-dashed" : "border-line hover:border-muted/50"} ${drag?.id === f.id ? "opacity-40" : ""}`}>
+                  {active ? <span aria-hidden className="absolute left-0 inset-y-3 w-[3px] rounded-r bg-brand" /> : null}
+                  <span draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", f.id); setDrag({ id: f.id, over: i }); }} onDragEnd={() => setDrag(null)} title={L("ลากเพื่อย้าย", "Drag to move", "拖动排序")} className={`absolute left-1/2 -translate-x-1/2 top-0.5 cursor-grab text-muted/60 ${active ? "" : "opacity-0 group-hover:opacity-100"}`}><GripVertical size={15} className="rotate-90" aria-hidden /></span>
+                  {active ? <Editor f={f} i={i} d={d} edit={(p) => edit(f.id, p)} setAll={put} change={(t, fm) => change(f.id, t, fm)} image={() => pickImage(f.id)} uploading={up === f.id} move={(k) => move(i, i + k)} copy={() => { const a = [...fields], c = cloneField(f); a.splice(i + 1, 0, c); put(a); focus(c.id); }} remove={() => remove(f.id)} />
+                    : <div role="button" tabIndex={0} aria-label={L(`แก้ข้อ ${f.label || typeText(f.type, L)}`, `Edit ${f.label || typeText(f.type, L)}`, `编辑 ${f.label || typeText(f.type, L)}`)} onClick={() => focus(f.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); focus(f.id); } }} className="block w-full text-left cursor-pointer rounded-2xl p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                      <div className="pointer-events-none select-none" aria-hidden ref={(e) => e?.setAttribute("inert", "")}><Still f={f} n={no} /></div></div>}
+                </li>);
             })}
+            <li data-guide="form-add"><button ref={addBtn} type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setOn(fields[fields.length - 1]?.id ?? "title"); setMenu((v) => !v); }} className="w-full h-12 rounded-2xl border border-dashed border-line text-[13.5px] text-muted hover:text-ink hover:border-brand/50 inline-flex items-center justify-center gap-2"><Plus size={16} />{L("เพิ่มคำถาม", "Add a question", "添加问题")}</button>
+              <AnchoredPopover open={menu} anchor={addBtn} onClose={() => setMenu(false)} width={300} label={L("เพิ่มคำถาม", "Add a question", "添加问题")}><TypeMenu vis={d.visibility} pick={(t) => { setMenu(false); if (t === "image") pickImage("new"); else add(t); }} /></AnchoredPopover></li>
           </ol>
-          <div data-guide="form-add" className="flex flex-wrap items-center gap-1.5"><span className="text-[13px] text-muted mr-1 inline-flex items-center gap-1"><Plus size={14} />{L("เพิ่ม", "Add", "添加")}</span>{FIELD_TYPES.map((t) => <button key={t} type="button" onClick={() => add(t)} className="h-9 px-3 rounded-xl border border-line bg-surface text-[12.5px] hover:bg-surface2">{typeText(t, L)}</button>)}</div>
-        </div>
-        <aside data-guide="form-preview" className={`lg:sticky lg:top-4 rounded-[26px] border border-line bg-bg p-4 max-h-[calc(100dvh-7rem)] overflow-y-auto ${pane === "edit" ? "hidden lg:block" : ""}`}>
-          <div className="flex items-baseline justify-between gap-2 mb-3"><p className="text-[12.5px] text-muted">{L("ตัวอย่างหน้าร้าน ลองตอบได้", "Store preview, try answering", "门店预览，可试答")}</p>{s.pct !== null ? <p className={`text-[13px] font-semibold tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</p> : null}</div>
-          <p className="text-[17px] font-semibold mb-3">{d.name || "—"}</p>
-          <FormBody fields={d.fields.map((f) => ({ ...f, label: f.label || "…" }))} answers={tryA} onAnswer={(k, a) => setTryA((x) => ({ ...x, [k]: a }))} />
-        </aside>
+          <div role="toolbar" aria-label={L("เพิ่มลงในฟอร์ม", "Add to form", "添加到表单")} className="fixed bottom-3 inset-x-3 z-20 flex justify-center sm:static sm:block sm:sticky sm:top-4 sm:shrink-0"><div className="flex sm:flex-col gap-1 rounded-2xl border border-line bg-surface shadow-lg sm:shadow-sm p-1">
+            <ToolBtn label={L("เพิ่มคำถามต่อจากข้อนี้", "Add a question below", "在下方添加问题")} onClick={() => add("text", { format: "short" })}><Plus size={18} /></ToolBtn>
+            {tools.map((t) => <ToolBtn key={t.k} label={t.label} disabled={t.k === "image" && (!share || !!up)} onClick={t.go}>{t.icon}</ToolBtn>)}
+          </div></div>
+        </div>) : null}
+
+      <Drawer open={tryOn} onClose={() => setTryOn(false)} width="lg" title={L("ลองตอบ", "Try it", "试答")} subtitle={L("เห็นเหมือนคนกรอก คำตอบไม่ถูกบันทึก", "What people will see. Nothing is saved.", "与填写者所见相同，答案不会保存")} footer={<div className="flex w-full items-center gap-3 text-[13px]">{s.pct !== null ? <b className={`tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</b> : null}<Button size="sm" className="ml-auto" onClick={() => setTryA({})}>{L("ล้างคำตอบ", "Clear answers", "清空答案")}</Button></div>}>
+        <div className="p-5 space-y-3">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}<p className="text-[19px] font-semibold">{d.name || "—"}</p>{d.description ? <p className="text-[13.5px] whitespace-pre-wrap">{d.description}</p> : null}
+          <FormBody fields={fields.map((f) => ({ ...f, label: f.label || (CONTENT.includes(f.type) ? "" : "…") }))} answers={tryA} people={people} noNote={d.visibility === "public"} onAnswer={(k, a) => setTryA((x) => ({ ...x, [k]: a }))} /></div>
+      </Drawer>
+    </div>
+  );
+}
+
+/** การ์ดที่ไม่ได้แก้อยู่: หน้าตาเดียวกับตอนกรอก */
+function Still({ f, n }: { f: FormField; n: number }) {
+  const L = useL(), c = condOf(f);
+  return <div className={asks(f) ? "" : "px-3.5 py-2"}><FormBody fields={[{ ...uncond(f), label: f.label || (f.type === "note" && f.help ? "" : f.type === "image" && f.image ? "" : L(`(ยังไม่ได้พิมพ์${CONTENT.includes(f.type) ? "ข้อความ" : "คำถาม"})`, "(untitled)", "（未填写）")) }]} answers={{}} from={n} still />{c ? <p className="px-4 pb-2 text-[12px] text-muted">{L("แสดงเมื่อตอบข้อก่อนหน้าตามเงื่อนไข", "Shown only when an earlier answer matches", "仅在前面答案符合条件时显示")}</p> : null}</div>;
+}
+
+function Editor({ f, i, d, edit, setAll, change, image, uploading, move, copy, remove }: { f: FormField; i: number; d: Draft; edit: (p: Partial<FormField>) => void; setAll: (l: FormField[]) => void; change: (t: FieldType, fm?: TextFormat) => void; image: () => void; uploading: boolean; move: (k: 1 | -1) => void; copy: () => void; remove: () => void }) {
+  const L = useL(), content = CONTENT.includes(f.type), [seen, setSeen] = useState(""), g = !content && f.type !== "auto" ? guessType(f.label) : null, fmNow = f.type === "text" ? f.format : undefined;
+  // แนะนำเฉพาะตอนยังเป็นข้อความธรรมดา (ยังไม่ได้เลือกชนิดเอง)
+  const tip = g && f.type === "text" && (!f.format || f.format === "short") && !(g.type === f.type && g.format === fmNow) && seen !== `${g.type}${g.format ?? ""}` && !(d.visibility === "public" && ["person", "photo", "auto"].includes(g.type)) ? g : null;
+  const prev = d.fields.slice(0, i).filter((x) => x.type === "check" || ((x.type === "choice" || x.type === "multi") && x.options?.some(Boolean))), c = condOf(f), rename = (k: number, v: string) => { const old = f.options![k], options = f.options!.map((o, j) => (j === k ? v : o)); setAll(d.fields.map((x) => (x.id === f.id ? { ...x, options } : x.show_if?.id === f.id && x.show_if.v === old ? { ...x, show_if: { id: f.id, v } } : x))); };
+  return (
+    <div className="px-4 pt-5 pb-2.5 space-y-3">
+      <div className="flex flex-wrap items-start gap-2">
+        <input id={`fb-${f.id}`} value={f.label} maxLength={200} onChange={(e) => edit({ label: e.target.value })} placeholder={f.type === "section" ? L("ชื่อหัวข้อ", "Heading", "标题") : f.type === "note" ? L("หัวเรื่อง (ไม่บังคับ)", "Title (optional)", "标题（可选）") : f.type === "image" ? L("คำบรรยายรูป (ไม่บังคับ)", "Caption (optional)", "图片说明（可选）") : L("พิมพ์คำถาม", "Type your question", "输入问题")} aria-label={L(`ข้อ ${i + 1}`, `Item ${i + 1}`, `第 ${i + 1} 项`)}
+          className={`flex-1 min-w-[200px] h-10 px-3 rounded-t-lg bg-surface2/70 border-b-2 border-line focus:border-brand outline-none ${f.type === "section" ? "text-[16px] font-semibold" : "text-[15px]"}`} />
+        {f.type !== "image" ? <IconBtn label={f.image ? L("เปลี่ยนรูปประกอบ", "Change image", "更换图片") : L("ใส่รูปประกอบ", "Add an image", "添加图片")} disabled={uploading} onClick={image}>{uploading ? <Loader2 size={16} className="animate-spin" /> : <ImageIcon size={16} />}</IconBtn> : null}
+        {f.type !== "image" ? <TypePicker value={f.type} vis={d.visibility} onChange={(t) => change(t)} /> : null}
+      </div>
+      {tip ? <p className="flex flex-wrap items-center gap-2 text-[12.5px]"><span className="text-muted">{L("คำถามนี้น่าจะตอบเป็น", "This looks like a", "此问题适合")}</span><button type="button" data-guide="form-suggest" onClick={() => change(tip.type, tip.format)} className="inline-flex items-center gap-1.5 h-8 rounded-full border border-brand/50 px-3 text-brand hover:bg-brand/5"><TypeIcon t={tip.type} size={14} />{tip.format ? formatText(tip.format, L) : typeText(tip.type, L)}</button><button type="button" onClick={() => setSeen(`${tip.type}${tip.format ?? ""}`)} className="h-8 px-1.5 text-muted hover:text-ink">{L("ไม่ใช่", "No", "不是")}</button></p> : null}
+      {f.image ? <div className="relative inline-block">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={assetUrl(f.image)} alt="" className="max-h-[260px] max-w-full rounded-xl border border-line" />{f.type === "image" ? <button type="button" onClick={image} disabled={uploading} className="absolute bottom-2 right-2 h-9 px-3 rounded-full bg-black/60 text-white text-[12.5px]">{L("เปลี่ยนรูป", "Change", "更换")}</button> : <button type="button" aria-label={L("เอารูปออก", "Remove image", "移除图片")} onClick={() => edit({ image: undefined })} className="absolute top-2 right-2 w-8 h-8 grid place-items-center rounded-full bg-black/55 text-white"><X size={14} /></button>}</div> : null}
+      {f.type !== "auto" && f.type !== "image" ? <Grow value={f.help ?? ""} max={f.type === "note" ? 2000 : 300} set={(help) => edit({ help })} label={f.type === "note" ? L("ข้อความที่อยากบอกคนกรอก", "What people should read", "想告诉填写者的内容") : L("คำอธิบายเพิ่มเติม (ไม่บังคับ)", "More detail (optional)", "补充说明（可选）")} className="text-[13.5px]" /> : null}
+
+      {f.type === "choice" || f.type === "multi" ? <OptionList f={f} rename={rename} set={(options) => edit({ options })} /> : null}
+      {!content ? <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5 text-[13px]">
+        {f.type === "choice" ? <Tick on={!!f.dropdown} set={(v) => edit({ dropdown: v || undefined })}>{L("แสดงเป็นรายการเลื่อนลง", "Show as a dropdown", "显示为下拉列表")}</Tick> : null}
+        {f.type === "choice" || f.type === "multi" ? <Tick on={!!f.other} set={(v) => edit({ other: v || undefined })}>{L("ให้พิมพ์คำตอบอื่นได้", "Allow “Other”", "允许填写「其他」")}</Tick> : null}
+        {f.type === "text" ? <label className="flex items-center gap-2">{L("รูปแบบ", "Format", "格式")}<select value={f.format ?? ""} onChange={(e) => edit({ format: (e.target.value || undefined) as TextFormat | undefined })} className="input h-9 flex-1 min-w-0"><option value="">{formatText(undefined, L)}</option>{TEXT_FORMATS.map((k) => <option key={k} value={k}>{formatText(k, L)}</option>)}</select></label> : null}
+        {f.type === "date" ? <Tick on={f.prefill === "today"} set={(v) => edit({ prefill: v ? "today" : undefined })}>{L("ใส่วันของงานให้ก่อน", "Start with the task's date", "默认填入任务日期")}</Tick> : null}
+        {f.type === "person" ? <Tick on={f.prefill === "me"} set={(v) => edit({ prefill: v ? "me" : undefined })}>{L("ใส่ชื่อคนกรอกให้ก่อน", "Start with the person filling it in", "默认填入填写人")}</Tick> : null}
+        {f.type === "check" ? <><Tick on={!!f.photo_on_fail} set={(v) => edit({ photo_on_fail: v })}>{L("ถ้าไม่ผ่าน ต้องแนบรูป", "Photo required if it fails", "不合格时必须附照片")}</Tick><Tick on={!!f.critical} set={(v) => edit({ critical: v })}>{L("ข้อสำคัญ ไม่ผ่านข้อนี้ = ไม่ผ่านทั้งฟอร์ม", "Critical: failing it fails the form", "关键项：不合格则整表不合格")}</Tick></> : null}
+        {SCORED.includes(f.type) ? <label className="flex items-center gap-2">{L("น้ำหนักคะแนน", "Weight", "权重")}<input type="number" min={0} max={100} value={f.weight ?? 1} onChange={(e) => edit({ weight: Number(e.target.value) })} className="input h-9 w-20 tnum" /></label> : null}
+        {f.type === "score" ? <label className="flex items-center gap-2">{L("คะแนนเต็ม", "Out of", "满分")}<select value={f.max ?? 5} onChange={(e) => edit({ max: Number(e.target.value) })} className="input h-9 w-20">{[3, 4, 5, 10].map((v) => <option key={v}>{v}</option>)}</select></label> : null}
+        {f.type === "number" ? <label className="flex items-center gap-2">{L("หน่วย", "Unit", "单位")}<input value={f.unit ?? ""} maxLength={20} onChange={(e) => edit({ unit: e.target.value })} className="input h-9 w-28" /></label> : null}
+        {d.layout === "daily_sales" && ["number", "text", "list", "choice"].includes(f.type) ? <label className="flex items-center gap-2">{L("ช่องในใบรายงาน", "Report cell", "报告单元格")}<select value={f.slot ?? ""} onChange={(e) => edit({ slot: (e.target.value || undefined) as Slot | undefined })} className="input h-9 flex-1 min-w-0"><option value="">{L("ต่อท้ายใบ", "At the end", "放在末尾")}</option>{SLOTS.filter((s) => (!COUNT_SLOTS.includes(s) || f.type === "number") && !d.fields.some((x) => x.id !== f.id && x.slot === s)).map((s) => <option key={s} value={s}>{slotText(s, L)}</option>)}</select></label> : null}
+        {f.type === "number" && d.visibility !== "public" ? <label className="flex items-center gap-2">{L("ตั้งต้นจาก", "Start with", "初始值")}<select value={f.prefill ?? ""} onChange={(e) => edit({ prefill: (e.target.value || undefined) as FormField["prefill"] })} className="input h-9 flex-1 min-w-0"><option value="">{L("ว่าง", "Blank", "空白")}</option><option value="visits">{L("ลูกค้าที่แตะบันทึกวันนั้น", "Visitors logged that day", "当日登记客流")}</option><option value="looking">{L("คนที่มาดูเฉย ๆ", "Just looking", "随便看看")}</option></select></label> : null}
+        {f.type === "list" && d.visibility !== "public" ? <Tick on={f.prefill === "lost"} set={(v) => edit({ prefill: v ? "lost" : undefined })}>{L("ตั้งต้นจากเหตุผลที่แตะบันทึกไว้", "Start with the reasons logged that day", "以当日登记原因为初始值")}</Tick> : null}
+        {f.type === "auto" ? <label className="flex items-center gap-2 sm:col-span-2">{L("ให้ระบบเติม", "Fill in", "自动填写")}<select value={f.metric} onChange={(e) => edit({ metric: e.target.value as FormField["metric"], label: metricText(e.target.value as (typeof METRICS)[number], L) })} className="input h-9">{METRICS.map((m) => <option key={m} value={m}>{metricText(m, L)}</option>)}</select></label> : null}
+      </div> : null}
+      {prev.length ? <label data-guide="form-condition" className="flex flex-wrap items-center gap-2 text-[13px]">{L("แสดงข้อนี้", "Show this", "显示条件")}<select value={c ? `${c.id}|${c.v}` : ""} onChange={(e) => { const [id, ...v] = e.target.value.split("|"); edit({ show_if_fail: undefined, show_if: id ? { id, v: v.join("|") } : undefined }); }} className="input h-9 flex-1 min-w-[200px]"><option value="">{L("เสมอ", "Always", "始终")}</option>{prev.map((p) => <optgroup key={p.id} label={L(`เมื่อ “${p.label || "—"}” ตอบว่า`, `When “${p.label || "—"}” is`, `当「${p.label || "—"}」为`)}>{(p.type === "check" ? [["fail", L("ไม่ผ่าน", "Fail", "不合格")], ["pass", L("ผ่าน", "Pass", "合格")], ["na", L("ไม่เกี่ยว", "N/A", "不适用")]] : (p.options ?? []).filter((o) => o.trim()).map((o) => [o, o])).map(([v, t]) => <option key={v} value={`${p.id}|${v}`}>{t} ({p.label.slice(0, 40) || "—"})</option>)}</optgroup>)}</select></label> : null}
+      <div className="flex flex-wrap items-center justify-end gap-0.5 border-t border-line pt-2">
+        <IconBtn label={L("เลื่อนขึ้น", "Move up", "上移")} disabled={!i} onClick={() => move(-1)}><ArrowUp size={16} /></IconBtn><IconBtn label={L("เลื่อนลง", "Move down", "下移")} disabled={i === d.fields.length - 1} onClick={() => move(1)}><ArrowDown size={16} /></IconBtn>
+        <IconBtn label={L("ทำซ้ำ", "Duplicate", "复制")} onClick={copy}><Copy size={16} /></IconBtn><IconBtn label={L("ลบ", "Delete", "删除")} onClick={remove}><Trash2 size={16} /></IconBtn>
+        {asks(f) ? <label className="ml-2 pl-4 border-l border-line inline-flex items-center gap-2.5 h-9 text-[13px] cursor-pointer">{f.type === "photo" ? L("ต้องแนบรูป", "Photo required", "必须附照片") : L("ต้องตอบ", "Required", "必答")}<input type="checkbox" role="switch" checked={!!f.required} onChange={(e) => edit({ required: e.target.checked })} className="peer sr-only" /><span aria-hidden className="relative w-10 h-6 rounded-full bg-muted/35 peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2 transition-colors after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-4" /></label> : null}
       </div>
     </div>
   );
 }
-const IconBtn = ({ label, on, ...p }: { label: string; on?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" aria-label={label} title={label} {...p} className={`w-9 h-9 grid place-items-center rounded-lg disabled:opacity-25 ${on ? "bg-brand/10 text-brand" : "text-muted hover:text-ink hover:bg-surface2"}`} />;
+
+/** ตัวเลือกทีละบรรทัด — Enter เพิ่ม · วางหลายบรรทัดได้ */
+function OptionList({ f, rename, set }: { f: FormField; rename: (k: number, v: string) => void; set: (o: string[]) => void }) {
+  const L = useL(), box = useRef<HTMLDivElement>(null), o = f.options ?? [], focus = (i: number) => setTimeout(() => box.current?.querySelectorAll("input")[i]?.focus(), 30), low = o.map((x) => x.trim().toLowerCase());
+  return <div ref={box} className="space-y-1">{o.map((x, k) => <div key={k} className="flex items-center gap-2.5"><span aria-hidden className={`w-[17px] h-[17px] shrink-0 border-[1.5px] border-muted/60 ${f.type === "multi" ? "rounded-[5px]" : "rounded-full"}`} />
+    <input value={x} maxLength={80} aria-label={L(`ตัวเลือก ${k + 1}`, `Option ${k + 1}`, `选项 ${k + 1}`)} placeholder={L(`ตัวเลือก ${k + 1}`, `Option ${k + 1}`, `选项 ${k + 1}`)} onChange={(e) => rename(k, e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text").split(/\r?\n/).map((y) => y.trim()).filter(Boolean); if (t.length > 1) { e.preventDefault(); set([...o.slice(0, k), ...(x ? [x] : []), ...t, ...o.slice(k + 1).filter((y) => y.trim())].slice(0, 50)); } }}
+      onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (o.length < 50) { set([...o.slice(0, k + 1), "", ...o.slice(k + 1)]); focus(k + 1); } } if (e.key === "Backspace" && !x && o.length > 1) { e.preventDefault(); set(o.filter((_, j) => j !== k)); focus(Math.max(0, k - 1)); } }} className="flex-1 min-w-0 h-10 bg-transparent outline-none text-[14px] border-b border-transparent hover:border-line focus:border-brand" />
+    {x.trim() && low.indexOf(low[k]) !== k ? <span className="text-[12px] text-warn">{L("ซ้ำ", "Duplicate", "重复")}</span> : null}
+    {o.length > 1 ? <button type="button" aria-label={L(`ลบตัวเลือก ${k + 1}`, `Remove option ${k + 1}`, `删除选项 ${k + 1}`)} onClick={() => set(o.filter((_, j) => j !== k))} className="w-9 h-9 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={15} /></button> : null}</div>)}
+    {o.length < 50 ? <button type="button" onClick={() => { set([...o, ""]); focus(o.length); }} className="ml-[27px] h-9 text-[13px] text-brand hover:underline">{L("เพิ่มตัวเลือก", "Add option", "添加选项")}</button> : null}</div>;
+}
+/** ช่องข้อความที่สูงตามเนื้อหา */
+function Grow({ value, set, max, label, className = "" }: { value: string; set: (v: string) => void; max: number; label: string; className?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const e = ref.current; if (e) { e.style.height = "auto"; e.style.height = `${e.scrollHeight}px`; } }, [value]);
+  return <textarea ref={ref} rows={1} value={value} maxLength={max} onChange={(e) => set(e.target.value)} aria-label={label} placeholder={label} className={`block w-full resize-none overflow-hidden bg-transparent outline-none border-b border-transparent hover:border-line focus:border-brand py-1.5 placeholder:text-muted ${className}`} />;
+}
+const IconBtn = ({ label, ...p }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" aria-label={label} title={label} {...p} className="w-10 h-10 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-surface2 disabled:opacity-25" />;
+const ToolBtn = ({ label, ...p }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" aria-label={label} title={label} {...p} className="w-11 h-11 grid place-items-center rounded-xl text-muted hover:text-ink hover:bg-surface2 disabled:opacity-30" />;
 const Tick = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: React.ReactNode }) => <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="w-4 h-4 accent-[rgb(var(--c-brand))]" />{children}</label>;
