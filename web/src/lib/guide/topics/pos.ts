@@ -725,7 +725,7 @@ export const POS: GuideTopic[] = [
     steps: [
       {
         title: ["ทำไมต้องนับสต๊อก", "Why count stock", "为什么要盘点"],
-        body: ["นับของจริงเทียบกับยอดในระบบ เพื่อหาของหาย ของวางผิดที่ หรือ SN ที่ไม่ตรง\nผลต่างจะปรับเข้าสต๊อกหลังผู้มีสิทธิ์อนุมัติเท่านั้น ผู้นับอนุมัติเองไม่ได้\nบทนี้คือการเปิดรอบนับเอง (นับแบบ SN) — ถ้าหัวหน้าตั้งตารางนับไว้ รอบจะขึ้นใน งานของฉัน › รอบนับสต๊อก ให้กดเริ่มจากที่นั่น (ดูบท \"นับสต๊อกตามรอบที่หัวหน้าตั้ง\")", "Compare physical stock with the system to find missing, misplaced or mismatched SNs.\nVariances only post after an authorised approver signs off — counters can't approve their own counts.\nThis chapter covers opening a count yourself (serial count). If your leader set a schedule, rounds appear in My work › Stock counts — start from there (see \"Scheduled stock-count rounds\").", "将实物与系统对比，找出丢失、错放或 SN 不符。\n差异须经授权人审批后才调整库存，盘点人不能自行审批。\n本章介绍自行开盘点（序列号盘点）。若主管已设置盘点计划，轮次会出现在 我的工作 › 盘点轮次，请从那里开始（见「按排程盘点」）。"],
+        body: ["นับของจริงเทียบกับยอดในระบบ เพื่อหาของหาย ของวางผิดที่ หรือ SN ที่ไม่ตรง\nผลต่างจะปรับเข้าสต๊อกหลังผู้มีสิทธิ์อนุมัติเท่านั้น ผู้นับอนุมัติเองไม่ได้\nบทนี้คือการเปิดรอบนับเอง (นับแบบ SN) — ถ้าหัวหน้าตั้งตารางนับไว้ รอบจะขึ้นใน งานของฉัน › งานสาขา ให้กดเริ่มจากที่นั่น (ดูบท \"นับสต๊อกตามรอบที่หัวหน้าตั้ง\")", "Compare physical stock with the system to find missing, misplaced or mismatched SNs.\nVariances only post after an authorised approver signs off — counters can't approve their own counts.\nThis chapter covers opening a count yourself (serial count). If your leader set a schedule, rounds appear in My work › Store tasks, start from there (see \"Scheduled stock-count rounds\").", "将实物与系统对比，找出丢失、错放或 SN 不符。\n差异须经授权人审批后才调整库存，盘点人不能自行审批。\n本章介绍自行开盘点（序列号盘点）。若主管已设置盘点计划，轮次会出现在 我的工作 › 门店任务，请从那里开始（见「按排程盘点」）。"],
       },
       {
         target: "pos-count-new",
@@ -956,7 +956,7 @@ export const POS: GuideTopic[] = [
         body: ["เวลา · เลขรอบนับ · รอบ (ตามตาราง/เปิดเอง) · แบบนับ · ผู้นับ · สถานะ · ปุ่ม \"นับต่อ\" (รอบที่ยังนับอยู่ เปิดหน้ารอบนับเต็มจอ) หรือ \"ดู\"", "Time · count no. · round (scheduled/ad-hoc) · kind · counter · status · a \"Continue\" button (open counts, full-screen count page) or \"View\".", "时间 · 盘点单号 · 轮次 · 方式 · 盘点人 · 状态 · “继续盘点”（进行中，打开全屏盘点页）或“查看”。"],
       },
       {
-        path: "/admin/work?view=counts&sub=review",
+        path: "/admin/work?view=jobs&sub=counts&cv=review",
         target: "count-review-queue",
         title: ["หลังบ้าน: รออนุมัติการนับ", "Back office: counts to approve", "后台：待审批盘点"],
         body: ["หัวหน้าเห็นทุกรอบที่ส่งตรวจของสาขาในขอบเขต กดการ์ดเพื่อเปิดหน้าตรวจ: ควรมี vs นับได้ · บันทึกการสแกน · เหตุผล · ไฟล์แนบ → อนุมัติ (ปรับสต๊อกครั้งเดียว) / ติ๊กรายการแล้ว \"สั่งนับซ้ำ\" / ไม่อนุมัติพร้อมเหตุผล", "Supervisors see every submitted count in their branches; open one to review expected vs counted, scan log, reasons and files → approve (posts once) / tick lines and \"Recount\" / reject with a reason.", "主管查看辖区所有已提交盘点，打开后审核并批准、部分复盘或驳回。"],
@@ -965,7 +965,7 @@ export const POS: GuideTopic[] = [
   },
 
   // ------------------------------------------------------------------
-  // 8b) รอบนับตามตาราง (งานของฉัน › รอบนับสต๊อก · 0144)
+  // 8b) รอบนับตามตาราง (งานของฉัน › งานสาขา · 0144)
   // ------------------------------------------------------------------
   {
     id: "pos-count-run",
@@ -973,29 +973,30 @@ export const POS: GuideTopic[] = [
     title: ["นับสต๊อกตามรอบที่หัวหน้าตั้ง", "Scheduled stock-count rounds", "按排程盘点"],
     summary: ["ดูรอบนับในงานของฉัน → รับรอบ/ช่วยนับ → เลือกนับกล่องหรือ SN → นับพร้อมรูปหลักฐาน เทียบคลังกลาง → ยืนยันส่งตรวจ → นับซ้ำ → อนุมัติ", "See rounds in My work → take or help → choose box or SN → count with photo evidence and central-warehouse check → confirm & submit → recount → approval", "在我的工作查看轮次 → 领取/协助 → 选择按箱或 SN → 拍照取证并对比中央仓 → 确认提交 → 复盘 → 审批"],
     pages: ["/pos/work", "/pos/count"],
-    start: "/pos/work?view=counts",
+    start: "/pos/work?view=jobs",
     minutes: 7,
     perm: "inventory.count",
     steps: [
       {
         demo: "count-board",
         title: ["รอบนับตามตารางคืออะไร", "What are scheduled rounds", "什么是排程盘点"],
-        body: ["หัวหน้าตั้งตารางไว้ที่หลังบ้าน เช่น \"ทุกจันทร์ 20:00 ต้องเสร็จภายใน 2 ชม.\" — ถึงวัน รอบนับจะขึ้นให้ทุกคนในสาขาเห็นที่ งานของฉัน › \"รอบนับสต๊อก\"\nไม่ต้องรอใครสั่ง: ใครว่างกด \"เริ่มนับ\" ก่อน คนนั้นเป็นผู้รับผิดชอบ เพื่อนร่วมงานช่วยนับในรอบเดียวกันได้", "Leaders set a schedule in the back office, e.g. \"every Monday 20:00, finish within 2 h\". On the day, the round shows up for everyone in the branch under My work › \"Stock counts\".\nNo need to wait for instructions: whoever presses \"Start count\" first owns the round, and colleagues can help in the same round.", "主管在后台设置计划，如「每周一 20:00，2 小时内完成」。当天轮次会显示在门店所有人的 我的工作 ›「盘点轮次」中。\n无需等待指示：谁先点「开始盘点」谁负责，同事可在同一轮协助。"],
-        tip: ["ถ้าแท็บ \"รอบนับสต๊อก\" ไม่ขึ้น แปลว่ายังไม่มีสิทธิ์นับสต๊อก หรือยังไม่ได้เลือกสาขา — แจ้งหัวหน้า", "No \"Stock counts\" tab? You lack the stock-count permission or haven't picked a branch — tell your leader.", "看不到「盘点轮次」标签？说明没有盘点权限或未选门店 — 请告知主管。"],
+        body: ["หัวหน้าตั้งตารางไว้ที่หลังบ้าน เช่น \"ทุกจันทร์ 20:00 ต้องเสร็จภายใน 2 ชม.\" — ถึงวัน รอบนับจะขึ้นให้ทุกคนในสาขาเห็นที่ งานของฉัน › \"งานสาขา\"\nไม่ต้องรอใครสั่ง: ใครว่างกด \"เริ่มนับ\" ก่อน คนนั้นเป็นผู้รับผิดชอบ เพื่อนร่วมงานช่วยนับในรอบเดียวกันได้", "Leaders set a schedule in the back office, e.g. \"every Monday 20:00, finish within 2 h\". On the day, the round shows up for everyone in the branch under My work › \"Store tasks\".\nNo need to wait for instructions: whoever presses \"Start count\" first owns the round, and colleagues can help in the same round.", "主管在后台设置计划，如「每周一 20:00，2 小时内完成」。当天轮次会显示在门店所有人的 我的工作 ›「门店任务」中。\n无需等待指示：谁先点「开始盘点」谁负责，同事可在同一轮协助。"],
+        tip: ["ถ้าไม่เห็นรอบนับในแท็บ \"งานสาขา\" แปลว่ายังไม่มีสิทธิ์นับสต๊อก หรือยังไม่ได้เลือกสาขา — แจ้งหัวหน้า", "No counts under \"Store tasks\"? You lack the stock-count permission or haven't picked a branch — tell your leader.", "在「门店任务」看不到盘点？说明没有盘点权限或未选门店 — 请告知主管。"],
       },
       {
         path: "/pos/work",
         target: "count-run-alert",
         action: "click",
         title: ["แถบเตือน \"รอบนับวันนี้\"", "The \"Today's stock counts\" bar", "「今日盘点」提醒条"],
-        body: ["ในแท็บอื่นของงานของฉัน ถ้ามีรอบที่ต้องนับตอนนี้ จะมีแถบเตือนด้านบน บอกจำนวนรอบ และ \"เลยเวลา\" เป็นสีแดงถ้ามีรอบช้า · ตัวเลขบนแท็บ \"รอบนับสต๊อก\" ก็บอกจำนวนเดียวกัน\nกดแถบนี้เพื่อไปที่รอบนับ", "On the other My work tabs, a bar appears on top when rounds are due now — it shows how many, with \"overdue\" in red. The badge on the \"Stock counts\" tab shows the same number.\nTap the bar to open the rounds.", "在我的工作其他标签中，有待盘点轮次时顶部会出现提醒条，显示数量，逾期显示红色。「盘点轮次」标签上的数字相同。\n点提醒条前往轮次。"],
+        body: ["ในแท็บอื่นของงานของฉัน ถ้ามีรอบที่ต้องนับตอนนี้ จะมีแถบเตือนด้านบน บอกจำนวนรอบ และ \"เลยเวลา\" เป็นสีแดงถ้ามีรอบช้า · ตัวเลขบนแท็บ \"งานสาขา\" ก็บอกจำนวนเดียวกัน (รวมแบบฟอร์ม)\nกดแถบนี้เพื่อไปที่งานสาขา", "On the other My work tabs, a bar appears on top when rounds are due now — it shows how many, with \"overdue\" in red. The badge on the \"Store tasks\" tab shows the same number, forms included.\nTap the bar to open them.", "在我的工作其他标签中，有待盘点轮次时顶部会出现提醒条，显示数量，逾期显示红色。「门店任务」标签上的数字相同（含表单）。\n点提醒条前往。"],
         tip: ["แถบเป็นสีแดง = มีรอบเลยเวลาแล้ว ควรเริ่มทันทีหรือแจ้งหัวหน้าให้ขยายเวลา", "A red bar means a round is already overdue — start now or ask your leader to extend it.", "红色提醒条 = 已有轮次逾期 — 立即开始或请主管延长。"],
       },
       {
+        path: "/pos/count?tab=calendar",
         target: "count-store-calendar",
         demo: "count-rounds",
         title: ["ปฏิทินรอบนับของสาขา", "Your branch's count calendar", "门店盘点日历"],
-        body: ["แท็บ \"รอบนับสต๊อก\" เปิดมาเป็นปฏิทินรายเดือน (เห็นเฉพาะสาขาที่คุณดูแล): เขียว = นับตรงครบ · เหลือง = มีผลต่าง · แดง = พลาด · ฟ้า = กำลังนับ/รออนุมัติ · กรอบ = ยังไม่ถึง · เส้นประ = ตามแผน\nดูแล้วรู้ทันทีว่าพรุ่งนี้ต้องนับอะไร และวันที่ผ่านมานับตรงไหม · ปุ่ม \"วันนี้\" มุมขวาสลับไปดูการ์ดรอบของวันนี้", "The \"Stock counts\" tab opens as a month calendar (only branches you're allowed to see): green = matched · amber = differences · red = missed · blue = counting/to approve · outline = upcoming · dashed = planned.\nSee at a glance what to count tomorrow and whether past counts matched · the \"Today\" toggle switches to today's round cards.", "「盘点轮次」默认显示月历（仅您负责的门店）：绿 = 一致 · 黄 = 有差异 · 红 = 漏盘 · 蓝 = 盘点中/待审批 · 边框 = 未到 · 虚线 = 计划中。\n一眼看出明天要盘什么、过去是否一致 · 右上「今天」切换到今日轮次卡片。"],
+        body: ["หน้านับสต๊อก แท็บ \"ปฏิทิน\" แสดงทั้งเดือน (เห็นเฉพาะสาขาที่คุณดูแล): เขียว = นับตรงครบ · เหลือง = มีผลต่าง · แดง = พลาด · ฟ้า = กำลังนับ/รออนุมัติ · กรอบ = ยังไม่ถึง · เส้นประ = ตามแผน\nดูแล้วรู้ทันทีว่าพรุ่งนี้ต้องนับอะไร และวันที่ผ่านมานับตรงไหม", "On the Stock count page, the \"Calendar\" tab shows the whole month (only branches you're allowed to see): green = matched · amber = differences · red = missed · blue = counting/to approve · outline = upcoming · dashed = planned.\nSee at a glance what to count tomorrow and whether past counts matched.", "盘点页的「日历」标签显示整月（仅您负责的门店）：绿 = 一致 · 黄 = 有差异 · 红 = 漏盘 · 蓝 = 盘点中/待审批 · 边框 = 未到 · 虚线 = 计划中。\n一眼看出明天要盘什么、过去是否一致。"],
       },
       {
         target: "count-day-tabs",
@@ -1022,18 +1023,19 @@ export const POS: GuideTopic[] = [
         body: ["กด \"แชร์\" ในรายละเอียดรอบ แล้วกด \"คัดลอก\" ลิงก์ในระบบ ส่งในแชตให้หัวหน้า เปิดแล้วเจอรอบนี้ทันที · แผงรายวันมี \"แชร์วันนี้\" และ \"Excel ทั้งวัน\" · ปฏิทินมี \"ดาวน์โหลดผลนับ\" ทั้งเดือน", "Press \"Share\" in the round detail and \"Copy\" the in-app link to send in chat — your leader opens straight to this round · the day panel has \"Share day\" and \"Day Excel\" · the calendar has \"Download results\" for the month.", "在轮次详情点「分享」，「复制」系统内链接发到聊天 — 主管打开即见本轮 · 当日面板有「分享当日」和「当日 Excel」· 日历有当月「下载盘点结果」。"],
       },
       {
-        target: "count-run-board",
+        path: "/pos/work?view=jobs",
+        target: "jobs-store",
         demo: "count-board",
-        title: ["อ่านการ์ดรอบนับ (มุมมอง \"วันนี้\")", "Read the round cards (\"Today\" view)", "读懂轮次卡片（「今天」视图）"],
-        body: ["รอบแบ่งเป็นกลุ่ม: ตอนนี้ · รออนุมัติ · ใกล้ถึง · เสร็จแล้ว (รอบเลยเวลาขึ้นก่อน)\nแต่ละการ์ด: ชื่อตาราง · วันและช่วงเวลา · นับถอยหลัง \"เหลือ …\" (สีส้มเมื่อเหลือไม่ถึง 30 นาที) หรือ \"เลยมา …\" สีแดง · แบบนับ · จำนวนรูป/ต้องแนบรูป · Freeze · ใครรับรอบ · แถบความคืบหน้า", "Rounds are grouped: Now · Awaiting approval · Upcoming · Finished (overdue first).\nEach card: schedule name · date and window · countdown \"… left\" (orange under 30 min) or red \"… overdue\" · count type · photos / photo required · Freeze · who took it · progress bar.", "轮次分组：现在 · 待审批 · 即将开始 · 已完成（逾期优先）。\n每张卡片：计划名 · 日期与时间窗 · 倒计时「剩余…」（不足 30 分钟变橙）或红色「已超时…」· 盘点类型 · 照片/须附照片 · 冻结 · 负责人 · 进度条。"],
-        tip: ["\"Nok รับรอบนี้ · ช่วยนับได้\" = มีคนเริ่มแล้ว คุณกดเข้าไปช่วยนับรอบเดียวกันได้เลย ไม่ต้องเปิดรอบใหม่", "\"Taken by Nok · you can help\" means it's started — just tap in and help in the same round; don't open a new count.", "「Nok 负责 · 可协助」表示已开始 — 直接进入同一轮协助，不要新开盘点。"],
+        title: ["อ่านแถวรอบนับในงานสาขา", "Read the count rows in Store tasks", "看懂门店任务中的盘点行"],
+        body: ["งานแบ่งเป็น ต้องทำตอนนี้ · ใกล้ถึง · ส่งแล้ว (รอบเลยเวลาขึ้นก่อน)\nแต่ละแถวบอกชื่อรอบ ช่วงเวลา ใครนับ นับไปแล้วเท่าไร และเมื่อส่งแล้วบอกว่าตรงครบหรือต่างกี่รายการ\nกดแถวที่ส่งแล้วเพื่อดูผลทีละสินค้า", "Tasks are grouped: Due now · Coming up · Submitted (overdue first).\nEach row shows the round, time window, who is counting and progress; once submitted, whether all match or how many differ.\nTap a submitted row to see every product.", "任务分为：现在要做 · 即将开始 · 已提交（逾期在前）。\n每行显示轮次、时间窗、盘点人和进度；提交后显示一致或差异几项。\n点已提交的行可逐个商品查看。"],
+        tip: ["ถ้ามีชื่อเพื่อนขึ้นอยู่ แปลว่าเริ่มนับแล้ว กดเข้าไปช่วยนับรอบเดียวกันได้ ไม่ต้องเปิดรอบใหม่", "A colleague's name means it has started. Go in and help with the same round; don't open a new one.", "显示同事姓名表示已开始，可直接进入同一轮协助，不要新开盘点。"],
       },
       {
-        target: "count-run-start",
-        action: "click",
-        title: ["กดเริ่มนับ / นับต่อ / นับซ้ำ", "Start / Continue / Recount", "开始 / 继续 / 复盘"],
-        body: ["ปุ่มใหญ่ใต้การ์ดเปลี่ยนตามสถานะ:\n· เริ่มนับ — ถึงเวลาแล้ว (หรือเลยเวลา) · คนแรกที่กดเป็นผู้รับผิดชอบ\n· เริ่มนับก่อนเวลา — ทำได้ก่อนเวลาเริ่มไม่เกิน 12 ชม. (ก่อนนั้นขึ้น \"ยังไม่ถึงเวลา\")\n· นับต่อ / นับซ้ำ — กลับเข้าไปในรอบเดิม\n· ตรวจ/อนุมัติ หรือ ดูผล — หลังส่งตรวจแล้ว\nโหมดพาทำ: กดได้ ระบบจำลองให้ดู ไม่เปิดรอบจริง", "The big button changes with status:\n· Start count — it's time (or overdue); first to press owns it.\n· Start early — allowed up to 12 h before the start (before that: \"Not yet\").\n· Continue / Recount — back into the same round.\n· Review or View result — after submission.\nPractice mode: you can press it — it's simulated, no real round opens.", "大按钮随状态变化：\n· 开始盘点 — 已到时间（或逾期），先点者负责。\n· 提前开始 — 最多提前 12 小时（更早显示「未到时间」）。\n· 继续 / 复盘 — 回到同一轮。\n· 审核或查看结果 — 提交之后。\n练习模式：可以点 — 仅模拟，不会真正开启。"],
-        tip: ["เริ่มช้ากว่ากำหนดก็ยังนับได้ แต่ระบบบันทึกว่า \"ช้า\" ให้หัวหน้าเห็น — ถ้ารู้ว่าไม่ทัน ขอให้หัวหน้าขยายเวลาก่อน", "You can still count after the due time, but it's flagged \"late\" for your leader — if you know you'll miss it, ask for an extension first.", "超时仍可盘点，但会标记「迟」给主管看 — 预计赶不上请先请主管延长。"],
+        path: "/pos/count",
+        target: "count-now-strip",
+        title: ["กดเริ่ม / นับต่อ / นับซ้ำ", "Start / Continue / Recount", "开始 / 继续 / 复盘"],
+        body: ["หน้านับสต๊อกมีแถบ \"ต้องทำตอนนี้\" ปุ่มเปลี่ยนตามสถานะ\n· เริ่ม: คนแรกที่กดเป็นผู้รับผิดชอบ\n· นับต่อ / นับซ้ำ: กลับเข้าไปในรอบเดิม\nอยากเริ่มก่อนเวลา ทำได้ไม่เกิน 12 ชม. โดยกดวันนั้นในแท็บปฏิทิน", "The Stock count page has a \"To do now\" bar; its button changes with status.\n· Start: the first to press owns the round.\n· Continue / Recount: go back into the same round.\nTo start early (up to 12 h ahead), tap that day in the Calendar tab.", "盘点页有「现在要做」栏，按钮随状态变化。\n· 开始：先点的人负责该轮。\n· 继续 / 复盘：回到同一轮。\n如需提前开始（最多提前 12 小时），在「日历」标签点当天。"],
+        tip: ["เริ่มช้ากว่ากำหนดก็ยังนับได้ แต่ระบบบันทึกว่าช้า ถ้ารู้ว่าไม่ทัน ขอให้หัวหน้าขยายเวลาก่อน", "You can still count after the due time, but it's marked late. If you'll miss it, ask your leader to extend it first.", "超时仍可盘点，但会标记为迟。预计赶不上请先请主管延长。"],
       },
       {
         target: "count-kind-choose",
@@ -1078,9 +1080,10 @@ export const POS: GuideTopic[] = [
         tip: ["ชื่อไม่ใช่คุณ? อย่ากดยืนยัน — ออกจากระบบแล้วเข้าด้วยบัญชีตัวเอง · ตารางบังคับรูปแต่ยังไม่มีรูป ปุ่มยืนยันจะกดไม่ได้ ให้ปิดหน้าต่างแล้วถ่ายรูปก่อน", "Not your name? Don't confirm — log out and sign in as yourself. If photos are required and none are attached, the confirm button is disabled — close it and take a photo first.", "不是您的名字？不要确认 — 退出后用自己的账户登录。若须附照片但没有，确认按钮不可点 — 关闭窗口先拍照。"],
       },
       {
-        target: "count-run-start",
+        path: "/pos/work?view=jobs",
+        target: "jobs-store",
         title: ["ต้องนับซ้ำ", "Recount", "复盘"],
-        body: ["ถ้าผลต่างเกินเกณฑ์ รอบเปลี่ยนเป็น \"ต้องนับซ้ำ\" — การ์ดในงานของฉันมีป้ายส้มและปุ่ม \"นับซ้ำ\" กดเข้าไปนับเฉพาะรายการที่ไฮไลต์ แล้วส่งตรวจอีกครั้ง\nถ้าตารางกำหนดให้นับซ้ำโดย \"คนละคน\" ผู้นับรอบแรกจะแก้รายการนั้นไม่ได้ — ส่งต่อให้เพื่อนร่วมงาน", "If variances exceed the threshold, the round becomes \"Recount\" — the card in My work shows an orange tag and a \"Recount\" button. Count only the highlighted lines and submit again.\nIf the schedule requires a different person, the first counter can't edit those lines — hand it to a colleague.", "若差异超阈值，轮次变为「需复盘」— 我的工作中的卡片显示橙色标签和「复盘」按钮。只盘高亮行后再次提交。\n若计划要求他人复盘，初盘人无法修改这些行 — 交给同事。"],
+        body: ["ถ้าผลต่างเกินเกณฑ์ รอบเปลี่ยนเป็น \"ต้องนับซ้ำ\" — แถวในงานสาขามีป้าย \"นับซ้ำ\" กดเข้าไปนับเฉพาะรายการที่ไฮไลต์ แล้วส่งตรวจอีกครั้ง\nถ้าตารางกำหนดให้นับซ้ำโดย \"คนละคน\" ผู้นับรอบแรกจะแก้รายการนั้นไม่ได้ — ส่งต่อให้เพื่อนร่วมงาน", "If variances exceed the threshold, the round becomes \"Recount\" — the row in Store tasks is tagged \"Recount\". Tap it and count only the highlighted lines and submit again.\nIf the schedule requires a different person, the first counter can't edit those lines — hand it to a colleague.", "若差异超阈值，轮次变为「需复盘」— 门店任务中该行显示「复盘」标签，点进去只盘高亮行后再次提交。\n若计划要求他人复盘，初盘人无法修改这些行 — 交给同事。"],
         tip: ["นับซ้ำตามของจริง อย่าแก้ให้เท่ายอดระบบ — คอลัมน์ผู้นับเก็บชื่อทั้งคนนับรอบแรกและรอบซ้ำ", "Recount what's really there — never type the system number. Both counters' names are kept.", "按实物复盘，不要照抄系统数 — 初盘与复盘人的姓名都会保留。"],
       },
       {

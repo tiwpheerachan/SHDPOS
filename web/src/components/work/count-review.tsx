@@ -40,7 +40,7 @@ const VERD = (L: Lx): Record<string, [string, string]> => ({ match: [L("ตร�
   other_branch: [L("ของที่อื่น", "Other location", "他处"), "bg-warn/15 text-warn"], wrong_product: [L("สินค้าอื่น", "Wrong product", "非本商品"), "bg-warn/15 text-warn"], not_sellable: [L("ชำรุด/ตัดแล้ว", "Not sellable", "不可售"), "bg-surface2 text-muted"], unknown: [L("ไม่รู้จัก", "Unknown", "未知"), "bg-warn/15 text-warn"] });
 
 // ═════ คิวรออนุมัติ ═════
-export function CountReviewQueue({ onCount }: { onCount?: (n: number) => void }) {
+export function CountReviewQueue({ onCount, only = null }: { /** สาขาของรอบที่รออนุมัติ */ onCount?: (branches: string[]) => void; /** เฉพาะสาขาเหล่านี้ */ only?: Set<string> | null }) {
   const L = useL();
   const router = useRouter();
   const [rows, setRows] = useState<QRow[] | null>(null);
@@ -48,18 +48,18 @@ export function CountReviewQueue({ onCount }: { onCount?: (n: number) => void })
   const [q, setQ] = useState("");
   const [f, setF] = useState<"review" | "recount" | "all">("review");
   const load = useCallback(async () => {
-    try { const r = await fetch(API, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setRows(j.rows); setErr(""); onCount?.(j.rows.filter((x: QRow) => x.status === "review").length); }
+    try { const r = await fetch(API, { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw Error(j.error); setRows(j.rows); setErr(""); onCount?.(j.rows.filter((x: QRow) => x.status === "review").map((x: QRow) => x.branch_id)); }
     catch (e) { setErr(e instanceof Error ? e.message : String(e)); setRows([]); }
   }, [onCount]);
   useEffect(() => { void load(); }, [load]);
   const t = q.trim().toLowerCase();
-  const shown = (rows ?? []).filter((r) => (f === "all" || r.status === f) && (!t || `${r.count_no} ${r.branch_name} ${r.plan_name} ${r.by_name}`.toLowerCase().includes(t)));
+  const mine = (rows ?? []).filter((r) => !only || only.has(r.branch_id)), shown = mine.filter((r) => (f === "all" || r.status === f) && (!t || `${r.count_no} ${r.branch_name} ${r.plan_name} ${r.by_name}`.toLowerCase().includes(t)));
   return (
     <div data-guide="count-review-queue" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1.5 overflow-x-auto">
-          <CountChip active={f === "review"} onClick={() => setF("review")} label={L("รออนุมัติ", "To approve", "待审批")} n={(rows ?? []).filter((r) => r.status === "review").length} alert tone="brand" />
-          <CountChip active={f === "recount"} onClick={() => setF("recount")} label={L("ส่งกลับนับซ้ำ", "Sent back to recount", "退回复盘")} n={(rows ?? []).filter((r) => r.status === "recount").length} tone="brand" />
+          <CountChip active={f === "review"} onClick={() => setF("review")} label={L("รออนุมัติ", "To approve", "待审批")} n={mine.filter((r) => r.status === "review").length} alert tone="brand" />
+          <CountChip active={f === "recount"} onClick={() => setF("recount")} label={L("ส่งกลับนับซ้ำ", "Sent back to recount", "退回复盘")} n={mine.filter((r) => r.status === "recount").length} tone="brand" />
           <CountChip active={f === "all"} onClick={() => setF("all")} label={L("ทั้งหมด", "All", "全部")} tone="brand" />
         </div>
         <div className="relative w-full sm:w-64 sm:ml-auto"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาเลขรอบ สาขา ผู้นับ", "Search no., branch, counter", "搜索")} className="pl-9 !h-10" /></div>

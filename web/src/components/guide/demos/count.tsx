@@ -131,7 +131,7 @@ function Detail() {
 // ── หน้าร้าน: กระดานรอบนับ ──
 function Board() {
   return (
-    <Frame title={<X t={["งานของฉัน › รอบนับสต๊อก", "My work › Stock counts", "我的工作 › 盘点轮次"]} />}>
+    <Frame title={<X t={["หน้านับสต๊อก", "Stock count page", "盘点页"]} />}>
       <p className="text-[10px] font-semibold text-brand"><X t={["ตอนนี้ · 2", "NOW · 2", "现在 · 2"]} /></p>
       <div className="grid grid-cols-2 gap-1.5">
         <div className="rounded-lg border border-danger/40 bg-surface p-1.5 space-y-1">

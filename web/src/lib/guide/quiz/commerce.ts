@@ -2214,7 +2214,7 @@ const STOCK_MORE: QuizBank = {
       q: ["อยากเห็นผลต่างรายรอบของสาขาเดียวตลอดทั้งเดือน (เช่น \"ต่าง 2 รายการ −1 +0 · −฿590\") ทำอย่างไรเร็วที่สุด", "You want to see each round's variance for one branch across the month (e.g. \"2 diff −1 +0 · −฿590\"). Fastest way?", "想查看某一门店整月每轮的差异（如「差异 2 项 −1 +0 · −฿590」），最快的方法？"],
       choices: [
         ["ดาวน์โหลด Excel ทุกวัน", "Download Excel every day", "每天下载 Excel"],
-        ["เปิดแท็บ ตารางนับ (ตั้งค่า)", "Open the Schedules (settings) tab", "打开「盘点计划（设置）」"],
+        ["เปิดแท็บงานประจำ", "Open the Repeating tab", "打开「重复任务」标签"],
         ["ในปฏิทิน เลือกสาขานั้นที่ช่อง \"ทุกสาขา\" — ชิปจะแสดงรายรอบพร้อมผลต่างหรือ \"✓ ตรงครบ\"", "On the calendar pick that branch in \"All branches\" — chips then show each round with its variance or \"✓ All match\"", "在日历的「全部门店」中选择该店 — 标签显示每轮差异或「✓ 全部一致」"],
         ["แก้ตารางนับให้เหลือสาขาเดียว", "Edit the schedule down to one branch", "把计划改成只有一家门店"],
       ],

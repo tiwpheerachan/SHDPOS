@@ -21,7 +21,7 @@ export function taskJob(t: BoardTask, L: Lx): Job {
     label: t.status === "done" ? L("เสร็จแล้ว", "Done", "已完成") : late ? null : t.status === "blocked" ? L("ติดขัด", "Blocked", "受阻") : t.status === "in_progress" ? L("กำลังทำ", "In progress", "进行中") : null, pct: null, passed: null, fails: 0, by: t.status === "done" ? t.people[0]?.name ?? null : null, people: t.people, task: t };
 }
 /** หน้าร้าน: รอบที่เริ่มแล้วเปิดรอบนั้น ยังไม่เริ่มไปหน้านับสต๊อก (เลือกวิธีนับที่นั่น) */
-export const countHref = (r: CountRun, admin = false) => (admin ? `/admin/work?view=counts&run=${r.id}` : r.session_id ? `/pos/count/${r.session_id}` : "/pos/count");
+export const countHref = (r: CountRun, admin = false) => (admin ? `/admin/work?view=jobs&sub=counts&run=${r.id}` : r.session_id ? `/pos/count/${r.session_id}` : "/pos/count");
 
 /** ชนิดงานบนตาราง (รายงานขายประจำวันแยกสีจากแบบฟอร์มอื่น) */
 export type Tone = "form" | "daily" | "count" | "task";
@@ -30,6 +30,13 @@ export const TONE_VAR: Record<Tone, string> = { form: "--viz-1", daily: "--viz-7
 export const toneOf = (j: Job): Tone => (j.kind === "form" ? (j.form?.layout === "daily_sales" ? "daily" : "form") : j.kind);
 export const toneText = (t: Tone, L: Lx) => ({ form: L("แบบฟอร์ม", "Form", "表单"), daily: L("รายงานขายประจำวัน", "Daily sales report", "每日销售报告"), count: L("นับสต๊อก", "Stock count", "盘点"), task: L("งานทั่วไป", "Task", "一般任务") })[t];
 export function ToneIcon({ t, size = 13, className }: { t: Tone; size?: number; className?: string }) { const I = { form: FileCheck2, daily: FileSpreadsheet, count: ClipboardCheck, task: ListTodo }[t]; return <I size={size} className={className} aria-hidden />; }
+/** ผลนับสั้น ๆ บนการ์ด/แถว: นับไปเท่าไร ตรงหรือต่างกี่รายการ (ยอดระบบซ่อนอยู่ = ไม่มีผล) */
+export function countNote(j: Job, L: Lx): string | null {
+  const c = j.count; if (!c) return null;
+  if (c.phase === "counting" || c.phase === "recount") return c.progress?.total ? L(`นับแล้ว ${c.progress.done}/${c.progress.total}`, `${c.progress.done}/${c.progress.total} counted`, `已盘 ${c.progress.done}/${c.progress.total}`) : null;
+  if (!isDone(j) || !c.diff) return null;
+  return c.diff.lines ? L(`ต่าง ${c.diff.lines} รายการ`, `${c.diff.lines} differ`, `差异 ${c.diff.lines} 项`) : L("ตรงครบ", "All match", "全部一致");
+}
 export const isDone = (j: Job) => j.phase === "submitted" || j.phase === "reviewed";
 export const statusText = (j: Job, L: Lx) => j.label ?? (j.phase === "reviewed" && j.kind === "form" ? phaseText("reviewed", L) : phaseText(j.phase, L));
 /** เวลาของงาน: แบบฟอร์ม/นับ = ช่วงเวลา · งานทั่วไป = ต้องเสร็จก่อน */
@@ -52,7 +59,7 @@ export function Crew({ people, size = 18, max = 3 }: { people: JobPerson[]; size
 
 /** การ์ดงานในตาราง — พื้นสีอ่อน = ชนิดงาน · พื้นแดงอ่อน + ตัวหนังสือแดง = เลยกำหนด · พื้นเทา + เครื่องหมายถูก = เสร็จ (ไม่มีกรอบและแถบข้าง) */
 export function JobBlock({ j, open, sub, dense, crew = true }: { j: Job; open: (j: Job) => void; /** บรรทัดรอง (เช่นชื่อสาขา) */ sub?: string; dense?: boolean; crew?: boolean }) {
-  const L = useL(), t = toneOf(j), done = isDone(j), off = j.phase === "cancelled", late = j.phase === "overdue", v = `var(${TONE_VAR[t]})`, st = statusText(j, L), quiet = j.phase === "open" || j.phase === "upcoming";
+  const L = useL(), t = toneOf(j), done = isDone(j), off = j.phase === "cancelled", late = j.phase === "overdue", v = `var(${TONE_VAR[t]})`, note = countNote(j, L), st = note && !isDone(j) ? note : `${statusText(j, L)}${note ? ` · ${note}` : ""}`, quiet = j.phase === "open" || j.phase === "upcoming";
   return (
     <button type="button" data-job onClick={() => open(j)} title={`${toneText(t, L)} · ${j.title} · ${j.branch_name} · ${timeText(j, L)} · ${st}${j.people.length ? ` · ${j.people.map((p) => p.name).join(", ")}` : ""}`}
       style={{ background: done || off ? "rgb(var(--c-surface-2)/.7)" : late ? "rgb(var(--c-danger)/.075)" : `rgb(${v}/.11)` }}

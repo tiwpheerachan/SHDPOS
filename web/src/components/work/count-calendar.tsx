@@ -4,7 +4,7 @@
 //   0146: ปุ่ม "ดาวน์โหลดผลนับ" = Excel สรุปทุกรอบของเดือน (ตามตัวกรองที่ใช้อยู่)
 //   สาขาเดียว: ชิปต่อรอบพร้อมผลต่าง · มือถือ = รายการวัน (agenda) · แถบสรุปเดือนกดกรองได้
 import { useMemo } from "react";
-import { Download, CalendarDays, CheckCircle2, AlertTriangle, XCircle, CircleDashed, ChevronLeft, ChevronRight, Loader2, Filter } from "lucide-react";
+import { CircleDashed, Download, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { dayNum, dayStr, matchesDate } from "@/lib/count-schedule";
 import type { CountRun } from "@/lib/server/count-runs";
 import { downloadExcel, stampFilename } from "@/lib/export";
@@ -37,9 +37,9 @@ export function useGhosts(plans: CalPlan[], runs: CountRun[], days: string[], to
   }, [plans, runs, days, today, branch]);
 }
 
-export function CountCalendar({ runs, plans, month, setMonth, today, branch, focus, setFocus, onDay, loading, controls, view = "calendar", list }: {
+export function CountCalendar({ runs, plans, month, setMonth, today, branch, focus, setFocus, onDay, loading, controls, aside, view = "calendar", list }: {
   runs: CountRun[]; plans: CalPlan[]; month: string; setMonth: (m: string) => void; today: string; branch: string;
-  focus: Focus; setFocus: (f: Focus) => void; onDay: (d: string) => void; loading?: boolean; controls?: React.ReactNode;
+  focus: Focus; setFocus: (f: Focus) => void; onDay: (d: string) => void; loading?: boolean; controls?: React.ReactNode; /** มุมขวาบน (สลับมุมมอง) */ aside?: React.ReactNode;
   view?: "calendar" | "list"; list?: React.ReactNode;
 }) {
   const { L, wd, PH, diffText, fmtDT, kindText } = useCountText();
@@ -113,12 +113,13 @@ export function CountCalendar({ runs, plans, month, setMonth, today, branch, foc
     return out;
   };
 
-  const kpis: { key: Focus; label: string; value: number; icon: React.ReactNode; chip: string; ink: string; active: boolean; onClick: () => void }[] = [
-    { key: "all", label: L("รอบเดือนนี้", "Rounds this month", "本月轮次"), value: stat.total, icon: <CalendarDays size={15} />, chip: "bg-lavender/60 text-ink", ink: "", active: focus === "all", onClick: () => setFocus("all") },
-    { key: "done", label: L("อนุมัติแล้ว", "Approved", "已审批"), value: stat.done, icon: <CheckCircle2 size={15} />, chip: "bg-mint/55 text-ink", ink: "", active: focus === "done", onClick: () => setFocus(focus === "done" ? "all" : "done") },
-    { key: "diff", label: L("มีผลต่าง", "With differences", "有差异"), value: stat.diff, icon: <AlertTriangle size={15} />, chip: stat.diff ? "bg-warn/15 text-warn" : "bg-surface2 text-muted", ink: stat.diff ? "text-warn" : "", active: focus === "diff", onClick: () => setFocus(focus === "diff" ? "all" : "diff") },
-    { key: "missed", label: L("พลาด / เลยเวลา", "Missed", "漏盘"), value: stat.missed, icon: <XCircle size={15} />, chip: stat.missed ? "bg-danger/12 text-danger" : "bg-surface2 text-muted", ink: stat.missed ? "text-danger" : "", active: focus === "missed", onClick: () => setFocus(focus === "missed" ? "all" : "missed") },
-    { key: "upcoming", label: L("รอถึงวัน", "Upcoming", "待进行"), value: stat.upcoming, icon: <CircleDashed size={15} />, chip: "bg-aqua/60 text-ink", ink: "", active: focus === "upcoming", onClick: () => setFocus(focus === "upcoming" ? "all" : "upcoming") },
+  // สรุปเดือน = ตัวกรองในตัว (จุดสี + ตัวเลข) แบบเดียวกับตารางงานสาขา
+  const quick: { key: Focus; label: string; n: number; dot: string }[] = [
+    { key: "all", label: L("รอบเดือนนี้", "Rounds this month", "本月轮次"), n: stat.total, dot: "--c-muted" },
+    { key: "done", label: L("อนุมัติแล้ว", "Approved", "已审批"), n: stat.done, dot: "--c-ok" },
+    { key: "diff", label: L("มีผลต่าง", "With differences", "有差异"), n: stat.diff, dot: "--c-warn" },
+    { key: "missed", label: L("พลาด / เลยเวลา", "Missed", "漏盘"), n: stat.missed, dot: "--c-danger" },
+    { key: "upcoming", label: L("รอถึงวัน", "Upcoming", "待进行"), n: stat.upcoming, dot: "--viz-1" },
   ];
   const monthName = (ym: string) => { const [y, m] = ym.split("-").map(Number); return L(`${MONTH_TH[m - 1]} ${y + 543}`, `${MONTH_EN[m - 1]} ${y}`, `${y}年${m}月`); };
   // solid = อยู่ในช่องวันนี้ (พื้นสีเต็ม) → ป้ายพื้นทึบให้อ่านได้ทั้งโหมดสว่าง/มืด
@@ -159,32 +160,30 @@ export function CountCalendar({ runs, plans, month, setMonth, today, branch, foc
   const WEEK = [1, 2, 3, 4, 5, 6, 0];
   const tomorrow = dayStr(dayNum(today) + 1);
   const skeleton = !!loading && !runs.length;
-  const btn = "h-10 rounded-xl border border-line bg-surface hover:bg-surface2 transition-colors";
+  const btn = "w-9 h-9 grid place-items-center rounded-full text-muted hover:bg-surface2 hover:text-ink";
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label={L("เดือนก่อน", "Previous month", "上个月")} onClick={() => setMonth(addMonth(month, -1))} className={`${btn} w-10 grid place-items-center`}><ChevronLeft size={16} /></button>
-          <span className="min-w-[150px] text-center text-[15px] font-semibold">{monthName(month)}</span>
-          <button type="button" aria-label={L("เดือนถัดไป", "Next month", "下个月")} onClick={() => setMonth(addMonth(month, 1))} className={`${btn} w-10 grid place-items-center`}><ChevronRight size={16} /></button>
-          <button type="button" onClick={() => setMonth(today.slice(0, 7))} className={`${btn} px-3 text-[13px]`}>{L("วันนี้", "Today", "今天")}</button>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <h2 className="text-[21px] font-semibold tracking-tight whitespace-nowrap">{monthName(month)}</h2>
+        <span className="inline-flex items-center">
+          <button type="button" aria-label={L("เดือนก่อน", "Previous month", "上个月")} onClick={() => setMonth(addMonth(month, -1))} className={btn}><ChevronLeft size={18} /></button>
+          <button type="button" disabled={month === today.slice(0, 7)} onClick={() => setMonth(today.slice(0, 7))} className="h-9 px-3 rounded-full text-[13px] hover:bg-surface2 disabled:text-muted disabled:hover:bg-transparent">{L("เดือนนี้", "This month", "本月")}</button>
+          <button type="button" aria-label={L("เดือนถัดไป", "Next month", "下个月")} onClick={() => setMonth(addMonth(month, 1))} className={btn}><ChevronRight size={18} /></button>
           {loading ? <Loader2 size={15} className="animate-spin text-muted ml-1" /> : null}
-        </div>
-        {controls}
-        {focus !== "all" ? <button type="button" onClick={() => setFocus("all")} className="h-10 px-3 rounded-xl border border-brand text-brand text-[12.5px] inline-flex items-center gap-1.5"><Filter size={13} />{kpis.find((k) => k.key === focus)?.label}<XCircle size={13} /></button> : null}
-        <button type="button" data-guide="count-month-download" onClick={exportMonth} className={`${btn} px-3 text-[13px] inline-flex items-center gap-1.5`}><Download size={15} />{L("ดาวน์โหลดผลนับ", "Download results", "下载盘点结果")}</button>
-        <OpenInSheetButton from={exportMonth} source="count-month" />
+        </span>
+        {aside ? <span className="ml-auto max-w-full">{aside}</span> : null}
       </div>
-
-      <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
-        {kpis.map((k, i) => (
-          <button key={k.key} type="button" onClick={k.onClick} aria-pressed={k.active}
-            className={`card px-4 py-3.5 text-left flex flex-col gap-2 min-w-0 transition-colors hover:border-brand/40 ${i === 0 ? "col-span-2 sm:col-span-1" : ""} ${k.active ? "!border-brand ring-1 ring-brand/30" : ""}`}>
-            <span className="flex items-start justify-between gap-2"><span className="text-[12px] text-muted truncate">{k.label}</span><span className={`w-7 h-7 rounded-full grid place-items-center shrink-0 ${k.chip}`}>{k.icon}</span></span>
-            <span className={`text-[26px] leading-none font-semibold tnum ${k.ink || "text-ink"}`}>{k.value.toLocaleString("th-TH")}</span>
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div data-guide="count-focus" className="-ml-3 flex flex-wrap items-center text-[13px]">
+          {quick.map((k) => { const on = focus === k.key; return <button key={k.key} type="button" aria-pressed={on} onClick={() => setFocus(on ? "all" : k.key)} className={`inline-flex items-center gap-2 h-9 rounded-full px-3 transition-colors ${on ? "bg-surface2 text-ink font-medium" : "text-muted hover:text-ink hover:bg-surface2/70"}`}><i aria-hidden className="w-2 h-2 rounded-full" style={{ background: `rgb(var(${k.dot}))` }} />{k.label}<b className="tnum text-ink font-semibold">{k.n.toLocaleString("th-TH")}</b></button>; })}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {controls}
+          {/* มุมมองรายการมีปุ่ม Excel ของตารางอยู่แล้ว */}
+          {view === "calendar" ? <><button type="button" data-guide="count-month-download" onClick={exportMonth} className="h-9 px-3 rounded-full text-[13px] inline-flex items-center gap-1.5 hover:bg-surface2"><Download size={15} />{L("ดาวน์โหลดผลนับ", "Download results", "下载盘点结果")}</button>
+          <OpenInSheetButton from={exportMonth} source="count-month" /></> : null}
+        </div>
       </div>
 
       {view === "list" ? list : (

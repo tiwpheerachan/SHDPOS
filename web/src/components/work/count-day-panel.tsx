@@ -6,7 +6,7 @@
 //   store: ปุ่มเริ่มนับ/นับต่อ/ดูผล ตามสิทธิ์
 //   0146: Excel ทั้งวัน (ทุกสาขา: สถานะ · ผู้นับ · เวลา · สรุปผลต่าง) + แชร์ลิงก์ในระบบ (&day=YYYY-MM-DD)
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Download, Share2, MoreHorizontal, Camera, Clock, XCircle, RotateCcw, History, CircleDashed, CalendarDays, Play, ClipboardCheck, Eye, CheckSquare, ChevronRight, CheckCircle2, AlertTriangle, ListChecks } from "lucide-react";
+import { Download, Share2, MoreHorizontal, Camera, Clock, XCircle, RotateCcw, History, CircleDashed, CalendarDays, Play, ClipboardCheck, Eye, CheckSquare, ChevronRight } from "lucide-react";
 import { Badge, Drawer, EmptyState, Button } from "@/components/ui";
 import { ContextMenu, type CtxItem } from "@/components/admin/xgrid";
 import { describeSchedule } from "@/lib/count-schedule";
@@ -130,39 +130,19 @@ export function CountDayPanel({ day, today, runs, ghosts, mode, onClose, onOpenR
           </div>
         ) : null}
         {runs.length ? <>
-          <div className="flex flex-wrap items-center gap-1.5 justify-end [&>button]:whitespace-nowrap">
-            <Button size="sm" variant="ghost" onClick={exportDay}><Download size={13} />{L("Excel ทั้งวัน", "Day Excel", "当日 Excel")}</Button>
-            <OpenInSheetButton from={exportDay} source="count-day" size="sm" />
-            <Button size="sm" variant="ghost" onClick={() => setShare(true)}><Share2 size={13} />{L("แชร์วันนี้", "Share day", "分享当日")}</Button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {(() => {
+              // ตัวเลขแต่ละสถานะอยู่บนแท็บด้านล่างแล้ว ตรงนี้บอกแค่ส่งผลไปเท่าไร
+              const live = counts.all - base.filter((r) => r.phase === "cancelled").length, fin = base.filter(isSubmitted).length, pc = live ? Math.round((fin / live) * 100) : 0;
+              return <span className="flex flex-1 min-w-[220px] items-center gap-2.5"><span className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden"><span className="block h-full rounded-full bg-brand" style={{ width: `${pc}%` }} /></span>
+                <span className="text-[12px] tnum text-muted shrink-0">{L(`ส่งผลแล้ว ${fin}/${live}`, `Submitted ${fin}/${live}`, `已提交 ${fin}/${live}`)}</span></span>;
+            })()}
+            <span className="flex flex-wrap items-center gap-1.5 [&>button]:whitespace-nowrap">
+              <Button size="sm" variant="ghost" onClick={exportDay}><Download size={13} />{L("Excel ทั้งวัน", "Day Excel", "当日 Excel")}</Button>
+              <OpenInSheetButton from={exportDay} source="count-day" size="sm" />
+              <Button size="sm" variant="ghost" onClick={() => setShare(true)}><Share2 size={13} />{L("แชร์วันนี้", "Share day", "分享当日")}</Button>
+            </span>
           </div>
-          {(() => {
-            const live = counts.all - base.filter((r) => r.phase === "cancelled").length;
-            const fin = base.filter((r) => isSubmitted(r)).length, pc = live ? Math.round((fin / live) * 100) : 0;
-            const pills: [string, number, string, React.ReactNode][] = [
-              [L("รอบทั้งหมด", "Rounds", "轮次"), counts.all, "bg-lavender/60 text-ink", <ListChecks key="a" size={15} />],
-              [L("ตรงครบ", "Match", "一致"), counts.match, counts.match ? "bg-ok/12 text-ok" : "bg-surface2 text-muted", <CheckCircle2 key="b" size={15} />],
-              [L("มีผลต่าง", "Differences", "差异"), counts.diff, counts.diff ? "bg-warn/15 text-warn" : "bg-surface2 text-muted", <AlertTriangle key="c" size={15} />],
-              [L("พลาด", "Missed", "漏盘"), counts.missed, counts.missed ? "bg-danger/12 text-danger" : "bg-surface2 text-muted", <XCircle key="d" size={15} />],
-            ];
-            return (
-              <div className="rounded-2xl border border-line bg-surface2/40 p-3 space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  {pills.map(([t, v, c, ic], i) => (
-                    <span key={i} className="inline-flex items-center gap-2 h-10 pl-1.5 pr-3 rounded-xl bg-surface border border-line">
-                      <span className={`w-7 h-7 rounded-full grid place-items-center ${c}`}>{ic}</span>
-                      <span className="text-[11.5px] text-muted">{t}</span><b className="text-[15px] tnum">{v}</b>
-                    </span>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <span className="flex-1 h-1.5 rounded-full bg-surface2 overflow-hidden">
-                    <span className="block h-full rounded-full bg-brand" style={{ width: `${pc}%` }} />
-                  </span>
-                  <span className="text-[11.5px] tnum text-muted shrink-0">{L(`ส่งผลแล้ว ${fin}/${live} · ${pc}%`, `Submitted ${fin}/${live} · ${pc}%`, `已提交 ${fin}/${live} · ${pc}%`)}</span>
-                </div>
-              </div>
-            );
-          })()}
           <div ref={setTabsEl} data-guide="count-day-tabs" className="relative flex gap-0.5 overflow-x-auto border-b border-line/80 -mx-1 px-1">
             {tabDefs.map(([k, t, tone]) => (
               <button key={k} ref={(el) => { tabRefs.current[k] = el; }} type="button" onClick={() => setTab(k)} aria-pressed={tab === k}
@@ -194,10 +174,8 @@ export function CountDayPanel({ day, today, runs, ghosts, mode, onClose, onOpenR
           <ul key={`${tab}|${plan}`} className="rounded-[20px] border border-line/80 divide-y divide-line/60 overflow-hidden bg-surface shadow-card">
             {rows.map((r) => {
               const p = pctOf(r), dt = diffText(r);
-              const bar = r.phase === "overdue" ? "bg-danger" : r.phase === "recount" ? "bg-warn" : r.phase === "done" ? (hasDiff(r) ? "bg-warn" : "bg-ok") : r.phase === "review" ? "bg-info" : r.phase === "counting" ? "bg-brand" : r.phase === "open" ? "bg-brand/40" : "bg-line";
               return (
                 <li key={r.id} onClick={() => onOpenRun(r)} onContextMenu={(e) => { if (!canAct) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, r }); }}                  className={`group relative flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1 pl-4 pr-3 py-2.5 cursor-pointer transition-colors hover:bg-surface2/60 ${r.phase === "overdue" ? "bg-danger/[0.05]" : r.phase === "cancelled" ? "opacity-55" : ""} ${sel.has(r.id) ? "!bg-brand/[0.06]" : ""}`}>
-                  <span aria-hidden className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full ${bar}`} />
                   {canAct ? <input type="checkbox" aria-label={r.branch_name} checked={sel.has(r.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(r.id)} className="w-4 h-4 shrink-0 accent-[rgb(var(--c-brand))]" /> : null}
                   <span className="min-w-0 sm:w-[200px] shrink-0 flex items-center gap-2">
                     <span className={`w-7 h-7 rounded-lg grid place-items-center shrink-0 ${kindTag(r.kind ?? r.kind_allowed)}`}><KindIcon k={r.kind ?? r.kind_allowed} size={14} /></span>

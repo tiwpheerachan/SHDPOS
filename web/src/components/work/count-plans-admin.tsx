@@ -1,19 +1,17 @@
 "use client";
 // =====================================================================
-// รอบนับสต๊อกตามตาราง (0144) — หลังบ้าน (หัวหน้า) · แท็บ "รอบนับสต๊อก" ในศูนย์งาน
-//   แท็บย่อย (จำใน URL ?view=counts&sub=…)
-//     รอบนับ (ค่าเริ่มต้น, sub=calendar)  ปฏิทินรายเดือน <CountCalendar/> (ร่วมกับหน้าร้าน) · สลับ "รายการ" ได้
-//                                       กดวัน → <CountDayPanel mode="admin"/> แท็บสถานะ + แถวละบรรทัด + ⋯/คลิกขวา + ทำหลายสาขาพร้อมกัน
-//                                       กดแถว → <CountRunDetail mode="admin"/> หัวรอบ · รูปหลักฐาน · รายสินค้า (ระบบ/คลังกลาง/นับได้/ต่าง/SN) · Excel
-//     ตารางนับ (sub=plans)               การ์ดตารางนับแบบง่าย + ฟอร์มถามทีละข้อ (count-plan-form.tsx)
+// รอบนับสต๊อกตามตาราง (0144) — หลังบ้าน (หัวหน้า) · อยู่ใน "งานสาขา" (?view=jobs)
+//   part="rounds" (แท็บย่อยนับสต๊อก, sub=counts) มุมมองจำใน ?cv=
+//     list ผลนับทุกรอบของเดือน (ค่าเริ่มต้น) · calendar ปฏิทินรายเดือน <CountCalendar/> · days รายวันต่อสาขา · review รออนุมัติ
+//     กดวัน → <CountDayPanel mode="admin"/> · กดแถว → <CountRunDetail mode="admin"/> รายสินค้า (ระบบ/คลังกลาง/นับได้/ต่าง/SN) · รูป · Excel
+//   part="plans" (แท็บย่อยงานประจำ, sub=plans) ตารางนับเป็นแถว + ฟอร์มถามทีละข้อ (count-plan-form.tsx)
 //   API: /api/admin/count-plans  · สิทธิ์ inventory.count_plan (แก้) / inventory.count_approve (ดู) · เห็นเฉพาะสาขาในขอบเขต
 // =====================================================================
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, Plus, Pencil, Copy, Trash2, Clock, Camera, History, XCircle, RotateCcw, ExternalLink, AlertTriangle, RefreshCw, CalendarDays,
-  CheckCircle2, List, Settings2 } from "lucide-react";
+import { Plus, Pencil, Copy, Trash2, Clock, History, XCircle, RotateCcw, ExternalLink, AlertTriangle, CalendarDays, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/components/toast-host";
-import { Button, Input, Select, Field, Badge, Modal, EmptyState, Skeleton, Segmented } from "@/components/ui";
+import { Button, Input, Select, Field, Badge, Modal, EmptyState, Skeleton } from "@/components/ui";
 import { StoreGrid, RowAction, type StoreCol } from "@/components/pos/transfers-grid";
 import { ExportShareBar } from "@/components/admin/export-share";
 import type { CtxItem } from "@/components/admin/xgrid";
@@ -24,32 +22,38 @@ import { PlanDrawer, blankForm, planToForm, validate, KindIcon, planSentence, ty
 import { CountCalendar, focusOk, useGhosts, type Focus } from "./count-calendar";
 import { CountDayPanel } from "./count-day-panel";
 import { CountRunDetail } from "./count-run-detail";
-import { bdate, fromLocal, GlassTabs, gridOf, hasDiff, hm, isSubmitted, kindTag, pctOf, toLocal, useCountDeepLink, useCountText, type Lx } from "./count-shared";
+import { bdate, fromLocal, GlassTabs, gridOf, hasDiff, hm, isSubmitted, pctOf, toLocal, useCountDeepLink, useCountText, type Lx } from "./count-shared";
 import { useDuration } from "./count-runs-board";
 import { CountReviewQueue } from "./count-review";
 import { CountDaysTable } from "./count-days";
+import { COUNT_VIEWS, urlParam, type CountView } from "./count-link";
 
 type Data = { today: string; from: string; to: string; can: { plan: boolean; approve: boolean }; plans: Plan[]; runs: CountRun[]; meta: Meta };
 type HistEv = { at: string; by_name?: string; event: string; from?: unknown; to?: unknown; note?: string | null; minutes?: number; kind?: string; session?: string };
 const API = "/api/admin/count-plans";
 
-export function CountPlansAdmin() {
+export function CountPlansAdmin({ part, only = null, plan = "", onSeePlan, create = 0, onCreate, onChanged }: {
+  part: "rounds" | "plans"; /** เฉพาะสาขาเหล่านี้ (ตัวกรองแบรนด์ของหน้างานสาขา) */ only?: Set<string> | null;
+  /** เปิดมาดูเฉพาะตารางนี้ */ plan?: string; onSeePlan?: (id: string) => void; /** > 0 = เปิดฟอร์มตั้งตารางใหม่ทันที */ create?: number; onCreate?: () => void; /** แก้รอบ/ตารางแล้ว */ onChanged?: () => void;
+}) {
   const { L, PH, fmtDT, dayLabel, diffText } = useCountText();
   const toast = useToast();
   const dur = useDuration();
   const sp = useSearchParams();
-  const [sub, setSubState] = useState<"calendar" | "plans" | "review" | "days">(() => (sp.get("sub") === "plans" ? "plans" : sp.get("sub") === "review" ? "review" : sp.get("sub") === "days" ? "days" : "calendar"));
-  const setSub = (v: "calendar" | "plans" | "review" | "days") => {
-    setSubState(v);
-    try { const u = new URL(window.location.href); u.searchParams.set("view", "counts"); if (v !== "calendar") u.searchParams.set("sub", v); else u.searchParams.delete("sub"); window.history.replaceState(window.history.state, "", u.toString()); } catch { /* ไม่สำคัญ */ }
+  const cvOf = (v: string | null) => (COUNT_VIEWS.includes(v as CountView) ? (v as CountView) : null);
+  const [cv, show] = useState<CountView>(() => cvOf(urlParam("cv")) ?? (plan ? "calendar" : "list"));
+  const setCv = (v: CountView) => {
+    show(v);
+    try { const u = new URL(window.location.href); if (v !== "list") u.searchParams.set("cv", v); else u.searchParams.delete("cv"); window.history.replaceState(window.history.state, "", u.toString()); } catch { /* ไม่สำคัญ */ }
   };
+  // คู่มือ/ลิงก์เปลี่ยน ?cv= ขณะเปิดอยู่
+  useEffect(() => { const v = cvOf(urlParam("cv")); if (v) show(v); }, [sp]);
   const [month, setMonth] = useState(() => bkkToday().slice(0, 7));
-  const [mode, setMode] = useState<"calendar" | "list">("calendar");
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [branch, setBranch] = useState("");
-  const [planFilter, setPlanFilter] = useState("");
+  const [planFilter, setPlanFilter] = useState(plan);
   const [focus, setFocus] = useState<Focus>("all");
   const [day, setDay] = useState<string | null>(null);
   const [detail, setDetail] = useState<CountRun | null>(null);
@@ -60,9 +64,9 @@ export function CountPlansAdmin() {
   const [cancel, setCancel] = useState<{ run: CountRun; reason: string } | null>(null);
   const [hist, setHist] = useState<CountRun | null>(null);
   const [delPlan, setDelPlan] = useState<Plan | null>(null);
-  const [reviewN, setReviewN] = useState(0);
+  const [reviews, setReviews] = useState<string[]>([]), reviewN = reviews.filter((b) => !only || only.has(b)).length;
   // จำนวนรอบที่รออนุมัติ (ป้ายบนแท็บ) — อ่านเบา ๆ ครั้งเดียว
-  useEffect(() => { void fetch("/api/admin/count-review", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.rows) setReviewN(j.rows.filter((x: { status: string }) => x.status === "review").length); }).catch(() => null); }, []);
+  useEffect(() => { if (part === "rounds") void fetch("/api/admin/count-review", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (j?.rows) setReviews(j.rows.filter((x: { status: string }) => x.status === "review").map((x: { branch_id: string }) => x.branch_id)); }).catch(() => null); }, [part]);
 
   const grid = useMemo(() => gridOf(month), [month]);
   useCountDeepLink({ api: API, day, setDay, run: detail, setRun: setDetail, setMonth });
@@ -90,6 +94,7 @@ export function CountPlansAdmin() {
       const j = await call(body);
       toast.push({ tone: "ok", title: ok });
       await load();
+      onChanged?.();
       return j;
     } catch (e) {
       toast.push({ tone: "danger", title: L("ทำรายการไม่สำเร็จ", "Action failed", "操作失败"), body: e instanceof Error ? e.message : String(e) });
@@ -99,10 +104,10 @@ export function CountPlansAdmin() {
 
   const today = data?.today ?? bkkToday();
   const canPlan = !!data?.can.plan;
-  const plans = useMemo(() => data?.plans ?? [], [data]);
+  const plans = useMemo(() => (data?.plans ?? []).filter((p) => !only || p.branch_ids.some((b) => only.has(b))), [data, only]);
   const meta: Meta = data?.meta ?? { branches: [], categories: [], brands: [] };
-  const runsAll = useMemo(() => (data?.runs ?? []).filter((r) => (!branch || r.branch_id === branch) && (!planFilter || r.plan_id === planFilter)), [data, branch, planFilter]);
-  const calPlans = useMemo(() => plans.filter((p) => !planFilter || p.id === planFilter), [plans, planFilter]);
+  const runsAll = useMemo(() => (data?.runs ?? []).filter((r) => (!only || only.has(r.branch_id)) && (!branch || r.branch_id === branch) && (!planFilter || r.plan_id === planFilter)), [data, only, branch, planFilter]);
+  const calPlans = useMemo(() => plans.filter((p) => !planFilter || p.id === planFilter).map((p) => (only ? { ...p, branch_ids: p.branch_ids.filter((b) => only.has(b)) } : p)), [plans, planFilter, only]);
   const ghosts = useGhosts(calPlans, runsAll, grid.days, today, branch);
 
   // ── การกระทำกับรอบ ──
@@ -120,11 +125,14 @@ export function CountPlansAdmin() {
     }
     toast.push({ tone: fails.length ? "warn" : "ok", title: L(`สำเร็จ ${ok} จาก ${rs.length} รอบ`, `${ok} of ${rs.length} rounds updated`, `成功 ${ok}/${rs.length}`), body: fails.slice(0, 3).join(" · ") || undefined });
     await load();
+    onChanged?.();
   };
 
   // ═════════════ รายการ (ตาราง) ═════════════
   const inMonth = (d: string) => d >= grid.first && d <= grid.last;
-  const listRows = runsAll.filter(focusOk(focus)).filter((r) => inMonth(bdate(r.starts_at))).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+  const listRows = runsAll.filter(focusOk(focus)).filter((r) => inMonth(bdate(r.starts_at)))
+    // ที่ผ่านมาแล้ว (ล่าสุดก่อน) อยู่บน รอบที่ยังไม่ถึงอยู่ล่าง
+    .sort((a, b) => { const fa = bdate(a.starts_at) > today, fb = bdate(b.starts_at) > today; return Number(fa) - Number(fb) || (Date.parse(a.starts_at) - Date.parse(b.starts_at)) * (fa ? 1 : -1); });
   const runCols: StoreCol<CountRun>[] = [
     { key: "date", label: L("วันที่", "Date", "日期"), w: 120, type: "date", text: (r) => bdate(r.starts_at),
       render: (r) => <span className={`tnum ${bdate(r.starts_at) === today ? "font-semibold text-brand" : ""}`}>{dayLabel(bdate(r.starts_at)).slice(0, -5)} {hm(r.starts_at)}</span> },
@@ -167,44 +175,38 @@ export function CountPlansAdmin() {
     { key: "cancel", label: L("เหตุผลยกเลิก", "Cancel reason", "取消原因"), map: (r: CountRun) => r.cancel_reason ?? "" },
   ];
 
+  useEffect(() => { if (create && canPlan) { setFormErr(null); setForm(blankForm(today)); onCreate?.(); } }, [create, canPlan]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data && err) return <EmptyState icon={<AlertTriangle size={26} />} title={L("โหลดรอบนับไม่สำเร็จ", "Couldn't load count rounds", "加载失败")} body={err} />;
   if (!data) return <div className="space-y-3"><Skeleton className="h-12" /><Skeleton className="h-16" /><Skeleton className="h-[480px]" /></div>;
 
-  const runBranches = [...new Map((data.runs).map((r) => [r.branch_id, r.branch_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  const runBranches = [...new Map(data.runs.filter((r) => !only || only.has(r.branch_id)).map((r) => [r.branch_id, r.branch_name])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const openNew = () => { setFormErr(null); setForm(blankForm(today)); };
   const dayRuns = day ? runsAll.filter((r) => bdate(r.starts_at) === day) : [];
-  const todayN = data.runs.filter((r) => bdate(r.starts_at) === today && r.phase !== "cancelled").length;
+  const seg = <GlassTabs size="sm" label={L("มุมมองผลนับ", "Count views", "盘点视图")} value={cv} onChange={setCv} items={[
+    { key: "list", label: L("ผลนับ", "Results", "盘点结果"), "data-guide": "count-view-list" },
+    { key: "calendar", label: L("ปฏิทิน", "Calendar", "日历"), "data-guide": "count-view-calendar" },
+    { key: "days", label: L("รายวัน", "Daily", "每日"), "data-guide": "count-view-days" },
+    { key: "review", label: L("รออนุมัติ", "To approve", "待审批"), badge: reviewN || null, hot: reviewN > 0, "data-guide": "count-view-review" },
+  ]} />;
+  const card = "rounded-[26px] bg-surface ring-1 ring-ink/[.05] shadow-[0_1px_2px_rgb(var(--c-ink)/.04),0_18px_44px_-28px_rgb(var(--c-ink)/.28)] px-4 sm:px-6 py-5";
+  const head = (t: string) => <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5"><h2 className="text-[21px] font-semibold tracking-tight">{t}</h2><span className="ml-auto max-w-full">{seg}</span></div>;
+  const field = "!h-9 !rounded-full text-[12.5px] sm:w-[170px]";
 
   return (
-    <div className="space-y-4 min-w-0">
-      {/* แท็บย่อย — เม็ดยา + กรอบแก้วเลื่อน */}
-      <div className="flex flex-wrap items-center gap-2">
-        <GlassTabs value={sub} onChange={setSub} items={[
-          { key: "calendar", icon: <CalendarDays size={15} />, label: L("รอบนับ (ปฏิทิน)", "Rounds (calendar)", "轮次（日历）"), badge: todayN || null },
-          { key: "days", icon: <List size={15} />, label: L("รายวัน", "Daily", "每日") },
-          { key: "review", icon: <CheckCircle2 size={15} />, label: L("รออนุมัติการนับ", "Counts to approve", "待审批盘点"), badge: reviewN || null },
-          { key: "plans", icon: <Settings2 size={15} />, label: L("ตารางนับ (ตั้งค่า)", "Schedules (settings)", "盘点计划（设置）"), badge: plans.length },
-        ]} />
-        <span className="ml-auto" />
-        {canPlan ? <Button data-guide="count-plan-add" variant="primary" size="sm" onClick={openNew}><Plus size={15} />{L("ตั้งตารางนับ", "New schedule", "新建计划")}</Button> : null}
-      </div>
-
-      {sub === "review" ? <CountReviewQueue onCount={setReviewN} /> : sub === "days" ? <CountDaysTable mode="admin" branchId={null} branches={(data.meta.branches ?? []).map((b) => ({ id: b.id, name: b.name }))} /> : sub === "calendar" ? (
-        !plans.length ? (
-          <EmptyState icon={<CalendarClock size={26} />} title={L("ยังไม่มีตารางนับ", "No count schedules yet", "暂无盘点计划")} body={L("กด “ตั้งตารางนับ” เพื่อกำหนดวันที่สาขาต้องนับสต๊อก แล้วปฏิทินจะแสดงทุกรอบ", "Click New schedule to set when branches must count; the calendar then shows every round.", "点击 新建计划 设定盘点日，日历将显示所有轮次")} />
-        ) : (
-          <CountCalendar runs={runsAll} plans={calPlans} month={month} setMonth={setMonth} today={today} branch={branch} focus={focus} setFocus={setFocus} onDay={setDay} loading={loading} view={mode}
+    <div className="min-w-0">
+      {part === "rounds" ? <section data-guide="count-rounds" className={`${card} space-y-4`}>
+        {cv === "review" ? <>{head(L("รออนุมัติผลนับ", "Counts to approve", "待审批盘点"))}<CountReviewQueue onCount={setReviews} only={only} /></>
+        : cv === "days" ? <>{head(L("ผลนับรายวัน", "Daily results", "每日结果"))}<CountDaysTable key={only ? [...only].join() : "all"} mode="admin" branchId={null} branches={(data.meta.branches ?? []).filter((b) => !only || only.has(b.id)).map((b) => ({ id: b.id, name: b.name }))} /></>
+        : <CountCalendar runs={runsAll} plans={calPlans} month={month} setMonth={setMonth} today={today} branch={branch} focus={focus} setFocus={setFocus} onDay={setDay} loading={loading} view={cv} aside={seg}
             controls={<>
-              <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: "calendar", label: <span className="inline-flex items-center gap-1"><CalendarDays size={14} />{L("ปฏิทิน", "Calendar", "日历")}</span> }, { value: "list", label: <span data-guide={mode === "calendar" ? "count-run-grid" : undefined} className="inline-flex items-center gap-1"><List size={14} />{L("รายการ", "List", "列表")}</span> }]} />
-              <Select value={branch} onChange={(e) => setBranch(e.target.value)} className="h-10 flex-1 sm:flex-none min-w-[140px] sm:w-[170px] text-[13px]" aria-label={L("สาขา", "Branch", "门店")}>
+              <Select value={branch} onChange={(e) => setBranch(e.target.value)} className={field} aria-label={L("สาขา", "Branch", "门店")}>
                 <option value="">{L("ทุกสาขา", "All branches", "全部门店")}</option>
                 {runBranches.map(([id, n]) => <option key={id} value={id}>{n}</option>)}
               </Select>
-              <Select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} className="h-10 flex-1 sm:flex-none min-w-[140px] sm:w-[190px] text-[13px]" aria-label={L("ตาราง", "Schedule", "计划")}>
+              <Select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)} className={field} aria-label={L("ตาราง", "Schedule", "计划")}>
                 <option value="">{L("ทุกตารางนับ", "All schedules", "全部计划")}</option>
                 {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
-              <Button variant="ghost" onClick={() => void load()} loading={loading} aria-label={L("โหลดใหม่", "Reload", "刷新")}><RefreshCw size={15} /></Button>
             </>}
             list={
               <section data-guide="count-run-grid">
@@ -221,62 +223,40 @@ export function CountPlansAdmin() {
                   ) }}
                   empty={<EmptyState icon={<CalendarDays size={26} />} title={L("ไม่มีรอบนับในเดือนนี้", "No rounds this month", "本月无轮次")} body={L("รอบนับจะถูกสร้างล่วงหน้า 21 วัน — ดูวันที่ไกลกว่านั้นในมุมมองปฏิทิน", "Rounds are generated 21 days ahead — see later dates in the calendar", "轮次提前 21 天生成 — 更远日期请看日历")} />} />
               </section>
-            } />
-        )
-      ) : (
-        /* ═════════════ ตารางนับ (ตั้งค่า) ═════════════ */
-        <section className="space-y-3">
-          <p className="text-[12.5px] text-muted">{L("ตั้งครั้งเดียว ระบบสร้างรอบนับให้ทุกสาขาล่วงหน้า 21 วัน — รอบขึ้นในงานของทุกคนในสาขา ใครกดเริ่มก่อนเป็นผู้รับผิดชอบ", "Set once; rounds are generated 21 days ahead for each branch and appear in everyone's work — the first to start owns it.", "设置一次，系统为各门店提前 21 天生成轮次 — 先开始者负责")}</p>
-          {!canPlan ? <p className="text-[12px] text-muted">{L("ดูอย่างเดียว — ต้องมีสิทธิ์ ตั้งตารางนับสต๊อก จึงจะแก้ได้", "Read-only — needs the Schedule stock counts permission to edit", "只读 — 需要 设置盘点计划 权限")}</p> : null}
-          <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+            } />}
+      </section> : (
+        /* ═════════════ ตารางนับ (งานประจำ) ═════════════ */
+        <section data-guide="count-plans">
+          <div className="flex flex-wrap items-center gap-3 mb-2.5">
+            <div className="min-w-0 flex-1"><h2 className="text-[15px] font-semibold">{L("นับสต๊อก", "Stock counts", "盘点")}</h2>
+              <p className="text-[12.5px] text-muted">{L("ตั้งครั้งเดียว รอบขึ้นที่สาขาล่วงหน้า 21 วัน คนแรกที่กดเริ่มเป็นผู้รับผิดชอบ", "Set once; rounds appear in stores 21 days ahead and the first to start owns it", "设置一次，提前 21 天出现在门店，先开始者负责")}{canPlan ? "" : L(" · คุณดูได้อย่างเดียว", " · View only", " · 仅可查看")}</p></div>
+            {canPlan ? <Button data-guide="count-plan-add" size="sm" className="!rounded-full !h-9 !px-4" onClick={openNew}><Plus size={15} />{L("ตั้งตารางนับ", "New schedule", "新建计划")}</Button> : null}
+          </div>
+          <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
             {plans.map((p) => {
-              const n = p.next && p.active ? p.next : null;
-              const ms = n ? Date.parse(n.starts_at) - Date.now() : 0;
+              const n = p.next && p.active ? p.next : null, ms = n ? Date.parse(n.starts_at) - Date.now() : 0, at = n ? `${dayLabel(bdate(n.starts_at)).slice(0, -5)} ${hm(n.starts_at)}` : "";
+              const extra = [p.scope_type === "category" ? L("เฉพาะหมวด", "One category", "单品类") : p.scope_type === "brand" ? L("เฉพาะแบรนด์", "One brand", "单品牌") : "", p.mode === "freeze" ? L("ล็อกสต๊อก", "Freeze", "冻结") : "", p.require_photo ? L("ต้องมีรูป", "Photo required", "须拍照") : "", p.end_date ? L(`ถึง ${p.end_date}`, `until ${p.end_date}`, `至 ${p.end_date}`) : ""].filter(Boolean).join(" · ");
               return (
-                <article key={p.id}
-                  className={`card p-4 flex flex-col gap-3 transition-colors hover:border-brand/30 ${p.active ? "" : "opacity-60"}`}>
-                  <div className="relative flex items-start gap-3">
-                    <span className={`w-10 h-10 shrink-0 rounded-xl grid place-items-center ${kindTag(p.count_kind)}`}><KindIcon k={p.count_kind} size={19} /></span>
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-[14.5px] font-semibold leading-snug">{p.name}</h3>
-                      <p className="text-[12.5px] text-muted mt-0.5">{planSentence(p, meta, L)}</p>
-                    </div>
+                <li key={p.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 ${p.active ? "" : "opacity-60"}`}>
+                  <span className="text-muted shrink-0"><KindIcon k={p.count_kind} size={18} /></span>
+                  <div className="min-w-[220px] flex-1"><p className="text-[14px] font-medium">{p.name}</p><p className="text-[12.5px] text-muted">{planSentence(p, meta, L)}{extra ? ` · ${extra}` : ""}</p></div>
+                  <p className="text-[12.5px] tnum min-w-[150px]">{n ? <>{L("รอบถัดไป", "Next", "下一轮")} {at}<span className="block text-muted">{ms > 0 ? L(`อีก ${dur(ms)}`, `in ${dur(ms)}`, `${dur(ms)} 后`) : L("ถึงเวลาแล้ว", "now", "现在")}</span></> : <span className="text-muted">{p.active ? L("ไม่มีรอบถัดไป", "No next round", "无下一轮") : L("ปิดอยู่", "Off", "已停用")}</span>}</p>
+                  <span className="flex items-center gap-1">
+                    {onSeePlan ? <Button size="sm" variant="ghost" onClick={() => onSeePlan(p.id)}><CalendarDays size={14} />{L("ดูผลนับ", "Results", "查看结果")}</Button> : null}
+                    {p.editable ? <Button size="sm" variant="ghost" onClick={() => { setFormErr(null); setForm(planToForm(p)); }}><Pencil size={13} />{L("แก้ไข", "Edit", "编辑")}</Button> : null}
+                    {canPlan ? <Button size="icon" variant="ghost" title={L("ทำสำเนา", "Duplicate", "复制")} aria-label={L("ทำสำเนา", "Duplicate", "复制")} onClick={() => { setFormErr(null); setForm(planToForm(p, true)); }}><Copy size={14} /></Button> : null}
+                    {p.editable ? <Button size="icon" variant="ghost" title={L("ลบ", "Delete", "删除")} aria-label={L("ลบ", "Delete", "删除")} onClick={() => setDelPlan(p)}><Trash2 size={14} /></Button> : null}
                     <button type="button" role="switch" aria-checked={p.active} aria-label={L("เปิดใช้", "Active", "启用")} disabled={!p.editable || busy === `t:${p.id}`}
                       onClick={() => void post({ action: "plan_toggle", id: p.id, active: !p.active }, p.active ? L("ปิดตารางแล้ว", "Schedule turned off", "已停用") : L("เปิดตารางแล้ว", "Schedule turned on", "已启用"), `t:${p.id}`)}
-                      className={`relative w-12 h-7 shrink-0 rounded-full transition-colors duration-300 disabled:opacity-50 ${p.active ? "bg-brand" : "bg-surface2 border border-line"}`}>
-                      <span className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow-md transition-all duration-200 ${p.active ? "left-[24px]" : "left-1"}`} />
+                      className={`relative ml-2 w-10 h-6 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-50 ${p.active ? "bg-brand" : "bg-surface2 border border-line"}`}>
+                      <span className={`absolute top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full bg-white shadow transition-all duration-200 ${p.active ? "left-[19px]" : "left-[3px]"}`} />
                     </button>
-                  </div>
-                  <div className="relative flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                    {n ? (
-                      <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-surface2 border border-line">
-                        <span className="w-1.5 h-1.5 rounded-full bg-brand" />
-                        {L(`รอบถัดไป ${dayLabel(bdate(n.starts_at)).slice(0, -5)} ${hm(n.starts_at)}`, `Next ${dayLabel(bdate(n.starts_at)).slice(0, -5)} ${hm(n.starts_at)}`, `下一轮 ${dayLabel(bdate(n.starts_at)).slice(0, -5)} ${hm(n.starts_at)}`)}
-                        <span className="text-muted">· {ms > 0 ? L(`อีก ${dur(ms)}`, `in ${dur(ms)}`, `${dur(ms)} 后`) : L("ถึงเวลาแล้ว", "now", "现在")}</span>
-                      </span>
-                    ) : !p.active ? <span className="h-7 px-2.5 rounded-full bg-surface2 text-muted inline-flex items-center">{L("ปิดใช้อยู่", "Turned off", "已停用")}</span> : null}
-                    {p.scope_type !== "full" ? <Badge>{p.scope_type === "category" ? L("เฉพาะหมวด", "One category", "单品类") : L("เฉพาะแบรนด์", "One brand", "单品牌")}</Badge> : null}
-                    {p.mode === "freeze" ? <Badge tone="warn">{L("ล็อกสต๊อก", "Freeze", "冻结")}</Badge> : null}
-                    {p.require_photo ? <Badge tone="info"><Camera size={11} />{L("บังคับรูป", "Photo", "拍照")}</Badge> : null}
-                    {p.end_date ? <Badge>{L(`ถึง ${p.end_date}`, `until ${p.end_date}`, `至 ${p.end_date}`)}</Badge> : null}
-                  </div>
-                  <div className="relative flex flex-wrap gap-1.5 mt-auto pt-2 border-t border-line/60">
-                    {p.editable ? <Button size="sm" variant="soft" onClick={() => { setFormErr(null); setForm(planToForm(p)); }}><Pencil size={13} />{L("แก้ไข", "Edit", "编辑")}</Button> : null}
-                    <Button size="sm" variant="ghost" onClick={() => { setPlanFilter(p.id); setSub("calendar"); }}><CalendarDays size={13} />{L("ดูในปฏิทิน", "See in calendar", "在日历中查看")}</Button>
-                    {canPlan ? <Button size="sm" variant="ghost" onClick={() => { setFormErr(null); setForm(planToForm(p, true)); }}><Copy size={13} />{L("ทำสำเนา", "Duplicate", "复制")}</Button> : null}
-                    {p.editable ? <Button size="sm" variant="ghost" className="ml-auto text-danger" aria-label={L("ลบ", "Delete", "删除")} onClick={() => setDelPlan(p)}><Trash2 size={13} /></Button> : null}
-                  </div>
-                </article>
+                  </span>
+                </li>
               );
             })}
-            {canPlan ? (
-              <button type="button" onClick={openNew} className="rounded-[22px] border-2 border-dashed border-line p-4 min-h-[150px] flex flex-col items-center justify-center gap-2 text-muted hover:text-brand hover:border-brand/50 transition-colors">
-                <Plus size={22} />
-                <span className="text-[13.5px] font-medium">{L("ตั้งตารางนับใหม่", "New count schedule", "新建盘点计划")}</span>
-                <span className="text-[11.5px]">{L("ตอบ 5 ข้อ ใช้เวลาไม่ถึงนาที", "Answer 5 questions — under a minute", "回答 5 题，不到一分钟")}</span>
-              </button>
-            ) : null}
-          </div>
+            {plans.length ? null : <li className="px-4 py-8 text-center text-[13px] text-muted">{L("ยังไม่มีตารางนับ", "No count schedules yet", "暂无盘点计划")}</li>}
+          </ul>
         </section>
       )}
 

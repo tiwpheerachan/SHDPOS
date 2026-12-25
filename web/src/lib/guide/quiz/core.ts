@@ -945,7 +945,7 @@ export const BANK: QuizBank = {
   ],
   "pos-count-run": [
     {
-      q: ["เปิดงานของฉัน เห็นการ์ดรอบนับเขียนว่า \"Nok รับรอบนี้ · ช่วยนับได้\" และคุณว่างอยู่ ควรทำอย่างไร", "In My work a round card says \"Taken by Nok · you can help\" and you're free. What do you do?", "我的工作中某轮卡片显示「Nok 负责 · 可协助」，您正好有空，怎么做？"],
+      q: ["เปิดงานสาขา เห็นรอบนับที่ Nok กำลังนับอยู่ และคุณว่าง ควรทำอย่างไร", "In Store tasks, Nok is already counting a round and you're free. What do you do?", "门店任务中某轮 Nok 正在盘点，您正好有空，怎么做？"],
       choices: [
         ["เปิดรอบนับใหม่ของตัวเองที่หน้านับสต๊อก", "Open your own new count on the count page", "在盘点页新开一张自己的盘点"],
         ["กด \"นับต่อ\" ที่การ์ดนั้นแล้วช่วยนับในรอบเดียวกัน", "Press \"Continue\" on that card and help in the same round", "点该卡片的「继续盘点」在同一轮协助"],
@@ -1011,7 +1011,7 @@ export const BANK: QuizBank = {
       explain: ["ระบบบันทึกชื่อผู้นับ/ผู้ส่งและเวลาจากบัญชีที่ล็อกอินอยู่ (ไม่มีการเซ็นชื่อ) ถ้าส่งด้วยบัญชีคนอื่น ประวัติจะผิดคน", "Counter/submitter names and times come from the logged-in account (no signature). Submitting under someone else's account records the wrong person.", "盘点人/提交人及时间取自登录账户（无签名），用他人账户提交会记错人。"],
     },
     {
-      q: ["การ์ดรอบนับขึ้นป้ายสีแดง \"เลยมา 25 นาที\" และยังไม่มีใครรับ ควรทำอย่างไร", "A round card shows red \"25 min overdue\" and nobody has taken it. What do you do?", "某轮卡片红色显示「已超时 25 分钟」且无人领取，怎么做？"],
+      q: ["รอบนับในงานสาขาขึ้นป้ายแดง \"เลยกำหนด\" และยังไม่มีใครเริ่ม ควรทำอย่างไร", "A count in Store tasks shows a red \"Overdue\" tag and nobody has started. What do you do?", "门店任务中某轮盘点显示红色「逾期」且无人开始，怎么做？"],
       choices: [
         ["ไม่ต้องทำอะไร ระบบยกเลิกให้เอง", "Nothing — the system cancels it", "不用管，系统会自动取消"],
         ["กด \"เริ่มนับ\" ทันที (ระบบบันทึกว่าช้า) หรือแจ้งหัวหน้าให้เลื่อน/ขยายเวลา", "Press \"Start count\" now (it's flagged late) or ask the leader to move/extend it", "立即点「开始盘点」（会标记迟）或请主管改期/延长"],
@@ -1025,7 +1025,7 @@ export const BANK: QuizBank = {
       type: "order",
       q: ["เรียงขั้นตอนนับรอบตามตารางที่หน้าร้าน", "Order the steps of a scheduled count at the store", "将门店排程盘点的步骤排序"],
       items: [
-        ["เปิด งานของฉัน › รอบนับสต๊อก แล้วกด \"เริ่มนับ\" ที่การ์ด", "Open My work › Stock counts and press \"Start count\" on the card", "打开 我的工作 › 盘点轮次，点卡片上的「开始盘点」"],
+        ["เปิด งานของฉัน › งานสาขา กดรอบที่ต้องนับ แล้วกด \"เริ่ม\"", "Open My work › Store tasks, press the round due now, then \"Start\"", "打开 我的工作 › 门店任务，点要盘的轮次，再点「开始」"],
         ["เลือกนับแบบกล่องหรือแบบ SN (ถ้าตารางให้เลือก)", "Choose box or serial count (if the schedule allows)", "选择按箱或序列号盘点（若计划允许）"],
         ["นับ/สแกนของจริง และถ่ายรูปหลักฐาน", "Count/scan what's really there and take photo evidence", "按实物盘点/扫码并拍照取证"],
         ["กด \"ส่งตรวจ\" แล้วยืนยันชื่อผู้นับในหน้าต่างยืนยัน", "Press \"Submit\" and confirm your name in the confirm window", "点「提交」并在确认窗口确认盘点人"],
@@ -1036,7 +1036,7 @@ export const BANK: QuizBank = {
     {
       q: ["พนักงานหน้าร้านอยากรู้ว่ารอบนับเมื่อวานของสาขาตัวเองนับตรงไหม ดูได้ที่ไหน", "A store staff member wants to know whether yesterday's count at their branch matched. Where?", "门店员工想知道自己门店昨天的盘点是否一致，在哪里看？"],
       choices: [
-        ["งานของฉัน › รอบนับสต๊อก › ปฏิทิน — ชิปเขียว = ตรงครบ เหลือง = มีผลต่าง · กดวันแล้วกดแถวเพื่อดูรายสินค้า", "My work › Stock counts › Calendar — green = matched, amber = differences · tap the day then the row for products", "我的工作 › 盘点轮次 › 日历 — 绿 = 一致，黄 = 有差异 · 点日期再点行看商品"],
+        ["งานของฉัน › งานสาขา หัวข้อส่งแล้ว บอกว่าตรงครบหรือต่างกี่รายการ กดแถวเพื่อดูรายสินค้า", "My work › Store tasks, under Submitted: it says all match or how many differ; tap the row for products", "我的工作 › 门店任务 的「已提交」：显示一致或差异几项，点行查看商品"],
         ["ต้องขอหัวหน้าส่งไฟล์ให้", "Ask the leader to send a file", "请主管发文件"],
         ["หน้าขายสินค้า", "The sell screen", "销售页面"],
         ["ดูไม่ได้เลย", "It can't be seen", "无法查看"],

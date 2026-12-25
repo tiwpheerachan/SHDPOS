@@ -2,8 +2,7 @@
 // =====================================================================
 // SHD Workspace — งานของฉัน
 //   แท็บ: ปฏิทินขาย (ค่าเริ่มต้น, <SalesExplorer/>) · ภาพรวม · รายการงาน (รายการ/บอร์ด) · ปฏิทินงาน
-//         · รอบนับสต๊อก (0144: หน้าร้าน = <CountRunsBoard/> รอบของสาขา · หลังบ้าน = <CountPlansAdmin/> ตั้งตารางนับ) — ?view=counts
-//         · งานสาขา (0181: แบบฟอร์มประเมิน + นับสต๊อก + ลูกค้าเข้าร้าน) — ?view=jobs · ลูกค้าเข้าร้าน × ยอดขาย (หลังบ้าน) — ?view=traffic
+//         · งานสาขา (0181: แบบฟอร์มประเมิน + รอบนับสต๊อก 0144 + ลูกค้าเข้าร้าน) — ?view=jobs (ลิงก์เดิม ?view=counts แปลงให้เอง ดู count-link.ts) · ลูกค้าเข้าร้าน × ยอดขาย (หลังบ้าน) — ?view=traffic
 //   ข้อมูลงานจาก /api/work (รีเฟรช 30 วิ + event "shd:work-changed")
 //   ยอดขายทุกจุดใช้นิยามกลาง lib/sales-basis ผ่าน /api/work/sales/explore → ตัวเลขตรงกับปฏิทินขาย
 // =====================================================================
@@ -19,6 +18,7 @@ import { useL } from "@/lib/i18n/provider";
 import { tr } from "@/lib/i18n/tr";
 import { formatTHB } from "@/lib/money";
 import { runIsNow } from "./run-now";
+import { fromOldCountLink } from "./count-link";
 import { GlassTabs } from "./count-shared";
 import { NOW_PHASES, type FormRun } from "@/lib/forms";
 import { can } from "@/lib/permissions";
@@ -31,15 +31,14 @@ import { lazyPanel, lazyView } from "@/components/ui/lazy-view";
 // โหลดเมื่อเปิดใช้ (ไม่รวมในโค้ดก้อนแรกของหน้า)
 const WorkTaskDialog = lazyPanel(() => import("./task-dialog").then((m) => m.WorkTaskDialog));
 const SalesExplorer = lazyView(() => import("./sales-explorer").then((m) => m.SalesExplorer));
-const CountRunsBoard = lazyView(() => import("./count-runs-board").then((m) => m.CountRunsBoard));
-const CountPlansAdmin = lazyView(() => import("./count-plans-admin").then((m) => m.CountPlansAdmin));
 const MyCalendar = lazyView(() => import("./my-calendar").then((m) => m.MyCalendar));
 const JobsAdmin = lazyView(() => import("@/components/forms/jobs-admin").then((m) => m.JobsAdmin));
+const JobsCounts = lazyView(() => import("@/components/forms/jobs-counts").then((m) => m.JobsCounts));
 const JobsStore = lazyView(() => import("@/components/forms/jobs-store").then((m) => m.JobsStore));
 const TrafficReport = lazyView(() => import("@/components/forms/traffic-report").then((m) => m.TrafficReport));
 
-type View = "sales" | "today" | "list" | "calendar" | "counts" | "jobs" | "traffic";
-const VIEWS: View[] = ["sales", "today", "list", "calendar", "counts", "jobs", "traffic"];
+type View = "sales" | "today" | "list" | "calendar" | "jobs" | "traffic";
+const VIEWS: View[] = ["sales", "today", "list", "calendar", "jobs", "traffic"];
 const today = () => thaiDay(new Date());
 const dueLabel = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : tr("ยังไม่กำหนดเวลา", "No due time", "未设定时间");
@@ -59,12 +58,12 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const L = useL();
   const [reportDay, setReportDay] = useState<string | undefined>();
   // แท็บอยู่ใน URL (?view=) และจำแท็บล่าสุดไว้: โหลดใหม่ เปลี่ยนหน้าแล้วกลับมา หรือกดจากแถบแท็บ จะอยู่ที่เดิม
-  const tabOf = (v: string | null): View | null => (v && (VIEWS as string[]).includes(v) && (v !== "traffic" || admin) ? (v as View) : null), memo = admin ? "shd.work.admin" : "shd.work.store";
+  const tabOf = (v: string | null): View | null => (v === "counts" ? "jobs" : v && (VIEWS as string[]).includes(v) && (v !== "traffic" || admin) ? (v as View) : null), memo = admin ? "shd.work.admin" : "shd.work.store";
   const [view, show] = useState<View>(() => tabOf(sp.get("view")) ?? "sales");
   const setView = (v: View) => {
     show(v); try { sessionStorage.setItem(memo, v); } catch { /* ปิดที่เก็บไว้ */ }
     const u = new URL(window.location.href); if (u.searchParams.get("view") === v) return;
-    for (const k of ["sub", "run", "day", "person", "saved"]) u.searchParams.delete(k);
+    for (const k of ["sub", "cv", "run", "day", "person", "saved"]) u.searchParams.delete(k);
     u.searchParams.set("view", v); window.history.replaceState(window.history.state, "", u.toString());
   };
   const [jobPerson, setJobPerson] = useState<string | null>(null);
@@ -108,6 +107,13 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   }, [branch]);
   useEffect(() => { const id = sp.get("task"); if (id) setEdit({ id }); }, [sp]);
   // ลิงก์/แจ้งเตือน/คู่มือเปลี่ยน ?view= ขณะเปิดหน้านี้อยู่ · ไม่ระบุ = แท็บล่าสุด
+  const [countLink, setCountLink] = useState(0);
+  useLayoutEffect(() => {
+    // ลิงก์รอบนับแบบเดิม → งานสาขา (เปิดรอบ/วันเดิมให้)
+    const moved = fromOldCountLink(window.location.search, admin); if (!moved) return;
+    const day = new URLSearchParams(moved).get("day"); if (!admin && day) { router.replace(`/pos/count?tab=calendar&day=${day}`); return; }
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}?${moved}`); setCountLink((n) => n + 1);
+  }, [sp]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { let last: string | null = null; try { last = sessionStorage.getItem(memo); } catch { /* ปิดที่เก็บไว้ */ } const v = tabOf(sp.get("view")) ?? tabOf(last); if (v) setView(v); }, [sp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // รอบนับสต๊อกตามตาราง (0144): ป้ายจำนวนรอบที่ต้องทำตอนนี้ + แถบเตือน "รอบนับวันนี้"
@@ -132,9 +138,9 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   }, [canCount, countBranch, view]);
 
   // งานสาขา (0181): แบบฟอร์มที่ต้องทำตอนนี้ → รวมเป็นแถบเตือนเดียวกับรอบนับ
-  const emp = session.employee, canJobs = admin ? can(emp, "form.manage") || can(emp, "form.plan") || can(emp, "form.review") || can(emp, "form.view") : can(emp, "form.fill") || can(emp, "inventory.count") || can(emp, "traffic.log"), seeTraffic = can(emp, "traffic.view"), canTraffic = admin && (seeTraffic || can(emp, "form.view") || can(emp, "form.review"));
+  const emp = session.employee, canForms = can(emp, "form.manage") || can(emp, "form.plan") || can(emp, "form.review") || can(emp, "form.view"), canJobs = admin ? canForms || can(emp, "inventory.count_plan") || can(emp, "inventory.count_approve") : can(emp, "form.fill") || can(emp, "inventory.count") || can(emp, "traffic.log"), seeTraffic = can(emp, "traffic.view"), canTraffic = admin && (seeTraffic || can(emp, "form.view") || can(emp, "form.review"));
   const [formNow, setFormNow] = useState<{ n: number; late: number } | null>(null);
-  const formUrl = admin ? (canJobs ? "/api/forms?part=admin" : null) : can(emp, "form.fill") && session.branchId ? `/api/forms?part=store&branch_id=${session.branchId}` : null;
+  const formUrl = admin ? (canForms ? "/api/forms?part=admin" : null) : can(emp, "form.fill") && session.branchId ? `/api/forms?part=store&branch_id=${session.branchId}` : null;
   useEffect(() => {
     setFormNow(null); if (!formUrl) return;
     let alive = true;
@@ -263,14 +269,13 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     );
   }
 
-  const store = view === "counts" || view === "jobs" || view === "traffic";
+  const store = view === "jobs" || view === "traffic";
   const tabs = [
     ["sales", L("ปฏิทินขาย", "Sales calendar", "销售日历")],
     ["today", L("ภาพรวม", "Overview", "概览")],
     ["list", L("รายการงาน", "Task list", "任务列表")],
     ["calendar", L("ปฏิทินงานของฉัน", "My calendar", "我的日历")],
     ...(canJobs ? [["jobs", L("งานสาขา", "Store tasks", "门店任务")] as const] : []),
-    ...(canCount && (admin || view === "counts") ? [["counts", L("รอบนับสต๊อก", "Stock counts", "盘点轮次")] as const] : []),
     ...(canTraffic ? [["traffic", L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流")] as const] : []),
   ] as const;
 
@@ -284,8 +289,8 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
         <div data-guide="ops-work-tabs" className="max-w-full min-w-0 flex">
           <GlassTabs<View> value={view} onChange={(v) => { setJobPerson(null); setView(v); }} label={L("งานของฉัน", "My work", "我的工作")} items={tabs.map(([key, label]) => ({
             key, label,
-            badge: key === "list" ? open.length || null : key === "today" ? overdue.length || null : key === "jobs" ? jobNow.n || null : key === "counts" ? countNow?.n || null : null,
-            hot: key === "today" || (key === "jobs" && !!jobNow.late) || (key === "counts" && !!countNow?.late),
+            badge: key === "list" ? open.length || null : key === "today" ? overdue.length || null : key === "jobs" ? jobNow.n || null : null,
+            hot: key === "today" || (key === "jobs" && !!jobNow.late),
           }))} />
         </div>
         <div className="flex flex-wrap gap-2 items-center ml-auto">
@@ -305,8 +310,8 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       </header>
 
       {/* แถบเตือนงานสาขาที่ต้องทำตอนนี้ (รอบนับ + แบบฟอร์ม) */}
-      {!store && jobNow.n ? (
-        <button data-guide="count-run-alert" onClick={() => setView(canJobs ? "jobs" : "counts")}
+      {!store && canJobs && jobNow.n ? (
+        <button data-guide="count-run-alert" onClick={() => setView("jobs")}
           className={`w-full text-left rounded-2xl px-4 py-3 flex items-center gap-2.5 text-[13px] transition-colors ${jobNow.late ? "bg-danger/[.07] hover:bg-danger/10" : "bg-brand/[.05] hover:bg-brand/[.08]"}`}>
           <ClipboardCheck size={16} className={jobNow.late ? "text-danger shrink-0" : "text-brand shrink-0"} />
           <span className="flex-1 min-w-0">
@@ -322,23 +327,11 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
       ) : view === "jobs" ? (
-        admin ? <JobsAdmin person={jobPerson} openReport={canTraffic ? (x) => { setReportDay(x); setView("traffic"); } : undefined} /> : <JobsStore />
+        admin ? canForms ? <JobsAdmin link={countLink} person={jobPerson} openReport={canTraffic ? (x) => { setReportDay(x); setView("traffic"); } : undefined} /> : <JobsCounts key={countLink} /> : <JobsStore key={countLink} />
       ) : view === "calendar" ? (
         <MyCalendar admin={admin} openTask={(id) => setEdit({ id })} assignTo={admin && can(emp, "form.plan") ? (id) => { setJobPerson(id); setView("jobs"); } : undefined} />
       ) : view === "traffic" ? (
         <TrafficReport day={reportDay} overview={seeTraffic} />
-      ) : view === "counts" ? (
-        admin ? <CountPlansAdmin /> : (
-          <div className="space-y-3">
-            {/* หน้านับสต๊อกหลักของพนักงานคือ /pos/count (รอบตามตาราง + เปิดรอบเอง + ประวัติ อยู่หน้าเดียว) — ที่นี่ยังใช้ได้เพื่อไม่ให้ลิงก์เดิมพัง */}
-            <a href="/pos/count" className="flex items-center gap-2 rounded-2xl border border-brand/30 bg-brand/5 px-4 py-2.5 text-[12.5px] hover:bg-brand/10">
-              <ClipboardCheck size={16} className="text-brand shrink-0" />
-              <span className="flex-1 min-w-0">{L("นับสต๊อกทั้งหมดย้ายไปอยู่ที่แท็บ “นับสต๊อก” แล้ว — มีรอบตามตาราง เปิดรอบเอง และยอดที่ควรมีให้ตรวจ", "All stock counting now lives in the “Stock count” tab — scheduled rounds, ad-hoc counts and a guided checklist", "盘点已统一到“盘点”页 — 含排程、自行开盘与引导清单")}</span>
-              <span className="text-brand shrink-0 flex items-center gap-0.5">{L("ไปหน้านับสต๊อก", "Open", "前往")} <ArrowUpRight size={13} /></span>
-            </a>
-            <CountRunsBoard branchId={session.branchId ?? null} />
-          </div>
-        )
       ) : (
         <>
           {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-xl p-3">{error}</p> : null}

@@ -139,7 +139,8 @@ export function useCountDeepLink(o: { api: string; day?: string | null; setDay?:
     if (!init.current) return;
     try {
       const u = new URL(window.location.href);
-      if (u.searchParams.get("view") !== "counts") return;
+      // เขียนเฉพาะตอนอยู่ในงานสาขา (หลังบ้าน = แท็บย่อยนับสต๊อก) · หน้านับสต๊อก /pos/count ใช้ URL ของตัวเอง
+      if (u.searchParams.get("view") !== "jobs" || (!u.pathname.startsWith("/pos/") && u.searchParams.get("sub") !== "counts")) return;
       if (o.setRun) { if (runId) u.searchParams.set("run", runId); else u.searchParams.delete("run"); }
       if (o.setDay) { if (day) u.searchParams.set("day", day); else u.searchParams.delete("day"); }
       if (u.toString() !== window.location.href) window.history.replaceState(window.history.state, "", u.toString());
