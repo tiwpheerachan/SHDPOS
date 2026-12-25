@@ -1,4 +1,4 @@
-// รูปโปรไฟล์จากระบบกลาง (Lark/SSO) — เติมให้พนักงานที่ยังไม่มีรูป ไม่ทับรูปเดิม · ระบบกลางช้า/ล่ม = ข้ามไป ไม่ทำให้งานหลักพัง
+// รูปโปรไฟล์จากระบบกลาง (Lark/SSO) — เติมให้พนักงานที่ยังไม่มีรูป และอัปเดตตามรูปล่าสุดตอนล็อกอิน · ระบบกลางช้า/ล่ม = ข้ามไป ไม่ทำให้งานหลักพัง
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDirectoryUser } from "@/lib/sso/central";
 import type { CentralPerson } from "@/lib/sso/types";
@@ -19,8 +19,12 @@ export async function centralProfile(email: string | null | undefined): Promise<
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
-/** เติมรูปให้พนักงานอีเมลนี้ เฉพาะแถวที่ยังไม่มีรูป (เรียกตอนล็อกอิน) */
+/** ให้รูปของพนักงานอีเมลนี้ตรงกับระบบกลาง — เขียนเฉพาะเมื่อยังไม่มีรูปหรือรูปเปลี่ยน (เรียกตอนล็อกอิน) */
 export async function fillPhoto(sb: SupabaseClient, email: string | null | undefined, url: string | null | undefined) {
   const k = email?.trim().toLowerCase(); if (!k || !url) return;
-  try { await sb.from("employees").update({ photo_url: url }).ilike("email", k.replace(/[\\%_]/g, "\\$&")).is("photo_url", null); } catch { /* ไม่มีรูปก็เข้าใช้งานได้ */ }
+  try {
+    const r = await sb.from("employees").select("id,photo_url").ilike("email", k.replace(/[\\%_]/g, "\\$&"));
+    const ids = (r.data ?? []).filter((e) => e.photo_url !== url).map((e) => e.id as string);
+    if (ids.length) await sb.from("employees").update({ photo_url: url }).in("id", ids);
+  } catch { /* ไม่มีรูปก็เข้าใช้งานได้ */ }
 }
