@@ -20,6 +20,7 @@ import { RankedBars } from "@/components/charts-rich";
 import { createFromTemplate } from "@/lib/sheets/template-client";
 import { SettersDrawer, SourceBadge, type Source } from "@/components/admin/brand-settings";
 import { XTable, type XCol } from "@/components/admin/xtable";
+import { BranchGoals } from "@/components/admin/branch-goals";
 import { OverlapConfirmModal } from "@/components/admin/commission-overlap";
 import type { Overlap } from "@/lib/commission/overlaps";
 import type { Plan, PlanResult, Payout, UnitResult } from "@/lib/commission/engine";
@@ -288,8 +289,8 @@ function PlanDrill({ code, vs, setVs, onChanged, onOpenSheet, busy, statusBadge,
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                   <Chip>{L("วัดจาก", "Measure", "衡量")}: {({ sales: L("ยอดขาย", "Sales", "销售额"), units: L("ชิ้น", "Units", "件数"), bills: L("บิล", "Bills", "单数"), margin: L("กำไรขั้นต้น", "Margin", "毛利") } as Record<string, string>)[l.metric]}</Chip>
                   <Chip>{L("นับยอดของ", "Credit", "计入")}: {({ seller: L("รายคน", "Each seller", "个人"), branch: L("รวมสาขา", "Branch total", "门店合计"), plan: L("รวมทั้งแผน", "Whole plan", "整个计划") } as Record<string, string>)[l.credit]}</Chip>
-                  {l.target != null ? <Chip>{L("เป้า", "Target", "目标")}: {l.metric === "sales" || l.metric === "margin" ? `฿${baht(l.target)}` : formatInt(l.target)}</Chip> : null}
-                  <Chip>{l.tiers.map((t) => `${l.tier_on === "pct" && l.target ? `${t.min}%` : formatInt(t.min)} → ${l.pay === "percent" ? `${t.rate}%` : l.pay === "per_unit" ? `฿${t.rate}/${L("ชิ้น", "pc", "件")}` : `฿${baht(t.rate)}`}`).join(" · ")}</Chip>
+                  {l.target != null ? <Chip>{L("เป้า", "Target", "目标")}: {l.metric === "sales" || l.metric === "margin" ? `฿${baht(l.target)}` : formatInt(l.target)}</Chip> : l.target_from ? <Chip>{L("เป้า: ยอดขายของสาขา", "Target: branch sales target", "目标：门店销售目标")}</Chip> : null}
+                  <Chip>{l.tiers.map((t) => `${l.tier_on === "pct" && (l.target || l.target_from) ? `${t.min}%` : formatInt(t.min)} → ${l.pay === "percent" ? `${t.rate}%` : l.pay === "per_unit" ? `฿${t.rate}/${L("ชิ้น", "pc", "件")}` : `฿${baht(t.rate)}`}`).join(" · ")}</Chip>
                   {l.min_price != null ? <Chip>{L("ราคาขั้นต่ำ", "Min price", "最低价")} ฿{baht(l.min_price)}</Chip> : null}
                   {l.no_discount ? <Chip>{L("ไม่นับที่มีส่วนลด", "Excl. discounted", "不计折扣")}</Chip> : null}
                   {!l.deduct_returns ? <Chip>{L("ไม่หักของคืน", "Returns not deducted", "不扣退货")}</Chip> : null}
@@ -299,11 +300,15 @@ function PlanDrill({ code, vs, setVs, onChanged, onOpenSheet, busy, statusBadge,
                 {lr?.units.length ? <div className="overflow-auto rounded-lg border border-line/70"><table className="w-full text-[12px] min-w-[520px]"><thead className="bg-brand text-white text-[10.5px]"><tr><th className="text-left px-2 py-1 font-medium">{l.credit === "seller" ? L("คนขาย", "Seller", "销售员") : l.credit === "branch" ? L("สาขา", "Branch", "门店") : L("ทั้งแผน", "Plan", "计划")}</th><th className="text-right px-2 py-1 font-medium">{L("ทำได้", "Actual", "实际")}</th><th className="px-2 py-1 font-medium w-[30%]">{L("เทียบเป้า", "vs target", "目标")}</th><th className="text-right px-2 py-1 font-medium">{L("อัตรา", "Rate", "费率")}</th><th className="text-right px-2 py-1 font-medium">{L("ก้อนค่าคอม", "Pool", "佣金池")}</th></tr></thead>
                   <tbody className="divide-y divide-line/60">{lr.units.slice(0, 200).map((u) => (
                     <tr key={u.unit}><td className="px-2 py-1 truncate max-w-[200px]" translate="no">{u.label}</td><td className="px-2 py-1 text-right tnum">{unitVal(l, u)}</td>
-                      <td className="px-2 py-1">{u.pct != null && Number.isFinite(u.pct) ? <><span className="tnum text-[11px]">{u.pct}%</span><Bar pct={u.pct} /></> : "—"}{u.gap != null && Number.isFinite(u.gap) ? <span className="block text-[10.5px] text-brand">{L("อีก", "", "还差")} {l.metric === "sales" || l.metric === "margin" ? `฿${baht(u.gap)}` : formatInt(u.gap)} {L("ถึงขั้นถัดไป", "to next tier", "达下一档")}</span> : null}</td>
+                      <td className="px-2 py-1">{u.pct != null && Number.isFinite(u.pct) ? <><span className="tnum text-[11px]">{u.pct}%</span><Bar pct={u.pct} /></> : l.target_from && u.target == null ? <span className="text-warn">{L("สาขานี้ยังไม่ตั้งเป้า", "No target set", "未设目标")}</span> : "—"}{u.gap != null && Number.isFinite(u.gap) ? <span className="block text-[10.5px] text-brand">{L("อีก", "", "还差")} {l.metric === "sales" || l.metric === "margin" ? `฿${baht(u.gap)}` : formatInt(u.gap)} {L("ถึงขั้นถัดไป", "to next tier", "达下一档")}</span> : null}</td>
                       <td className="px-2 py-1 text-right tnum">{u.rate == null ? <span className="text-muted">{L("ยังไม่ถึง", "below", "未达")}</span> : l.pay === "percent" ? `${u.rate}%` : `฿${baht(u.rate)}`}</td><td className="px-2 py-1 text-right tnum font-semibold">฿{baht(u.pool)}</td></tr>))}</tbody></table></div>
                   : <p className="text-[12px] text-muted">{L("ยังไม่มียอดที่เข้าเงื่อนไข (หรือไม่มีหน่วยในขอบเขตของคุณ)", "No qualifying sales yet (or none in your scope)", "暂无")}</p>}
               </div> : null}
             </div>); })}
+          {p.brand_id ? <div className="card p-4 space-y-3">
+            <p className="text-[13.5px] font-semibold">{L("เป้ายอดขายของสาขา", "Branch sales targets", "门店销售目标")}<span className="block text-[12.5px] font-normal text-muted">{p.lines.some((l) => l.target_from) ? L(`ใช้คิดค่าคอมในรายการ ${p.lines.filter((l) => l.target_from).map((l) => l.name).join(", ")}`, `Used by: ${p.lines.filter((l) => l.target_from).map((l) => l.name).join(", ")}`, `用于：${p.lines.filter((l) => l.target_from).map((l) => l.name).join(", ")}`) : L("แสดงให้ดูอย่างเดียว ไม่มีผลกับค่าคอมของแผนนี้ เปลี่ยนได้ในชีต ปุ่มเป้ายอดขายสาขา", "For reference only; it doesn't affect this plan. Change it in the sheet with the Branch targets button.", "仅供参考，不影响本计划；可在表格的“门店销售目标”按钮中更改。")}</span></p>
+            <BranchGoals brand={p.brand_id} from={ymd(p.starts_at)} to={ymd(p.ends_at, true)} only={p.branch_ids} />
+          </div> : null}
         </section> : null}
         {vs.tab === "versions" ? <section className="space-y-2" data-guide="commission-versions">
           <div className="card divide-y divide-line">{d.versions.map((v) => (

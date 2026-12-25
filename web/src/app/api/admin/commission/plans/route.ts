@@ -3,6 +3,7 @@
 //   GET ?view=list                         → แผนปัจจุบัน (ตามแบรนด์ที่เห็น) + ความคืบหน้า/ค่าคอมถึงวันนี้ + คาดการณ์สิ้นรอบ
 //   GET ?view=plan&code=&from=&to=          → รายละเอียด: เป้า/ขั้น/เงื่อนไข/ส่วนแบ่ง · ผลรายหน่วย/รายคน · รุ่นทั้งหมด · การนำไปใช้
 //   GET ?view=mine                          → ค่าคอมที่คาดว่าจะได้ของฉัน (commission.self หรือ commission.view)
+//   GET ?view=goals&brand=<id|ชื่อ>&from=&to= (YYYY-MM-DD รวมวันสุดท้าย) → เป้ายอดขายของสาขาในแบรนด์นั้น (ดูประกอบการตั้งค่าคอม · อ่านอย่างเดียว)
 //   POST {action:"check_sheet", id}         → ตรวจชีตที่บันทึกแล้ว: แผนที่จะสร้าง/อัปเดต · ข้อผิด/คำเตือน (ไม่เขียน)
 //        {action:"apply_sheet", id, reason} → ตรวจซ้ำ → pos_commission_apply (รุ่นใหม่ · เก็บรุ่นเดิม) + ประวัติชีต (applied) + audit
 //        {action:"restore", code, version, expect} · {action:"set_status", code, status, expect} · {action:"revert_batch", batch_id}
@@ -20,8 +21,9 @@ import { visibleBranchIds } from "@/lib/sso/scope";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { costAccess } from "@/lib/server/cost-access";
 import { asWorkbook, collabCtx, loadRow, needAccess } from "@/lib/server/sheet-collab";
-import { PLAN_COLS, asPlan, canManageBrand, commissionCtx, computePlans, currentPlans, factsFor, loadPeople, namesFor } from "@/lib/server/commission";
-import { computePlan, projectFacts, type Facts, type Plan, type PlanResult } from "@/lib/commission/engine";
+import { PLAN_COLS, asPlan, branchTargets, canManageBrand, commissionCtx, computePlans, currentPlans, factsFor, loadPeople, namesFor } from "@/lib/server/commission";
+import { goalMissing, goalMonths, goalSum } from "@/lib/commission/goals";
+import { addDays, bkkMidnight, computePlan, projectFacts, type Facts, type Plan, type PlanResult } from "@/lib/commission/engine";
 import { analyzeCommission, applicablePlans } from "@/lib/commission/sheet";
 import { parseBinding, resolveTemplate } from "@/lib/sheets/templates";
 import { withCompression } from "@/lib/server/with-compression";
@@ -95,6 +97,7 @@ async function getHandler(req: NextRequest) {
     const canView = u.can("commission.view") || u.can("commission.manage"), canSelf = u.can("commission.self");
     if (!canView && !(canSelf && view === "mine")) throw new PosError("ไม่มีสิทธิ์ดูค่าคอม", 403);
     const sb = supabaseAdmin();
+    if (view === "goals") return reply(await branchGoals(sb, u, req.nextUrl.searchParams));
     // ถามขนานรอบเดียว: ขอบเขตสาขา · สิทธิ์ต้นทุน · คน+สาขา (จำต่อคำขอ) · แผนปัจจุบันตามสิทธิ์แบรนด์
     const code0 = String(req.nextUrl.searchParams.get("code") ?? "").trim();
     const [vb, cost, pe, plansSeen] = await Promise.all([visibleBranchIds(u.authz), costAccess(u.w), loadPeople(sb, u.w),
@@ -294,6 +297,27 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return reply({ error: e instanceof Error ? friendly(e.message) : "ผิดพลาด" }, e instanceof PosError ? e.status : 503);
   }
+}
+
+/** เป้ายอดขายของสาขาที่ขายแบรนด์นั้น ในช่วงของแผน · เฉพาะแบรนด์ที่เห็นค่าคอม + สาขาที่เห็น */
+async function branchGoals(sb: ReturnType<typeof supabaseAdmin>, u: Who, q: URLSearchParams) {
+  const from = String(q.get("from") ?? ""), to = String(q.get("to") ?? ""), brand = String(q.get("brand") ?? "").trim(), D = /^20\d{2}-\d{2}-\d{2}$/;
+  if (!D.test(from) || !D.test(to) || !brand) throw new PosError("ต้องระบุแบรนด์และช่วงวันที่");
+  const months = goalMonths(bkkMidnight(from), bkkMidnight(addDays(to, 1)));
+  if (!months.length || months.length > 24) throw new PosError("ช่วงวันที่ไม่ถูกต้อง");
+  if (u.authz.data_scope === "own" && !u.authz.isSuperadmin) return { ready: true, months: months.map((m) => m.month), rows: [] };
+  const br = UUID.test(brand) ? await sb.from("brands").select("id,name").eq("id", brand).maybeSingle() : await sb.from("brands").select("id,name").ilike("name", brand.replace(/[%_\\]/g, (m) => `\\${m}`)).limit(1).maybeSingle();
+  const seen = await commissionBrands(u.w);
+  if (!br.data || (seen !== null && !seen.includes(String(br.data.id)))) throw new PosError("แบรนด์นี้อยู่นอกสิทธิ์ของคุณ", 403);
+  const id = String(br.data.id);
+  const [vb, B, X, by] = await Promise.all([visibleBranchIds(u.authz), sb.from("branches").select("id,code,name,name_th,brand_id").eq("is_active", true).neq("branch_type", "warehouse").order("code").limit(2000), sb.from("branch_brands").select("branch_id,brand_id").limit(20000), branchTargets(sb, months.map((m) => m.month))]);
+  if (B.error || X.error) throw new PosError("อ่านสาขาไม่สำเร็จ", 503);
+  if (!by) return { ready: false, months: [], rows: [] };
+  const sells = new Map<string, Set<string>>();
+  for (const b of B.data ?? []) sells.set(String(b.id), new Set(b.brand_id ? [String(b.brand_id)] : []));
+  for (const x of X.data ?? []) sells.get(String(x.branch_id))?.add(String(x.brand_id));
+  return { ready: true, brand: br.data, months: months.map((m) => m.month), partial: months.some((m) => m.days < m.of),
+    rows: (B.data ?? []).filter((b) => sells.get(String(b.id))!.has(id) && (vb === null || vb.includes(String(b.id)))).map((b) => ({ branch_id: b.id, code: b.code, name: b.name_th || b.name, brands: sells.get(String(b.id))!.size, target: goalSum(months, by[String(b.id)]), missing: goalMissing(months, by[String(b.id)]) })) };
 }
 
 /** แผนจากชีต → พารามิเตอร์ pos_commission_apply */

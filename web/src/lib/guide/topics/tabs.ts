@@ -76,8 +76,8 @@ export const TABS: GuideTopic[] = [
     steps: [
       {
         target: "sales-tabs",
-        title: ["6 แท็บ ข้อมูลชุดเดียวกัน", "6 tabs, one data set", "6 个标签，同一份数据"],
-        body: ["ทุกแท็บใช้ช่วงวันที่ ตัวกรองแบรนด์/สาขา และแหล่ง (POS/Lark) ชุดเดียวกัน สลับแท็บแล้วตัวกรองไม่หาย — แค่เปลี่ยนมุมมองของตัวเลขเดิม", "Every tab shares the same date range, brand/branch filters and source (POS/Lark). Switching tabs keeps your filters — only the angle changes.", "所有标签共用日期、品牌/门店筛选和来源（POS/Lark）。切换标签不会丢失筛选，只是换个角度看同一数据。"],
+        title: ["แท็บของหน้ายอดขาย", "The Sales tabs", "销售页标签"],
+        body: ["ทุกแท็บใช้ช่วงวันที่ ตัวกรองแบรนด์/สาขา และแหล่ง (POS/Lark) ชุดเดียวกัน สลับแท็บแล้วตัวกรองไม่หาย — แค่เปลี่ยนมุมมองของตัวเลขเดิม\nยกเว้น ลูกค้าเข้าร้าน และ เป้าหมาย ที่มีตัวกรองของตัวเอง", "Every tab shares the same date range, brand/branch filters and source (POS/Lark). Switching tabs keeps your filters — only the angle changes.\nStore traffic and Targets are the exception: they have their own filters.", "所有标签共用日期、品牌/门店筛选和来源（POS/Lark）。切换标签不会丢失筛选，只是换个角度看同一数据。\n进店客流与目标例外，使用各自的筛选。"],
         tip: ["ลิงก์ในแถบที่อยู่จำแท็บไว้ (?tab=) — คัดลอกส่งให้เพื่อนร่วมงานก็เปิดแท็บเดียวกัน", "The address keeps the tab (?tab=) — copy it to share the same tab with a colleague.", "地址中记录了标签（?tab=）— 复制给同事即可打开同一标签。"],
         demo: "tab-sales-overview",
       },
@@ -478,7 +478,7 @@ export const TABS: GuideTopic[] = [
       {
         target: "ops-work-tabs", action: "click",
         title: ["แท็บทั้งหมด", "The tabs", "全部标签"],
-        body: ["ปฏิทินขาย (เปิดมาเจอก่อน) · ภาพรวม · รายการงาน · ปฏิทินงานของฉัน — ลองกดสลับดู\nถ้ามีสิทธิ์จะเห็น งานสาขา (รวมแบบฟอร์มและนับสต๊อก) · ลูกค้าเข้าร้าน ด้วย", "Sales calendar (default) · Overview · Task list · My calendar — try switching.\nWith permission you also see Store tasks (forms and stock counts) · Store traffic.", "销售日历（默认）· 概览 · 任务列表 · 我的日历 — 试着切换。\n有权限时还会看到 门店任务（含表单与盘点）· 进店客流。"],
+        body: ["ปฏิทินขาย (เปิดมาเจอก่อน) · ภาพรวม · รายการงาน · ปฏิทินงานของฉัน — ลองกดสลับดู\nถ้ามีสิทธิ์จะเห็น งานสาขา (รวมแบบฟอร์มและนับสต๊อก) ด้วย ส่วนลูกค้าเข้าร้านอยู่ในหน้ายอดขาย", "Sales calendar (default) · Overview · Task list · My calendar — try switching.\nWith permission you also see Store tasks (forms and stock counts). Store traffic is on the Sales page.", "销售日历（默认）· 概览 · 任务列表 · 我的日历 — 试着切换。\n有权限时还会看到 门店任务（含表单与盘点）。进店客流在销售页。"],
         tip: ["จุดแดงบนแท็บภาพรวม = มีงานเกินกำหนด", "A red dot on Overview = overdue tasks.", "概览上的红点 = 有逾期任务。"],
         demo: "tab-work-sales",
       },

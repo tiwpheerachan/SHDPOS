@@ -22,6 +22,7 @@ export type Person = { k: string; n: string };
 export type PlanLine = {
   key: string; name: string; scope: "brand" | "category" | "sku"; brand_id: string | null; category_id: string | null; product_ids: string[]; branch_ids: string[];
   metric: Metric; target: number | null; credit: Credit; tier_on: "pct" | "abs"; pay: Pay; tiers: Tier[];
+  /** "branch" = ใช้เป้ายอดขายรายเดือนของแต่ละสาขา (pos_sales_targets) แทน target · ไม่ระบุ = เป้าสาขาไม่มีผลกับค่าคอม */ target_from?: "branch";
   min_price: number | null; no_discount: boolean; deduct_returns: boolean; channel: string; new_cust: boolean; note?: string | null;
   /** เฉพาะกฎเดิม 0082 ที่แปลงมา: ช่วงเวลาของกฎเอง */ from?: string; to?: string;
 };
@@ -34,7 +35,7 @@ export type Plan = {
 };
 /** แถวยอดจาก pos_commission_facts — seller = คีย์คนขาย (e:/n:/?) */
 export type FactRow = { line: string; seller: string; branch: string | null; units: number; sales: number; bills: number; margin: number | null; legacy: number; name?: string | null };
-export type Facts = { rows: FactRow[]; billsBranch: Map<string, number>; billsLine: Map<string, number> };
+export type Facts = { rows: FactRow[]; billsBranch: Map<string, number>; billsLine: Map<string, number>; /** เป้าสาขา: คีย์รายการ|สาขา → เป้าทั้งช่วงแผน (เฉพาะรายการ target_from = branch) */ goals?: Map<string, number> };
 /** ผู้จัดการ/หัวหน้าตามสาขา (คีย์บุคคล = อีเมลตัวเล็ก หรือ emp:<id>) */
 export type Staff = { key: string; name: string; role: string; branches: string[] };
 
@@ -112,7 +113,10 @@ export function computePlan(plan: Plan, facts: Facts, ctx: EngineCtx): PlanResul
         : facts.billsLine.get(lk) ?? g.reduce((a, r) => a + r.bills, 0);
       const salesR = r2(sales);
       const value = metricOf(line.metric, { sales: salesR, units: unitsSold, bills, margin });
-      const t = pickTier(line, value);
+      // ใช้เป้าสาขา: เป้าของสาขานั้นเอง · ยังไม่ตั้งเป้า = ยังไม่ถึงขั้น (ไม่ใช่ถึงทันที)
+      const store = line.target_from === "branch", target = store ? facts.goals?.get(`${lk}|${g[0].branch ?? ""}`) ?? null : line.target;
+      if (store && target == null && value > 0) warnings.push(`${line.name}: ${ctx.branchName?.(g[0].branch) ?? g[0].branch ?? "—"} ยังไม่ตั้งเป้ายอดขาย`);
+      const t = store && target == null ? { tier: -1, rate: null, next: null } : pickTier({ ...line, target }, value);
       const reached = t.tier >= 0;
       const pool = !reached ? 0 : line.pay === "percent" ? (salesR * (t.rate ?? 0)) / 100 : line.pay === "per_unit" ? unitsSold * (t.rate ?? 0) : (t.rate ?? 0);
       // น้ำหนักของคนขายในหน่วย: บาท/ชิ้น → ตามชิ้น · อื่น ๆ → ตามยอด (ยอดเป็น 0 → ตามชิ้น)
@@ -126,7 +130,7 @@ export function computePlan(plan: Plan, facts: Facts, ctx: EngineCtx): PlanResul
       const sellerOfUnit = line.credit === "seller" ? g[0].seller : null;
       units.push({
         unit: uk, label: sellerOfUnit ? ctx.sellerName(sellerOfUnit, g[0].name) : branchOfUnit !== null || line.credit === "branch" ? (ctx.branchName?.(branchOfUnit) ?? branchOfUnit ?? "—") : plan.name,
-        branch: branchOfUnit, seller: sellerOfUnit, value, target: line.target, pct: line.target ? Math.round((value / line.target) * 1000) / 10 : null,
+        branch: branchOfUnit, seller: sellerOfUnit, value, target, pct: target ? Math.round((value / target) * 1000) / 10 : null,
         tier: t.tier, rate: t.rate, next: t.next, gap: t.next != null ? t.next - value : null, sales: salesR, units: unitsSold, bills, margin, legacy: r2(legacy), pool: r2(pool), reached,
       });
       linePool += pool; lineSales += salesR; lineUnits += unitsSold;
@@ -186,7 +190,7 @@ export function computePlan(plan: Plan, facts: Facts, ctx: EngineCtx): PlanResul
 /** คาดการณ์สิ้นรอบ: ยอดถึงวันนี้ × (วันทั้งรอบ / วันที่ผ่านไป) แล้วคิดขั้นใหม่ (ใช้ทั้งหน้ารายละเอียดแผนและหน้ารวมรายแบรนด์) */
 export function projectFacts(f: Facts, factor: number): Facts {
   if (!(factor > 1)) return f;
-  return { rows: f.rows.map((r) => ({ ...r, units: r.units * factor, sales: r.sales * factor, bills: Math.round(r.bills * factor), margin: r.margin == null ? null : r.margin * factor, legacy: r.legacy * factor })),
+  return { ...(f.goals ? { goals: f.goals } : {}), rows: f.rows.map((r) => ({ ...r, units: r.units * factor, sales: r.sales * factor, bills: Math.round(r.bills * factor), margin: r.margin == null ? null : r.margin * factor, legacy: r.legacy * factor })),
     billsBranch: new Map([...f.billsBranch].map(([k, v]) => [k, Math.round(v * factor)])), billsLine: new Map([...f.billsLine].map(([k, v]) => [k, Math.round(v * factor)])) };
 }
 

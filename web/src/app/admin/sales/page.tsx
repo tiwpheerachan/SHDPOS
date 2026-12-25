@@ -3,7 +3,8 @@ import { OrderTraceButton } from "@/components/order-trace";
 
 import { Suspense, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { OwSaleBadge, useOwSaleStatus } from "@/components/pos/ow-sale-badge";
-import { Download, Search, LayoutDashboard, Store, Tag, Users, ReceiptText, Loader2, AlertTriangle, Cloud, ChevronRight, Package } from "lucide-react";
+import { Download, Search, LayoutDashboard, Store, Tag, Users, ReceiptText, Loader2, AlertTriangle, Cloud, ChevronRight, Package, Footprints, Target } from "lucide-react";
+import { GlassTabs } from "@/components/work/count-shared";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSalesData } from "@/lib/hooks/use-sales-data";
 import { useCatalogProducts } from "@/lib/hooks/use-catalog-products";
@@ -38,7 +39,12 @@ const MetricPanel = lazyPanel(() => import("@/components/admin/metric-panel").th
 const OverviewView = lazyView(() => import("@/components/admin/sales-overview").then((m) => m.OverviewView));
 const SalesSheet = lazyView(() => import("@/components/admin/sales-sheet").then((m) => m.SalesSheet));
 
-type Tab = "overview" | "branch" | "brand" | "product" | "staff" | "bills";
+// ลูกค้าเข้าร้าน × ยอดขาย · เป้าหมาย (ย้ายมาจาก "งานของฉัน") — ข้อมูลคนละชุดกับบิล มีตัวกรองของตัวเอง
+const TrafficReport = lazyView(() => import("@/components/forms/traffic-report").then((m) => m.TrafficReport));
+const StoreTargets = lazyView(() => import("@/components/forms/traffic-report").then((m) => m.StoreTargets));
+
+type Tab = "overview" | "branch" | "brand" | "product" | "staff" | "bills" | "traffic" | "targets";
+const STORE_TABS: string[] = ["traffic", "targets"];
 
 export default function AdminSalesPageRoute() {
   // useSearchParams ต้องอยู่ใต้ Suspense (Next app router)
@@ -50,8 +56,15 @@ function AdminSalesPage() {
   const { employee } = useSession();
   const router = useRouter(), sp = useSearchParams();
   const [filter, setFilter] = useDefaultFilter();
+  // สิทธิ์: บิล/ยอดขาย = sales.view · ลูกค้าเข้าร้าน = traffic.view หรือผู้ดูฟอร์ม · เป้าหมาย = คนกลุ่มนั้น หรือ sales.target
+  const canSales = can(employee, "sales.view"), seeTraffic = can(employee, "traffic.view"), canTraffic = seeTraffic || can(employee, "form.view") || can(employee, "form.review"), canTargets = canTraffic || can(employee, "sales.target");
+  const tab = (sp.get("tab") as Tab) || (canSales ? "bills" : canTraffic ? "traffic" : "targets"), storeTab = STORE_TABS.includes(tab);
+  // เปิดแท็บลูกค้าเข้าร้าน/เป้าหมายตรง ๆ = ยังไม่โหลดบิล · เคยเปิดแท็บบิลแล้ว = เก็บไว้ สลับกลับมาไม่ต้องโหลดใหม่
+  const [billsOn, setBillsOn] = useState(!storeTab);
+  useEffect(() => { if (!storeTab) setBillsOn(true); }, [storeTab]);
+  const loadBills = canSales && (billsOn || !storeTab);
   // ข้อมูลจริงจากระบบกลางตามช่วงวันที่ (โหมดสาธิต = ข้อมูลในเครื่อง)
-  const data = useSalesData({ from: filter.from, to: filter.to });
+  const data = useSalesData({ from: filter.from, to: filter.to }, { enabled: loadBills });
   const { orders, branches, brands, employees } = data;
   const [products] = useCatalogProducts();
   const [q, setQ] = useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("q") ?? "" : ""));
@@ -60,10 +73,9 @@ function AdminSalesPage() {
   // ลิงก์จากช่องค้นหาอัจฉริยะ: ?branch= เจาะดูสาขา
   const branchParam = sp.get("branch");
   useEffect(() => { if (branchParam) setFilter({ ...filter, branchIds: [branchParam] }); }, [branchParam]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tab = (sp.get("tab") as Tab) || "bills";
   // แท็บผลงานพนักงานเก็บสถานะใน URL (sv มุมมอง · srole ตำแหน่ง · sq ค้นหาคน · sgrp กลุ่ม · smode ตาราง/กราฟ) — เปลี่ยนแท็บ = ล้าง · มุมมองที่บันทึกใส่กลับได้
   const STAFF_KEYS = ["person", "sv", "srole", "sq", "sgrp", "smode"] as const;
-  const setTab = (v: Tab, staff?: Record<string, string | null | undefined>) => { const u = new URLSearchParams(sp.toString()); u.set("tab", v); for (const k of STAFF_KEYS) u.delete(k); if (staff) for (const [k, x] of Object.entries(staff)) if (x && (STAFF_KEYS as readonly string[]).includes(k)) u.set(k, String(x)); router.replace(`/admin/sales?${u}`, { scroll: false }); };
+  const setTab = (v: Tab, staff?: Record<string, string | null | undefined>) => { const u = new URLSearchParams(sp.toString()); u.set("tab", v); for (const k of STAFF_KEYS) u.delete(k); if (storeTab || STORE_TABS.includes(v)) for (const k of ["rday", "saved"]) u.delete(k); if (staff) for (const [k, x] of Object.entries(staff)) if (x && (STAFF_KEYS as readonly string[]).includes(k)) u.set(k, String(x)); router.replace(`/admin/sales?${u}`, { scroll: false }); };
   const drill = (patch: Partial<typeof filter>, to: Tab = "overview") => { setFilter({ ...filter, ...patch }); setTab(to); };
 
   // แหล่งข้อมูล: POS (ระบบนี้) / Lark (ระบบเดิม ดึงจาก Dataverse)
@@ -99,7 +111,7 @@ function AdminSalesPage() {
   // ── ขายสินค้าที่ยังไม่มี SKU (0161): รับเงินแล้วแต่ยังไม่เป็นบิลจริง → แถวสถานะ "รอผูก SKU · รอปิดบิล" แยกจากยอดบิลจริง
   //    ปิดบิลแล้ว = บิลจริงปกติ + ป้าย "เคยรอผูก SKU" (นับยอดที่บิลจริงครั้งเดียว ไม่ซ้ำ) · ตัวกรอง สถานะ: ทั้งหมด / ปิดบิลแล้ว / รอผูก SKU
   const [skuState, setSkuState] = useState<"all" | "posted" | "pending">("all");
-  const pend = usePendingSkuSales(filter.from, filter.to, data.live);
+  const pend = usePendingSkuSales(filter.from, filter.to, data.live && loadBills);
   const pendingOrders = useMemo(() => {
     if (dSrc === "lark" || !pend.pending.length) return [];
     const list = applyOrderFilters(pendingToOrders(pend.pending, L("ยังไม่มี SKU", "No SKU yet", "尚无 SKU")), dFilter, { branches, products });
@@ -243,20 +255,25 @@ function AdminSalesPage() {
     <div className="p-4 sm:p-6 space-y-4">
       {/* แถว 1: แท็บ + สถานะข้อมูล · แถว 2: ตัวกรองทั้งหมดในแถวเดียว (วันที่ · ตัวกรอง · แหล่ง · ค้นหา | มุมมอง · แชร์ · ดาวน์โหลด) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span data-guide="sales-tabs" className="inline-flex"><Segmented<Tab> value={tab} onChange={setTab} options={[
-          { value: "bills", label: <span className="inline-flex items-center gap-1.5"><ReceiptText size={14} />{L("รายการบิล", "Bills", "账单")}</span> },
-          { value: "overview", label: <span className="inline-flex items-center gap-1.5"><LayoutDashboard size={14} />{L("ภาพรวม", "Overview", "总览")}</span> },
-          { value: "branch", label: <span className="inline-flex items-center gap-1.5"><Store size={14} />{L("รายสาขา", "Branches", "门店")}</span> },
-          { value: "brand", label: <span className="inline-flex items-center gap-1.5"><Tag size={14} />{L("แบรนด์", "Brands", "品牌")}</span> },
-          { value: "product", label: <span className="inline-flex items-center gap-1.5"><Package size={14} />{L("รายสินค้า", "Products", "商品")}</span> },
-          ...(can(employee, "report.employee_perf") ? [{ value: "staff" as Tab, label: <span className="inline-flex items-center gap-1.5"><Users size={14} />{L("ผลงานพนักงาน", "Staff performance", "员工业绩")}</span> }] : []),
+        <span data-guide="sales-tabs" className="inline-flex max-w-full"><GlassTabs<Tab> value={tab} onChange={(v) => setTab(v)} label={L("มุมมองยอดขาย", "Sales views", "销售视图")} items={[
+          ...(canSales ? [
+          { key: "bills" as const, icon: <ReceiptText size={14} />, label: L("รายการบิล", "Bills", "账单") },
+          { key: "overview" as const, icon: <LayoutDashboard size={14} />, label: L("ภาพรวม", "Overview", "总览") },
+          { key: "branch" as const, icon: <Store size={14} />, label: L("รายสาขา", "Branches", "门店") },
+          { key: "brand" as const, icon: <Tag size={14} />, label: L("แบรนด์", "Brands", "品牌") },
+          { key: "product" as const, icon: <Package size={14} />, label: L("รายสินค้า", "Products", "商品") }] : []),
+          ...(canSales && can(employee, "report.employee_perf") ? [{ key: "staff" as const, icon: <Users size={14} />, label: L("ผลงานพนักงาน", "Staff performance", "员工业绩") }] : []),
+          ...(canTraffic ? [{ key: "traffic" as const, icon: <Footprints size={14} />, label: L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流"), "data-guide": "sales-tab-traffic" }] : []),
+          ...(canTargets ? [{ key: "targets" as const, icon: <Target size={14} />, label: L("เป้าหมาย", "Targets", "目标"), "data-guide": "sales-tab-targets" }] : []),
         ]} /></span>
-        <span data-guide="sales-data-status" className="text-[11px] text-muted inline-flex items-center gap-1.5">
+        {storeTab ? null : <span data-guide="sales-data-status" className="text-[11px] text-muted inline-flex items-center gap-1.5">
           {data.loading ? <><Loader2 size={12} className="animate-spin" />{L("กำลังโหลดข้อมูล…", "Loading…", "加载中…")}</> : computing ? <><Loader2 size={12} className="animate-spin" />{L("กำลังคำนวณ…", "Updating…", "计算中…")}</> : data.live
             ? <><Cloud size={12} />{L(`ข้อมูลจริงจากระบบกลาง · ${formatInt(filtered.length)} จาก ${formatInt(scoped.length)} บิลในช่วงวันที่`, `Central data · ${filtered.length}/${scoped.length} bills`, "中央数据")}</>
             : L("โหมดสาธิต · ข้อมูลในเครื่อง", "Demo · local data", "演示数据")}
-        </span>
+        </span>}
       </div>
+      {tab === "traffic" ? <TrafficReport key={sp.get("rday") ?? ""} day={/^\d{4}-\d{2}-\d{2}$/.test(sp.get("rday") ?? "") ? sp.get("rday")! : undefined} overview={seeTraffic} /> : tab === "targets" ? <StoreTargets /> : null}
+      {storeTab ? null : <>
       <FilterBar value={filter} onChange={setFilter} branches={branches} brands={brands} hideViews
         extra={<>
         {hasLark ? (
@@ -318,7 +335,7 @@ function AdminSalesPage() {
       {tab === "brand" ? <BrandView orders={rows} branches={branches} brands={brands} products={products} showCost={showCost} range={{ from: filter.from, to: filter.to }} L={L} locale={locale} onDrill={(id) => drill({ brandIds: [id], branchIds: [] }, "branch")} /> : null}
       {tab === "staff" && can(employee, "report.employee_perf") ? <StaffPerformance filtered={rows} prevFiltered={prevStaff} employees={employees} branches={branches} brands={brands} initialPerson={sp.get("person")} positions={data.positions} range={{ from: dFilter.from, to: dFilter.to }} onFilter={staffFilter} /> : null}
       </div>
-
+      </>}
     </div>
   );
 }

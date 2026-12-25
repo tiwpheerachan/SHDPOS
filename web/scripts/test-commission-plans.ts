@@ -433,7 +433,7 @@ async function attributionRealTests() {
 function simpleSheetTests() {
   console.log("⑨ ชีตแบบง่าย: คิดค่าคอมจาก · ค่าคอมแบบง่ายรายสินค้า · สาขาตามแบรนด์ · คำอธิบายช่องระบบเติมให้");
   const t = templateById("commission")!;
-  ok(t.version === 2 && t.columns.some((c) => c.key === "basis") && t.parts![0].columns.some((c) => c.key === "rate") && t.parts![0].columns.some((c) => c.key === "names"), "แม่แบบรุ่น 2: แผนมี “คิดค่าคอมจาก/ค่าคอม %” · เป้าและขั้นมี “ชื่อสินค้า/ค่าคอม (แบบง่าย)”");
+  ok(t.version === 3 && t.columns.some((c) => c.key === "basis") && t.parts![0].columns.some((c) => c.key === "rate") && t.parts![0].columns.some((c) => c.key === "names"), "แม่แบบรุ่น 3: แผนมี “คิดค่าคอมจาก/ค่าคอม %” · เป้าและขั้นมี “ชื่อสินค้า/ค่าคอม (แบบง่าย)”");
   const v1 = resolveTemplate({ id: "commission", sheet: "แผน" })!;
   ok(!v1.columns.some((c) => c.key === "basis") && !v1.parts![0].columns.some((c) => c.key === "rate") && v1.parts![0].columns[3].key === "category", "ไฟล์รุ่น 1 (ไม่มี v) ยังใช้คอลัมน์เดิมทุกชีต — ไฟล์ตัวอย่างไม่พัง");
   // คำอธิบายช่องระบบเติมให้: ทุกแม่แบบ ทุกชีต ทุกรุ่น ต้องมีของตัวเอง

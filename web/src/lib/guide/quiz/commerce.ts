@@ -3339,6 +3339,16 @@ const SALES_MORE: QuizBank = {
 const COMMISSION: QuizBank = {
   "commission-plans": [
     {
+      q: ["หัวหน้าตั้งเป้าเดือนนี้ของสาขาไว้ในหน้ายอดขายแล้ว แต่ในแผนค่าคอมยังเลือก “แค่ดู” สาขาทำได้ถึงเป้า ค่าคอมจะเปลี่ยนไหม", "This month's branch target is set on the Sales page, but the commission plan says “View only”. The branch reaches it. Does commission change?", "销售页已设本月门店目标，但佣金计划选择“仅查看”。门店达标后佣金会变吗？"],
+      choices: [
+        ["ได้เพิ่มอัตโนมัติเมื่อถึงเป้า", "Yes, it goes up automatically", "会自动增加"],
+        ["ไม่เปลี่ยน เป้ามีผลเมื่อเลือก “ใช้คิดค่าคอม” และนำชีตไปใช้", "No. The target counts only after choosing “Use” and applying the sheet", "不变，选择“计入佣金”并应用表格后才生效"],
+        ["ค่าคอมเป็น 0 จนกว่าจะถึงเป้า", "It is 0 until the target is reached", "达标前为 0"],
+      ],
+      answer: 1,
+      explain: ["ค่าเริ่มต้นคือแสดงเป้าให้เห็นอย่างเดียว คนตั้งค่าคอมเป็นคนเลือกว่าจะเอามาคิดหรือไม่", "By default the target is only shown. Whoever sets the plan decides whether it counts.", "默认仅显示目标，由设置计划的人决定是否计入。"],
+    },
+    {
       q: ["หัวหน้าทีมควรได้ 10% ของค่าคอม คนขายได้ 90% ตั้งในชีต “ส่วนแบ่ง” อย่างไร", "The team leader should get 10% of the commission and sellers 90%. How do you set it in the Splits sheet?", "组长得佣金 10%、销售员 90%，在「分配」表怎么设？"],
       choices: [
         ["2 แถว: บทบาท “คนขาย” % ของก้อน 90 · บทบาท “หัวหน้า/ซุปฯ” (หรือบุคคลที่ระบุ) % ของก้อน 10", "2 rows: role “Seller” pool % 90 · role “Supervisor” (or a named person) pool % 10", "2 行：角色「销售员」佣金池 90 ·「主管」（或指定人员）佣金池 10"],

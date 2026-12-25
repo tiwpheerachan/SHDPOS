@@ -6,7 +6,7 @@
 //   ไฟล์รุ่นเก่า (ไม่มีช่องแบบง่าย) → บอกให้สร้างชีตใหม่จากหน้าค่าคอม
 // =====================================================================
 import { useMemo, useRef, useState } from "react";
-import { ArrowRight, BookOpen, Info, ListPlus, Package, Trash2, X } from "lucide-react";
+import { ArrowRight, BookOpen, Info, ListPlus, Package, Target, Trash2, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/provider";
 import { Button, Modal } from "@/components/ui";
 import { addr, parseAddr, type Cell, type Workbook } from "@/lib/sheets/model";
@@ -15,6 +15,9 @@ import { EXAMPLE_PREFIX, brandBranchToken } from "@/lib/commission/sheet";
 import { exampleRows } from "@/lib/sheets/model";
 import { addTemplateExamples, asExample, withoutExamples } from "@/lib/sheets/examples";
 import { ProductPicker } from "@/components/sheets/template-pickers";
+import { lazyPanel } from "@/components/ui/lazy-view";
+
+const CommissionGoals = lazyPanel(() => import("@/components/sheets/commission-goals").then((m) => m.CommissionGoals));
 
 type Lang = "th" | "en" | "zh";
 export type GuideLookups = { brands: string[]; branches: { code: string; name: string }[]; brand_groups?: { brand: string; codes: string[] }[] } | null;
@@ -27,7 +30,7 @@ export function CommissionGuideBar({ wb, tpl, binding, si, lang, canEdit, lk, on
   const parts = useMemo(() => templateSheetsOf(wb, tpl, binding), [wb, tpl, binding]);
   const cur = wb.sheets[si]?.name.toLowerCase();
   const at = parts.find((x) => x.b.sheet.toLowerCase() === cur);
-  const [bulk, setBulk] = useState(false), [exBusy, setExBusy] = useState(false);
+  const [bulk, setBulk] = useState(false), [exBusy, setExBusy] = useState(false), [goals, setGoals] = useState(false);
   if (!at) return null;
   const hasEx = wb.sheets.some((s) => exampleRows(s).size > 0);
   /** ใส่ตัวอย่างที่กรอกแล้ว (รหัส EXAMPLE-… · ตรวจเจอว่าเป็นตัวอย่าง นำไปใช้ไม่ได้จนกว่าจะลบ/เปลี่ยนรหัส) */
@@ -95,7 +98,8 @@ export function CommissionGuideBar({ wb, tpl, binding, si, lang, canEdit, lk, on
         {tabs.map((x) => { const i = idx(x.part); const on = at.part === x.part; return (
           <button key={x.label} type="button" disabled={i < 0} onClick={() => onSwitch(i)} data-guide={x.part === "targets" ? "commission-sheet-tab-targets" : undefined}
             className={`h-7 px-2.5 rounded-lg text-[12px] inline-flex items-center gap-1 border ${on ? "bg-brand text-white border-brand font-semibold" : x.part === "targets" ? "border-brand/50 text-brand bg-surface hover:bg-brand/10" : "border-line bg-surface hover:bg-surface2"}`}>{x.label}</button>); })}
-        <span className="ml-auto flex items-center gap-1.5">
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          {at.part !== "splits" ? <Button size="sm" variant="soft" data-guide="commission-goals-open" onClick={() => setGoals(true)}><Target size={13} />{L("เป้ายอดขายสาขา", "Branch targets", "门店销售目标")}</Button> : null}
           {at.part === null ? <Button size="sm" variant="soft" onClick={() => onSwitch(idx("targets"))}>{L("ไปตั้งรายสินค้า", "Set per-product rates", "设置商品费率")}<ArrowRight size={13} /></Button> : null}
           {canEdit && onReplace ? (hasEx ? <Button size="sm" variant="ghost" data-guide="commission-example-remove" onClick={removeExamples}><Trash2 size={13} />{L("ลบแถวตัวอย่างทั้งหมด", "Remove all examples", "删除全部示例")}</Button>
             : <Button size="sm" variant="soft" data-guide="commission-example" loading={exBusy} onClick={() => void addExamples()}><BookOpen size={13} />{L("ดูตัวอย่างที่กรอกแล้ว", "Show a filled example", "查看填写示例")}</Button>) : null}
@@ -104,6 +108,7 @@ export function CommissionGuideBar({ wb, tpl, binding, si, lang, canEdit, lk, on
       </div>
       <p className="text-[12px] text-ink/80 flex items-start gap-1.5"><Info size={13} className="mt-0.5 shrink-0 text-brand" />{msg}</p>
       {!simple ? <p className="text-[11.5px] text-warn">{L("ไฟล์นี้สร้างจากแม่แบบรุ่นเก่า — ยังไม่มีช่อง “คิดค่าคอมจาก” และ “ค่าคอม (แบบง่าย)” · สร้างชีตใหม่จากหน้าค่าคอม (ปุ่ม “ตั้งค่าคอมแบรนด์นี้”) เพื่อใช้แบบง่าย", "This file uses the older template — no “Based on” / “Rate (simple)” columns · create a new sheet from the commission page to use the simple mode", "此文件为旧版模板 — 请从佣金页新建表格以使用简单模式")}</p> : null}
+      {goals ? <CommissionGoals wb={wb} tpl={tpl} binding={binding} lang={lang} canEdit={canEdit} onClose={() => setGoals(false)} onReplace={onReplace} /> : null}
       {bulk && tgt ? <BulkAdd wb={wb} tpl={tpl} binding={binding} lang={lang} onClose={() => setBulk(false)} onAdd={(cells) => { onAddRows(idx("targets"), cells); setBulk(false); }} /> : null}
     </div>
   );

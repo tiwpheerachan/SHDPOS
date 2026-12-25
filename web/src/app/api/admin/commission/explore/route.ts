@@ -102,7 +102,7 @@ async function handler(req: NextRequest) {
             const lr = res?.lines.find((x) => x.key === l.key);
             const sp0 = p.splits.filter((x) => x.line == null || x.line === "" || x.line === l.key || x.line.trim().toLowerCase() === l.name.trim().toLowerCase());
             const recips = sp0.some((x) => x.share === "pool_pct") ? sp0 : [{ line: null, role: "seller" as const, person: null, share: "pool_pct" as const, value: 100 }, ...sp0];
-            return { key: l.key, name: l.name, scope: l.scope, credit: l.credit, pay: l.pay, metric: l.metric, target: l.target, tier_on: l.tier_on, tiers: l.tiers,
+            return { key: l.key, name: l.name, scope: l.scope, credit: l.credit, pay: l.pay, metric: l.metric, target: l.target, target_from: l.target_from ?? null, tier_on: l.tier_on, tiers: l.tiers,
               skus: l.product_ids.slice(0, 20).map((id) => { const x = prodMap.get(id); return x ? `${x.sku}${x.name && !x.name.startsWith(x.sku) ? ` · ${x.name}` : ""}` : id; }), sku_count: l.product_ids.length,
               category: l.category_id ? catMap.get(l.category_id) ?? null : null, branches: (l.branch_ids.length ? l.branch_ids : p.branch_ids).map((x) => names.branchName(x)),
               paid: restricted ? null : lr?.paid ?? 0, sales: restricted ? null : lr?.sales ?? 0,

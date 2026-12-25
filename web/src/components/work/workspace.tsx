@@ -2,7 +2,7 @@
 // =====================================================================
 // SHD Workspace — งานของฉัน
 //   แท็บ: ปฏิทินขาย (ค่าเริ่มต้น, <SalesExplorer/>) · ภาพรวม · รายการงาน (รายการ/บอร์ด) · ปฏิทินงาน
-//         · งานสาขา (0181: แบบฟอร์มประเมิน + รอบนับสต๊อก 0144 + ลูกค้าเข้าร้าน) — ?view=jobs (ลิงก์เดิม ?view=counts แปลงให้เอง ดู count-link.ts) · ลูกค้าเข้าร้าน × ยอดขาย (หลังบ้าน) — ?view=traffic
+//         · งานสาขา (0181: แบบฟอร์มประเมิน + รอบนับสต๊อก 0144 + ลูกค้าเข้าร้าน) — ?view=jobs (ลิงก์เดิม ?view=counts แปลงให้เอง ดู count-link.ts) · ลูกค้าเข้าร้าน × ยอดขาย ย้ายไปหน้ายอดขายแล้ว (/admin/sales?tab=traffic) ลิงก์เดิม ?view=traffic พาไปให้เอง
 //   ข้อมูลงานจาก /api/work (รีเฟรช 30 วิ + event "shd:work-changed")
 //   ยอดขายทุกจุดใช้นิยามกลาง lib/sales-basis ผ่าน /api/work/sales/explore → ตัวเลขตรงกับปฏิทินขาย
 // =====================================================================
@@ -35,10 +35,9 @@ const MyCalendar = lazyView(() => import("./my-calendar").then((m) => m.MyCalend
 const JobsAdmin = lazyView(() => import("@/components/forms/jobs-admin").then((m) => m.JobsAdmin));
 const JobsCounts = lazyView(() => import("@/components/forms/jobs-counts").then((m) => m.JobsCounts));
 const JobsStore = lazyView(() => import("@/components/forms/jobs-store").then((m) => m.JobsStore));
-const TrafficReport = lazyView(() => import("@/components/forms/traffic-report").then((m) => m.TrafficReport));
 
-type View = "sales" | "today" | "list" | "calendar" | "jobs" | "traffic";
-const VIEWS: View[] = ["sales", "today", "list", "calendar", "jobs", "traffic"];
+type View = "sales" | "today" | "list" | "calendar" | "jobs";
+const VIEWS: View[] = ["sales", "today", "list", "calendar", "jobs"];
 const today = () => thaiDay(new Date());
 const dueLabel = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : tr("ยังไม่กำหนดเวลา", "No due time", "未设定时间");
@@ -56,9 +55,11 @@ const BOARD: WorkStatus[] = ["todo", "in_progress", "blocked", "done"];
 export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
   const session = useSession(), sp = useSearchParams(), router = useRouter();
   const L = useL();
-  const [reportDay, setReportDay] = useState<string | undefined>();
+  // ลิงก์เดิมของรายงานลูกค้าเข้าร้าน
+  const oldTraffic = admin && sp.get("view") === "traffic";
+  useEffect(() => { if (oldTraffic) router.replace("/admin/sales?tab=traffic"); }, [oldTraffic, router]);
   // แท็บอยู่ใน URL (?view=) และจำแท็บล่าสุดไว้: โหลดใหม่ เปลี่ยนหน้าแล้วกลับมา หรือกดจากแถบแท็บ จะอยู่ที่เดิม
-  const tabOf = (v: string | null): View | null => (v === "counts" ? "jobs" : v && (VIEWS as string[]).includes(v) && (v !== "traffic" || admin) ? (v as View) : null), memo = admin ? "shd.work.admin" : "shd.work.store";
+  const tabOf = (v: string | null): View | null => (v === "counts" ? "jobs" : v && (VIEWS as string[]).includes(v) ? (v as View) : null), memo = admin ? "shd.work.admin" : "shd.work.store";
   const [view, show] = useState<View>(() => tabOf(sp.get("view")) ?? "sales");
   const setView = (v: View) => {
     show(v); try { sessionStorage.setItem(memo, v); } catch { /* ปิดที่เก็บไว้ */ }
@@ -269,14 +270,13 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
     );
   }
 
-  const store = view === "jobs" || view === "traffic";
+  const store = view === "jobs";
   const tabs = [
     ["sales", L("ปฏิทินขาย", "Sales calendar", "销售日历")],
     ["today", L("ภาพรวม", "Overview", "概览")],
     ["list", L("รายการงาน", "Task list", "任务列表")],
     ["calendar", L("ปฏิทินงานของฉัน", "My calendar", "我的日历")],
     ...(canJobs ? [["jobs", L("งานสาขา", "Store tasks", "门店任务")] as const] : []),
-    ...(canTraffic ? [["traffic", L("ลูกค้าเข้าร้าน", "Store traffic", "进店客流")] as const] : []),
   ] as const;
 
   return (
@@ -327,11 +327,9 @@ export function WorkWorkspace({ admin = false }: { admin?: boolean }) {
       {view === "sales" ? (
         <SalesExplorer admin={admin} />
       ) : view === "jobs" ? (
-        admin ? canForms ? <JobsAdmin link={countLink} person={jobPerson} openReport={canTraffic ? (x) => { setReportDay(x); setView("traffic"); } : undefined} /> : <JobsCounts key={countLink} /> : <JobsStore key={countLink} />
+        admin ? canForms ? <JobsAdmin link={countLink} person={jobPerson} openReport={canTraffic ? (x) => router.push(`/admin/sales?tab=traffic&rday=${x}`) : undefined} /> : <JobsCounts key={countLink} /> : <JobsStore key={countLink} />
       ) : view === "calendar" ? (
         <MyCalendar admin={admin} openTask={(id) => setEdit({ id })} assignTo={admin && can(emp, "form.plan") ? (id) => { setJobPerson(id); setView("jobs"); } : undefined} />
-      ) : view === "traffic" ? (
-        <TrafficReport day={reportDay} overview={seeTraffic} />
       ) : (
         <>
           {error ? <p role="alert" className="text-xs text-danger bg-danger/5 rounded-xl p-3">{error}</p> : null}

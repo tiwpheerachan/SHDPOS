@@ -14,6 +14,9 @@ import { countBy, dayCells, hourly, outcomeText, reasonText, sourceText, sumCell
 import { hm } from "@/components/work/count-shared";
 import { NotReady, api, dayText, errText } from "./form-text";
 import { DailyReports, type BrandRef } from "./daily-reports";
+import Link from "next/link";
+import { useSession } from "@/lib/store/session";
+import { canAnyBrand } from "@/lib/permissions";
 import { SalesTargets } from "./sales-targets";
 import { GlassTabs } from "@/components/work/count-shared";
 
@@ -90,16 +93,30 @@ function TrafficOverview() {
   );
 }
 
-type Tab = "overview" | "daily" | "targets";
+type Tab = "overview" | "daily";
 type Meta = { ready: boolean; branches: { id: string; name: string; brands: string[] }[]; brands: BrandRef[] };
-/** ลูกค้าเข้าร้าน × ยอดขาย · รายงานขายประจำวัน (0183) · เป้ายอดขาย */
+function useMeta(on: boolean) {
+  const [meta, setMeta] = useState<Meta | null>(null), [err, setErr] = useState("");
+  useEffect(() => { if (on && !meta) api<Meta>("/api/traffic?part=meta").then((x) => { setMeta(x); setErr(""); }).catch((e) => setErr(errText(e))); }, [on, meta]);
+  return { meta, err };
+}
+/** ลูกค้าเข้าร้าน × ยอดขาย · รายงานขายประจำวัน (0183) — แท็บย่อยของหน้ายอดขาย (/admin/sales?tab=traffic) */
 export function TrafficReport({ day, overview = true }: { day?: string; overview?: boolean }) {
-  const L = useL(), [tab, setTab] = useState<Tab>(day || !overview ? "daily" : "overview"), [meta, setMeta] = useState<Meta | null>(null), [err, setErr] = useState("");
-  useEffect(() => { if (tab !== "overview" && !meta) api<Meta>("/api/traffic?part=meta").then((x) => { setMeta(x); setErr(""); }).catch((e) => setErr(errText(e))); }, [tab, meta]);
+  const L = useL(), [tab, setTab] = useState<Tab>(day || !overview ? "daily" : "overview"), { meta, err } = useMeta(tab === "daily");
   return (
     <div className="space-y-4">
-      <GlassTabs size="sm" value={tab} onChange={setTab} items={[...(overview ? [{ key: "overview" as const, label: L("ภาพรวม", "Overview", "概览"), "data-guide": "traffic-tab-overview" }] : []), { key: "daily" as const, label: L("รายงานขายประจำวัน", "Daily sales report", "每日销售报告"), "data-guide": "traffic-tab-daily" }, { key: "targets" as const, label: L("เป้ายอดขาย", "Sales targets", "销售目标"), "data-guide": "traffic-tab-targets" }]} />
-      {tab === "overview" ? <TrafficOverview /> : err ? <p role="alert" className="text-[13px] text-danger">{err}</p> : !meta ? <Skeleton className="h-72" /> : !meta.ready ? <NotReady /> : tab === "daily" ? <DailyReports day0={day} branches={meta.branches} brands={meta.brands} /> : <SalesTargets brands={meta.brands} />}
+      <GlassTabs size="sm" value={tab} onChange={setTab} items={[...(overview ? [{ key: "overview" as const, label: L("ลูกค้าเทียบยอดขาย", "Traffic vs sales", "客流与销售"), "data-guide": "traffic-tab-overview" }] : []), { key: "daily" as const, label: L("รายงานขายประจำวัน", "Daily sales report", "每日销售报告"), "data-guide": "traffic-tab-daily" }]} />
+      {tab === "overview" ? <TrafficOverview /> : err ? <p role="alert" className="text-[13px] text-danger">{err}</p> : !meta ? <Skeleton className="h-72" /> : !meta.ready ? <NotReady /> : <DailyReports day0={day} branches={meta.branches} brands={meta.brands} />}
+    </div>
+  );
+}
+/** เป้ายอดขายรายสาขา × เดือน — แท็บย่อยของหน้ายอดขาย (/admin/sales?tab=targets) */
+export function StoreTargets() {
+  const L = useL(), { employee } = useSession(), { meta, err } = useMeta(true), money = canAnyBrand(employee, "commission.manage") || canAnyBrand(employee, "commission.view");
+  return (
+    <div className="space-y-4">
+      <p className="text-[13px] text-muted" data-guide="targets-commission">{L("เป้านี้ใช้ดูความคืบหน้าและออกรายงานขายประจำวัน ไม่มีผลกับค่าคอม จนกว่าจะเลือก “ใช้คิดค่าคอม” ในแผนค่าคอม", "Targets track progress and feed the daily sales report. They don't affect commission unless a commission plan is set to use them.", "目标用于查看进度和每日报告；除非佣金计划选择使用，否则不影响佣金。")}{money ? <> <Link href="/admin/commission" className="font-medium text-brand hover:underline">{L("ไปหน้าค่าคอม", "Open commission", "前往佣金")}</Link></> : null}</p>
+      {err ? <p role="alert" className="text-[13px] text-danger">{err}</p> : !meta ? <Skeleton className="h-72" /> : !meta.ready ? <NotReady /> : <SalesTargets brands={meta.brands} />}
     </div>
   );
 }

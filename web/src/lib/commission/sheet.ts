@@ -9,6 +9,7 @@
 import { addr } from "../sheets/model";
 import type { Cell, Workbook } from "../sheets/model";
 import { templateColumnMap, templateRecords, templateSheetsOf, type SheetTemplate, type T3, type TemplateBinding, type TplRecord } from "../sheets/templates";
+import { goalMissing, goalMonths } from "./goals";
 import { autoEnd, lineKeyOf, type Person, type Plan, type PlanLine, type Split } from "./engine";
 
 export type CRef = { id: string; name: string };
@@ -26,6 +27,8 @@ export type CommissionCtx = {
   codesOutside?: string[];
   /** สาขา → แบรนด์ที่ขาย (branch_brands · ร้านหลายแบรนด์) — ใช้ขยาย “<แบรนด์> ทุกสาขา” */
   branchBrands?: Record<string, string[]>;
+  /** เป้ายอดขายรายเดือนของสาขา: สาขา → { YYYY-MM-01: เป้า } */
+  storeTargets?: Record<string, Record<string, number>>;
 };
 /** ช่องสาขา: “ทุกสาขา” (= ว่าง) · “<แบรนด์> ทุกสาขา” = ทุกสาขาที่ขายแบรนด์นั้น (เฉพาะสาขาที่ผู้ใช้เห็น) · นอกนั้น = รหัส/ชื่อสาขา */
 export const ALL_BRANCH_TOKENS = ["ทุกสาขา", "all branches", "全部门店"];
@@ -239,13 +242,19 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
     const metric = (x.rec.metric as PlanLine["metric"]) || "sales";
     if (metric === "margin" && ctx.costOk && !ctx.costOk(plan.brand_id)) push("T", x.r, "metric", "error", "margin_no_cost", L3("วัดจากกำไรขั้นต้นต้องมีสิทธิ์ดูต้นทุนของแบรนด์นี้ (report.cost)", "Margin targets need cost access for this brand", "按毛利需成本权限"));
     else if (metric === "margin" && !ctx.costOk) push("T", x.r, "metric", "error", "margin_no_cost", L3("วัดจากกำไรขั้นต้นต้องมีสิทธิ์ดูต้นทุน (report.cost)", "Margin targets need cost access", "按毛利需成本权限"));
-    const target = typeof x.rec.target === "number" ? x.rec.target : null;
+    // เป้ามาจาก: “เป้ายอดขายของสาขา” = ใช้เป้ารายเดือนที่หัวหน้าตั้งในหน้ายอดขาย · ว่าง/กำหนดเอง = เป้าสาขาไม่มีผล
+    const store = x.rec.target_from === "branch";
+    if (store && metric !== "sales") push("T", x.r, "metric", "error", "store_target_metric", L3("เป้าของสาขาเป็นยอดขาย (บาท) — “วัดจาก” ต้องเป็นยอดขาย", "The branch target is in sales (THB) — “Measure” must be Sales", "门店目标为销售额 — “衡量”须为销售额"), [setFix("T", x.r, "metric", null, L3("วัดจากยอดขาย", "Measure sales", "按销售额"), cellOf("T", x, "metric"))]);
+    if (store && typeof x.rec.target === "number") push("T", x.r, "target", "warn", "store_target_typed", L3("ใช้เป้าของสาขาอยู่ — ตัวเลขในช่องเป้าไม่ถูกใช้", "Using the branch target — the number typed here is ignored", "使用门店目标 — 此处数字不生效"), [setFix("T", x.r, "target", null, L3("ลบตัวเลขนี้", "Clear it", "清除"), cellOf("T", x, "target"))]);
+    const target = !store && typeof x.rec.target === "number" ? x.rec.target : null;
     if (target === 0) push("T", x.r, "target", "warn", "target_zero", L3("เป้าเป็น 0 — ทุกคนถึงเป้าทันที", "Target is 0 — everyone reaches it", "目标为 0"));
     // นับยอดของ: “รวมสาขาที่เลือก” = รวมทั้งแผนเฉพาะสาขาที่เลือก (เป้าเดียว) · ตัวคิดเดิมไม่ต้องเปลี่ยน
-    const creditRaw = (x.rec.credit as string) || "seller";
+    const creditRaw = (x.rec.credit as string) || (store ? "branch" : "seller");
+    if (store && creditRaw !== "branch") push("T", x.r, "credit", "error", "store_target_credit", L3("เป้าของสาขาใช้ได้กับ “รวมทั้งสาขา” เท่านั้น (แต่ละสาขาเทียบเป้าของตัวเอง)", "The branch target only works with “Branch total” (each branch against its own target)", "门店目标仅适用于“门店合计”"), [setFix("T", x.r, "credit", "รวมทั้งสาขา", L3("เปลี่ยนเป็นรวมทั้งสาขา", "Use Branch total", "改为门店合计"), cellOf("T", x, "credit"))]);
     const credit = (creditRaw === "branches" ? "plan" : creditRaw) as PlanLine["credit"];
-    const tier_on = (x.rec.tier_on as PlanLine["tier_on"]) || (target ? "pct" : "abs");
-    if (tier_on === "pct" && !target) push("T", x.r, "tier_on", "error", "pct_no_target", L3("ขั้นนับจาก % ของเป้า แต่ยังไม่ได้ใส่เป้า", "Tiers are % of target but no target is set", "按目标%但未设目标"));
+    const tier_on = (store ? "pct" : (x.rec.tier_on as PlanLine["tier_on"]) || (target ? "pct" : "abs")) as PlanLine["tier_on"];
+    if (store && x.rec.tier_on === "abs") push("T", x.r, "tier_on", "warn", "store_target_abs", L3("ใช้เป้าของสาขาอยู่ — ขั้นคิดเป็น % ของเป้าเสมอ", "Using the branch target — tiers are always % of target", "使用门店目标 — 档位按目标%"), [setFix("T", x.r, "tier_on", null, L3("ล้างช่องนี้", "Clear", "清空"), cellOf("T", x, "tier_on"))]);
+    if (tier_on === "pct" && !target && !store) push("T", x.r, "tier_on", "error", "pct_no_target", L3("ขั้นนับจาก % ของเป้า แต่ยังไม่ได้ใส่เป้า", "Tiers are % of target but no target is set", "按目标%但未设目标"));
     const pay = (x.rec.pay as PlanLine["pay"]) || "percent";
     // ขั้น
     const tiers: { min: number; rate: number; n: number }[] = [];
@@ -257,7 +266,7 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
     }
     // แบบง่าย: ไม่กรอกขั้น → “ค่าคอม (แบบง่าย)” = ขั้นเดียวตั้งแต่ 0 (ได้ทุกบาท/ทุกชิ้น)
     const simple = typeof x.rec.rate === "number" ? x.rec.rate : null;
-    if (!tiers.length && simple != null) tiers.push({ min: 0, rate: simple, n: 0 });
+    if (!tiers.length && simple != null) tiers.push({ min: store ? 100 : 0, rate: simple, n: 0 }); // ใช้เป้าสาขา + แบบง่าย = ได้เมื่อถึงเป้า 100%
     else if (tiers.length && simple != null) push("T", x.r, "rate", "warn", "rate_ignored", L3("กรอกขั้นแล้ว — ช่อง “ค่าคอม (แบบง่าย)” ไม่ถูกใช้ (ลบช่องใดช่องหนึ่ง)", "Tiers are filled — “Rate (simple)” is ignored (clear one of them)", "已填写档位 — 简单费率不使用"));
     if (!tiers.length) push("T", x.r, "rate", "error", "tier_none", L3("ใส่ “ค่าคอม (แบบง่าย)” เช่น 3 (= 3% ของยอด) หรือกรอกขั้น 1 (ถึง + อัตรา)", "Enter “Rate (simple)” e.g. 3 (= 3% of sales) or fill tier 1 (from + rate)", "填写简单费率（如 3）或第 1 档"));
     for (let i = 1; i < tiers.length; i++) {
@@ -275,8 +284,18 @@ export function analyzeCommission(wb: Workbook, t: SheetTemplate, b: TemplateBin
     const brs = branchIds("T", x, brKey);
     if (creditRaw === "branches" && !brs.length) push("T", x.r, brKey, "error", "count_branches_required", L3("“รวมสาขาที่เลือก” ต้องเลือกสาขาในช่อง “สาขาที่นับยอด” (เช่น 70mai ท่าพระ)", "“Selected branches combined” needs branches in “Branches counted”", "“所选门店合计”需选择门店"));
     if (plan.branch_ids.length) for (const id of brs) if (!plan.branch_ids.includes(id)) { const bb = ctx.branches.find((y) => y.id === id); push("T", x.r, brKey, "warn", "branch_not_in_plan", L3(`สาขา ${bb?.code ?? id} ไม่อยู่ในสาขาของแผน`, `Branch ${bb?.code ?? id} isn't in the plan's branches`, `门店不在计划内`)); }
+    if (store) {
+      const ids = brs.length ? brs : plan.branch_ids.length ? plan.branch_ids : plan.brand_id ? branchesOfBrand(ctx, plan.brand_id).map((y) => y.id) : [];
+      const bn = (id: string) => { const y = ctx.branches.find((z) => z.id === id); return y?.name || y?.code || id; }, few = (l: string[]) => `${l.slice(0, 3).map(bn).join(", ")}${l.length > 3 ? ` +${l.length - 3}` : ""}`;
+      const months = plan.starts_at && plan.ends_at ? goalMonths(plan.starts_at, plan.ends_at) : [];
+      const none = ctx.storeTargets && months.length ? ids.filter((id) => goalMissing(months, ctx.storeTargets![id]).length) : [];
+      if (none.length) push("T", x.r, "target_from", "warn", "store_target_missing", L3(`${none.length} จาก ${ids.length} สาขายังไม่ตั้งเป้ายอดขายครบช่วงแผน (${few(none)}) — สาขาเหล่านี้ยังไม่ได้ค่าคอมจนกว่าจะตั้งเป้าที่หน้ายอดขาย › เป้าหมาย`, `${none.length} of ${ids.length} branches have no sales target for the whole plan (${few(none)}) — no commission there until a target is set in Sales › Targets`, `${none.length}/${ids.length} 家门店未设目标（${few(none)}）— 设置前无佣金`));
+      const multi = ids.filter((id) => { const y = ctx.branches.find((z) => z.id === id); return new Set([...(y?.brand_id ? [y.brand_id] : []), ...(ctx.branchBrands?.[id] ?? [])]).size > 1; });
+      if (multi.length) push("T", x.r, "target_from", "warn", "store_target_multi", L3(`${few(multi)} ขายหลายแบรนด์ แต่เป้าเป็นยอดรวมทั้งสาขา ส่วนแผนนี้นับเฉพาะแบรนด์ของแผน — ถึงเป้ายากกว่าที่เห็นในหน้ายอดขาย`, `${few(multi)} sells several brands: the target covers the whole branch but this plan counts one brand — harder to reach than on the sales page`, `${few(multi)} 经营多品牌：目标为全店，本计划仅计一个品牌`));
+      if (scope !== "brand" || (x.rec.channel && x.rec.channel !== "all") || x.rec.min_price || x.rec.no_discount === true || x.rec.new_cust === true) push("T", x.r, "target_from", "warn", "store_target_partial", L3("เป้าเป็นยอดทั้งสาขา แต่รายการนี้นับแค่บางส่วน (มีเงื่อนไขสินค้า/ช่องทาง/ราคา) — ยอดที่เทียบกับเป้าจะน้อยกว่ายอดจริงของสาขา", "The target covers all branch sales but this line counts only part of them (product/channel/price conditions)", "目标为全店销售，但本条仅计部分销售"));
+    }
     plan.lines.push({ key: lk, name, scope, brand_id: plan.brand_id, category_id: scope === "category" ? category_id : null, product_ids: scope === "sku" ? [...new Set(product_ids)] : [], branch_ids: brs,
-      metric, target, credit, tier_on, pay, tiers: tiers.map(({ min, rate }) => ({ min, rate })), min_price: typeof x.rec.min_price === "number" ? x.rec.min_price : null,
+      metric, target, credit, tier_on, pay, ...(store ? { target_from: "branch" as const } : {}), tiers: tiers.map(({ min, rate }) => ({ min, rate })), min_price: typeof x.rec.min_price === "number" ? x.rec.min_price : null,
       no_discount: x.rec.no_discount === true, deduct_returns: x.rec.deduct_returns !== false, channel: (x.rec.channel as string) || "all", new_cust: x.rec.new_cust === true,
       note: typeof x.rec.note === "string" ? x.rec.note.trim() || null : null });
   }
@@ -406,10 +425,10 @@ export function planToRows(plans: (Plan & { version?: number })[], names: { bran
     for (const l of p.lines) {
       const row: Record<string, unknown> = { plan: p.code, line: l.name, scope: l.scope, category: l.category_id ? names.category(l.category_id) : null, skus: l.product_ids.map(names.sku).join(", ") || null,
         names: names.product && l.product_ids.length ? l.product_ids.map(names.product).join(", ") : null,
-        metric: l.metric, target: l.target, credit: l.credit === "plan" && l.branch_ids.length ? "branches" : l.credit, tier_on: l.tier_on, pay: l.pay, min_price: l.min_price, no_discount: l.no_discount || null, deduct_returns: l.deduct_returns ? null : false,
+        metric: l.metric, target: l.target, target_from: l.target_from ?? null, credit: l.credit === "plan" && l.branch_ids.length ? "branches" : l.credit, tier_on: l.tier_on, pay: l.pay, min_price: l.min_price, no_discount: l.no_discount || null, deduct_returns: l.deduct_returns ? null : false,
         channel: l.channel === "all" ? null : l.channel, new_cust: l.new_cust || null, branches: l.branch_ids.map(names.branch).join(", ") || null, count_branches: l.branch_ids.map(names.branch).join(", ") || null, note: l.note ?? null };
       // ขั้นเดียวเริ่มที่ 0 ไม่มีเป้า = แบบง่าย (ช่อง “ค่าคอม (แบบง่าย)”) · นอกนั้นเขียนเป็นขั้น
-      if (l.tiers.length === 1 && l.tiers[0].min === 0 && l.target == null) row.rate = l.tiers[0].rate;
+      if (l.tiers.length === 1 && l.tiers[0].min === 0 && l.target == null && !l.target_from) row.rate = l.tiers[0].rate;
       else l.tiers.slice(0, 4).forEach((t, i) => { row[`t${i + 1}_min`] = t.min; row[`t${i + 1}_rate`] = t.rate; });
       T.push(row);
     }

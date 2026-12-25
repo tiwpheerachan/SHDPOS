@@ -12,7 +12,8 @@ import { reqMemo } from "@/lib/req-memo";
 import type { Workbook } from "@/lib/sheets/model";
 import type { SheetTemplate, TemplateBinding } from "@/lib/sheets/templates";
 import { bkkToday } from "@/lib/count-schedule";
-import { computePlan, factLinesOf, parseFacts, type Facts, type Plan, type PlanResult, type Staff } from "@/lib/commission/engine";
+import { goalMonths, goalSum } from "@/lib/commission/goals";
+import { computePlan, factLinesOf, lineFactKey, parseFacts, type Facts, type Plan, type PlanResult, type Staff } from "@/lib/commission/engine";
 import { commissionSheetSkus, type CBranch, type CExisting, type CPerson, type CProduct, type CRef, type CommissionCtx } from "@/lib/commission/sheet";
 
 const NONE = "00000000-0000-0000-0000-000000000000";
@@ -117,7 +118,7 @@ export function commissionCtx(sb: SupabaseClient, w: Who, sheet?: { wb: Workbook
 async function commissionCtx0(sb: SupabaseClient, w: Who, skus: string[] | null): Promise<CommissionCtxFull> {
   // แบรนด์ในชีต: ผู้ตั้งค่า = แบรนด์ที่ตั้งค่าคอมได้ · ผู้ดูอย่างเดียว = แบรนด์ที่ดูได้
   const brandsP = permAnyBrand(w.email, w.authz, "commission.manage") ? commissionManageBrands(w) : commissionBrands(w);
-  const [brands, vb, bn, cn, pe, cost, existing, bbr, allCodes] = await Promise.all([
+  const [brands, vb, bn, cn, pe, cost, existing, bbr, allCodes, storeTargets] = await Promise.all([
     brandsP,
     visibleBranchIds(w.authz),
     sb.from("brands").select("id,name").order("name").limit(2000),
@@ -127,6 +128,7 @@ async function commissionCtx0(sb: SupabaseClient, w: Who, skus: string[] | null)
     currentPlans(sb, w),
     sb.from("branch_brands").select("branch_id,brand_id").limit(20000),
     sb.from("pos_commission_plans").select("code").eq("is_current", true).limit(5000),
+    branchTargets(sb, null),
   ]);
   const branchBrands: Record<string, string[]> = {};
   for (const x of bbr.data ?? []) (branchBrands[String(x.branch_id)] ??= []).push(String(x.brand_id));
@@ -144,6 +146,7 @@ async function commissionCtx0(sb: SupabaseClient, w: Who, skus: string[] | null)
     people: pe.people, existing: exAll,
     costOk: cost.any ? cost.ok : () => false, branchBrands,
     codesOutside: (allCodes.data ?? []).map((x) => String(x.code)).filter((c) => !existing.some((e) => e.code.toUpperCase() === c.toUpperCase())),
+    storeTargets: storeTargets ?? undefined,
     _people: pe, _plans: existing,
   };
 }
@@ -154,9 +157,32 @@ export async function factsFor(sb: SupabaseClient, items: { plan: Plan; prefix?:
   if (!lines.length) return { rows: [], billsBranch: new Map(), billsLine: new Map() };
   const fromAll = lines.map((l) => Date.parse(String(l.f))).filter(Number.isFinite), toAll = lines.map((l) => Date.parse(String(l.t))).filter(Number.isFinite);
   if (!fromAll.length || !toAll.length) return { rows: [], billsBranch: new Map(), billsLine: new Map() };
-  const { data, error } = await sb.rpc("pos_commission_facts", { p_lines: lines, p_from: new Date(Math.min(...fromAll)).toISOString(), p_to: new Date(Math.max(...toAll)).toISOString() });
+  const [{ data, error }, goals] = await Promise.all([sb.rpc("pos_commission_facts", { p_lines: lines, p_from: new Date(Math.min(...fromAll)).toISOString(), p_to: new Date(Math.max(...toAll)).toISOString() }), goalsFor(sb, items)]);
   if (error) throw Error(`คำนวณยอดค่าคอมไม่สำเร็จ — ${error.message}`);
-  return parseFacts(data);
+  return { ...parseFacts(data), ...(goals ? { goals } : {}) };
+}
+
+/** เป้ายอดขายรายเดือนของสาขา: สาขา → { "YYYY-MM-01": เป้า } · null = ฐานข้อมูลยังไม่มีตารางเป้า (0183) */
+export async function branchTargets(sb: SupabaseClient, months: string[] | null, branches?: string[]): Promise<Record<string, Record<string, number>> | null> {
+  const out: Record<string, Record<string, number>> = {};
+  if (months && !months.length) return out;
+  for (let f = 0; ; f += 1000) {
+    let q = sb.from("pos_sales_targets").select("branch_id,month,amount").order("month", { ascending: false }).order("branch_id").range(f, f + 999);
+    if (months) q = q.in("month", months); if (branches) q = q.in("branch_id", branches);
+    const r = await q;
+    if (r.error) { if (/does not exist|schema cache/i.test(r.error.message)) return null; throw Error(`อ่านเป้ายอดขายสาขาไม่สำเร็จ — ${r.error.message}`); }
+    for (const x of r.data ?? []) (out[String(x.branch_id)] ??= {})[String(x.month).slice(0, 10)] = Number(x.amount);
+    if ((r.data ?? []).length < 1000) return out;
+  }
+}
+/** เป้าของรายการที่เลือก "ใช้เป้าสาขา" (ทั้งช่วงแผน ไม่ใช่ช่วงที่เจาะดู) · ไม่มีรายการแบบนี้ = ไม่ถามฐานข้อมูล */
+async function goalsFor(sb: SupabaseClient, items: { plan: Plan; prefix?: string }[]): Promise<Map<string, number> | null> {
+  const use = items.filter((x) => x.plan.lines.some((l) => l.target_from === "branch")).map((x) => ({ ...x, months: goalMonths(x.plan.starts_at, x.plan.ends_at) }));
+  if (!use.length) return null;
+  const by = await branchTargets(sb, [...new Set(use.flatMap((x) => x.months.map((m) => m.month)))]) ?? {};
+  const out = new Map<string, number>();
+  for (const x of use) for (const l of x.plan.lines) if (l.target_from === "branch") for (const [b, m] of Object.entries(by)) { const g = goalSum(x.months, m); if (g != null) out.set(`${lineFactKey(x.plan.code, l.key, x.prefix ?? "")}|${b}`, g); }
+  return out;
 }
 
 export type Names = { sellerName: (k: string, fallback?: string | null) => string; sellerPerson: (k: string) => string; branchName: (id: string | null) => string };

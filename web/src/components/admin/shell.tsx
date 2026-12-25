@@ -59,7 +59,7 @@ const NAV: NavGroup[] = [
     section: "sales",
     items: [
       { hub: "salesHub", icon: TrendingUp, children: [
-        { href: "/admin/sales", icon: TrendingUp, key: "sales", perm: "sales.view" },
+        { href: "/admin/sales", icon: TrendingUp, key: "sales", perm: ["sales.view", "traffic.view", "form.view", "form.review", "sales.target"] },
         { href: "/admin/compare", icon: GitCompareArrows, key: "compare", perm: "report.compare" },
         { href: "/admin/commission", icon: Coins, key: "commission", perm: ["commission.view", "commission.manage", "commission.self"] },
         { href: "/admin/returns", icon: RotateCcw, key: "returns", perm: ["return.view", "return.approve", "return.policy_manage", "return.paperwork"] },

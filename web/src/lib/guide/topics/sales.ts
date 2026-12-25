@@ -21,7 +21,7 @@ export const SALES: GuideTopic[] = [
       {
         target: "sales-tabs",
         title: ["เลือกมุมที่อยากดู", "Choose a view", "选择查看角度"],
-        body: ["แต่ละแท็บดูยอดชุดเดียวกันคนละมุม: รายการบิล · ภาพรวม · รายสาขา · แบรนด์ · รายสินค้า · ผลงานพนักงาน\nตัวกรองที่ตั้งไว้ใช้กับทุกแท็บ", "Each tab shows the same sales from a different angle: Bills · Overview · Branches · Brands · Products · Staff performance.\nYour filters apply to every tab.", "每个标签从不同角度查看同一批销售：账单 · 总览 · 门店 · 品牌 · 商品 · 员工业绩。\n筛选条件对所有标签生效。"],
+        body: ["แต่ละแท็บดูยอดชุดเดียวกันคนละมุม: รายการบิล · ภาพรวม · รายสาขา · แบรนด์ · รายสินค้า · ผลงานพนักงาน ใช้ตัวกรองชุดเดียวกัน\nอีก 2 แท็บคือ ลูกค้าเข้าร้าน (คนเข้าเทียบยอดขาย และรายงานขายประจำวัน) กับ เป้าหมาย (เป้ารายเดือนของสาขา) เห็นเมื่อมีสิทธิ์", "Each tab shows the same sales from a different angle: Bills · Overview · Branches · Brands · Products · Staff performance. They share one set of filters.\nTwo more, if permitted: Store traffic (visitors vs sales, daily reports) and Targets (monthly branch targets).", "每个标签从不同角度查看同一批销售：账单 · 总览 · 门店 · 品牌 · 商品 · 员工业绩，共用一组筛选。\n有权限时还有：进店客流（客流与销售、每日报告）和目标（门店月度目标）。"],
         tip: ["เริ่มจาก \"ภาพรวม\" เพื่อดูภาพใหญ่ เจออะไรแปลกค่อยไป \"รายสาขา\" หรือ \"รายการบิล\" เพื่อเจาะถึงบิลจริง", "Start at \"Overview\" for the big picture, then go to \"Branches\" or \"Bills\" to dig down to real bills.", "先看「总览」掌握全局，发现异常再到「门店」或「账单」深入到具体单据。"],
       },
       {

@@ -958,6 +958,11 @@ export const PRODUCT: GuideTopic[] = [
         tip: ["แถวตัวอย่างมีรหัส EXAMPLE-… ระบบไม่ยอมให้นำไปใช้ — ลบหรือเปลี่ยนรหัสก่อน", "Example rows use EXAMPLE-… codes and can't be applied — remove them or change the code first.", "示例行代码为 EXAMPLE-…，不能应用 — 先删除或改代码。"],
       },
       {
+        title: ["เป้ายอดขายสาขา: แค่ดู หรือใช้คิดค่าคอม", "Branch sales targets: view only or use", "门店销售目标：仅查看或计入佣金"],
+        body: ["ในชีต กด “เป้ายอดขายสาขา” จะเห็นเป้าที่หัวหน้าตั้งไว้ในหน้ายอดขาย › เป้าหมาย ตามแบรนด์และช่วงของแผน\nแต่ละรายการเลือกได้ว่า “แค่ดู” (ค่าเริ่มต้น ไม่มีผลกับค่าคอม) หรือ “ใช้คิดค่าคอม” แล้วกำหนดว่าถึงกี่ % ของเป้าได้เท่าไร เช่น 100% ได้ 2% · 120% ได้ 3%\nแต่ละสาขาเทียบเป้าของตัวเอง สาขาที่ยังไม่ตั้งเป้าจะยังไม่ได้ค่าคอมจากรายการนั้น", "In the sheet, press “Branch targets” to see the targets set in Sales › Targets for the plan's brand and dates.\nFor each line choose “View only” (default, no effect) or “Use”, then set what each % of target pays, e.g. 100% pays 2% · 120% pays 3%.\nEach branch is measured against its own target. A branch without a target earns nothing from that line.", "在表格中点“门店销售目标”，可查看销售 › 目标中按计划品牌与期间设置的目标。\n每个条目可选“仅查看”（默认，不影响佣金）或“计入佣金”，并设置达到目标百分比的费率，如 100% 得 2% · 120% 得 3%。\n各店对照自身目标；未设目标的门店该条目无佣金。"],
+        tip: ["แก้เป้าในหน้ายอดขายเมื่อไร แผนที่ใช้เป้านั้นคิดค่าคอมใหม่ตามทันที รวมถึงเดือนที่ผ่านมาแล้ว", "Editing a target recalculates every plan that uses it right away, including past months.", "修改目标后，使用该目标的计划会立即重新计算，包括过去月份。"],
+      },
+      {
         target: "commission-howto-btn",
         title: ["ตรวจและพรีวิวก่อนใช้จริง", "Check and preview before applying", "应用前检查与预览"],
         body: ["แผง “ปัญหา” ในชีตเตือนทันที: ส่วนแบ่งรวมเกิน 100% · ขั้นไม่เรียง · % สูงผิดปกติ · ไม่มีผู้รับผิดชอบ · แผนซ้อนกัน · คนนอกสาขา · ปี พ.ศ./ค.ศ.\nพรีวิวแสดง ปัจจุบัน vs หลังแก้ และจำลองค่าคอมรายคนด้วยยอดจริงของรอบเต็มล่าสุด", "The Issues panel flags right away: splits over 100% · tiers out of order · unusual % · no responsible person · overlapping plans · people outside the branches · BE/CE years.\nThe preview shows current vs after and simulates payouts per person on the last full period's real sales.", "“问题”面板即时提示：分配超过 100% · 档位未递增 · 比例异常 · 无负责人 · 计划重叠 · 门店外人员 · 佛历/公历。\n预览显示当前 vs 修改后，并用最近完整周期的真实销售模拟每人佣金。"],
