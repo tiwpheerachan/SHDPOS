@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { reqKey, type ReqCard, type ReqCards, type ReqKind, type ReqRef, type ReqStatus } from "@/lib/chat-requests";
 import { playSound, useSound } from "@/lib/chat-sound";
-import type { ChatAtt, ChatAttIn, ChatMsg, ChatThread } from "@/lib/chat-types";
+import type { ChatAtt, ChatAttIn, ChatInbox, ChatMsg, ChatNews, ChatThread } from "@/lib/chat-types";
 
 export class ChatError extends Error { constructor(m: string, public status: number) { super(m); } }
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -23,13 +23,17 @@ export type Outgoing = { cid: string; thread: string; body: string; reply: { id:
 export type Room = { items: ChatMsg[]; more: boolean; rev: number; reads: Record<string, number>; loaded: boolean };
 /** สิ่งที่หน้าอื่นส่งมาให้แนบ (เช่น ปุ่ม "ส่งเข้าแชท" ในชีต) */
 export type ChatIntent = { sheetId?: string; sheetTitle?: string; link?: { href: string; label: string }; req?: { kind: ReqKind; id: string; no: string } };
+/** wait = ห้องคู่ที่อีกฝ่ายส่งมาล่าสุด ฉันยังไม่ตอบ */
+export type ChatFilter = "all" | "unread" | "wait" | "requests" | "dm" | "group" | "saved";
+export const waitsMe = (t: ChatThread) => t.kind === "dm" && !!t.last && !t.last.me && !t.last.system && !t.last.deleted;
 type PulseRow = ReqRef & { no: string; at: string; by: string | null; status: ReqStatus };
 
 type S = {
+  /** ข้อความที่ยังไม่อ่านล่าสุด (แจ้งเตือน) · ห้องที่ค้าง · ห้องที่กดค้างไว้เอง */ news: ChatNews[]; rooms_n: number; marks: number; last: number;
   me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean; /** ฐานข้อมูลลง 0180 แล้ว (ปักหมุด/ลบ/คลัง/ปฏิทิน/รีแอ็กชัน) */ organize: boolean }; unread: number; denied: boolean;
   /** อยู่หน้าแชทเต็ม (แผงลอยไม่แสดงซ้อน) */ page: boolean; open: boolean; wide: boolean; active: string | null; intent: ChatIntent | null;
   threads: ChatThread[]; threadsReady: boolean; rooms: Record<string, Room>; outbox: Outgoing[]; offline: boolean;
-  /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: "all" | "unread" | "group" | "requests" | "saved";
+  /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: ChatFilter;
   /** ข้อความที่จะเลื่อนไปหา (จากผลค้นหา) */ focus: { thread: string; id: number } | null;
   cards: ReqCards; reqs: { wait: ReqCard[]; mine: ReqCard[] } | null; pulse: { wait: PulseRow[]; done: PulseRow[] } | null;
   loadPulse: () => Promise<void>; loadReqs: () => Promise<void>; loadCards: (refs: ReqRef[]) => Promise<void>;
@@ -41,6 +45,8 @@ type S = {
   apply: (thread: string, m: ChatMsg) => void; markRead: (id: string) => void;
   /** เอาข้อความออกจากหน้าจอ (ลบเฉพาะฉัน) */ forget: (thread: string, id: number) => void;
   /** ลบห้องฝั่งฉัน */ clear: (thread: string) => Promise<void>; pinThread: (thread: string, on: boolean) => Promise<void>;
+  /** ทำเป็นยังไม่อ่าน */ markUnread: (thread: string) => Promise<void>; readAll: () => Promise<void>;
+  /** เปิดห้องจากการแจ้งเตือน */ openRoom: (thread: string) => void;
 };
 const boxKey = (me: string) => `shd:chat:outbox:${me}`;
 const saveBox = (me: string, o: Outgoing[]) => { try { if (o.length) localStorage.setItem(boxKey(me), JSON.stringify(o)); else localStorage.removeItem(boxKey(me)); } catch { /* ไม่มีที่เก็บ */ } };
@@ -56,6 +62,8 @@ export function mergeMsgs(cur: ChatMsg[], add: ChatMsg[]): ChatMsg[] {
 }
 const EMPTY: Room = { items: [], more: false, rev: 0, reads: {}, loaded: false };
 const cardQ = new Map<string, ReqRef>(); let cardP: Promise<void> | null = null;
+// กำลังบันทึกว่าอ่านถึงไหน: คำตอบที่ถามไว้ก่อนหน้าถือว่าเก่า ไม่เอามาทับ (ตัวเลขไม่เด้งกลับ)
+const reading = new Map<string, number>(); let readGen = 0, asking: Promise<void> | null = null;
 let flushing = false, wait = 0, timer: ReturnType<typeof setTimeout> | null = null;
 
 export const useChat = create<S>((set, get) => {
@@ -64,21 +72,25 @@ export const useChat = create<S>((set, get) => {
   type Page = { items: ChatMsg[]; more: boolean; reads: { pid: string; read: number }[] };
   const reads = (p: Page) => Object.fromEntries(p.reads.map((x) => [x.pid, x.read]));
   return {
-    me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
+    news: [], rooms_n: 0, marks: 0, last: 0, me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
     set: (p) => set(p),
-    loadUnread: async () => {
+    loadUnread: () => (asking ??= (async () => {
       try {
-        const j = await chatGet<{ n: number; me: string }>({ kind: "unread" });
+        const gen = readGen, j = await chatGet<ChatInbox & { me: string }>({ kind: "unread" });
         // เปลี่ยนคนในเครื่องเดียวกัน (สลับกะ) → ล้างของคนเดิมออกจากหน่วยความจำ แล้วโหลดคิวของคนนี้
-        if (j.me !== get().me) { set({ me: j.me, outbox: readBox(j.me), threads: [], threadsReady: false, rooms: {}, active: null, intent: null, focus: null, filter: "all", cards: {}, reqs: null, pulse: null }); if (get().open || get().page) void get().loadThreads().catch(() => undefined); }
-        set({ unread: j.n, denied: false, offline: false });
+        if (j.me !== get().me) { set({ me: j.me, outbox: readBox(j.me), threads: [], threadsReady: false, rooms: {}, active: null, intent: null, focus: null, filter: "all", cards: {}, reqs: null, pulse: null, news: [] }); if (get().open || get().page) void get().loadThreads().catch(() => undefined); }
+        if (gen === readGen && !reading.size) set({ unread: j.n, rooms_n: j.rooms, marks: j.marks, last: j.last, news: j.news, denied: false, offline: false });
+        else { set({ denied: false, offline: false }); setTimeout(() => void get().loadUnread(), 1200); }
         if (get().outbox.some((o) => !o.error)) void get().flush();
-      } catch (e) { const st = (e as ChatError).status; if (st === 401 || st === 403) set({ denied: true, unread: 0, open: false, me: "", threads: [], threadsReady: false, rooms: {}, active: null, outbox: [], cards: {}, reqs: null, pulse: null }); else set({ offline: true }); }
-    },
+      } catch (e) { const st = (e as ChatError).status; if (st === 401 || st === 403) set({ denied: true, unread: 0, rooms_n: 0, marks: 0, news: [], open: false, me: "", threads: [], threadsReady: false, rooms: {}, active: null, outbox: [], cards: {}, reqs: null, pulse: null }); else set({ offline: true }); }
+    })().finally(() => { asking = null; })),
     loadThreads: async () => {
       const j = await chatGet<{ me: { pid: string; name: string }; can: S["can"]; items: ChatThread[] }>({ kind: "threads" });
       if (get().me && j.me.pid !== get().me) return; // เปลี่ยนคนระหว่างรอ
-      set((s) => ({ me: j.me.pid, name: j.me.name, can: j.can, threads: j.items, threadsReady: true, offline: false, unread: Math.min(100, j.items.reduce((n, t) => n + (t.muted ? 0 : t.unread), 0)), active: s.active && !j.items.some((t) => t.id === s.active) ? null : s.active }));
+      // ห้องที่กำลังบันทึกว่าอ่านแล้ว: ใช้ค่าฝั่งนี้ไว้ก่อน
+      const before = get().unread, items = j.items.map((t) => { const r = reading.get(t.id); return r && r > t.read ? { ...t, read: r, unread: 0, marked: false } : t; }), loud = items.filter((t) => !t.muted), n = loud.reduce((x, t) => x + t.unread, 0);
+      if (n > before) void get().loadUnread(); // มีข้อความใหม่ → เอารายละเอียดมาแจ้งเตือนเลย ไม่รอรอบ
+      set((s) => ({ me: j.me.pid, name: j.me.name, can: j.can, threads: items, threadsReady: true, offline: false, unread: n, rooms_n: items.filter((t) => t.marked || (!t.muted && t.unread)).length, marks: items.filter((t) => t.marked && (t.muted || !t.unread)).length, active: s.active && !items.some((t) => t.id === s.active) ? null : s.active }));
     },
     loadPulse: async () => { const me = get().me, j = await chatGet<NonNullable<S["pulse"]>>({ kind: "pulse" }); if (get().me === me) set({ pulse: { wait: j.wait ?? [], done: j.done ?? [] } }); },
     loadReqs: async () => {
@@ -157,10 +169,14 @@ export const useChat = create<S>((set, get) => {
     pinThread: async (thread, on) => { await chatPost({ action: "pin_thread", thread, on }); await get().loadThreads().catch(() => undefined); },
     markRead: (id) => {
       const last = get().rooms[id]?.items.at(-1)?.id, t = get().threads.find((x) => x.id === id);
-      if (!last || !t || (t.read >= last && !t.unread)) return;
-      set((s) => ({ threads: s.threads.map((x) => (x.id === id ? { ...x, unread: 0, read: last } : x)), unread: Math.max(0, s.unread - (t.muted ? 0 : t.unread)) }));
-      void chatPost({ action: "read", thread: id, id: last }).catch(() => undefined);
+      if (!last || !t || (t.read >= last && !t.unread && !t.marked) || (reading.get(id) ?? 0) >= last) return;
+      readGen++; reading.set(id, last);
+      set((s) => ({ threads: s.threads.map((x) => (x.id === id ? { ...x, unread: 0, read: last, marked: false } : x)), news: s.news.filter((x) => x.thread !== id), unread: Math.max(0, s.unread - (t.muted ? 0 : t.unread)), rooms_n: Math.max(0, s.rooms_n - (t.marked || (!t.muted && t.unread) ? 1 : 0)), marks: Math.max(0, s.marks - (t.marked && (t.muted || !t.unread) ? 1 : 0)) }));
+      void chatPost({ action: "read", thread: id, id: last }).catch(() => undefined).finally(() => { readGen++; if (reading.get(id) === last) reading.delete(id); });
     },
+    markUnread: async (thread) => { if (get().active === thread) set({ active: null }); await chatPost({ action: "mark", thread, on: true }); await get().loadThreads(); },
+    readAll: async () => { await chatPost({ action: "read_all", upto: get().last }); readGen++; set({ news: [] }); await Promise.all([get().loadThreads(), get().loadUnread()]); },
+    openRoom: (thread) => { set({ open: !get().page, active: thread, filter: "all" }); void get().loadThreads().catch(() => undefined); },
   };
 });
 /** เปิดแชทจากหน้าอื่น พร้อมสิ่งที่จะส่ง */

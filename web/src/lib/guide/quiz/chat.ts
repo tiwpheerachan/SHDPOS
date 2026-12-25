@@ -2,6 +2,9 @@ import type { QuizBank } from "./types";
 
 export const BANK: QuizBank = {
   "team-chat": [
+    { q: ["อ่านแชทของสาขาแล้วแต่ยังไม่ว่างตอบ อยากให้ห้องนั้นค้างเตือนไว้ ทำอย่างไร", "You've read a branch's message but can't reply yet. How do you keep it waiting?", "看了门店消息但暂时没空回复，如何让该聊天保持待处理？"],
+      choices: [["ปิดแจ้งเตือนห้องนั้น", "Mute the chat", "将聊天静音"], ["กด … แล้วเลือก \"ทำเป็นยังไม่อ่าน\"", "Press … and choose Mark as unread", "点击 … 选择「标为未读」"], ["ลบแชท (ฝั่งฉัน)", "Delete chat (for me)", "删除聊天（仅自己）"]],
+      answer: 1, explain: ["ห้องจะนับเป็นห้องที่ค้างจนกว่าจะเปิดอ่านอีกครั้ง และถ้ายังไม่ตอบจะอยู่ในตัวกรอง \"รอฉันตอบ\" ด้วย", "It counts as waiting until you open it again, and stays under To reply until you answer.", "在您再次打开前会计为待处理；未回复时也会出现在「待回复」中。"] },
     { q: ["คุณเป็นคนนับสต๊อกเอง แล้วผลนับขึ้นรออนุมัติ ใครอนุมัติได้", "You did the stock count yourself and it is waiting for approval. Who can approve it?", "您亲自盘点的结果正在等待审批，谁可以批准？"],
       choices: [["คุณเอง ผ่านแชท", "You, in chat", "您本人，通过聊天"], ["ใครก็ได้ในห้องแชท", "Anyone in the chat", "聊天中的任何人"], ["คนอื่นที่มีสิทธิ์อนุมัติของสาขานั้น", "Someone else who may approve for that branch", "拥有该门店审批权限的其他人"], ["ไม่ต้องอนุมัติ ระบบปรับให้เอง", "No one; it applies by itself", "无需审批，系统自动调整"]],
       answer: 2, explain: ["คนนับอนุมัติผลนับของตัวเองไม่ได้ ส่งการ์ดคำขอเข้าแชทให้ผู้อนุมัติได้เลย", "Counters cannot approve their own count. Send the request card to an approver in chat.", "盘点人不能批准自己的盘点，可将申请卡片发给审批人。"] },

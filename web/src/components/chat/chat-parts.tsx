@@ -16,7 +16,7 @@ export const clock = (s: string) => new Date(s).toLocaleTimeString(loc(), { hour
 export const dayKey = (s: string) => new Date(s).toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" });
 export function dayLabel(s: string) { const k = dayKey(s), now = Date.now(); if (k === dayKey(new Date(now).toISOString())) return tr("วันนี้", "Today", "今天"); if (k === dayKey(new Date(now - 86400_000).toISOString())) return tr("เมื่อวาน", "Yesterday", "昨天"); return new Date(s).toLocaleDateString(loc(), { weekday: "short", day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Bangkok" }); }
 export const when = (s: string) => (dayKey(s) === dayKey(new Date().toISOString()) ? clock(s) : new Date(s).toLocaleDateString(loc(), { day: "numeric", month: "short", timeZone: "Asia/Bangkok" }));
-export const attName = (t: string | null) => (t === "file" ? tr("ส่งไฟล์", "Sent a file", "发送了文件") : t === "table" ? tr("ส่งข้อมูลจากชีต", "Sent sheet data", "发送了表格数据") : t === "sheet" ? tr("ส่งชีต", "Sent a sheet", "发送了工作表") : t === "link" ? tr("ส่งลิงก์", "Sent a link", "发送了链接") : t === "req" ? tr("ส่งคำขออนุมัติ", "Sent an approval request", "发送了审批申请") : "");
+export { attName } from "@/lib/chat-notify";
 export function sysText(a: ChatAtt | undefined, who: string) {
   if (a?.t !== "sys") return tr("มีการเปลี่ยนแปลงในกลุ่ม", "Group updated", "群组已更新");
   const n = (a.names ?? []).join(", ");

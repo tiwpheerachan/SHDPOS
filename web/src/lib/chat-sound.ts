@@ -5,13 +5,13 @@
 import { create } from "zustand";
 
 export type Tone = "shd" | "drop" | "wood";
-export type SoundPrefs = { on: boolean; vol: number; tone: Tone; /** เสียงคำขออนุมัติ */ req: boolean; /** เตือนเมื่อสลับไปแท็บ/โปรแกรมอื่น */ away: boolean; /** เสียงเบา ๆ ตอนส่งสำเร็จ */ sent: boolean };
-const KEY = "shd:chat:sound", DEF: SoundPrefs = { on: true, vol: 0.7, tone: "shd", req: true, away: true, sent: false };
+export type SoundPrefs = { on: boolean; vol: number; tone: Tone; /** เสียงคำขออนุมัติ */ req: boolean; /** เตือนเมื่อสลับไปแท็บ/โปรแกรมอื่น */ away: boolean; /** เสียงเบา ๆ ตอนส่งสำเร็จ */ sent: boolean; /** แถบเด้งในแอป */ pop: boolean; /** แจ้งเตือนของเครื่องเมื่ออยู่หน้าต่างอื่น */ desk: boolean; /** แสดงเนื้อหาข้อความในแจ้งเตือน */ preview: boolean };
+const KEY = "shd:chat:sound", DEF: SoundPrefs = { on: true, vol: 0.7, tone: "shd", req: true, away: true, sent: false, pop: true, desk: false, preview: true };
 const read = (): SoundPrefs => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<SoundPrefs>; return { ...DEF, ...v, vol: Math.min(1, Math.max(0.05, Number(v.vol ?? DEF.vol) || DEF.vol)), tone: (["shd", "drop", "wood"] as Tone[]).includes(v.tone as Tone) ? (v.tone as Tone) : "shd" }; } catch { return DEF; } };
 export const useSound = create<SoundPrefs & { ready: boolean; init: () => void; save: (p: Partial<SoundPrefs>) => void }>((set, get) => ({
   ...DEF, ready: false,
   init: () => { if (!get().ready) set({ ...read(), ready: true }); },
-  save: (p) => { set(p); const { on, vol, tone, req, away, sent } = get(); try { localStorage.setItem(KEY, JSON.stringify({ on, vol, tone, req, away, sent })); } catch { /* ไม่มีที่เก็บ */ } },
+  save: (p) => { set(p); const { on, vol, tone, req, away, sent, pop, desk, preview } = get(); try { localStorage.setItem(KEY, JSON.stringify({ on, vol, tone, req, away, sent, pop, desk, preview })); } catch { /* ไม่มีที่เก็บ */ } },
 }));
 
 let ctx: AudioContext | null = null;

@@ -480,11 +480,14 @@ export function Toast({
   title,
   body,
   onClose,
+  onOpen,
 }: {
   tone: ToastTone;
   title: string;
   body?: string;
   onClose?: () => void;
+  /** กดที่ข้อความแล้วไปยังเรื่องนั้น */
+  onOpen?: () => void;
 }) {
   const icon = {
     ok: <Check size={16} className="text-ok" />,
@@ -495,7 +498,7 @@ export function Toast({
   return (
     <div className="flex items-start gap-3 bg-surface border border-line rounded-xl shadow-pop px-4 py-3 w-[min(92vw,380px)] animate-pop">
       <div className="mt-0.5">{icon}</div>
-      <div className="min-w-0 flex-1">
+      <div className={`min-w-0 flex-1 ${onOpen ? "cursor-pointer" : ""}`} {...(onOpen ? { role: "button", tabIndex: 0, onClick: onOpen, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(); } } } : {})}>
         <p className="text-sm font-medium">{title}</p>
         {body ? (
           <p className="text-xs text-muted mt-0.5 break-words">{body}</p>

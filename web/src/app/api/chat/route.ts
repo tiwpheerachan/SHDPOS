@@ -1,6 +1,6 @@
 // =====================================================================
 // /api/chat — แชทในแอป (0179) · สิทธิ์ chat.use ทุกคำสั่ง + ต้องเป็นสมาชิกห้อง
-//   GET ?kind=unread                         → { n }  จำนวนที่ยังไม่อ่าน (ป้ายบนแถบ)
+//   GET ?kind=unread                         → { n, rooms, marks, last, news[] }  ข้อความ/ห้องที่ค้าง + ข้อความใหม่ไว้แจ้งเตือน
 //   GET ?kind=threads                        → ห้องของฉัน + สมาชิก + ข้อความล่าสุด
 //   GET ?kind=people&q=                      → คนในระบบที่คุยได้
 //   GET ?kind=messages&thread=[&after=rev | &before=id&n=]  → ข้อความ · after = ใหม่/แก้/ยกเลิกหลัง rev (ไม่ข้ามข้อความ)
@@ -13,7 +13,7 @@
 //   GET ?kind=pulse · ?kind=cards&refs=kind:id,…  → ป้ายแจ้งเตือนคำขอ · สถานะล่าสุดของการ์ด
 //   GET ?kind=teams                          → กลุ่มสำเร็จรูป (ทีมสาขา/ผู้อนุมัติ)
 //   POST {action}: dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
-//                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on}
+//                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on} · mark {thread,on} ทำเป็นยังไม่อ่าน · read_all {upto}
 //                  table {thread,sheet_id,name,from,cols,rows}  (sheet.share + เปิดชีตนั้นได้) · share_sheet {thread,sheet_id} (เจ้าของไฟล์)
 //                  pin_thread {thread,on} (≤5) · clear {thread} ลบห้องฝั่งฉัน · hide {id} ลบข้อความฝั่งฉัน · save {id,on} · pin {id,on} · react {id,emoji,on} · forward {id,threads[]}
 // =====================================================================
@@ -26,7 +26,7 @@ import { access, type SheetAccessRow } from "@/lib/sheets/access";
 import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
-import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatThread, type LibKind } from "@/lib/chat-types";
+import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type LibKind } from "@/lib/chat-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,18 +38,20 @@ const int = (x: unknown) => { const n = Number(x); return Number.isSafeInteger(n
 const PAGE = 40, NOT_YET = "ฟีเจอร์นี้รออัปเดตฐานข้อมูล (0180)";
 const refsOf = (s: string | null): ReqRef[] => (s ?? "").split(",").slice(0, 60).map((x) => x.split(":")).filter((x) => isReqKind(x[0]) && UUID.test(x[1] ?? "")).map(([kind, id]) => ({ kind, id }) as ReqRef);
 const likeEsc = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+const one = (x: unknown) => (Array.isArray(x) ? x[0] : x);
 const must = <T,>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw dbError(r.error.message); return r.data; };
 
 async function threadsOf(sb: SupabaseClient, c: ChatCtx): Promise<ChatThread[]> {
   type Raw = { id: string; kind: "dm" | "group"; title: string | null; role: string; muted: boolean; rev: number; last_message_at: string; last_read_id: number; unread: number; last: { body: string | null; sender_key: string; sender_name: string; kind: string; deleted: boolean; att: string | null } | null; pinned_at: string | null; members: { k: string; role: "owner" | "member"; read: number }[] | null };
-  const [rows, d, on] = await Promise.all([
-    sb.rpc("pos_chat_threads", { p_person: c.key }).then((r) => must(r) as Raw[]), directory(sb),
+  const [rows, marked, d, on] = await Promise.all([
+    // ห้องที่กดค้างไว้
+    sb.rpc("pos_chat_threads", { p_person: c.key }).then((r) => must(r) as Raw[]), sb.from("chat_members").select("thread_id").eq("person_key", c.key).eq("marked", true).then((r) => new Set(((must(r) ?? []) as { thread_id: string }[]).map((x) => x.thread_id))), directory(sb),
     c.can.presence ? sb.from("admin_presence").select("email").gte("updated_at", new Date(Date.now() - 120_000).toISOString()).limit(500).then((r) => new Set((r.data ?? []).map((x) => String(x.email).toLowerCase()))) : Promise.resolve(null),
   ]);
   return rows.map((t) => {
     const members = (t.members ?? []).map((m) => ({ ...personView(d, m.k), role: m.role, read: Number(m.read), ...(on ? { online: on.has(m.k) } : {}) }));
     const other = members.find((m) => m.pid !== c.pid);
-    return { id: t.id, kind: t.kind, title: t.kind === "dm" ? other?.name ?? "—" : t.title ?? "", avatar: t.kind === "dm" ? other?.avatar ?? null : null, mine: t.role === "owner", muted: t.muted, pinned: !!t.pinned_at, rev: Number(t.rev), at: t.last_message_at, unread: t.unread, read: Number(t.last_read_id),
+    return { id: t.id, kind: t.kind, title: t.kind === "dm" ? other?.name ?? "—" : t.title ?? "", avatar: t.kind === "dm" ? other?.avatar ?? null : null, mine: t.role === "owner", muted: t.muted, pinned: !!t.pinned_at, marked: marked.has(t.id), rev: Number(t.rev), at: t.last_message_at, unread: t.unread, read: Number(t.last_read_id),
       last: t.last ? { body: t.last.body ?? "", name: t.last.sender_name, me: t.last.sender_key === c.key, deleted: t.last.deleted, system: t.last.kind === "system", att: t.last.att } : null, members };
   });
 }
@@ -96,7 +98,7 @@ async function keysOf(sb: SupabaseClient, c: ChatCtx, pids: unknown) {
 export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
-    if (kind === "unread") return reply({ n: Number(must(await sb.rpc("pos_chat_unread", { p_person: c.key })) ?? 0), me: c.pid });
+    if (kind === "unread") return reply({ ...(one(must(await sb.rpc("pos_chat_inbox", { p_person: c.key }))) as ChatInbox), me: c.pid });
     if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, organize: await organized(sb) }, items: await threadsOf(sb, c) });
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
@@ -187,6 +189,7 @@ export async function POST(req: NextRequest) {
       await system(sb, c, t.id, { t: "sys", e: "create", title });
       return reply({ id: t.id });
     }
+    if (b.action === "read_all") { must(await sb.rpc("pos_chat_read_all", { p_person: c.key, p_upto: int(b.upto) })); return reply({ ok: true }); }
     if (b.action === "edit" || b.action === "unsend") {
       const body = String(b.body ?? "").trim(), id = int(b.id);
       if (b.action === "edit" && (!body || body.length > CHAT_BODY_MAX)) throw new PosError("ข้อความว่างหรือยาวเกินไป");
@@ -231,7 +234,8 @@ export async function POST(req: NextRequest) {
       const m = must(await sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: uuid(b.cid), p_body: body, p_reply: int(b.reply) || null, p_att: att })) as MsgRow;
       return reply({ item: (await viewRows(sb, thread, [m], c.key))[0] });
     }
-    if (b.action === "read") { must(await sb.from("chat_members").update({ last_read_id: int(b.id) }).eq("thread_id", thread).eq("person_key", c.key).lt("last_read_id", int(b.id))); return reply({ ok: true }); }
+    if (b.action === "read") { must(await sb.rpc("pos_chat_read", { p_person: c.key, p_thread: thread, p_id: int(b.id) })); return reply({ ok: true }); }
+    if (b.action === "mark") { must(await sb.from("chat_members").update({ marked: !!b.on }).eq("thread_id", thread).eq("person_key", c.key)); return reply({ ok: true }); }
     if (b.action === "pin_thread") { must(await sb.rpc("pos_chat_pin_thread", { p_person: c.key, p_thread: thread, p_on: !!b.on })); return reply({ ok: true }); }
     if (b.action === "clear") { must(await sb.rpc("pos_chat_clear", { p_person: c.key, p_thread: thread })); return reply({ ok: true }); }
     if (b.action === "mute") { must(await sb.from("chat_members").update({ muted: !!b.on }).eq("thread_id", thread).eq("person_key", c.key)); return reply({ ok: true }); }

@@ -16,7 +16,11 @@ export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "sy
   /** รีแอ็กชัน · me = ฉันกดด้วย */ re?: { e: string; n: number; me: boolean; who: string[] }[]; /** ชื่อคนปักหมุดข้อความ */ pin?: string; /** ฉันบันทึกไว้ */ saved?: boolean };
 export type ChatPerson = { pid: string; name: string; avatar: string | null; title: string | null; branch: string; online?: boolean };
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };
-export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[] };
+export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; /** ฉันกด "ยังไม่อ่าน" ไว้เอง */ marked: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[] };
+/** ข้อความที่ยังไม่อ่าน (ใช้แจ้งเตือน) */
+export type ChatNews = { id: number; thread: string; kind: "dm" | "group"; title: string | null; name: string; body: string; att: string | null; at: string };
+/** ค้างอยู่เท่าไร: n = ข้อความ · rooms = ห้อง · marks = ห้องที่กดค้างไว้เอง · last = ข้อความล่าสุดที่รู้จัก */
+export type ChatInbox = { n: number; rooms: number; marks: number; last: number; news: ChatNews[] };
 export type ChatTable = { cols: string[]; rows: (string | number | null)[][]; from: string };
 
 export const CHAT_BODY_MAX = 4000, CHAT_FILE_MAX = 20 * 1024 * 1024, CHAT_ATT_MAX = 10;

@@ -15,7 +15,7 @@ export const CHAT: GuideTopic[] = [
       {
         target: "chat-open",
         title: ["ปุ่มแชท", "Chat button", "聊天按钮"],
-        body: ["กดไอคอนข้อความบนแถบด้านบน แชทจะลอยอยู่มุมขวา ทำงานหน้าเดิมต่อได้\nตัวเลขสีแดงคือจำนวนข้อความที่ยังไม่อ่าน", "Press the message icon in the top bar. Chat floats at the right so you can keep working.\nThe red number is your unread messages.", "点击顶部栏的消息图标，聊天窗口浮在右侧，不影响当前工作。\n红色数字为未读消息数。"],
+        body: ["กดไอคอนข้อความบนแถบด้านบน แชทจะลอยอยู่มุมขวา ทำงานหน้าเดิมต่อได้\nตัวเลขสีแดงคือจำนวนที่ค้างอยู่ และขึ้นบนชื่อแท็บด้วย เมื่อมีข้อความใหม่จะเด้งบอกชื่อคนส่ง กดแล้วเปิดห้องนั้นทันที", "Press the message icon in the top bar. Chat floats at the right so you can keep working.\nThe red number is what's waiting for you, and it also shows on the browser tab. New messages pop up with the sender's name; press one to open that chat.", "点击顶部栏的消息图标，聊天窗口浮在右侧，不影响当前工作。\n红色数字为待处理数量，也会显示在浏览器标签上。新消息会弹出并显示发送人，点击即可打开聊天。"],
       },
       {
         target: "chat-new",
@@ -29,6 +29,18 @@ export const CHAT: GuideTopic[] = [
         open: ["chat-open"],
         title: ["ค้นหา", "Search", "搜索"],
         body: ["ค้นชื่อคน ชื่อห้อง หรือคำในข้อความเก่าได้ในช่องเดียว\nในห้องแชทกดแว่นขยายเพื่อค้นเฉพาะห้องนั้น แล้วกดผลลัพธ์เพื่อไปที่ข้อความ", "Search people, chat names or words in old messages from one box.\nInside a chat, press the magnifier to search that chat and jump to a message.", "在同一个框中搜索联系人、聊天名称或历史消息内容。\n在聊天内点击放大镜可搜索该聊天并跳转到消息。"],
+      },
+      {
+        target: "chat-filter",
+        open: ["chat-open"],
+        title: ["กรองแชทที่ค้าง", "Filter what's waiting", "筛选待处理聊天"],
+        body: ["\"ยังไม่อ่าน\" คือห้องที่มีข้อความค้าง \"รอฉันตอบ\" คือห้องส่วนตัวที่อีกฝ่ายส่งมาล่าสุดแล้วคุณยังไม่ตอบ แยกดูส่วนตัวหรือกลุ่มก็ได้\nห้องที่อยากกลับมาตอบทีหลัง กด … แล้วเลือก \"ทำเป็นยังไม่อ่าน\" ห้องจะค้างไว้ให้", "Unread shows chats with new messages. To reply shows direct chats where the other person wrote last and you haven't answered. You can also split direct chats and groups.\nTo come back to a chat later, press … and choose Mark as unread.", "「未读」为有新消息的聊天；「待回复」为对方最后发言而您尚未回复的单聊；也可分开查看单聊和群组。\n想稍后再处理的聊天，点击 … 选择「标为未读」。"],
+      },
+      {
+        target: "chat-more-filter",
+        open: ["chat-open"],
+        title: ["กรองตามสาขาและเรียงลำดับ", "Filter by branch and sort", "按门店筛选与排序"],
+        body: ["เลือกสาขาของคู่สนทนา เฉพาะที่ปักหมุด ออนไลน์อยู่ หรือปิดแจ้งเตือนไว้ แล้วเรียงตามล่าสุด ค้างอ่านก่อน หรือชื่อ", "Choose the other person's branch, or only pinned, online or muted chats. Sort by latest, unread first or name.", "可按对方门店筛选，或仅显示置顶、在线、静音的聊天；可按最新、未读优先或名称排序。"],
       },
       {
         target: "chat-requests",
@@ -50,8 +62,8 @@ export const CHAT: GuideTopic[] = [
       {
         target: "chat-sound",
         open: ["chat-open"],
-        title: ["เปิด/ปิดเสียงแจ้งเตือน", "Turn sound on or off", "开启或关闭提示音"],
-        body: ["กดรูปลำโพงเพื่อเปิดหรือปิดเสียง ปรับความดัง และเลือกเสียง\nคำขออนุมัติมีเสียงเคาะนำหน้า ฟังแล้วรู้ว่าเป็นเรื่องที่ต้องอนุมัติ", "Press the speaker to turn sound on or off, set the volume and choose a sound.\nApproval requests start with a knock, so you can tell them apart.", "点击喇叭图标可开关提示音、调节音量和选择声音。\n审批申请以敲击声开头，便于区分。"],
+        title: ["ตั้งค่าแจ้งเตือนและเสียง", "Notifications and sound", "通知与提示音"],
+        body: ["กดรูปกระดิ่งเพื่อเลือกว่าจะให้เด้งในแอป แจ้งเตือนของเครื่อง หรือซ่อนเนื้อหาข้อความ แล้วปรับเสียงได้ที่เดียวกัน\nคำขออนุมัติมีเสียงเคาะนำหน้า ฟังแล้วรู้ว่าเป็นเรื่องที่ต้องอนุมัติ", "Press the bell to choose in-app pop-ups, desktop notifications or hidden message text. Sound settings are there too.\nApproval requests start with a knock, so you can tell them apart.", "点击铃铛图标可设置应用内弹出、系统通知或隐藏消息内容，提示音也在此设置。\n审批申请以敲击声开头，便于区分。"],
         tip: ["ตั้งค่าแยกแต่ละเครื่อง และต้องแตะหน้าเว็บก่อนหนึ่งครั้งเสียงจึงดัง", "Settings are per device, and you need to click the page once before sound can play.", "设置仅对本设备生效，需先点击页面一次才能播放声音。"],
       },
       {

@@ -61,7 +61,7 @@ M._load = (r, p, m) => { const k = Object.keys(fake).find((x) => r.replace(/\\/g
 let n = 0; const ok = (c: unknown, m: string) => { assert.ok(c, m); n++; };
 async function main() {
   await db.exec("create role anon; create role authenticated; create role service_role; create schema storage; create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint); create table guide_group_members(group_id uuid, person_key text); create table admin_presence(email text, updated_at timestamptz); create table app_sheets(id uuid primary key default gen_random_uuid(), title text, owner_key text, visibility text, share_mode text, shared_with text[] default '{}', shared_groups uuid[] default '{}', deleted_at timestamptz); create table app_sheet_events(sheet_id uuid, kind text, actor_key text, actor_name text, detail jsonb); create table audit_logs(action text, actor_id uuid, actor_name text, ref_table text, ref_id text, ref_no text, before_data jsonb, after_data jsonb);");
-  await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0179_chat.sql"), "utf8")); await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0180_chat_organize.sql"), "utf8"));
+  await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0179_chat.sql"), "utf8")); await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0180_chat_organize.sql"), "utf8")); for (let i = 0; i < 2; i++) await db.exec(fs.readFileSync(path.join(__dirname, "../../supabase/migrations/0189_chat_inbox.sql"), "utf8"));
   const { NextRequest } = await import("next/server"), api = await import("../src/app/api/chat/route"), up = await import("../src/app/api/chat/files/route"), { pidOf } = await import("../src/lib/server/chat");
   let nonce = 0; // คุกกี้ใหม่ทุกครั้ง = ไม่ใช้ผลตรวจสิทธิ์ที่จำไว้
   const H = () => ({ cookie: `s=${who}${++nonce}`, host: "localhost", origin: "http://localhost" });
@@ -136,6 +136,28 @@ async function main() {
   await post({ action: "pin_thread", thread: t, on: true }); ok((await get("kind=threads")).j.items[0].pinned, "ปักหมุดห้องขึ้นบนสุด");
   await post({ action: "clear", thread: t }); ok(!(await get("kind=threads")).j.items.some((x: { id: string }) => x.id === t) && (await get(`kind=messages&thread=${t}`)).j.items.length === 0 && (await get(`kind=pins&thread=${t}`)).j.items.length === 0, "ลบห้องฝั่งฉัน");
   as("b"); ok((await get(`kind=messages&thread=${t}`)).j.items.length === 2, "ลบห้องแล้วอีกฝ่ายยังครบ");
+  // ── 0189 กล่องเข้า: ค้างกี่ข้อความ/ห้อง · ข้อความใหม่ไว้แจ้งเตือน · ยังไม่อ่าน · อ่านทั้งหมด ──
+  type Box = { n: number; rooms: number; marks: number; last: number; news: { id: number; thread: string; title: string | null; name: string; body: string; kind: string }[] };
+  const box = async () => (await get("kind=unread")).j as Box, say = async (th: string, body: string) => (await post({ action: "send", thread: th, cid: cid(), body })).j.item.id as number;
+  as("a"); const gNew = (await post({ action: "group", title: "กลุ่มแจ้งเตือน", pids: [pid("b"), pid("c")] })).j.id as string, d2 = (await post({ action: "dm", pid: pid("c") })).j.id as string;
+  as("c"); await post({ action: "read_all", upto: (await box()).last }); ok((await box()).n === 0 && (await box()).news.length === 0, "อ่านทั้งหมดแล้วไม่เหลือค้าง");
+  as("a"); const m1 = await say(gNew, "ในกลุ่ม"), m2 = await say(d2, "ส่วนตัว 1"), m3 = await say(d2, "ส่วนตัว 2"); ok((await box()).n === 0, "ข้อความของตัวเองไม่นับ");
+  as("c"); let bx = await box(); ok(bx.n === 3 && bx.rooms === 2 && bx.news.map((x) => x.id).join() === [m1, m2, m3].join() && bx.news[0].title === "กลุ่มแจ้งเตือน" && bx.news[2].name === "Person A" && !JSON.stringify(bx).includes("@corp"), `ค้าง 3 ข้อความ 2 ห้อง ${JSON.stringify(bx)}`);
+  await post({ action: "read", thread: d2, id: m2 }); bx = await box(); ok(bx.n === 2 && bx.news.map((x) => x.id).join() === [m1, m3].join(), "อ่านบางส่วน เหลือเฉพาะที่ยังไม่อ่าน");
+  await post({ action: "read", thread: d2, id: m1 }); ok((await box()).n === 2, "คำสั่งอ่านที่มาช้าไม่ทำให้ย้อนกลับ");
+  await post({ action: "mute", thread: gNew, on: true }); ok((await box()).n === 1 && (await box()).rooms === 1, "ห้องที่ปิดแจ้งเตือนไม่นับ"); await post({ action: "mute", thread: gNew, on: false });
+  as("a"); await post({ action: "unsend", id: m3 }); as("c"); ok((await box()).n === 1, "ยกเลิกข้อความแล้วไม่แจ้ง");
+  await post({ action: "hide", id: m1 }); bx = await box(); ok(bx.n === 0 && !bx.news.length, "ซ่อนข้อความแล้วไม่นับ");
+  await post({ action: "mark", thread: d2, on: true }); bx = await box(); ok(bx.marks === 1 && bx.rooms === 1 && (await get("kind=threads")).j.items.find((x: { id: string }) => x.id === d2).marked, "ทำเป็นยังไม่อ่าน"); as("a"); ok((await box()).marks === 0 && (await post({ action: "mark", thread: crypto.randomUUID(), on: true })).s >= 400, "เครื่องหมายเป็นของใครของมัน");
+  as("c"); await post({ action: "read", thread: d2, id: m3 }); ok((await box()).marks === 0, "เปิดอ่านแล้วเครื่องหมายหาย");
+  const upto = (await box()).last; as("a"); const late = await say(d2, "มาทีหลัง"); as("c"); await post({ action: "read_all", upto }); bx = await box(); ok(bx.n === 1 && bx.news[0].id === late, "อ่านทั้งหมดไม่กลืนข้อความที่เพิ่งเข้ามา");
+  as("a"); for (let i = 0; i < 130; i++) await db.query("select pos_chat_send($1,'a@corp.test','Person A',gen_random_uuid(),$2,null,'[]')", [d2, "x" + i]); const newest = await say(d2, "ล่าสุด"); as("c"); bx = await box(); ok(bx.n === 132 && bx.news.length === 12 && bx.news.at(-1)!.id === newest, "ค้างเกิน 100 ยังนับและยังเห็นข้อความใหม่สุด");
+  await post({ action: "leave", thread: gNew }); await post({ action: "clear", thread: d2 }); ok((await box()).n === 0, "ลบแชทฝั่งฉันแล้วไม่ค้าง");
+  // ฝั่งหน้าเว็บ: แจ้งครั้งเดียวต่อข้อความ ใช้ร่วมทุกแท็บ
+  const ls = new Map<string, string>(); (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => void ls.set(k, v) };
+  const nt = await import("../src/lib/chat-notify"), N = (id: number, thread = "t1") => ({ id, thread, kind: "dm" as const, title: null, name: "A", body: "", att: null, at: "" });
+  nt.remember("told", "me", [N(5)]); ok(nt.fresh("told", "me", [N(3), N(5), N(9, "t2")]).map((x) => x.id).join() === "3,9" && nt.fresh("told", "other", [N(5)]).length === 1 && nt.fresh("rang", "me", [N(5)]).length === 1, "ข้อความรหัสน้อยที่มาช้ายังแจ้ง และแยกตามคน");
+  ok(nt.byThread([N(1), N(4), N(2, "t2")]).map((g) => `${g.thread}:${g.n}:${g.last.id}`).join() === "t1:2:4,t2:1:2", "รวมตามห้อง");
   console.log(`PASS ${n} ข้อ`);
 }
 main().then(() => process.exit(0), (e) => { console.error("FAIL", e.message ?? e); process.exit(1); });
