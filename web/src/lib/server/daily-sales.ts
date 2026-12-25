@@ -65,10 +65,10 @@ export async function prefillOf(sb: SupabaseClient, fields: FormField[], branch:
 type Sub = { run_id: string; fields: FormField[]; answers: Answers; status: string };
 const show = (f: FormField, a: Answer) => (f.type === "check" ? ({ pass: "ผ่าน", fail: "ไม่ผ่าน", na: "ไม่เกี่ยว" } as Record<string, string>)[String(a.v)] ?? "" : f.type === "person" ? a.t ?? "—" : valueText(f, a).split("\n").join(" · "));
 /** ใบรายงานของทุกสาขา-วันที่มีฟอร์มรายงาน มียอดขาย หรือมีการบันทึกลูกค้า · ยอดขายคิดสดทุกครั้ง (บิลที่เข้ามาทีหลังไม่ตกหล่น) */
-export async function dailyReports(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from: string; to: string; runId?: string }): Promise<DailyReport[]> {
+export async function dailyReports(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from: string; to: string; runId?: string; /** ใบเปล่าของสาขา-วัน (มีแค่ยอดจากระบบ) ใช้ดูฟอร์มก่อนส่ง */ blank?: boolean }): Promise<DailyReport[]> {
   if (dayNum(o.to) - dayNum(o.from) > 31) throw new PosError("เลือกช่วงวันที่ของรายงานได้ไม่เกิน 32 วัน");
   let bq = sb.from("branches").select("id,name,name_th,brand_id").eq("is_active", true).neq("branch_type", "warehouse").order("code").limit(2000); if (o.branches) bq = bq.in("id", o.branches.length ? o.branches : NONE);
-  const [B, R, runs0, sales, t, bb, acl] = await Promise.all([bq, sb.from("brands").select("id,name"), loadFormRuns(sb, c, { branches: o.branches, from: o.from, to: o.to }), salesMath(sb, c, o.branches, o.from, o.to), trafficRows(sb, o.branches, o.from, o.to), branchBrandMap(o.branches), salesAcl(c)]);
+  const [B, R, runs0, sales, t, bb, acl] = await Promise.all([bq, sb.from("brands").select("id,name"), o.blank ? [] : loadFormRuns(sb, c, { branches: o.branches, from: o.from, to: o.to }), salesMath(sb, c, o.branches, o.from, o.to), trafficRows(sb, o.branches, o.from, o.to), branchBrandMap(o.branches), salesAcl(c)]);
   const branches = must(B, "อ่านสาขา") as { id: string; name: string; name_th: string | null; brand_id: string | null }[], brand = new Map((must(R, "อ่านแบรนด์") as { id: string; name: string }[]).map((x) => [x.id, x.name]));
   const runs = runs0.filter((r) => r.layout === "daily_sales" && r.phase !== "cancelled" && (!o.runId || r.id === o.runId)), ids = runs.filter((r) => r.mine.view && (r.phase === "submitted" || r.phase === "reviewed")).map((r) => r.id), subs = new Map<string, Sub>();
   for (let i = 0; i < ids.length; i += 200) for (const s of must(await sb.from("pos_form_submissions").select("run_id,fields,answers,status").neq("status", "returned").in("run_id", ids.slice(i, i + 200)), "อ่านรายงาน") as unknown as Sub[]) subs.set(s.run_id, s);
@@ -78,7 +78,7 @@ export async function dailyReports(sb: SupabaseClient, c: StoreCtx, o: { branche
   for (const b of branches) for (let i = dayNum(o.to); i >= dayNum(o.from); i--) {
     const day = dayStr(i), k = `${b.id}|${day}`, all = by.get(k) ?? [], sent = all.filter((r) => subs.has(r.id)), s = sales?.get(k) ?? null, cell = cells.get(k);
     if (o.runId && !all.length) continue;
-    if (!all.length && !s?.bills && !cell) continue;
+    if (!all.length && !s?.bills && !cell && !o.blank) continue;
     for (const run of sent.length ? sent : [all[0] ?? null]) {
       const sub = run ? subs.get(run.id) : undefined, bought = cell?.logged ? cell.bought : 0, purchased = s ? Math.max(s.bills, bought) : cell?.logged ? bought : null;
       const walkins = cell?.logged ? Math.max(purchased ?? 0, cell.bought) + cell.looking + cell.interested : null, sold = bb.map[b.id] ?? [], bid = run?.brand_id ?? b.brand_id;

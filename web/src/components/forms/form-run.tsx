@@ -15,6 +15,7 @@ import { compute } from "@/lib/form-calc";
 import { DailySheetCard } from "./daily-sheet-view";
 import { ResultCard } from "./result-sheet";
 import { ShareResult } from "./share-result";
+import { SendMore, SendTo, useSendInfo } from "./send-to";
 import { GlassTabs } from "@/components/work/count-shared";
 import { resultRows } from "@/lib/form-result";
 import type { DailyReport } from "@/lib/daily-report";
@@ -27,6 +28,10 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
   const [busy, setBusy] = useState<string | null>(null), [upField, setUpField] = useState<string | null>(null), [lack, setLack] = useState(false), [note, setNote] = useState(""), [asked, setAsked] = useState(false), [task, setTask] = useState<"" | "done">("");
   const cid = useRef(uuidv4()), [saved, setSaved] = useState(false), [sheet, setSheet] = useState<DailyReport | null>(null), [filled, setFilled] = useState(false), [look, setLook] = useState<"answers" | "sheet">("answers"), [base, setBase] = useState<DailyReport | null>(null), [mode, setMode] = useState<"sheet" | "form">("form");
 
+  const [to, setTo] = useState<string[]>([]), toRef = useRef(to), { info: sendInfo, reload: reloadSend } = useSendInfo(id, !!d?.ready && (!!d.submission || d.can.fill), d?.submission?.id ?? null);
+  // คนที่เลือกไว้ในร่าง แต่ตอนนี้รับผลไม่ได้แล้ว: เอาออกให้ ไม่ให้การส่งติดขัด
+  useEffect(() => { if (sendInfo?.ready) setTo((v) => { const ok = new Set(sendInfo.people.map((p) => p.id)), n = v.filter((x) => ok.has(x) && !sendInfo.fixed.includes(x)); return n.length === v.length ? v : n; }); }, [sendInfo]);
+  toRef.current = to;
   const load = useCallback(async (keep = false) => {
     try {
       const j = await api<Detail>(`/api/forms?run=${id}`); setD(j); setErr("");
@@ -37,14 +42,15 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
       // กรอกบนใบ: จอแคบเริ่มที่แบบเรียงข้อ (สลับได้) · โหลดใบไม่ได้ก็กรอกแบบเรียงข้อ
       if (!keep && j.can.fill && j.run.layout === "daily_sales" && j.style === "sheet") { setMode(window.matchMedia("(min-width: 860px)").matches ? "sheet" : "form"); void api<{ reports: DailyReport[] }>(`/api/forms/report?run=${id}`).then((x) => setBase(x.reports?.[0] ?? null)).catch(() => setBase(null)); }
       let a = j.answers; const pre = Object.entries(j.prefill ?? {}); if (pre.length) { a = { ...Object.fromEntries(pre.map(([k, v]) => [k, { v }])), ...a }; setFilled(j.fields.some((f) => ["visits", "looking", "lost"].includes(f.prefill ?? "") && j.prefill?.[f.id] !== undefined)); }
-      try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as { a: Answers; cid: string } | null; if (x?.a) { a = x.a; setFilled(false); cid.current = x.cid; setSaved(true); } } catch { /* ร่างเสีย เริ่มใหม่ */ }
+      try { const x = JSON.parse(localStorage.getItem(KEY) ?? "null") as { a: Answers; cid: string; to?: string[] } | null; if (x?.a) { a = x.a; if (!keep) setTo(x.to ?? []); setFilled(false); cid.current = x.cid; setSaved(true); } } catch { /* ร่างเสีย เริ่มใหม่ */ }
       const have = new Set(j.files.map((x) => x.id)); a = Object.fromEntries(Object.entries(a).map(([k, x]) => [k, x.files ? { ...x, files: x.files.filter((y) => have.has(y)) } : x])); // รูปที่ถูกลบจากเครื่องอื่น ไม่นับว่าแนบแล้ว
       if (!keep) setAns(a);
     } catch (e) { setErr(errText(e)); }
   }, [id, KEY]);
   useEffect(() => { void load(); }, [load]);
 
-  const change = (f: (a: Answers) => Answers) => setAns((a) => { const n = f(a); try { localStorage.setItem(KEY, JSON.stringify({ a: n, cid: cid.current })); setSaved(true); } catch { setSaved(false); } return n; });
+  const change = (f: (a: Answers) => Answers) => setAns((a) => { const n = f(a); try { localStorage.setItem(KEY, JSON.stringify({ a: n, cid: cid.current, to: toRef.current })); setSaved(true); } catch { setSaved(false); } return n; });
+  const choose = (v: string[]) => { setTo(v); toRef.current = v; change((a) => a); };
   const upload = async (field: string, list: File[]) => {
     setUpField(field);
     for (const f of list) {
@@ -72,7 +78,7 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
   const submit = async () => {
     if (left.length) { setLack(true); document.getElementById(`q-${left[0].id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     setBusy("submit");
-    try { await api("/api/forms", { action: "submit", run_id: id, client_id: cid.current, form_version: d.form.version, answers: ans }); toast.push({ tone: "ok", title: L("ส่งแล้ว", "Submitted", "已提交") }); window.dispatchEvent(new Event("shd:work-changed")); await load(); window.scrollTo({ top: 0 }); onChanged?.(); }
+    try { await api("/api/forms", { action: "submit", run_id: id, client_id: cid.current, form_version: d.form.version, answers: ans, ...(to.length ? { to } : {}) }); toast.push({ tone: "ok", title: L("ส่งแล้ว", "Submitted", "已提交") }); window.dispatchEvent(new Event("shd:work-changed")); await load(); window.scrollTo({ top: 0 }); onChanged?.(); }
     catch (e) { const st = (e as { status?: number }).status; toast.push({ tone: "danger", title: L("ยังส่งไม่ได้ คำตอบยังอยู่", "Not sent; your answers are kept", "未提交，答案已保留"), body: errText(e) }); if (st === 409) await load(true); }
     finally { setBusy(null); }
   };
@@ -126,6 +132,7 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
           ) : null}
         </section>
       ) : null}
+      {s && sendInfo?.ready && sendInfo.can ? <SendMore run={id} info={sendInfo} branch={run.branch_id} branchName={run.branch_name} reload={reloadSend} done={() => void load(true)} /> : null}
       {s && sheet ? <DailySheetCard r={sheet} actions={shareBtn} /> : null}
       {s && run.layout !== "daily_sales" ? <GlassTabs size="sm" value={look} onChange={setLook} items={[{ key: "answers", label: L("คำตอบ", "Answers", "答案") }, { key: "sheet", label: L("ใบ A4", "A4 sheet", "A4 单据"), "data-guide": "result-a4" }]} /> : null}
       {s && look === "sheet" && run.layout !== "daily_sales" ? <ResultCard min={0.42} actions={shareBtn} r={{ form: run.form_name, branch: run.branch_name, brand: null, day: run.run_date, by: run.by, at: run.at, reviewed_by: s.reviewed_by, score: s.pct === null ? null : { pct: s.pct, score: s.score, max: s.max, passed: s.passed, pass_pct: d.form.pass_pct }, style: d.style, rows: resultRows({ fields: d.fields, answers: d.answers, auto: d.auto, failed: s.failed, photos }) }} /> : null}
@@ -134,6 +141,7 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
       {onSheet ? <DailyFill fields={d.fields} answers={ans} base={base!} showMissing={lack} onAnswer={(k, a) => change((x) => ({ ...x, [k]: a }))} /> : null}
       <div hidden={(!!s && look === "sheet" && run.layout !== "daily_sales") || (onSheet && !d.fields.some(belowSheet))} className={page ? "rounded-[26px] bg-surface px-5 py-7 sm:px-9 sm:py-9" : "pt-2"}><FormBody grid={boxed} fields={onSheet ? d.fields.filter(belowSheet) : d.fields} answers={ans} auto={auto} files={files} people={d.people} readOnly={!fill} failed={s?.failed} showMissing={lack} busyField={upField} onUpload={fill ? (f, l) => void upload(f, l) : undefined} onRemove={(f) => void remove(f)} onAnswer={(k: string, a: Answer) => change((x) => ({ ...x, [k]: a }))} /></div>
       {fill && off ? <p className="text-[13px] text-warn">{L(`ดูแลแล้ว ${as} + ไม่ได้ดูแล ${un} ไม่เท่ากับลูกค้าเข้าร้าน ${wi} ตรวจอีกครั้งก่อนส่ง`, `Assisted ${as} + unassisted ${un} doesn't match ${wi} visitors. Check before submitting.`, `已接待 ${as} + 未接待 ${un} 与客流 ${wi} 不一致，提交前请核对`)}</p> : null}
+      {fill && sendInfo?.ready && sendInfo.can ? <SendTo info={sendInfo} branch={run.branch_id} branchName={run.branch_name} value={to} onChange={choose} reload={reloadSend} /> : null}
       {fill ? (
         <footer data-guide="form-submit" className={`${sticky ? "sticky bottom-3 z-10" : ""} rounded-[20px] bg-surface ring-1 ring-ink/[.06] shadow-[0_16px_40px_-18px_rgb(var(--c-ink)/.35)] px-4 py-3 flex items-center gap-3`}>
           <div className="min-w-0 flex-1"><p className="text-[13px] font-medium">{left.length ? L(`เหลือ ${left.length} จาก ${must.length} ข้อ`, `${left.length} of ${must.length} left`, `剩余 ${left.length}/${must.length} 题`) : L("ตอบครบแล้ว พร้อมส่ง", "All answered, ready to send", "已全部回答，可提交")}</p>

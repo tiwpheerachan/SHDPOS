@@ -4,7 +4,7 @@
 //   GET ?part=fails&from=&to=       หัวข้อที่ไม่ผ่านบ่อย (นับจากผลที่ส่งแล้ว)                          สิทธิ์ form.review
 //   GET ?run=<id>                   งานเดียว: คำถาม คำตอบ รูป คะแนน
 //   run_assign {form_id, branch_ids, day}  ส่งงานให้สาขาทำครั้งเดียว วันนี้/ล่วงหน้า/ย้อนหลังไม่เกิน 31 วัน (สิทธิ์ form.plan)
-//   POST form_save (visibility me/team/public) · form_link เปลี่ยนลิงก์สาธารณะ · form_active · plan_save · plan_active · run_new · run_extend · run_cancel · run_restore · submit · review
+//   POST form_save (visibility me/team/public) · form_link เปลี่ยนลิงก์สาธารณะ · form_active · plan_save · plan_active · run_new · run_extend · run_cancel · run_restore · submit {to: คนที่พนักงานเลือกส่งให้เพิ่ม} · send {to} ส่งผลเดิมให้คนเพิ่ม · review
 import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
@@ -15,11 +15,11 @@ import { branchBrandMap } from "@/lib/server/branch-brands";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import { cleanAccess, isOpen } from "@/lib/form-access";
 import { forBranch } from "@/lib/form-calc";
-import { peopleOf } from "@/lib/server/job-people";
 import { reportReady } from "@/lib/server/daily-sales";
 import { randomBytes } from "node:crypto";
-import { ASSET, LAYOUTS, SCORED, STYLES, VISIBILITY, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, type Answers, type FormField, type FormLayout, type FormStyle, type Visibility } from "@/lib/forms";
-import { givenValues, makerOf, resultTo, styleReady, editsForm, editsTpl, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, namePeople, namesOf, scopeIds, seesBranch, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
+import { ASSET, LAYOUTS, SCORED, STYLES, VISIBILITY, asks, wantsPhoto, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, type Answers, type FormField, type FormLayout, type FormStyle, type Visibility } from "@/lib/forms";
+import { checkTo, fixedTo, logSends, sentTo } from "@/lib/server/form-send";
+import { givenValues, styleReady, editsForm, editsTpl, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, namePeople, namesOf, scopeIds, seesBranch, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,7 +48,7 @@ async function getHandler(req: NextRequest) {
       const b = uuid(sp.get("branch_id"), "สาขา"); needBranch(c, b);
       const [runs, forms, bb] = await Promise.all([loadFormRuns(sb, c, { branches: [b], from: dayStr(t - 14), to: dayStr(t + 14) }), sb.from("pos_forms").select("*").eq("active", true).order("name").limit(300), branchBrandMap([b])]);
       const sold = bb.map[b] ?? [];
-      return reply({ ready: true, today, runs, forms: (must(forms, "อ่านแบบฟอร์ม") as unknown as FormRow[]).filter((f) => seesTpl(c, f) && formAccess(c, f).fill && (!f.brand_id || !sold.length || sold.includes(f.brand_id))).map((f) => ({ id: f.id, name: f.name, brand_id: f.brand_id, description: f.description })), can: c.can });
+      return reply({ ready: true, today, runs, forms: (must(forms, "อ่านแบบฟอร์ม") as unknown as FormRow[]).filter((f) => seesTpl(c, f) && formAccess(c, f).fill && (!f.brand_id || !sold.length || sold.includes(f.brand_id))).map((f) => ({ id: f.id, name: f.name, brand_id: f.brand_id, description: f.description, questions: f.fields.filter(asks).length, photos: f.fields.filter(wantsPhoto).length, layout: f.layout ?? "standard" })), can: c.can });
     }
     if (!c.can.manage && !c.can.plan && !c.can.review && !c.can.results) throw new PosError("ไม่มีสิทธิ์ดูตารางงานสาขา", 403);
     const from = DATE.test(sp.get("from") ?? "") ? sp.get("from")! : dayStr(t - 6), to = DATE.test(sp.get("to") ?? "") ? sp.get("to")! : today;
@@ -79,12 +79,12 @@ async function getHandler(req: NextRequest) {
 }
 export const GET = withCompression(getHandler);
 
-/** แจ้งเตือนคนรับผล (ที่ตั้งไว้ในฟอร์ม และเข้าถึงสาขานี้ได้) — ส่งไม่ได้ก็ไม่กระทบผลที่ส่งแล้ว */
-async function tell(sb: SupabaseClient, c: StoreCtx, f: FormRow, run: { id: string; branch_id: string; run_date: string }, sub: string): Promise<number> {
-  const send = cleanAccess(f.access).send; if (!send.people.length && !send.assigner) return 0;
-  const by = send.assigner ? ((await peopleOf(sb, "form", [run.id])).get(run.id) ?? []).map((p) => p.by) : [], to = (await resultTo(sb, f.access, run.branch_id, by.length || !send.assigner ? by : await makerOf(sb, run.id))).filter((p) => p.id !== c.actor); if (!to.length) return 0;
+/** แจ้งเตือนคนรับผล: ที่ตั้งไว้ในฟอร์ม + ที่พนักงานเลือกเพิ่ม — ส่งไม่ได้ก็ไม่กระทบผลที่ส่งแล้ว · คนที่เคยได้ใบนี้แล้วไม่แจ้งซ้ำ */
+async function tell(sb: SupabaseClient, c: StoreCtx, f: FormRow, run: { id: string; branch_id: string; run_date: string }, sub: string, picked: string[], extra = false): Promise<number> {
+  const fixed = extra ? [] : (await fixedTo(sb, f.access, run)).map((p) => p.id).filter((x) => x !== c.actor), to = [...new Set([...fixed, ...picked])]; if (!to.length) return 0;
   const b = (await sb.from("branches").select("name,name_th").eq("id", run.branch_id).maybeSingle()).data as { name: string; name_th: string | null } | null, title = `ผลฟอร์ม: ${f.name} · ${b?.name_th || b?.name || ""} ${run.run_date.slice(8, 10)}/${run.run_date.slice(5, 7)}`.slice(0, 300);
-  must(await sb.from("pos_work_notifications").insert(to.map((p) => ({ recipient_id: p.id, event_key: `form:${sub}`, title, href: `/pos/forms/${run.id}` }))).select("id"), "แจ้งคนรับผล"); return to.length;
+  const told = must(await sb.from("pos_work_notifications").upsert(to.map((id) => ({ recipient_id: id, event_key: `form:${sub}`, title, href: `/pos/forms/${run.id}` })), { onConflict: "recipient_id,event_key", ignoreDuplicates: true }).select("id"), "แจ้งคนรับผล") as unknown[];
+  await logSends(sb, c, { sub, form: f.id, branch: run.branch_id, fixed, picked }); return told.length;
 }
 
 function cleanPlan(p: Record<string, unknown>) {
@@ -222,13 +222,20 @@ export async function POST(req: NextRequest) {
       for (const [k, x] of Object.entries(a)) if (x.files) { x.files = x.files.filter((i) => files.get(i) === k); if (!x.files.length) delete x.files; }
       const lack = fields.map((q) => [q, missing(q, a)] as const).find(([, m]) => m);
       if (lack) throw new PosError(lack[1] === "photo" ? `รูปข้อ “${lack[0].label}” ยังไม่ครบ ต้องมีอย่างน้อย ${photoNeed(lack[0], a[lack[0].id])} รูป` : `ยังไม่ได้ตอบข้อ “${lack[0].label}”`);
-      await namePeople(sb, fields, a); const s = scoreOf(fields, a, f.pass_pct);
+      const picked = await checkTo(sb, c, f, run.branch_id, b.to); await namePeople(sb, fields, a); const s = scoreOf(fields, a, f.pass_pct);
       for (const [k, v] of Object.entries(await givenValues(sb, c, fields, a, run.branch_id, run.run_date))) a[k] = { v };
       const r = await sb.from("pos_form_submissions").insert({ client_id: cid, run_id: run.id, form_version: f.version, fields, answers: a, score: s.score, max_score: s.max, pct: s.pct, passed: s.passed, fails: s.fails, filled_by: c.actor }).select("id").single();
       if (r.error) throw /duplicate|unique/i.test(r.error.message) ? new PosError("มีคนส่งงานนี้ไปแล้ว เปิดดูผลได้เลย", 409) : new PosError("ส่งไม่สำเร็จ คำตอบยังอยู่ในเครื่อง ลองอีกครั้ง", 503);
       await audit(sb, c, "submit", "pos_form_submissions", String(r.data.id), run.branch_id, { run: run.id, pct: s.pct, passed: s.passed, fails: s.fails });
-      const sent = await tell(sb, c, f, run, String(r.data.id)).catch((e) => { console.error(`[forms] แจ้งคนรับผล: ${(e as Error).message}`); return 0; });
+      const sent = await tell(sb, c, f, run, String(r.data.id), picked).catch((e) => { console.error(`[forms] แจ้งคนรับผล: ${(e as Error).message}`); return 0; });
       return reply({ ok: true, id: r.data.id, pct: s.pct, passed: s.passed, fails: s.fails, sent });
+    }
+    if (b.action === "send") { // ส่งผลที่ส่งแล้วให้คนอื่นเพิ่ม: คนที่กรอก หรือคนที่ดูผลได้
+      need(c.can.send); const cur = await live(), f = await getForm(run.form_id); if (!cur) throw new PosError("งานนี้ยังไม่ได้ส่งผล", 409);
+      if (cur.filled_by !== c.actor && !formAccess(c, f).view) throw new PosError("แบบฟอร์มนี้กำหนดคนดูผลไว้ และไม่มีชื่อคุณ", 403);
+      const had = new Set(await sentTo(sb, cur.id)), to = (await checkTo(sb, c, f, run.branch_id, b.to)).filter((x) => !had.has(x)); if (!to.length) throw new PosError("เลือกคนที่ยังไม่ได้รับผลนี้อย่างน้อย 1 คน");
+      const sent = await tell(sb, c, f, run, cur.id, to, true); await audit(sb, c, "send", "pos_form_submissions", cur.id, run.branch_id, { run: run.id, to });
+      return reply({ ok: true, sent });
     }
     if (b.action === "review") {
       need(c.can.review); const cur = await live(), back = b.result === "return", note = text(b.note, 1000); if (!formAccess(c, await getForm(run.form_id)).view) throw new PosError("แบบฟอร์มนี้กำหนดคนดูผลไว้ และไม่มีชื่อคุณ", 403);

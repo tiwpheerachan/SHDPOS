@@ -10,10 +10,11 @@ import { GlassTabs } from "@/components/work/count-shared";
 import { useL } from "@/lib/i18n/provider";
 import { CONTENT, METRICS, SCORED, TEXT_FORMATS, asks, cleanFields, photoable, scoreOf, wantsPhoto, WIDTHS, given, type Answers, type FieldType, type FormField, type FormFile, type FormStyle, type TextFormat, type Visibility } from "@/lib/forms";
 import { unset } from "@/lib/form-calc";
-import { sampleAuto, sampleFields, sampleReport } from "@/lib/form-result";
+import { sampleAuto, sampleFields } from "@/lib/form-result";
 import { bkkToday } from "@/lib/count-schedule";
 import { FixedEditor, FormulaEditor, type BranchRef } from "./formula-editor";
-import { DailyFill, belowSheet } from "./daily-fill";
+import { LookBar, sellsBrand, useBranchLook } from "./branch-look";
+import { TryForm, useTry } from "./try-form";
 import { COUNT_SLOTS, SLOTS, type Slot } from "@/lib/daily-report";
 import type { Person } from "./access-editor";
 import { slotText } from "./daily-text";
@@ -41,7 +42,7 @@ export function FormBuilder({ draft: d, set, brands, branches, people, central, 
   branches: BranchRef[]; people: Person[]; draft: Draft; set: (d: Draft) => void; brands: { id: string; name: string }[]; central: boolean; /** ฐานลง 0185 แล้ว */ share: boolean; canPublish: boolean; tab?: BuilderTab; onClose: () => void;
   /** stay = อยู่หน้านี้ต่อ (เพิ่งเปิดเป็นสาธารณะ ต้องได้ลิงก์) */ onSaved: (id: string, stay: boolean) => Promise<void> | void;
 }) {
-  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0 === "questions" && d.layout === "daily_sales" ? "cells" : tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [seeOn, setSeeOn] = useState(false), [wide, setWide] = useState(false), [tryA, setTryA] = useState<Answers>({}), [tryF, setTryF] = useState<FormFile[]>([]), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
+  const L = useL(), toast = useToast(), [tab, setTab] = useState<BuilderTab>(tab0 === "questions" && d.layout === "daily_sales" ? "cells" : tab0), [on, setOn] = useState<string | null>("title"), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [tryOn, setTryOn] = useState(false), [seeOn, setSeeOn] = useState(false), [wide, setWide] = useState(false), trial = useTry(), tryA = trial.answers, tryF = trial.files, [lookAt, setLookAt] = useState(""), [lookDay, setLookDay] = useState(bkkToday()), [leave, setLeave] = useState(false), [up, setUp] = useState<string | null>(null);
   const [saved, setSaved] = useState(() => JSON.stringify(formBody(d, d.fields))), dirty = JSON.stringify(formBody(d, d.fields)) !== saved, file = useRef<HTMLInputElement>(null), into = useRef<string>("new"), addBtn = useRef<HTMLButtonElement>(null), [menu, setMenu] = useState(false), [drag, setDrag] = useState<{ id: string; over: number } | null>(null);
   useEffect(() => { setSaved(JSON.stringify(formBody(d, d.fields))); /* โหลดฉบับที่บันทึกแล้วเข้ามาใหม่ */ // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.id, d.version]);
@@ -66,6 +67,7 @@ export function FormBuilder({ draft: d, set, brands, branches, people, central, 
     catch (e) { toast.push({ tone: "danger", title: L("ใส่รูปไม่สำเร็จ", "Couldn't add image", "图片添加失败"), body: errText(e) }); } finally { setUp(null); }
   };
   const day = bkkToday(), known = useMemo(() => sampleAuto(sampleFields(fields), tryA, day), [fields, tryA, day]), lacking = fields.filter(unset), brandName = brands.find((b) => b.id === d.brand_id)?.name ?? "";
+  const { look, err: lookErr, busy: lookBusy } = useBranchLook(null, lookAt, lookDay), lookBar = <LookBar sample branches={branches.filter((b) => b.active && sellsBrand(b, d.brand_id))} branch={lookAt} setBranch={setLookAt} day={lookDay} setDay={setLookDay} busy={lookBusy} err={lookErr} look={look} />;
   const s = useMemo(() => scoreOf(fields, tryA, d.pass_pct), [fields, d.pass_pct, tryA]);
   const save = async () => {
     setErr("");
@@ -88,7 +90,7 @@ export function FormBuilder({ draft: d, set, brands, branches, people, central, 
     { k: "image", label: L("เพิ่มรูปภาพ", "Add an image", "添加图片"), icon: up === "new" ? <Loader2 size={17} className="animate-spin" /> : <ImageIcon size={17} />, go: () => pickImage("new") },
     { k: "section", label: L("เพิ่มหัวข้อ", "Add a heading", "添加标题"), icon: <Heading size={17} />, go: () => add("section") },
   ];
-  const result = <ResultPreview d={d} answers={tryA} files={tryF} brand={brandName} />;
+  const result = <div className="space-y-3">{d.visibility === "public" ? null : lookBar}<ResultPreview d={d} answers={tryA} files={tryF} brand={brandName} look={look} /></div>;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -154,11 +156,8 @@ export function FormBuilder({ draft: d, set, brands, branches, people, central, 
         </div>) : null}
       <Drawer open={seeOn && !wide} onClose={() => setSeeOn(false)} width="xl" sizeKey="form-sheet" title={L("ผลลัพธ์หลังส่งฟอร์ม", "What you get after submitting", "提交后的结果")}><div className="p-4 sm:p-5">{seeOn ? result : null}</div></Drawer>
 
-      <Drawer open={tryOn} onClose={() => setTryOn(false)} width={d.style === "sheet" ? "xl" : "lg"} sizeKey={d.style === "sheet" ? "form-sheet" : "form"} title={L("ลองตอบ", "Try it", "试答")} subtitle={L("เห็นเหมือนคนกรอก คำตอบและรูปไม่ถูกบันทึก", "What people will see. Nothing is saved.", "与填写者所见相同，答案不会保存")} footer={<div className="flex w-full items-center gap-3 text-[13px]">{s.pct !== null ? <b className={`tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</b> : null}<Button size="sm" className="ml-auto" onClick={() => { tryF.forEach((x) => x.url && URL.revokeObjectURL(x.url)); setTryF([]); setTryA({}); }}>{L("ล้างคำตอบ", "Clear answers", "清空答案")}</Button></div>}>
-        <div className="p-5 sm:p-7 space-y-3">{d.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={assetUrl(d.cover)} alt="" className="w-full aspect-[4/1] object-cover rounded-2xl" /> : null}<p className="text-[19px] font-semibold">{d.name || "—"}</p>{d.description ? <p className="text-[13.5px] whitespace-pre-wrap">{d.description}</p> : null}
-          <div className="pt-5 space-y-6">{d.layout === "daily_sales" && d.style === "sheet" ? <DailyFill fields={sampleFields(fields)} answers={tryA} base={sampleReport(day, brandName, L)} onAnswer={(k, a) => setTryA((x) => ({ ...x, [k]: a }))} /> : null}<FormBody auto={known} grid={d.style === "sheet" && d.layout === "standard"} fields={(d.layout === "daily_sales" && d.style === "sheet" ? fields.filter(belowSheet) : fields).map((f) => ({ ...f, label: f.label || (CONTENT.includes(f.type) ? "" : "…") }))} answers={tryA} files={tryF} people={people} noNote={d.visibility === "public"}
-            onUpload={d.visibility === "public" ? undefined : (k, l) => { const x = l.map((f) => ({ id: uuidv4(), field_id: k, url: URL.createObjectURL(f), name: f.name, by: null, at: "", mine: true })); setTryF((y) => [...y, ...x]); setTryA((y) => ({ ...y, [k]: { ...y[k], files: [...(y[k]?.files ?? []), ...x.map((z) => z.id)] } })); }}
-            onRemove={(x) => { if (x.url) URL.revokeObjectURL(x.url); setTryF((y) => y.filter((z) => z.id !== x.id)); setTryA((y) => ({ ...y, [x.field_id]: { ...y[x.field_id], files: y[x.field_id]?.files?.filter((z) => z !== x.id) } })); }} onAnswer={(k, a) => setTryA((x) => ({ ...x, [k]: a }))} /></div></div>
+      <Drawer open={tryOn} onClose={() => setTryOn(false)} width={d.style === "sheet" ? "xl" : "lg"} sizeKey={d.style === "sheet" ? "form-sheet" : "form"} title={L("ลองตอบ", "Try it", "试答")} subtitle={L("เห็นเหมือนคนกรอก คำตอบและรูปไม่ถูกบันทึก", "What people will see. Nothing is saved.", "与填写者所见相同，答案不会保存")} footer={<div className="flex w-full items-center gap-3 text-[13px]">{s.pct !== null ? <b className={`tnum ${s.passed ? "text-ok" : "text-danger"}`}>{s.pct}% {s.passed ? L("ผ่าน", "pass", "合格") : L("ไม่ผ่าน", "fail", "不合格")}</b> : null}<Button size="sm" className="ml-auto" onClick={trial.clear}>{L("ล้างคำตอบ", "Clear answers", "清空答案")}</Button></div>}>
+        <div className="p-5 sm:p-7 space-y-5">{d.visibility === "public" ? null : lookBar}<TryForm d={d} t={trial} look={look} brand={brandName} people={people} /></div>
       </Drawer>
     </div>
   );

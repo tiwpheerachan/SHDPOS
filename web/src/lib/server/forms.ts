@@ -20,7 +20,7 @@ import { dayCells, sumCells, type SalesCell, type TrafficRow } from "@/lib/traff
 
 export const FORM_BUCKET = "form-evidence";
 const NONE = ["00000000-0000-0000-0000-000000000000"];
-export type StoreCtx = { email: string; authz: AppAuthz; actor: string | null; name: string; branches: string[] | null; brands: string[] | null; can: { fill: boolean; manage: boolean; plan: boolean; review: boolean; log: boolean; view: boolean; /** เปิดฟอร์มเป็นลิงก์สาธารณะ */ publish: boolean; /** ดูผล/รายงานอย่างเดียว */ results: boolean; /** ตั้งเป้ายอดขาย */ target: boolean; /** แชร์ใบผลลัพธ์เป็นลิงก์ */ share: boolean } };
+export type StoreCtx = { email: string; authz: AppAuthz; actor: string | null; name: string; branches: string[] | null; brands: string[] | null; can: { fill: boolean; manage: boolean; plan: boolean; review: boolean; log: boolean; view: boolean; /** เปิดฟอร์มเป็นลิงก์สาธารณะ */ publish: boolean; /** ดูผล/รายงานอย่างเดียว */ results: boolean; /** ตั้งเป้ายอดขาย */ target: boolean; /** แชร์ใบผลลัพธ์เป็นลิงก์ */ share: boolean; /** เลือกคนรับผลเพิ่มเอง + ชุดคนรับของสาขา */ send: boolean } };
 
 export async function storeCtx(req: NextRequest): Promise<StoreCtx> {
   const profile = readSession(req.cookies.get(SSO_COOKIE)?.value);
@@ -29,7 +29,7 @@ export async function storeCtx(req: NextRequest): Promise<StoreCtx> {
   if (!authz.allowed) throw new PosError("ไม่มีสิทธิ์ใช้งาน", 403);
   const h = (k: Parameters<typeof hasPerm>[2]) => hasPerm(profile.email, authz, k), emp = !!authz.employee_id;
   return { email: profile.email, authz, actor: authz.employee_id ?? null, name: profile.name || profile.email, branches: await visibleBranchIds(authz), brands: visibleBrandIds(authz),
-    can: { fill: emp && h("form.fill"), manage: emp && h("form.manage"), plan: emp && h("form.plan"), review: emp && h("form.review"), log: emp && h("traffic.log"), view: h("traffic.view"), publish: emp && h("form.publish"), results: h("form.view") || h("form.review"), target: emp && h("sales.target"), share: emp && h("report.share") } };
+    can: { fill: emp && h("form.fill"), manage: emp && h("form.manage"), plan: emp && h("form.plan"), review: emp && h("form.review"), log: emp && h("traffic.log"), view: h("traffic.view"), publish: emp && h("form.publish"), results: h("form.view") || h("form.review"), target: emp && h("sales.target"), share: emp && h("report.share"), send: emp && h("form.fill") && h("form.send") } };
 }
 export const seesBranch = (c: StoreCtx, id: string) => c.branches === null || c.branches.includes(id);
 export const needBranch = (c: StoreCtx, id: string) => { if (!seesBranch(c, id)) throw new PosError("สาขานี้อยู่นอกขอบเขตของคุณ", 403); };
@@ -221,7 +221,9 @@ export async function formRunDetail(sb: SupabaseClient, c: StoreCtx, id: string)
   for (const f of last ? [] : fields) { if (f.prefill === "today") prefill[f.id] = run.run_date; if (f.prefill === "me" && c.actor) prefill[f.id] = c.actor; }
   const people = !live && fields.some((f) => f.type === "person") ? (await staffOf(sb, [run.branch_id])).map((p) => ({ id: p.id, name: p.name })) : undefined;
   const by = (run.people ?? []).map((p) => p.by), made = by.length ? [] : await makerOf(sb, id), to = await resultTo(sb, form.access, run.branch_id, [...by, ...made]).catch(() => []), makers = made.length ? [...(await namesOf(sb, made)).values()] : [...new Set((run.people ?? []).map((p) => p.by_name).filter((x): x is string => !!x))];
-  return { run, prefill, people, metrics, style: form.style ?? "form", to: to.map((p) => p.name), makers, cover: form.cover ?? null, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
+  // ส่งแล้ว: บอกคนที่ได้รับจริง (รวมที่พนักงานเลือกเพิ่ม) · ใบเก่าก่อน 0187 ไม่มีบันทึก ใช้ตามที่ตั้งในฟอร์ม
+  const S2 = live ? await sb.from("pos_form_sends").select("recipient_id").eq("submission_id", live.id).order("created_at", { ascending: true }) : null, got = ((S2 && !S2.error ? S2.data : null) ?? []) as { recipient_id: string }[], gn = got.length ? await namesOf(sb, got.map((x) => x.recipient_id)) : null;
+  return { run, prefill, people, metrics, style: form.style ?? "form", to: gn ? got.map((x) => gn.get(x.recipient_id) ?? "—") : to.map((p) => p.name), makers, cover: form.cover ?? null, form: { version: form.version, pass_pct: form.pass_pct, description: form.description }, fields, answers, auto,
     files: files.map((f, i): FormFile => ({ id: f.id, field_id: f.field_id, url: signed[i]?.signedUrl ?? null, name: f.file_name, by: names.get(f.created_by) ?? null, at: f.created_at, mine: f.created_by === c.actor })),
     submission: live ? { id: live.id, status: live.status, score: Number(live.score), max: Number(live.max_score), pct: live.pct, passed: live.passed, failed, filled_by_id: live.filled_by, reviewed_by: live.reviewed_by ? names.get(live.reviewed_by) ?? null : null, reviewed_at: live.reviewed_at, review_note: live.review_note } : null,
     can: { fill: run.mine.fill && !live && run.phase !== "cancelled", review: c.can.review && run.mine.view && !!live && live.status === "submitted" && live.filled_by !== c.actor, plan: c.can.plan, share: c.can.share && run.mine.view && !!live } };

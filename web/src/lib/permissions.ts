@@ -41,6 +41,8 @@ export const PERMISSION_KEYS = [
   "form.view", "sales.target",
   // เปิดแบบฟอร์มเป็นลิงก์สาธารณะ ใครมีลิงก์ก็ตอบได้ (0185)
   "form.publish",
+  // เลือกคนรับผลฟอร์มเพิ่มเอง และบันทึกชุดคนรับของสาขา (0187)
+  "form.send",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -60,6 +62,7 @@ export const DEFAULT_OFF: readonly PermissionKey[] = ["commission.self"];
 export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rule>>> = {
   staff: {
     "form.fill": { effect: "allow" },
+    "form.send": { effect: "allow" },
     "traffic.log": { effect: "allow" },
     "transfer.request_sn": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
@@ -92,6 +95,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
   },
   supervisor: {
     "form.fill": { effect: "allow" },
+    "form.send": { effect: "allow" },
     "traffic.log": { effect: "allow" },
     "form.plan": { effect: "allow" },
     "form.review": { effect: "allow" },
@@ -146,6 +150,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
   },
   manager: {
     "form.fill": { effect: "allow" },
+    "form.send": { effect: "allow" },
     "traffic.log": { effect: "allow" },
     "form.plan": { effect: "allow" },
     "form.review": { effect: "allow" },
@@ -237,6 +242,7 @@ export const ROLE_MATRIX: Record<EmployeeRole, Partial<Record<PermissionKey, Rul
     "sales.target": { effect: "allow" },
     "traffic.view": { effect: "allow" },
     "form.fill": { effect: "allow" },
+    "form.send": { effect: "allow" },
     "traffic.log": { effect: "allow" },
     "taxinv.request": { effect: "allow" },
     "sheet.use": { effect: "allow" },

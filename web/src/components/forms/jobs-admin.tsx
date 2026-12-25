@@ -2,7 +2,7 @@
 // ตารางงานสาขา (หลังบ้าน) — ตารางมอบงาน (สาขาหรือคน × วัน: แบบฟอร์ม + นับสต๊อก + งานทั่วไป) · ผลประเมิน · ตั้งเวลา · แบบฟอร์มของแบรนด์
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, CopyPlus, FilePlus2, MoreHorizontal, Pencil, Plus, Power, Search, X } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, ClipboardCheck, CopyPlus, Eye, FilePlus2, MoreHorizontal, Pencil, Plus, Power, Search, X } from "lucide-react";
 import { AnchoredPopover } from "@/components/ui/anchored-popover";
 import { Avatar, Badge, Button, Drawer, Input, Skeleton } from "@/components/ui";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
@@ -37,6 +37,7 @@ const WorkTaskDialog = lazyPanel(() => import("@/components/work/task-dialog").t
 const CountPlansAdmin = lazyView(() => import("@/components/work/count-plans-admin").then((m) => m.CountPlansAdmin));
 const CountRunDetail = lazyPanel(() => import("@/components/work/count-run-detail").then((m) => m.CountRunDetail));
 const JobsAssign = lazyPanel(() => import("./jobs-assign").then((m) => m.JobsAssign));
+const FormLookDrawer = lazyPanel(() => import("./branch-look").then((m) => m.FormLookDrawer));
 const FormBuilder = lazyView(() => import("./form-builder").then((m) => m.FormBuilder));
 const FormsGallery = lazyView(() => import("./forms-gallery").then((m) => m.FormsGallery));
 const JobsCopy = lazyPanel(() => import("./jobs-copy").then((m) => m.JobsCopy));
@@ -244,7 +245,7 @@ function RunTools({ job, act, close }: { job: Job; act: (b: object, ok: string) 
 }
 
 function PlanDrawer({ f, set, d, today, save }: { f: PlanDraft; set: (f: PlanDraft | null) => void; d: Payload; today: string; save: () => Promise<void> }) {
-  const L = useL(), [busy, setBusy] = useState(false), form = d.forms.find((x) => x.id === f.form_id);
+  const L = useL(), [busy, setBusy] = useState(false), form = d.forms.find((x) => x.id === f.form_id), [see, setSee] = useState(false);
   // แบบฟอร์มของแบรนด์ → เลือกได้เฉพาะสาขาที่ขายแบรนด์นั้น (สาขาที่ยังไม่ตั้งแบรนด์เลือกได้)
   const fits = (b: Branch, x = form) => !x?.brand_id || !b.brands.length || b.brands.includes(x.brand_id), meta = { ...d.meta, branches: d.meta.branches.filter((b) => fits(b)) };
   const up = (p: Partial<PlanDraft>) => set({ ...f, ...p });
@@ -257,6 +258,7 @@ function PlanDrawer({ f, set, d, today, save }: { f: PlanDraft; set: (f: PlanDra
         <Q n={1} t={L("ให้สาขากรอกแบบฟอร์มไหน", "Which form?", "填写哪个表单？")} done={done[0]}>
           <div className="grid sm:grid-cols-2 gap-2">{d.forms.filter((x) => (x.active && x.visibility !== "me") || x.id === f.form_id).map((x) => <button key={x.id} type="button" aria-pressed={x.id === f.form_id} onClick={() => pickForm(x.id)} className={`text-left rounded-xl border px-3.5 py-2.5 ${x.id === f.form_id ? "border-brand bg-brand/5" : "border-line hover:bg-surface2"}`}><span className="block text-[13.5px] font-medium">{x.name}</span><span className="block text-[12px] text-muted">{x.brand_name ?? L("ทุกแบรนด์", "All brands", "全部品牌")}</span></button>)}</div>
           {d.forms.some((x) => x.active) ? null : <p className="text-[13px] text-muted">{L("ยังไม่มีแบบฟอร์ม ต้องสร้างก่อน", "No forms yet; create one first", "暂无表单，请先创建")}</p>}
+          {form ? <Button size="sm" className="mt-2.5" data-guide="jobs-plan-look" onClick={() => setSee(true)}><Eye size={14} />{L("ดูแบบของแต่ละสาขาก่อนส่ง", "See each branch's version first", "发送前查看各门店版本")}</Button> : null}
           <p className="text-[12px] text-muted mt-2">{L("ถ้าต้องการให้นับสต๊อก ใช้ปุ่ม “ตั้งตารางนับ” ในแท็บงานประจำ", "For stock counts, use New schedule in the Repeating tab", "盘点请用「重复任务」中的「新建计划」")}</p>
         </Q>
         <ScheduleSteps f={f} set={(p) => up(p)} meta={meta} done={done.slice(1, 4)} once />
@@ -265,6 +267,7 @@ function PlanDrawer({ f, set, d, today, save }: { f: PlanDraft; set: (f: PlanDra
           <textarea rows={2} value={f.note} maxLength={500} onChange={(e) => up({ note: e.target.value })} placeholder={L("ข้อความถึงสาขา (ไม่บังคับ)", "Note to branches (optional)", "给门店的留言（可选）")} aria-label={L("ข้อความถึงสาขา", "Note to branches", "给门店的留言")} className="input w-full !h-auto py-2 mt-2 text-[13.5px]" />
           <RoundPreview preview={preview} />
         </Q>
+        {see && form ? <FormLookDrawer form={form} brand={form.brand_name ?? ""} branches={f.branch_ids.length ? d.meta.branches.filter((b) => f.branch_ids.includes(b.id)) : d.meta.branches} first={f.branch_ids[0]} onClose={() => setSee(false)} /> : null}
       </div>
     </Drawer>
   );

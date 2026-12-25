@@ -353,11 +353,13 @@ export function Drawer({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose(); // ข้าม Esc ที่ dropdown ข้างในจัดการแล้ว
+      if (e.key !== "Escape" || e.defaultPrevented) return; // ข้าม Esc ที่ dropdown ข้างในจัดการแล้ว
+      const all = document.querySelectorAll('[role="dialog"][aria-modal="true"]'); // แผงซ้อนแผง: ปิดเฉพาะแผงบนสุด
+      if (all.length < 2 || all[all.length - 1] === size.panel.current) onClose();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, size.panel]);
 
   if (!open) return null;
 

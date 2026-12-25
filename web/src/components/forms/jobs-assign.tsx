@@ -1,41 +1,22 @@
 "use client";
 // แผงมอบงาน (ขวา) — เลือกสาขา/วัน → แตะเพิ่มได้หลายงาน (นับสต๊อก · แบบฟอร์ม · งานทั่วไป) → ใส่คนทำของแต่ละงาน
 import { useMemo, useState } from "react";
-import { Check, Copy, Loader2, Plus, Search, X } from "lucide-react";
+import { Check, Copy, Eye, Loader2, Plus, X } from "lucide-react";
 import { Avatar, Button, Drawer } from "@/components/ui";
 import { DropdownFilter } from "@/components/admin/dropdown-filter";
 import { useL } from "@/lib/i18n/provider";
 import { bkkToday, dayNum, dayStr } from "@/lib/count-schedule";
 import { cleanAccess, mayFill } from "@/lib/form-access";
 import type { FormTpl } from "@/lib/forms";
-import { mins, worksAt, type AssignCell, type AssignTask, type BoardMeta, type StaffRow } from "@/lib/jobs";
+import { mins, type AssignCell, type AssignTask, type BoardMeta, type StaffRow } from "@/lib/jobs";
 import { workPriority } from "@/lib/work";
-import { roleName } from "./access-editor";
+import { PeoplePick } from "./people-pick";
+import { FormLookDrawer } from "./branch-look";
 import { dayText, starters, type Starter } from "./form-text";
 import { countAsks } from "./forms-gallery";
 import { BrandLogo, mayAssign, type JBranch, type JBrand } from "./jobs-week";
 import { TONE_VAR, ToneIcon, toneText, type Tone } from "./jobs-shared";
 import type { AssignInit } from "./jobs-board";
-
-/** เลือกคนทำ: คนประจำสาขาก่อน แล้วคนที่ดูแลหลายสาขา แล้วส่วนกลาง */
-export function PeoplePick({ staff, branches, value, onChange, blocked, id }: { staff: StaffRow[]; branches: string[]; value: string[]; onChange: (v: string[]) => void; /** เหตุผลที่เลือกคนนี้ไม่ได้ */ blocked?: (p: StaffRow) => string | null; id?: string }) {
-  const L = useL(), [open, setOpen] = useState(false), [q, setQ] = useState(""), one = branches.length === 1;
-  const list = useMemo(() => staff.filter((p) => branches.some((b) => worksAt(p, b))).map((p) => ({ p, rank: p.everywhere ? 2 : p.home && branches.includes(p.home) ? 0 : 1 })).sort((a, b) => a.rank - b.rank || a.p.name.localeCompare(b.p.name)), [staff, branches]);
-  const find = q.trim().toLowerCase(), shown = list.filter((x) => !find || x.p.name.toLowerCase().includes(find)).slice(0, 80), heads = [one ? L("ประจำสาขานี้", "This branch", "本门店") : L("ประจำสาขาที่เลือก", "Selected branches", "所选门店"), L("ดูแลหลายสาขา", "Covers several branches", "负责多家门店"), L("ส่วนกลาง", "Head office", "总部")];
-  return (
-    <div data-guide="jobs-people">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {value.map((v) => { const p = staff.find((x) => x.id === v); return <span key={v} className="inline-flex items-center gap-1.5 h-8 rounded-full border border-line bg-surface pl-1 text-[12.5px]"><Avatar name={p?.name ?? "?"} src={p?.photo} size={24} /><span translate="no">{p?.name ?? "—"}</span><button type="button" aria-label={L(`เอา ${p?.name ?? ""} ออก`, `Remove ${p?.name ?? ""}`, `移除 ${p?.name ?? ""}`)} onClick={() => onChange(value.filter((x) => x !== v))} className="h-8 w-7 grid place-items-center text-muted hover:text-ink"><X size={12} /></button></span>; })}
-        <button type="button" id={id} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`inline-flex items-center gap-1 h-8 rounded-full border px-3 text-[12.5px] ${open ? "border-brand text-brand" : value.length ? "border-line text-muted hover:text-ink" : "border-dashed border-brand/60 text-brand"}`}>{open ? <Check size={13} /> : <Plus size={13} />}{open ? L("เลือกเสร็จแล้ว", "Done", "完成") : value.length ? L("เพิ่มคน", "Add", "添加") : L("เลือกคนทำ", "Choose people", "选择人员")}</button>
-      </div>
-      {open ? <div className="mt-2 rounded-xl border border-line overflow-hidden">
-        {list.length > 6 ? <label className="flex items-center gap-2 px-3 h-9 border-b border-line text-muted"><Search size={13} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("ค้นหาชื่อ", "Search name", "搜索姓名")} aria-label={L("ค้นหาชื่อ", "Search name", "搜索姓名")} className="flex-1 bg-transparent outline-none text-[13px] text-ink" /></label> : null}
-        <ul className="max-h-[230px] overflow-y-auto py-1">{shown.map((x, i) => { const why = blocked?.(x.p) ?? null, on = value.includes(x.p.id); return <li key={x.p.id}>{i === 0 || shown[i - 1].rank !== x.rank ? <p className="px-3 pt-2 pb-1 text-[11.5px] text-muted">{heads[x.rank]}</p> : null}
-          <button type="button" disabled={!!why} aria-pressed={on} onClick={() => onChange(on ? value.filter((v) => v !== x.p.id) : [...value, x.p.id])} className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left disabled:opacity-50 ${on ? "bg-brand/10" : "hover:bg-surface2"}`}><Avatar name={x.p.name} src={x.p.photo} size={26} /><span className="flex-1 min-w-0"><span className="block truncate text-[13px]" translate="no">{x.p.name}</span><span className="block truncate text-[11.5px] text-muted">{why ?? roleName(x.p.role, L)}</span></span>{on ? <Check size={15} className="text-brand" /> : null}</button></li>; })}
-          {shown.length ? null : <li className="px-3 py-4 text-center text-[12.5px] text-muted">{list.length ? L("ไม่พบชื่อนี้", "No match", "未找到") : L("ยังไม่มีพนักงานในสาขานี้", "No staff in this branch yet", "该门店暂无员工")}</li>}</ul></div> : null}
-    </div>
-  );
-}
 
 type Draft = AssignTask & { uid: number };
 let seq = 0;
@@ -49,7 +30,7 @@ export function JobsAssign({ init, preset, forms, branches, brands, meta, close,
   const nameOf = (id: string) => branches.find((b) => b.id === id)?.name ?? "—", sells = (id: string, brand: string | null) => { const b = branches.find((x) => x.id === id); return !brand || !b?.brands.length || b.brands.includes(brand); };
   // แสดงทุกฟอร์ม ที่ใช้ไม่ได้บอกเหตุผล (เดิมหายไปเฉย ๆ จนดูเหมือนไม่มีฟอร์มให้เลือก)
   const shown = forms.filter((f) => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase())).map((f) => ({ f, why: f.visibility === "me" ? L("ตั้งเป็นเฉพาะฉัน", "Set to only me", "仅自己可见") : !f.active ? L("ปิดใช้อยู่", "Turned off", "已停用") : bIds.length && !bIds.some((b) => sells(b, f.brand_id)) ? L(`สาขานี้ไม่ได้ขาย ${f.brand_name ?? ""}`, `Branch doesn't sell ${f.brand_name ?? "it"}`, `该门店不销售 ${f.brand_name ?? ""}`) : null })).sort((a, b) => Number(!!a.why) - Number(!!b.why));
-  const ready = useMemo(() => starters(L), [L]).filter((s) => !forms.some((f) => f.name === s.name && f.active)), [making, setMaking] = useState<string | null>(null);
+  const ready = useMemo(() => starters(L), [L]).filter((s) => !forms.some((f) => f.name === s.name && f.active)), [making, setMaking] = useState<string | null>(null), [see, setSee] = useState<FormTpl | null>(null);
   const people = () => tasks[tasks.length - 1]?.people ?? init.people ?? [];
   const put = (t: AssignTask) => setTasks((l) => [...l, { ...t, uid: ++seq }]), edit = (uid: number, p: object) => setTasks((l) => l.map((t) => (t.uid === uid ? ({ ...t, ...p } as Draft) : t)));
   const addForm = (f: FormTpl) => put({ kind: "form", form_id: f.id, ...EMPTY, people: people().filter((id) => { const p = meta.people.find((x) => x.id === id); return !!p && mayFill(cleanAccess(f.access), { id, role: p.role, manages: p.role === "owner" }); }) });
@@ -85,15 +66,16 @@ export function JobsAssign({ init, preset, forms, branches, brands, meta, close,
           <div className="flex items-center gap-2"><h3 className="text-[13.5px] font-medium">{L(`งานที่จะมอบ ${tasks.length} งาน`, `${tasks.length} tasks to assign`, `待分派 ${tasks.length} 项`)}</h3>{tasks.length > 1 && first ? <button type="button" onClick={() => setTasks((l) => l.map((t) => ({ ...t, people: first.people })))} className="ml-auto inline-flex items-center gap-1.5 text-[12.5px] text-brand hover:underline"><Copy size={12} />{L("ใช้คนชุดเดียวกันทุกงาน", "Same people for every task", "所有任务使用相同人员")}</button> : null}</div>
           {tasks.map((t) => { const tn = tone(t), f = t.kind === "form" ? formOf(t.form_id) : null, err = wrong(t), v = `var(${TONE_VAR[tn]})`; return (
             <article key={t.uid} className="rounded-2xl px-4 py-3 space-y-2.5" style={{ background: `rgb(${v}/.08)` }}>
-              <div className="flex items-center gap-2"><span style={{ color: `rgb(${v})` }}><ToneIcon t={tn} size={16} /></span>{t.kind === "form" ? <b className="flex-1 min-w-0 truncate text-[14px]">{f?.name}</b> : <input autoFocus={t.kind === "task"} value={t.title} maxLength={t.kind === "task" ? 200 : 120} onChange={(e) => edit(t.uid, { title: e.target.value })} placeholder={L("ชื่องาน เช่น จัดชั้นโชว์ใหม่", "Task name, e.g. Reset the display shelf", "任务名称，如：重新陈列展架")} aria-label={L("ชื่องาน", "Task name", "任务名称")} className="input h-9 flex-1 text-[13.5px] font-medium" />}<button type="button" aria-label={L("เอางานนี้ออก", "Remove this task", "移除此任务")} onClick={() => setTasks((l) => l.filter((x) => x.uid !== t.uid))} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={14} /></button></div>
+              <div className="flex items-center gap-2"><span style={{ color: `rgb(${v})` }}><ToneIcon t={tn} size={16} /></span>{t.kind === "form" ? <><b className="flex-1 min-w-0 truncate text-[14px]">{f?.name}</b>{f ? <button type="button" data-guide="jobs-form-look" onClick={() => setSee(f)} className="inline-flex items-center gap-1 h-8 px-2 text-[12.5px] text-brand hover:underline"><Eye size={13} />{bIds.length === 1 ? L("ดูแบบของสาขานี้", "See this branch's version", "查看该门店版本") : L("ดูแบบของแต่ละสาขา", "See each branch's version", "查看各门店版本")}</button> : null}</> : <input autoFocus={t.kind === "task"} value={t.title} maxLength={t.kind === "task" ? 200 : 120} onChange={(e) => edit(t.uid, { title: e.target.value })} placeholder={L("ชื่องาน เช่น จัดชั้นโชว์ใหม่", "Task name, e.g. Reset the display shelf", "任务名称，如：重新陈列展架")} aria-label={L("ชื่องาน", "Task name", "任务名称")} className="input h-9 flex-1 text-[13.5px] font-medium" />}<button type="button" aria-label={L("เอางานนี้ออก", "Remove this task", "移除此任务")} onClick={() => setTasks((l) => l.filter((x) => x.uid !== t.uid))} className="h-8 w-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={14} /></button></div>
               {t.kind === "count" ? <div className="flex flex-wrap items-center gap-2">{seg(t.count_kind, (x) => edit(t.uid, { count_kind: x }), [["qty", L("นับจำนวน", "By quantity", "按数量")], ["sn", L("สแกน SN", "Scan SN", "扫 SN")], ["choose", L("ให้สาขาเลือก", "Branch decides", "门店自选")]], L("วิธีนับ", "Method", "盘点方式"))}
                 <select aria-label={L("นับสินค้าไหน", "What to count", "盘点范围")} value={t.scope_type === "full" ? "full" : `${t.scope_type}:${t.scope_id}`} onChange={(e) => { const [k, id = ""] = e.target.value.split(":"), nm = k === "brand" ? brands.find((b) => b.id === id)?.name : k === "category" ? meta.categories.find((c) => c.id === id)?.name : null; edit(t.uid, { scope_type: k, scope_id: id, title: nm ? L(`นับสต๊อก ${nm}`, `Count ${nm}`, `盘点 ${nm}`) : L("นับสต๊อกทั้งร้าน", "Full stock count", "全店盘点") }); }} className="input h-8 w-auto max-w-[230px] text-[12.5px]"><option value="full">{L("ทุกสินค้าในร้าน", "Everything in store", "店内全部商品")}</option><optgroup label={L("เฉพาะแบรนด์", "One brand", "按品牌")}>{brands.filter((b) => !bIds.length || bIds.some((x) => sells(x, b.id))).map((b) => <option key={b.id} value={`brand:${b.id}`}>{b.name}</option>)}</optgroup><optgroup label={L("เฉพาะหมวด", "One category", "按分类")}>{meta.categories.map((c) => <option key={c.id} value={`category:${c.id}`}>{c.name}</option>)}</optgroup></select></div> : null}
               {t.kind === "task" ? <><textarea value={t.description} maxLength={2000} rows={2} onChange={(e) => edit(t.uid, { description: e.target.value })} placeholder={L("รายละเอียด (ไม่บังคับ)", "Details (optional)", "详情（可选）")} aria-label={L("รายละเอียด", "Details", "详情")} className="input w-full h-auto py-2 text-[13px]" />{seg(t.priority, (x) => edit(t.uid, { priority: x }), (["low", "normal", "high", "urgent"] as const).map((k) => [k, workPriority[k]]), L("ความสำคัญ", "Priority", "优先级"))}</> : null}
-              <PeoplePick staff={meta.people} branches={bIds} value={t.people} onChange={(p) => edit(t.uid, { people: p })} blocked={f?.access ? (p) => (mayFill(cleanAccess(f.access), { id: p.id, role: p.role, manages: p.role === "owner" }) ? null : L("แบบฟอร์มนี้ไม่ได้เปิดให้คนนี้กรอก", "This form isn't open to them", "此表单未向其开放")) : undefined} />
+              <div data-guide="jobs-people"><PeoplePick staff={meta.people} branches={bIds} value={t.people} onChange={(p) => edit(t.uid, { people: p })} blocked={f?.access ? (p) => (mayFill(cleanAccess(f.access), { id: p.id, role: p.role, manages: p.role === "owner" }) ? null : L("แบบฟอร์มนี้ไม่ได้เปิดให้คนนี้กรอก", "This form isn't open to them", "此表单未向其开放")) : undefined} /></div>
               <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">{t.kind === "task" ? L("ต้องเสร็จก่อน", "Due by", "截止") : <>{L("เริ่ม", "From", "开始")}<input type="time" value={t.start} onChange={(e) => e.target.value && edit(t.uid, { start: e.target.value })} aria-label={L("เวลาเริ่ม", "Start time", "开始时间")} className="input h-8 w-[104px] text-[12.5px]" />{L("ต้องเสร็จก่อน", "due by", "截止")}</>}<input type="time" value={t.end} onChange={(e) => e.target.value && edit(t.uid, { end: e.target.value })} aria-label={L("ต้องเสร็จก่อน", "Due by", "截止时间")} className="input h-8 w-[104px] text-[12.5px]" />{t.kind !== "task" && !t.people.length ? <span>{L("ไม่เลือกคน = ใครในสาขาทำก็ได้", "No one chosen = anyone in the branch", "未选择 = 门店任何人均可")}</span> : null}</div>
               {err ? <p className="text-[12.5px] text-danger">{err}</p> : null}
             </article>); })}
         </section> : null}
+        {see ? <FormLookDrawer form={see} brand={see.brand_name ?? ""} branches={bIds.length ? branches.filter((b) => bIds.includes(b.id)) : branches} first={bIds[0]} onClose={() => setSee(null)} /> : null}
       </div>
     </Drawer>
   );

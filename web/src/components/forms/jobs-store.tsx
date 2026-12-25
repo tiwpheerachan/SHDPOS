@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight, ClipboardCheck, FileCheck2, Plus } from "lucide-react";
-import { Badge, Button, Modal, Skeleton } from "@/components/ui";
+import { Badge, Button, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/toast-host";
 import { useL } from "@/lib/i18n/provider";
 import { can } from "@/lib/permissions";
@@ -15,9 +15,11 @@ import { countHref, countJob, countNote, formJob, type Job } from "./jobs-shared
 import { useCountDeepLink } from "@/components/work/count-shared";
 import { lazyPanel } from "@/components/ui/lazy-view";
 import { TrafficQuick } from "./traffic-quick";
+import type { StoreForm } from "./form-pick";
 
 const CountRunDetail = lazyPanel(() => import("@/components/work/count-run-detail").then((m) => m.CountRunDetail));
-type Payload = { ready: boolean; today: string; runs: FormRun[]; forms: { id: string; name: string; description: string }[] };
+const FormPick = lazyPanel(() => import("./form-pick").then((m) => m.FormPick));
+type Payload = { ready: boolean; today: string; runs: FormRun[]; forms: StoreForm[] };
 export function JobsStore() {
   const L = useL(), toast = useToast(), router = useRouter(), { employee, branchId } = useSession();
   const okForm = can(employee, "form.fill"), okCount = can(employee, "inventory.count"), okLog = can(employee, "traffic.log"), okTraffic = okLog || can(employee, "traffic.view");
@@ -63,7 +65,7 @@ export function JobsStore() {
       </div>
       {okTraffic ? <TrafficQuick key={branchId} branchId={branchId} canLog={okLog} /> : null}
       <CountRunDetail run={run} mode="store" onClose={() => setRun(null)} onPrimary={() => router.push("/pos/count")} />
-      <Modal open={pick} onClose={() => setPick(false)} title={L("เลือกแบบฟอร์ม", "Choose a form", "选择表单")}><ul className="divide-y divide-line">{f?.forms?.map((x) => <li key={x.id}><button type="button" disabled={!!busy} onClick={() => void start(x.id)} className="w-full text-left px-2 py-3 hover:bg-surface2 rounded-lg disabled:opacity-50"><span className="block text-[14px] font-medium">{x.name}</span>{x.description ? <span className="block text-[12px] text-muted">{x.description}</span> : null}</button></li>)}</ul></Modal>
+      {pick && f ? <FormPick forms={f.forms} runs={f.runs} today={f.today} branch={{ id: branchId, name: f.runs[0]?.branch_name ?? L("สาขานี้", "This branch", "本门店") }} busy={busy} start={(id) => void start(id)} open={(id) => router.push(runLink(id))} onClose={() => setPick(false)} /> : null}
     </div>
   );
 }
