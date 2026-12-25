@@ -75,6 +75,20 @@ export const CHAT: GuideTopic[] = [
         tip: ["ตำแหน่ง แผนก และหัวหน้ามาจาก Feishu ถ้าไม่ตรงให้แก้ที่ Feishu ส่วนสาขาแก้ที่หน้าพนักงาน", "Title, department and manager come from Feishu, so correct them there. Branches are set on the Employees page.", "职位、部门和上级来自飞书，如有误请在飞书修改；门店在员工页面设置。"],
       },
       {
+        target: "chat-me",
+        open: ["chat-open"],
+        title: ["แก้ไขโปรไฟล์ของฉัน", "Edit my profile", "编辑我的资料"],
+        body: ["กดรูปของคุณที่มุมบนของแชท แล้วกด \"แก้ไขโปรไฟล์\" เปลี่ยนรูป ชื่อเล่น และเบอร์ติดต่อได้\nอยากกลับไปใช้รูปเดิม กด \"ใช้รูปจาก Feishu\"", "Press your photo at the top of chat, then Edit profile to change your photo, nickname and contact number.\nTo go back to your original photo, press Use my Feishu photo.", "点击聊天顶部您的头像，再点「编辑资料」，可更改头像、昵称和联系电话。\n如需恢复原头像，点击「使用飞书头像」。"],
+        tip: ["เพื่อนร่วมงานที่เปิดดูโปรไฟล์จะเห็นเบอร์ที่กรอก", "Colleagues who open your profile can see the number you enter.", "打开您资料的同事可以看到您填写的号码。"],
+      },
+      {
+        target: "chat-resize",
+        open: ["chat-open"],
+        title: ["ปรับขนาดและย้ายหน้าต่างแชท", "Resize and move the chat window", "调整和移动聊天窗口"],
+        body: ["ลากขอบหรือมุมเพื่อขยาย ลากที่ว่างบนแถบหัวเพื่อย้าย ถ้ากว้างพอจะเห็นรายการห้องคู่กับข้อความ\nลากเส้นกลางเพื่อแบ่งพื้นที่ และดับเบิลคลิกที่ขอบเพื่อกลับขนาดเดิม", "Drag an edge or corner to resize, or an empty part of the header to move. When wide enough, the chat list appears beside the messages.\nDrag the middle line to share the space, and double-click an edge to reset.", "拖动边缘或角可调整大小，拖动标题栏空白处可移动。足够宽时，聊天列表会与消息并排显示。\n拖动中间的线可分配空间，双击边缘恢复默认大小。"],
+        tip: ["ขนาดและตำแหน่งจำไว้ในเครื่องนี้ บนมือถือแชทเต็มจอเสมอ", "Size and position are remembered on this device. On phones, chat is always full screen.", "大小和位置会保存在本设备上，手机上聊天始终全屏。"],
+      },
+      {
         target: "chat-sound",
         open: ["chat-open"],
         title: ["ตั้งค่าแจ้งเตือนและเสียง", "Notifications and sound", "通知与提示音"],

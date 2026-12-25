@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PERMISSION_KEYS } from "@/lib/permissions";
 import { BRAND_KEYS } from "@/lib/sso/access";
 import { cleanFieldAccess } from "@/lib/field-access";
-import { centralProfile } from "@/lib/server/person-photo";
+import { centralProfile, ownPhoto } from "@/lib/server/person-photo";
 import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
@@ -117,7 +117,8 @@ export async function POST(req: NextRequest) {
   const row: Record<string, any> = {
     employee_code: existing?.employee_code ?? email ?? `emp-${Date.now()}`,
     first_name: b.display_name ?? existing?.first_name ?? email ?? "ผู้ใช้",
-    nickname: b.nickname ?? b.display_name ?? existing?.nickname ?? null,
+    // หน้ากำหนดสิทธิ์ไม่ได้ส่งชื่อเล่นมา → คงชื่อเล่นที่เจ้าตัวตั้งไว้
+    nickname: b.nickname ?? existing?.nickname ?? b.display_name ?? null,
     email: email ?? existing?.email ?? null,
     role: b.role ?? existing?.role ?? "staff",
     data_scope: b.data_scope ?? existing?.data_scope ?? "branch",
@@ -127,7 +128,7 @@ export async function POST(req: NextRequest) {
     brand_access: b.brand_access ? cleanBrandAccess(b.brand_access) : existing?.brand_access ?? {},
     field_access: b.field_access ? cleanFieldAccess(b.field_access) : existing?.field_access ?? {},
     // ไม่มีรูปทั้งจากหน้าจอและในระบบ → ดึงจากระบบกลางให้เลย
-    photo_url: b.photo_url || existing?.photo_url || (await centralProfile(email ?? existing?.email))?.avatar_url || null,
+    photo_url: (ownPhoto(existing?.photo_url) ? existing.photo_url : b.photo_url || existing?.photo_url) || (await centralProfile(email ?? existing?.email))?.avatar_url || null,
     status: b.is_active === false ? "suspended" : "active",
     updated_at: new Date().toISOString(),
   };

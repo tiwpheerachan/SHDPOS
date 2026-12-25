@@ -14,7 +14,7 @@
 //   GET ?kind=requests[&with=pid]            → คำขอที่รอฉัน + ที่ฉันขอ · with = เรื่องที่ค้างกับคนนั้น (chat.requests)
 //   GET ?kind=pulse · ?kind=cards&refs=kind:id,…  → ป้ายแจ้งเตือนคำขอ · สถานะล่าสุดของการ์ด
 //   GET ?kind=teams                          → กลุ่มสำเร็จรูป (ทีมสาขา/ผู้อนุมัติ)
-//   POST {action}: dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
+//   POST {action}: profile {nick,phone,photo?} แก้โปรไฟล์ตัวเอง (profile.edit) · dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
 //                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on} · mark {thread,on} ทำเป็นยังไม่อ่าน · read_all {upto}
 //                  look {thread,emoji,color} · about {thread,about} · rules {thread,edit,add,post} · admin {thread,pid,on}  ตั้งค่ากลุ่ม (chat.group · 0190) — รูปจริงส่งที่ /api/chat/files
 //                  table {thread,sheet_id,name,from,cols,rows}  (sheet.share + เปิดชีตนั้นได้) · share_sheet {thread,sheet_id} (เจ้าของไฟล์)
@@ -28,7 +28,7 @@ import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
 import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, grouped, groupToEdit, memberOf, personView, pidOf, sysNote, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
-import { personCard } from "@/lib/server/person-card";
+import { personCard, saveMyProfile } from "@/lib/server/person-card";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
 import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, GROUP_ABOUT_MAX, GROUP_COLORS, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type GroupInfo, type LibKind } from "@/lib/chat-types";
 
@@ -108,8 +108,8 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ ...(one(must(await sb.rpc("pos_chat_inbox", { p_person: c.key }))) as ChatInbox), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
-    if (kind === "profile") { if (!c.can.profile) throw new PosError("ไม่มีสิทธิ์ดูโปรไฟล์เพื่อนร่วมงาน", 403); return reply(await personCard(sb, c, String(sp.get("pid") ?? "").slice(0, 40))); }
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, edit: c.can.edit && !!c.actor, look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
+    if (kind === "profile") { if (!c.can.profile && !(c.can.edit && sp.get("pid") === c.pid)) throw new PosError("ไม่มีสิทธิ์ดูโปรไฟล์เพื่อนร่วมงาน", 403); return reply(await personCard(sb, c, String(sp.get("pid") ?? "").slice(0, 40))); }
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
       const items = [...d.byKey.values()].filter((p) => p.active && p.key !== c.key && (!q || `${p.name} ${p.branch} ${p.title ?? ""}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, "th")).slice(0, 80).map((p) => personView(d, p.key));
@@ -194,6 +194,7 @@ export async function POST(req: NextRequest) {
     requireSameOrigin(req);
     const c = await chatCtx(req), sb = supabaseAdmin();
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    if (b.action === "profile") { await saveMyProfile(sb, c, b); return reply({ ok: true }); }
     if (b.action === "dm") {
       const [p] = await keysOf(sb, c, [b.pid]); if (!p) throw new PosError("ไม่พบคนนี้ในระบบ", 404);
       return reply({ id: must(await sb.rpc("pos_chat_open_dm", { p_a: c.key, p_b: p.key })) });

@@ -1,11 +1,12 @@
 // การ์ดโปรไฟล์เพื่อนร่วมงาน — ตำแหน่ง/แผนก/บริษัท/หัวหน้า ดึงสดจาก Feishu ผ่านระบบกลาง · สาขาและแบรนด์จากทะเบียนพนักงานของแอป
-//   อ่านอย่างเดียว (ไม่เขียนกลับทั้งสองฝั่ง) · ระบบกลางช้า/ล่ม = ใช้ค่าที่ซิงก์ไว้ และบอกหน้าเว็บว่าไม่ใช่ข้อมูลสด
+//   ไม่เขียนกลับไปที่ Feishu · เจ้าตัวแก้ได้เฉพาะรูป ชื่อเล่น เบอร์ (เก็บในทะเบียนพนักงานของแอป) · ระบบกลางช้า/ล่ม = ใช้ค่าที่ซิงก์ไว้ และบอกหน้าเว็บว่าไม่ใช่ข้อมูลสด
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getDirectoryUser, getEffective } from "@/lib/sso/central";
 import type { CentralAssignment, CentralPerson } from "@/lib/sso/types";
-import { directory, personView, type ChatCtx } from "@/lib/server/chat";
+import { directory, forgetPeople, personView, type ChatCtx } from "@/lib/server/chat";
 import { PosError } from "@/lib/server/pos-context";
-import type { ChatProfile } from "@/lib/chat-types";
+import { OWN_BUCKET, centralProfile, ownPhoto } from "@/lib/server/person-photo";
+import { GROUP_PHOTO_MAX, NICK_MAX, type ChatProfile } from "@/lib/chat-types";
 
 type Central = { p: CentralPerson | null; a: CentralAssignment[] };
 const seen = new Map<string, { at: number; v: Central }>();
@@ -25,14 +26,18 @@ async function central(email: string | null, union: string | null): Promise<Cent
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
-type Emp = { id: string; email: string | null; role: string; home_branch_id: string | null; status: string; union_id: string | null; job_title: string | null; manager_union_id: string | null; central_branch: string | null; central_department: string | null };
+type Emp = { id: string; first_name: string | null; last_name: string | null; nickname: string | null; phone: string | null; photo_url: string | null; email: string | null; role: string; home_branch_id: string | null; status: string; union_id: string | null; job_title: string | null; manager_union_id: string | null; central_branch: string | null; central_department: string | null };
 const rows = <T,>(r: { data: unknown; error: { message: string } | null }): T[] => { if (r.error) throw Error(r.error.message); return (r.data ?? []) as T[]; };
 const text = (x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim() || null;
 const uniq = (l: (string | null)[]) => [...new Set(l.filter((x): x is string => !!x))];
 
+const fullOf = (e: Pick<Emp, "first_name" | "last_name">) => [e.first_name, e.last_name].filter(Boolean).join(" ");
+// ซิงก์จากระบบกลางใส่ชื่อเต็มลงช่องชื่อเล่นไว้ → ถือว่ายังไม่ได้ตั้ง
+const nickOf = (e: Pick<Emp, "first_name" | "last_name" | "nickname">) => { const n = text(e.nickname) ?? ""; return n === text(e.first_name) || n === fullOf(e) ? "" : n; };
+
 export async function personCard(sb: SupabaseClient, c: ChatCtx, pid: string): Promise<ChatProfile> {
   const d = await directory(sb), who = d.byPid.get(pid); if (!who) throw new PosError("ไม่พบคนนี้ในระบบ", 404);
-  const all = rows<Emp>(await sb.from("employees").select("id,email,role,home_branch_id,status,union_id,job_title,manager_union_id,central_branch,central_department").limit(5000));
+  const all = rows<Emp>(await sb.from("employees").select("id,first_name,last_name,nickname,phone,photo_url,email,role,home_branch_id,status,union_id,job_title,manager_union_id,central_branch,central_department").limit(5000));
   const keyOf = (e: Emp) => (e.email ? e.email.toLowerCase() : `emp:${e.id}`), me = all.find((e) => keyOf(e) === who.key) ?? null, mail = who.key.includes("@") ? who.key : null;
   const none = Promise.resolve({ data: [], error: null });
   const [live, eb, ebr, br, bd, org, mine, theirs, on] = await Promise.all([
@@ -63,6 +68,32 @@ export async function personCard(sb: SupabaseClient, c: ChatCtx, pid: string): P
     care: uniq(care.map((b) => b.name_th || b.name)).sort((a, b) => a.localeCompare(b, "th")), brands: uniq([...rows<{ brand_id: string }>(ebr).map((x) => brand.get(x.brand_id) ?? null), home?.brand_id ? brand.get(home.brand_id) ?? null : null]),
     boss: boss ? { ...personView(d, keyOf(boss)), chart: !!viaChart } : text(p?.manager) ? { pid: null, name: text(p?.manager)!, avatar: out?.avatar_url ?? null, title: text(out?.job_title), branch: "", chart: false } : null,
     team: team.map((e) => personView(d, keyOf(e))).sort((a, b) => a.name.localeCompare(b.name, "th")).slice(0, 100), groups: groups.map((g) => ({ id: g.id, title: g.title ?? "" })),
+    phone: text(me?.phone), mine: me && who.key === c.key && c.actor === me.id && c.can.edit ? { nick: nickOf(me), full: fullOf(me), own: !!ownPhoto(me.photo_url) } : null,
     email: c.can.contact || who.key === c.key ? mail : null, ...(c.can.presence ? { seen: on } : {}),
   };
+}
+
+/** แก้โปรไฟล์ตัวเอง: nick/phone = ข้อความ (ว่าง = ลบ) · photo = data URL jpeg ที่ครอบแล้ว, null = กลับไปใช้รูปจาก Feishu, ไม่ส่ง = คงเดิม */
+export async function saveMyProfile(sb: SupabaseClient, c: ChatCtx, b: { nick?: unknown; phone?: unknown; photo?: unknown }) {
+  if (!c.can.edit) throw new PosError("ไม่มีสิทธิ์แก้โปรไฟล์ตัวเอง", 403);
+  if (!c.actor) throw new PosError("บัญชีนี้ยังไม่อยู่ในทะเบียนพนักงาน ให้ผู้ดูแลเพิ่มก่อน", 409);
+  const [was] = rows<Emp>(await sb.from("employees").select("id,first_name,last_name,nickname,phone,photo_url,email").eq("id", c.actor)); if (!was) throw new PosError("ไม่พบข้อมูลพนักงานของคุณ", 404);
+  const nick = String(b.nick ?? "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim(), phone = String(b.phone ?? "").replace(/\s+/g, " ").trim(), digits = phone.replace(/\D/g, "");
+  if (nick.length > NICK_MAX) throw new PosError(`ชื่อเล่นยาวได้ไม่เกิน ${NICK_MAX} ตัวอักษร`);
+  if (phone && (!/^\+?[\d\s()-]{3,24}$/.test(phone) || digits.length < 4 || digits.length > 15)) throw new PosError("เบอร์ติดต่อไม่ถูกต้อง ใส่ได้เฉพาะตัวเลข เว้นวรรค ขีด และ +");
+  const set: Partial<Emp> = { nickname: nick || was.first_name, phone: phone || null };
+  let put: string | null = null;
+  if (typeof b.photo === "string") {
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+=*)$/.exec(b.photo.slice(0, GROUP_PHOTO_MAX * 2)), buf = Buffer.from(m?.[1] ?? "", "base64");
+    if (buf.length < 100 || buf.length > GROUP_PHOTO_MAX || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new PosError("รูปโปรไฟล์ไม่ถูกต้อง ลองเลือกรูปใหม่");
+    put = `staff-photos/${crypto.randomUUID()}.jpg`;
+    const up = await sb.storage.from(OWN_BUCKET).upload(put, buf, { contentType: "image/jpeg", upsert: false }); if (up.error) throw Error(up.error.message);
+    set.photo_url = sb.storage.from(OWN_BUCKET).getPublicUrl(put).data.publicUrl;
+  } else if (b.photo === null) set.photo_url = (await centralProfile(was.email))?.avatar_url ?? null;
+  const up = await sb.from("employees").update(set).eq("id", c.actor); if (up.error) throw Error(up.error.message);
+  forgetPeople();
+  // รูปเก่าที่ตั้งเองไม่มีที่ไหนใช้แล้ว และลิงก์เป็นสาธารณะ → เอาออก (รูปจาก Feishu ไม่แตะ)
+  const old = "photo_url" in set ? ownPhoto(was.photo_url) : null; if (old) await sb.storage.from(OWN_BUCKET).remove([old]).catch(() => undefined);
+  const did = [nickOf(was) !== nick && "nickname", (text(was.phone) ?? "") !== phone && "phone", "photo_url" in set && "photo"].filter(Boolean);
+  if (did.length) await sb.from("audit_logs").insert({ action: "profile_edit", actor_id: c.actor, actor_name: c.name, ref_table: "employees", ref_id: c.actor, ref_no: fullOf(was).slice(0, 80), before_data: { nickname: was.nickname }, after_data: { nickname: set.nickname, changed: did } });
 }

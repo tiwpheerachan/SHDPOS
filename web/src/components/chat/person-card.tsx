@@ -1,9 +1,9 @@
 "use client";
-// การ์ดโปรไฟล์ — กดที่รูปหรือชื่อในแชท · กดชื่อหัวหน้า/ลูกทีมเพื่อดูคนนั้นต่อได้ในการ์ดเดิม
+// การ์ดโปรไฟล์ — กดที่รูปหรือชื่อในแชท · การ์ดของตัวเองมีปุ่มแก้ไข · กดชื่อหัวหน้า/ลูกทีมเพื่อดูคนนั้นต่อได้ในการ์ดเดิม
 import { useEffect, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { create } from "zustand";
-import { ArrowLeft, Check, ChevronRight, Copy, MessageCircle } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, Copy, MessageCircle, Pencil } from "lucide-react";
 import { Avatar, Button } from "@/components/ui";
 import { tr } from "@/lib/i18n/tr";
 import { useI18n } from "@/lib/i18n/provider";
@@ -20,7 +20,7 @@ export type CardOf = { pid: string; name: string; avatar: string | null; at: Pop
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="flex gap-3 py-1.5 text-[13px]"><dt className="w-[86px] shrink-0 text-muted">{label}</dt><dd className="min-w-0 flex-1 break-words">{children}</dd></div>;
 const Line = ({ p, sub, onClick }: { p: { name: string; avatar: string | null }; sub: string; onClick?: () => void }) => <button type="button" disabled={!onClick} onClick={onClick} className="-mx-1.5 flex w-[calc(100%+12px)] items-center gap-2.5 rounded-lg px-1.5 py-1 text-left enabled:hover:bg-surface2"><Avatar name={p.name} src={p.avatar} size={28} /><span className="min-w-0 flex-1"><span className="block truncate" translate="no">{p.name}</span>{sub ? <span className="block truncate text-[11.5px] text-muted">{sub}</span> : null}</span>{onClick ? <ChevronRight size={14} className="shrink-0 text-muted" /> : null}</button>;
 
-export function PersonCard({ of, onClose, onRoom }: { of: CardOf; onClose: () => void; onRoom: (thread: string) => void }) {
+export function PersonCard({ of, onClose, onRoom, onEdit }: { of: CardOf; onEdit: (d: ChatProfile) => void; onClose: () => void; onRoom: (thread: string) => void }) {
   const { locale } = useI18n(), [path, setPath] = useState<Pick<CardOf, "pid" | "name" | "avatar">[]>([of]), cur = path[path.length - 1], [d, setD] = useState<ChatProfile | null>(null), [err, setErr] = useState(""), [n, setN] = useState(0), [busy, setBusy] = useState(false), [ok, setOk] = useState(false), [all, setAll] = useState(false);
   useEffect(() => { let on = true; setD(null); setErr(""); setAll(false); chatGet<ChatProfile>({ kind: "profile", pid: cur.pid }).then((j) => on && setD(j)).catch((e) => on && setErr((e as Error).message)); return () => { on = false; }; }, [cur.pid, n]);
   const go = (p: { pid: string | null; name: string; avatar: string | null }) => p.pid && setPath((x) => [...x, { pid: p.pid!, name: p.name, avatar: p.avatar }]);
@@ -39,6 +39,7 @@ export function PersonCard({ of, onClose, onRoom }: { of: CardOf; onClose: () =>
       {!d && !err ? <div aria-busy className="mt-4 space-y-2.5">{[70, 88, 60, 80].map((w) => <div key={w} className="h-4 rounded bg-surface2 animate-pulse" style={{ width: `${w}%` }} />)}</div> : null}
       {d ? <>
         {d.me || !d.active || here ? null : <Button variant="primary" loading={busy} onClick={() => void say()} className="mt-4 w-full"><MessageCircle size={15} />{tr("ส่งข้อความ", "Message", "发消息")}</Button>}
+        {d.mine ? <Button data-guide="chat-profile-edit" onClick={() => onEdit(d)} className="mt-4 w-full"><Pencil size={14} />{tr("แก้ไขโปรไฟล์", "Edit profile", "编辑资料")}</Button> : null}
         <dl className="mt-3 border-t border-line pt-2">
           <Row label={tr("หัวหน้า", "Manager", "上级")}>{d.boss ? <Line p={d.boss} sub={[sub(d.boss), d.boss.chart ? tr("จากผังองค์กร", "from the org chart", "来自组织架构") : ""].filter(Boolean).join(" · ")} onClick={d.boss.pid ? () => go(d.boss!) : undefined} /> : none}</Row>
           <Row label={tr("ประจำสาขา", "Branch", "所在门店")}>{d.home ? <>{d.home.name}{d.home.province ? <span className="text-muted"> · {d.home.province}</span> : null}</> : none}</Row>
@@ -48,6 +49,7 @@ export function PersonCard({ of, onClose, onRoom }: { of: CardOf; onClose: () =>
           {d.company ? <Row label={tr("บริษัท", "Company", "公司")}>{d.company}</Row> : null}
           {d.city ? <Row label={tr("เมือง", "City", "城市")}>{d.city}</Row> : null}
           {d.role && ROLE_LABEL[d.role as EmployeeRole] ? <Row label={tr("บทบาทในแอป", "App role", "应用角色")}>{ROLE_LABEL[d.role as EmployeeRole][locale]}</Row> : null}
+          {d.phone ? <Row label={tr("เบอร์ติดต่อ", "Phone", "电话")}><a href={`tel:${d.phone.replace(/[^\d+]/g, "")}`} className="hover:underline tnum">{d.phone}</a></Row> : null}
           {d.email ? <Row label={tr("อีเมล", "Email", "邮箱")}><span className="flex items-start gap-1.5"><span className="min-w-0 break-all" translate="no">{d.email}</span><button type="button" aria-label={tr("คัดลอกอีเมล", "Copy email", "复制邮箱")} onClick={() => void navigator.clipboard?.writeText(d.email!).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); }).catch(() => undefined)} className="shrink-0 p-0.5 text-muted hover:text-ink">{ok ? <Check size={14} /> : <Copy size={14} />}</button></span></Row> : null}
           {d.team.length ? <Row label={`${tr("ลูกทีม", "Reports", "下属")} ${d.team.length}`}>{team.map((p) => <Line key={p.pid} p={p} sub={sub(p)} onClick={() => go(p)} />)}{d.team.length > team.length ? <button type="button" onClick={() => setAll(true)} className="mt-1 text-[12.5px] underline">{tr("ดูทั้งหมด", "Show all", "查看全部")}</button> : null}</Row> : null}
           {d.groups.length ? <Row label={tr("กลุ่มเดียวกัน", "Shared groups", "共同群组")}>{d.groups.slice(0, 6).map((g) => <button key={g.id} type="button" onClick={() => { onRoom(g.id); onClose(); }} className="block max-w-full truncate text-left hover:underline" translate="no">{g.title}</button>)}</Row> : null}

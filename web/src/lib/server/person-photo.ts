@@ -19,12 +19,16 @@ export async function centralProfile(email: string | null | undefined): Promise<
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
-/** ให้รูปของพนักงานอีเมลนี้ตรงกับระบบกลาง — เขียนเฉพาะเมื่อยังไม่มีรูปหรือรูปเปลี่ยน (เรียกตอนล็อกอิน) */
+/** รูปที่พนักงานตั้งเองในแอป (เก็บใน bucket สาธารณะ ชื่อไฟล์สุ่ม) → คืนตำแหน่งไฟล์ · รูปจากระบบกลาง = null */
+export const OWN_BUCKET = "display-media";
+export const ownPhoto = (url: string | null | undefined): string | null => /\/display-media\/(staff-photos\/[0-9a-f-]{36}\.jpg)$/.exec(url ?? "")?.[1] ?? null;
+
+/** ให้รูปของพนักงานอีเมลนี้ตรงกับระบบกลาง — เขียนเฉพาะเมื่อยังไม่มีรูปหรือรูปเปลี่ยน ไม่ทับรูปที่ตั้งเอง (เรียกตอนล็อกอิน) */
 export async function fillPhoto(sb: SupabaseClient, email: string | null | undefined, url: string | null | undefined) {
   const k = email?.trim().toLowerCase(); if (!k || !url) return;
   try {
     const r = await sb.from("employees").select("id,photo_url").ilike("email", k.replace(/[\\%_]/g, "\\$&"));
-    const ids = (r.data ?? []).filter((e) => e.photo_url !== url).map((e) => e.id as string);
+    const ids = (r.data ?? []).filter((e) => e.photo_url !== url && !ownPhoto(e.photo_url as string | null)).map((e) => e.id as string);
     if (ids.length) await sb.from("employees").update({ photo_url: url }).in("id", ids);
   } catch { /* ไม่มีรูปก็เข้าใช้งานได้ */ }
 }

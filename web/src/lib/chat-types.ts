@@ -24,7 +24,8 @@ export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "sy
 export type ChatPerson = { pid: string; name: string; avatar: string | null; title: string | null; branch: string; online?: boolean };
 /** การ์ดโปรไฟล์ · live = ตำแหน่ง/แผนก/หัวหน้ามาจาก Feishu สด ๆ · boss.pid = null คือหัวหน้าไม่ได้อยู่ในแอป */
 export type ChatProfile = ChatPerson & { me: boolean; active: boolean; live: boolean; en: string | null; role: string | null; departments: string[]; company: string | null; city: string | null; home: { name: string; code: string | null; province: string | null } | null; care: string[]; brands: string[];
-  boss: (Omit<ChatPerson, "pid"> & { pid: string | null; chart: boolean }) | null; team: ChatPerson[]; groups: { id: string; title: string }[]; /** เฉพาะผู้จัดการพนักงาน หรือของตัวเอง */ email: string | null; seen?: string | null };
+  boss: (Omit<ChatPerson, "pid"> & { pid: string | null; chart: boolean }) | null; team: ChatPerson[]; groups: { id: string; title: string }[]; /** เฉพาะผู้จัดการพนักงาน หรือของตัวเอง */ email: string | null; /** เจ้าตัวกรอกเอง */ phone: string | null; /** การ์ดของตัวเองที่แก้ได้ · own = ใช้รูปที่อัปโหลดเอง */ mine: { nick: string; full: string; own: boolean } | null; seen?: string | null };
+export const NICK_MAX = 40;
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };
 export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; /** ฉันกด "ยังไม่อ่าน" ไว้เอง */ marked: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[]; /** เฉพาะห้องกลุ่ม */ info: GroupInfo | null };
 /** ข้อความที่ยังไม่อ่าน (ใช้แจ้งเตือน) */

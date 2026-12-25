@@ -18,6 +18,7 @@ void (async () => {
   await fillPhoto(sb, "a@x.co", null); assert.equal(log.length, 0, "ไม่มีรูปใหม่ = ไม่เขียน");
   await fillPhoto(sb, "A_b@x.co", "u"); assert.deepEqual(log, [["select", "id,photo_url"], ["ilike", "email", "a\\_b@x.co"], ["update", { photo_url: "u" }], ["in", "id", ["1", "2"]]], "เฉพาะแถวที่ไม่มีรูปหรือรูปเปลี่ยน");
   log.length = 0; q.data = [{ id: "3", photo_url: "u" }]; await fillPhoto(sb, "a@x.co", "u"); assert.equal(log.filter((x) => x[0] === "update").length, 0, "รูปเดิม = ไม่เขียน");
+  log.length = 0; q.data = [{ id: "4", photo_url: "https://x.test/storage/v1/object/public/display-media/staff-photos/00000000-0000-4000-8000-000000000001.jpg" }]; await fillPhoto(sb, "a@x.co", "u"); assert.equal(log.filter((x) => x[0] === "update").length, 0, "รูปที่ตั้งเอง = ไม่ทับ");
   // อีเมลเดียวมีสองบัญชี: ต้องได้บัญชีที่ใช้งานอยู่
   const old = { union_id: "1", name: "M", email: "m@x.co", status: "unjoin", avatar_url: "mt" }, now = { ...old, union_id: "2", email: "M@x.co", status: "active", avatar_url: "real" };
   let items: unknown[] = [old, now];

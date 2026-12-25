@@ -24,7 +24,7 @@ export function GroupIcon({ thread, look, url, size }: { thread?: string; look?:
 
 const BOX = 240, OUT = 320;
 /** เลื่อน/ซูมรูปให้พอดีวงกลม → jpeg จัตุรัส */
-function Crop({ img, onDone, onCancel }: { img: HTMLImageElement; onDone: (b: Blob) => void; onCancel: () => void }) {
+export function Crop({ img, onDone, onCancel }: { img: HTMLImageElement; onDone: (b: Blob) => void; onCancel: () => void }) {
   const [z, setZ] = useState(1), [p, setP] = useState({ x: 0, y: 0 }), from = useRef<{ x: number; y: number } | null>(null), k = (BOX / Math.min(img.naturalWidth, img.naturalHeight)) * z, w = img.naturalWidth * k, h = img.naturalHeight * k;
   const keep = (x: number, y: number, W = w, H = h) => ({ x: Math.min((W - BOX) / 2, Math.max((BOX - W) / 2, x)), y: Math.min((H - BOX) / 2, Math.max((BOX - H) / 2, y)) });
   const zoom = (v: number) => { const r = v / z; setZ(v); setP(keep(p.x * r, p.y * r, w * r, h * r)); };

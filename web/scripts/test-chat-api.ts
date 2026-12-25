@@ -44,16 +44,16 @@ const sb = {
   rpc: async (fn: string, a: Record<string, unknown>) => {
     try { const ks = Object.keys(a), r = await db.query(`select * from ${fn}(${ks.map((k, i) => `${k} => $${i + 1}`).join(",")})`, ks.map((k) => (k === "p_att" ? JSON.stringify(a[k]) : a[k]))); const rows = JSON.parse(JSON.stringify(r.rows)); return { data: ["pos_chat_threads", "pos_chat_messages", "pos_chat_search", "pos_chat_library", "pos_chat_days", "pos_chat_saved"].includes(fn) ? rows : rows[0] && Object.keys(rows[0]).length === 1 ? Object.values(rows[0])[0] : rows[0], error: null }; } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
   },
-  storage: { from: () => ({ createSignedUrl: async (p: string) => ({ data: { signedUrl: `https://files.test/${p}` }, error: null }), upload: async (p: string, b: unknown) => { files.set(p, b); return { data: {}, error: null }; }, download: async (p: string) => ({ data: files.has(p) ? new Blob([files.get(p) as never]) : null, error: files.has(p) ? null : { message: "nf" } }), remove: async () => ({ error: null }) }) },
+  storage: { from: () => ({ createSignedUrl: async (p: string) => ({ data: { signedUrl: `https://files.test/${p}` }, error: null }), upload: async (p: string, b: unknown) => { files.set(p, b); return { data: {}, error: null }; }, download: async (p: string) => ({ data: files.has(p) ? new Blob([files.get(p) as never]) : null, error: files.has(p) ? null : { message: "nf" } }), remove: async (l: string[]) => { l.forEach((p) => files.delete(p)); return { error: null }; }, getPublicUrl: (p: string) => ({ data: { publicUrl: `https://files.test/storage/v1/object/public/display-media/${p}` } }) }) },
 };
 const people = ["a", "b", "c", "x"].map((k) => ({ key: `${k}@corp.test`, name: `Person ${k.toUpperCase()}`, branch: "B1", active: k !== "x", avatar: null, title: null }));
 const feishu = { calls: 0, down: false, p: {} as Record<string, object>, a: {} as Record<string, object[]> };
-let who = "a", perms = new Set<string>();
+let actor: string | null = null, who = "a", perms = new Set<string>();
 const fake: Record<string, unknown> = {
   "lib/supabase/admin": { supabaseAdmin: () => sb },
   "lib/server/guide": { listPeople: async () => people, personOf: () => people.find((p) => p.key === `${who}@corp.test`) },
   "lib/sso/session-cookie": { SSO_COOKIE: "s", readSession: () => ({ email: `${who}@corp.test` }) },
-  "lib/sso/grants": { resolveAuthz: async () => ({ allowed: true, employee_id: null }) },
+  "lib/sso/grants": { resolveAuthz: async () => ({ allowed: true, employee_id: actor }) },
   "lib/sso/central": { getDirectoryUser: async (o: { email?: string; union_id?: string }) => { feishu.calls++; if (feishu.down) throw Error("down"); return feishu.p[o.email ?? o.union_id ?? ""] ?? null; }, getEffective: async (k: string) => (feishu.a[k] ? { assignments: feishu.a[k] } : null) },
   "lib/sso/guard": { hasPerm: (_e: string, _a: unknown, p: string) => perms.has(p) },
 };
@@ -161,7 +161,7 @@ async function main() {
   nt.remember("told", "me", [N(5)]); ok(nt.fresh("told", "me", [N(3), N(5), N(9, "t2")]).map((x) => x.id).join() === "3,9" && nt.fresh("told", "other", [N(5)]).length === 1 && nt.fresh("rang", "me", [N(5)]).length === 1, "ข้อความรหัสน้อยที่มาช้ายังแจ้ง และแยกตามคน");
   ok(nt.byThread([N(1), N(4), N(2, "t2")]).map((g) => `${g.thread}:${g.n}:${g.last.id}`).join() === "t1:2:4,t2:1:2", "รวมตามห้อง");
   // ── การ์ดโปรไฟล์: ตำแหน่ง/หัวหน้าจาก Feishu + สาขาจากทะเบียนพนักงาน ──
-  await db.exec(`create table employees(id uuid primary key, email text, role text, home_branch_id uuid, status text, union_id text, job_title text, manager_union_id text, central_branch text, central_department text, pin_plain text);
+  await db.exec(`create table employees(id uuid primary key, email text, role text, home_branch_id uuid, status text, union_id text, job_title text, manager_union_id text, central_branch text, central_department text, pin_plain text, first_name text, last_name text, nickname text, phone text, photo_url text);
     create table employee_branches(employee_id uuid, branch_id uuid); create table employee_brands(employee_id uuid, brand_id uuid); create table org_positions(employee_id uuid, reports_to uuid);
     create table branches(id uuid primary key, code text, name text, name_th text, province text, brand_id uuid); create table brands(id uuid primary key, name text);
     insert into brands values('00000000-0000-0000-0000-0000000000b1','Dreame');
@@ -179,6 +179,18 @@ async function main() {
   k = (await card("b")).j; ok(k.boss.pid === null && k.boss.name === "คนนอกแอป" && k.boss.title === "CEO" && k.boss.avatar === "https://pic.test/z" && k.home === null && k.team.length === 1, "หัวหน้าที่ไม่ได้อยู่ในแอป แสดงรูป/ตำแหน่งจาก Feishu แต่กดต่อไม่ได้");
   feishu.down = true; as("c", "chat.profile"); k = (await card("c")).j; ok(!k.live && k.me && k.title === "PC" && k.email === "c@corp.test" && k.boss.pid === pid("a") && k.boss.chart && k.departments.join() === "Brand Shop", "Feishu ล่ม ใช้ค่าที่ซิงก์ไว้ + หัวหน้าจากผัง");
   as("a", "chat.profile"); const both = (await post({ action: "group", title: "กลุ่มร่วม", pids: [pid("b")] })).j.id, solo = (await post({ action: "group", title: "กลุ่มลับ", pids: [pid("c")] })).j.id; as("b", "chat.profile"); const gs = (await card("a")).j.groups.map((g: { id: string }) => g.id); ok(gs.includes(both) && !gs.includes(solo), "เห็นเฉพาะกลุ่มที่อยู่ด้วยกัน");
+  // ── แก้โปรไฟล์ตัวเอง ──
+  const idA = "00000000-0000-0000-0000-00000000000a", pic = (n: number) => "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(n)]).toString("base64"), rowOf = async (id: string) => (await db.query("select nickname,phone,photo_url,role,job_title from employees where id=$1", [id])).rows[0] as Record<string, string | null>;
+  await db.exec("update employees set first_name='Ann Lee', nickname='Ann Lee', photo_url='https://pic.test/feishu' where email='A@corp.test'"); feishu.down = false;
+  // เซสชันจำสิทธิ์ 30 วิ → ใช้คนละชุดสิทธิ์เพื่อให้ตรวจใหม่
+  actor = idA; as("a", "chat.profile"); ok((await post({ action: "profile", nick: "x" })).s === 403 && (await card("a")).j.mine === null, "ไม่มี profile.edit แก้ไม่ได้");
+  as("a", "profile.edit"); let me = await card("a"); ok(me.s === 200 && me.j.mine.nick === "" && me.j.mine.full === "Ann Lee" && !me.j.mine.own && (await card("b")).s === 403, "เปิดการ์ดตัวเองได้แม้ไม่มี chat.profile และเปิดของคนอื่นไม่ได้");
+  ok((await post({ action: "profile", nick: "  แอน\u202e ", phone: "081-234 5678", photo: pic(500), role: "hq", pid: pid("b"), id: "x" })).s === 200, "บันทึกได้"); let r0 = await rowOf(idA); const first = String(r0.photo_url).split("/display-media/")[1];
+  ok(r0.nickname === "แอน" && r0.phone === "081-234 5678" && files.has(first) && r0.role === "supervisor" && (await rowOf("00000000-0000-0000-0000-00000000000b")).nickname === null, "แก้เฉพาะรูป ชื่อเล่น เบอร์ ของตัวเอง"); me = await card("a"); ok(me.j.mine.nick === "แอน" && me.j.mine.own && me.j.phone === "081-234 5678", "การ์ดแสดงค่าใหม่");
+  for (const bad of [{ phone: "โทรมา" }, { phone: "1" }, { nick: "ก".repeat(41) }, { photo: "data:image/svg+xml;base64,PHN2Zz4=" }, { photo: pic(400_000) }, { photo: "data:image/jpeg;base64," + Buffer.alloc(500, 65).toString("base64") }]) ok((await post({ action: "profile", nick: "แอน", ...bad })).s === 400, `ค่าผิดไม่รับ ${Object.keys(bad)}`);
+  ok((await rowOf(idA)).photo_url === r0.photo_url, "ค่าผิดไม่เปลี่ยนข้อมูลเดิม"); await post({ action: "profile", nick: "แอน", photo: pic(600) }); ok(!files.has(first) && (await rowOf(idA)).phone === null && (await rowOf(idA)).photo_url !== r0.photo_url, "รูปใหม่แทนรูปเก่า เบอร์ว่าง = ลบ");
+  feishu.p["A@corp.test"] = feishu.p["a@corp.test"] = { ...feishu.p["a@corp.test"], avatar_url: "https://pic.test/feishu" }; await post({ action: "profile", nick: "", photo: null }); r0 = await rowOf(idA); ok(r0.nickname === "Ann Lee" && r0.photo_url === "https://pic.test/feishu" && ![...files.keys()].some((f) => f.startsWith("staff-photos/")), `กลับไปใช้รูปจาก Feishu ${r0.photo_url}`);
+  const logs = (await db.query("select * from audit_logs where action='profile_edit'")).rows; ok(logs.length === 3 && !JSON.stringify(logs).includes("5678"), "มีประวัติ และไม่เก็บเบอร์ในประวัติ"); actor = null; ok((await get("kind=threads")).j.can.edit !== undefined, "ส่งสิทธิ์ให้หน้าเว็บ");
   // ── 0190 กลุ่ม: รูป/ชื่อ/รายละเอียด · ผู้ดูแลหลายคน · กติกา ──
   type G = { id: string; title: string; mine: boolean; info: Record<string, string | null> | null; members: { pid: string; role: string }[]; last: { att: string } };
   const room = async (id: string) => ((await get("kind=threads")).j.items as G[]).find((x) => x.id === id)!, notes = async (id: string) => (await get(`kind=messages&thread=${id}`)).j.items.filter((m: { kind: string }) => m.kind === "system").map((m: { att: { e: string }[] }) => m.att[0].e).join();
