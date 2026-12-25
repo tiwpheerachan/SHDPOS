@@ -1,6 +1,6 @@
 // รูปโปรไฟล์จากระบบกลาง: จำค่า · ระบบกลางล่ม/ช้าไม่พัง · เขียนเฉพาะเมื่อรูปเปลี่ยน (ไม่ต่ออินเทอร์เน็ต ไม่แตะฐานข้อมูลจริง)
 import assert from "node:assert/strict";
-import { centralProfile, fillPhoto } from "../src/lib/server/person-photo";
+import { centralProfile, fillPhoto, withStaffPhotos } from "../src/lib/server/person-photo";
 import { getDirectoryUser, searchDirectory } from "../src/lib/sso/central";
 process.env.CENTRAL_API_KEY = "test";
 let calls = 0, mode: "ok" | "down" | "hang" = "ok";
@@ -26,5 +26,9 @@ void (async () => {
   assert.deepEqual((await searchDirectory("mac")).map((p) => p.avatar_url), ["real"]);
   assert.equal((await getDirectoryUser({ union_id: "1" }))?.avatar_url, "mt", "ระบุบัญชีชัดเจน = ได้บัญชีนั้น");
   items = [old]; assert.equal((await getDirectoryUser({ email: "m@x.co" }))?.avatar_url, "mt", "ไม่มีบัญชีอื่น = ใช้ที่มี");
+  // ใครออนไลน์: รูปทะเบียนพนักงานมาก่อน ไม่มีค่อยใช้ของเดิม
+  const st: Record<string, unknown> = { data: [{ email: "M@x.co", photo_url: "staff" }] }; for (const k of ["select", "in", "not"]) st[k] = () => st;
+  const seenNow = await withStaffPhotos({ from: () => st } as never, [{ email: "m@x.co", avatar_url: null }, { email: "z@x.co", avatar_url: "cookie" }]);
+  assert.deepEqual(seenNow.map((r) => r.avatar_url), ["staff", "cookie"]);
   console.log("PASS"); process.exit(0);
 })();

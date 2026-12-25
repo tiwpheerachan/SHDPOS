@@ -12,5 +12,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json<MeResponse>({ authenticated: false, profile: null, authz: null });
   }
   const authz = await resolveAuthz(profile);
-  return NextResponse.json<MeResponse>({ authenticated: true, profile, authz });
+  return NextResponse.json<MeResponse>({ authenticated: true, profile: { ...profile, avatar_url: authz.photo_url || profile.avatar_url }, authz });
 }

@@ -7,6 +7,7 @@
 //   GET ?path=<path>      เฉพาะคนที่อยู่หน้าเดียวกับ path นั้น — ต้องเป็นหน้าที่ผู้ขออยู่เองตอนนี้ (ส่งสัญญาณแล้ว)
 //                         = เห็นได้ทุกคนที่เปิดหน้านั้นได้ · ส่งแค่ชื่อ/รูป/เวลา ไม่บอกหน้าอื่น
 // =====================================================================
+import { withStaffPhotos } from "@/lib/server/person-photo";
 import { NextRequest, NextResponse } from "next/server";
 import { SSO_COOKIE, readSession } from "@/lib/sso/session-cookie";
 import { resolveAuthz } from "@/lib/sso/grants";
@@ -32,7 +33,7 @@ async function peersOn(sb: SupabaseClient, key: string, myEmail: string) {
     .like("path", `${likeEsc(presencePathname(key))}%`).neq("email", myEmail).gte("updated_at", since())
     .order("updated_at", { ascending: false }).limit(50);
   if (r.error) throw Error(r.error.message);
-  return ((r.data ?? []) as Row[]).filter((p) => presenceKey(p.path) === key)
+  return (await withStaffPhotos(sb, (r.data ?? []) as Row[])).filter((p) => presenceKey(p.path) === key)
     .map((p) => ({ key: short(p.email), name: p.name, avatar_url: p.avatar_url, at: p.updated_at }));
 }
 async function everyone(sb: SupabaseClient, myEmail: string) {
@@ -40,7 +41,7 @@ async function everyone(sb: SupabaseClient, myEmail: string) {
     .gte("updated_at", since()).order("updated_at", { ascending: false }).limit(100);
   if (r.error) throw Error(r.error.message);
   // ไม่ส่งอีเมลคนอื่นออกไป — ใช้ key แบบย่อแทน (ระบุตัวเองด้วย me)
-  return ((r.data ?? []) as Row[]).map((p) => ({ key: p.email === myEmail ? "me" : short(p.email), me: p.email === myEmail, name: p.name, avatar_url: p.avatar_url, path: p.path, label: p.page_label, at: p.updated_at }));
+  return (await withStaffPhotos(sb, (r.data ?? []) as Row[])).map((p) => ({ key: p.email === myEmail ? "me" : short(p.email), me: p.email === myEmail, name: p.name, avatar_url: p.avatar_url, path: p.path, label: p.page_label, at: p.updated_at }));
 }
 
 export async function POST(req: NextRequest) {

@@ -28,3 +28,12 @@ export async function fillPhoto(sb: SupabaseClient, email: string | null | undef
     if (ids.length) await sb.from("employees").update({ photo_url: url }).in("id", ids);
   } catch { /* ไม่มีรูปก็เข้าใช้งานได้ */ }
 }
+
+/** แถว "ใครออนไลน์" → ใช้รูปจากทะเบียนพนักงานก่อน (รูปในคุกกี้ล็อกอินอาจว่างหรือเก่า) */
+export async function withStaffPhotos<T extends { email: string; avatar_url: string | null }>(sb: SupabaseClient, rows: T[]): Promise<T[]> {
+  if (!rows.length) return rows;
+  const mails = [...new Set(rows.flatMap((r) => [r.email, r.email.toLowerCase()]))];
+  const e = await sb.from("employees").select("email,photo_url").in("email", mails).not("photo_url", "is", null);
+  const by = new Map((e.data ?? []).map((x) => [String(x.email).toLowerCase(), x.photo_url as string]));
+  return rows.map((r) => ({ ...r, avatar_url: by.get(r.email.toLowerCase()) ?? r.avatar_url }));
+}

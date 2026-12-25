@@ -79,6 +79,8 @@ export interface AppAuthz {
   isSuperadmin: boolean;
   /** uuid จริงของ employees (มีไว้ให้บันทึกขาย/audit ได้) */
   employee_id?: string | null;
+  /** รูปในทะเบียนพนักงาน (ใช้ก่อนรูปในคุกกี้ล็อกอิน) */
+  photo_url?: string | null;
   role: string;
   data_scope: string;
   branch_ids: string[];

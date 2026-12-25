@@ -36,6 +36,7 @@
 //   สร้าง/นำเข้า/บันทึก/ย้อน/ทำสำเนา เกินเพดาน → 413 {code:"cell_limit", cells, limit, kind, contact, msg} (ไฟล์ที่เกินอยู่แล้วแก้ต่อได้ถ้าไม่เพิ่มช่อง)
 //   POST "set_limit" id, limit (จำนวนช่อง | null = ค่าเริ่ม)   (sheet.limit_manage) → audit_logs
 // =====================================================================
+import { withStaffPhotos } from "@/lib/server/person-photo";
 import zlib from "node:zlib";
 import { NextRequest, NextResponse } from "next/server";
 import { withCompression } from "@/lib/server/with-compression";
@@ -330,7 +331,7 @@ async function getHandler(req: NextRequest) {
         .neq("email", c.email).gte("updated_at", new Date(Date.now() - 2 * 60_000).toISOString()).order("updated_at", { ascending: false }).limit(200);
       if (pr.error) throw Error(pr.error.message);
       const byId = new Map<string, { key: string; name: string; avatar_url: string | null; at: string }[]>();
-      for (const p of pr.data ?? []) {
+      for (const p of await withStaffPhotos(sb, pr.data ?? [])) {
         const sid = /^\/admin\/sheets\/([0-9a-f-]{36})(?:[/?#]|$)/i.exec(p.path)?.[1];
         if (!sid || !UUID.test(sid)) continue;
         const arr = byId.get(sid) ?? []; arr.push({ key: String(p.email).split("@")[0], name: p.name, avatar_url: p.avatar_url, at: p.updated_at }); byId.set(sid, arr);

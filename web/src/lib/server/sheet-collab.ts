@@ -32,7 +32,7 @@ export async function collabCtx(req: NextRequest, sb: SupabaseClient): Promise<C
   const g = await sb.from("guide_group_members").select("group_id").eq("person_key", me.key);
   const revert = hasPerm(profile.email, authz, "sheet.revert");
   return {
-    key: me.key, name: me.name, email: profile.email, avatar: profile.avatar_url ?? null, actor: authz.employee_id ?? null, groups: (g.data ?? []).map((x) => x.group_id as string),
+    key: me.key, name: me.name, email: profile.email, avatar: authz.photo_url || profile.avatar_url || null, actor: authz.employee_id ?? null, groups: (g.data ?? []).map((x) => x.group_id as string),
     templates: allowedTemplates({ email: profile.email, authz }),
     can: { history: hasPerm(profile.email, authz, "sheet.history"), revert, revertDenied: !revert && authz.permission_overrides?.["sheet.revert"] === "deny", ai: hasPerm(profile.email, authz, "sheet.ai") },
   };
