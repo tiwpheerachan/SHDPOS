@@ -29,7 +29,7 @@ export async function translate(who: string, raw: string, to: Lang): Promise<Tra
   spend(who);
   const run = (async () => {
     let out = "";
-    for (let i = 0; i < 2 && !out; i++) { const j = await aiJson<{ t?: unknown }>(SYSTEM, JSON.stringify({ to: NAME[to], text }), { timeoutMs: 12_000, maxTokens: Math.min(4000, 200 + text.length * 3) }); out = typeof j?.t === "string" ? j.t.trim().slice(0, 4000) : ""; }
+    for (let i = 0; i < 2 && !out; i++) { const j = await aiJson<{ t?: unknown }>(SYSTEM, JSON.stringify({ to: NAME[to], text }), { timeoutMs: 8_500, maxTokens: Math.min(4000, 200 + text.length * 3) }); out = typeof j?.t === "string" ? j.t.trim().slice(0, 4000) : ""; }
     if (!out) throw new PosError("ตอนนี้แปลไม่ได้ ลองใหม่อีกครั้ง", 503);
     const v = { text: out, warn: numbersDiffer(text, out) };
     if (done.size >= 3000) done.delete(done.keys().next().value!); done.set(k, v); return v;
