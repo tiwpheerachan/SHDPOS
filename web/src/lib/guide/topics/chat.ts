@@ -75,6 +75,12 @@ export const CHAT: GuideTopic[] = [
         tip: ["ตำแหน่ง แผนก และหัวหน้ามาจาก Feishu ถ้าไม่ตรงให้แก้ที่ Feishu ส่วนสาขาแก้ที่หน้าพนักงาน", "Title, department and manager come from Feishu, so correct them there. Branches are set on the Employees page.", "职位、部门和上级来自飞书，如有误请在飞书修改；门店在员工页面设置。"],
       },
       {
+        target: "chat-emoji",
+        title: ["ส่งอีโมจิและสติกเกอร์", "Send emoji and stickers", "发送表情和贴纸"],
+        body: ["กดรูปหน้ายิ้มข้างช่องพิมพ์ เลือกอีโมจิเพื่อใส่ในข้อความ ส่งอีโมจิล้วน 1–3 ตัวจะแสดงตัวใหญ่\nแท็บ \"สติกเกอร์\" กด \"เพิ่มรูป\" เพื่อทำรูปของคุณเป็นสติกเกอร์ แล้วกดที่ตัวนั้นเพื่อส่งทันที", "Press the smiley beside the message box and pick emoji to add to your message. One to three emoji on their own appear large.\nIn the Stickers tab, press Add to turn your images into stickers, then press one to send it.", "点击输入框旁的笑脸，选择表情加入消息；单独发送 1–3 个表情会放大显示。\n在「贴纸」标签中点击「添加」可将图片制成贴纸，点击贴纸即可发送。"],
+        tip: ["เห็นสติกเกอร์หรือรูปที่ชอบในแชท กด … ที่ข้อความแล้วเลือกเก็บเป็นสติกเกอร์ได้ เก็บได้สูงสุด 60 ตัว", "To keep a sticker or photo from a chat, press … on the message and save it. You can keep up to 60.", "看到喜欢的贴纸或图片，点击消息的 … 即可收藏，最多 60 个。"],
+      },
+      {
         target: "chat-me",
         open: ["chat-open"],
         title: ["แก้ไขโปรไฟล์ของฉัน", "Edit my profile", "编辑我的资料"],

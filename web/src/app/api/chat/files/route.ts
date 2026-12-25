@@ -1,10 +1,12 @@
 // POST /api/chat/files (multipart) — อัปโหลดไฟล์เข้าห้องแชท: thread, file (≤20MB), thumb? (jpeg ≤300KB), w?, h?
+//   sticker=1 (ไม่ต้องมี thread) → เพิ่มเข้าสติกเกอร์ของฉัน (png/webp/gif ≤1MB)
 //   icon=1 → ตั้งเป็นรูปกลุ่ม (jpeg ≤300KB ที่หน้าเว็บครอบเป็นสี่เหลี่ยมจัตุรัสแล้ว · ต้องแก้กลุ่มนี้ได้)
 //   เก็บใน bucket ส่วนตัว chat-files · ชนิดไฟล์ตามรายการที่อนุญาต (ไม่เชื่อชนิดที่เบราว์เซอร์บอก) · คืน { item } ไว้แนบตอนส่งข้อความ
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { CHAT_BUCKET, chatCtx, grouped, groupToEdit, memberOf, sysNote } from "@/lib/server/chat";
+import { addSticker } from "@/lib/server/chat-stickers";
 import { CHAT_EXT, CHAT_FILE_MAX, GROUP_PHOTO_MAX, extOf } from "@/lib/chat-types";
 
 export const runtime = "nodejs";
@@ -18,6 +20,7 @@ export async function POST(req: NextRequest) {
     const c = await chatCtx(req);
     if (Number(req.headers.get("content-length") ?? 0) > CHAT_FILE_MAX + 1024 * 1024) throw new PosError("ไฟล์ใหญ่เกิน 20MB", 413);
     const fd = await req.formData().catch(() => null), thread = String(fd?.get("thread") ?? ""), file = fd?.get("file"), thumb = fd?.get("thumb");
+    if (fd?.get("sticker") && file instanceof File && file.size) return reply({ id: await addSticker(supabaseAdmin(), c, Buffer.from(await file.arrayBuffer())) });
     if (!fd || !/^[0-9a-f-]{36}$/i.test(thread) || !(file instanceof File) || !file.size) throw new PosError("ข้อมูลไม่ครบ");
     if (file.size > CHAT_FILE_MAX) throw new PosError("ไฟล์ใหญ่เกิน 20MB", 413);
     const ext = extOf(file.name), mime = CHAT_EXT[ext];

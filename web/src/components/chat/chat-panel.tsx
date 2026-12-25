@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
-import { UserRound, ListFilter, MailOpen, Mail, AlertCircle, ArrowDown, Bookmark, CalendarDays, ChevronDown, Forward, Pin, PinOff, SquareArrowOutUpRight, ArrowLeft, Bell, BellOff, Camera, Check, CheckCheck, Clock, CornerUpLeft, Copy, Download, FileSpreadsheet, FileText, FolderOpen, Link2, Loader2, LogOut, Maximize2, MessageCircle, MessagesSquare, Minimize2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Search, SendHorizontal, Settings2, Table2, Trash2, Undo2, UserPlus, Users, WifiOff, X } from "lucide-react";
+import { UserRound, ListFilter, MailOpen, Mail, AlertCircle, ArrowDown, Bookmark, CalendarDays, ChevronDown, Forward, Pin, PinOff, SquareArrowOutUpRight, ArrowLeft, Bell, BellOff, Camera, Check, CheckCheck, Clock, CornerUpLeft, Copy, Download, FileSpreadsheet, FileText, FolderOpen, Link2, Loader2, LogOut, Maximize2, MessageCircle, MessagesSquare, Minimize2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Search, SendHorizontal, Smile, Sticker, Settings2, Table2, Trash2, Undo2, UserPlus, Users, WifiOff, X } from "lucide-react";
 import { Avatar } from "@/components/ui";
 import { Lightbox, type LightboxItem } from "@/components/ui/lightbox";
 import { useToast } from "@/components/toast-host";
@@ -16,6 +16,8 @@ import { SheetPicker } from "./sheet-picker";
 import { Atts, attName, clock, dayKey, dayLabel, fileUrl, Icon, isImg, MenuItem, Rich, SureItem, sysText, when, type Act, type FileAtt } from "./chat-parts";
 import { atOf, atPoint, PopMenu, type PopAt } from "./pop-menu";
 import { ChatCalendar, Library } from "./room-side";
+import { EmojiPicker, keepFrom } from "./emoji-picker";
+import { jumbo } from "@/lib/chat-emoji";
 import { SoundButton } from "./sound-settings";
 import { PersonCard, useCard, Who, type CardOf } from "./person-card";
 import { FrameHandles, ListDivider, useFrame } from "./chat-frame";
@@ -140,7 +142,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
   const s = useChat(), room = s.rooms[t.id], router = useRouter(), path = usePathname(), toast = useToast((x) => x.push), admin = path.startsWith("/admin");
   const draftKey = `shd:chat:draft:${s.me}:${t.id}`;
   const [body, setBody] = useState(() => { try { return localStorage.getItem(draftKey) ?? ""; } catch { return ""; } });
-  const [att, setAtt] = useState<ChatAtt[]>([]), [ups, setUps] = useState<Uploading[]>([]), [reply, setReply] = useState<ChatMsg | null>(null), [edit, setEdit] = useState<ChatMsg | null>(null), [menu, setMenu] = useState<{ m: ChatMsg; at: PopAt } | null>(null), [fwd, setFwd] = useState<ChatMsg | null>(null), [plus, setPlus] = useState(false), [pickReq, setPickReq] = useState(false), [find, setFind] = useState<string | null>(null), [hits, setHits] = useState<{ id: number; name: string; body: string; at: string }[] | null>(null), [flash, setFlash] = useState(0), [sheet, setSheet] = useState<{ id: string; title?: string } | true | null>(null);
+  const [att, setAtt] = useState<ChatAtt[]>([]), [ups, setUps] = useState<Uploading[]>([]), [reply, setReply] = useState<ChatMsg | null>(null), [edit, setEdit] = useState<ChatMsg | null>(null), [menu, setMenu] = useState<{ m: ChatMsg; at: PopAt } | null>(null), [fwd, setFwd] = useState<ChatMsg | null>(null), [plus, setPlus] = useState(false), [emo, setEmo] = useState<PopAt | null>(null), [pickReq, setPickReq] = useState(false), [find, setFind] = useState<string | null>(null), [hits, setHits] = useState<{ id: number; name: string; body: string; at: string }[] | null>(null), [flash, setFlash] = useState(0), [sheet, setSheet] = useState<{ id: string; title?: string } | true | null>(null);
   const [info, setInfo] = useState<"" | Side | "add">(""), roomy = useMedia("(min-width: 1280px)"), [err, setErr] = useState(""), [drag, setDrag] = useState(false), [away, setAway] = useState(false), [older, setOlder] = useState(false), [light, setLight] = useState<{ items: LightboxItem[]; i: number } | null>(null), [table, setTable] = useState("");
   const box = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null), stick = useRef(true), keep = useRef<number | null>(null);
   const items = room?.items ?? [], pending = s.outbox.filter((o) => o.thread === t.id && !items.some((m) => m.me && m.cid === o.cid));
@@ -187,6 +189,9 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
       void upload({ key: crypto.randomUUID(), name: f.name, file: f });
     }
   };
+  const putEmoji = (e: string) => { const el = input.current, a = el?.selectionStart ?? body.length, z = el?.selectionEnd ?? a, next = body.slice(0, a) + e + body.slice(z); if (next.length > CHAT_BODY_MAX) return; setBody(next); requestAnimationFrame(() => el?.setSelectionRange(a + e.length, a + e.length)); };
+  const sendSticker = (id: string) => { setEmo(null); s.send({ thread: t.id, body: "", reply: reply ? { id: reply.id, name: reply.name, body: reply.body.slice(0, 160) } : null, att: [{ t: "stk", id }] }); setReply(null); stick.current = true; };
+  const keepIt = (a: Parameters<typeof keepFrom>[0]) => { setMenu(null); void keepFrom(a).then(() => toast({ tone: "ok", title: tr("เก็บเป็นสติกเกอร์แล้ว", "Saved to your stickers", "已存入我的贴纸") })).catch((e) => toast({ tone: "danger", title: (e as Error).message })); };
   const ready = (body.trim() || att.length) && !ups.some((u) => !u.error);
   async function submit() {
     const text = body.trim();
@@ -234,7 +239,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
       {tools}
     </div>);
   const quote = (r: { name: string; body: string }, mine: boolean) => <span className={clsx("block border-l-2 pl-2 mb-1 text-[12px]", mine ? "border-brandInk/50 opacity-85" : "border-violet-500 text-muted")}><b className="block font-medium">{r.name}</b><span className="block truncate">{r.body || tr("ข้อความถูกยกเลิก", "Message removed", "消息已撤回")}</span></span>;
-  const textBox = (mine: boolean, r: { name: string; body: string } | null, text: string) => (text || r ? <div className={clsx("rounded-2xl px-3 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words max-w-full [overflow-wrap:anywhere]", mine ? "bg-brand text-brandInk rounded-br-md" : "bg-surface2 rounded-bl-md")}>{r ? quote(r, mine) : null}<Rich text={text} onHref={go} admin={admin} /></div> : null);
+  const textBox = (mine: boolean, r: { name: string; body: string } | null, text: string) => (!r && jumbo(text) ? <p className="px-1 text-[40px] leading-[1.25]">{text}</p> : text || r ? <div className={clsx("rounded-2xl px-3 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap break-words max-w-full [overflow-wrap:anywhere]", mine ? "bg-brand text-brandInk rounded-br-md" : "bg-surface2 rounded-bl-md")}>{r ? quote(r, mine) : null}<Rich text={text} onHref={go} admin={admin} /></div> : null);
 
   return (
     <div className="relative flex-1 min-w-0 flex">
@@ -280,6 +285,8 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
         {org ? <><MenuItem icon={<Forward size={14} />} onClick={() => { setMenu(null); setFwd(m); }}>{tr("ส่งต่อ", "Forward", "转发")}</MenuItem>
           <MenuItem icon={<Bookmark size={14} />} onClick={() => void save(m)}>{m.saved ? tr("เอาออกจากที่บันทึก", "Remove from saved", "取消收藏") : tr("บันทึกไว้ดูทีหลัง", "Save for later", "收藏")}</MenuItem>
           <MenuItem icon={m.pin !== undefined ? <PinOff size={14} /> : <Pin size={14} />} onClick={() => void touch({ action: "pin", id: m.id, on: m.pin === undefined })}>{m.pin !== undefined ? tr("เลิกปักหมุด", "Unpin", "取消置顶") : tr("ปักหมุดในห้อง (ทุกคนเห็น)", "Pin for everyone", "置顶（所有人可见）")}</MenuItem></> : null}
+        {s.can.sticker ? m.att.map((a) => (a.t === "stk" ? <MenuItem key={a.id} icon={<Sticker size={14} />} onClick={() => keepIt({ sticker: a.id })}>{tr("เก็บสติกเกอร์นี้", "Save this sticker", "收藏此贴纸")}</MenuItem> : null)) : null}
+        {s.can.sticker && m.att.filter(isImg).length === 1 ? <MenuItem icon={<Sticker size={14} />} onClick={() => keepIt({ url: fileUrl((m.att.find(isImg) as FileAtt).id) })}>{tr("เก็บเป็นสติกเกอร์", "Save as sticker", "存为贴纸")}</MenuItem> : null}
         {m.me && m.body ? <MenuItem icon={<Pencil size={14} />} onClick={() => { setMenu(null); setReply(null); setEdit(m); setBody(m.body); setTimeout(() => input.current?.focus()); }}>{tr("แก้ไข", "Edit", "编辑")}</MenuItem> : null}
         {org ? <SureItem icon={<Trash2 size={14} />} label={tr("ลบเฉพาะฉัน", "Delete for me", "仅为我删除")} sure={tr("กดอีกครั้งเพื่อลบฝั่งคุณ", "Click again to delete", "再次点击确认删除")} onClick={() => void hide(m)} /> : null}
         {m.me ? <SureItem icon={<Undo2 size={14} />} label={tr("ยกเลิกข้อความ (ทุกคน)", "Unsend for everyone", "撤回（所有人）")} sure={tr("กดอีกครั้งเพื่อยกเลิก", "Click again to unsend", "再次点击确认撤回")} onClick={() => void unsend(m)} /> : null}
@@ -304,6 +311,8 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
               {s.can.requests ? <MenuItem icon={<Check size={15} />} onClick={() => { setPlus(false); setPickReq(true); }}>{tr("คำขออนุมัติ", "Approval request", "审批申请")}</MenuItem> : null}
             </div></> : null}
           </div>
+          <Icon data-guide="chat-emoji" label={tr("อีโมจิและสติกเกอร์", "Emoji and stickers", "表情与贴纸")} active={!!emo} onClick={() => setEmo(emo ? null : atOf(document.querySelector('[data-guide="chat-emoji"]')!))}><Smile size={18} /></Icon>
+          {emo ? <EmojiPicker at={emo} onClose={() => setEmo(null)} onEmoji={putEmoji} onSticker={s.can.sticker && !edit ? sendSticker : undefined} /> : null}
           <input ref={file} type="file" multiple hidden accept={Object.keys(CHAT_EXT).map((e) => `.${e}`).join(",")} onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ""; }} />
           <textarea ref={input} rows={1} value={body} maxLength={CHAT_BODY_MAX} aria-label={tr("พิมพ์ข้อความ", "Message", "输入消息")} placeholder={tr("พิมพ์ข้อความ…", "Write a message…", "输入消息…")} onChange={(e) => setBody(e.target.value)}
             onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); addFiles(f.map((x) => (extOf(x.name) ? x : new File([x], `${x.name || "image"}.${x.type.split("/")[1] || "png"}`, { type: x.type })))); } }}

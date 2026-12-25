@@ -59,7 +59,8 @@ export function Atts({ list, act }: { list: ChatAtt[]; act: Act }) {
           <span className="block overflow-hidden border-t border-line"><table className="text-[10.5px] w-full"><thead className="bg-surface2"><tr>{a.cols.slice(0, 4).map((c, k) => <th key={k} className="px-2 py-1 text-left font-semibold max-w-[110px] truncate">{c}</th>)}</tr></thead><tbody>{a.preview.slice(0, 3).map((r, k) => <tr key={k} className="border-t border-line/70">{a.cols.slice(0, 4).map((_, j) => <td key={j} className="px-2 py-1 max-w-[110px] truncate tnum">{typeof r[j] === "number" ? (r[j] as number).toLocaleString() : r[j]}</td>)}</tr>)}</tbody></table></span>
           <span className="block px-2.5 py-1.5 text-[11.5px] text-emerald-700 dark:text-emerald-400 border-t border-line">{tr("ดูทั้งหมด", "View all", "查看全部")}</span>
         </button>
-      ) : a.t === "req" ? <LiveRequest key={`${a.kind}${a.id}`} r={a} onHref={act.href} />
+      ) : a.t === "stk" ? <img key={a.id} src={`/api/chat?kind=sticker&id=${a.id}`} alt={tr("สติกเกอร์", "Sticker", "贴纸")} loading="lazy" className="h-[132px] w-[132px] object-contain" />
+      : a.t === "req" ? <LiveRequest key={`${a.kind}${a.id}`} r={a} onHref={act.href} />
       : a.t === "sheet" || a.t === "link" ? (
         <button key={i} type="button" onClick={() => act.href(a.t === "sheet" ? `/admin/sheets/${a.id}` : a.href)} className={`${card} px-2.5 py-2 flex items-center gap-2.5 hover:border-violet-500`}>
           <span className={clsx("h-9 w-9 rounded-lg grid place-items-center shrink-0", a.t === "sheet" ? "bg-emerald-500/10 text-emerald-600" : "bg-violet-500/20 text-ink")}>{a.t === "sheet" ? <FileSpreadsheet size={17} /> : <Link2 size={16} />}</span>

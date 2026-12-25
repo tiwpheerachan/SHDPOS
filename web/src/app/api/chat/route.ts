@@ -10,6 +10,7 @@
 //   GET ?kind=days&thread=&month=YYYY-MM     → วันที่มีข้อความ (ปฏิทินย้อนแชท) · ?kind=pins&thread= · ?kind=saved
 //   GET ?kind=file&id=[&thumb=1][&dl=1]      → พาไปลิงก์ไฟล์ชั่วคราว (10 นาที)
 //   GET ?kind=icon&thread=&v=                → รูปกลุ่ม (v = รุ่นของรูป จำในเบราว์เซอร์ได้)
+//   GET ?kind=stickers → สติกเกอร์ของฉัน · ?kind=sticker&id= → รูปสติกเกอร์ · POST sticker {id,on} เก็บ/เอาออก (chat.sticker) อัปโหลดที่ /api/chat/files
 //   GET ?kind=table&id=                      → ตารางเต็มที่ส่งจากชีต
 //   GET ?kind=requests[&with=pid]            → คำขอที่รอฉัน + ที่ฉันขอ · with = เรื่องที่ค้างกับคนนั้น (chat.requests)
 //   GET ?kind=pulse · ?kind=cards&refs=kind:id,…  → ป้ายแจ้งเตือนคำขอ · สถานะล่าสุดของการ์ด
@@ -29,6 +30,7 @@ import { access, type SheetAccessRow } from "@/lib/sheets/access";
 import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, grouped, groupToEdit, memberOf, personView, pidOf, sysNote, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
 import { personCard, saveMyProfile } from "@/lib/server/person-card";
+import { keepSticker, myStickers, stickerExists, stickerFile, stickersAllowed } from "@/lib/server/chat-stickers";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
 import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, GROUP_ABOUT_MAX, GROUP_COLORS, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type GroupInfo, type LibKind } from "@/lib/chat-types";
 
@@ -76,6 +78,7 @@ async function resolveAtt(sb: SupabaseClient, c: ChatCtx, thread: string, input:
   for (const a of input as Record<string, unknown>[]) {
     if (a?.t === "link") { const href = cleanAppHref(a.href); if (!href) throw new PosError("ลิงก์ไม่ถูกต้อง"); out.push({ t: "link", href, label: String(a.label ?? "").trim().slice(0, 120) || href }); }
     else if (a?.t === "sheet") { const s = await sheetFor(sb, c, uuid(a.id, "ชีต")); out.push({ t: "sheet", id: s.id, title: s.title }); }
+    else if (a?.t === "stk") { stickersAllowed(c); out.push({ t: "stk", id: await stickerExists(sb, a.id) }); }
     else if (a?.t === "req") {
       if (!c.can.requests || !isReqKind(a.kind)) throw new PosError("ไม่มีสิทธิ์แชร์คำขอในแชท", 403);
       const ref = { kind: a.kind, id: uuid(a.id, "คำขอ") }, card = (await requestCards(sb, c, [ref]))[reqKey(ref)];
@@ -108,7 +111,7 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ ...(one(must(await sb.rpc("pos_chat_inbox", { p_person: c.key }))) as ChatInbox), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, edit: c.can.edit && !!c.actor, look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, edit: c.can.edit && !!c.actor, sticker: c.can.sticker, look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
     if (kind === "profile") { if (!c.can.profile && !(c.can.edit && sp.get("pid") === c.pid)) throw new PosError("ไม่มีสิทธิ์ดูโปรไฟล์เพื่อนร่วมงาน", 403); return reply(await personCard(sb, c, String(sp.get("pid") ?? "").slice(0, 40))); }
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
@@ -145,6 +148,8 @@ export async function GET(req: NextRequest) {
       if (s.error || !s.data) throw Error(s.error?.message ?? "sign");
       return NextResponse.redirect(s.data.signedUrl, { status: 302, headers: { "Cache-Control": "private, max-age=300" } });
     }
+    if (kind === "stickers") { stickersAllowed(c); return reply({ items: await myStickers(sb, c) }); }
+    if (kind === "sticker") { const f = await stickerFile(sb, sp.get("id")); return new NextResponse(f.data, { headers: { "Content-Type": f.mime, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable" } }); }
     if (kind === "icon") {
       if (!(await grouped(sb))) throw new PosError(NO_LOOK, 503);
       const id = uuid(sp.get("thread"), "ห้อง"); await memberOf(sb, id, c.key);
@@ -195,6 +200,7 @@ export async function POST(req: NextRequest) {
     const c = await chatCtx(req), sb = supabaseAdmin();
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     if (b.action === "profile") { await saveMyProfile(sb, c, b); return reply({ ok: true }); }
+    if (b.action === "sticker") { await keepSticker(sb, c, b.id, !!b.on); return reply({ ok: true }); }
     if (b.action === "dm") {
       const [p] = await keysOf(sb, c, [b.pid]); if (!p) throw new PosError("ไม่พบคนนี้ในระบบ", 404);
       return reply({ id: must(await sb.rpc("pos_chat_open_dm", { p_a: c.key, p_b: p.key })) });

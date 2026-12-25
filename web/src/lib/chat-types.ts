@@ -7,6 +7,8 @@ export type ChatAtt =
   | { t: "link"; href: string; label: string }
   /** คำขออนุมัติ: เก็บแค่เลขที่ — รายละเอียด/สถานะอ่านสดตามสิทธิ์คนดู */
   | { t: "req"; kind: ReqKind; id: string; no: string }
+  /** สติกเกอร์ */
+  | { t: "stk"; id: string }
   /** ส่งต่อมาจากใคร/เมื่อไร */
   | { t: "fwd"; name: string; at: string }
   | { t: "sys"; e: "create" | "add" | "remove" | "leave" | "rename"; names?: string[]; title?: string }
@@ -18,7 +20,7 @@ export type GroupLook = { photo: string | null; emoji: string | null; color: str
 export type GroupInfo = GroupLook & { about: string; edit: WhoCan; add: WhoCan; post: WhoCan };
 export const GROUP_COLORS = ["#6a4ce2", "#1b64be", "#0e7f86", "#2f7d43", "#b0700b", "#c2452d", "#b8327a", "#4a5568"], GROUP_ABOUT_MAX = 500, GROUP_PHOTO_MAX = 300_000;
 /** สิ่งแนบที่หน้าเว็บส่งขึ้นไป — เซิร์ฟเวอร์เติมรายละเอียดเองจากฐานข้อมูล */
-export type ChatAttIn = { t: "file" | "table" | "sheet"; id: string } | { t: "link"; href: string; label: string } | { t: "req"; kind: ReqKind; id: string };
+export type ChatAttIn = { t: "file" | "table" | "sheet" | "stk"; id: string } | { t: "link"; href: string; label: string } | { t: "req"; kind: ReqKind; id: string };
 export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "system"; me: boolean; from: string; name: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; edited: boolean; deleted: boolean;
   /** รีแอ็กชัน · me = ฉันกดด้วย */ re?: { e: string; n: number; me: boolean; who: string[] }[]; /** ชื่อคนปักหมุดข้อความ */ pin?: string; /** ฉันบันทึกไว้ */ saved?: boolean };
 export type ChatPerson = { pid: string; name: string; avatar: string | null; title: string | null; branch: string; online?: boolean };
@@ -26,6 +28,8 @@ export type ChatPerson = { pid: string; name: string; avatar: string | null; tit
 export type ChatProfile = ChatPerson & { me: boolean; active: boolean; live: boolean; en: string | null; role: string | null; departments: string[]; company: string | null; city: string | null; home: { name: string; code: string | null; province: string | null } | null; care: string[]; brands: string[];
   boss: (Omit<ChatPerson, "pid"> & { pid: string | null; chart: boolean }) | null; team: ChatPerson[]; groups: { id: string; title: string }[]; /** เฉพาะผู้จัดการพนักงาน หรือของตัวเอง */ email: string | null; /** เจ้าตัวกรอกเอง */ phone: string | null; /** การ์ดของตัวเองที่แก้ได้ · own = ใช้รูปที่อัปโหลดเอง */ mine: { nick: string; full: string; own: boolean } | null; seen?: string | null };
 export const NICK_MAX = 40;
+/** สติกเกอร์: รหัส = ชื่อไฟล์ · ต่อคนเก็บได้ STICKER_MAX ตัว */
+export const STICKER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(png|webp|gif)$/, STICKER_MAX = 60, STICKER_SIZE = 1024 * 1024;
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };
 export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; /** ฉันกด "ยังไม่อ่าน" ไว้เอง */ marked: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[]; /** เฉพาะห้องกลุ่ม */ info: GroupInfo | null };
 /** ข้อความที่ยังไม่อ่าน (ใช้แจ้งเตือน) */

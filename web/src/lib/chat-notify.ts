@@ -38,4 +38,4 @@ export function desk(thread: string, title: string, body: string, onOpen: () => 
 /** อ่านแล้ว = เก็บแจ้งเตือนของห้องนั้น */
 export const undesk = (keep: Set<string>) => { for (const [t, n] of [...shown]) if (!keep.has(t)) { n.close(); shown.delete(t); } };
 /** คำบอกสิ่งแนบ เมื่อข้อความไม่มีตัวหนังสือ */
-export const attName = (t: string | null) => (t === "file" ? tr("ส่งไฟล์", "Sent a file", "发送了文件") : t === "table" ? tr("ส่งข้อมูลจากชีต", "Sent sheet data", "发送了表格数据") : t === "sheet" ? tr("ส่งชีต", "Sent a sheet", "发送了工作表") : t === "link" ? tr("ส่งลิงก์", "Sent a link", "发送了链接") : t === "req" ? tr("ส่งคำขออนุมัติ", "Sent an approval request", "发送了审批申请") : "");
+export const attName = (t: string | null) => (t === "stk" ? tr("ส่งสติกเกอร์", "Sent a sticker", "发送了贴纸") : t === "file" ? tr("ส่งไฟล์", "Sent a file", "发送了文件") : t === "table" ? tr("ส่งข้อมูลจากชีต", "Sent sheet data", "发送了表格数据") : t === "sheet" ? tr("ส่งชีต", "Sent a sheet", "发送了工作表") : t === "link" ? tr("ส่งลิงก์", "Sent a link", "发送了链接") : t === "req" ? tr("ส่งคำขออนุมัติ", "Sent an approval request", "发送了审批申请") : "");
