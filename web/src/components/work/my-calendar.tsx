@@ -93,7 +93,7 @@ export function MyCalendar({ admin, openTask, assignTo, person: only }: { /** �
         </aside>
       </div>
       <CountRunDetail run={job?.count ?? null} mode={admin ? "admin" : "store"} onClose={() => setJob(null)} onPrimary={(r) => router.push(countHref(r))} />
-      <Drawer open={!!job?.form} onClose={() => setJob(null)} width="lg" title={job?.title ?? ""} subtitle={job ? `${job.branch_name} · ${dayText(job.date, L)}` : ""}>{job?.form ? <div className="p-5"><FormRunView id={job.id} sticky={false} onChanged={() => void load(true)} /></div> : null}</Drawer>
+      <Drawer open={!!job?.form} onClose={() => setJob(null)} width="xl" sizeKey="form-sheet" title={job?.title ?? ""} subtitle={job ? `${job.branch_name} · ${dayText(job.date, L)}` : ""}>{job?.form ? <div className="p-5"><FormRunView id={job.id} sticky={false} onChanged={() => void load(true)} /></div> : null}</Drawer>
     </div>
   );
 }

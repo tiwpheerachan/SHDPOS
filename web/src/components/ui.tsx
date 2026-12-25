@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { createPortal } from "react-dom";
 import { X, Check, AlertTriangle, Info, Loader2 } from "lucide-react";
 import { micahDataUri } from "@/lib/avatar";
+import { DrawerExpand, DrawerGrip, useDrawerSize } from "@/components/ui/drawer-size";
 
 // ---------------------------------------------------------------------
 // Card
@@ -335,6 +336,7 @@ export function Drawer({
   children,
   footer,
   width = "lg",
+  sizeKey,
 }: {
   open: boolean;
   onClose: () => void;
@@ -344,7 +346,10 @@ export function Drawer({
   children: React.ReactNode;
   footer?: React.ReactNode;
   width?: "md" | "lg" | "xl";
+  /** แผงที่ควรจำความกว้างแยกของตัวเอง (ปกติจำรวมตามขนาด md/lg/xl) */
+  sizeKey?: string;
 }) {
+  const size = useDrawerSize(open, { md: 448, lg: 672, xl: 896 }[width], sizeKey ?? width);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -355,7 +360,6 @@ export function Drawer({
   }, [open, onClose]);
 
   if (!open) return null;
-  const w = { md: "max-w-md", lg: "max-w-2xl", xl: "max-w-4xl" }[width];
 
   return (
     <OverlayPortal>
@@ -371,14 +375,14 @@ export function Drawer({
           onClick={onClose}
         />
         <div
+          ref={size.panel}
           role="dialog"
           aria-modal="true"
           aria-label={typeof title === "string" ? title : undefined}
-          className={clsx(
-            "relative w-full min-w-0 bg-surface/95 backdrop-blur-2xl border border-line rounded-3xl shadow-pop h-full max-h-full flex flex-col drawer-in",
-            w,
-          )}
+          style={size.style}
+          className="relative w-full min-w-0 bg-surface/95 backdrop-blur-2xl border border-line rounded-3xl shadow-pop h-full max-h-full flex flex-col drawer-in transition-[max-width] duration-200 motion-reduce:transition-none"
         >
+          <DrawerGrip s={size} />
           <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-line shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -391,13 +395,16 @@ export function Drawer({
                 <p className="text-xs text-muted mt-0.5 truncate">{subtitle}</p>
               ) : null}
             </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-surface2 text-muted shrink-0"
-              aria-label="close"
-            >
-              <X size={18} />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <DrawerExpand s={size} />
+              <button
+                onClick={onClose}
+                className="p-1.5 rounded-lg hover:bg-surface2 text-muted"
+                aria-label="close"
+              >
+                <X size={18} />
+              </button>
+            </div>
           </div>
           <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0 overscroll-contain">
             {children}
