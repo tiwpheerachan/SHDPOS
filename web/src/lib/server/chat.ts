@@ -11,7 +11,7 @@ import { PosError } from "@/lib/server/pos-context";
 import type { ChatAtt, ChatMsg, ChatPerson } from "@/lib/chat-types";
 
 export const CHAT_BUCKET = "chat-files";
-export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** เห็นอีเมลเพื่อนร่วมงาน */ contact: boolean; /** สร้าง/ตั้งค่ากลุ่ม */ group: boolean; /** แก้โปรไฟล์ตัวเอง */ edit: boolean; /** สติกเกอร์ */ sticker: boolean } };
+export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** เห็นอีเมลเพื่อนร่วมงาน */ contact: boolean; /** สร้าง/ตั้งค่ากลุ่ม */ group: boolean; /** แก้โปรไฟล์ตัวเอง */ edit: boolean; /** สติกเกอร์ */ sticker: boolean; /** แปลภาษา */ translate: boolean } };
 
 export const pidOf = (key: string) => crypto.createHmac("sha256", process.env.SSO_SESSION_SECRET ?? "").update(`chat:${key}`).digest("hex").slice(0, 20);
 
@@ -24,7 +24,7 @@ export async function chatCtx(req: NextRequest): Promise<ChatCtx> {
   if (hit && hit.until > Date.now()) return hit.ctx;
   const authz = await resolveAuthz(profile), me = personOf(profile);
   if (!me || !authz.allowed || !hasPerm(profile.email, authz, "chat.use")) { seen.delete(k); throw new PosError("ไม่มีสิทธิ์ใช้แชท", 403); }
-  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), requests: hasPerm(profile.email, authz, "chat.requests"), profile: hasPerm(profile.email, authz, "chat.profile"), group: hasPerm(profile.email, authz, "chat.group"), edit: hasPerm(profile.email, authz, "profile.edit"), sticker: hasPerm(profile.email, authz, "chat.sticker"), contact: hasPerm(profile.email, authz, "admin.employee_manage"), presence: hasPerm(profile.email, authz, "presence.view") } };
+  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), requests: hasPerm(profile.email, authz, "chat.requests"), profile: hasPerm(profile.email, authz, "chat.profile"), group: hasPerm(profile.email, authz, "chat.group"), edit: hasPerm(profile.email, authz, "profile.edit"), sticker: hasPerm(profile.email, authz, "chat.sticker"), translate: hasPerm(profile.email, authz, "chat.translate"), contact: hasPerm(profile.email, authz, "admin.employee_manage"), presence: hasPerm(profile.email, authz, "presence.view") } };
   if (seen.size > 500) seen.clear();
   seen.set(k, { until: Date.now() + 30_000, ctx });
   return ctx;
@@ -50,6 +50,15 @@ export async function memberOf(sb: SupabaseClient, thread: string, key: string):
   if (!r.data) throw new PosError("คุณไม่ได้อยู่ในห้องนี้", 403);
   return { role: String(r.data.role), last_read_id: Number(r.data.last_read_id) };
 }
+
+// กำลังพิมพ์: อยู่ในหน่วยความจำของเซิร์ฟเวอร์ 7 วินาที ไม่เขียนฐานข้อมูล (หลายเครื่องเซิร์ฟเวอร์ = อาจไม่เห็นข้ามเครื่อง แต่แชทไม่พัง)
+const typing = new Map<string, Map<string, number>>();
+export function setTyping(thread: string, pid: string, on: boolean) {
+  const m = typing.get(thread) ?? new Map<string, number>(); if (on) m.set(pid, Date.now() + 7000); else m.delete(pid);
+  if (typing.size > 1000) for (const [k, v] of typing) if (![...v.values()].some((t) => t > Date.now())) typing.delete(k);
+  if (m.size) typing.set(thread, m); else typing.delete(thread);
+}
+export const typingIn = (thread: string, not: string) => [...(typing.get(thread) ?? [])].filter(([p, t]) => p !== not && t > Date.now()).map(([p]) => p);
 
 // ยังไม่ลง 0190 → กลุ่มใช้แบบเดิม (สร้าง/เปลี่ยนชื่อ/เพิ่ม/นำออก) และซ่อนรูป รายละเอียด ผู้ดูแลหลายคน กติกา
 let grp = false, grpAt = 0;

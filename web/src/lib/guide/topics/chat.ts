@@ -75,6 +75,12 @@ export const CHAT: GuideTopic[] = [
         tip: ["ตำแหน่ง แผนก และหัวหน้ามาจาก Feishu ถ้าไม่ตรงให้แก้ที่ Feishu ส่วนสาขาแก้ที่หน้าพนักงาน", "Title, department and manager come from Feishu, so correct them there. Branches are set on the Employees page.", "职位、部门和上级来自飞书，如有误请在飞书修改；门店在员工页面设置。"],
       },
       {
+        target: "chat-translate",
+        title: ["แปลภาษา ไทย อังกฤษ จีน", "Translate Thai, English and Chinese", "泰、英、中翻译"],
+        body: ["ข้อความของคนอื่นที่เป็นคนละภาษากับคุณ กด \"แปล\" ใต้ข้อความได้เลย\nจะส่งเป็นอีกภาษา ให้พิมพ์ แล้วกดปุ่มแปลภาษาข้างช่องพิมพ์และเลือกภาษา ตรวจคำแปลก่อนกดส่ง", "Press Translate under a message written in another language.\nTo send in another language, type your message, press the translate button beside the box and pick a language. Check the result, then send.", "点击外语消息下方的「翻译」即可查看译文。\n要用其他语言发送：先输入内容，点击输入框旁的翻译按钮并选择语言，确认译文后再发送。"],
+        tip: ["ตั้งให้แปลอัตโนมัติแยกแต่ละห้องได้ ข้อความที่แปลส่งให้บริการ AI ภายนอก จึงควรเลี่ยงข้อมูลลับ", "Automatic translation can be set per chat. Text goes to an outside AI service, so avoid confidential details.", "可按聊天单独设置自动翻译。内容会交由外部 AI 服务处理，请避免机密信息。"],
+      },
+      {
         target: "chat-emoji",
         title: ["ส่งอีโมจิและสติกเกอร์", "Send emoji and stickers", "发送表情和贴纸"],
         body: ["กดรูปหน้ายิ้มข้างช่องพิมพ์ เลือกอีโมจิเพื่อใส่ในข้อความ ส่งอีโมจิล้วน 1–3 ตัวจะแสดงตัวใหญ่\nแท็บ \"สติกเกอร์\" กด \"เพิ่มรูป\" เพื่อทำรูปของคุณเป็นสติกเกอร์ แล้วกดที่ตัวนั้นเพื่อส่งทันที", "Press the smiley beside the message box and pick emoji to add to your message. One to three emoji on their own appear large.\nIn the Stickers tab, press Add to turn your images into stickers, then press one to send it.", "点击输入框旁的笑脸，选择表情加入消息；单独发送 1–3 个表情会放大显示。\n在「贴纸」标签中点击「添加」可将图片制成贴纸，点击贴纸即可发送。"],

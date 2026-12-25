@@ -308,3 +308,17 @@ body {
 @keyframes shd-wiggle { 0%, 20%, 100% { transform: rotate(0) } 4% { transform: rotate(-12deg) } 8% { transform: rotate(12deg) } 12% { transform: rotate(-8deg) } 16% { transform: rotate(8deg) } }
 .shd-wiggle { transform-origin: 50% 10%; animation: shd-wiggle 3.1s ease-in-out infinite }
 @media (prefers-reduced-motion: reduce) { .shd-pill-in, .shd-wiggle { animation: none } }
+
+/* แชท: ฟองข้อความแบบกระจก (ไม่ใช้ backdrop-filter ต่อฟอง เพื่อให้เลื่อนลื่น) */
+.chat-stage { background: rgb(var(--c-surface-2) / .55); }
+.chat-glass { color: rgb(var(--c-ink)); background: linear-gradient(rgb(var(--c-surface) / .96), rgb(var(--c-surface) / .8)); box-shadow: 0 0 0 1px rgb(var(--c-line) / .8), inset 0 1px 0 rgb(255 255 255 / .7), 0 2px 6px rgb(15 23 42 / .05); }
+:root[data-theme="dark"] .chat-glass { box-shadow: 0 0 0 1px rgb(var(--c-line) / .8), inset 0 1px 0 rgb(255 255 255 / .08); }
+.chat-glass-mine { color: #fff; background: linear-gradient(#2f74dd, #2263c8); box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), inset 0 0 0 1px rgb(255 255 255 / .12), 0 2px 8px rgb(34 99 200 / .22); }
+.chat-dot { opacity: .6; }
+@keyframes chatIn { from { opacity: 0; transform: translateY(8px) scale(.94); } }
+@keyframes chatDot { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-4px); opacity: .9; } }
+@media (prefers-reduced-motion: no-preference) {
+  .chat-in, .chat-in-r { animation: chatIn .42s cubic-bezier(.34, 1.3, .64, 1); transform-origin: 0 100%; }
+  .chat-in-r { transform-origin: 100% 100%; }
+  .chat-dot { animation: chatDot 1.2s ease-in-out infinite; }
+}

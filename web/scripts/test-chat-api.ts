@@ -57,6 +57,8 @@ const fake: Record<string, unknown> = {
   "lib/sso/central": { getDirectoryUser: async (o: { email?: string; union_id?: string }) => { feishu.calls++; if (feishu.down) throw Error("down"); return feishu.p[o.email ?? o.union_id ?? ""] ?? null; }, getEffective: async (k: string) => (feishu.a[k] ? { assignments: feishu.a[k] } : null) },
   "lib/sso/guard": { hasPerm: (_e: string, _a: unknown, p: string) => perms.has(p) },
 };
+const ai = { calls: 0, down: false, sent: "" };
+fake["lib/server/ai-text"] = { aiProvider: () => "x", aiJson: async (_s: string, u: string) => { ai.calls++; ai.sent = u; if (ai.down) return null; const j = JSON.parse(u); return { t: `[${j.to}] ${j.text}` }; } };
 const M = Module as unknown as { _load: (r: string, p: unknown, m: boolean) => unknown }, load0 = M._load;
 M._load = (r, p, m) => { const k = Object.keys(fake).find((x) => r.replace(/\\/g, "/").replace(/\.ts$/, "").endsWith(x)); return k ? fake[k] : load0(r, p, m); };
 
@@ -191,6 +193,17 @@ async function main() {
   ok((await rowOf(idA)).photo_url === r0.photo_url, "ค่าผิดไม่เปลี่ยนข้อมูลเดิม"); await post({ action: "profile", nick: "แอน", photo: pic(600) }); ok(!files.has(first) && (await rowOf(idA)).phone === null && (await rowOf(idA)).photo_url !== r0.photo_url, "รูปใหม่แทนรูปเก่า เบอร์ว่าง = ลบ");
   feishu.p["A@corp.test"] = feishu.p["a@corp.test"] = { ...feishu.p["a@corp.test"], avatar_url: "https://pic.test/feishu" }; await post({ action: "profile", nick: "", photo: null }); r0 = await rowOf(idA); ok(r0.nickname === "Ann Lee" && r0.photo_url === "https://pic.test/feishu" && ![...files.keys()].some((f) => f.startsWith("staff-photos/")), `กลับไปใช้รูปจาก Feishu ${r0.photo_url}`);
   const logs = (await db.query("select * from audit_logs where action='profile_edit'")).rows; ok(logs.length === 3 && !JSON.stringify(logs).includes("5678"), "มีประวัติ และไม่เก็บเบอร์ในประวัติ"); actor = null; ok((await get("kind=threads")).j.can.edit !== undefined, "ส่งสิทธิ์ให้หน้าเว็บ");
+  // ── กำลังพิมพ์ + แปลภาษา ──
+  as("a", "chat.translate"); const dT = (await post({ action: "dm", pid: pid("b") })).j.id as string, typ = async () => (await get(`kind=messages&thread=${dT}&after=0`)).j.typing as string[];
+  await post({ action: "typing", thread: dT, on: true }); ok((await typ()).length === 0, "ไม่เห็นตัวเองพิมพ์"); as("b"); ok((await typ()).join() === pid("a"), "อีกฝ่ายเห็นว่ากำลังพิมพ์");
+  as("c"); ok((await post({ action: "typing", thread: dT, on: true })).s === 403, "คนนอกห้องส่งสถานะพิมพ์ไม่ได้"); as("a", "chat.translate"); await post({ action: "typing", thread: dT, on: false }); as("b"); ok((await typ()).length === 0, "ลบข้อความหมด = เลิกพิมพ์");
+  as("a", "chat.translate"); await post({ action: "typing", thread: dT, on: true }); const zh = (await post({ action: "send", thread: dT, cid: crypto.randomUUID(), body: "你好 订单 1,250" })).j.item.id as number; as("b"); ok((await typ()).length === 0, "ส่งแล้วสถานะพิมพ์หาย");
+  ok((await post({ action: "translate", id: zh, to: "th" })).s === 403, "ไม่มี chat.translate แปลไม่ได้"); as("c", "chat.translate"); ok((await post({ action: "translate", id: zh, to: "th" })).s === 403 && ai.calls === 0, "คนนอกห้องแปลข้อความในห้องไม่ได้");
+  as("b", "chat.translate"); const tr1 = await post({ action: "translate", id: zh, to: "th" }); ok(tr1.s === 200 && tr1.j.text === "[Thai] 你好 订单 1,250" && !tr1.j.warn && !/corp|Ann/.test(ai.sent), "แปลข้อความในห้อง ไม่ส่งชื่อคนให้ AI"); const was = ai.calls; as("a", "chat.translate"); await post({ action: "translate", id: zh, to: "th" }); ok(ai.calls === was, "คนอื่นแปลซ้ำใช้คำแปลเดิม");
+  ok((await post({ action: "translate", text: "x", to: "fr" })).s === 400 && (await post({ action: "translate", text: "ก".repeat(2001), to: "en" })).s === 400 && (await post({ action: "translate", text: " ", to: "en" })).s === 400, "ภาษาอื่น/ยาวเกิน/ว่าง ไม่รับ");
+  ai.down = true; ok((await post({ action: "translate", text: "ลองใหม่นะ", to: "en" })).s === 503, "AI ล่ม บอกให้ลองใหม่"); ai.down = false; ok((await post({ action: "translate", text: "ลองใหม่นะ", to: "en" })).s === 200, "ไม่จำผลที่ล้ม");
+  let st429 = 0; for (let i = 0; i < 45; i++) st429 = (await post({ action: "translate", text: `ข้อความ ${i}`, to: "en" })).s; ok(st429 === 429, "จำกัดต่อนาที");
+  const { langOf, numbersDiffer } = await import("../src/lib/chat-lang"); ok(langOf("ส่ง Dreame X40 Ultra ให้ลูกค้า") === "th" && langOf("请发货 Dreame X40") === "zh" && langOf("please check stock") === "en" && [ "SC-261211-0004", "👍", "ok", "https://a.co/abc", "45,900"].every((x) => langOf(x) === null), "ดูภาษาถูก และข้ามรหัส/ตัวเลข/ลิงก์"); ok(!numbersDiffer("ราคา 45,900 บาท ๓ ชิ้น", "Price 45900, 3 pcs") && numbersDiffer("45,900", "49,500"), "จับตัวเลขเพี้ยน");
   // ── สติกเกอร์ ──
   const fapi = await import("../src/app/api/chat/files/route"), stick = async (b: Buffer) => { const fd = new FormData(); fd.set("sticker", "1"); fd.set("file", new Blob([b as never]), "x"); const r = await fapi.POST(new NextRequest("http://localhost/api/chat/files", { method: "POST", headers: H(), body: fd })); return { s: r.status, j: await r.json() }; };
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(50)]), gif = Buffer.concat([Buffer.from("GIF89a"), Buffer.alloc(50)]);

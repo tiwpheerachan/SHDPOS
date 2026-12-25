@@ -11,6 +11,7 @@
 //   GET ?kind=file&id=[&thumb=1][&dl=1]      → พาไปลิงก์ไฟล์ชั่วคราว (10 นาที)
 //   GET ?kind=icon&thread=&v=                → รูปกลุ่ม (v = รุ่นของรูป จำในเบราว์เซอร์ได้)
 //   GET ?kind=stickers → สติกเกอร์ของฉัน · ?kind=sticker&id= → รูปสติกเกอร์ · POST sticker {id,on} เก็บ/เอาออก (chat.sticker) อัปโหลดที่ /api/chat/files
+//   POST typing {thread,on} กำลังพิมพ์ (คืนใน kind=messages → typing[]) · translate {id|text,to} แปล th/en/zh (chat.translate)
 //   GET ?kind=table&id=                      → ตารางเต็มที่ส่งจากชีต
 //   GET ?kind=requests[&with=pid]            → คำขอที่รอฉัน + ที่ฉันขอ · with = เรื่องที่ค้างกับคนนั้น (chat.requests)
 //   GET ?kind=pulse · ?kind=cards&refs=kind:id,…  → ป้ายแจ้งเตือนคำขอ · สถานะล่าสุดของการ์ด
@@ -27,10 +28,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
-import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, grouped, groupToEdit, memberOf, personView, pidOf, sysNote, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
+import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, grouped, groupToEdit, memberOf, personView, pidOf, setTyping, sysNote, typingIn, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
 import { personCard, saveMyProfile } from "@/lib/server/person-card";
 import { keepSticker, myStickers, stickerExists, stickerFile, stickersAllowed } from "@/lib/server/chat-stickers";
+import { translate } from "@/lib/server/chat-translate";
+import { aiProvider } from "@/lib/server/ai-text";
+import { isLang } from "@/lib/chat-lang";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
 import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, GROUP_ABOUT_MAX, GROUP_COLORS, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type GroupInfo, type LibKind } from "@/lib/chat-types";
 
@@ -111,7 +115,7 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ ...(one(must(await sb.rpc("pos_chat_inbox", { p_person: c.key }))) as ChatInbox), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, edit: c.can.edit && !!c.actor, sticker: c.can.sticker, look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, edit: c.can.edit && !!c.actor, sticker: c.can.sticker, translate: c.can.translate && !!aiProvider(), look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
     if (kind === "profile") { if (!c.can.profile && !(c.can.edit && sp.get("pid") === c.pid)) throw new PosError("ไม่มีสิทธิ์ดูโปรไฟล์เพื่อนร่วมงาน", 403); return reply(await personCard(sb, c, String(sp.get("pid") ?? "").slice(0, 40))); }
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
@@ -188,7 +192,7 @@ export async function GET(req: NextRequest) {
       let rows = (must(res) ?? []) as unknown as MsgRow[];
       const more = delta ? rows.length === 200 : rows.length > n;
       if (!delta) rows = rows.slice(0, n).reverse();
-      return reply({ items: await viewRows(sb, thread, rows, c.key), more, reads: rd });
+      return reply({ items: await viewRows(sb, thread, rows, c.key), more, reads: rd, typing: typingIn(thread, c.pid).filter((p) => rd.some((x) => x.pid === p)) });
     }
     return reply({ error: "ไม่รู้จักคำสั่ง" }, 400);
   } catch (e) { return fail(e); }
@@ -200,6 +204,15 @@ export async function POST(req: NextRequest) {
     const c = await chatCtx(req), sb = supabaseAdmin();
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     if (b.action === "profile") { await saveMyProfile(sb, c, b); return reply({ ok: true }); }
+    if (b.action === "translate") {
+      if (!c.can.translate) throw new PosError("ไม่มีสิทธิ์แปลภาษาในแชท", 403);
+      if (!isLang(b.to)) throw new PosError("เลือกภาษาไทย อังกฤษ หรือจีน");
+      if (b.id === undefined) return reply(await translate(c.key, String(b.text ?? ""), b.to));
+      const m = must(await sb.from("chat_messages").select("thread_id,body").eq("id", int(b.id)).eq("kind", "user").is("deleted_at", null).maybeSingle()) as { thread_id: string; body: string } | null;
+      if (!m) throw new PosError("ไม่พบข้อความนี้", 404);
+      await memberOf(sb, m.thread_id, c.key); if ((await organized(sb)) && !must(await sb.rpc("pos_chat_sees", { p_person: c.key, p_thread: m.thread_id, p_message: int(b.id) }))) throw new PosError("ไม่พบข้อความนี้", 404);
+      return reply(await translate(c.key, m.body, b.to));
+    }
     if (b.action === "sticker") { await keepSticker(sb, c, b.id, !!b.on); return reply({ ok: true }); }
     if (b.action === "dm") {
       const [p] = await keysOf(sb, c, [b.pid]); if (!p) throw new PosError("ไม่พบคนนี้ในระบบ", 404);
@@ -252,12 +265,13 @@ export async function POST(req: NextRequest) {
     // เครื่องหน้าร้านสลับคนใช้: ข้อความค้างของคนเดิมต้องไม่ถูกส่งในชื่อคนใหม่ (401 = หน้าเว็บเก็บไว้รอเจ้าของกลับมา)
     if (b.action === "send" && b.as && b.as !== c.pid) throw new PosError("ผู้ใช้ในเครื่องเปลี่ยนแล้ว", 401);
     const thread = uuid(b.thread, "ห้อง"), my = await memberOf(sb, thread, c.key);
+    if (b.action === "typing") { setTyping(thread, c.pid, !!b.on); return reply({ ok: true }); }
     if (b.action === "send") {
       const body = String(b.body ?? "").trim();
       if (body.length > CHAT_BODY_MAX) throw new PosError(`ข้อความยาวเกิน ${CHAT_BODY_MAX.toLocaleString()} ตัวอักษร`);
       const att = await resolveAtt(sb, c, thread, b.att);
       if (!body && !att.length) throw new PosError("ข้อความว่าง");
-      const m = must(await sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: uuid(b.cid), p_body: body, p_reply: int(b.reply) || null, p_att: att })) as MsgRow;
+      const m = must(await sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: uuid(b.cid), p_body: body, p_reply: int(b.reply) || null, p_att: att })) as MsgRow; setTyping(thread, c.pid, false);
       return reply({ item: (await viewRows(sb, thread, [m], c.key))[0] });
     }
     if (b.action === "read") { must(await sb.rpc("pos_chat_read", { p_person: c.key, p_thread: thread, p_id: int(b.id) })); return reply({ ok: true }); }

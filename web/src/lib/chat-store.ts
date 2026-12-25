@@ -23,7 +23,7 @@ export const uploadSticker = (b: Blob) => { const fd = new FormData(); fd.set("s
 export const chatUpload = (fd: FormData) => call<{ item: Extract<ChatAtt, { t: "file" }> }>("/api/chat/files", { method: "POST", body: fd });
 
 export type Outgoing = { cid: string; thread: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; error?: string };
-export type Room = { items: ChatMsg[]; more: boolean; rev: number; reads: Record<string, number>; loaded: boolean };
+export type Room = { items: ChatMsg[]; more: boolean; rev: number; reads: Record<string, number>; /** pid ที่กำลังพิมพ์ */ typing?: string[]; loaded: boolean };
 /** สิ่งที่หน้าอื่นส่งมาให้แนบ (เช่น ปุ่ม "ส่งเข้าแชท" ในชีต) */
 export type ChatIntent = { sheetId?: string; sheetTitle?: string; link?: { href: string; label: string }; req?: { kind: ReqKind; id: string; no: string } };
 /** wait = ห้องคู่ที่อีกฝ่ายส่งมาล่าสุด ฉันยังไม่ตอบ */
@@ -33,7 +33,7 @@ type PulseRow = ReqRef & { no: string; at: string; by: string | null; status: Re
 
 type S = {
   /** ข้อความที่ยังไม่อ่านล่าสุด (แจ้งเตือน) · ห้องที่ค้าง · ห้องที่กดค้างไว้เอง */ news: ChatNews[]; rooms_n: number; marks: number; last: number;
-  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** สร้าง/ตั้งค่ากลุ่ม */ group: boolean; /** แก้โปรไฟล์ตัวเอง */ edit: boolean; /** เพิ่ม/ส่งสติกเกอร์ */ sticker: boolean; /** ตั้งรูป/กติกากลุ่มได้ (0190) */ look: boolean; /** ฐานข้อมูลลง 0180 แล้ว (ปักหมุด/ลบ/คลัง/ปฏิทิน/รีแอ็กชัน) */ organize: boolean }; unread: number; denied: boolean;
+  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** สร้าง/ตั้งค่ากลุ่ม */ group: boolean; /** แก้โปรไฟล์ตัวเอง */ edit: boolean; /** เพิ่ม/ส่งสติกเกอร์ */ sticker: boolean; /** แปลภาษา */ translate: boolean; /** ตั้งรูป/กติกากลุ่มได้ (0190) */ look: boolean; /** ฐานข้อมูลลง 0180 แล้ว (ปักหมุด/ลบ/คลัง/ปฏิทิน/รีแอ็กชัน) */ organize: boolean }; unread: number; denied: boolean;
   /** อยู่หน้าแชทเต็ม (แผงลอยไม่แสดงซ้อน) */ page: boolean; open: boolean; active: string | null; intent: ChatIntent | null;
   threads: ChatThread[]; threadsReady: boolean; rooms: Record<string, Room>; outbox: Outgoing[]; offline: boolean;
   /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: ChatFilter;
@@ -72,10 +72,10 @@ let flushing = false, wait = 0, timer: ReturnType<typeof setTimeout> | null = nu
 export const useChat = create<S>((set, get) => {
   const room = (id: string, fn: (r: Room) => Room) => set((s) => ({ rooms: { ...s.rooms, [id]: fn(s.rooms[id] ?? EMPTY) } }));
   const setBox = (o: Outgoing[]) => { saveBox(get().me, o); set({ outbox: o }); };
-  type Page = { items: ChatMsg[]; more: boolean; reads: { pid: string; read: number }[] };
+  type Page = { items: ChatMsg[]; more: boolean; reads: { pid: string; read: number }[]; typing?: string[] };
   const reads = (p: Page) => Object.fromEntries(p.reads.map((x) => [x.pid, x.read]));
   return {
-    news: [], rooms_n: 0, marks: 0, last: 0, me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, profile: false, group: false, edit: false, sticker: false, look: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
+    news: [], rooms_n: 0, marks: 0, last: 0, me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, profile: false, group: false, edit: false, sticker: false, translate: false, look: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
     set: (p) => set(p),
     loadUnread: () => (asking ??= (async () => {
       try {
@@ -114,7 +114,7 @@ export const useChat = create<S>((set, get) => {
     },
     loadRoom: async (id) => {
       const p = await chatGet<Page>({ kind: "messages", thread: id });
-      room(id, () => ({ items: p.items, more: p.more, rev: Math.max(0, ...p.items.map((m) => m.rev)), reads: reads(p), loaded: true }));
+      room(id, () => ({ items: p.items, more: p.more, rev: Math.max(0, ...p.items.map((m) => m.rev)), reads: reads(p), typing: p.typing, loaded: true }));
     },
     loadOlder: async (id, n) => {
       const first = get().rooms[id]?.items[0]?.id; if (!first) return;
@@ -129,7 +129,7 @@ export const useChat = create<S>((set, get) => {
         got += p.items.length;
         const min = r.items[0]?.id ?? 0;
         // ข้อความเก่ากว่าที่โหลดไว้ (ถูกแก้/ยกเลิก) ข้ามได้ — ตอนเลื่อนขึ้นไปโหลด จะได้ฉบับล่าสุดเอง
-        room(id, (x) => ({ ...x, items: mergeMsgs(x.items, p.items.filter((m) => !x.more || m.id >= min)), rev: Math.max(x.rev, ...p.items.map((m) => m.rev)), reads: reads(p) }));
+        room(id, (x) => ({ ...x, items: mergeMsgs(x.items, p.items.filter((m) => !x.more || m.id >= min)), rev: Math.max(x.rev, ...p.items.map((m) => m.rev)), reads: reads(p), typing: p.typing })); got += p.typing?.length ?? 0;
         if (!p.more) break;
       }
       const box = get().outbox, seen = new Set((get().rooms[id]?.items ?? []).filter((m) => m.me).map((m) => m.cid));

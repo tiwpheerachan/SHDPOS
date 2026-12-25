@@ -2,6 +2,9 @@ import type { QuizBank } from "./types";
 
 export const BANK: QuizBank = {
   "team-chat": [
+    { q: ["ตั้งให้แปลเป็นจีนก่อนส่งไว้ พิมพ์ไทยแล้วกดส่งครั้งแรก จะเกิดอะไรขึ้น", "A chat is set to translate to Chinese before sending. You type Thai and press Send once. What happens?", "聊天已设为发送前译成中文。输入泰文后第一次点发送会怎样？"],
+      choices: [["ส่งภาษาไทยออกไปทันที", "The Thai text is sent right away", "立即发送泰文"], ["ส่งทั้งสองภาษาพร้อมกัน", "Both languages are sent together", "同时发送两种语言"], ["แสดงคำแปลให้ตรวจก่อน กดส่งอีกครั้งจึงส่งจริง", "The translation appears to check. Press Send again to post it", "先显示译文供确认，再点一次才发送"], ["ลบข้อความที่พิมพ์", "Your text is deleted", "删除已输入的内容"]],
+      answer: 2, explain: ["ได้ตรวจคำแปล โดยเฉพาะราคาและจำนวน ก่อนส่งทุกครั้ง และกดใช้ต้นฉบับได้", "You get to check the translation, especially prices and quantities, and can go back to the original.", "发送前可核对译文（尤其是价格和数量），也可改回原文。"] },
     { q: ["อยากทำกลุ่มประกาศที่สมาชิกอ่านได้แต่ส่งข้อความไม่ได้ ต้องตั้งอะไร", "You want an announcement group where members can read but not post. What do you set?", "想建立成员只能阅读、不能发言的公告群，应如何设置？"],
       choices: [["ปิดแจ้งเตือนของกลุ่ม", "Mute the group", "将群组静音"], ["นำสมาชิกออกแล้วเพิ่มใหม่", "Remove members and add them again", "移出成员后重新添加"], ["ปักหมุดกลุ่มไว้บนสุด", "Pin the group to the top", "置顶群组"], ["ตั้ง \"ส่งข้อความ\" เป็นเฉพาะผู้ดูแล", "Set Send messages to Admins only", "将「发送消息」设为仅管理员"]],
       answer: 3, explain: ["อยู่ในข้อมูลกลุ่ม หัวข้อ \"ใครทำอะไรได้บ้าง\" ผู้ดูแลกลุ่มเป็นคนตั้ง คนอื่นยังอ่านและกดอีโมจิได้", "It is in group info under Who can do what, set by a group admin. Others can still read and react.", "位于群信息的「成员权限」中，由群管理员设置；其他人仍可阅读和回应表情。"] },
