@@ -47,12 +47,14 @@ const sb = {
   storage: { from: () => ({ createSignedUrl: async (p: string) => ({ data: { signedUrl: `https://files.test/${p}` }, error: null }), upload: async (p: string, b: unknown) => { files.set(p, b); return { data: {}, error: null }; }, remove: async () => ({ error: null }) }) },
 };
 const people = ["a", "b", "c", "x"].map((k) => ({ key: `${k}@corp.test`, name: `Person ${k.toUpperCase()}`, branch: "B1", active: k !== "x", avatar: null, title: null }));
+const feishu = { calls: 0, down: false, p: {} as Record<string, object>, a: {} as Record<string, object[]> };
 let who = "a", perms = new Set<string>();
 const fake: Record<string, unknown> = {
   "lib/supabase/admin": { supabaseAdmin: () => sb },
   "lib/server/guide": { listPeople: async () => people, personOf: () => people.find((p) => p.key === `${who}@corp.test`) },
   "lib/sso/session-cookie": { SSO_COOKIE: "s", readSession: () => ({ email: `${who}@corp.test` }) },
   "lib/sso/grants": { resolveAuthz: async () => ({ allowed: true, employee_id: null }) },
+  "lib/sso/central": { getDirectoryUser: async (o: { email?: string; union_id?: string }) => { feishu.calls++; if (feishu.down) throw Error("down"); return feishu.p[o.email ?? o.union_id ?? ""] ?? null; }, getEffective: async (k: string) => (feishu.a[k] ? { assignments: feishu.a[k] } : null) },
   "lib/sso/guard": { hasPerm: (_e: string, _a: unknown, p: string) => perms.has(p) },
 };
 const M = Module as unknown as { _load: (r: string, p: unknown, m: boolean) => unknown }, load0 = M._load;
@@ -158,6 +160,25 @@ async function main() {
   const nt = await import("../src/lib/chat-notify"), N = (id: number, thread = "t1") => ({ id, thread, kind: "dm" as const, title: null, name: "A", body: "", att: null, at: "" });
   nt.remember("told", "me", [N(5)]); ok(nt.fresh("told", "me", [N(3), N(5), N(9, "t2")]).map((x) => x.id).join() === "3,9" && nt.fresh("told", "other", [N(5)]).length === 1 && nt.fresh("rang", "me", [N(5)]).length === 1, "ข้อความรหัสน้อยที่มาช้ายังแจ้ง และแยกตามคน");
   ok(nt.byThread([N(1), N(4), N(2, "t2")]).map((g) => `${g.thread}:${g.n}:${g.last.id}`).join() === "t1:2:4,t2:1:2", "รวมตามห้อง");
+  // ── การ์ดโปรไฟล์: ตำแหน่ง/หัวหน้าจาก Feishu + สาขาจากทะเบียนพนักงาน ──
+  await db.exec(`create table employees(id uuid primary key, email text, role text, home_branch_id uuid, status text, union_id text, job_title text, manager_union_id text, central_branch text, central_department text, pin_plain text);
+    create table employee_branches(employee_id uuid, branch_id uuid); create table employee_brands(employee_id uuid, brand_id uuid); create table org_positions(employee_id uuid, reports_to uuid);
+    create table branches(id uuid primary key, code text, name text, name_th text, province text, brand_id uuid); create table brands(id uuid primary key, name text);
+    insert into brands values('00000000-0000-0000-0000-0000000000b1','Dreame');
+    insert into branches values('00000000-0000-0000-0000-0000000000c1','B1','Seacon','ซีคอน','กรุงเทพ','00000000-0000-0000-0000-0000000000b1'),('00000000-0000-0000-0000-0000000000c2','B2','Mega','เมกา',null,null);
+    insert into employees values('00000000-0000-0000-0000-00000000000a','A@corp.test','supervisor','00000000-0000-0000-0000-0000000000c1','active','ua','เก่า','ub',null,'เก่า','987654'),('00000000-0000-0000-0000-00000000000b','b@corp.test','hq',null,'active','ub','Director',null,null,null,'987654'),('00000000-0000-0000-0000-00000000000c','c@corp.test','staff',null,'active','uc','PC',null,null,'Brand Shop','987654');
+    insert into employee_branches values('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-0000000000c1'),('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-0000000000c2'); insert into org_positions values('00000000-0000-0000-0000-00000000000c','00000000-0000-0000-0000-00000000000a');`);
+  feishu.p = { "a@corp.test": { union_id: "ua", name: "A", job_title: "Area  Manager", manager: "Person B", manager_union_id: "ub", departments: ["Offline"] }, "b@corp.test": { union_id: "ub", name: "B", manager: "คนนอกแอป", manager_union_id: "zz", departments: [] }, zz: { union_id: "zz", name: "Z", job_title: "CEO", avatar_url: "https://pic.test/z" } };
+  feishu.a = { "a@corp.test": [{ is_primary: true, company: "บริษัททดสอบ", job_title: "x" }] };
+  const card = async (w: string) => await get(`kind=profile&pid=${pid(w)}`);
+  as("c"); ok((await card("a")).s === 403, "ไม่มี chat.profile ดูการ์ดไม่ได้"); as("c", "chat.profile"); ok((await get("kind=profile&pid=nope")).s === 404 && (await get("kind=profile")).s === 404, "รหัสมั่วไม่ได้ข้อมูล");
+  let k = (await card("a")).j; ok(k.live && k.title === "Area Manager" && k.departments.join() === "Offline" && k.company === "บริษัททดสอบ" && k.role === "supervisor", `ค่าสดจาก Feishu ชนะค่าเก่า ${JSON.stringify(k)}`);
+  ok(k.boss.pid === pid("b") && !k.boss.chart && k.home.name === "ซีคอน" && k.home.province === "กรุงเทพ" && k.care.join() === "เมกา" && k.brands.join() === "Dreame", "หัวหน้า สาขาประจำ สาขาที่ดูแล แบรนด์");
+  ok(k.team.map((x: { pid: string }) => x.pid).join() === pid("c") && k.email === null && k.seen === undefined && !JSON.stringify(k).match(/@corp|987654|"ua"/), "ลูกทีมจากผังองค์กร และไม่ส่งอีเมล/PIN/รหัสภายใน");
+  const said = feishu.calls; await card("a"); ok(feishu.calls === said, "ถามซ้ำใช้ค่าที่จำไว้"); as("c", "chat.profile", "admin.employee_manage"); ok((await card("a")).j.email === "a@corp.test", "ผู้จัดการพนักงานเห็นอีเมล");
+  k = (await card("b")).j; ok(k.boss.pid === null && k.boss.name === "คนนอกแอป" && k.boss.title === "CEO" && k.boss.avatar === "https://pic.test/z" && k.home === null && k.team.length === 1, "หัวหน้าที่ไม่ได้อยู่ในแอป แสดงรูป/ตำแหน่งจาก Feishu แต่กดต่อไม่ได้");
+  feishu.down = true; as("c", "chat.profile"); k = (await card("c")).j; ok(!k.live && k.me && k.title === "PC" && k.email === "c@corp.test" && k.boss.pid === pid("a") && k.boss.chart && k.departments.join() === "Brand Shop", "Feishu ล่ม ใช้ค่าที่ซิงก์ไว้ + หัวหน้าจากผัง");
+  as("a", "chat.profile"); const both = (await post({ action: "group", title: "กลุ่มร่วม", pids: [pid("b")] })).j.id, solo = (await post({ action: "group", title: "กลุ่มลับ", pids: [pid("c")] })).j.id; as("b", "chat.profile"); const gs = (await card("a")).j.groups.map((g: { id: string }) => g.id); ok(gs.includes(both) && !gs.includes(solo), "เห็นเฉพาะกลุ่มที่อยู่ด้วยกัน");
   console.log(`PASS ${n} ข้อ`);
 }
 main().then(() => process.exit(0), (e) => { console.error("FAIL", e.message ?? e); process.exit(1); });

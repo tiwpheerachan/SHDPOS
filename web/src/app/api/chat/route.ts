@@ -3,6 +3,7 @@
 //   GET ?kind=unread                         → { n, rooms, marks, last, news[] }  ข้อความ/ห้องที่ค้าง + ข้อความใหม่ไว้แจ้งเตือน
 //   GET ?kind=threads                        → ห้องของฉัน + สมาชิก + ข้อความล่าสุด
 //   GET ?kind=people&q=                      → คนในระบบที่คุยได้
+//   GET ?kind=profile&pid=                   → การ์ดโปรไฟล์ (chat.profile) ตำแหน่ง/แผนก/หัวหน้าจาก Feishu + สาขาจากทะเบียนพนักงาน
 //   GET ?kind=messages&thread=[&after=rev | &before=id&n=]  → ข้อความ · after = ใหม่/แก้/ยกเลิกหลัง rev (ไม่ข้ามข้อความ)
 //   GET ?kind=search&q=[&thread=]            → ค้นหาในห้องของฉัน
 //   GET ?kind=library&type=image|file|data|link|req[&thread=][&before=id] → คลังของห้อง (ไม่ใส่ thread = ทุกห้องของฉัน)
@@ -25,6 +26,7 @@ import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
 import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
+import { personCard } from "@/lib/server/person-card";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
 import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type LibKind } from "@/lib/chat-types";
 
@@ -99,7 +101,8 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ ...(one(must(await sb.rpc("pos_chat_inbox", { p_person: c.key }))) as ChatInbox), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, organize: await organized(sb) }, items: await threadsOf(sb, c) });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, organize: await organized(sb) }, items: await threadsOf(sb, c) });
+    if (kind === "profile") { if (!c.can.profile) throw new PosError("ไม่มีสิทธิ์ดูโปรไฟล์เพื่อนร่วมงาน", 403); return reply(await personCard(sb, c, String(sp.get("pid") ?? "").slice(0, 40))); }
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
       const items = [...d.byKey.values()].filter((p) => p.active && p.key !== c.key && (!q || `${p.name} ${p.branch} ${p.title ?? ""}`.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name, "th")).slice(0, 80).map((p) => personView(d, p.key));

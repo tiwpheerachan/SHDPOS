@@ -11,7 +11,7 @@ import { PosError } from "@/lib/server/pos-context";
 import type { ChatAtt, ChatMsg, ChatPerson } from "@/lib/chat-types";
 
 export const CHAT_BUCKET = "chat-files";
-export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean; requests: boolean } };
+export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** เห็นอีเมลเพื่อนร่วมงาน */ contact: boolean } };
 
 export const pidOf = (key: string) => crypto.createHmac("sha256", process.env.SSO_SESSION_SECRET ?? "").update(`chat:${key}`).digest("hex").slice(0, 20);
 
@@ -24,13 +24,13 @@ export async function chatCtx(req: NextRequest): Promise<ChatCtx> {
   if (hit && hit.until > Date.now()) return hit.ctx;
   const authz = await resolveAuthz(profile), me = personOf(profile);
   if (!me || !authz.allowed || !hasPerm(profile.email, authz, "chat.use")) { seen.delete(k); throw new PosError("ไม่มีสิทธิ์ใช้แชท", 403); }
-  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), requests: hasPerm(profile.email, authz, "chat.requests"), presence: hasPerm(profile.email, authz, "presence.view") } };
+  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), requests: hasPerm(profile.email, authz, "chat.requests"), profile: hasPerm(profile.email, authz, "chat.profile"), contact: hasPerm(profile.email, authz, "admin.employee_manage"), presence: hasPerm(profile.email, authz, "presence.view") } };
   if (seen.size > 500) seen.clear();
   seen.set(k, { until: Date.now() + 30_000, ctx });
   return ctx;
 }
 
-type Person = { key: string; name: string; branch: string; active: boolean; avatar: string | null; title: string | null };
+type Person = { key: string; name: string; role?: string; branch: string; active: boolean; avatar: string | null; title: string | null };
 let dir: { until: number; p: Promise<Directory> } | null = null;
 export type Directory = { byKey: Map<string, Person>; byPid: Map<string, Person> };
 export function directory(sb: SupabaseClient): Promise<Directory> {

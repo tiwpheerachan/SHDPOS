@@ -2,6 +2,9 @@ import type { QuizBank } from "./types";
 
 export const BANK: QuizBank = {
   "team-chat": [
+    { q: ["ในแชทกดดูโปรไฟล์เพื่อนแล้วเห็นหัวหน้าไม่ตรงกับปัจจุบัน ต้องแก้ที่ไหน", "A colleague's profile in chat shows an outdated manager. Where is it corrected?", "聊天中的同事资料显示的上级已过时，应在哪里修改？"],
+      choices: [["แก้ในห้องแชท", "In the chat", "在聊天中"], ["ลบแชทแล้วเริ่มใหม่", "Delete the chat and start again", "删除聊天后重新开始"], ["ที่ Feishu", "In Feishu", "在飞书中"], ["ที่หน้าขาย", "On the sales screen", "在销售页面"]],
+      answer: 2, explain: ["ตำแหน่ง แผนก และหัวหน้าดึงจาก Feishu ส่วนสาขามาจากทะเบียนพนักงานในแอป", "Title, department and manager come from Feishu; branches come from the app's staff list.", "职位、部门和上级来自飞书；门店来自应用员工档案。"] },
     { q: ["อ่านแชทของสาขาแล้วแต่ยังไม่ว่างตอบ อยากให้ห้องนั้นค้างเตือนไว้ ทำอย่างไร", "You've read a branch's message but can't reply yet. How do you keep it waiting?", "看了门店消息但暂时没空回复，如何让该聊天保持待处理？"],
       choices: [["ปิดแจ้งเตือนห้องนั้น", "Mute the chat", "将聊天静音"], ["กด … แล้วเลือก \"ทำเป็นยังไม่อ่าน\"", "Press … and choose Mark as unread", "点击 … 选择「标为未读」"], ["ลบแชท (ฝั่งฉัน)", "Delete chat (for me)", "删除聊天（仅自己）"]],
       answer: 1, explain: ["ห้องจะนับเป็นห้องที่ค้างจนกว่าจะเปิดอ่านอีกครั้ง และถ้ายังไม่ตอบจะอยู่ในตัวกรอง \"รอฉันตอบ\" ด้วย", "It counts as waiting until you open it again, and stays under To reply until you answer.", "在您再次打开前会计为待处理；未回复时也会出现在「待回复」中。"] },

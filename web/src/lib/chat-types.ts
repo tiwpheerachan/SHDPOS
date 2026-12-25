@@ -15,6 +15,9 @@ export type ChatAttIn = { t: "file" | "table" | "sheet"; id: string } | { t: "li
 export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "system"; me: boolean; from: string; name: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; edited: boolean; deleted: boolean;
   /** รีแอ็กชัน · me = ฉันกดด้วย */ re?: { e: string; n: number; me: boolean; who: string[] }[]; /** ชื่อคนปักหมุดข้อความ */ pin?: string; /** ฉันบันทึกไว้ */ saved?: boolean };
 export type ChatPerson = { pid: string; name: string; avatar: string | null; title: string | null; branch: string; online?: boolean };
+/** การ์ดโปรไฟล์ · live = ตำแหน่ง/แผนก/หัวหน้ามาจาก Feishu สด ๆ · boss.pid = null คือหัวหน้าไม่ได้อยู่ในแอป */
+export type ChatProfile = ChatPerson & { me: boolean; active: boolean; live: boolean; en: string | null; role: string | null; departments: string[]; company: string | null; city: string | null; home: { name: string; code: string | null; province: string | null } | null; care: string[]; brands: string[];
+  boss: (Omit<ChatPerson, "pid"> & { pid: string | null; chart: boolean }) | null; team: ChatPerson[]; groups: { id: string; title: string }[]; /** เฉพาะผู้จัดการพนักงาน หรือของตัวเอง */ email: string | null; seen?: string | null };
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };
 export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; /** ฉันกด "ยังไม่อ่าน" ไว้เอง */ marked: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[] };
 /** ข้อความที่ยังไม่อ่าน (ใช้แจ้งเตือน) */
