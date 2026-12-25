@@ -60,7 +60,18 @@ export async function verifyCode(code: string, redirectUri: string): Promise<Ver
   };
 }
 
-/** โปรไฟล์รายคน (ด้วย email หรือ union_id) */
+const inUse = (p: CentralPerson) => !p.status || p.status === "active";
+/** อีเมลเดียวกันมีได้หลายรายการในระบบกลาง (เช่น บัญชีเก่าสถานะ unjoin) → เหลือรายการเดียวต่ออีเมล เอาที่ใช้งานอยู่ก่อน */
+export function onePerEmail(items: CentralPerson[]): CentralPerson[] {
+  const best = new Map<string, CentralPerson>();
+  for (const p of items) {
+    const k = p.email?.toLowerCase() || p.union_id, cur = best.get(k);
+    if (!cur || (!inUse(cur) && inUse(p))) best.set(k, p);
+  }
+  return [...best.values()];
+}
+
+/** โปรไฟล์รายคน (ด้วย email หรือ union_id) — หาด้วยอีเมลแล้วได้บัญชีที่ไม่ได้ใช้งาน จะหาบัญชีที่ใช้งานอยู่ของอีเมลเดียวกันให้ */
 export async function getDirectoryUser(opts: { email?: string; union_id?: string }): Promise<CentralPerson | null> {
   const u = new URL(`${base()}/api/v1/directory/user`);
   if (opts.email) u.searchParams.set("email", opts.email);
@@ -69,7 +80,10 @@ export async function getDirectoryUser(opts: { email?: string; union_id?: string
   const r = await fetch(u, { headers: authHeaders(), cache: "no-store" });
   if (!r.ok) return null;
   const data: any = await r.json().catch(() => ({}));
-  return (data?.person as CentralPerson) ?? null;
+  const p = (data?.person as CentralPerson) ?? null, mail = opts.email?.trim().toLowerCase();
+  if (!p || !mail || inUse(p)) return p;
+  const others = await searchDirectory(mail, 20).catch(() => []);
+  return others.find((x) => x.email?.toLowerCase() === mail && inUse(x)) ?? p;
 }
 
 /** ดึงสิทธิ์ทั้งหมดของผู้ใช้ */
@@ -106,5 +120,5 @@ export async function searchDirectory(q: string, limit = 20): Promise<CentralPer
   const r = await fetch(u, { headers: authHeaders(), cache: "no-store" });
   if (!r.ok) return [];
   const data: any = await r.json().catch(() => ({}));
-  return (data?.items as CentralPerson[]) ?? [];
+  return onePerEmail((data?.items as CentralPerson[]) ?? []);
 }
