@@ -763,7 +763,9 @@ export function Avatar({
   const tone = AVA_TONES[h % AVA_TONES.length];
   // รูปจริง (photo_url) → การ์ตูน micah สร้างในเครื่อง (ไม่ส่งข้อมูลออกนอก) → ตัวอักษร
   const dice = micahDataUri(name);
-  const [stage, setStage] = useState<0 | 1 | 2>(src ? 0 : 1);
+  const [stage, setStage] = useState<0 | 1 | 2>(src ? 0 : 1), [shown, setShown] = useState(src);
+  // รูปมาทีหลัง หรือเปลี่ยนคนในแถวเดิม → เริ่มจากรูปจริงใหม่ (ไม่ค้างที่ตัวการ์ตูน)
+  if (shown !== src) { setShown(src); setStage(src ? 0 : 1); }
   const url = stage === 0 ? src : stage === 1 ? dice : null;
   if (url) {
     return (

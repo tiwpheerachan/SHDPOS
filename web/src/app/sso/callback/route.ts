@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyCode, getDirectoryUser } from "@/lib/sso/central";
 import { SSO_COOKIE, SSO_STATE_COOKIE, readState, signSession } from "@/lib/sso/session-cookie";
+import { fillPhoto } from "@/lib/server/person-photo";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { SsoSessionProfile } from "@/lib/sso/types";
 
 export const runtime = "nodejs";
@@ -58,6 +60,8 @@ export async function GET(req: NextRequest) {
     avatar_url: person?.avatar_url ?? identity.avatar_url,
     department: person?.departments?.[0],
   };
+
+  await fillPhoto(supabaseAdmin(), profile.email, profile.avatar_url);
 
   const { value, maxAge } = signSession(profile);
   const dest = new URL(saved.next || "/pos", origin(req));

@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PERMISSION_KEYS } from "@/lib/permissions";
 import { BRAND_KEYS } from "@/lib/sso/access";
 import { cleanFieldAccess } from "@/lib/field-access";
+import { centralProfile } from "@/lib/server/person-photo";
 import { withCompression } from "@/lib/server/with-compression";
 
 export const runtime = "nodejs";
@@ -125,7 +126,8 @@ export async function POST(req: NextRequest) {
     permission_overrides: b.permission_overrides ? cleanOverrides(b.permission_overrides) : existing?.permission_overrides ?? {},
     brand_access: b.brand_access ? cleanBrandAccess(b.brand_access) : existing?.brand_access ?? {},
     field_access: b.field_access ? cleanFieldAccess(b.field_access) : existing?.field_access ?? {},
-    photo_url: b.photo_url ?? existing?.photo_url ?? null,
+    // ไม่มีรูปทั้งจากหน้าจอและในระบบ → ดึงจากระบบกลางให้เลย
+    photo_url: b.photo_url || existing?.photo_url || (await centralProfile(email ?? existing?.email))?.avatar_url || null,
     status: b.is_active === false ? "suspended" : "active",
     updated_at: new Date().toISOString(),
   };

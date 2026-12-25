@@ -355,7 +355,7 @@ function AssignDrawer({ a, d, roleL, onClose, onSaved }: { a: Assignment; d: Adm
   const members = f.group_id ? (d.groups.find((g) => g.id === f.group_id)?.members ?? []).filter((m) => m.role === "member") : [];
   const groups = [...new Set(GUIDE_TOPICS.map((t) => t.group))];
   // คนที่ค้นเจอ (เก็บรูป/ตำแหน่งไว้แสดงในรายการที่เลือก)
-  const [known, setKnown] = useState<Record<string, Found>>({});
+  const [known, setKnown] = useState<Record<string, Found>>(() => Object.fromEntries((d.guests ?? []).map((p) => [p.key, p])));
   const info = (k: string) => known[k] ?? (P.get(k) ? { key: k, name: P.get(k)!.name, email: k.includes("@") ? k : null, avatar: P.get(k)!.avatar ?? null, title: P.get(k)!.title ?? null, dept: null, branch: P.get(k)!.branch, role: P.get(k)!.role, in_app: true } as Found : { key: k, name: k, email: null, avatar: null, title: null, dept: null, branch: "", role: "", in_app: false } as Found);
   const memberKeys = new Set(members.map((m) => m.person_key));
   const outsiders = f.group_id && f.target_type === "person" ? f.targets.filter((k) => !memberKeys.has(k)) : [];

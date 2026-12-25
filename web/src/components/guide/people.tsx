@@ -8,10 +8,10 @@ export type Found = { key: string; name: string; email: string | null; avatar: s
 
 /** รูปโปรไฟล์ (ไม่มีรูป = ตัวอักษรแรกของชื่อ) */
 export function Face({ src, name, size = 34 }: { src?: string | null; name: string; size?: number }) {
-  const [bad, setBad] = useState(false);
+  const [bad, setBad] = useState<string | null>(null);
   const init = (name.replace(/^(คุณ|นาย|นาง|น\.ส\.)\s*/, "").trim()[0] ?? "?").toUpperCase();
   // eslint-disable-next-line @next/next/no-img-element
-  return src && !bad ? <img src={src} alt="" onError={() => setBad(true)} style={{ width: size, height: size }} className="rounded-full object-cover ring-1 ring-line shrink-0" />
+  return src && bad !== src ? <img src={src} alt="" onError={() => setBad(src)} style={{ width: size, height: size }} className="rounded-full object-cover ring-1 ring-line shrink-0" />
     : <span style={{ width: size, height: size }} className="rounded-full bg-brand/10 text-brand grid place-items-center text-[13px] font-semibold shrink-0">{init}</span>;
 }
 

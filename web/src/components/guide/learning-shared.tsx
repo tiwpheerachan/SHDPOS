@@ -2,7 +2,7 @@
 // ชนิดข้อมูล + ตัวช่วยที่ใช้ร่วมกันในหน้าการเรียนรู้ (learning-center · learning-dashboard · learning-groups)
 import { useCallback } from "react";
 import { useI18n } from "@/lib/i18n/provider";
-import { Face } from "@/components/guide/people";
+import { Face, type Found } from "@/components/guide/people";
 import type { T3 } from "@/lib/guide/types";
 import type { Report } from "@/components/guide/learning-report";
 
@@ -12,7 +12,7 @@ export type Group = { id: string; name: string; description: string | null; bran
 export type Assignment = { id?: string; title: string; group_id: string | null; target_type: "all" | "role" | "person" | "group"; targets: string[]; topics: string[]; pass_pct: number; require_quiz: boolean; start_date: string | null; due_date: string | null; active: boolean; question_count: number | null; shuffle_questions: boolean; shuffle_choices: boolean; time_limit_min: number | null; max_attempts: number | null; relearn_on_fail: boolean; require_practice?: boolean; topic_rules?: Record<string, { pass_pct?: number | null; min_correct?: number | null }> };
 export type CQ = { id?: string; topic_id: string; group_id: string | null; type?: "single" | "written"; points?: number; rubric?: T3 | null; q: T3; choices: T3[]; answer: number; explain: T3 | null; active: boolean };
 export type Share = { token: string; group_id: string | null; title: string | null; expires_at: string | null; created_at: string; created_by: string | null };
-export type Admin = { groups: Group[]; report: Report; assignments: Assignment[]; questions: CQ[]; people: Person[]; shares: Share[]; manageAll: boolean; owner: boolean; brandScope: string[] | null; qcount: Record<string, { builtin: number; custom: number }> };
+export type Admin = { groups: Group[]; report: Report; assignments: Assignment[]; questions: CQ[]; people: Person[]; /** สมาชิกที่ยังไม่มีบัญชีในแอป (ข้อมูลจากระบบกลาง) */ guests?: Found[]; shares: Share[]; manageAll: boolean; owner: boolean; brandScope: string[] | null; qcount: Record<string, { builtin: number; custom: number }> };
 
 export const post = async (body: unknown) => { const r = await fetch("/api/guide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw Error(j.error); return j; };
 export function useTx() {

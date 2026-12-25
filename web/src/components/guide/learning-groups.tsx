@@ -22,7 +22,7 @@ export function LearningGroups({ d, onManage, onReport }: { d: Admin; onManage: 
   const { L } = useI18n();
   const brands = useGroupBrands(d.brandScope);
   const [q, setQ] = useState("");
-  const P = new Map(d.people.map((p) => [p.key, p])), bname = new Map(brands.map((b) => [b.id, b.name]));
+  const P = new Map([...(d.guests ?? []), ...d.people].map((p) => [p.key, p])), bname = new Map(brands.map((b) => [b.id, b.name]));
   const stat = new Map(summarize(d.report).byGroup.map((b) => [b.id, b]));
   const face = (m: Member) => ({ key: m.person_key, name: P.get(m.person_key)?.name ?? m.person_key, avatar: P.get(m.person_key)?.avatar });
   const t = q.trim().toLowerCase();
@@ -75,7 +75,7 @@ export function GroupDrawer({ g, d, roleL, onClose, onSaved }: { g: Group; d: Ad
   const [f, setF] = useState({ name: g.name, description: g.description ?? "", brand_id: g.brand_id ?? "", active: g.active });
   const [mem, setMem] = useState<Member[]>(g.members), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [asking, setAsking] = useState(false);
   const [add, setAdd] = useState<"leader" | "member" | null>(null), [branch, setBranch] = useState("");
-  const [known, setKnown] = useState<Record<string, Found>>({});
+  const [known, setKnown] = useState<Record<string, Found>>(() => Object.fromEntries((d.guests ?? []).map((p) => [p.key, p])));
   const P = new Map(d.people.map((p) => [p.key, p]));
   const isNew = !g.id, has = new Set(mem.map((m) => m.person_key));
   // หัวหน้าเดิม: ถอดได้เฉพาะผู้ดูแล (กันหัวหน้าถอดกันเอง)

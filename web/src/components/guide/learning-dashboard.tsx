@@ -23,7 +23,7 @@ export function LearningDashboard({ d, group, roleL, onChanged, onManage, goTab 
   const box = useRef<HTMLDivElement>(null), table = useRef<HTMLDivElement>(null);
   useEffect(() => { setPick(null); }, [group]);
   const g = group === "all" ? null : d.groups.find((x) => x.id === group) ?? null;
-  const P = new Map(d.people.map((p) => [p.key, p]));
+  const P = new Map([...(d.guests ?? []), ...d.people].map((p) => [p.key, p]));
   const leaders = [...new Set((g ? [g] : d.groups).flatMap((x) => x.members.filter((m) => m.role === "leader").map((m) => m.person_key)))].map((k) => ({ key: k, name: P.get(k)?.name ?? k, avatar: P.get(k)?.avatar }));
   const title = g ? g.name : d.manageAll && !d.brandScope ? L("ทั้งบริษัท", "Whole company", "全公司") : L("ทุกกลุ่มที่ฉันดูแล", "All my groups", "我管理的全部小组");
   const rows = pick ? d.report.rows.filter((r) => matchPick(r, pick)) : d.report.rows;

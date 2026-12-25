@@ -25,6 +25,7 @@ import { allAssignments, appliesTo, gradeAttempt, reviewAttempt, groupReport, li
 import { topicById, GUIDE_TOPICS } from "@/lib/guide/registry";
 import { builtinQuestions } from "@/lib/guide/quiz";
 import { searchDirectory } from "@/lib/sso/central";
+import { centralProfile } from "@/lib/server/person-photo";
 import { EXERCISES, exerciseById, pxKey } from "@/lib/guide/practice/registry";
 import { withCompression } from "@/lib/server/with-compression";
 
@@ -153,7 +154,14 @@ async function getHandler(req: NextRequest) {
       ]);
       const vis = (gid: string | null) => (gid ? groupIds.includes(gid) : scope.manageAll && (!gq || gq === "all"));
       const counts = await customCounts(sb, groupIds);
+      // สมาชิกที่ยังไม่มีบัญชีในแอป: ชื่อ รูป ตำแหน่ง จากระบบกลาง (เฉพาะกลุ่มที่คนนี้เห็น)
+      const inApp = new Set(people.map((p) => p.key));
+      const outside = [...new Set(scope.members.filter((m) => scope.visible.has(m.group_id) && !inApp.has(m.person_key)).map((m) => m.person_key))].slice(0, 60);
+      const guests = (await Promise.all(outside.map(async (key) => { const p = await centralProfile(key); return p ? { key, name: p.name || key, email: key, avatar: p.avatar_url ?? null, title: p.job_title ?? null, dept: p.departments?.[0] ?? null, branch: "", role: "", in_app: false } : null; }))).filter((x) => x !== null);
+      const G = new Map(guests.map((x) => [x.key, x]));
+      for (const row of rep.rows) { const x = row.key ? G.get(row.key) : undefined; if (x) { row.name = x.name; row.avatar = x.avatar; } }
       return reply({
+        guests,
         groups: scope.groups.filter((g) => scope.visible.has(g.id)).map((g) => ({ ...g, members: scope.members.filter((m) => m.group_id === g.id), canEdit: scope.manageAll, isLeader: scope.led.has(g.id) })),
         report: rep, assignments: assigns.filter((a) => vis(a.group_id)), questions: (qs.data ?? []).filter((q) => vis(q.group_id as string | null)),
         people, shares: (shares.data ?? []).filter((s) => (s.group_id ? scope.visible.has(s.group_id as string) : scope.manageAll)),

@@ -5,6 +5,7 @@
 //   ตารางสิทธิ์กรองคอลัมน์ตามกลุ่ม/ค้นชื่อสิทธิ์/เฉพาะที่ตั้งเองได้
 //   กฎ: ทุกฟีเจอร์ใหม่ต้องมีคีย์ใน permissions.ts + PERM_GROUPS (ตรวจด้วย scripts/check-permissions.cjs)
 // =====================================================================
+import { Face } from "@/components/guide/people";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Users, Search, Pencil, Trash2, RotateCcw, ShieldCheck, UserPlus, Eye, EyeOff, Grid3x3, Network, X, KeyRound,
@@ -678,12 +679,6 @@ function cellCls(eff: PermissionEffect, strong: boolean) {
 }
 function Legend({ cls, g, t }: { cls: string; g: string; t: string }) {
   return <span className="inline-flex items-center gap-1"><span className={`w-4 h-4 rounded grid place-items-center text-[10px] ${cls}`}>{g}</span>{t}</span>;
-}
-function Face({ src, name, size = 32 }: { src: string | null; name: string; size?: number }) {
-  return src
-    // eslint-disable-next-line @next/next/no-img-element
-    ? <img src={src} alt="" className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />
-    : <div className="rounded-full bg-surface2 grid place-items-center text-[10px] font-semibold shrink-0" style={{ width: size, height: size }}>{name.slice(0, 2).toUpperCase()}</div>;
 }
 function FSelect({ value, onChange, label, children }: { value: string; onChange: (v: string) => void; label: string; children: React.ReactNode }) {
   return (
