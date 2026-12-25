@@ -22,7 +22,8 @@ import { pollWhileVisible } from "@/lib/poll";
 // แยกออกมาเป็นคอมโพเนนต์ลูกเพื่อให้เรียก useI18n ได้ (อยู่ภายใน I18nProvider แล้ว)
 // หน้าที่ใช้ข้อมูลจาก API ล้วน (ไม่ต้องรอแคตตาล็อกหน้าร้านลงเครื่อง) — เปิดได้ทันที ส่วนการเตรียมข้อมูลยังทำต่อเบื้องหลัง
 //   ชีตงาน + ค่าคอม + งานของฉัน + แชท ฯลฯ: เครื่องใหม่/เปิดครั้งแรกเคยต้องรอโหลดแคตตาล็อกทั้งร้าน (หลายสิบวินาที) ก่อนเห็นชีต
-const NO_BOOT_WAIT = /^\/admin\/(sheets|commission|work|chat|system-status|periods|loyalty)(\/|$)/;
+//   + หน้าเข้าสู่ระบบ (/pos): เห็นทันที แล้วค่อยรอข้อมูลตอนกดเข้าสู่ระบบ
+const NO_BOOT_WAIT = /^(\/admin\/(sheets|commission|work|chat|system-status|periods|loyalty)(\/|$)|\/pos\/?$)/;
 function BootGate({ ready, error, children }: { ready: boolean; error: string | null; children: React.ReactNode }) {
   const { locale } = useI18n();
   const pathname = usePathname();
