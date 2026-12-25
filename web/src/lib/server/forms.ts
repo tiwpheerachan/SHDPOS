@@ -114,10 +114,11 @@ export async function namesOf(sb: SupabaseClient, ids: (string | null | undefine
 
 type SubRow = { id: string; run_id: string; status: string; pct: number | null; passed: boolean | null; fails: number; filled_by: string; submitted_at: string; review_note: string | null };
 /** งานตามสาขา · ตัดงานของแบบฟอร์มที่ทั้งกรอกและดูไม่ได้ และปิดผลของคนอื่นถ้ากรอกได้อย่างเดียว */
-export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from?: string; to?: string; id?: string; ids?: string[] }): Promise<FormRun[]> {
+export async function loadFormRuns(sb: SupabaseClient, c: StoreCtx, o: { branches: string[] | null; from?: string; to?: string; id?: string; ids?: string[]; form?: string }): Promise<FormRun[]> {
   let q = sb.from("pos_form_runs").select("id,plan_id,form_id,branch_id,run_date,starts_at,due_at,cancelled_at,cancel_reason").order("starts_at", { ascending: true }).limit(10000);
   if (o.id) q = q.eq("id", o.id);
   if (o.ids) q = q.in("id", o.ids.length ? o.ids : NONE);
+  if (o.form) q = q.eq("form_id", o.form);
   if (o.from) q = q.gte("run_date", o.from);
   if (o.to) q = q.lte("run_date", o.to);
   if (o.branches) q = q.in("branch_id", o.branches.length ? o.branches : NONE);

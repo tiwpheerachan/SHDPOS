@@ -19,11 +19,11 @@ import { SendMore, SendTo, useSendInfo } from "./send-to";
 import { GlassTabs } from "@/components/work/count-shared";
 import { resultRows } from "@/lib/form-result";
 import type { DailyReport } from "@/lib/daily-report";
-import { PHASE_TONE, NotReady, ShareButtons, api, assetUrl, dayText, errText, phaseText, runLink, shrink, slotText } from "./form-text";
+import { PHASE_TONE, NotReady, ShareButtons, api, assetUrl, dayText, errText, phaseText, runLink, shrink, slotText, teamLink } from "./form-text";
 
 type Detail = FormRunDetail & { ready: boolean };
-export function FormRunView({ id, onChanged, sticky = true, page }: { id: string; onChanged?: () => void; sticky?: boolean; /** เปิดเต็มหน้า (ไม่ใช่แผงขวา): มีพื้นขาวและสารบัญด้านข้าง */ page?: boolean }) {
-  const L = useL(), toast = useToast(), me = useSession((s) => s.employee?.id ?? "-"), KEY = `shd:form:${me}:${id}`;
+export function FormRunView({ id, onChanged, sticky = true, page, link, who }: { id: string; onChanged?: () => void; sticky?: boolean; /** เปิดจากลิงก์ของทีม /f/… (นอกแอป) */ link?: boolean; /** รหัสคนกรอก (เครื่องที่ไม่ได้เปิดแอปไว้) */ who?: string; /** เปิดเต็มหน้า (ไม่ใช่แผงขวา): มีพื้นขาวและสารบัญด้านข้าง */ page?: boolean }) {
+  const L = useL(), toast = useToast(), emp = useSession((s) => s.employee?.id), me = who ?? emp ?? "-", KEY = `shd:form:${me}:${id}`;
   const [d, setD] = useState<Detail | null>(null), [err, setErr] = useState(""), [ans, setAns] = useState<Answers>({}), [files, setFiles] = useState<FormFile[]>([]);
   const [busy, setBusy] = useState<string | null>(null), [upField, setUpField] = useState<string | null>(null), [lack, setLack] = useState(false), [note, setNote] = useState(""), [asked, setAsked] = useState(false), [task, setTask] = useState<"" | "done">("");
   const cid = useRef(uuidv4()), [saved, setSaved] = useState(false), [sheet, setSheet] = useState<DailyReport | null>(null), [filled, setFilled] = useState(false), [look, setLook] = useState<"answers" | "sheet">("answers"), [base, setBase] = useState<DailyReport | null>(null), [mode, setMode] = useState<"sheet" | "form">("form");
@@ -107,7 +107,7 @@ export function FormRunView({ id, onChanged, sticky = true, page }: { id: string
         {run.note && !s ? <p className="text-[13px] rounded-xl bg-surface2/70 px-3 py-2">{L("หัวหน้าบอกว่า", "From your manager", "主管留言")}: {run.note}</p> : null}
         {run.return_note ? <p className="text-[13.5px] rounded-xl border border-warn/30 bg-warn/10 px-3 py-2.5"><b>{L("ส่งกลับให้แก้", "Sent back", "退回修改")}:</b> {run.return_note}</p> : null}
         {run.phase === "cancelled" ? <p className="text-[13px] text-muted">{L("ยกเลิกเพราะ", "Cancelled because", "取消原因")}: {run.cancel_reason}</p> : null}
-        <ShareButtons href={runLink(id)} label={`${run.form_name} · ${run.branch_name} · ${dayText(run.run_date, L)}`} />
+        <ShareButtons noChat={link} copy={teamLink(run.form_id, { run: id })} href={runLink(id)} label={`${run.form_name} · ${run.branch_name} · ${dayText(run.run_date, L)}`} />
       </header>
       {s ? (
         <section data-guide="form-result" className={`rounded-2xl border px-4 py-3.5 ${s.passed === false ? "border-danger/30 bg-danger/5" : "border-line bg-surface"}`}>

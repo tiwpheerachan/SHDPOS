@@ -24,8 +24,10 @@ export type TextFormat = (typeof TEXT_FORMATS)[number];
 export const VISIBILITY = ["me", "team", "public"] as const;
 export type Visibility = (typeof VISIBILITY)[number];
 export type PublicOpts = { /** ปิดรับหลังวันนี้ */ until?: string; /** รับไม่เกินกี่คำตอบ */ limit?: number; thanks?: string };
-/** ชนิดที่ใช้ในลิงก์สาธารณะไม่ได้: เปิดเผยยอดขาย/รายชื่อพนักงาน หรือให้คนนอกอัปโหลดไฟล์ */
-export const NOT_PUBLIC: readonly FieldType[] = ["auto", "fixed", "calc", "person", "photo"];
+/** ชนิดที่ใช้ในลิงก์สาธารณะไม่ได้: เปิดเผยยอดขาย/ตัวเลขภายใน หรือรายชื่อพนักงาน (รูปถ่ายใช้ได้ตั้งแต่ 0188) */
+export const NOT_PUBLIC: readonly FieldType[] = ["auto", "fixed", "calc", "person"];
+/** ข้อที่ขอรูป (ต้องมี · ขอเมื่อไม่ผ่าน · ข้อรูปถ่าย) — ลิงก์สาธารณะแนบรูปได้เฉพาะข้อเหล่านี้ */
+export const takesPhoto = (f: Pick<FormField, "type" | "photo_must" | "photo_on_fail">) => f.type === "photo" || !!f.photo_must || !!f.photo_on_fail;
 /** รูปต่อข้อ */
 export const PHOTO_MAX = 20;
 export const ASSET = /^[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
@@ -81,7 +83,7 @@ export function cleanFields(raw: unknown, layout: FormLayout = "standard", visib
     if (help) o.help = help;
     if (image) { if (!ASSET.test(image)) throw new Error(`ข้อ ${n}: รูปประกอบไม่ถูกต้อง อัปโหลดใหม่อีกครั้ง`); o.image = image; }
     if (type === "image" ? !image : type === "note" ? !label && !help : !label) throw new Error(type === "image" ? `ข้อ ${n}: ยังไม่ได้เลือกรูป` : type === "note" ? `ข้อ ${n}: ยังไม่ได้ใส่ข้อความ` : `ข้อ ${n}: ยังไม่ได้ใส่คำถาม`);
-    if (visibility === "public" && (NOT_PUBLIC.includes(type) || (asks({ type }) && f.photo_must) || (type === "check" && f.photo_on_fail))) throw new Error(`ข้อ ${n} “${label}”: ฟอร์มสาธารณะใช้ข้อที่ต้องถ่ายรูป พนักงาน หรือระบบเติมให้ไม่ได้ เปลี่ยนชนิดข้อหรือเลือก “ทีม”`);
+    if (visibility === "public" && NOT_PUBLIC.includes(type)) throw new Error(`ข้อ ${n} “${label}”: ฟอร์มสาธารณะใช้ข้อพนักงานหรือตัวเลขที่ระบบเติมให้ไม่ได้ เปลี่ยนชนิดข้อหรือเลือก “ทีม”`);
     if (asks({ type })) o.required = f.required !== false; // เก็บ false ไว้ด้วย: ฟอร์มถูกตรวจสองรอบ (หน้าเว็บ+เซิร์ฟเวอร์) ถ้าหายไปจะกลายเป็นบังคับตอบ
     if (SCORED.includes(type)) { const w = Number(f.weight ?? 1); if (!Number.isInteger(w) || w < 0 || w > 100) throw new Error(`ข้อ ${n}: น้ำหนักต้องเป็น 0–100`); o.weight = w; }
     if (type === "check") { if (f.critical) o.critical = true; if (f.photo_on_fail && !f.photo_must) o.photo_on_fail = true; }
@@ -210,6 +212,8 @@ export function runPhase(r: { starts_at: string; due_at: string; cancelled_at?: 
 export const NOW_PHASES: RunPhase[] = ["open", "overdue", "returned"];
 
 export type FormTpl = { id: string; brand_id: string | null; brand_name: string | null; name: string; description: string; fields: FormField[]; pass_pct: number; active: boolean; version: number; editable: boolean; updated_at: string; used: number; layout: FormLayout; access: FormAccess; visibility: Visibility; cover: string | null; public_opts: PublicOpts; /** มีให้เฉพาะคนที่แก้ฟอร์มนี้ได้ */ public_token: string | null; owner: string | null; mine: boolean; responses: number; style: FormStyle; /** ทำมาจากเทมเพลตไหน */ from: string | null };
+/** หน้าแรกของลิงก์ทีม /f/<ฟอร์ม> */
+export type FormOpen = { me: { id: string; name: string }; form: { id: string; name: string; description: string; cover: string | null; questions: number; /** รวมอย่างน้อยกี่รูป */ photos: number; daily: boolean }; branches: { id: string; name: string; todo: { id: string; phase: RunPhase; mine: boolean } | null; /** ส่งแล้ววันนี้ (id = null คือดูผลไม่ได้) */ done: { id: string | null; by: string | null; at: string } | null }[] };
 /** คำตอบหนึ่งชุดในหน้าสรุป */
 export type FormResponse = { id: string; source: "branch" | "public" | "self"; run_id: string | null; at: string; by: string | null; branch: string | null; pct: number | null; passed: boolean | null; answers: Answers };
 export type FormPlan = { id: string; form_id: string; form_name: string; name: string; branch_ids: string[]; freq: "daily" | "weekly" | "monthly"; every: number; weekdays: number[]; monthdays: number[]; start_date: string; end_date: string | null; start_time: string; window_min: number; note: string | null; active: boolean; version: number; editable: boolean };

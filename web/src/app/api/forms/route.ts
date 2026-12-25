@@ -17,8 +17,10 @@ import { cleanAccess, isOpen } from "@/lib/form-access";
 import { forBranch } from "@/lib/form-calc";
 import { reportReady } from "@/lib/server/daily-sales";
 import { randomBytes } from "node:crypto";
-import { ASSET, LAYOUTS, SCORED, STYLES, VISIBILITY, asks, wantsPhoto, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, type Answers, type FormField, type FormLayout, type FormStyle, type Visibility } from "@/lib/forms";
+import { ASSET, LAYOUTS, SCORED, STYLES, VISIBILITY, asks, wantsPhoto, cleanAnswers, cleanFields, cleanPublicOpts, missing, photoNeed, scoreOf, takesPhoto, type Answers, type FormField, type FormLayout, type FormStyle, type Visibility } from "@/lib/forms";
 import { checkTo, fixedTo, logSends, sentTo } from "@/lib/server/form-send";
+import { newRun } from "@/lib/server/form-open";
+import { linkPhotosReady } from "@/lib/server/public-form";
 import { givenValues, styleReady, editsForm, editsTpl, ensureFormRuns, formAccess, formRunDetail, formsReady, loadFormRuns, must, needBranch, rebuildRuns, namePeople, namesOf, scopeIds, seesBranch, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
 
 export const runtime = "nodejs";
@@ -123,6 +125,7 @@ export async function POST(req: NextRequest) {
       const ready5 = await shareReady(sb), visibility = (VISIBILITY as readonly string[]).includes(String(p.visibility)) ? (p.visibility as Visibility) : "team", cover = text(p.cover, 60);
       if (!ready5 && (visibility !== "team" || cover)) throw new PosError("ฐานข้อมูลยังไม่เปิดใช้ฟอร์มเฉพาะฉันและฟอร์มสาธารณะ (0185)", 503);
       if (visibility === "public") { if (!c.can.publish) throw new PosError("ไม่มีสิทธิ์เปิดแบบฟอร์มเป็นลิงก์สาธารณะ", 403); if (layout !== "standard") throw new PosError("Daily Sales Report มียอดขายของร้าน เปิดเป็นสาธารณะไม่ได้"); }
+      if (visibility === "public" && Array.isArray(p.fields) && p.fields.some((x) => takesPhoto((x ?? {}) as FormField)) && !(await linkPhotosReady(sb))) throw new PosError("ฐานข้อมูลยังไม่เปิดใช้รูปในลิงก์สาธารณะ (0188)", 503);
       if (cover && !ASSET.test(cover)) throw new PosError("รูปหัวฟอร์มไม่ถูกต้อง");
       const ready6 = await styleReady(sb), style = (STYLES as readonly string[]).includes(String(p.style)) ? (p.style as FormStyle) : "form"; if (!ready6 && style !== "form") throw new PosError("ฐานข้อมูลยังไม่เปิดใช้ฟอร์มแบบตารางช่อง (0186)", 503);
       const token = visibility === "public" ? { public_token: randomBytes(24).toString("base64url") } : {}, shareCols = ready5 ? { visibility, cover: cover || null, public_opts: cleanPublicOpts(p.public_opts) } : {};
@@ -177,8 +180,7 @@ export async function POST(req: NextRequest) {
     if (b.action === "run_new") {
       need(c.can.fill); const branch = uuid(b.branch_id, "สาขา"); needBranch(c, branch);
       const f = await getForm(uuid(b.form_id, "แบบฟอร์ม")); if (!f.active) throw new PosError("แบบฟอร์มนี้ปิดใช้อยู่"); if (!formAccess(c, f).fill) throw new PosError("แบบฟอร์มนี้กำหนดคนกรอกไว้ และไม่มีชื่อคุณ", 403);
-      const r = must(await sb.from("pos_form_runs").insert({ form_id: f.id, branch_id: branch, run_date: bkkToday(), starts_at: now, due_at: new Date(Date.now() + 4 * 3600_000).toISOString(), created_by: c.actor }).select("id").single(), "เปิดแบบฟอร์ม") as { id: string };
-      return reply({ ok: true, id: r.id });
+      return reply({ ok: true, id: await newRun(sb, c, f.id, branch) });
     }
 
     if (b.action === "run_assign") {

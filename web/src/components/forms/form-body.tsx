@@ -1,10 +1,10 @@
 "use client";
 // ตัวแบบฟอร์ม — ใช้ทั้งตอนกรอก ตอนดูผล และตัวอย่างในหน้าสร้างแม่แบบ (ข้อเดียวกัน หน้าตาเดียวกัน)
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Camera, Check, ImagePlus, Loader2, MessageSquarePlus, Minus, Plus, UserRound, X } from "lucide-react";
 import { Lightbox } from "@/components/ui/lightbox";
 import { useL } from "@/lib/i18n/provider";
-import { CONTENT, PHOTO_MAX, badFormat, given, missing, photoNeed, visible, wantsPhoto, type Answer, type Answers, type FormField, type FormFile } from "@/lib/forms";
+import { CONTENT, PHOTO_MAX, badFormat, given, missing, photoNeed, takesPhoto, visible, wantsPhoto, type Answer, type Answers, type FormField, type FormFile } from "@/lib/forms";
 import { answerText, assetUrl, formatText, metricText, type Lx } from "./form-text";
 import { autoText } from "./daily-text";
 import { packRows } from "@/lib/form-result";
@@ -41,7 +41,7 @@ export function FormBody({ fields, answers, auto = {}, files = [], onAnswer, onU
           return <dl key={f.id} className={`grid ${run.length > 1 ? "grid-cols-2" : ""} gap-x-6 gap-y-4 rounded-2xl bg-surface2/50 px-5 py-4`}>{run.map((x) => <div key={x.id} className="min-w-0"><dt className="text-[12.5px] text-muted">{x.label || (x.metric ? metricText(x.metric, L) : "")}</dt><dd className={`tnum font-semibold break-words ${x.words ? "text-[15px]" : "text-[18px]"}`}>{auto[x.id] == null || auto[x.id] === "" ? none : givenText(x, auto[x.id]!, L)}</dd></div>)}</dl>;
         }
         n++;
-        return wrap(<Question key={f.id} n={n} slim={grid} still={still} noNote={noNote} people={people} token={token} f={f} a={answers[f.id] ?? {}} files={files.filter((x) => (answers[f.id]?.files ?? []).includes(x.id))} set={(p) => onAnswer?.(f.id, { ...(answers[f.id] ?? {}), ...p })} onUpload={onUpload ? (l) => onUpload(f.id, l) : undefined} onRemove={onRemove} onOpen={(list, i) => setBox({ list, i })}
+        return wrap(<Question key={f.id} n={n} slim={grid} still={still} noNote={noNote} people={people} token={token} f={f} a={answers[f.id] ?? {}} files={files.filter((x) => (answers[f.id]?.files ?? []).includes(x.id))} set={(p) => onAnswer?.(f.id, { ...(answers[f.id] ?? {}), ...p })} onUpload={onUpload && (!token || takesPhoto(f)) ? (l) => onUpload(f.id, l) : undefined} onRemove={onRemove} onOpen={(list, i) => setBox({ list, i })}
           readOnly={!!readOnly} bad={failed.includes(f.id)} lack={showMissing ? missing(f, answers) : null} busy={busyField === f.id} />);
       })}
       {box ? <Lightbox items={box.list.map((x) => ({ url: x.url, name: x.name ?? L("รูปหลักฐาน", "Evidence photo", "凭证照片"), type: "image/jpeg" }))} index={box.i} onClose={() => setBox(null)} /> : null}
@@ -90,9 +90,11 @@ function Question({ slim, still, noNote, people, token, n, f, a, files, set, onU
   );
 }
 
+/** จอสัมผัส (มือถือ/แท็บเล็ต): แยกปุ่มถ่ายรูปกับเลือกจากเครื่อง เพราะ Android บางรุ่นเปิดแต่คลังรูป · แอปบน Sunmi เปิดกล้องจากเว็บไม่ได้ จึงมีแต่ปุ่มเลือกรูป */
+function useTouch() { const [t, setT] = useState(false); useEffect(() => setT(window.matchMedia("(pointer: coarse)").matches && !("SHDShell" in window)), []); return t; }
 /** รูปของข้อ — ข้อที่ต้องถ่ายเป็นช่องใหญ่ ลากมาวางได้ · ข้ออื่นเป็นปุ่ม "เพิ่มรูป" เล็ก ๆ */
 function Photos({ label, need, zone, given, files, busy, readOnly, still, onUpload, onRemove, onOpen, extra }: { label: string; need: number; zone: boolean; given: number; files: FormFile[]; busy: boolean; readOnly: boolean; still?: boolean; onUpload?: (f: File[]) => void; onRemove?: (f: FormFile) => void; onOpen: (l: FormFile[], i: number) => void; extra: React.ReactNode }) {
-  const L = useL(), pick = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), can = !readOnly && !!onUpload && !busy && files.length < PHOTO_MAX, add = (l: File[]) => { const x = l.filter((f) => f.type.startsWith("image/") || /\.hei[cf]$/i.test(f.name)).slice(0, PHOTO_MAX - files.length); if (x.length) onUpload?.(x); };
+  const L = useL(), touch = useTouch(), pick = useRef<HTMLInputElement>(null), snap = useRef<HTMLInputElement>(null), [over, setOver] = useState(false), can = !readOnly && !!onUpload && !busy && files.length < PHOTO_MAX, add = (l: File[]) => { const x = l.filter((f) => f.type.startsWith("image/") || /\.hei[cf]$/i.test(f.name)).slice(0, PHOTO_MAX - files.length); if (x.length) onUpload?.(x); };
   const drop = can ? { onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }, onDragLeave: () => setOver(false), onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(false); add([...e.dataTransfer.files]); } } : {};
   const cta = <span className="inline-flex items-center gap-2 text-[14px] font-medium">{busy ? <Loader2 size={18} className="animate-spin text-muted" /> : <Camera size={18} aria-hidden />}{busy ? L("กำลังอัปโหลด", "Uploading", "正在上传") : L("ถ่ายหรือเลือกรูป", "Take or choose photos", "拍照或选择照片")}</span>;
   const line = `border-[1.5px] border-dashed transition-colors ${over ? "border-brand bg-brand/5" : "border-muted/35 enabled:hover:border-brand/60 enabled:hover:bg-surface2/50"}`;
@@ -100,13 +102,18 @@ function Photos({ label, need, zone, given, files, busy, readOnly, still, onUplo
   if (!onUpload && !zone) return extra ? <div className="text-[13px]">{extra}</div> : null;
   return (
     <div {...drop}>
-      {zone && !files.length ? (
+      {zone && !files.length && touch && !still ? (
+        <div className={`min-h-[128px] rounded-2xl flex flex-col items-center justify-center gap-2.5 px-4 py-5 text-center ${line}`}>
+          {busy ? cta : <div className="flex flex-wrap justify-center gap-2.5"><button type="button" disabled={!can} aria-label={`${L("ถ่ายรูป", "Take a photo", "拍照")}: ${label}`} onClick={() => snap.current?.click()} className="inline-flex h-12 items-center gap-2 rounded-full bg-brand px-6 text-[15px] font-medium text-brandInk"><Camera size={18} aria-hidden />{L("ถ่ายรูป", "Take a photo", "拍照")}</button><button type="button" disabled={!can} aria-label={`${L("เลือกจากเครื่อง", "Choose photos", "从相册选择")}: ${label}`} onClick={() => pick.current?.click()} className="inline-flex h-12 items-center gap-2 rounded-full bg-surface2 px-5 text-[15px] font-medium"><ImagePlus size={18} aria-hidden />{L("เลือกจากเครื่อง", "Choose photos", "从相册选择")}</button></div>}
+          <span className="text-[12.5px] text-muted">{need ? L(`ต้องมีอย่างน้อย ${need} รูป`, `At least ${need} photo(s)`, `至少 ${need} 张`) : L("ไม่บังคับ", "Optional", "选填")}</span></div>
+      ) : zone && !files.length ? (
         <button type="button" disabled={!can} aria-label={`${L("ถ่ายหรือเลือกรูป", "Take or choose photos", "拍照或选择照片")}: ${label}`} onClick={() => pick.current?.click()} className={`w-full ${still ? "min-h-[72px]" : "min-h-[128px]"} rounded-2xl flex flex-col items-center justify-center gap-1 px-4 text-center ${line}`}>{cta}<span className="text-[12.5px] text-muted">{need > 1 ? L(`ต้องมีอย่างน้อย ${need} รูป`, `At least ${need} photos`, `至少 ${need} 张`) : need ? L("ต้องมีอย่างน้อย 1 รูป", "At least 1 photo", "至少 1 张") : L("ไม่บังคับ", "Optional", "选填")}<span className="hidden sm:inline"> · {L("ลากรูปมาวางตรงนี้ได้", "or drop them here", "也可拖放到此处")}</span></span></button>
       ) : files.length || busy ? (
-        <Tiles files={files} onOpen={onOpen} onRemove={onRemove}>{files.length < PHOTO_MAX ? <button type="button" disabled={!can} aria-label={L("เพิ่มรูป", "Add photo", "添加照片")} onClick={() => pick.current?.click()} className={`aspect-square rounded-2xl grid place-items-center content-center gap-1 text-[12.5px] text-muted ${line}`}>{busy ? <Loader2 size={18} className="animate-spin" /> : <Plus size={20} />}{need > files.length ? L(`ขาดอีก ${need - files.length}`, `${need - files.length} more`, `还差 ${need - files.length}`) : L("เพิ่มรูป", "Add", "添加")}</button> : null}</Tiles>
+        <Tiles files={files} onOpen={onOpen} onRemove={onRemove}>{touch && !busy && files.length < PHOTO_MAX ? <button type="button" disabled={!can} aria-label={L("ถ่ายรูปเพิ่ม", "Take another photo", "再拍一张")} onClick={() => snap.current?.click()} className={`aspect-square rounded-2xl grid place-items-center content-center gap-1 text-[12.5px] text-muted ${line}`}><Camera size={20} />{L("ถ่ายเพิ่ม", "Camera", "拍照")}</button> : null}{files.length < PHOTO_MAX ? <button type="button" disabled={!can} aria-label={L("เพิ่มรูป", "Add photo", "添加照片")} onClick={() => pick.current?.click()} className={`aspect-square rounded-2xl grid place-items-center content-center gap-1 text-[12.5px] text-muted ${line}`}>{busy ? <Loader2 size={18} className="animate-spin" /> : <Plus size={20} />}{need > files.length ? L(`ขาดอีก ${need - files.length}`, `${need - files.length} more`, `还差 ${need - files.length}`) : L("เพิ่มรูป", "Add", "添加")}</button> : null}</Tiles>
       ) : null}
-      {extra || (!zone && !files.length && onUpload) ? <div className={`flex flex-wrap gap-5 text-[13px] ${zone || files.length ? "mt-1" : ""}`}>{!zone && !files.length && !busy ? <button type="button" disabled={!can} onClick={() => pick.current?.click()} className={`inline-flex items-center gap-1.5 h-9 ${over ? "text-brand" : "text-muted hover:text-ink"}`}><ImagePlus size={15} />{L("เพิ่มรูป", "Add photo", "添加照片")}</button> : null}{extra}</div> : null}
+      {extra || (!zone && !files.length && onUpload) ? <div className={`flex flex-wrap gap-5 text-[13px] ${zone || files.length ? "mt-1" : ""}`}>{!zone && !files.length && !busy && touch ? <button type="button" disabled={!can} onClick={() => snap.current?.click()} className="inline-flex items-center gap-1.5 h-9 text-muted hover:text-ink"><Camera size={15} />{L("ถ่ายรูป", "Take a photo", "拍照")}</button> : null}{!zone && !files.length && !busy ? <button type="button" disabled={!can} onClick={() => pick.current?.click()} className={`inline-flex items-center gap-1.5 h-9 ${over ? "text-brand" : "text-muted hover:text-ink"}`}><ImagePlus size={15} />{L("เพิ่มรูป", "Add photo", "添加照片")}</button> : null}{extra}</div> : null}
       <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { const l = [...(e.target.files ?? [])]; e.target.value = ""; add(l); }} />
+      {touch ? <input ref={snap} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const l = [...(e.target.files ?? [])]; e.target.value = ""; add(l); }} /> : null}
     </div>
   );
 }

@@ -33,13 +33,24 @@ export const JOBS: GuideTopic[] = [
     ],
   },
   {
+    id: "form-team-link",
+    group: "team",
+    title: ["แชร์ลิงก์ให้พนักงานกรอกฟอร์ม", "Share a form link with staff", "分享表单链接给员工"],
+    summary: ["ส่งลิงก์หรือ QR ให้พนักงานเปิดกรอกและถ่ายรูปได้เลย ผลเข้างานสาขาเหมือนกรอกในแอป", "Send a link or QR code. Staff fill in the form and take photos right there, and results land in Store tasks as usual", "发送链接或二维码，员工直接填写并拍照，结果照常进入门店任务"],
+    pages: ["/admin/work"], start: "/admin/work?view=jobs", minutes: 2, perm: "form.view",
+    steps: [
+      { target: "form-link", open: ["jobs-tab-forms"], title: ["เอาลิงก์ของฟอร์ม", "Get the form's link", "获取表单链接"], body: ["กด \"แชร์ลิงก์\" ที่แถวของฟอร์ม แล้วคัดลอกลิงก์ โหลดรูป QR หรือส่งเข้าแชท จะให้เปิดมาที่สาขาไหนไว้ก่อนก็ได้\nใช้ได้กับทุกฟอร์มของทีม รวมฟอร์มที่บังคับถ่ายรูปและ Daily Sales Report", "Press Share link on the form's row, then copy the link, download the QR code or send it in chat. You can also have it open at a chosen branch.\nIt works for every team form, including ones that require photos and the Daily Sales Report.", "点击表单行的「分享链接」，可复制链接、下载二维码或发到聊天，也可预设门店。\n适用于所有团队表单，包括必须拍照的表单和每日销售报告。"] },
+      { target: "jobs-forms", open: ["jobs-tab-forms"], title: ["พนักงานเปิดแล้วทำอะไร", "What staff do", "员工如何操作"], body: ["เข้าสู่ระบบครั้งแรก เลือกสาขา กด \"เริ่มกรอก\" แล้วตอบและถ่ายรูปในหน้านั้นได้เลย\nถ้ามีงานที่มอบไว้หรือส่งกลับให้แก้ ลิงก์จะพาไปทำใบนั้นต่อ ไม่เปิดใบซ้ำ คนที่ไม่มีสิทธิ์กรอกหรืออยู่คนละแบรนด์เปิดไม่ได้", "Sign in the first time, choose a branch, press Start, then answer and take photos on that page.\nIf a task was assigned or sent back, the link continues that one instead of opening a duplicate. People without permission, or from another brand, can't open it.", "首次登录后选择门店，点击「开始填写」，即可在该页作答并拍照。\n若已有分派或退回的任务，链接会继续该任务，不会重复创建。无权限或其他品牌的人无法打开。"] },
+    ],
+  },
+  {
     id: "form-public-link",
     group: "team",
     title: ["ส่งแบบฟอร์มให้ลูกค้าและดูคำตอบ", "Send a form to customers and read the answers", "向顾客发送表单并查看回复"],
     summary: ["เปิดฟอร์มเป็นลิงก์สาธารณะ ใช้ QR ได้ กำหนดวันปิดรับ และดูสรุปรายข้อ", "Open a form as a public link or QR code, set a closing date, and see a summary per question", "将表单开放为公开链接或二维码，设置截止日期，并按题查看汇总"],
     pages: ["/admin/work"], start: "/admin/work?view=jobs", minutes: 3, perm: "form.publish",
     steps: [
-      { target: "form-visibility", open: ["jobs-more", "jobs-new-form", "form-starters@0", "form-tab-settings"], title: ["เปิดเป็นสาธารณะ", "Make it public", "设为公开"], body: ["เลือก \"สาธารณะ\" แล้วบันทึก ลิงก์และ QR จะขึ้นตรงนี้ คนตอบไม่ต้องล็อกอิน\nฟอร์มสาธารณะใช้ข้อรูปถ่าย พนักงาน และตัวเลขยอดขายไม่ได้ เพื่อไม่ให้ข้อมูลภายในหลุดออกไป", "Choose Public and save; the link and QR code appear here. People answer without signing in.\nPublic forms can't use photo, staff or sales questions, so internal data never leaves the system.", "选择「公开」并保存，链接与二维码会显示在此，填写者无需登录。\n公开表单不能使用照片、员工和销售数据题，以免内部数据外泄。"] },
+      { target: "form-visibility", open: ["jobs-more", "jobs-new-form", "form-starters@0", "form-tab-settings"], title: ["เปิดเป็นสาธารณะ", "Make it public", "设为公开"], body: ["เลือก \"สาธารณะ\" แล้วบันทึก ลิงก์และ QR จะขึ้นตรงนี้ คนตอบไม่ต้องล็อกอิน\nข้อที่ตั้งว่าต้องมีรูป คนตอบถ่ายหรือแนบรูปได้เลย ส่วนข้อพนักงานและตัวเลขยอดขายใช้ไม่ได้ เพื่อไม่ให้ข้อมูลภายในหลุดออกไป", "Choose Public and save; the link and QR code appear here. People answer without signing in.\nPeople can add photos wherever a question asks for one. Staff and sales questions aren't allowed, so internal data never leaves the system.", "选择「公开」并保存，链接与二维码会显示在此，填写者无需登录。\n需要照片的题目可直接拍照或上传；不能使用员工和销售数据题，以免内部数据外泄。"] },
       { target: "jobs-forms", open: ["jobs-tab-forms"], title: ["ดูคำตอบ", "Read the answers", "查看回复"], body: ["กดแบบฟอร์มในตาราง แล้วเปิดแท็บ \"คำตอบ\" มีสรุปรายข้อและตารางทีละคำตอบที่โหลดเป็น Excel ได้\nคำตอบขยะเอาออกจากสรุปได้ และเปลี่ยนลิงก์ใหม่ได้ในแท็บตั้งค่า", "Press a form in the table and open Responses for a per-question summary and a table you can download as Excel.\nRemove junk answers there, or make a new link in Settings.", "点击表格中的表单并打开「回复」，可按题查看汇总，也可下载 Excel 明细。\n可移除无效回复，或在设置中更换链接。"] },
     ],
   },

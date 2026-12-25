@@ -1,7 +1,7 @@
 "use client";
 // หน้ารวมแบบฟอร์ม — ตารางแบบฟอร์มของทีม (แถวละฟอร์ม เห็นรายละเอียดครบ) + แบบสำเร็จเป็นแถวด้านล่าง
 import { useMemo } from "react";
-import { BarChart3, CalendarClock, Camera, LayoutTemplate, UsersRound, FileCheck2, Globe, Lock, Pencil, Plus, Power, Send, Users } from "lucide-react";
+import { BarChart3, CalendarClock, Camera, Link2, LayoutTemplate, UsersRound, FileCheck2, Globe, Lock, Pencil, Plus, Power, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui";
 import { StoreGrid, type StoreCol } from "@/components/pos/transfers-grid";
 import { useL } from "@/lib/i18n/provider";
@@ -38,7 +38,7 @@ export function StarterRows({ pick, blank, busy }: { pick: (s: Starter) => void;
 }
 
 const VIS = { me: Lock, team: Users, public: Globe };
-export function FormsGallery({ forms, brands, people, can, open, start, blank, send, plan, copy, toggle }: { forms: FormTpl[]; brands: JBrand[]; people: Person[]; can: { manage: boolean; plan: boolean }; open: (f: FormTpl, tab: "questions" | "responses" | "people") => void; start: (s: Starter) => void; blank: () => void; send: (f: FormTpl) => void; plan: (f: FormTpl) => void; copy: (f: FormTpl) => void; toggle: (f: FormTpl) => void }) {
+export function FormsGallery({ forms, brands, people, can, open, start, blank, send, plan, copy, toggle, link }: { link: (f: FormTpl) => void; forms: FormTpl[]; brands: JBrand[]; people: Person[]; can: { manage: boolean; plan: boolean }; open: (f: FormTpl, tab: "questions" | "responses" | "people") => void; start: (s: Starter) => void; blank: () => void; send: (f: FormTpl) => void; plan: (f: FormTpl) => void; copy: (f: FormTpl) => void; toggle: (f: FormTpl) => void }) {
   const L = useL(), all = L("ทุกแบรนด์", "All brands", "全部品牌"), day = (s: string) => new Date(s).toLocaleDateString(L("th-TH", "en-GB", "zh-CN"), { day: "numeric", month: "short", year: "2-digit" });
   const cols: StoreCol<FormTpl>[] = [
     { key: "name", label: L("แบบฟอร์ม", "Form", "表单"), w: 280, text: (f) => f.name, render: (f) => <span className="flex items-center gap-2.5 min-w-0">{f.brand_id ? <BrandLogo b={brands.find((b) => b.id === f.brand_id) ?? null} size={24} /> : <FileCheck2 size={17} className="text-muted shrink-0" aria-hidden />}<b className="truncate font-medium">{f.name}</b></span> },
@@ -63,9 +63,10 @@ export function FormsGallery({ forms, brands, people, can, open, start, blank, s
     <div className="space-y-5">
       <section className="space-y-2.5" data-guide="jobs-forms"><h3 className="text-[14.5px] font-semibold">{L("แบบฟอร์มทั้งหมด", "All forms", "全部表单")} <span className="font-normal text-muted tnum">{forms.length}</span></h3>
         <StoreGrid<FormTpl> id="store-forms" cols={cols} rows={forms} rowKey={(f) => f.id} onRowClick={(f) => open(f, f.editable ? "questions" : "responses")} rowClass={(f) => (f.active ? "" : "opacity-60")} defaultHidden={can.manage ? [] : ["resp"]}
-          primary={can.plan || can.manage ? { label: "", w: can.plan && can.manage ? 250 : 145, render: (f) => <span className="flex justify-end gap-1.5">{can.manage ? <Button size="sm" variant="ghost" data-guide="form-as-template" onClick={() => copy(f)}><LayoutTemplate size={13} />{L("ใช้เป็นเทมเพลต", "Use as template", "用作模板")}</Button> : null}{can.plan && f.active && f.visibility !== "me" ? <Button size="sm" onClick={() => send(f)}><Send size={13} />{L("มอบงาน", "Assign", "分派")}</Button> : null}</span> } : undefined}
+          primary={can.plan || can.manage ? { label: "", w: can.plan && can.manage ? 365 : 260, render: (f) => <span className="flex justify-end gap-1.5">{f.active && f.visibility !== "me" ? <Button size="sm" variant="ghost" data-guide="form-link" onClick={() => link(f)}><Link2 size={13} />{L("แชร์ลิงก์", "Share link", "分享链接")}</Button> : null}{can.manage ? <Button size="sm" variant="ghost" data-guide="form-as-template" onClick={() => copy(f)}><LayoutTemplate size={13} />{L("ใช้เป็นเทมเพลต", "Use as template", "用作模板")}</Button> : null}{can.plan && f.active && f.visibility !== "me" ? <Button size="sm" onClick={() => send(f)}><Send size={13} />{L("มอบงาน", "Assign", "分派")}</Button> : null}</span> } : undefined}
           actions={(f) => [
             ...(f.editable ? [{ label: L("แก้ไข", "Edit", "编辑"), icon: <Pencil size={14} />, onClick: () => open(f, "questions") }] : []), { label: L("ดูคำตอบ", "See answers", "查看回复"), icon: <BarChart3 size={14} />, onClick: () => open(f, "responses") }, { label: L("ใครใช้ ใครดูผล", "Who uses it and sees results", "使用人与查看人"), icon: <UsersRound size={14} />, onClick: () => open(f, "people") },
+            ...(f.active && f.visibility !== "me" ? [{ label: L("แชร์ลิงก์ให้กรอก", "Share a link to fill in", "分享填写链接"), icon: <Link2 size={14} />, onClick: () => link(f) }] : []),
             ...(can.plan && f.active && f.visibility !== "me" ? [{ label: L("ตั้งตารางทำซ้ำ", "Schedule repeats", "设置重复计划"), icon: <CalendarClock size={14} />, onClick: () => plan(f) }] : []),
             ...(f.editable ? [{ label: f.active ? L("ปิดใช้", "Turn off", "停用") : L("เปิดใช้", "Turn on", "启用"), icon: <Power size={14} />, onClick: () => toggle(f) }] : [])]}
           exportName="store-forms" exportTitle={L("แบบฟอร์ม", "Forms", "表单")} empty={L("ยังไม่มีแบบฟอร์ม เลือกแบบสำเร็จด้านล่างเพื่อเริ่ม", "No forms yet. Pick a ready-made one below.", "暂无表单，请从下方选择")} /></section>

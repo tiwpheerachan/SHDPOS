@@ -1,12 +1,14 @@
 // /api/forms/responses — คำตอบทั้งหมดของแบบฟอร์มหนึ่ง (0185): งานของสาขา + ลิงก์สาธารณะ + ที่เจ้าของกรอกเอง
 //   GET ?form=&days=30     สิทธิ์ดูผล และอยู่ในรายชื่อคนดูของฟอร์ม · งานสาขาจำกัดตามสาขาในขอบเขต
+//   GET ?form=&photos=<คำตอบ>  ลิงก์รูปของคำตอบจากลิงก์สาธารณะ (0188)
 //   POST fill {form_id, client_id, form_version, answers}   เจ้าของฟอร์มกรอกเอง ไม่ผูกสาขา · hide {id} เอาคำตอบขยะออก (คนที่แก้ฟอร์มได้)
 import { NextRequest, NextResponse } from "next/server";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { UUID, object } from "@/lib/server/sale-validation";
 import { withCompression } from "@/lib/server/with-compression";
-import { editsTpl, formAccess, loadFormRuns, must, namePeople, namesOf, scopeIds, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
+import { linkPhotosReady } from "@/lib/server/public-form";
+import { FORM_BUCKET, editsTpl, formAccess, loadFormRuns, must, namePeople, namesOf, scopeIds, seesTpl, shareReady, storeCtx, type StoreCtx } from "@/lib/server/forms";
 import { staffOf } from "@/lib/server/job-people";
 import { aclAny, aclFor } from "@/lib/sso/access";
 import { compute, forBranch, moneyFields } from "@/lib/form-calc";
@@ -22,12 +24,20 @@ async function open(req: NextRequest, id: unknown) {
   if (!f || !seesTpl(c, f)) throw new PosError("ไม่พบแบบฟอร์ม", 404);
   return { c, sb, f };
 }
+/** ดูคำตอบของฟอร์มนี้ได้ไหม */
+const reads = (c: StoreCtx, f: Form) => { if (!formAccess(c, f).view || !(c.can.results || mine(c, f) || editsTpl(c, f))) throw new PosError("ไม่มีสิทธิ์ดูคำตอบของแบบฟอร์มนี้", 403); };
 const mine = (c: StoreCtx, f: Form) => !!c.actor && f.created_by === c.actor;
 
 async function getHandler(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams, { c, sb, f } = await open(req, sp.get("form")), days = Math.min(90, Math.max(1, Number(sp.get("days")) || 30));
-    if (!formAccess(c, f).view || !(c.can.results || mine(c, f) || editsTpl(c, f))) throw new PosError("ไม่มีสิทธิ์ดูคำตอบของแบบฟอร์มนี้", 403);
+    reads(c, f);
+    const one = sp.get("photos");
+    if (one) { // รูปของคำตอบเดียวจากลิงก์สาธารณะ
+      if (!UUID.test(one)) throw new PosError("ไม่พบคำตอบนี้", 404); if (!(await linkPhotosReady(sb))) return reply({ photos: {} });
+      const rows = must(await sb.from("pos_form_response_files").select("field_id,path").eq("response_id", one).eq("form_id", f.id).is("deleted_at", null).order("created_at", { ascending: true }).limit(200), "อ่านรูป") as { field_id: string; path: string }[], urls = rows.length ? (await sb.storage.from(FORM_BUCKET).createSignedUrls(rows.map((x) => x.path), 3600)).data ?? [] : [], photos: Record<string, string[]> = {};
+      rows.forEach((x, i) => { const u = urls[i]?.signedUrl; if (u) (photos[x.field_id] ??= []).push(u); }); return reply({ photos });
+    }
     const today = bkkToday(), from = dayStr(dayNum(today) - days + 1), rows: FormResponse[] = [];
     const [runs, R, sales] = await Promise.all([loadFormRuns(sb, c, { branches: scopeIds(c), from, to: today }), (await shareReady(sb)) ? sb.from("pos_form_responses").select("id,source,submitted_at,filled_by,pct,passed,answers").eq("form_id", f.id).is("deleted_at", null).gte("submitted_at", `${from}T00:00:00+07:00`).order("submitted_at", { ascending: false }).limit(1000) : Promise.resolve({ data: [], error: null }), aclFor(c.email, c.authz, "sales.view")]);
     const done = new Map(runs.filter((r) => r.form_id === f.id && r.mine.view && (r.phase === "submitted" || r.phase === "reviewed")).map((r) => [r.id, r])), ids = [...done.keys()], money = aclAny(sales) && c.authz.data_scope !== "own", autos = moneyFields(f.fields);

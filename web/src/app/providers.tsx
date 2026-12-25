@@ -23,7 +23,8 @@ import { pollWhileVisible } from "@/lib/poll";
 // หน้าที่ใช้ข้อมูลจาก API ล้วน (ไม่ต้องรอแคตตาล็อกหน้าร้านลงเครื่อง) — เปิดได้ทันที ส่วนการเตรียมข้อมูลยังทำต่อเบื้องหลัง
 //   ชีตงาน + ค่าคอม + งานของฉัน + แชท ฯลฯ: เครื่องใหม่/เปิดครั้งแรกเคยต้องรอโหลดแคตตาล็อกทั้งร้าน (หลายสิบวินาที) ก่อนเห็นชีต
 //   + หน้าเข้าสู่ระบบ (/pos): เห็นทันที แล้วค่อยรอข้อมูลตอนกดเข้าสู่ระบบ
-const NO_BOOT_WAIT = /^(\/admin\/(sheets|commission|work|chat|system-status|periods|loyalty)(\/|$)|\/pos\/?$)/;
+//   + ลิงก์ฟอร์ม (/f/… และ /share/form/…): เปิดจากมือถือเครื่องไหนก็กรอกได้ทันที
+const NO_BOOT_WAIT = /^(\/admin\/(sheets|commission|work|chat|system-status|periods|loyalty)(\/|$)|\/pos\/?$|\/f\/|\/share\/form\/)/;
 function BootGate({ ready, error, children }: { ready: boolean; error: string | null; children: React.ReactNode }) {
   const { locale } = useI18n();
   const pathname = usePathname();

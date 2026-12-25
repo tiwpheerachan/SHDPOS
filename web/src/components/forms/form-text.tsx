@@ -33,14 +33,16 @@ export const metricText = (m: Metric, L: Lx) => ({ sales: L("ยอดขาย�
 export const dayText = (d: string, L: Lx) => `${L(WD_TH[dow(d)], WD_EN[dow(d)], WD_ZH[dow(d)])} ${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
 export const slotText = (r: Pick<FormRun, "starts_at" | "due_at">, L: Lx) => `${hm(r.starts_at)}–${bdate(r.due_at) !== bdate(r.starts_at) ? `${dayText(bdate(r.due_at), L)} ` : ""}${hm(r.due_at)}`;
 export const runLink = (id: string) => `/pos/forms/${id}`;
+/** ลิงก์ที่พนักงานเปิดกรอกได้เลยโดยไม่ผ่านเมนูของแอป (/f/<ฟอร์ม>) */
+export const teamLink = (form: string, o: { branch?: string; run?: string } = {}) => `/f/${form}${o.run ? `?run=${o.run}` : o.branch ? `?b=${o.branch}` : ""}`;
 
 /** ส่งเข้าแชท / คัดลอกลิงก์ — ผู้รับต้องล็อกอินและมีสิทธิ์ในสาขานั้น */
-export function ShareButtons({ href, label, size = "sm" }: { href: string; label: string; size?: "sm" | "md" }) {
+export function ShareButtons({ href, label, size = "sm", copy = href, noChat }: { href: string; label: string; size?: "sm" | "md"; /** ลิงก์ที่คัดลอก (ถ้าต่างจากที่ส่งในแชท) */ copy?: string; /** หน้าที่ไม่มีแชทของแอป */ noChat?: boolean }) {
   const L = useL(), emp = useSession((s) => s.employee), [ok, setOk] = useState(false);
   return (
     <span data-guide="form-share" className="inline-flex gap-1.5">
-      {!emp || can(emp, "chat.use") ? <Button size={size} onClick={() => openChat({ link: { href, label } })}><MessageCircle size={14} />{L("ส่งเข้าแชท", "Send in chat", "发到聊天")}</Button> : null}
-      <Button size={size} onClick={() => void navigator.clipboard?.writeText(window.location.origin + href).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); }).catch(() => undefined)}>{ok ? <Check size={14} className="text-ok" /> : <Link2 size={14} />}{ok ? L("คัดลอกแล้ว", "Copied", "已复制") : L("คัดลอกลิงก์", "Copy link", "复制链接")}</Button>
+      {!noChat && (!emp || can(emp, "chat.use")) ? <Button size={size} onClick={() => openChat({ link: { href, label } })}><MessageCircle size={14} />{L("ส่งเข้าแชท", "Send in chat", "发到聊天")}</Button> : null}
+      <Button size={size} onClick={() => void navigator.clipboard?.writeText(window.location.origin + copy).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); }).catch(() => undefined)}>{ok ? <Check size={14} className="text-ok" /> : <Link2 size={14} />}{ok ? L("คัดลอกแล้ว", "Copied", "已复制") : L("คัดลอกลิงก์", "Copy link", "复制链接")}</Button>
     </span>
   );
 }
