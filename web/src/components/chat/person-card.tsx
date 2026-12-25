@@ -1,6 +1,8 @@
 "use client";
 // การ์ดโปรไฟล์ — กดที่รูปหรือชื่อในแชท · กดชื่อหัวหน้า/ลูกทีมเพื่อดูคนนั้นต่อได้ในการ์ดเดิม
 import { useEffect, useState, type ReactNode } from "react";
+import clsx from "clsx";
+import { create } from "zustand";
 import { ArrowLeft, Check, ChevronRight, Copy, MessageCircle } from "lucide-react";
 import { Avatar, Button } from "@/components/ui";
 import { tr } from "@/lib/i18n/tr";
@@ -12,7 +14,7 @@ import { positionLabel } from "@/lib/positions";
 import { jobTitleToPositionCode } from "@/lib/sso/map-central";
 import type { EmployeeRole } from "@/lib/types";
 import { when } from "./chat-parts";
-import { PopMenu, type PopAt } from "./pop-menu";
+import { atOf, PopMenu, type PopAt } from "./pop-menu";
 
 export type CardOf = { pid: string; name: string; avatar: string | null; at: PopAt };
 const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="flex gap-3 py-1.5 text-[13px]"><dt className="w-[86px] shrink-0 text-muted">{label}</dt><dd className="min-w-0 flex-1 break-words">{children}</dd></div>;
@@ -54,4 +56,12 @@ export function PersonCard({ of, onClose, onRoom }: { of: CardOf; onClose: () =>
       </> : null}
     </div>
   </PopMenu>;
+}
+
+/** เปิดการ์ดโปรไฟล์ (แผงหลักเป็นคนแสดง) */
+export const useCard = create<{ of: CardOf | null; show: (of: CardOf | null) => void }>((set) => ({ of: null, show: (of) => set({ of }) }));
+/** รูป/ชื่อที่กดแล้วเห็นโปรไฟล์ */
+export function Who({ pid, name, avatar, children, className }: { pid: string; name: string; avatar: string | null; children: ReactNode; className?: string }) {
+  const ok = useChat((x) => x.can.profile); if (!ok || !pid) return <span className={className}>{children}</span>;
+  return <button type="button" title={tr("ดูโปรไฟล์", "View profile", "查看资料")} aria-label={`${tr("ดูโปรไฟล์", "View profile", "查看资料")} ${name}`} onClick={(e) => useCard.getState().show({ pid, name, avatar, at: atOf(e.currentTarget) })} className={clsx("rounded-full outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-violet-500", className)}>{children}</button>;
 }

@@ -1,6 +1,6 @@
 "use client";
 // ชิ้นส่วนที่ใช้ร่วมกันในแชท — เวลา/ข้อความ/ปุ่ม/สิ่งแนบ (ใช้ทั้งห้องสนทนา คลัง และรายการที่บันทึก)
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { Download, FileSpreadsheet, FileText, Link2, Table2 } from "lucide-react";
 import { tr } from "@/lib/i18n/tr";
@@ -18,6 +18,7 @@ export function dayLabel(s: string) { const k = dayKey(s), now = Date.now(); if 
 export const when = (s: string) => (dayKey(s) === dayKey(new Date().toISOString()) ? clock(s) : new Date(s).toLocaleDateString(loc(), { day: "numeric", month: "short", timeZone: "Asia/Bangkok" }));
 export { attName } from "@/lib/chat-notify";
 export function sysText(a: ChatAtt | undefined, who: string) {
+  if (a?.t === "grp") { const n = (a.names ?? []).join(", "); return a.e === "photo" ? tr(`${who} เปลี่ยนรูปกลุ่ม`, `${who} changed the group photo`, `${who} 更换了群头像`) : a.e === "about" ? tr(`${who} แก้รายละเอียดกลุ่ม`, `${who} edited the group description`, `${who} 修改了群简介`) : a.e === "admin" ? tr(`${who} ตั้ง ${n} เป็นผู้ดูแลกลุ่ม`, `${who} made ${n} a group admin`, `${who} 将 ${n} 设为群管理员`) : a.e === "unadmin" ? tr(`${who} เอา ${n} ออกจากผู้ดูแลกลุ่ม`, `${who} removed ${n} as group admin`, `${who} 取消了 ${n} 的群管理员`) : tr(`${who} เปลี่ยนกติกาของกลุ่ม`, `${who} changed the group rules`, `${who} 修改了群规则`); }
   if (a?.t !== "sys") return tr("มีการเปลี่ยนแปลงในกลุ่ม", "Group updated", "群组已更新");
   const n = (a.names ?? []).join(", ");
   return a.e === "create" ? tr(`${who} สร้างกลุ่ม “${a.title}”`, `${who} created “${a.title}”`, `${who} 创建了“${a.title}”`) : a.e === "add" ? tr(`${who} เพิ่ม ${n}`, `${who} added ${n}`, `${who} 添加了 ${n}`)
@@ -69,4 +70,6 @@ export function Atts({ list, act }: { list: ChatAtt[]; act: Act }) {
   );
 }
 
+/** เมนูที่ต้องกดสองครั้ง (ลบ/ยกเลิก) */
+export function SureItem({ icon, label, sure, onClick }: { icon: ReactNode; label: string; sure: string; onClick: () => void }) { const [ask, setAsk] = useState(false); return <MenuItem icon={icon} danger onClick={() => (ask ? onClick() : setAsk(true))}>{ask ? sure : label}</MenuItem>; }
 export const MenuItem = ({ icon, children, onClick, danger, disabled }: { icon: ReactNode; children: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean }) => <button type="button" role="menuitem" disabled={disabled} onClick={onClick} className={clsx("w-full flex items-center gap-2.5 text-left rounded-lg px-2.5 py-2 hover:bg-surface2 disabled:opacity-40", danger && "text-danger")}>{icon}<span className="min-w-0 truncate">{children}</span></button>;

@@ -4,8 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
-import { create } from "zustand";
-import { UserRound, ListFilter, MailOpen, Mail, AlertCircle, ArrowDown, Bookmark, CalendarDays, ChevronDown, Forward, Pin, PinOff, SquareArrowOutUpRight, ArrowLeft, Bell, BellOff, Check, CheckCheck, Clock, CornerUpLeft, Copy, Download, FileSpreadsheet, FileText, FolderOpen, Link2, Loader2, LogOut, Maximize2, MessageCircle, MessagesSquare, Minimize2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Search, SendHorizontal, Settings2, Table2, Trash2, Undo2, UserPlus, Users, WifiOff, X } from "lucide-react";
+import { UserRound, ListFilter, MailOpen, Mail, AlertCircle, ArrowDown, Bookmark, CalendarDays, ChevronDown, Forward, Pin, PinOff, SquareArrowOutUpRight, ArrowLeft, Bell, BellOff, Camera, Check, CheckCheck, Clock, CornerUpLeft, Copy, Download, FileSpreadsheet, FileText, FolderOpen, Link2, Loader2, LogOut, Maximize2, MessageCircle, MessagesSquare, Minimize2, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Search, SendHorizontal, Settings2, Table2, Trash2, Undo2, UserPlus, Users, WifiOff, X } from "lucide-react";
 import { Avatar } from "@/components/ui";
 import { Lightbox, type LightboxItem } from "@/components/ui/lightbox";
 import { useToast } from "@/components/toast-host";
@@ -14,20 +13,13 @@ import { pollWhileVisible } from "@/lib/poll";
 import { chatGet, chatPost, chatUpload, useChat, waitsMe, type Outgoing } from "@/lib/chat-store";
 import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_EXT, CHAT_FILE_MAX, CHAT_FWD_MAX, CHAT_PIN_MAX, extOf, REACTIONS, type ChatAtt, type ChatMsg, type ChatPerson, type ChatTable, type ChatThread } from "@/lib/chat-types";
 import { SheetPicker } from "./sheet-picker";
-import { Atts, attName, clock, dayKey, dayLabel, fileUrl, Icon, isImg, MenuItem, Rich, sysText, when, type Act, type FileAtt } from "./chat-parts";
+import { Atts, attName, clock, dayKey, dayLabel, fileUrl, Icon, isImg, MenuItem, Rich, SureItem, sysText, when, type Act, type FileAtt } from "./chat-parts";
 import { atOf, atPoint, PopMenu, type PopAt } from "./pop-menu";
 import { ChatCalendar, Library } from "./room-side";
 import { SoundButton } from "./sound-settings";
-import { PersonCard, type CardOf } from "./person-card";
+import { PersonCard, useCard, Who } from "./person-card";
+import { GroupHead, GroupIcon, GroupRules, LookEditor, Members, saveLook, type LookDraft } from "./group-settings";
 import { kindLabel, KindIcon, LiveRequest, PendingWith, RequestPicker, RequestsPane } from "./requests";
-
-/** เปิดการ์ดโปรไฟล์ (แผงหลักเป็นคนแสดง) */
-const useCard = create<{ of: CardOf | null; show: (of: CardOf | null) => void }>((set) => ({ of: null, show: (of) => set({ of }) }));
-/** รูป/ชื่อที่กดแล้วเห็นโปรไฟล์ */
-function Who({ pid, name, avatar, children, className }: { pid: string; name: string; avatar: string | null; children: ReactNode; className?: string }) {
-  const ok = useChat((x) => x.can.profile); if (!ok || !pid) return <span className={className}>{children}</span>;
-  return <button type="button" title={tr("ดูโปรไฟล์", "View profile", "查看资料")} aria-label={`${tr("ดูโปรไฟล์", "View profile", "查看资料")} ${name}`} onClick={(e) => useCard.getState().show({ pid, name, avatar, at: atOf(e.currentTarget) })} className={clsx("rounded-full outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-violet-500", className)}>{children}</button>;
-}
 
 /** รูปย่อ ≤480px (แสดงเร็ว ไม่กินเน็ต) */
 async function thumbOf(f: File): Promise<{ blob: Blob | null; w: number; h: number } | null> {
@@ -59,19 +51,21 @@ function TableView({ id, onClose, canSheet }: { id: string; onClose: () => void;
 }
 
 // ═════════════ เลือกคน (คุยใหม่ / สร้างกลุ่ม / เพิ่มสมาชิก) ═════════════
-function PeoplePicker({ mode, startGroup = false, exclude = [], onDone, onBack }: { mode: "new" | "add"; startGroup?: boolean; exclude?: string[]; onDone: (r: { pid?: string; pids?: string[]; title?: string }) => Promise<void>; onBack: () => void }) {
+function PeoplePicker({ mode, startGroup = false, exclude = [], onDone, onBack }: { mode: "new" | "add"; startGroup?: boolean; exclude?: string[]; onDone: (r: { pid?: string; pids?: string[]; title?: string; look?: LookDraft | null }) => Promise<void>; onBack: () => void }) {
   const [q, setQ] = useState(""), [list, setList] = useState<ChatPerson[] | null>(null), [pick, setPick] = useState<ChatPerson[]>([]), [group, setGroup] = useState(mode === "add" || startGroup), [teams, setTeams] = useState<{ key: string; name: string; kind: "branch" | "approvers"; people: ChatPerson[] }[]>([]), [title, setTitle] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   useEffect(() => { let on = true; const t = setTimeout(() => chatGet<{ items: ChatPerson[] }>({ kind: "people", q }).then((j) => on && setList(j.items)).catch((e) => on && setErr((e as Error).message)), q ? 220 : 0); return () => { on = false; clearTimeout(t); }; }, [q]);
   useEffect(() => { if (group) chatGet<{ items: typeof teams }>({ kind: "teams" }).then((j) => setTeams(j.items)).catch(() => undefined); }, [group]);
   const addTeam = (t: (typeof teams)[number]) => { setPick((x) => [...x, ...t.people.filter((p) => !exclude.includes(p.pid) && !x.some((y) => y.pid === p.pid))]); if (!title.trim() && mode === "new") setTitle(t.kind === "branch" ? `${tr("ทีม", "Team", "团队")} ${t.name}` : `${tr("ผู้อนุมัติ", "Approvers", "审批人")} ${t.name}`); };
+  const [look, setLook] = useState<LookDraft | null>(null), [looking, setLooking] = useState(false), may = useChat((x) => x.can.group), lookOk = useChat((x) => x.can.look);
   const go = async (r: Parameters<typeof onDone>[0]) => { setBusy(true); setErr(""); try { await onDone(r); } catch (e) { setErr((e as Error).message); setBusy(false); } };
   const has = (p: ChatPerson) => pick.some((x) => x.pid === p.pid), shown = list?.filter((p) => !exclude.includes(p.pid));
   return (
     <div className="absolute inset-0 z-20 bg-surface flex flex-col">
+      {looking ? <LookEditor look={null} draft={look} onBack={() => setLooking(false)} onSave={async (v) => { setLook(v); setLooking(false); }} /> : null}
       <header className="flex items-center gap-2 px-3 h-14 border-b border-line shrink-0"><Icon label={tr("กลับ", "Back", "返回")} onClick={onBack}><ArrowLeft size={17} /></Icon><p className="text-[14px] font-semibold flex-1">{mode === "add" ? tr("เพิ่มสมาชิก", "Add members", "添加成员") : group ? tr("สร้างกลุ่ม", "New group", "新建群组") : tr("คุยกับใคร", "New chat", "新聊天")}</p>
-        {mode === "new" ? <button type="button" data-guide="chat-new-group" onClick={() => { setGroup(!group); setPick([]); }} className="h-9 px-3 rounded-xl text-[12.5px] border border-line hover:bg-surface2 inline-flex items-center gap-1.5"><Users size={14} />{group ? tr("คุยคนเดียว", "One person", "单人") : tr("สร้างกลุ่ม", "New group", "新建群组")}</button> : null}</header>
+        {mode === "new" && may ? <button type="button" data-guide="chat-new-group" onClick={() => { setGroup(!group); setPick([]); }} className="h-9 px-3 rounded-xl text-[12.5px] border border-line hover:bg-surface2 inline-flex items-center gap-1.5"><Users size={14} />{group ? tr("คุยคนเดียว", "One person", "单人") : tr("สร้างกลุ่ม", "New group", "新建群组")}</button> : null}</header>
       <div className="p-3 space-y-2">
-        {group && mode === "new" ? <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={tr("ชื่อกลุ่ม เช่น ทีม Dreame ภาคกลาง", "Group name", "群组名称")} className="w-full h-10 rounded-xl border border-line bg-surface px-3 text-[13px] outline-none focus:ring-2 focus:ring-violet-500/50" /> : null}
+        {group && mode === "new" ? <div className="flex items-center gap-2.5">{lookOk ? <button type="button" data-guide="chat-new-photo" aria-label={tr("ตั้งรูปกลุ่ม", "Set group photo", "设置群头像")} title={tr("ตั้งรูปกลุ่ม", "Set group photo", "设置群头像")} onClick={() => setLooking(true)} className="relative shrink-0"><GroupIcon look={look && !("blob" in look) ? { photo: null, ...look } : null} url={look && "blob" in look ? look.url : undefined} size={44} /><span className="absolute -right-1 -bottom-1 h-5 w-5 rounded-full bg-surface border border-line grid place-items-center"><Camera size={11} /></span></button> : null}<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={tr("ชื่อกลุ่ม เช่น ทีม Dreame ภาคกลาง", "Group name", "群组名称")} className="flex-1 min-w-0 h-10 rounded-xl border border-line bg-surface px-3 text-[13px] outline-none focus:ring-2 focus:ring-violet-500/50" /></div> : null}
         <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("ค้นหาชื่อ สาขา หรือตำแหน่ง", "Search name, branch or job title", "搜索姓名、门店或职位")} className="w-full h-10 rounded-xl bg-surface2 pl-9 pr-3 text-[13px] outline-none focus:ring-2 focus:ring-violet-500/50" /></div>
         {pick.length ? <div className="flex flex-wrap gap-1.5">{pick.map((p) => <button key={p.pid} type="button" onClick={() => setPick(pick.filter((x) => x !== p))} className="h-7 pl-1 pr-2 rounded-full bg-violet-500/15 text-[12px] inline-flex items-center gap-1"><Avatar name={p.name} src={p.avatar} size={20} />{p.name}<X size={11} /></button>)}</div> : null}
         {group && !q && teams.length ? <div><p className="text-[12px] text-muted mb-1.5">{tr("เพิ่มทั้งทีมในครั้งเดียว", "Add a whole team", "一次添加整个团队")}</p><div className="flex gap-1.5 overflow-x-auto pb-1">{teams.map((t) => <button key={t.key} type="button" onClick={() => addTeam(t)} className="h-8 px-3 rounded-full border border-line text-[12.5px] whitespace-nowrap hover:bg-surface2">{t.kind === "approvers" ? `${tr("ผู้อนุมัติ", "Approvers", "审批人")} ` : ""}{t.name} <span className="text-muted tnum">{t.people.length}</span></button>)}</div></div> : null}
@@ -83,7 +77,7 @@ function PeoplePicker({ mode, startGroup = false, exclude = [], onDone, onBack }
         {shown?.map((p) => <li key={p.pid}><button type="button" disabled={busy} onClick={() => (group ? setPick(has(p) ? pick.filter((x) => x.pid !== p.pid) : [...pick, p]) : void go({ pid: p.pid }))} className="w-full flex items-center gap-3 text-left rounded-xl px-2.5 py-2 hover:bg-surface2"><Avatar name={p.name} src={p.avatar} size={36} /><span className="min-w-0 flex-1"><span className="block text-[13px] font-medium truncate" translate="no">{p.name}</span><span className="block text-[11.5px] text-muted truncate">{[p.title, p.branch].filter(Boolean).join(" · ") || "—"}</span></span>{group ? <span className={clsx("h-5 w-5 rounded-full border grid place-items-center", has(p) ? "bg-brand border-brand text-brandInk" : "border-line")}>{has(p) ? <Check size={12} /> : null}</span> : null}</button></li>)}
         {shown && !shown.length ? <li className="text-center text-[12.5px] text-muted py-8">{tr("ไม่พบคนที่ค้นหา", "No one found", "未找到")}</li> : null}
       </ul>
-      {group ? <footer className="p-3 border-t border-line"><button type="button" disabled={busy || !pick.length || (mode === "new" && !title.trim())} onClick={() => void go({ pids: pick.map((p) => p.pid), title })} className="w-full h-11 rounded-xl bg-brand text-brandInk text-[13px] font-medium disabled:opacity-45">{mode === "add" ? tr(`เพิ่ม ${pick.length} คน`, `Add ${pick.length}`, `添加 ${pick.length} 人`) : tr(`สร้างกลุ่ม (${pick.length + 1} คน)`, `Create group (${pick.length + 1})`, `创建群组（${pick.length + 1} 人）`)}</button></footer> : null}
+      {group ? <footer className="p-3 border-t border-line"><button type="button" disabled={busy || !pick.length || (mode === "new" && !title.trim())} onClick={() => void go({ pids: pick.map((p) => p.pid), title, look })} className="w-full h-11 rounded-xl bg-brand text-brandInk text-[13px] font-medium disabled:opacity-45">{mode === "add" ? tr(`เพิ่ม ${pick.length} คน`, `Add ${pick.length}`, `添加 ${pick.length} 人`) : tr(`สร้างกลุ่ม (${pick.length + 1} คน)`, `Create group (${pick.length + 1})`, `创建群组（${pick.length + 1} 人）`)}</button></footer> : null}
     </div>
   );
 }
@@ -91,25 +85,25 @@ function PeoplePicker({ mode, startGroup = false, exclude = [], onDone, onBack }
 // ═════════════ แผงข้างห้อง: ข้อมูล · คลัง · ปฏิทิน ═════════════
 type Side = "info" | "library" | "calendar";
 function RoomSide({ t, me, act, tab, setTab, inline, organize, onJump, onBack, onAdd, onLeft, refresh }: { t: ChatThread; me: string; act: Act; tab: Side; setTab: (v: Side) => void; /** แสดงข้างห้อง (จอกว้าง) */ inline: boolean; organize: boolean; onJump: (thread: string, msg: number) => void; onBack: () => void; onAdd: () => void; onLeft: () => void; refresh: () => Promise<void> }) {
-  const [name, setName] = useState(t.title), [sure, setSure] = useState(""), [err, setErr] = useState("");
+  const [look, setLook] = useState(false), [sure, setSure] = useState(""), [err, setErr] = useState("");
   const run = async (b: Record<string, unknown>, done?: () => void) => { setErr(""); try { await chatPost({ thread: t.id, ...b }); setSure(""); if (done) done(); await refresh(); } catch (e) { setErr((e as Error).message); } };
   const tabs: [Side, string][] = [["info", tr("ข้อมูล", "Info", "信息")], ...(organize ? [["library", tr("คลัง", "Library", "资料库")], ["calendar", tr("ปฏิทิน", "Calendar", "日历")]] as [Side, string][] : [])];
   return (
-    <div className={inline ? "w-[330px] shrink-0 border-l border-line flex flex-col min-h-0" : "absolute inset-0 z-20 bg-surface flex flex-col"}>
+    <div className={inline ? "relative w-[330px] shrink-0 border-l border-line flex flex-col min-h-0" : "absolute inset-0 z-20 bg-surface flex flex-col"}>
       <header className="flex items-center gap-2 px-3 h-14 border-b border-line shrink-0">{inline ? null : <Icon label={tr("กลับ", "Back", "返回")} onClick={onBack}><ArrowLeft size={17} /></Icon>}
         <div role="tablist" data-guide="chat-side" className="flex gap-1 flex-1 min-w-0">{tabs.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={clsx("h-8 px-3 rounded-full text-[12.5px]", tab === k ? "bg-surface2 font-medium" : "text-muted hover:text-ink")}>{l}</button>)}</div>
         {inline ? <Icon label={tr("ปิดแผงนี้", "Close panel", "关闭面板")} onClick={onBack}><X size={16} /></Icon> : null}</header>
       {tab !== "info" ? <div className="flex-1 overflow-y-auto p-3">{tab === "library" ? <Library thread={t.id} threads={[t]} act={act} onJump={onJump} /> : <ChatCalendar thread={t.id} onJump={(m) => onJump(t.id, m)} />}</div> :
-      <div className="flex-1 overflow-y-auto p-3 space-y-5">
+      <div className="flex-1 overflow-y-auto p-3"><div className="mx-auto max-w-[560px] space-y-5">
+        {t.kind === "group" ? <GroupHead t={t} onPhoto={() => setLook(true)} refresh={refresh} /> : null}
         {err ? <p role="alert" className="text-[12.5px] text-danger">{err}</p> : null}
         <button type="button" onClick={() => void run({ action: "mute", on: !t.muted })} className="w-full h-11 px-3 rounded-xl border border-line text-[13px] flex items-center gap-2.5 hover:bg-surface2">{t.muted ? <BellOff size={16} /> : <Bell size={16} />}{t.muted ? tr("ปิดเสียงอยู่ · กดเพื่อเปิดแจ้งเตือน", "Muted · click to unmute", "已静音 · 点击开启通知") : tr("แจ้งเตือนเปิดอยู่ · กดเพื่อปิดเสียง", "Notifications on · click to mute", "通知已开 · 点击静音")}</button>
-        {t.kind === "group" && t.mine ? <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run({ action: "rename", title: name }); }}><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label={tr("ชื่อกลุ่ม", "Group name", "群组名称")} className="flex-1 min-w-0 h-10 rounded-xl border border-line bg-surface px-3 text-[13px]" /><button disabled={!name.trim() || name === t.title} className="h-10 px-3 rounded-xl bg-brand text-brandInk text-[12.5px] disabled:opacity-40">{tr("เปลี่ยนชื่อ", "Rename", "重命名")}</button></form> : null}
-        <section><div className="flex items-center mb-1.5"><p className="text-[13px] font-semibold">{tr("สมาชิก", "Members", "成员")} <span className="text-muted font-normal tnum">{t.members.length}</span></p>{t.kind === "group" ? <button type="button" onClick={onAdd} className="ml-auto h-8 px-2.5 rounded-lg text-[12.5px] hover:bg-surface2 inline-flex items-center gap-1.5"><UserPlus size={14} />{tr("เพิ่ม", "Add", "添加")}</button> : null}</div>
-          <ul>{t.members.map((m) => <li key={m.pid} className="flex items-center gap-3 py-1.5"><Who pid={m.pid} name={m.name} avatar={m.avatar} className="min-w-0 flex-1 flex items-center gap-3 text-left !rounded-lg"><Avatar name={m.name} src={m.avatar} size={32} /><span className="min-w-0 flex-1"><span className="block text-[13px] truncate" translate="no">{m.name}{m.pid === me ? ` (${tr("ฉัน", "me", "我")})` : ""}</span><span className="block text-[11.5px] text-muted truncate">{[t.kind === "group" && m.role === "owner" ? tr("ผู้ดูแลกลุ่ม", "Group admin", "群管理员") : "", m.title, m.branch].filter(Boolean).join(" · ")}</span></span></Who>
-            {t.kind === "group" && t.mine && m.pid !== me ? <button type="button" onClick={() => (sure === m.pid ? void run({ action: "remove", pid: m.pid }) : setSure(m.pid))} className={clsx("h-8 px-2.5 rounded-lg text-[12px]", sure === m.pid ? "bg-danger text-white" : "text-muted hover:bg-surface2")}>{sure === m.pid ? tr("ยืนยันนำออก", "Confirm", "确认移除") : tr("นำออก", "Remove", "移除")}</button> : null}</li>)}</ul></section>
+        {t.info ? <GroupRules t={t} info={t.info} refresh={refresh} /> : null}
+        <Members t={t} me={me} onAdd={onAdd} run={(b) => void run(b)} />
         {t.kind === "group" ? <button type="button" onClick={() => (sure === "leave" ? void run({ action: "leave" }, onLeft) : setSure("leave"))} className="w-full h-11 rounded-xl border border-danger/40 text-danger text-[13px] inline-flex items-center justify-center gap-2 hover:bg-danger/5"><LogOut size={15} />{sure === "leave" ? tr("กดอีกครั้งเพื่อยืนยันออกจากกลุ่ม", "Click again to leave", "再次点击确认退出") : tr("ออกจากกลุ่ม", "Leave group", "退出群组")}</button> : null}
         {organize ? <button type="button" onClick={() => (sure === "clear" ? void useChat.getState().clear(t.id).catch((e) => setErr((e as Error).message)) : setSure("clear"))} className="w-full min-h-11 px-3 py-2 rounded-xl border border-danger/40 text-danger text-[13px] inline-flex items-center justify-center gap-2 hover:bg-danger/5"><Trash2 size={15} />{sure === "clear" ? tr("กดอีกครั้งเพื่อลบประวัติฝั่งคุณ", "Click again to delete your copy", "再次点击删除您这边的记录") : tr("ลบแชทนี้ (ฝั่งฉัน)", "Delete chat (for me)", "删除聊天（仅自己）")}</button> : null}
-      </div>}
+      </div></div>}
+      {look && t.info ? <LookEditor thread={t.id} look={t.info} onBack={() => setLook(false)} onSave={async (v) => { await saveLook(t.id, v); await refresh(); setLook(false); }} /> : null}
     </div>
   );
 }
@@ -139,9 +133,6 @@ function ForwardPicker({ m, onDone, onBack }: { m: ChatMsg; onDone: (n: number) 
     <footer className="p-3 border-t border-line"><button type="button" disabled={busy || !to.length} onClick={() => void go()} className="w-full h-11 rounded-xl bg-brand text-brandInk text-[13px] font-medium disabled:opacity-45">{to.length ? tr(`ส่งต่อ ${to.length} ห้อง`, `Forward to ${to.length}`, `转发到 ${to.length} 个聊天`) : tr("เลือกห้องก่อน", "Pick a chat", "请选择聊天")}</button></footer>
   </div>;
 }
-/** เมนูที่ต้องกดสองครั้ง (ลบ/ยกเลิก) */
-function SureItem({ icon, label, sure, onClick }: { icon: ReactNode; label: string; sure: string; onClick: () => void }) { const [ask, setAsk] = useState(false); return <MenuItem icon={icon} danger onClick={() => (ask ? onClick() : setAsk(true))}>{ask ? sure : label}</MenuItem>; }
-
 function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: boolean; /** หน้าแชทเต็ม */ page: boolean; onBack: () => void; header: ReactNode }) {
   const s = useChat(), room = s.rooms[t.id], router = useRouter(), path = usePathname(), toast = useToast((x) => x.push), admin = path.startsWith("/admin");
   const draftKey = `shd:chat:draft:${s.me}:${t.id}`;
@@ -184,6 +175,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
     } catch (e) { setUps((x) => x.map((y) => (y.key === u.key ? { ...y, error: (e as Error).message } : y))); }
   }, [t.id]);
   const addFiles = (list: File[]) => {
+    if (t.info?.post === "admin" && !t.mine) return;
     const room0 = CHAT_ATT_MAX - att.length - ups.length;
     if (list.length > room0) toast({ tone: "warn", title: tr(`แนบได้ไม่เกิน ${CHAT_ATT_MAX} รายการต่อข้อความ`, `Up to ${CHAT_ATT_MAX} attachments per message`, `每条消息最多 ${CHAT_ATT_MAX} 个附件`) });
     for (const f of list.slice(0, Math.max(0, room0))) {
@@ -224,6 +216,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
   const unsend = async (m: ChatMsg) => { setMenu(null); try { const j = await chatPost<{ item: ChatMsg }>({ action: "unsend", id: m.id }); s.apply(t.id, j.item); } catch (e) { toast({ tone: "danger", title: (e as Error).message }); } };
   const readers = (id: number) => t.members.filter((m) => m.pid !== s.me && (room?.reads[m.pid] ?? m.read) >= id);
   const lastMine = [...items].reverse().find((m) => m.me && m.kind === "user" && !m.deleted)?.id;
+  const readOnly = t.info?.post === "admin" && !t.mine;
   const peer = t.kind === "dm" ? t.members.find((m) => m.pid !== s.me) : undefined;
   const thisPage = () => { const label = document.querySelector("h1")?.textContent?.trim() || document.title; setAtt((a) => [...a, { t: "link", href: `${window.location.pathname}${window.location.search}`.slice(0, 500), label }]); setPlus(false); };
 
@@ -268,7 +261,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
               m.deleted ? <p className="rounded-2xl border border-dashed border-line px-3 py-1.5 text-[12.5px] text-muted italic">{tr("ข้อความถูกยกเลิก", "Message removed", "消息已撤回")}</p> : <div className={clsx("space-y-1.5 max-w-full flex flex-col", m.me ? "items-end" : "items-start")}>{m.att.map((a, k) => (a.t === "fwd" ? <p key={k} className="text-[11.5px] text-muted px-1 inline-flex items-center gap-1"><Forward size={12} />{tr("ส่งต่อจาก", "Forwarded from", "转发自")} <span translate="no">{a.name}</span> · {when(a.at)}</p> : null))}{textBox(m.me, m.reply, m.body)}{m.att.some((a) => a.t !== "fwd") ? <div className="max-w-[300px]"><Atts list={m.att} act={act} /></div> : null}{m.re?.length ? <div className="flex flex-wrap gap-1">{m.re.map((x) => <button key={x.e} type="button" aria-pressed={x.me} title={x.who.join(", ")} aria-label={`${x.e} ${x.n} · ${x.who.join(", ")}`} onClick={() => react(m, x.e)} className={clsx("h-6 px-2 rounded-full border text-[12px] inline-flex items-center gap-1 tnum", x.me ? "border-violet-500/60 bg-violet-500/10" : "border-line hover:bg-surface2")}>{x.e}<span className="text-[11px]">{x.n}</span></button>)}</div> : null}</div>,
               end || m.id === lastMine ? <p className="text-[11px] text-muted mt-0.5 px-1 flex items-center gap-1 tnum">{m.pin !== undefined ? <Pin size={10} aria-label={tr("ปักหมุด", "Pinned", "已置顶")} /> : null}{m.saved ? <Bookmark size={10} aria-label={tr("บันทึกไว้", "Saved", "已收藏")} /> : null}{m.edited && !m.deleted ? <span>{tr("แก้ไขแล้ว", "edited", "已编辑")} ·</span> : null}{clock(m.at)}{m.me && !m.deleted ? (rd.length ? <span className="inline-flex items-center gap-0.5" title={rd.map((x) => x.name).join(", ")}><CheckCheck size={12} className="text-violet-600 dark:text-violet-300" />{t.kind === "group" ? tr(`อ่านแล้ว ${rd.length}`, `Read by ${rd.length}`, `${rd.length} 人已读`) : tr("อ่านแล้ว", "Read", "已读")}</span> : m.id === lastMine ? <Check size={12} /> : null) : null}</p> : null,
               m.deleted ? null : <div className="relative self-center flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-70">
-                <button type="button" aria-label={tr("ตอบกลับ", "Reply", "回复")} title={tr("ตอบกลับ", "Reply", "回复")} onClick={() => { setReply(m); setEdit(null); input.current?.focus(); }} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><CornerUpLeft size={14} /></button>
+                {readOnly ? null : <button type="button" aria-label={tr("ตอบกลับ", "Reply", "回复")} title={tr("ตอบกลับ", "Reply", "回复")} onClick={() => { setReply(m); setEdit(null); input.current?.focus(); }} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><CornerUpLeft size={14} /></button>}
                 <button type="button" aria-label={tr("เพิ่มเติม", "More", "更多")} aria-expanded={menu?.m.id === m.id} onClick={(e) => setMenu(menu?.m.id === m.id ? null : { m, at: atOf(e.currentTarget) })} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><MoreHorizontal size={14} /></button>
               </div>)}
           </div>;
@@ -279,7 +272,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
       </div>
       {menu ? (() => { const m = menu.m, org = s.can.organize, rd = m.me ? readers(m.id) : []; return <PopMenu at={menu.at} end={m.me} up width={org ? 276 : 208} label={tr("จัดการข้อความ", "Message actions", "消息操作")} onClose={() => setMenu(null)}>
         {org ? <div className="flex justify-between px-1 py-1 mb-1 border-b border-line">{REACTIONS.map((e) => <button key={e} type="button" aria-label={e} onClick={() => react(m, e)} className={clsx("h-8 w-8 grid place-items-center rounded-lg text-[17px] hover:bg-surface2", m.re?.find((x) => x.e === e)?.me && "bg-violet-500/15")}>{e}</button>)}</div> : null}
-        <MenuItem icon={<CornerUpLeft size={14} />} onClick={() => { setMenu(null); setEdit(null); setReply(m); setTimeout(() => input.current?.focus()); }}>{tr("ตอบกลับ", "Reply", "回复")}</MenuItem>
+        {readOnly ? null : <MenuItem icon={<CornerUpLeft size={14} />} onClick={() => { setMenu(null); setEdit(null); setReply(m); setTimeout(() => input.current?.focus()); }}>{tr("ตอบกลับ", "Reply", "回复")}</MenuItem>}
         {m.body ? <MenuItem icon={<Copy size={14} />} onClick={() => { setMenu(null); void navigator.clipboard.writeText(m.body).then(() => toast({ tone: "ok", title: tr("คัดลอกแล้ว", "Copied", "已复制") })).catch(() => undefined); }}>{tr("คัดลอกข้อความ", "Copy text", "复制文本")}</MenuItem> : null}
         {org ? <><MenuItem icon={<Forward size={14} />} onClick={() => { setMenu(null); setFwd(m); }}>{tr("ส่งต่อ", "Forward", "转发")}</MenuItem>
           <MenuItem icon={<Bookmark size={14} />} onClick={() => void save(m)}>{m.saved ? tr("เอาออกจากที่บันทึก", "Remove from saved", "取消收藏") : tr("บันทึกไว้ดูทีหลัง", "Save for later", "收藏")}</MenuItem>
@@ -291,6 +284,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
       </PopMenu>; })() : null}
       {away ? <button type="button" onClick={() => { const el = box.current!; stick.current = true; el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }); }} className="absolute right-4 bottom-24 h-9 px-3 rounded-full bg-surface border border-line shadow-lg text-[12px] inline-flex items-center gap-1.5"><ArrowDown size={14} />{t.unread ? tr("ข้อความใหม่", "New messages", "新消息") : tr("ล่าสุด", "Latest", "最新")}</button> : null}
 
+      {readOnly && !edit ? <p className="border-t border-line px-4 py-4 text-center text-[12.5px] text-muted shrink-0">{tr("กลุ่มประกาศ เฉพาะผู้ดูแลส่งข้อความได้", "Announcement group: only admins can post", "公告群：仅管理员可发送消息")}</p> :
       <footer className="border-t border-line p-2.5 space-y-2 shrink-0" data-guide="chat-composer">
         {reply || edit ? <div className="flex items-center gap-2 rounded-xl bg-surface2 px-3 py-1.5 text-[12px]"><span className="text-violet-600 dark:text-violet-300 shrink-0">{edit ? <Pencil size={13} /> : <CornerUpLeft size={13} />}</span><span className="min-w-0 flex-1 truncate"><b>{edit ? tr("แก้ไขข้อความ", "Editing", "编辑消息") : reply!.name}</b> {(edit ?? reply)!.body || attName((edit ?? reply)!.att[0]?.t ?? null)}</span><button type="button" aria-label={tr("ยกเลิก", "Cancel", "取消")} onClick={() => { if (edit) setBody(""); setEdit(null); setReply(null); }} className="h-6 w-6 grid place-items-center rounded-md hover:bg-surface"><X size={13} /></button></div> : null}
         {att.length || ups.length ? <div className="flex flex-wrap gap-1.5">
@@ -314,7 +308,7 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
             className="flex-1 min-w-0 resize-none rounded-2xl bg-surface2 px-3.5 py-2 text-[13.5px] leading-snug outline-none focus:ring-2 focus:ring-violet-500/50" />
           <button type="button" aria-label={edit ? tr("บันทึกการแก้ไข", "Save edit", "保存编辑") : tr("ส่ง", "Send", "发送")} disabled={edit ? !body.trim() : !ready} onClick={() => void submit()} className="h-9 w-9 rounded-full bg-brand text-brandInk grid place-items-center shrink-0 disabled:opacity-35">{edit ? <Check size={16} /> : <SendHorizontal size={16} />}</button>
         </div>
-      </footer>
+      </footer>}
       {drag ? <div className="absolute inset-2 z-30 rounded-2xl border-2 border-dashed border-violet-500 bg-surface/90 grid place-items-center pointer-events-none text-[13.5px] font-medium">{tr("วางไฟล์ที่นี่เพื่อแนบ", "Drop to attach", "拖放到此处附加")}</div> : null}
       {pickReq ? <RequestPicker onBack={() => setPickReq(false)} onPick={(c) => { setAtt((x) => [...x, { t: "req", kind: c.kind, id: c.id, no: c.no }]); setPickReq(false); input.current?.focus(); }} /> : null}
       {sheet ? <SheetPicker thread={t.id} preset={sheet === true ? undefined : sheet} canShare={s.can.share_sheet} onBack={() => setSheet(null)} onAttach={(a) => { setAtt((x) => [...x, a]); setSheet(null); input.current?.focus(); }} /> : null}
@@ -323,13 +317,13 @@ function Conversation({ t, wide, page, onBack, header }: { t: ChatThread; wide: 
       {light ? createPortal(<Lightbox items={light.items} index={light.i} onIndex={(i) => setLight({ ...light, i })} onClose={() => setLight(null)} />, document.body) : null}
       {table ? <TableView id={table} canSheet={s.can.sheet} onClose={() => setTable("")} /> : null}
     </div>
-    {info && info !== "add" ? <RoomSide key={t.title} t={t} me={s.me} act={act} tab={info} setTab={setInfo} inline={page && roomy} organize={s.can.organize} onJump={jump} onBack={() => setInfo("")} onAdd={() => setInfo("add")} onLeft={() => s.set({ active: null })} refresh={s.loadThreads} /> : null}
+    {info && info !== "add" ? <RoomSide key={t.id} t={t} me={s.me} act={act} tab={info} setTab={setInfo} inline={page && roomy} organize={s.can.organize} onJump={jump} onBack={() => setInfo("")} onAdd={() => setInfo("add")} onLeft={() => s.set({ active: null })} refresh={s.loadThreads} /> : null}
     </div>
   );
 }
 function ThreadIcon({ t, size, me }: { t: ChatThread; size: number; me: string }) {
   const on = t.kind === "dm" && t.members.find((m) => m.pid !== me)?.online;
-  return <span className="relative shrink-0" style={{ width: size, height: size }}>{t.kind === "group" ? <span className="h-full w-full rounded-full grid place-items-center text-white" style={{ background: "linear-gradient(135deg, #1b64be, #6a4ce2)" }}><Users size={size * 0.45} /></span> : <Avatar name={t.title} src={t.avatar} size={size} />}{on ? <span title={tr("ออนไลน์", "Online", "在线")} className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-ok ring-2 ring-surface" /> : null}</span>;
+  return <span className="relative shrink-0" style={{ width: size, height: size }}>{t.kind === "group" ? <GroupIcon thread={t.id} look={t.info} size={size} /> : <Avatar name={t.title} src={t.avatar} size={size} />}{on ? <span title={tr("ออนไลน์", "Online", "在线")} className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full bg-ok ring-2 ring-surface" /> : null}</span>;
 }
 
 // ═════════════ แผงหลัก ═════════════
@@ -387,7 +381,7 @@ export function ChatWorkspace({ page = false }: { /** หน้าแชทเ�
     <aside role={page ? "region" : "dialog"} aria-label={tr("แชท", "Chat", "聊天")} data-guide="chat-panel" className={clsx("no-print bg-surface border-line flex overflow-hidden", page ? "h-full w-full sm:border sm:rounded-2xl" : clsx("fixed z-[55] border shadow-2xl inset-0 sm:inset-auto sm:right-4 sm:bottom-4 sm:rounded-2xl sm:h-[min(720px,calc(100dvh-90px))]", wide ? "sm:w-[min(980px,calc(100vw-32px))]" : "sm:w-[410px]"))}>
       {!cur || wide ? (
         <div className={clsx("relative flex flex-col min-w-0", wide ? "w-full sm:w-[320px] sm:border-r border-line shrink-0" : "flex-1", wide && cur && "hidden sm:flex")}>
-          <header className="flex items-center gap-1 pl-4 pr-2 h-14 border-b border-line shrink-0"><p className="text-[15px] font-semibold flex-1 truncate">{tr("แชท", "Chat", "聊天")}</p><SoundButton />{s.can.organize ? <Icon data-guide="chat-all-library" label={tr("คลังของทุกห้อง", "Library of all chats", "全部聊天资料库")} active={lib} onClick={() => setLib(!lib)}><FolderOpen size={16} /></Icon> : null}<Icon data-guide="chat-new" label={tr("เริ่มแชทใหม่", "New chat", "新聊天")} onClick={() => setMake("dm")}><Pencil size={16} /></Icon><Icon data-guide="chat-make-group" label={tr("สร้างกลุ่ม", "New group", "新建群组")} onClick={() => setMake("group")}><UserPlus size={17} /></Icon>{!cur || !wide ? tools : null}</header>
+          <header className="flex items-center gap-1 pl-4 pr-2 h-14 border-b border-line shrink-0"><p className="text-[15px] font-semibold flex-1 truncate">{tr("แชท", "Chat", "聊天")}</p><SoundButton />{s.can.organize ? <Icon data-guide="chat-all-library" label={tr("คลังของทุกห้อง", "Library of all chats", "全部聊天资料库")} active={lib} onClick={() => setLib(!lib)}><FolderOpen size={16} /></Icon> : null}<Icon data-guide="chat-new" label={tr("เริ่มแชทใหม่", "New chat", "新聊天")} onClick={() => setMake("dm")}><Pencil size={16} /></Icon>{s.can.group ? <Icon data-guide="chat-make-group" label={tr("สร้างกลุ่ม", "New group", "新建群组")} onClick={() => setMake("group")}><UserPlus size={17} /></Icon> : null}{!cur || !wide ? tools : null}</header>
           {s.intent ? <p className="mx-3 mt-3 rounded-xl bg-violet-500/10 px-3 py-2 text-[12.5px] flex items-center gap-2"><FileSpreadsheet size={14} className="shrink-0" /><span className="min-w-0 flex-1 truncate">{tr("เลือกห้องที่จะส่ง", "Choose a chat for", "选择聊天发送")} “{s.intent.req ? `${kindLabel(s.intent.req.kind)} ${s.intent.req.no}` : s.intent.sheetTitle ?? s.intent.link?.label}”</span><button type="button" aria-label={tr("ยกเลิก", "Cancel", "取消")} onClick={() => set({ intent: null })}><X size={13} /></button></p> : null}
           <div className="p-3 flex gap-1.5 shrink-0"><span className="relative flex-1 min-w-0"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input data-guide="chat-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("ค้นหาคน ห้อง หรือข้อความ", "Search people, chats or messages", "搜索联系人、聊天或消息")} className="w-full h-10 rounded-xl bg-surface2 pl-9 pr-3 text-[13px] outline-none focus:ring-2 focus:ring-violet-500/50" /></span><button type="button" data-guide="chat-more-filter" aria-expanded={!!moreAt} aria-label={tr("ตัวกรองและการเรียง", "Filter and sort", "筛选与排序")} title={tr("ตัวกรองและการเรียง", "Filter and sort", "筛选与排序")} onClick={(e) => setMoreAt(moreAt ? null : atOf(e.currentTarget))} className={clsx("relative h-10 w-10 grid place-items-center rounded-xl shrink-0", narrowed ? "bg-ink text-surface" : "bg-surface2 text-muted hover:text-ink")}><ListFilter size={16} /></button></div>
           <div data-guide="chat-filter" className="flex gap-1 px-3 pb-2 shrink-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{([["all", tr("ทั้งหมด", "All", "全部"), 0], ["unread", tr("ยังไม่อ่าน", "Unread", "未读"), threads.filter(isNew).length], ["wait", tr("รอฉันตอบ", "To reply", "待回复"), threads.filter(waitsMe).length], ...(s.can.requests ? [["requests", tr("คำขอ", "Requests", "申请"), waiting] as const] : []), ["dm", tr("ส่วนตัว", "Direct", "单聊"), threads.filter((t) => t.kind === "dm" && isNew(t)).length], ["group", tr("กลุ่ม", "Groups", "群组"), threads.filter((t) => t.kind === "group" && isNew(t)).length], ...(s.can.organize ? [["saved", tr("บันทึกไว้", "Saved", "收藏"), 0] as const] : [])] as const).map(([k, l, n]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => set({ filter: k })} className={clsx("h-8 px-2.5 rounded-full text-[12.5px] whitespace-nowrap", filter === k ? "bg-ink text-surface" : "bg-surface2 text-muted hover:text-ink")}>{l}{n ? <span className="ml-1.5 tnum font-semibold">{n}</span> : null}</button>)}</div>
@@ -423,7 +417,7 @@ export function ChatWorkspace({ page = false }: { /** หน้าแชทเ�
           </PopMenu> : null}
           {lib ? <div className="absolute inset-0 z-20 bg-surface flex flex-col"><header className="flex items-center gap-2 px-3 h-14 border-b border-line shrink-0"><Icon label={tr("กลับ", "Back", "返回")} onClick={() => setLib(false)}><ArrowLeft size={17} /></Icon><p className="text-[14px] font-semibold">{tr("คลังของทุกห้อง", "Library of all chats", "全部聊天资料库")}</p></header><div className="flex-1 overflow-y-auto p-3"><Library threads={threads} act={act} onJump={pick} /></div></div> : null}
           {table ? <TableView id={table} canSheet={s.can.sheet} onClose={() => setTable("")} /> : null}
-          {make ? <PeoplePicker key={make} mode="new" startGroup={make === "group"} onBack={() => setMake(null)} onDone={async (r) => { const j = await chatPost<{ id: string }>(r.pid ? { action: "dm", pid: r.pid } : { action: "group", pids: r.pids, title: r.title }); await loadThreads(); pick(j.id); }} /> : null}
+          {make ? <PeoplePicker key={make} mode="new" startGroup={make === "group"} onBack={() => setMake(null)} onDone={async (r) => { const j = await chatPost<{ id: string }>(r.pid ? { action: "dm", pid: r.pid } : { action: "group", pids: r.pids, title: r.title, ...(r.look && !("blob" in r.look) ? r.look : {}) }); if (r.look && "blob" in r.look) await saveLook(j.id, r.look).catch(() => toast({ tone: "warn", title: tr("สร้างกลุ่มแล้ว แต่ตั้งรูปไม่สำเร็จ ลองตั้งใหม่ที่ข้อมูลกลุ่ม", "Group created, but the photo wasn't saved. Try again in group info.", "群组已创建，但头像未保存，请在群信息中重试") })); await loadThreads(); pick(j.id); }} /> : null}
         </div>
       ) : null}
       {cur ? <Conversation key={cur.id} t={cur} page={page} wide={wide && sm} onBack={() => { set({ active: null }); void load(); }} header={wide || page ? tools : <Icon label={tr("ปิดแชท", "Close chat", "关闭聊天")} onClick={() => set({ open: false })}><X size={17} /></Icon>} /> : wide ? <div className="hidden sm:grid flex-1 place-items-center text-[13px] text-muted">{tr("เลือกห้องทางซ้ายเพื่อเริ่มคุย", "Pick a chat on the left", "从左侧选择聊天")}</div> : null}

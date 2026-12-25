@@ -17,6 +17,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 export const chatGet = <T,>(q: Record<string, string | number | undefined>) => call<T>(`/api/chat?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`);
 export const chatPost = <T,>(body: Record<string, unknown>) => call<T>("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+/** ตั้งรูปกลุ่ม (jpeg จัตุรัสที่ครอบแล้ว) */
+export const uploadGroupPhoto = (thread: string, blob: Blob) => { const fd = new FormData(); fd.set("thread", thread); fd.set("icon", "1"); fd.set("file", blob, "group.jpg"); return call<{ ok: true }>("/api/chat/files", { method: "POST", body: fd }); };
 export const chatUpload = (fd: FormData) => call<{ item: Extract<ChatAtt, { t: "file" }> }>("/api/chat/files", { method: "POST", body: fd });
 
 export type Outgoing = { cid: string; thread: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; error?: string };
@@ -30,7 +32,7 @@ type PulseRow = ReqRef & { no: string; at: string; by: string | null; status: Re
 
 type S = {
   /** ข้อความที่ยังไม่อ่านล่าสุด (แจ้งเตือน) · ห้องที่ค้าง · ห้องที่กดค้างไว้เอง */ news: ChatNews[]; rooms_n: number; marks: number; last: number;
-  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** ฐานข้อมูลลง 0180 แล้ว (ปักหมุด/ลบ/คลัง/ปฏิทิน/รีแอ็กชัน) */ organize: boolean }; unread: number; denied: boolean;
+  me: string; name: string; can: { sheet: boolean; share_sheet: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** สร้าง/ตั้งค่ากลุ่ม */ group: boolean; /** ตั้งรูป/กติกากลุ่มได้ (0190) */ look: boolean; /** ฐานข้อมูลลง 0180 แล้ว (ปักหมุด/ลบ/คลัง/ปฏิทิน/รีแอ็กชัน) */ organize: boolean }; unread: number; denied: boolean;
   /** อยู่หน้าแชทเต็ม (แผงลอยไม่แสดงซ้อน) */ page: boolean; open: boolean; wide: boolean; active: string | null; intent: ChatIntent | null;
   threads: ChatThread[]; threadsReady: boolean; rooms: Record<string, Room>; outbox: Outgoing[]; offline: boolean;
   /** ตัวกรองรายการห้อง · requests = กล่องคำขอ */ filter: ChatFilter;
@@ -51,7 +53,7 @@ type S = {
 const boxKey = (me: string) => `shd:chat:outbox:${me}`;
 const saveBox = (me: string, o: Outgoing[]) => { try { if (o.length) localStorage.setItem(boxKey(me), JSON.stringify(o)); else localStorage.removeItem(boxKey(me)); } catch { /* ไม่มีที่เก็บ */ } };
 const readBox = (me: string): Outgoing[] => { try { const v = JSON.parse(localStorage.getItem(boxKey(me)) ?? "[]") as Outgoing[]; return Array.isArray(v) ? v : []; } catch { return []; } };
-export const toIn = (a: ChatAtt): ChatAttIn | null => (a.t === "link" ? { t: "link", href: a.href, label: a.label } : a.t === "sys" || a.t === "fwd" ? null : a.t === "req" ? { t: "req", kind: a.kind, id: a.id } : { t: a.t, id: a.id });
+export const toIn = (a: ChatAtt): ChatAttIn | null => (a.t === "link" ? { t: "link", href: a.href, label: a.label } : a.t === "sys" || a.t === "grp" || a.t === "fwd" ? null : a.t === "req" ? { t: "req", kind: a.kind, id: a.id } : { t: a.t, id: a.id });
 
 /** รวมข้อความ: ทับด้วย id เดิมเมื่อ rev ใหม่กว่า · เรียงตาม id */
 export function mergeMsgs(cur: ChatMsg[], add: ChatMsg[]): ChatMsg[] {
@@ -72,7 +74,7 @@ export const useChat = create<S>((set, get) => {
   type Page = { items: ChatMsg[]; more: boolean; reads: { pid: string; read: number }[] };
   const reads = (p: Page) => Object.fromEntries(p.reads.map((x) => [x.pid, x.read]));
   return {
-    news: [], rooms_n: 0, marks: 0, last: 0, me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, profile: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
+    news: [], rooms_n: 0, marks: 0, last: 0, me: "", name: "", can: { sheet: false, share_sheet: false, requests: false, profile: false, group: false, look: false, organize: false }, filter: "all", focus: null, cards: {}, reqs: null, pulse: null, unread: 0, denied: false, page: false, open: false, wide: false, active: null, intent: null, threads: [], threadsReady: false, rooms: {}, outbox: [], offline: false,
     set: (p) => set(p),
     loadUnread: () => (asking ??= (async () => {
       try {

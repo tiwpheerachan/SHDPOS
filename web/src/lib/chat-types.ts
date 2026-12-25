@@ -9,7 +9,14 @@ export type ChatAtt =
   | { t: "req"; kind: ReqKind; id: string; no: string }
   /** ส่งต่อมาจากใคร/เมื่อไร */
   | { t: "fwd"; name: string; at: string }
-  | { t: "sys"; e: "create" | "add" | "remove" | "leave" | "rename"; names?: string[]; title?: string };
+  | { t: "sys"; e: "create" | "add" | "remove" | "leave" | "rename"; names?: string[]; title?: string }
+  /** เปลี่ยนการตั้งค่ากลุ่ม (0190) · แยกชนิดจาก sys เพื่อให้หน้าเว็บรุ่นก่อนแสดงเป็นข้อความกลาง */
+  | { t: "grp"; e: "photo" | "about" | "admin" | "unadmin" | "rules"; names?: string[] };
+/** กลุ่ม: หน้าตา + กติกา · photo = รหัสรุ่นของรูป (เปลี่ยนเมื่อเปลี่ยนรูป) */
+export type WhoCan = "all" | "admin";
+export type GroupLook = { photo: string | null; emoji: string | null; color: string | null };
+export type GroupInfo = GroupLook & { about: string; edit: WhoCan; add: WhoCan; post: WhoCan };
+export const GROUP_COLORS = ["#6a4ce2", "#1b64be", "#0e7f86", "#2f7d43", "#b0700b", "#c2452d", "#b8327a", "#4a5568"], GROUP_ABOUT_MAX = 500, GROUP_PHOTO_MAX = 300_000;
 /** สิ่งแนบที่หน้าเว็บส่งขึ้นไป — เซิร์ฟเวอร์เติมรายละเอียดเองจากฐานข้อมูล */
 export type ChatAttIn = { t: "file" | "table" | "sheet"; id: string } | { t: "link"; href: string; label: string } | { t: "req"; kind: ReqKind; id: string };
 export type ChatMsg = { id: number; rev: number; cid: string; kind: "user" | "system"; me: boolean; from: string; name: string; body: string; reply: { id: number; name: string; body: string } | null; att: ChatAtt[]; at: string; edited: boolean; deleted: boolean;
@@ -19,7 +26,7 @@ export type ChatPerson = { pid: string; name: string; avatar: string | null; tit
 export type ChatProfile = ChatPerson & { me: boolean; active: boolean; live: boolean; en: string | null; role: string | null; departments: string[]; company: string | null; city: string | null; home: { name: string; code: string | null; province: string | null } | null; care: string[]; brands: string[];
   boss: (Omit<ChatPerson, "pid"> & { pid: string | null; chart: boolean }) | null; team: ChatPerson[]; groups: { id: string; title: string }[]; /** เฉพาะผู้จัดการพนักงาน หรือของตัวเอง */ email: string | null; seen?: string | null };
 export type ChatMember = ChatPerson & { role: "owner" | "member"; read: number };
-export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; /** ฉันกด "ยังไม่อ่าน" ไว้เอง */ marked: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[] };
+export type ChatThread = { id: string; kind: "dm" | "group"; title: string; avatar: string | null; mine: boolean; muted: boolean; /** ปักหมุดไว้บนสุด (สูงสุด 5) */ pinned: boolean; /** ฉันกด "ยังไม่อ่าน" ไว้เอง */ marked: boolean; rev: number; at: string; unread: number; read: number; last: { body: string; name: string; me: boolean; deleted: boolean; system: boolean; att: string | null } | null; members: ChatMember[]; /** เฉพาะห้องกลุ่ม */ info: GroupInfo | null };
 /** ข้อความที่ยังไม่อ่าน (ใช้แจ้งเตือน) */
 export type ChatNews = { id: number; thread: string; kind: "dm" | "group"; title: string | null; name: string; body: string; att: string | null; at: string };
 /** ค้างอยู่เท่าไร: n = ข้อความ · rooms = ห้อง · marks = ห้องที่กดค้างไว้เอง · last = ข้อความล่าสุดที่รู้จัก */

@@ -9,12 +9,14 @@
 //   GET ?kind=library&type=image|file|data|link|req[&thread=][&before=id] → คลังของห้อง (ไม่ใส่ thread = ทุกห้องของฉัน)
 //   GET ?kind=days&thread=&month=YYYY-MM     → วันที่มีข้อความ (ปฏิทินย้อนแชท) · ?kind=pins&thread= · ?kind=saved
 //   GET ?kind=file&id=[&thumb=1][&dl=1]      → พาไปลิงก์ไฟล์ชั่วคราว (10 นาที)
+//   GET ?kind=icon&thread=&v=                → รูปกลุ่ม (v = รุ่นของรูป จำในเบราว์เซอร์ได้)
 //   GET ?kind=table&id=                      → ตารางเต็มที่ส่งจากชีต
 //   GET ?kind=requests[&with=pid]            → คำขอที่รอฉัน + ที่ฉันขอ · with = เรื่องที่ค้างกับคนนั้น (chat.requests)
 //   GET ?kind=pulse · ?kind=cards&refs=kind:id,…  → ป้ายแจ้งเตือนคำขอ · สถานะล่าสุดของการ์ด
 //   GET ?kind=teams                          → กลุ่มสำเร็จรูป (ทีมสาขา/ผู้อนุมัติ)
 //   POST {action}: dm {pid} · group {title,pids} · send {thread,cid,body,reply,att[]} · edit {id,body} · unsend {id}
 //                  read {thread,id} · add {thread,pids} · remove {thread,pid} · leave {thread} · rename {thread,title} · mute {thread,on} · mark {thread,on} ทำเป็นยังไม่อ่าน · read_all {upto}
+//                  look {thread,emoji,color} · about {thread,about} · rules {thread,edit,add,post} · admin {thread,pid,on}  ตั้งค่ากลุ่ม (chat.group · 0190) — รูปจริงส่งที่ /api/chat/files
 //                  table {thread,sheet_id,name,from,cols,rows}  (sheet.share + เปิดชีตนั้นได้) · share_sheet {thread,sheet_id} (เจ้าของไฟล์)
 //                  pin_thread {thread,on} (≤5) · clear {thread} ลบห้องฝั่งฉัน · hide {id} ลบข้อความฝั่งฉัน · save {id,on} · pin {id,on} · react {id,emoji,on} · forward {id,threads[]}
 // =====================================================================
@@ -24,11 +26,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
 import { access, type SheetAccessRow } from "@/lib/sheets/access";
-import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, memberOf, personView, pidOf, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
+import { CHAT_BUCKET, MSG_COLS, PIN_COLS, organized, chatCtx, dbError, directory, grouped, groupToEdit, memberOf, personView, pidOf, sysNote, viewRows, type ChatCtx, type MsgRow } from "@/lib/server/chat";
 import { myRequests, requestCards, requestPulse, requestsWith, teamSuggest } from "@/lib/server/chat-requests";
 import { personCard } from "@/lib/server/person-card";
 import { isReqKind, reqKey, type ReqRef } from "@/lib/chat-requests";
-import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type LibKind } from "@/lib/chat-types";
+import { CHAT_ATT_MAX, CHAT_BODY_MAX, CHAT_FWD_MAX, GROUP_ABOUT_MAX, GROUP_COLORS, LIB_KINDS, REACTIONS, cleanAppHref, cleanTable, type ChatAtt, type ChatInbox, type ChatThread, type GroupInfo, type LibKind } from "@/lib/chat-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,14 +39,14 @@ const fail = (e: unknown) => { if (e instanceof PosError) return reply({ error: 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (x: unknown, what = "รหัส") => { const s = String(x ?? ""); if (!UUID.test(s)) throw new PosError(`${what}ไม่ถูกต้อง`); return s; };
 const int = (x: unknown) => { const n = Number(x); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
-const PAGE = 40, NOT_YET = "ฟีเจอร์นี้รออัปเดตฐานข้อมูล (0180)";
+const PAGE = 40, NOT_YET = "ฟีเจอร์นี้รออัปเดตฐานข้อมูล (0180)", NO_LOOK = "ฟีเจอร์นี้รออัปเดตฐานข้อมูล (0190)";
 const refsOf = (s: string | null): ReqRef[] => (s ?? "").split(",").slice(0, 60).map((x) => x.split(":")).filter((x) => isReqKind(x[0]) && UUID.test(x[1] ?? "")).map(([kind, id]) => ({ kind, id }) as ReqRef);
 const likeEsc = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 const one = (x: unknown) => (Array.isArray(x) ? x[0] : x);
 const must = <T,>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw dbError(r.error.message); return r.data; };
 
 async function threadsOf(sb: SupabaseClient, c: ChatCtx): Promise<ChatThread[]> {
-  type Raw = { id: string; kind: "dm" | "group"; title: string | null; role: string; muted: boolean; rev: number; last_message_at: string; last_read_id: number; unread: number; last: { body: string | null; sender_key: string; sender_name: string; kind: string; deleted: boolean; att: string | null } | null; pinned_at: string | null; members: { k: string; role: "owner" | "member"; read: number }[] | null };
+  type Raw = { id: string; kind: "dm" | "group"; title: string | null; role: string; muted: boolean; rev: number; last_message_at: string; last_read_id: number; unread: number; last: { body: string | null; sender_key: string; sender_name: string; kind: string; deleted: boolean; att: string | null } | null; pinned_at: string | null; info: GroupInfo | null; members: { k: string; role: "owner" | "member"; read: number }[] | null };
   const [rows, marked, d, on] = await Promise.all([
     // ห้องที่กดค้างไว้
     sb.rpc("pos_chat_threads", { p_person: c.key }).then((r) => must(r) as Raw[]), sb.from("chat_members").select("thread_id").eq("person_key", c.key).eq("marked", true).then((r) => new Set(((must(r) ?? []) as { thread_id: string }[]).map((x) => x.thread_id))), directory(sb),
@@ -54,7 +56,7 @@ async function threadsOf(sb: SupabaseClient, c: ChatCtx): Promise<ChatThread[]> 
     const members = (t.members ?? []).map((m) => ({ ...personView(d, m.k), role: m.role, read: Number(m.read), ...(on ? { online: on.has(m.k) } : {}) }));
     const other = members.find((m) => m.pid !== c.pid);
     return { id: t.id, kind: t.kind, title: t.kind === "dm" ? other?.name ?? "—" : t.title ?? "", avatar: t.kind === "dm" ? other?.avatar ?? null : null, mine: t.role === "owner", muted: t.muted, pinned: !!t.pinned_at, marked: marked.has(t.id), rev: Number(t.rev), at: t.last_message_at, unread: t.unread, read: Number(t.last_read_id),
-      last: t.last ? { body: t.last.body ?? "", name: t.last.sender_name, me: t.last.sender_key === c.key, deleted: t.last.deleted, system: t.last.kind === "system", att: t.last.att } : null, members };
+      last: t.last ? { body: t.last.body ?? "", name: t.last.sender_name, me: t.last.sender_key === c.key, deleted: t.last.deleted, system: t.last.kind === "system", att: t.last.att } : null, members, info: t.info ? { ...t.info, photo: t.info.photo ? /([0-9a-f]{8})[0-9a-f-]*\.jpg$/.exec(t.info.photo)?.[1] ?? "1" : null } : null };
   });
 }
 
@@ -90,8 +92,13 @@ async function resolveAtt(sb: SupabaseClient, c: ChatCtx, thread: string, input:
   }
   return out;
 }
-const system = (sb: SupabaseClient, c: ChatCtx, thread: string, a: Extract<ChatAtt, { t: "sys" }>) =>
-  sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: crypto.randomUUID(), p_body: "", p_reply: null, p_att: [a], p_kind: "system" }).then(must);
+/** หน้าตากลุ่มแบบไม่ใช้รูปจริง: อีโมจิ 1 ตัว (หรือไม่มี) + สีจากชุดที่กำหนด */
+function lookOf(b: Record<string, unknown>) {
+  const emoji = String(b.emoji ?? "").trim(), color = String(b.color ?? "").toLowerCase();
+  if (emoji && (emoji.length > 16 || !/^\p{Extended_Pictographic}/u.test(emoji) || [...new Intl.Segmenter().segment(emoji)].length !== 1)) throw new PosError("เลือกอีโมจิได้ 1 ตัว");
+  if (color && !GROUP_COLORS.includes(color)) throw new PosError("สีไม่ถูกต้อง");
+  return { emoji: emoji || null, color: color || null };
+}
 async function keysOf(sb: SupabaseClient, c: ChatCtx, pids: unknown) {
   const d = await directory(sb), list = Array.isArray(pids) ? [...new Set(pids.map(String))].slice(0, 200) : [];
   return list.map((p) => d.byPid.get(p)).filter((p): p is NonNullable<typeof p> => !!p && p.active && p.key !== c.key);
@@ -101,7 +108,7 @@ export async function GET(req: NextRequest) {
   try {
     const c = await chatCtx(req), sb = supabaseAdmin(), sp = req.nextUrl.searchParams, kind = sp.get("kind");
     if (kind === "unread") return reply({ ...(one(must(await sb.rpc("pos_chat_inbox", { p_person: c.key }))) as ChatInbox), me: c.pid });
-    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, organize: await organized(sb) }, items: await threadsOf(sb, c) });
+    if (kind === "threads") return reply({ me: { pid: c.pid, name: c.name }, can: { sheet: c.can.useSheet, share_sheet: c.can.shareSheet, requests: c.can.requests, profile: c.can.profile, group: c.can.group, look: c.can.group && (await grouped(sb)), organize: await organized(sb) }, items: await threadsOf(sb, c) });
     if (kind === "profile") { if (!c.can.profile) throw new PosError("ไม่มีสิทธิ์ดูโปรไฟล์เพื่อนร่วมงาน", 403); return reply(await personCard(sb, c, String(sp.get("pid") ?? "").slice(0, 40))); }
     if (kind === "people") {
       const q = (sp.get("q") ?? "").trim().toLowerCase().slice(0, 60), d = await directory(sb);
@@ -137,6 +144,13 @@ export async function GET(req: NextRequest) {
       const s = await sb.storage.from(CHAT_BUCKET).createSignedUrl(sp.get("thumb") && f.thumb_path ? f.thumb_path : f.path, 600, inline ? undefined : { download: f.name });
       if (s.error || !s.data) throw Error(s.error?.message ?? "sign");
       return NextResponse.redirect(s.data.signedUrl, { status: 302, headers: { "Cache-Control": "private, max-age=300" } });
+    }
+    if (kind === "icon") {
+      if (!(await grouped(sb))) throw new PosError(NO_LOOK, 503);
+      const id = uuid(sp.get("thread"), "ห้อง"); await memberOf(sb, id, c.key);
+      const t = must(await sb.from("chat_threads").select("photo_path").eq("id", id).single()) as { photo_path: string | null }; if (!t.photo_path) throw new PosError("ไม่มีรูปกลุ่ม", 404);
+      const f = await sb.storage.from(CHAT_BUCKET).download(t.photo_path); if (f.error || !f.data) throw Error(f.error?.message ?? "icon");
+      return new NextResponse(await f.data.arrayBuffer(), { headers: { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=604800, immutable" } });
     }
     if (["saved", "library", "days", "pins"].includes(kind ?? "") && !(await organized(sb))) throw new PosError(NOT_YET, 503);
     if (kind === "saved") {
@@ -185,11 +199,13 @@ export async function POST(req: NextRequest) {
       return reply({ id: must(await sb.rpc("pos_chat_open_dm", { p_a: c.key, p_b: p.key })) });
     }
     if (b.action === "group") {
+      if (!c.can.group) throw new PosError("ไม่มีสิทธิ์สร้างกลุ่มแชท", 403);
+      const look = (await grouped(sb)) ? lookOf(b) : {};
       const title = String(b.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120), people = await keysOf(sb, c, b.pids);
       if (!title) throw new PosError("กรุณาตั้งชื่อกลุ่ม"); if (!people.length) throw new PosError("เลือกสมาชิกอย่างน้อย 1 คน");
-      const t = must(await sb.from("chat_threads").insert({ kind: "group", title, created_by: c.key }).select("id").single()) as { id: string };
+      const t = must(await sb.from("chat_threads").insert({ kind: "group", title, created_by: c.key, ...look }).select("id").single()) as { id: string };
       must(await sb.from("chat_members").insert([{ thread_id: t.id, person_key: c.key, role: "owner" }, ...people.map((p) => ({ thread_id: t.id, person_key: p.key, role: "member" }))]));
-      await system(sb, c, t.id, { t: "sys", e: "create", title });
+      await sysNote(sb, c, t.id, { t: "sys", e: "create", title });
       return reply({ id: t.id });
     }
     if (b.action === "read_all") { must(await sb.rpc("pos_chat_read_all", { p_person: c.key, p_upto: int(b.upto) })); return reply({ ok: true }); }
@@ -212,7 +228,7 @@ export async function POST(req: NextRequest) {
       const m = must(await sb.from("chat_messages").select(`thread_id,${MSG_COLS}`).eq("id", int(b.id)).eq("kind", "user").is("deleted_at", null).maybeSingle()) as unknown as (MsgRow & { thread_id: string }) | null;
       if (!m || !must(await sb.rpc("pos_chat_sees", { p_person: c.key, p_thread: m.thread_id, p_message: int(b.id) }))) throw new PosError("ไม่พบข้อความนี้", 404);
       // สิทธิ์เดียวกับตอนส่งเอง: ข้อมูลชีตต้องมี sheet.share · ไฟล์ชีต/คำขอต้องเปิดเห็นเอง
-      const keep = m.attachments.filter((a) => a.t !== "fwd" && a.t !== "sys"), was = m.attachments.find((a) => a.t === "fwd");
+      const keep = m.attachments.filter((a) => a.t !== "fwd" && a.t !== "sys" && a.t !== "grp"), was = m.attachments.find((a) => a.t === "fwd");
       if (keep.some((a) => a.t === "table") && !c.can.shareSheet) throw new PosError("ไม่มีสิทธิ์ส่งต่อข้อมูลจากชีต (sheet.share)", 403);
       const plain = await resolveAtt(sb, c, m.thread_id, keep.filter((a) => a.t !== "file" && a.t !== "table"));
       for (const t of to) await memberOf(sb, t, c.key);
@@ -251,7 +267,8 @@ export async function POST(req: NextRequest) {
       await sb.from("app_sheet_events").insert({ sheet_id: s.id, kind: "shared", actor_key: c.key, actor_name: c.name, detail: { via: "chat", thread, columns: t.cols, rows: t.rows.length } });
       return reply({ item: { t: "table", id: f.id, name: f.name, from, cols: t.cols, rows: t.rows.length, preview: t.rows.slice(0, 4).map((r) => r.slice(0, 6)) } });
     }
-    const T = must(await sb.from("chat_threads").select("kind,title").eq("id", thread).single()) as { kind: string; title: string | null };
+    const g2 = await grouped(sb), T = must(await (g2 ? sb.from("chat_threads").select("kind,title,add_by") : sb.from("chat_threads").select("kind,title")).eq("id", thread).single()) as { kind: string; title: string | null; add_by?: string };
+    if (["look", "about", "rules", "admin"].includes(String(b.action)) && !g2) throw new PosError(NO_LOOK, 503);
     if (b.action === "share_sheet") {
       // ให้คนในห้องเปิดไฟล์ได้: เพิ่มชื่อเข้า "แชร์รายคน" ของไฟล์ (เจ้าของไฟล์ + sheet.share เท่านั้น · ไฟล์ส่วนตัว → ดูอย่างเดียว)
       const s = await sheetFor(sb, c, uuid(b.sheet_id, "ชีต"));
@@ -268,29 +285,52 @@ export async function POST(req: NextRequest) {
     }
     if (T.kind !== "group") throw new PosError("ใช้ได้เฉพาะห้องกลุ่ม");
     if (b.action === "add") {
+      if (T.add_by === "admin" && my.role !== "owner") throw new PosError("กลุ่มนี้ให้เฉพาะผู้ดูแลเพิ่มสมาชิก", 403);
       const people = await keysOf(sb, c, b.pids); if (!people.length) throw new PosError("เลือกสมาชิกอย่างน้อย 1 คน");
       const v2 = await organized(sb);
       must(await sb.from("chat_members").upsert(people.map((p) => ({ thread_id: thread, person_key: p.key, left_at: null, ...(v2 ? { hidden: false } : {}) })), { onConflict: "thread_id,person_key" }));
-      await system(sb, c, thread, { t: "sys", e: "add", names: people.map((p) => p.name) });
+      await sysNote(sb, c, thread, { t: "sys", e: "add", names: people.map((p) => p.name) });
       return reply({ ok: true });
     }
     if (b.action === "leave") {
       must(await sb.from("chat_members").update({ left_at: new Date().toISOString(), role: "member" }).eq("thread_id", thread).eq("person_key", c.key));
       const rest = must(await sb.from("chat_members").select("person_key,role").eq("thread_id", thread).is("left_at", null).order("joined_at")) ?? [];
       if (rest.length && !rest.some((m) => m.role === "owner")) must(await sb.from("chat_members").update({ role: "owner" }).eq("thread_id", thread).eq("person_key", rest[0].person_key));
-      await system(sb, c, thread, { t: "sys", e: "leave" });
+      await sysNote(sb, c, thread, { t: "sys", e: "leave" });
+      return reply({ ok: true });
+    }
+    if (b.action === "rename") {
+      await groupToEdit(sb, c, thread);
+      const title = String(b.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120); if (!title) throw new PosError("กรุณาตั้งชื่อกลุ่ม"); if (title === T.title) return reply({ ok: true });
+      must(await sb.from("chat_threads").update({ title }).eq("id", thread)); await sysNote(sb, c, thread, { t: "sys", e: "rename", title });
+      return reply({ ok: true });
+    }
+    if (b.action === "look") {
+      await groupToEdit(sb, c, thread); must(await sb.from("chat_threads").update({ ...lookOf(b), photo_path: null }).eq("id", thread)); await sysNote(sb, c, thread, { t: "grp", e: "photo" });
+      return reply({ ok: true });
+    }
+    if (b.action === "about") {
+      const g = await groupToEdit(sb, c, thread), about = String(b.about ?? "").trim(); if (about.length > GROUP_ABOUT_MAX) throw new PosError(`รายละเอียดยาวเกิน ${GROUP_ABOUT_MAX} ตัวอักษร`);
+      if (about !== g.about) { must(await sb.from("chat_threads").update({ about }).eq("id", thread)); await sysNote(sb, c, thread, { t: "grp", e: "about" }); }
       return reply({ ok: true });
     }
     if (my.role !== "owner") throw new PosError("ทำได้เฉพาะผู้ดูแลกลุ่ม", 403);
-    if (b.action === "rename") {
-      const title = String(b.title ?? "").replace(/\s+/g, " ").trim().slice(0, 120); if (!title) throw new PosError("กรุณาตั้งชื่อกลุ่ม");
-      must(await sb.from("chat_threads").update({ title }).eq("id", thread)); await system(sb, c, thread, { t: "sys", e: "rename", title });
+    if (b.action === "rules" || b.action === "admin") {
+      if (!c.can.group) throw new PosError("ไม่มีสิทธิ์ตั้งค่ากลุ่มแชท", 403);
+      if (b.action === "rules") {
+        const set = Object.fromEntries((["edit", "add", "post"] as const).filter((k) => b[k] !== undefined).map((k) => { if (b[k] !== "all" && b[k] !== "admin") throw new PosError("ค่าไม่ถูกต้อง"); return [`${k}_by`, b[k]]; }));
+        if (!Object.keys(set).length) throw new PosError("ค่าไม่ถูกต้อง");
+        must(await sb.from("chat_threads").update(set).eq("id", thread)); await sysNote(sb, c, thread, { t: "grp", e: "rules" });
+        return reply({ ok: true });
+      }
+      const p = (await directory(sb)).byPid.get(String(b.pid ?? "")); if (!p) throw new PosError("ไม่พบสมาชิก", 404);
+      if (must(await sb.rpc("pos_chat_admin", { p_by: c.key, p_thread: thread, p_person: p.key, p_on: !!b.on }))) await sysNote(sb, c, thread, { t: "grp", e: b.on ? "admin" : "unadmin", names: [p.name] });
       return reply({ ok: true });
     }
     if (b.action === "remove") {
       const d = await directory(sb), p = d.byPid.get(String(b.pid ?? "")); if (!p || p.key === c.key) throw new PosError("ไม่พบสมาชิก", 404);
       must(await sb.from("chat_members").update({ left_at: new Date().toISOString(), role: "member" }).eq("thread_id", thread).eq("person_key", p.key));
-      await system(sb, c, thread, { t: "sys", e: "remove", names: [p.name] });
+      await sysNote(sb, c, thread, { t: "sys", e: "remove", names: [p.name] });
       return reply({ ok: true });
     }
     return reply({ error: "ไม่รู้จักคำสั่ง" }, 400);

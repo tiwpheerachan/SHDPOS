@@ -2,6 +2,9 @@ import type { QuizBank } from "./types";
 
 export const BANK: QuizBank = {
   "team-chat": [
+    { q: ["อยากทำกลุ่มประกาศที่สมาชิกอ่านได้แต่ส่งข้อความไม่ได้ ต้องตั้งอะไร", "You want an announcement group where members can read but not post. What do you set?", "想建立成员只能阅读、不能发言的公告群，应如何设置？"],
+      choices: [["ปิดแจ้งเตือนของกลุ่ม", "Mute the group", "将群组静音"], ["นำสมาชิกออกแล้วเพิ่มใหม่", "Remove members and add them again", "移出成员后重新添加"], ["ปักหมุดกลุ่มไว้บนสุด", "Pin the group to the top", "置顶群组"], ["ตั้ง \"ส่งข้อความ\" เป็นเฉพาะผู้ดูแล", "Set Send messages to Admins only", "将「发送消息」设为仅管理员"]],
+      answer: 3, explain: ["อยู่ในข้อมูลกลุ่ม หัวข้อ \"ใครทำอะไรได้บ้าง\" ผู้ดูแลกลุ่มเป็นคนตั้ง คนอื่นยังอ่านและกดอีโมจิได้", "It is in group info under Who can do what, set by a group admin. Others can still read and react.", "位于群信息的「成员权限」中，由群管理员设置；其他人仍可阅读和回应表情。"] },
     { q: ["ในแชทกดดูโปรไฟล์เพื่อนแล้วเห็นหัวหน้าไม่ตรงกับปัจจุบัน ต้องแก้ที่ไหน", "A colleague's profile in chat shows an outdated manager. Where is it corrected?", "聊天中的同事资料显示的上级已过时，应在哪里修改？"],
       choices: [["แก้ในห้องแชท", "In the chat", "在聊天中"], ["ลบแชทแล้วเริ่มใหม่", "Delete the chat and start again", "删除聊天后重新开始"], ["ที่ Feishu", "In Feishu", "在飞书中"], ["ที่หน้าขาย", "On the sales screen", "在销售页面"]],
       answer: 2, explain: ["ตำแหน่ง แผนก และหัวหน้าดึงจาก Feishu ส่วนสาขามาจากทะเบียนพนักงานในแอป", "Title, department and manager come from Feishu; branches come from the app's staff list.", "职位、部门和上级来自飞书；门店来自应用员工档案。"] },

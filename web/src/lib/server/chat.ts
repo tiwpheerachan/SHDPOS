@@ -11,7 +11,7 @@ import { PosError } from "@/lib/server/pos-context";
 import type { ChatAtt, ChatMsg, ChatPerson } from "@/lib/chat-types";
 
 export const CHAT_BUCKET = "chat-files";
-export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** เห็นอีเมลเพื่อนร่วมงาน */ contact: boolean } };
+export type ChatCtx = { key: string; pid: string; name: string; actor: string | null; can: { shareSheet: boolean; useSheet: boolean; presence: boolean; requests: boolean; /** ดูการ์ดโปรไฟล์ */ profile: boolean; /** เห็นอีเมลเพื่อนร่วมงาน */ contact: boolean; /** สร้าง/ตั้งค่ากลุ่ม */ group: boolean } };
 
 export const pidOf = (key: string) => crypto.createHmac("sha256", process.env.SSO_SESSION_SECRET ?? "").update(`chat:${key}`).digest("hex").slice(0, 20);
 
@@ -24,7 +24,7 @@ export async function chatCtx(req: NextRequest): Promise<ChatCtx> {
   if (hit && hit.until > Date.now()) return hit.ctx;
   const authz = await resolveAuthz(profile), me = personOf(profile);
   if (!me || !authz.allowed || !hasPerm(profile.email, authz, "chat.use")) { seen.delete(k); throw new PosError("ไม่มีสิทธิ์ใช้แชท", 403); }
-  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), requests: hasPerm(profile.email, authz, "chat.requests"), profile: hasPerm(profile.email, authz, "chat.profile"), contact: hasPerm(profile.email, authz, "admin.employee_manage"), presence: hasPerm(profile.email, authz, "presence.view") } };
+  const ctx: ChatCtx = { key: me.key, pid: pidOf(me.key), name: me.name, actor: authz.employee_id ?? null, can: { shareSheet: hasPerm(profile.email, authz, "sheet.use") && hasPerm(profile.email, authz, "sheet.share"), useSheet: hasPerm(profile.email, authz, "sheet.use"), requests: hasPerm(profile.email, authz, "chat.requests"), profile: hasPerm(profile.email, authz, "chat.profile"), group: hasPerm(profile.email, authz, "chat.group"), contact: hasPerm(profile.email, authz, "admin.employee_manage"), presence: hasPerm(profile.email, authz, "presence.view") } };
   if (seen.size > 500) seen.clear();
   seen.set(k, { until: Date.now() + 30_000, ctx });
   return ctx;
@@ -47,6 +47,29 @@ export async function memberOf(sb: SupabaseClient, thread: string, key: string):
   if (r.error) throw Error(r.error.message);
   if (!r.data) throw new PosError("คุณไม่ได้อยู่ในห้องนี้", 403);
   return { role: String(r.data.role), last_read_id: Number(r.data.last_read_id) };
+}
+
+// ยังไม่ลง 0190 → กลุ่มใช้แบบเดิม (สร้าง/เปลี่ยนชื่อ/เพิ่ม/นำออก) และซ่อนรูป รายละเอียด ผู้ดูแลหลายคน กติกา
+let grp = false, grpAt = 0;
+export async function grouped(sb: SupabaseClient): Promise<boolean> {
+  if (grp || Date.now() - grpAt < 60_000) return grp;
+  const r = await sb.from("chat_threads").select("post_by").limit(1);
+  if (r.error && !/PGRST204|42703/.test(r.error.code ?? "") && !/does not exist|schema cache/i.test(r.error.message)) throw Error(r.error.message);
+  grp = !r.error; grpAt = Date.now(); return grp;
+}
+/** ห้องกลุ่มที่ฉันแก้ชื่อ/รูป/รายละเอียดได้ */
+export async function groupToEdit(sb: SupabaseClient, c: ChatCtx, thread: string): Promise<{ title: string | null; about: string }> {
+  const [my, r] = await Promise.all([memberOf(sb, thread, c.key), (await grouped(sb)) ? sb.from("chat_threads").select("kind,title,about,edit_by").eq("id", thread).single() : sb.from("chat_threads").select("kind,title").eq("id", thread).single().then((x) => ({ ...x, data: x.data && { ...x.data, about: "", edit_by: "admin" } }))]);
+  if (r.error || !r.data) throw Error(r.error?.message ?? "thread");
+  if (r.data.kind !== "group") throw new PosError("ใช้ได้เฉพาะห้องกลุ่ม");
+  if (!c.can.group) throw new PosError("ไม่มีสิทธิ์ตั้งค่ากลุ่มแชท", 403);
+  if (my.role !== "owner" && r.data.edit_by !== "all") throw new PosError("ทำได้เฉพาะผู้ดูแลกลุ่ม", 403);
+  return r.data;
+}
+/** ข้อความระบบในห้อง (ใครทำอะไร) */
+export async function sysNote(sb: SupabaseClient, c: ChatCtx, thread: string, a: Extract<ChatAtt, { t: "sys" | "grp" }>) {
+  const r = await sb.rpc("pos_chat_send", { p_thread: thread, p_sender: c.key, p_name: c.name, p_client: crypto.randomUUID(), p_body: "", p_reply: null, p_att: [a], p_kind: "system" });
+  if (r.error) throw dbError(r.error.message);
 }
 
 export type MsgRow = { id: number; rev: number; client_id: string; kind: "user" | "system"; sender_key: string; sender_name: string; body: string; reply_to: number | null; attachments: ChatAtt[]; created_at: string; edited_at: string | null; deleted_at: string | null; pinned_at?: string | null; pinned_name?: string | null };
@@ -78,5 +101,5 @@ export async function viewRows(sb: SupabaseClient, thread: string, rows: MsgRow[
   return rows.map((r) => { const v = msgView(r, me, have), m = by.get(v.id);
     return { ...v, ...(m && !v.deleted ? { re: [...m].map(([e, ks]) => ({ e, n: ks.length, me: ks.includes(me), who: ks.slice(0, 20).map((k) => d.byKey.get(k)?.name ?? "—") })) } : {}), ...(saved.has(v.id) ? { saved: true } : {}) }; });
 }
-const DB_ERR: Record<string, [string, number]> = { chat_not_member: ["คุณไม่ได้อยู่ในห้องนี้", 403], chat_not_found: ["ไม่พบห้องแชท", 404], chat_not_yours: ["แก้ได้เฉพาะข้อความของตัวเอง", 403], chat_bad_reply: ["ไม่พบข้อความที่ตอบกลับ", 400], chat_pin_limit: ["ปักหมุดห้องได้สูงสุด 5 ห้อง เลิกปักห้องอื่นก่อน", 409], chat_msg_pin_limit: ["ปักหมุดข้อความได้สูงสุด 20 ข้อความต่อห้อง", 409], chat_no_message: ["ไม่พบข้อความนี้", 404], chat_self: ["เลือกคนอื่นเพื่อเริ่มคุย", 400] };
+const DB_ERR: Record<string, [string, number]> = { chat_not_member: ["คุณไม่ได้อยู่ในห้องนี้", 403], chat_not_found: ["ไม่พบห้องแชท", 404], chat_not_yours: ["แก้ได้เฉพาะข้อความของตัวเอง", 403], chat_bad_reply: ["ไม่พบข้อความที่ตอบกลับ", 400], chat_pin_limit: ["ปักหมุดห้องได้สูงสุด 5 ห้อง เลิกปักห้องอื่นก่อน", 409], chat_msg_pin_limit: ["ปักหมุดข้อความได้สูงสุด 20 ข้อความต่อห้อง", 409], chat_no_message: ["ไม่พบข้อความนี้", 404], chat_admins_only: ["กลุ่มนี้ให้เฉพาะผู้ดูแลส่งข้อความ", 403], chat_not_admin: ["ทำได้เฉพาะผู้ดูแลกลุ่ม", 403], chat_no_person: ["ไม่พบสมาชิก", 404], chat_last_admin: ["กลุ่มต้องมีผู้ดูแลอย่างน้อย 1 คน ตั้งคนอื่นเป็นผู้ดูแลก่อน", 409], chat_self: ["เลือกคนอื่นเพื่อเริ่มคุย", 400] };
 export function dbError(msg: string): Error { const k = Object.keys(DB_ERR).find((x) => msg.includes(x)); return k ? new PosError(DB_ERR[k][0], DB_ERR[k][1]) : Error(msg); }

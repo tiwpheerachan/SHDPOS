@@ -1,10 +1,11 @@
 // POST /api/chat/files (multipart) — อัปโหลดไฟล์เข้าห้องแชท: thread, file (≤20MB), thumb? (jpeg ≤300KB), w?, h?
+//   icon=1 → ตั้งเป็นรูปกลุ่ม (jpeg ≤300KB ที่หน้าเว็บครอบเป็นสี่เหลี่ยมจัตุรัสแล้ว · ต้องแก้กลุ่มนี้ได้)
 //   เก็บใน bucket ส่วนตัว chat-files · ชนิดไฟล์ตามรายการที่อนุญาต (ไม่เชื่อชนิดที่เบราว์เซอร์บอก) · คืน { item } ไว้แนบตอนส่งข้อความ
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PosError, requireSameOrigin } from "@/lib/server/pos-context";
-import { CHAT_BUCKET, chatCtx, memberOf } from "@/lib/server/chat";
-import { CHAT_EXT, CHAT_FILE_MAX, extOf } from "@/lib/chat-types";
+import { CHAT_BUCKET, chatCtx, grouped, groupToEdit, memberOf, sysNote } from "@/lib/server/chat";
+import { CHAT_EXT, CHAT_FILE_MAX, GROUP_PHOTO_MAX, extOf } from "@/lib/chat-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,17 @@ export async function POST(req: NextRequest) {
     const ext = extOf(file.name), mime = CHAT_EXT[ext];
     if (!mime) throw new PosError("ไฟล์ชนิดนี้ส่งไม่ได้ (รองรับรูป PDF Excel CSV Word PowerPoint วิดีโอ เสียง และ ZIP)");
     const sb = supabaseAdmin();
+    if (fd.get("icon")) {
+      if (!(await grouped(sb))) throw new PosError("ฟีเจอร์นี้รออัปเดตฐานข้อมูล (0190)", 503);
+      await groupToEdit(sb, c, thread);
+      const buf = Buffer.from(await file.arrayBuffer());
+      if (buf.length > GROUP_PHOTO_MAX || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) throw new PosError("รูปกลุ่มไม่ถูกต้อง ลองเลือกรูปใหม่");
+      const to = `${thread}/icon-${crypto.randomUUID()}.jpg`, put = await sb.storage.from(CHAT_BUCKET).upload(to, buf, { contentType: "image/jpeg", upsert: false });
+      if (put.error) throw Error(put.error.message);
+      const set = await sb.from("chat_threads").update({ photo_path: to }).eq("id", thread); if (set.error) throw Error(set.error.message);
+      await sysNote(sb, c, thread, { t: "grp", e: "photo" });
+      return reply({ ok: true });
+    }
     await memberOf(sb, thread, c.key);
     const id = crypto.randomUUID(), path = `${thread}/${id}.${ext}`;
     const up = await sb.storage.from(CHAT_BUCKET).upload(path, Buffer.from(await file.arrayBuffer()), { contentType: mime, upsert: false });

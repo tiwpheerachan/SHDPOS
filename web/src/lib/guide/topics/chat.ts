@@ -60,6 +60,16 @@ export const CHAT: GuideTopic[] = [
         tip: ["ก่อนส่งข้อมูลจากชีต ดูตัวอย่างและจำนวนแถวด้านล่างก่อนเสมอ คนรับเปิดดูได้แม้ไม่มีสิทธิ์ในชีต", "Check the preview and row count before sending: recipients can read it even without access to the sheet.", "发送前请查看预览和行数：对方即使没有工作表权限也能查看。"],
       },
       {
+        title: ["ตั้งรูป ชื่อ และรายละเอียดกลุ่ม", "Set the group's photo, name and description", "设置群头像、名称和简介"],
+        body: ["เปิดกลุ่มแล้วกดชื่อกลุ่มด้านบน กดรูปกล้องเพื่อเลือกรูปจากเครื่อง หรือใช้อีโมจิกับสี กดดินสอเพื่อเปลี่ยนชื่อหรือรายละเอียด\nตอนสร้างกลุ่มใหม่ กดวงกลมหน้าช่องชื่อเพื่อตั้งรูปได้เลย", "Open the group and press its name at the top. Press the camera to choose a photo, or use an emoji and colour. Press the pencil to change the name or description.\nWhen creating a group, press the circle beside the name to set its photo.", "打开群组并点击顶部群名。点击相机选择图片，或使用表情和颜色；点击铅笔修改名称或简介。\n新建群组时，点击名称旁的圆形即可设置头像。"],
+        tip: ["ปกติแก้ได้เฉพาะผู้ดูแลกลุ่ม เปิดให้ทุกคนแก้ได้ที่ \"ใครทำอะไรได้บ้าง\"", "Only group admins can edit by default. Allow everyone under Who can do what.", "默认仅群管理员可修改，可在「成员权限」中开放给所有人。"],
+      },
+      {
+        title: ["ผู้ดูแลกลุ่มและกติกา", "Group admins and rules", "群管理员与规则"],
+        body: ["ในข้อมูลกลุ่ม กด … ท้ายชื่อสมาชิกเพื่อตั้งเป็นผู้ดูแลหรือนำออก มีผู้ดูแลได้หลายคน\nที่ \"ใครทำอะไรได้บ้าง\" ตั้งได้ว่าใครแก้กลุ่ม เพิ่มสมาชิก และส่งข้อความได้", "In group info, press … beside a member to make them an admin or remove them. A group can have several admins.\nUnder Who can do what, choose who may edit the group, add members and send messages.", "在群信息中点击成员旁的 … 可设为管理员或移出，群组可有多位管理员。\n在「成员权限」中设置谁可以修改群信息、添加成员和发送消息。"],
+        tip: ["ตั้ง \"ส่งข้อความ\" เป็นเฉพาะผู้ดูแล จะกลายเป็นกลุ่มประกาศ คนอื่นอ่านและกดอีโมจิได้", "Set Send messages to Admins only for an announcement group. Others can still read and react.", "将「发送消息」设为仅管理员即成为公告群，其他人仍可阅读和回应表情。"],
+      },
+      {
         title: ["ดูโปรไฟล์ของเพื่อนร่วมงาน", "See a colleague's profile", "查看同事资料"],
         body: ["กดที่รูปหรือชื่อของคนในห้องแชท จะเห็นตำแหน่ง แผนก หัวหน้า ลูกทีม และสาขาที่ประจำ\nกดชื่อหัวหน้าหรือลูกทีมเพื่อดูคนนั้นต่อ หรือกด \"ส่งข้อความ\" เพื่อเริ่มคุย", "Press someone's photo or name in a chat to see their title, department, manager, reports and branch.\nPress the manager or a report to open their profile, or press Message to start a chat.", "在聊天中点击头像或姓名，可查看职位、部门、上级、下属和所在门店。\n点击上级或下属可继续查看，点击「发消息」即可开始聊天。"],
         tip: ["ตำแหน่ง แผนก และหัวหน้ามาจาก Feishu ถ้าไม่ตรงให้แก้ที่ Feishu ส่วนสาขาแก้ที่หน้าพนักงาน", "Title, department and manager come from Feishu, so correct them there. Branches are set on the Employees page.", "职位、部门和上级来自飞书，如有误请在飞书修改；门店在员工页面设置。"],
